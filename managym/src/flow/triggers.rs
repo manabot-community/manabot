@@ -2868,7 +2868,7 @@ impl Game {
                 object,
                 selection: None,
                 known_to: [PlayerId(0), PlayerId(1)]
-                    .map(|viewer| self.sees_printing(object, viewer)),
+                    .map(|viewer| self.view_for_seat(viewer).sees_printing(object)),
             })
             .collect()
     }

@@ -1611,6 +1611,9 @@
           "triggering_amount": {
             "kind": "attribute"
           },
+          "until_end_of_next_turn": {
+            "kind": "attribute"
+          },
           "until_next_turn": {
             "kind": "attribute"
           },

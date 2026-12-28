@@ -203,6 +203,15 @@
     "text_box": "Knight creatures you control have double strike."
   },
   {
+    "key": "mor.mind_spring",
+    "scryfall_id": "7b7cd9b6-1ea8-423d-8aa0-8699fffbcf50",
+    "name": "Mind Spring",
+    "mana_cost": "{X}{U}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "DrawCards", "count": "X"}],
+    "text_box": "Draw X cards."
+  },
+  {
     "key": "mor.mutavault",
     "scryfall_id": "8ca3c48b-f104-4292-9a4e-2ce87a65893c",
     "name": "Mutavault",

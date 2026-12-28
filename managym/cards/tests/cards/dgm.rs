@@ -398,7 +398,7 @@ fn cr_701_20d_bribery_retires_the_revealed_top_even_when_it_returns() {
         assert_eq!(s.game().state.object_of(physical), old);
         assert_eq!(s.game().state[old].id, old_viewer_id);
         assert_eq!(
-            s.game().state.players[owner.0].known_library.public.get(&0),
+            s.game().state.fixture_library(owner.0).public.get(&0),
             Some(&search.game().state[old].definition_id)
         );
         s.game_mut().execute_semantic_command(&spent).unwrap();

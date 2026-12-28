@@ -4240,7 +4240,7 @@ fn runo_stromkirk_transforms_on_revealing_a_big_creature() {
     assert_eq!(s.game().characteristics(krothuss).pt(), (3, 5));
     // The revealed card is public and stays on top.
     let definition = s.game().state[wurm].definition_id;
-    let known = &s.game().state.players[0].known_library;
+    let known = s.game().state.fixture_library(0);
     assert_eq!(known.public.get(&0), Some(&definition));
 }
 
@@ -4251,7 +4251,7 @@ fn runo_stromkirk_keeps_a_declined_look_private() {
     settle(&mut s);
     assert!(s.battlefield_permanents_named(0, "Runo Stromkirk").len() == 1);
     let definition = s.game().state[wurm].definition_id;
-    let known = &s.game().state.players[0].known_library;
+    let known = s.game().state.fixture_library(0);
     assert_eq!(
         known.own.get(&0),
         Some(&definition),
@@ -4331,7 +4331,7 @@ fn reveal_one_of_two_looked_at(nested: bool) -> (Scenario, ObjectId) {
 }
 
 fn assert_offset_private(s: &Scenario) {
-    let known = &s.game().state.players[0].known_library;
+    let known = s.game().state.fixture_library(0);
     assert_eq!(known.own.len(), 2, "its owner looked at both");
     assert!(known.public.is_empty(), "{:?}", known.public);
     let opponent = managym::agent::observation::Observation::for_player(s.game(), PlayerId(1));
@@ -4363,7 +4363,7 @@ fn runo_stromkirk_stays_after_revealing_a_small_creature() {
     select_card(&mut s, ogre);
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Runo Stromkirk").len(), 1);
-    let known = &s.game().state.players[0].known_library;
+    let known = s.game().state.fixture_library(0);
     assert_eq!(
         known.public.get(&0),
         Some(&s.game().state[ogre].definition_id),
@@ -13672,7 +13672,7 @@ fn cartographers_survey_lands_enter_tapped_and_the_rest_go_to_the_bottom() {
         let mut expected = rest.clone();
         expected.sort();
         assert_eq!(bottom, expected, "the rest are on the bottom");
-        let knowledge = &s.game().state.players[0].known_library;
+        let knowledge = s.game().state.fixture_library(0);
         assert!(
             knowledge.own.keys().all(|position| *position < size - 7),
             "the random bottom order is unknown: {knowledge:?}"

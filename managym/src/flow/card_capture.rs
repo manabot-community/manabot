@@ -322,7 +322,7 @@ impl Game {
             return None;
         }
         let chooser = space.player.expect("published chooser");
-        let visible = self.visible_objects(chooser);
+        let visible = self.view_for_seat(chooser);
         Some(ExposureChoice {
             revision: self.decision_epoch,
             actor: chooser.0,

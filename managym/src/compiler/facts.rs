@@ -325,7 +325,8 @@ impl StateReads {
             }
             EffectValue::PermanentsEnteredThisTurn { predicate, .. }
             | EffectValue::AttackedThisTurn(predicate)
-            | EffectValue::AttackedThisTurnBy { predicate, .. } => self.predicate(predicate),
+            | EffectValue::AttackedThisTurnBy { predicate, .. }
+            | EffectValue::CreaturesDiedThisTurn { predicate, .. } => self.predicate(predicate),
             EffectValue::Devotion { .. } => self.facts.include_fields(CONTROL),
             EffectValue::Player { quantity, .. } => match quantity {
                 PlayerQuantity::CardsInHand | PlayerQuantity::CardsInLibrary => {
@@ -412,6 +413,7 @@ impl StateReads {
                 self.value(left);
                 self.value(right);
             }
+            Condition::IsPrime(value) => self.value(value),
             Condition::ControlsDistinctNamesAtLeast { predicate, .. } => {
                 self.distinct_names(predicate);
             }

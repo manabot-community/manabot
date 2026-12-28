@@ -1336,6 +1336,9 @@ pub enum Condition {
         op: CompareOp,
         right: Box<EffectValue>,
     },
+    /// "if the number of [value] is a prime number" (CR 107.1): a whole
+    /// number of at least 2 with no positive divisors but 1 and itself.
+    IsPrime(Box<EffectValue>),
     /// "If it's day" / "if it's night" (CR 732.1): false while it is
     /// neither.
     DayNight(DayNight),
@@ -1935,6 +1938,11 @@ impl CompareOp {
         }
     }
 }
+
+pub fn is_prime(n: i32) -> bool {
+    n >= 2 && !(2..=n.isqrt()).any(|divisor| n % divisor == 0)
+}
+
 /// Facts retained from the enclosing resolution, after accounting for
 /// bindings introduced by modes, reflexive abilities and delayed triggers.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -2154,6 +2162,7 @@ impl Condition {
     pub(crate) fn context_reads(&self) -> ContextMask {
         match self {
             Self::Compare { left, right, .. } => left.context_reads() | right.context_reads(),
+            Self::IsPrime(value) => value.context_reads(),
             Self::ObjectsShareColor { of }
             | Self::ObjectsShareName { of }
             | Self::ObjectsShareCardType { of } => of.context_reads(),
@@ -2245,6 +2254,7 @@ impl Condition {
         use ValueNeeds as Needs;
         match self {
             Self::Compare { left, right, .. } => left.needs().union(right.needs()),
+            Self::IsPrime(value) => value.needs(),
             Self::AllOf(conditions) | Self::AnyOf(conditions) => conditions
                 .iter()
                 .map(Self::needs)
@@ -3706,6 +3716,13 @@ pub enum EffectValue {
         predicate: Box<CardPredicate>,
         who: Actor,
     },
+    /// Matching creatures controlled by `who` that died this turn (CR 700.4),
+    /// each read as it last existed on the battlefield (CR 603.10a, 608.2h).
+    CreaturesDiedThisTurn {
+        #[author(default = Box::<CardPredicate>::default())]
+        predicate: Box<CardPredicate>,
+        who: Actor,
+    },
 }
 
 /// One cost element (CR 118.1), wherever it is paid: an activation's cost,
@@ -5002,6 +5019,13 @@ pub struct Modes {
     /// CR 702.120a: an additional cost for each chosen mode beyond the first.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub escalate: Option<Box<PaymentCost>>,
+    /// CR 700.2i: "choose up to N {P} worth of modes"; the spell's total
+    /// pawprints. Each bullet's own {P} count is in `pawprints`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pawprint_budget: Option<u8>,
+    /// CR 700.2i: the {P} symbols of each bullet, aligned with `modes`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pawprints: Vec<u8>,
 }
 
 /// How a kicked cast changes which bullets a spell chooses.
@@ -5030,6 +5054,15 @@ pub enum WhenKicked {
 }
 
 impl Modes {
+    /// CR 700.2i. No balance for an unweighted spell or an invalid selection.
+    pub fn remaining_pawprints(&self, chosen: &[usize]) -> Option<u8> {
+        chosen
+            .iter()
+            .try_fold(self.pawprint_budget?, |left, &mode| {
+                left.checked_sub(*self.pawprints.get(mode)?)
+            })
+    }
+
     pub fn has_mode_costs(&self) -> bool {
         !self.costs.is_empty() || self.escalate.is_some()
     }
@@ -5047,6 +5080,8 @@ impl Modes {
             when_kicked,
             costs: _,
             escalate: _,
+            pawprint_budget: _,
+            pawprints: _,
         } = self;
         ContextMask::SOURCE_RECORDED_STATE.when(*unchosen || *unchosen_this_turn)
             | ContextMask::SOURCE_CAST_PAYMENT.when(when_kicked.is_some())
@@ -6752,6 +6787,9 @@ pub enum DelayedExpiry {
     UntilYourNextTurn,
     /// No stated expiry; exact-object watchers still retire when that object leaves.
     Never,
+    /// "Until the end of your next turn": becomes `ThisTurn` as the
+    /// controller's next turn begins (CR 603.7b, 514.2).
+    UntilEndOfYourNextTurn,
 }
 
 impl Modification<EffectValue> {
@@ -10395,7 +10433,8 @@ impl EffectValue {
             | Self::MostPermanentsSharingName(_)
             | Self::PermanentsEnteredThisTurn { .. }
             | Self::AttackedThisTurn(_)
-            | Self::AttackedThisTurnBy { .. } => ContextMask::NONE,
+            | Self::AttackedThisTurnBy { .. }
+            | Self::CreaturesDiedThisTurn { .. } => ContextMask::NONE,
         }
     }
 
@@ -10406,7 +10445,8 @@ impl EffectValue {
             Self::DistinctPermanentNames(predicate)
             | Self::MostPermanentsSharingName(predicate)
             | Self::AttackedThisTurn(predicate)
-            | Self::AttackedThisTurnBy { predicate, .. } => Needs::predicate(predicate),
+            | Self::AttackedThisTurnBy { predicate, .. }
+            | Self::CreaturesDiedThisTurn { predicate, .. } => Needs::predicate(predicate),
             Self::PermanentsEnteredThisTurn { predicate, another } => {
                 let needs = Needs::predicate(predicate);
                 if *another {

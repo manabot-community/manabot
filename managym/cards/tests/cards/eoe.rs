@@ -2174,8 +2174,9 @@ fn void_temporal_intervention_reveals_hand_and_discards_only_nonlands() {
     settle(&mut s);
     assert_eq!(zone_of(&s, land), Some(ZoneType::Hand));
     assert_eq!(
-        s.game().state.players[1]
-            .known_hand
+        s.game()
+            .state
+            .fixture_hand(1)
             .get(&s.game().state[land].definition_id),
         Some(&1),
     );
@@ -10471,7 +10472,7 @@ fn consult_the_star_charts_takes_one_or_two_kicked() {
         let taken = if kicked { 2 } else { 1 };
         assert_eq!(hand(&s, 0).len(), before + taken);
         assert_eq!(s.zone_size(0, ZoneType::Library), size - taken);
-        let knowledge = &s.game().state.players[0].known_library;
+        let knowledge = s.game().state.fixture_library(0);
         assert!(
             knowledge.own.keys().all(|position| *position < size - 3),
             "the random bottom order is unknown: {knowledge:?}"

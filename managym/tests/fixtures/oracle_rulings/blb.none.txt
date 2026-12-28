@@ -53,3 +53,15 @@ blb.ravine_raider
 blb.seedpod_squire
 blb.shrike_force
 blb.stickytongue_sentinel
+blb.otterball_antics
+blb.pearl_of_wisdom
+blb.psychic_whorl
+blb.ruthless_negotiation
+blb.feather_of_flight
+blb.fountainport_bell
+blb.hidden_grotto
+blb.lupinflower_village
+blb.mudflat_village
+blb.short_bow
+blb.stocking_the_pantry
+blb.war_squeak

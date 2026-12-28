@@ -689,7 +689,7 @@ fn tutelage_opponent_top(s: &mut Scenario, names: &[&str]) -> Vec<ObjectId> {
             .unwrap_or_else(|| panic!("no remaining library copy of {name}"));
         top.push(object);
     }
-    state.players[player.0].known_library.forget_order();
+    state.fixture_library_mut(player.0).forget_order();
     for &object in top.iter().rev() {
         state
             .zones

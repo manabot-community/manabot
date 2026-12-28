@@ -235,6 +235,31 @@
     "text_box": "When this creature enters, each opponent loses 1 life and you gain 1 life.\nSacrifice a Food: Return this card from your graveyard to the battlefield."
   },
   {
+    "key": "eld.charmed_sleep",
+    "scryfall_id": "f1f97d9e-650b-4b69-8733-d80c8e0f723f",
+    "name": "Charmed Sleep",
+    "mana_cost": "{1}{U}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Tap", "what": "Attached"}]
+        }
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "Attached", "kind": "DoesntUntap"}],
+    "text_box": "Enchant creature\nWhen this Aura enters, tap enchanted creature.\nEnchanted creature doesn't untap during its controller's untap step."
+  },
+  {
     "key": "eld.charming_prince",
     "scryfall_id": "dcb94950-3f3e-4876-84f8-d5e4d9cfecee",
     "name": "Charming Prince",

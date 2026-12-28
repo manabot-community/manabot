@@ -327,14 +327,14 @@ fn content_schema_and_referenced_definitions_change_the_hash() {
     // Check references that occur only in a map key or in an exact-id tuple.
     let mut original_state = game.state.clone();
     let mut shifted_state = game.state.clone();
-    original_state.players[0].known_hand.insert(original_id, 1);
-    shifted_state.players[0].known_hand.insert(shifted_id, 1);
+    original_state.fixture_hand_mut(0).insert(original_id, 1);
+    shifted_state.fixture_hand_mut(0).insert(shifted_id, 1);
     let hand_hash = original_state.deterministic_hash_over(&original);
     assert_eq!(hand_hash, shifted_state.deterministic_hash_over(&extended));
     assert_ne!(hand_hash, shifted_state.deterministic_hash_over(&changed));
 
-    original_state.players[0].known_hand.remove(&original_id);
-    shifted_state.players[0].known_hand.remove(&shifted_id);
+    original_state.fixture_hand_mut(0).remove(&original_id);
+    shifted_state.fixture_hand_mut(0).remove(&shifted_id);
     original_state
         .turn
         .ability_uses_this_turn
@@ -793,5 +793,33 @@ fn exposed_back_face_survives_cold_replay_with_an_incubator() {
     assert_eq!(
         restored.state_digest().unwrap(),
         env.state_digest().unwrap()
+    );
+}
+
+#[test]
+fn knowledge_preserves_v61_state_hash() {
+    use managym::flow::cast_permission::{FaceDownExile, FaceDownViewer};
+    let mut game = make_game(0x5eed);
+    let state = &mut game.state;
+    let owner = PlayerId(0);
+    let library = state.zones.zone_objects(ZoneType::Library, owner);
+    let top = *library.last().unwrap();
+    let exiled = library[0];
+    let definition = state[top].definition_id;
+    state.place_object(exiled, owner, ZoneType::Exile);
+    state.fixture_face_down_exile_mut().push(FaceDownExile {
+        viewer: Some(FaceDownViewer::Player(PlayerId(1))),
+        ..FaceDownExile::new(exiled)
+    });
+    state
+        .fixture_library_mut(0)
+        .remember_opponent([(0, definition)]);
+    let hand = state.zones.zone_objects(ZoneType::Hand, PlayerId(1))[0];
+    let held = state[hand].definition_id;
+    state.fixture_hand_mut(1).insert(held, 1);
+    // Frozen with the v61 player and cast-permission layout.
+    assert_eq!(
+        state.deterministic_hash().to_string(),
+        "v61:abf131f303ee1b9190c75204b5f881eea0458ad39b6786d25c6987d49de0bd9e"
     );
 }

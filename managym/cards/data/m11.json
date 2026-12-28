@@ -434,5 +434,43 @@
       }
     ],
     "text_box": "Vigilance\nWhenever this creature enters or attacks, you may return target permanent card with mana value 3 or less from your graveyard to the battlefield."
+  },
+  {
+    "key": "m11.sword_of_vengeance",
+    "scryfall_id": "96fc0138-46fc-493c-8a28-8630c4759193",
+    "name": "Sword of Vengeance",
+    "mana_cost": "{3}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{3}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 2, "toughness": 0}},
+          {"AddKeywords": ["haste", "vigilance", "trample", "first_strike"]}
+        ]
+      }
+    ],
+    "text_box": "Equipped creature gets +2/+0 and has first strike, vigilance, trample, and haste.\nEquip {3}"
   }
 ]

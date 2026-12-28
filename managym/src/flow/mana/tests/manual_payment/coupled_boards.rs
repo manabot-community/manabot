@@ -2111,7 +2111,7 @@ fn counted_mana_tap_commits_after_funding_and_before_output() {
     assert!(game.continuation_frames(PAYER).iter().any(|frame| {
         frame
             .effect_execution_references
-            .contains(&game.visible_reference(payer_object, PAYER))
+            .contains(&game.view_for_seat(PAYER).reference(payer_object))
     }));
     let mut fork = game.clone();
     step_action(&mut fork, activate(funder, 0)).unwrap();

@@ -6,6 +6,7 @@ use crate::compiler::facts::{
     mana_ability_reads, FactMask, StateReads, ABILITIES, CARD_TYPES, COLORS, CONTROL, KEYWORDS,
     NAME, POWER, SUBTYPES, SUPERTYPES,
 };
+use crate::state::ability::is_prime;
 use crate::state::permission::PlayKeyword;
 use crate::{
     cards::content_pack::default_content_pack,
@@ -2870,9 +2871,16 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
             source,
             another,
             predicate,
-            |object| {
-                self.eval
-                    .matches_history_object(object, predicate, self.source)
+            |object, entered_as| match entered_as {
+                Some(lki) => matches_departure(
+                    lki,
+                    predicate,
+                    self.eval.predicate_source(predicate, self.source),
+                    self.eval.input.game().state.turn.turn_number,
+                ),
+                None => self
+                    .eval
+                    .matches_history_object(object, predicate, self.source),
             },
         );
         let arriving = self.eval.input.arrival().is_some_and(|entry| {
@@ -2885,6 +2893,24 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
                 }
         });
         history + usize::from(arriving)
+    }
+
+    fn creatures_died(&self, predicate: &CardPredicate, who: Actor) -> usize {
+        let game = self.eval.input.game();
+        game.state
+            .turn
+            .died_this_turn()
+            .iter()
+            .filter(|lki| {
+                who.includes(self.controller, lki.controller)
+                    && matches_departure(
+                        lki,
+                        predicate,
+                        self.eval.predicate_source(predicate, self.source),
+                        game.state.turn.turn_number,
+                    )
+            })
+            .count()
     }
 
     fn attacked_creatures(&self, predicate: &CardPredicate, who: Actor) -> usize {
@@ -3678,6 +3704,10 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             }
         }
         match condition {
+            Condition::IsPrime(value) => {
+                let controller = self.controller_of(source);
+                is_prime(self.layer_value(value, controller, Some(source), None))
+            }
             Condition::Compare { left, op, right } => {
                 let controller = self.controller_of(source);
                 if condition.is_default_attacked_this_turn() {

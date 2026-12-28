@@ -213,6 +213,7 @@ viewer_fields!(ContinuationFrame {
     granted_keywords,
     this_turn,
     until_next_turn,
+    until_end_of_next_turn,
     delayed_frequency,
 });
 viewer_fields!(ClauseTarget {
@@ -628,6 +629,7 @@ fn every_object_history_bit_maps_to_a_input_fact() {
             HistoryMask::SOURCE_DAMAGE => vec![HasDealtDamage.word()],
             HistoryMask::DISCARDED => vec![DiscardedThisTurn.word()],
             HistoryMask::DRAWN => vec![DrawnThisTurn.word()],
+            HistoryMask::DIED_THIS_TURN => vec![CreaturesDiedThisTurn.word()],
             HistoryMask::GRAVEYARD_ORDER => vec![AnswerLabel::Order.word()],
             HistoryMask::MANA_SOURCES => vec![AnswerLabel::Context.word()],
             HistoryMask::MANA_SPENT => program(&ManaSpent {

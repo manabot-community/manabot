@@ -1,4 +1,5 @@
 use super::effects::ActivationLock;
+use crate::flow::view::View;
 use crate::state::card::NameFilter;
 use crate::state::permanent::RoomDoor;
 use crate::state::permission::{LeaveStack, PlayCost, PlayKeyword, PlayScope};
@@ -171,8 +172,14 @@ impl Game {
         })
     }
 
+    #[cfg(test)]
     pub(crate) fn action_description(&self, action: &Action) -> Option<String> {
         self.action_description_with_trigger(
+            &self.view_for_seat(
+                self.action_space()
+                    .and_then(|space| space.player)
+                    .unwrap_or_else(|| action.player()),
+            ),
             action,
             self.action_trigger(action),
             &mut TriggerDescriptions::default(),
@@ -194,6 +201,7 @@ impl Game {
 
     pub(crate) fn action_description_with_trigger<'a>(
         &'a self,
+        visible: &View<'a>,
         action: &Action,
         trigger: Option<&'a PendingTrigger>,
         descriptions: &mut TriggerDescriptions<'a>,
@@ -605,16 +613,16 @@ impl Game {
                     program_description(&ability.effects)
                 ))
             }
-            Action::ChooseTrigger { player, .. } => {
+            Action::ChooseTrigger { .. } => {
                 let trigger = trigger?;
-                let text = descriptions.pending(self, trigger)?;
+                let text = descriptions.pending(visible, trigger)?;
                 const PREFIX: &str = "Put on stack next — ";
                 let mut label = String::with_capacity(PREFIX.len() + text.len());
                 label.push_str(PREFIX);
                 label.push_str(&text);
                 if let Some(event) = trigger
                     .context
-                    .and_then(|context| self.trigger_event_label(context, *player))
+                    .and_then(|context| self.trigger_event_label(context, visible))
                 {
                     label.push_str(&event);
                 }
@@ -1141,8 +1149,8 @@ impl Game {
 
     /// " — event: Gray Ogre (object 7)": what a trigger's event is about,
     /// as `viewer` sees it, for its placement offer and its stack entry.
-    pub(crate) fn trigger_event_label(&self, context: Target, viewer: PlayerId) -> Option<String> {
-        let visible = self.visible_target(context, viewer);
+    pub(crate) fn trigger_event_label(&self, context: Target, view: &View<'_>) -> Option<String> {
+        let visible = view.target(context);
         // Event descriptions use the recorded object appearance, including
         // the card that produced an ability on the stack.
         let source = match context {
@@ -1153,9 +1161,7 @@ impl Game {
             }
             _ => visible.stack.and_then(|entry| entry.source_object()),
         };
-        let reference = source.map_or(visible.reference, |object| {
-            self.object_reference(object, viewer)
-        });
+        let reference = source.map_or(visible.reference, |object| view.object_reference(object));
         if let Some(seat) = reference.player {
             return Some(format!(" — event: Seat {}", seat + 1));
         }
@@ -1756,7 +1762,11 @@ impl Game {
                 }) = &self.pending_choice
                 {
                     let rule = cast.spell(&self.state[*object]).spell_modes()?;
-                    let description = effects_description(rule.modes.get(mode)?);
+                    let mut description = effects_description(rule.modes.get(mode)?);
+                    if let Some(weight) = rule.pawprints.get(mode) {
+                        description =
+                            format!("{} — {description}", "{P}".repeat(usize::from(*weight)));
+                    }
                     return Some(
                         match rule
                             .escalate
@@ -2386,6 +2396,7 @@ impl Game {
         let source = ActivationSource::Card(card);
         for (ability_index, ability) in self.card_abilities(object, scavenge_grants).enumerate() {
             if ability.zone.zone() != zone
+                || ability.hand_exile_mana().is_some() && self.mana_float_mode(player).is_off()
                 || lock.prohibits(&ability)
                 || self
                     .check_activation_terms(player, object, &ability)
@@ -3100,7 +3111,15 @@ impl Game {
                 player,
                 object,
                 ability_index,
-            } => self.activate_card_ability_action(*player, *object, *ability_index),
+            } => {
+                if self.state.suspended_decision.is_some()
+                    || matches!(self.paying(), Some((_, _, CostComponent::Mana { .. })))
+                {
+                    self.activate_card_mana_ability(*player, *object, *ability_index)
+                } else {
+                    self.activate_card_ability_action(*player, *object, *ability_index)
+                }
+            }
             Action::TurnFaceUp { player, object } => {
                 use super::decision::FrameCompletion;
                 if self.state.zones.holder_in(*object, ZoneType::Command) == Some(*player) {
@@ -3671,6 +3690,7 @@ mod identity_tests {
             let deck = BTreeMap::from([("Sol Ring".into(), 32), (source.into(), 8)]);
             let (mut game, player, hand) =
                 priority_hand(deck, "Sol Ring", PhaseKind::PrecombatMain);
+            game.mana_floats[player.0] = crate::state::player::ManaFloats::All;
             let lock = game
                 .scenario_force_battlefield(player, source, true)
                 .unwrap();

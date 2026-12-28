@@ -174,11 +174,14 @@ fn valid_modes(rule: Option<&Modes>, announced: &Announced) -> bool {
     if let Some(fixed) = rule.fixed_for(announced.kicked) {
         return announced.modes == fixed;
     }
-    announced.modes.len() >= rule.min
-        && announced.modes.iter().all(|&mode| mode < rule.modes.len())
-        && (rule.allow_repeat
-            || announced.modes.iter().collect::<BTreeSet<_>>().len() == announced.modes.len())
-        && (rule.up_to.is_some() || announced.modes.len() == 1)
+    let modes = &announced.modes;
+    modes.iter().all(|&mode| mode < rule.modes.len())
+        && (rule.allow_repeat || modes.iter().collect::<BTreeSet<_>>().len() == modes.len())
+        && if rule.pawprint_budget.is_some() {
+            rule.remaining_pawprints(modes).is_some()
+        } else {
+            modes.len() >= rule.min && (rule.up_to.is_some() || modes.len() == 1)
+        }
 }
 
 #[derive(Deserialize, Serialize)]
@@ -1665,6 +1668,7 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::flow::knowledge::Audience;
     use crate::{
         agent::{
             action::{Action, ActionSpaceKind},
@@ -2475,7 +2479,10 @@ mod tests {
                 .definition_id,
             CardDefId::ANONYMOUS
         );
-        let target = game.target_reference(Target::Permanent(permanent), viewer);
+        let target = game
+            .view_for_seat(viewer)
+            .target(Target::Permanent(permanent))
+            .reference;
         assert_eq!(target.object, None);
         assert_eq!(target.definition, None);
     }
@@ -2500,7 +2507,7 @@ mod tests {
 
         for inspected in [false, true] {
             if inspected {
-                game.reveal_library_objects(owner, &[token]);
+                game.remember_library_objects(owner, &[token], Audience::Public);
             }
             let observation = Observation::try_new(&game, []).unwrap();
             let player = [&observation.agent, &observation.opponent]
