@@ -701,3 +701,16 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
     points.push(("priority".into(), e));
     points
 }
+
+#[test]
+fn exposure_after_both_elves_attack() {
+    let mut root = super::build(&super::recipe("exposure-tap-mana", 4));
+    root.determinize(0, managym::flow::search::mix_seed(23, 0)).unwrap();
+    let mut post = follow(&root, &[("resolve", 0), ("attack", 0), ("attack", 0)]);
+    let g = post.fixture_game_mut();
+    let untapped = g.state.permanents.iter().flatten().filter(|p| p.controller == PlayerId(0) && !p.tapped).count();
+    assert_eq!(untapped, 4);
+    assert_eq!(g.state.players[0].mana_pool, Mana::default());
+    assert!(!actions(&mut post).iter().any(|a| matches!(a, Action::CastSpell { .. })),
+        "Four untapped Forests cannot supply 2G and two additional taps");
+}
