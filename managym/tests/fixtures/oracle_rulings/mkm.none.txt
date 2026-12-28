@@ -29,3 +29,6 @@ mkm.fanatical_strength
 mkm.felonious_rage
 mkm.galvanize
 mkm.not_on_my_watch
+mkm.agency_outfitter
+mkm.benthic_criminologists
+mkm.crime_novelist
