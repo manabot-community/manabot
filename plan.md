@@ -476,3 +476,6 @@ For `ship-review` (below the `## Review targets` bar for this Task):
 - Illicit Masquerade stays blocked_on `targets-exclude-triggering`.
 - Still open (non-blocked, low priority): slice-4 witnesses (countered-spell-bottoms, Rest in Peace ordering).
 - Final handoff checks still deferred (clippy, .so rebuild, printings/fixture refresh, judge_qa_census, coverage report, rulings census, Python text_observation tests). Pass 11's post-`cargo fmt` rewrap of mkm.rs/payment.rs was not re-verified.
+
+## Pass log (review-fix)
+- Review fix pass A: targets 3 and 5 done (Blood Spatter If(Moved) guard, alloc-free sacrifice facts, Voltstrider printing id, LinkedGraveyardExile in without_mana + test, artifacts_sacrificed in pyi/ts/test, debug eprintln removed). `--test m mkm` 134 pass. Remaining: 1 (Disguise/Morph split), 2 (ability-loss turn-up), 4 (Illicit Masquerade), 6 (witnesses), 7 (rebuild/fixtures/rulings/handoff). Witness for Blood Spatter external-sacrifice still to add (target 6).
