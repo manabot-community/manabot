@@ -124,6 +124,10 @@ pub struct CardPredicate {
     /// Has no abilities after continuous effects are applied (CR 113.12, 613.1f).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub no_abilities: bool,
+    /// Has the disguise ability (CR 702.168a) after continuous effects, so a
+    /// creature that lost all abilities does not match.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub has_disguise: bool,
     /// A face-up card with this keyword ability that plays it ("card with
     /// flashback", "card with warp"). Only cards outside the battlefield can
     /// match.

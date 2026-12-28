@@ -3546,6 +3546,7 @@ fn choice_verb(effect: &Effect) -> &'static str {
         Effect::UnlockDoor { .. } => "UnlockDoor",
         Effect::TurnFaceUp { .. } => "TurnFaceUp",
         Effect::Suspect { .. } => "Suspect",
+        Effect::Unsuspect { .. } => "Unsuspect",
         Effect::Monstrosity { .. } => "Monstrosity",
         Effect::Connive { .. } => "Connive",
         Effect::Explore { .. } => "Explore",

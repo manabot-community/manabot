@@ -1203,7 +1203,7 @@ impl Game {
             controller,
             affected: Affected::Object(source),
             modification,
-            duration: EffectDuration::Indefinite,
+            duration: EffectDuration::WhileAffectedHasDesignation(Designation::Suspected),
             source_object: None,
         };
         self.push_effects([
@@ -1217,6 +1217,25 @@ impl Game {
                 ),
             ))),
         ]);
+    }
+
+    /// CR 701.60c, 611.2b: end only the grants tied to lost designations.
+    pub(super) fn unsuspect(&mut self, ids: Vec<PermanentId>) {
+        let mut cleared = std::collections::HashSet::new();
+        for id in ids {
+            let permanent = self.live_permanent(id);
+            if permanent.has_designation(Designation::Suspected) {
+                cleared.insert(permanent.object);
+                self.state
+                    .edit_permanent(id, |p| p.set_designation(Designation::Suspected, false));
+            }
+        }
+        if !cleared.is_empty() {
+            self.end_effects(|effect| {
+                effect.duration == EffectDuration::WhileAffectedHasDesignation(Designation::Suspected)
+                    && matches!(effect.affected, Affected::Object(object) if cleared.contains(&object))
+            });
+        }
     }
 
     pub(super) fn remove_prepared_copy(&mut self, source: ObjectId) {

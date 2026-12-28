@@ -372,6 +372,14 @@ impl Characteristics {
             .max()
     }
 
+    /// Disguise (CR 702.168a) among the abilities it has now (CR 613.1f).
+    pub(super) fn has_disguise(&self) -> bool {
+        self.details
+            .static_abilities
+            .iter()
+            .any(|s| matches!(s, StaticAbility::Disguise(_)))
+    }
+
     pub(super) fn has_abilities(
         &self,
         statics_present: Option<bool>,
@@ -1575,6 +1583,9 @@ impl Game {
 
     #[inline]
     pub(super) fn library_top_access_for(&self, owner: PlayerId) -> LibraryTopAccess {
+        if !self.may_have_board_feature(BoardFeature::Visibility) {
+            return LibraryTopAccess::Hidden;
+        }
         self.visible_library_top_access(
             owner,
             self.with_layer_board(|board| board.play_rules[owner.0].library_top),

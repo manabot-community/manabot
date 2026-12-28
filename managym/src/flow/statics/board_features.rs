@@ -353,6 +353,15 @@ impl Game {
         self.board_features().mechanics & mask != 0
     }
 
+    // A dormant rule can turn on halfway through a batch. Check all sources,
+    // even when the current layered board has no active visibility rules.
+    pub(in crate::flow) fn may_change_visibility_during_moves(&self) -> bool {
+        let mask = BoardFeature::Visibility.bit()
+            | BoardFeature::Control.bit()
+            | BoardFeature::SearchControl.bit();
+        self.board_features().mechanics & mask != 0
+    }
+
     // The layer board filters battlefield sources for ability loss (CR 613.1f).
     pub(in crate::flow) fn may_have_printed_replacements(&self) -> bool {
         self.board_features().mechanics & BoardFeatures::PRINTED_REPLACEMENTS != 0

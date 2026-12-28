@@ -505,6 +505,7 @@ impl Effects {
                     self.mark(what, Polarity::Beneficial)
                 }
                 Effect::Suspect { what } => self.mark(what, Polarity::Harmful),
+                Effect::Unsuspect { what } => self.mark(what, Polarity::Beneficial),
                 Effect::Monstrosity { what, .. } => self.mark(what, Polarity::Beneficial),
                 Effect::Connive { what, .. } => self.mark(what, Polarity::Beneficial),
                 Effect::Explore { what } => self.mark(what, Polarity::Beneficial),

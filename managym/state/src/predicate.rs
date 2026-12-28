@@ -450,6 +450,7 @@ flags! {
     HasX => has_x_in_mana_cost: MANA_COST,
     Adventure => has_adventure: ADVENTURE,
     NoAbilities => no_abilities: ABILITIES | KEYWORDS,
+    Disguise => has_disguise: ABILITIES,
     EvenManaValue => even_mana_value: MANA_VALUE,
     ToughnessGreaterThanPower => toughness_greater_than_power: PT,
     Attacked => attacked_this_turn: ATTACKS,
@@ -1235,6 +1236,11 @@ impl PredicateTarget for PrintedTarget<'_> {
             Warped => self.warped,
             Adventure => self.face.has_adventure(),
             NoAbilities => !self.face.has_abilities(),
+            Disguise => self
+                .face
+                .statics
+                .iter()
+                .any(|s| matches!(s, crate::card::StaticAbility::Disguise(_))),
             _ => false,
         }
     }

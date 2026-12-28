@@ -626,8 +626,15 @@ impl<'a> GameValueEnv<'a> {
                         [PlayerId(0), PlayerId(1)].map(|seat| seat == player)
                     }
                     Some(BoundController::TargetPlayer) => {
-                        let target = game.present_primary_target(frame?);
-                        [PlayerId(0), PlayerId(1)].map(|seat| target == Some(Target::Player(seat)))
+                        // CR 608.2b: every still-legal target player of the clause.
+                        let frame = frame?;
+                        let mut seats = [false; 2];
+                        for slot in frame.active_targets() {
+                            if let Target::Player(seat) = slot.target {
+                                seats[seat.0] |= game.target_is_present(slot.target);
+                            }
+                        }
+                        seats
                     }
                     Some(BoundController::ChosenPlayer) => {
                         let chosen = self
@@ -4315,6 +4322,8 @@ impl Game {
             Effect::Move {
                 unrevealed,
                 face_down,
+                cloaked,
+                shuffled,
                 library_end,
                 library_depth,
                 what,
@@ -4341,7 +4350,11 @@ impl Game {
                 let library_end = &depth_end.or(*library_end);
                 // Select before clearing: a `Moved` selector reads the objects
                 // the previous instruction moved (flicker's return).
-                let selected = self.select(what, frame);
+                let mut selected = self.select(what, frame);
+                if *shuffled {
+                    use rand::seq::SliceRandom;
+                    selected.shuffle(&mut self.state.rng);
+                }
                 frame.results_mut().moved.clear();
                 frame.results_mut().moved_from = Default::default();
                 let source = frame.source_ref();
@@ -4461,7 +4474,9 @@ impl Game {
                                         .any(|target| target == defender)
                             }),
                             tapped: *tapped,
-                            face: if *transformed {
+                            face: if *cloaked {
+                                EntryFace::Cloaked
+                            } else if *transformed {
                                 EntryFace::Transformed
                             } else {
                                 EntryFace::Front
@@ -4558,6 +4573,10 @@ impl Game {
                 for id in self.selected_permanents(what, frame) {
                     self.suspect(id);
                 }
+                None
+            }
+            Effect::Unsuspect { what } => {
+                self.unsuspect(self.selected_permanents(what, frame));
                 None
             }
             Effect::PhaseOut { what } => {

@@ -672,6 +672,18 @@ impl Game {
             let Some(test) = &modifier.target else {
                 continue;
             };
+            if matches!(test, CostTarget::BeyondFirst) {
+                // CR 601.2f: once for each target beyond the first. Before
+                // targets are chosen, the clauses' minimum already owes it.
+                let count = match targets {
+                    Some(targets) => targets.len(),
+                    None => requirements.iter().map(|req| req.min).sum(),
+                };
+                for _ in 1..count {
+                    cost = increase_spell_cost(cost, modifier, || true, bound);
+                }
+                continue;
+            }
             cost = increase_spell_cost(
                 cost,
                 modifier,
