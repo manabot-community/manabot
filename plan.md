@@ -330,3 +330,4 @@ Pass 1 Targets 1–4a and 6 (except `judge_qa` ledger order) are met at HEAD (`4
 ## Pass 20
 - Done: judge_qa line order fixed + Leyline Axe !DoubleStrike/!Trample (commit "Order Behind the Mask..."); judge_qa ledger test, census 0/0, behind_the_mask 3/3 pass.
 - Remaining: witnesses in managym/cards/tests/cards/mkm.rs using Caught Red-Handed: Expose the Culprit CR 110.2a stolen disguise creature; distinct-creature (Gray Ogre + Hill Giant) seed shuffle/library-invariance/fork/recent_events privacy; Sudden Setback stolen permanent owner choice (e1faf5700f57); Reenact the Crime !is_card() token (CR 111.12). Then rerun rules_tests (oracle_rulings mechanic_rulings cr_citations judge_qa), m mkm::, fmt.
+- **Pass 21:** four remaining mkm.rs witnesses added and committed; m mkm:: 231 pass, rules_tests ledgers 7/7, fmt clean. Plan complete.
