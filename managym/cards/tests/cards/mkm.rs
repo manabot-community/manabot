@@ -8185,3 +8185,44 @@ mod karlov_creatures_disguise_compositions {
         assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
     }
 }
+
+mod karlov_creatures_paid_sacrifice_lki {
+    use super::board;
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::card_of,
+        play::{activate, select_card, settle},
+    };
+    use managym::state::{permanent::Designation, zone::ZoneType};
+
+    /// Sacrifice `victim` to Agency Coroner and return the cards drawn.
+    fn coroner_sacrifices(suspect: bool) -> usize {
+        let mut s = board(&["Agency Coroner", "Hill Giant"]);
+        let coroner = s.force_permanent_on_battlefield(0, "Agency Coroner");
+        clear_summoning_sickness(&mut s, coroner);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.game_mut().state.permanents[giant]
+            .as_mut()
+            .unwrap()
+            .set_designation(Designation::Suspected, suspect);
+        s.set_player_mana_pool(0, "2B");
+        let before = s.zone_size(0, ZoneType::Hand);
+        activate(&mut s, coroner, 0);
+        let victim = card_of(&s, giant);
+        select_card(&mut s, victim);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+        s.zone_size(0, ZoneType::Hand) - before
+    }
+
+    /// The sacrificed creature is read as it last existed (CR 608.2h).
+    #[test]
+    fn agency_coroner_draws_two_for_a_suspected_sacrifice() {
+        assert_eq!(coroner_sacrifices(true), 2);
+    }
+
+    #[test]
+    fn agency_coroner_draws_one_for_an_unsuspected_sacrifice() {
+        assert_eq!(coroner_sacrifices(false), 1);
+    }
+}
