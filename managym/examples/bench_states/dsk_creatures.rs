@@ -7,6 +7,11 @@ use super::{
 use managym::state::{mana::Mana, player::ManaPayment};
 
 pub(super) const STATES: &[State] = &[
+    State::new("orphans-taps", "Orphans of the Wheat attacks alone and taps N other creatures"),
+    State::new("miasma-discard", "Miasma Demon discards N cards and targets N creatures"),
+    State::new("nashi-mill", "Nashi deals N combat damage and takes N enchantments"),
+    State::new("role-model-wipe", "Day of Judgment kills Reluctant Role Model and N Ogres with four counter kinds beside an indestructible survivor"),
+    State::new("egotist-sacrifice", "Living Death sacrifices Popular Egotist and N Ogres"),
     State::new("mindskinner-mill", "N attackers including The Mindskinner mill in one combat damage batch"),
     State::new("mindskinner-order", "Twinflame Tyrant competes with The Mindskinner for each of N attackers"),
     State::new("rescuer-convoke", "N white creatures can help cast The Wandering Rescuer"),
@@ -23,8 +28,58 @@ pub(super) const STATES: &[State] = &[
 ];
 
 pub(super) fn seats(name: &str, n: usize, [a, b]: &mut [Seat; 2]) {
+    // Keep hand and mill choices distinct through N=16.
+    let enchantments = || {
+        [
+            "Appendage Amalgam",
+            "Clammy Prowler",
+            "Cracked Skull",
+            "Disturbing Mirth",
+            "Duskmourn's Domination",
+            "Enduring Courage",
+            "Enduring Curiosity",
+            "Enduring Innocence",
+            "Enduring Tenacity",
+            "Enduring Vitality",
+            "Fear of Abduction",
+            "Fear of Being Hunted",
+            "Fear of Burning Alive",
+            "Fear of Missing Out",
+            "Frantic Strength",
+            "Growing Dread",
+        ]
+        .into_iter()
+        .cycle()
+        .take(n)
+        .map(String::from)
+        .collect::<Vec<_>>()
+    };
     a.hand.push("Plains".into());
     match name {
+        "orphans-taps" => {
+            a.add("Orphans of the Wheat", 1);
+            a.add("Gray Ogre", n);
+        }
+        "miasma-discard" => {
+            a.hand = vec!["Miasma Demon".into()];
+            a.hand.extend(enchantments());
+            b.add("Hill Giant", n);
+        }
+        "nashi-mill" => {
+            a.add("Nashi, Searcher in the Dark", 1);
+            a.library_top = enchantments();
+        }
+        "role-model-wipe" => {
+            a.add("Reluctant Role Model", 1);
+            a.add("Gray Ogre", n);
+            a.add("Hill Giant", 1);
+            a.hand.push("Day of Judgment".into());
+        }
+        "egotist-sacrifice" => {
+            a.add("Popular Egotist", 1);
+            a.add("Gray Ogre", n);
+            a.hand.push("Living Death".into());
+        }
         "mindskinner-mill" | "mindskinner-order" => {
             a.add("The Mindskinner", 1);
             let order = name == "mindskinner-order";
@@ -140,7 +195,12 @@ pub(super) fn seats(name: &str, n: usize, [a, b]: &mut [Seat; 2]) {
     }
     if matches!(
         name,
-        "doomsday-exile"
+        "orphans-taps"
+            | "nashi-mill"
+            | "miasma-discard"
+            | "role-model-wipe"
+            | "egotist-sacrifice"
+            | "doomsday-exile"
             | "broodspinner-combat"
             | "mindskinner-mill"
             | "mindskinner-order"
@@ -169,6 +229,47 @@ pub(super) fn prepare(r: &Recipe, env: &mut Env) {
     let g = env.fixture_game_mut();
     g.mana_payment[0] = ManaPayment::Auto;
     let mana = match r.state.as_str() {
+        "orphans-taps" | "miasma-discard" => {
+            for (i, p) in g.state.permanents.iter_mut().flatten().enumerate() {
+                p.change_counters(CounterKind::Quest, i as i32 + 1);
+            }
+            if r.state == "orphans-taps" {
+                return;
+            }
+            "4BB"
+        }
+        "egotist-sacrifice" => "3BB",
+        "nashi-mill" => {
+            g.state.players[1].life = 100;
+            let id = permanent(env, "Nashi, Searcher in the Dark");
+            env.fixture_game_mut().state.permanents[id]
+                .as_mut()
+                .unwrap()
+                .change_counters(CounterKind::PlusOnePlusOne, r.size as i32 - 2);
+            return;
+        }
+        "role-model-wipe" => {
+            let state = &mut *g.state;
+            for p in state.permanents.iter_mut().flatten() {
+                match state.objects[p.object.slot()].name.as_str() {
+                    "Hill Giant" => {
+                        p.change_counters(CounterKind::Indestructible, 1);
+                    }
+                    "Gray Ogre" => {
+                        for kind in [
+                            CounterKind::PlusOnePlusOne,
+                            CounterKind::Flying,
+                            CounterKind::Lifelink,
+                            CounterKind::Stun,
+                        ] {
+                            p.change_counters(kind, 1);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            "2WW"
+        }
         "sprinter-wipe" => "2WW",
         "mindskinner-mill" | "mindskinner-order" | "winter-cleanup" => return,
         "swarmweaver-insects" => "3BBG",
@@ -202,6 +303,82 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
     let mut e = root.fork().unwrap();
     let mut points = vec![];
     match r.state.as_str() {
+        "role-model-wipe" | "egotist-sacrifice" => {
+            let spell = before_resolution(follow(root, &[("cast", 0)]), false);
+            let order = follow(&spell, &[("resolve", 0)]);
+            assert_eq!(
+                order.action_space_kind(),
+                Some(ActionSpaceKind::OrderTriggers)
+            );
+            assert_eq!(
+                order.action_count().unwrap(),
+                r.size + usize::from(r.state == "egotist-sacrifice")
+            );
+            return vec![("resolve-batch".into(), spell), ("order".into(), order)];
+        }
+        "orphans-taps" | "nashi-mill" | "miasma-discard" => {
+            let start = if r.state == "miasma-discard" {
+                let mut cast = root.fork().unwrap();
+                let g = cast.fixture_game_mut();
+                let demon = *g
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Hand, PlayerId(0))
+                    .iter()
+                    .find(|id| g.state[**id].name == "Miasma Demon")
+                    .unwrap();
+                choose(
+                    &mut cast,
+                    |a| matches!(a, Action::CastSpell {object,..} if *object == demon),
+                );
+                follow(&before_resolution(cast, false), &[("resolve", 0)])
+            } else {
+                let mut attack = combat(root, false).unwrap();
+                let attacker = permanent(
+                    &mut attack,
+                    if r.state == "orphans-taps" {
+                        "Orphans of the Wheat"
+                    } else {
+                        "Nashi, Searcher in the Dark"
+                    },
+                );
+                while attack.action_space_kind() == Some(ActionSpaceKind::DeclareAttacker) {
+                    let offered = actions(&mut attack);
+                    let index = offered.iter().position(|a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == attacker))
+                        .or_else(|| offered.iter().position(|a| matches!(a, Action::DeclareAttacker { attack: None, .. }))).unwrap();
+                    attack.step(index as i64).unwrap();
+                }
+                attack
+            };
+            let trigger = until(start, "trigger", |e| {
+                let g = e.fixture_game_mut();
+                g.state.stack_objects.len() == 1 && g.state.priority.consecutive_passes == 1
+            });
+            let mut pick = follow(&trigger, &[("resolve", 0)]);
+            assert_eq!(
+                actions(&mut pick)
+                    .iter()
+                    .filter(|a| matches!(a, Action::SelectCard { .. }))
+                    .count(),
+                r.size
+            );
+            points.push(("resolve-batch".into(), trigger));
+            points.push(("pick".into(), pick.fork().unwrap()));
+            if r.state == "miasma-discard" {
+                for _ in 0..r.size {
+                    choose(&mut pick, |a| matches!(a, Action::SelectCard { .. }));
+                }
+                assert_eq!(
+                    actions(&mut pick)
+                        .iter()
+                        .filter(|a| matches!(a, Action::ChooseTarget { .. }))
+                        .count(),
+                    r.size + 1
+                );
+                points.push(("targets".into(), pick));
+            }
+            return points;
+        }
         "mindskinner-mill" | "mindskinner-order" => {
             let mut attack = combat(root, false).unwrap();
             while attack.action_space_kind() == Some(ActionSpaceKind::DeclareAttacker) {
@@ -402,4 +579,31 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
     }
     points.push(("priority".into(), e));
     points
+}
+
+// Both abilities allow zero targets. Exercise every transfer and debuff.
+pub(super) fn target_path(root: &Env, n: usize) -> Vec<i64> {
+    let mut env = root.fork().unwrap();
+    let mut path = vec![];
+    let mut targets = 0;
+    for _ in 0..5 * n + 8 {
+        let offered = actions(&mut env);
+        let index = if env.action_space_kind() == Some(ActionSpaceKind::Priority) {
+            if env.fixture_game_mut().state.stack_objects.is_empty() {
+                assert_eq!(targets, n);
+                return path;
+            }
+            super::first_action(&mut env, "resolve").unwrap()
+        } else {
+            let i = offered
+                .iter()
+                .position(|a| matches!(a, Action::SelectCard { .. } | Action::ChooseTarget { .. }))
+                .unwrap_or(0);
+            targets += usize::from(matches!(offered[i], Action::ChooseTarget { .. }));
+            i
+        };
+        path.push(index as i64);
+        env.step(index as i64).unwrap();
+    }
+    panic!("targeted triggers did not settle")
 }
