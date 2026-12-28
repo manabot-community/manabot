@@ -19468,7 +19468,7 @@ fn sozin_payment_setup() -> Scenario {
         .suspended_decision
         .as_ref()
         .unwrap()
-        .frame
+        .execution
         .targets
         .slots
         .is_empty());
