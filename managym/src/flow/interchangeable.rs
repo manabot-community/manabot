@@ -1521,7 +1521,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             owed,
             receipt,
             stage: _,
-            evidence_collected: _,
+            evidence_batches: _,
         } = payment;
         match operation {
             Operation::Spell {
@@ -1625,7 +1625,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             if_paid: _,
             if_declined: _,
             times_paid: _,
-            evidence_collected: _,
+            evidence_batches: _,
             entry,
             spends,
             counters_on_decline,

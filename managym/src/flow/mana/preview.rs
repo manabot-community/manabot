@@ -339,7 +339,7 @@ impl Game {
                             owed,
                             operation,
                             receipt: Default::default(),
-                            evidence_collected: 0,
+                            evidence_batches: Vec::new(),
                         }),
                     });
                     Some(cost)
@@ -429,7 +429,7 @@ impl Game {
                         owed,
                         operation,
                         receipt: Default::default(),
-                        evidence_collected: 0,
+                        evidence_batches: Vec::new(),
                     }),
                 });
                 Some(cost)

@@ -3086,7 +3086,7 @@ mod tests {
                 owed: vec![CostComponent::mana(ManaCost::default())],
                 receipt: Default::default(),
                 stage: Default::default(),
-                evidence_collected: 0,
+                evidence_batches: Vec::new(),
             }),
         });
         let obs_err = Observation::try_new(&game, &[]).unwrap_err();

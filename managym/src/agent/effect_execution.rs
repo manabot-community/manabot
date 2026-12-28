@@ -4386,7 +4386,7 @@ mod tests {
                     help: Default::default(),
                 }],
                 receipt,
-                evidence_collected: 0,
+                evidence_batches: Vec::new(),
             }),
         });
 

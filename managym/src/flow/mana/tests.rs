@@ -220,7 +220,7 @@ fn announced_payment_owes_life_after_mana_across_nested_callers() {
         owed: game.cost_components(player, &operation).unwrap(),
         operation,
         receipt: Default::default(),
-        evidence_collected: 0,
+        evidence_batches: Vec::new(),
     };
     assert_eq!(game.payment_help(player, &payment).waterbend, 1);
     assert_eq!(
@@ -3097,7 +3097,7 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
         owed: game.cost_components(player, &operation).unwrap(),
         operation,
         receipt: Default::default(),
-        evidence_collected: 0,
+        evidence_batches: Vec::new(),
     };
     game.pending_choice = Some(PendingChoice::Pay {
         player,
@@ -3184,7 +3184,7 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
         owed: convoke_game.cost_components(player, &op).unwrap(),
         operation: op,
         receipt: Default::default(),
-        evidence_collected: 0,
+        evidence_batches: Vec::new(),
     };
     convoke_game.pending_choice = Some(PendingChoice::Pay {
         player,
@@ -3280,7 +3280,7 @@ fn indexed_filter_fees_and_useful_tap_offers_preserve_exact_semantics() {
         owed: game.cost_components(player, &op).unwrap(),
         operation: op,
         receipt: Default::default(),
-        evidence_collected: 0,
+        evidence_batches: Vec::new(),
     };
     game.pending_choice = Some(PendingChoice::Pay {
         player,

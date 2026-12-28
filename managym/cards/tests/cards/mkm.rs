@@ -8784,18 +8784,21 @@ mod karlov_creatures_evidence_and_case_events {
     }
 
     /// Ruling 9c02558d71f4: collecting evidence for the alternative cost and for
-    /// the additional cost are two collections, so Evidence Examiner investigates twice.
+    /// the additional cost are two collections, so Evidence Examiner investigates
+    /// twice and Chalk Outline sees two batches leave the graveyard.
     #[test]
     fn conspiracy_unraveler_alternative_and_additional_evidence_collect_twice() {
         let mut s = board(&[
             "Conspiracy Unraveler",
             "Evidence Examiner",
+            "Chalk Outline",
             "Crimestopper Sprite",
             "Hill Giant",
             "Gray Ogre",
         ]);
         s.force_permanent_on_battlefield(0, "Conspiracy Unraveler");
         s.force_permanent_on_battlefield(0, "Evidence Examiner");
+        s.force_permanent_on_battlefield(0, "Chalk Outline");
         let fodder: Vec<_> = (0..6)
             .map(|i| plant_in_graveyard(&mut s, 0, if i < 3 { "Hill Giant" } else { "Gray Ogre" }))
             .collect();
@@ -8807,13 +8810,15 @@ mod karlov_creatures_evidence_and_case_events {
             select_card(&mut s, f);
         }
         choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-        eprintln!("B {:?}", s.action_space());
         for &f in &fodder[4..] {
             select_card(&mut s, f);
         }
         choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
         settle(&mut s);
-        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 2);
+        // Each collection is its own exile event: Evidence Examiner and
+        // Chalk Outline both trigger twice.
+        assert_eq!(s.battlefield_permanents_named(0, "Detective Token").len(), 2);
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 4);
     }
 
     /// Ruling 6241b69a09d3: evidence that cannot be met is not offered, even when
