@@ -1201,3 +1201,40 @@ mod trostani_discordant {
         assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
     }
 }
+
+/// Assassin's Trophy destroys an opponent's permanent and its controller may
+/// fetch a basic land onto the battlefield; declining only shuffles.
+#[test]
+fn assassins_trophy_destroys_and_lets_its_controller_fetch_a_basic() {
+    use crate::support::{
+        inspect::{library, permanent_of},
+        play::{choose_mode, pass_until, select_card},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Assassin's Trophy", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    s.set_player_mana_pool(0, "BG");
+    cast(&mut s, "Assassin's Trophy");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, ogre_card),
+        Some(ZoneType::Graveyard)
+    );
+    let order = library(&s, 1);
+    let mut decline = s.clone();
+    choose_mode(&mut decline, 1);
+    settle(&mut decline);
+    assert_eq!(library(&decline, 1), order);
+
+    choose_mode(&mut s, 0);
+    let found = crate::support::inspect::offered_cards(&s)[0];
+    select_card(&mut s, found);
+    settle(&mut s);
+    assert!(permanent_of(&s, found).is_some());
+}

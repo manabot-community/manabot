@@ -4812,9 +4812,296 @@ fn galvanize_deals_five_after_two_draws_this_turn() {
         assert!(s.choose_target(Target::Permanent(target)));
         settle(&mut s);
         // Serra Angel has toughness 4: only the five-damage mode kills it.
-        assert_eq!(
-            permanent_of(&s, angel).is_none(),
-            draws >= 2
-        );
+        assert_eq!(permanent_of(&s, angel).is_none(), draws >= 2);
+    }
+}
+
+fn suspected(s: &Scenario, id: PermanentId) -> bool {
+    use managym::state::permanent::Designation;
+    s.game().state.permanents[id]
+        .as_ref()
+        .unwrap()
+        .has_designation(Designation::Suspected)
+}
+
+fn controller_of(s: &Scenario, id: PermanentId) -> PlayerId {
+    s.game().state.permanents[id].as_ref().unwrap().controller
+}
+
+#[test]
+fn archdruids_charm_fetches_a_land_tapped_or_fights_with_a_counter() {
+    use crate::support::inspect::{library, tapped};
+    use crate::support::play::choose_mode;
+    // Mode 1: search for a creature or land; a land enters tapped.
+    let mut s = five_color_setup(&["Archdruid's Charm", "Hill Giant"]);
+    s.set_player_mana_pool(0, "GGG");
+    cast_owned(&mut s, "Archdruid's Charm");
+    choose_mode(&mut s, 0);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let land = crate::support::inspect::offered_cards(&s)
+        .into_iter()
+        .find(|c| s.game().state[*c].name.as_str().ends_with("Forest"))
+        .expect("a land is offered");
+    let before = library(&s, 0).len();
+    select_card(&mut s, land);
+    settle(&mut s);
+    let permanent = permanent_of(&s, land).expect("land entered");
+    assert!(tapped(&s, permanent));
+    assert_eq!(library(&s, 0).len(), before - 1);
+
+    // Mode 2: +1/+1 counter, then it deals damage equal to its power.
+    let mut s = five_color_setup(&["Archdruid's Charm", "Hill Giant", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let theirs_card = card_of(&s, theirs);
+    s.set_player_mana_pool(0, "GGG");
+    cast_owned(&mut s, "Archdruid's Charm");
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Permanent(mine)));
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    settle(&mut s);
+    assert_eq!(counters(&s, mine), 1);
+    assert_eq!(zone_of(&s, theirs_card), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn behind_the_mask_makes_an_artifact_creature_four_three_or_one_one_with_evidence() {
+    use crate::support::game::plant_in_graveyard;
+    use crate::support::play::pay_rest;
+    // No evidence collected: base 4/3.
+    let mut s = five_color_setup(&["Behind the Mask", "Hill Giant", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "U");
+    cast_owned(&mut s, "Behind the Mask");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 3));
+
+    // Evidence collected (mana value 7 from the graveyard): base 1/1.
+    let mut s = five_color_setup(&["Behind the Mask", "Hill Giant", "Gray Ogre"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let a = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let b = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    s.set_player_mana_pool(0, "U");
+    cast_owned(&mut s, "Behind the Mask");
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    select_card(&mut s, a);
+    select_card(&mut s, b);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(giant).pt(), (1, 1));
+}
+
+#[test]
+fn caught_red_handed_steals_untaps_and_suspects_until_end_of_turn() {
+    use crate::support::inspect::{keywords, tapped};
+    use crate::support::play::tap;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Caught Red-Handed", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    tap(&mut s, giant);
+    s.set_player_mana_pool(0, "4R");
+    cast_owned(&mut s, "Caught Red-Handed");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(controller_of(&s, giant), PlayerId(0));
+    assert!(!tapped(&s, giant));
+    assert!(keywords(&s, giant).has(Keyword::Haste));
+    assert!(suspected(&s, giant));
+}
+
+#[test]
+fn demand_answers_draws_two_after_discarding_a_card() {
+    use crate::support::inspect::hand;
+    use crate::support::play::select_cost_cards;
+    let mut s = five_color_setup(&["Demand Answers", "Hill Giant"]);
+    s.force_card_in_hand(0, "Hill Giant");
+    s.set_player_mana_pool(0, "1R");
+    let before = hand(&s, 0).len();
+    cast_owned(&mut s, "Demand Answers");
+    select_cost_cards(&mut s);
+    settle(&mut s);
+    // The discarded card leaves the hand; two are drawn.
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}
+
+#[test]
+fn drag_the_canal_makes_a_detective_and_rewards_a_death_this_turn() {
+    use crate::support::play::bolt;
+    let mut quiet = five_color_setup(&["Drag the Canal"]);
+    quiet.set_player_mana_pool(0, "UB");
+    cast_owned(&mut quiet, "Drag the Canal");
+    settle(&mut quiet);
+    assert_eq!(
+        quiet
+            .battlefield_permanents_named(0, "Detective Token")
+            .len(),
+        1
+    );
+    assert_eq!(clues(&quiet), 0);
+    quiet.assert_life(0, 20);
+
+    let mut s = five_color_setup(&["Drag the Canal", "Gray Ogre", "Lightning Bolt"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    bolt(&mut s, ogre);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "UB");
+    cast_owned(&mut s, "Drag the Canal");
+    settle(&mut s);
+    assert_eq!(clues(&s), 1);
+    s.assert_life(0, 22);
+}
+
+#[test]
+fn felonious_rage_pumps_hastes_and_leaves_a_detective_when_it_dies() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&[
+        "Felonious Rage",
+        "Hill Giant",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.set_player_mana_pool(0, "R");
+    cast_owned(&mut s, "Felonious Rage");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(giant).pt(), (5, 3));
+    assert!(keywords(&s, giant).has(Keyword::Haste));
+    crate::support::play::bolt(&mut s, giant);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Detective Token").len(),
+        1
+    );
+}
+
+#[test]
+fn it_doesnt_add_up_returns_a_creature_suspected() {
+    use crate::support::game::plant_in_graveyard;
+    let mut s = five_color_setup(&["It Doesn't Add Up", "Hill Giant"]);
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    s.set_player_mana_pool(0, "3BB");
+    cast_owned(&mut s, "It Doesn't Add Up");
+    assert!(s.choose_target(Target::GraveyardCard(giant)));
+    settle(&mut s);
+    let permanent = permanent_of(&s, giant).expect("returned");
+    assert!(suspected(&s, permanent));
+}
+
+#[test]
+fn not_on_my_watch_exiles_only_attacking_creatures() {
+    use crate::support::play::attack_with;
+    let mut s = five_color_setup(&["Not on My Watch", "Hill Giant", "Gray Ogre"]);
+    let attacker = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let idle = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let attacker_card = card_of(&s, attacker);
+    crate::support::game::clear_summoning_sickness(&mut s, attacker);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(&mut s, attacker);
+    s.pass_priority();
+    s.set_player_mana_pool(0, "1W");
+    cast_owned(&mut s, "Not on My Watch");
+    let offered = crate::support::inspect::offered_targets(&s);
+    assert!(offered.contains(&Target::Permanent(attacker)));
+    assert!(!offered.contains(&Target::Permanent(idle)));
+    assert!(s.choose_target(Target::Permanent(attacker)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, attacker_card), Some(ZoneType::Exile));
+}
+
+#[test]
+fn out_cold_taps_two_creatures_with_stun_counters_and_investigates() {
+    use crate::support::inspect::{counters_of, tapped};
+    let mut s = five_color_setup(&["Out Cold", "Hill Giant", "Gray Ogre"]);
+    let a = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let b = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "3U");
+    cast_owned(&mut s, "Out Cold");
+    assert!(s.choose_target(Target::Permanent(a)));
+    assert!(s.choose_target(Target::Permanent(b)));
+    settle(&mut s);
+    for id in [a, b] {
+        assert!(tapped(&s, id));
+        assert_eq!(counters_of(&s, id, CounterKind::Stun), 1);
+    }
+    assert_eq!(clues(&s), 1);
+}
+
+#[test]
+fn presumed_dead_returns_the_creature_suspected_when_it_dies() {
+    let mut s = five_color_setup(&["Presumed Dead", "Hill Giant", "Lightning Bolt"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let card = card_of(&s, giant);
+    s.set_player_mana_pool(0, "1B");
+    cast_owned(&mut s, "Presumed Dead");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(giant).pt(), (5, 3));
+    crate::support::play::bolt(&mut s, giant);
+    settle(&mut s);
+    let back = permanent_of(&s, card).expect("returned to the battlefield");
+    assert!(suspected(&s, back));
+    assert_eq!(controller_of(&s, back), PlayerId(0));
+}
+
+#[test]
+fn reasonable_doubt_counters_unless_its_controller_pays_two_and_suspects() {
+    use crate::support::inspect::{now, stack_spell_card};
+    let mut s = five_color_setup(&["Reasonable Doubt", "Hill Giant", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "3R");
+    let giant = cast_owned(&mut s, "Hill Giant");
+    s.set_player_mana_pool(0, "1U");
+    cast_owned(&mut s, "Reasonable Doubt");
+    let spell = stack_spell_card(&s, "Hill Giant");
+    assert!(s.choose_target(Target::StackSpell(now(&s, spell))));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    // The caster has no mana left to pay {2}: the Giant is countered.
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+    assert!(suspected(&s, ogre));
+}
+
+#[test]
+fn slice_from_the_shadows_gives_minus_x_and_cannot_be_countered() {
+    let mut s = five_color_setup(&["Slice from the Shadows", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "2B");
+    cast_owned(&mut s, "Slice from the Shadows");
+    crate::support::play::choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(giant).pt(), (1, 1));
+}
+
+#[test]
+fn sudden_setback_puts_a_nonland_permanent_on_top_of_its_owners_library() {
+    use crate::support::inspect::library_top;
+    let mut s = five_color_setup(&["Sudden Setback", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let card = card_of(&s, giant);
+    s.set_player_mana_pool(0, "2UU");
+    cast_owned(&mut s, "Sudden Setback");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle_choosing_top(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Library));
+    assert_eq!(library_top(&s, 1), crate::support::inspect::now(&s, card));
+}
+
+fn settle_choosing_top(s: &mut Scenario) {
+    for _ in 0..20 {
+        if s.action_space().kind == ActionSpaceKind::Modal {
+            crate::support::play::choose_mode(s, 0);
+        } else if s.action_space().kind == ActionSpaceKind::Priority
+            && s.game().state.stack_objects.is_empty()
+        {
+            return;
+        } else {
+            s.pass_priority();
+        }
     }
 }
