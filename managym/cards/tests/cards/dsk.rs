@@ -11912,6 +11912,8 @@ mod richer_rooms {
     #[test]
     fn prop_room_does_not_untap_a_stunned_creature_but_removes_its_stun_counter() {
         let mut s = five_color_unfunded_setup(&[THEATER, "Gray Ogre", "Hill Giant"]);
+        // Overlapping grants still give each creature a single untap attempt.
+        room(&mut s, SpellProfile::SplitRight);
         room(&mut s, SpellProfile::SplitRight);
         let plain = put_onto_battlefield(&mut s, 0, "Gray Ogre");
         let stunned = put_onto_battlefield(&mut s, 0, "Hill Giant");

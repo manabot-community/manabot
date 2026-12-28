@@ -30,7 +30,7 @@ use crate::{
         },
         card::{
             CardDefId, Keyword, PrintedCharacteristics, ReplacementEffect, StaticAbility,
-            TransformAction,
+            StaticScope, TransformAction,
         },
         effect::{Affected, ContinuousEffect, CopyException, EffectDuration, Modification},
         game_object::{
@@ -518,12 +518,23 @@ impl Game {
     /// ability.
     pub(crate) fn untap_during_other_untap_steps(&mut self, active: PlayerId) {
         let other = PlayerId(1 - active.0);
+        static YOUR_CREATURES: std::sync::LazyLock<StaticScope> =
+            std::sync::LazyLock::new(|| StaticScope::you_control(CardPredicate::creature()));
+        let mut collected_creatures = false;
         let mut untapping: Vec<PermanentId> = Vec::new();
         for (source, view) in self.layer_views(self.iter_battlefield_permanents(other)) {
             for ability in &view.static_abilities {
                 match ability {
                     StaticAbility::UntapsDuringOtherUntapSteps => untapping.push(source),
                     StaticAbility::UntapsPermanentsDuringOtherUntapSteps(scope) => {
+                        // This scope depends only on the controller. Other scopes
+                        // can refer to the source even when their text is identical.
+                        if scope == &*YOUR_CREATURES {
+                            if collected_creatures {
+                                continue;
+                            }
+                            collected_creatures = true;
+                        }
                         let asker = Asker::Source(self.live_permanent(source).object);
                         untapping.extend(self.iter_battlefield_permanents(other).filter(|&id| {
                             self.matches_static_scope(scope, Some(source), other, id, other, |p| {
@@ -1191,7 +1202,7 @@ impl Game {
             ))),
             record(Modification::GrantStatic(Box::new(
                 StaticAbility::restriction(
-                    crate::state::card::StaticScope::This,
+                    StaticScope::This,
                     crate::state::card::Restriction::CantBlock,
                 ),
             ))),
