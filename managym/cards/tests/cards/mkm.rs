@@ -8903,6 +8903,43 @@ mod karlov_creatures_turn_face_up_counters {
         assert_eq!(pt(&s, id), (2, 1));
     }
 
+    /// CR 616.1, 122.6: two counter doublers both apply to the as-turned-face-up
+    /// counters; the batch is routed through the frame, never dropped.
+    #[test]
+    fn bubble_smuggler_turned_up_under_two_doublers_gets_sixteen_counters() {
+        let mut s = board(&["Bubble Smuggler", "Doubling Season"]);
+        s.force_permanent_on_battlefield(0, "Doubling Season");
+        s.force_permanent_on_battlefield(0, "Doubling Season");
+        let id = face_down(&mut s, "Bubble Smuggler");
+        unmask(&mut s, "5U");
+        settle(&mut s);
+        let id = s
+            .battlefield_permanents_named(0, "Bubble Smuggler")
+            .first()
+            .copied()
+            .unwrap_or(id);
+        assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), 16);
+    }
+
+    /// CR 614.12: a cloaked creature that has lost its abilities (Dress Down)
+    /// turns face up without its as-turned-face-up counters.
+    #[test]
+    fn cloaked_bubble_smuggler_under_dress_down_gets_no_counters() {
+        let mut s = board(&["Bubble Smuggler", "Dress Down"]);
+        s.force_permanent_on_battlefield(0, "Dress Down");
+        let card = crate::support::inspect::library_card(&s, 0, "Bubble Smuggler");
+        let object = s
+            .game_mut()
+            .cloak(card, managym::state::game_object::PlayerId(0));
+        s.set_player_mana_pool(0, "5UUUU");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(&mut s, |a| matches!(a, Action::TurnFaceUp { object: o, .. } if *o == object));
+        settle(&mut s);
+        assert!(!s.game().state[object].is_face_down());
+        let id = s.game().state.permanent_of(object).expect("permanent");
+        assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), 0);
+    }
+
     #[test]
     fn crowd_control_warden_counts_other_creatures_on_entering_and_on_turning_up() {
         let mut s = board(&["Crowd-Control Warden", "Hill Giant"]);
