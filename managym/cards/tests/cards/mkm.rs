@@ -3692,6 +3692,38 @@ mod part_1_compositions {
         assert!(!can_play_land(&s, tops[0]), "spell on the stack");
     }
 
+    /// The grant lasts until the end of the damaged creature's controller's next
+    /// turn, so an opponent plays the exiled land on their turn and loses it after.
+    #[test]
+    fn expedited_inheritance_opponent_plays_exiled_land_on_their_turn_then_loses_it() {
+        use crate::support::{
+            game::pin_library_top,
+            inspect::can_play_land,
+            play::{bolt, settle_answering_may},
+        };
+        use managym::flow::turn::StepKind;
+        let mut s = board(&[
+            "Expedited Inheritance",
+            "Hill Giant",
+            "Lightning Bolt",
+            "Forest",
+        ]);
+        put_onto_battlefield(&mut s, 0, "Expedited Inheritance");
+        let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let tops = pin_library_top(&mut s, 1, &["Forest", "Forest", "Forest"]);
+        bolt(&mut s, theirs);
+        settle_answering_may(&mut s, true);
+        let exiled = tops;
+        assert_eq!(zone_of(&s, exiled[0]), Some(ZoneType::Exile));
+        s.advance_to_active_step(1, StepKind::Main);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_play_land(&s, exiled[0]), "their next turn");
+        s.advance_to_active_step(0, StepKind::Main);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_play_land(&s, exiled[0]), "expired after that turn");
+    }
+
     fn face_down_weapon(
         giants: usize,
     ) -> (
@@ -4427,4 +4459,96 @@ fn illicit_masquerade_ignores_creatures_without_an_impostor_counter() {
     resolve_everything(&mut s);
     assert_eq!(zone_of(&s, plain_card), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+}
+
+/// A token with an impostor counter dies: it cannot be exiled (CR 111.7), but
+/// the trigger still returns another creature card (ruling 3fb6bf1849e7).
+#[test]
+fn illicit_masquerade_token_with_an_impostor_counter_still_returns_another_card() {
+    use crate::support::play::{bolt, resolve_everything};
+    let (mut s, _ogre, giant) = impostor_ogre();
+    let token = s
+        .game_mut()
+        .create_token("token.ally", PlayerId(0))
+        .unwrap();
+    s.game_mut().state.permanents[token]
+        .as_mut()
+        .unwrap()
+        .change_counters(CounterKind::Impostor, 1);
+    bolt(&mut s, token);
+    resolve_everything(&mut s);
+    let _ = s.choose_target(Target::GraveyardCard(giant));
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Battlefield));
+}
+
+/// Blood Spatter Analysis adds one bloodstain counter for a batch of creatures
+/// dying together, however many die (CR 603.2c).
+#[test]
+fn blood_spatter_analysis_batched_deaths_add_one_counter() {
+    use crate::support::{
+        game::{enter_battlefield, pin_top},
+        inspect::counters_of,
+        play::{cast, resolve_everything, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Blood Spatter Analysis", "Hill Giant", "Day of Judgment"]);
+    pin_top(&mut s, &["Forest", "Forest", "Forest", "Forest"]);
+    let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let spatter = enter_battlefield(&mut s, "Blood Spatter Analysis");
+    let _ = s.choose_target(Target::Permanent(victim));
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, spatter, CounterKind::Bloodstain), 1);
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "2WW");
+    cast(&mut s, "Day of Judgment");
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, spatter, CounterKind::Bloodstain), 2);
+}
+
+/// Connecting the Dots exiles face down: the opponent's `Observation` shows no
+/// card in the exile row, and neither does the owner's ("You can't look at it", CR 406.3).
+#[test]
+fn connecting_the_dots_face_down_exile_is_hidden_from_the_opponent() {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with};
+    use managym::agent::observation::Observation;
+    let mut s = five_color_setup(&["Connecting the Dots", "Hill Giant"]);
+    put_onto_battlefield(&mut s, 0, "Connecting the Dots");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_summoning_sickness(&mut s, giant);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, giant);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
+    let theirs = Observation::for_player(s.game(), PlayerId(1));
+    let mine = Observation::for_player(s.game(), PlayerId(0));
+    let in_exile = |cards: &[managym::agent::observation::CardData]| {
+        cards.iter().filter(|c| c.zone == ZoneType::Exile).count()
+    };
+    assert_eq!(
+        in_exile(&theirs.opponent_cards),
+        0,
+        "hidden from the opponent"
+    );
+    assert_eq!(in_exile(&mine.agent_cards), 0, "nobody may look at it");
+}
+
+/// "Discard your hand" is payable with an empty hand (ruling 3a941c527ad8).
+#[test]
+fn connecting_the_dots_discard_hand_cost_is_payable_with_an_empty_hand() {
+    use crate::support::{inspect::hand, play::activate};
+    let mut s = five_color_setup(&["Connecting the Dots"]);
+    let dots = put_onto_battlefield(&mut s, 0, "Connecting the Dots");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::PostcombatMain);
+    for card in hand(&s, 0) {
+        move_card(&mut s, card, ZoneType::Graveyard);
+    }
+    s.set_player_mana_pool(0, "1R");
+    activate(&mut s, dots, 0);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Connecting the Dots")
+        .is_empty());
 }
