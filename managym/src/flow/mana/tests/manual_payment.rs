@@ -366,7 +366,8 @@ fn resolving_cast_payornot_mana_ability() {
             offer: CastOffer::new(OfferedCards::Zone(ZoneType::Hand)),
             spends: None,
         }),
-    );
+    )
+    .unwrap();
     game.tick().unwrap();
     step_action(
         &mut game,
@@ -1157,7 +1158,7 @@ fn fixed_mana_suffix_reads_life_through_damage_replacement() {
     };
     assert_eq!(citadel_damage(&game), -3);
     let mut fork = game.clone();
-    fork.change_life(player, 1);
+    fork.change_life(player, 1).unwrap();
     assert_eq!(citadel_damage(&fork), -4);
     assert_eq!(citadel_damage(&game), -3);
     announce_activation(&mut game, player, source);
@@ -1573,7 +1574,8 @@ fn ordinary_mana_boards_stay_on_the_pure_solver() {
         }
         if matches!(first, "Badgermole Cub" | "Air Nomad Legacy") {
             let frame = Frame::new(player, vec![Effect::create_tokens("token.treasure", 1)]);
-            game.run_frame(frame.with_root(crate::flow::decision::RootCompletion::Continue));
+            game.run_execution(frame.with_root(crate::flow::decision::RootCompletion::Continue))
+                .unwrap();
         }
         assert!(
             game.can_pay_with_mana_abilities(player, &ManaCost::parse(cost), None),
@@ -2433,7 +2435,8 @@ fn mana_counter_cost_preserves_enclosing_payment() {
             game.continue_resolution(
                 Frame::new(player, Vec::new()),
                 Some(Decision::Payment(payment)),
-            );
+            )
+            .unwrap();
             game.tick().unwrap();
         } else {
             cast_only_card(game, player, "Gray Ogre");
@@ -2531,7 +2534,8 @@ fn declinable_ward_with_life_allows_floating_mana() {
             Vec::new(),
             Vec::new(),
         ))),
-    );
+    )
+    .unwrap();
     game.tick().unwrap();
     assert!(game
         .action_space()
@@ -3952,7 +3956,8 @@ fn player_counter_payment_checks_the_whole_cost_and_spends_once() {
                 Vec::new(),
                 Vec::new(),
             ))),
-        );
+        )
+        .unwrap();
         game.tick().unwrap();
         let pay = Action::PayCost { player };
         assert_eq!(

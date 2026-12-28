@@ -6405,7 +6405,12 @@ or moves. Retired proposals stay out of decisions, observations and replay
 hashes.
 
 Doubling one Lightning Bolt with Twinflame Tyrant edits its node in place
-(`Rewrite::Replace`). The node, order and applied replacement stay inline.
+(`Rewrite::Replace`). The node, order, candidate, applied replacement and
+result stay inline. A candidate can still own a boxed predicate. Once
+replacements and damage consequences settle, a lone hit, life change or
+counter change can commit without collecting departure snapshots. Combat
+assignments, state-based deaths and events with extra instructions still run
+through the simultaneous commit path.
 Harm's Way and Nomads en-Kor can redirect part of a hit (`Rewrite::Split`).
 The new node inherits exactly the replacements applied at the split.
 `BatchResources` holds redirected portions until their parent finishes its
@@ -6416,7 +6421,9 @@ recipients in order by stable ID.
 
 Caller-less immediate batches (`complete_immediate_batch`,
 `apply_immediate_event`) decline optional entry copies and declinable
-replacements. Mandatory choices require a retained caller.
+replacements. If a mandatory choice needs a retained caller, they return
+`AgentError` before committing that batch. A failure in a later consequence
+does not undo an earlier batch.
 [`state/hash/event.rs`](../managym/src/state/hash/event.rs) preserves the
 v61 layout of suspended batches. Redirection recipients serialize the
 positions they had when the choice was offered.

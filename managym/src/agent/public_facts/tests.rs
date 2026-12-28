@@ -570,7 +570,7 @@ fn public_facts_empty_slice_has_a_board_and_passes_split_on_public_changes() {
     assert!(slice.group_header.is_empty());
 
     game.record_public_pass(player);
-    game.change_life(player, -1);
+    game.change_life(player, -1).unwrap();
     game.record_public_pass(game.non_active_player());
     let turn = game.state.turn.turn_number;
     game.state.turn.turn_number += 1;
@@ -1242,7 +1242,7 @@ fn public_facts_resolution_payment_records_waterbend_taps() {
         .unwrap();
     let creature_id = game.permanent_event_ref(creature).unwrap().entity;
     game.enable_public_facts();
-    game.run_frame(Frame::new(
+    game.run_execution(Frame::new(
         player,
         vec![Effect::OptionalPayment {
             cost: Box::new(PaymentCost::waterbend(1)),
@@ -1251,7 +1251,8 @@ fn public_facts_resolution_payment_records_waterbend_taps() {
             if_paid: Vec::new(),
             if_declined: Vec::new(),
         }],
-    ));
+    ))
+    .unwrap();
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
     choose(
         &mut game,
@@ -1294,7 +1295,7 @@ fn public_facts_resolution_sacrifice_records_the_committed_board() {
         .unwrap();
     let creature_id = game.permanent_event_ref(creature).unwrap().entity;
     game.enable_public_facts();
-    game.run_frame(Frame::new(
+    game.run_execution(Frame::new(
         player,
         vec![Effect::OptionalPayment {
             cost: Box::new(PaymentCost::Sacrifice(SacrificeCost {
@@ -1309,7 +1310,8 @@ fn public_facts_resolution_sacrifice_records_the_committed_board() {
             if_paid: Vec::new(),
             if_declined: Vec::new(),
         }],
-    ));
+    ))
+    .unwrap();
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
     choose(&mut game, |action| {
         matches!(action, Action::SelectCard { .. })
@@ -1452,7 +1454,8 @@ fn public_facts_private_scry_order_is_invariant() {
     let pair = [false, true].map(|reverse| {
         let mut game = root.rollback_snapshot();
         let frame = Frame::new(player, vec![Effect::scry(2)]);
-        game.run_frame(frame.with_root(RootCompletion::Continue));
+        game.run_execution(frame.with_root(RootCompletion::Continue))
+            .unwrap();
         for _ in 0..2 {
             game.publish_action_space(game.suspended_decision_action_space().unwrap());
             let space = game.action_space().unwrap();
@@ -1478,7 +1481,9 @@ fn public_facts_private_scry_order_is_invariant() {
     assert_eq!(pair[0], pair[1]);
 
     let mut branch = root.rollback_snapshot();
-    branch.run_frame(Frame::new(player, vec![Effect::scry(2)]));
+    branch
+        .run_execution(Frame::new(player, vec![Effect::scry(2)]))
+        .unwrap();
     for to_bottom in [true, false] {
         branch.publish_action_space(branch.suspended_decision_action_space().unwrap());
         choose(
@@ -1502,13 +1507,14 @@ fn public_facts_surveil_commits_counts_and_the_public_graveyard() {
     let mut game = ready_game(false, DecklistMode::Closed);
     let player = game.active_player();
     game.enable_public_facts();
-    game.run_frame(Frame::new(
+    game.run_execution(Frame::new(
         player,
         vec![
             Effect::surveil(3),
             Effect::move_to(ObjectSelector::CardsThisWay, ZoneType::Hand),
         ],
-    ));
+    ))
+    .unwrap();
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
     choose(&mut game, |action| {
         matches!(action, Action::SelectCard { .. })
@@ -1647,7 +1653,7 @@ fn public_facts_does_not_cut_during_a_face_down_exile_move() {
             .arrival
             .into_id();
         assert!(branch.is_face_down_in_exile(exiled));
-        branch.change_life(player, -1);
+        branch.change_life(player, -1).unwrap();
         assert!(fact_log(&branch).boards.is_empty());
         branch.state.cast_permissions.grant(PlayGrant::new(
             exiled,

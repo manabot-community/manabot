@@ -1829,8 +1829,7 @@ impl Game {
             if let Some(sink) = game.presentation.as_deref_mut() {
                 sink.land_play = Some(object);
             }
-            game.commit_land_play(player, object, profile, tapped, entry_modifications);
-            Ok(())
+            game.commit_land_play(player, object, profile, tapped, entry_modifications)
         })
     }
 
@@ -1853,7 +1852,7 @@ impl Game {
         profile: SpellProfile,
         tapped: bool,
         modifications: Vec<Modification>,
-    ) {
+    ) -> Result<(), AgentError> {
         let controller = (self.state[object].owner != player).then_some(player);
         let from = self.state.zones.zone_of(object);
         if from.is_none() {
@@ -1913,7 +1912,7 @@ impl Game {
                 card,
                 from,
             });
-        self.run_frame(frame.with_root(root));
+        self.run_execution(frame.with_root(root))
     }
 
     pub(crate) fn cast_spell_action(

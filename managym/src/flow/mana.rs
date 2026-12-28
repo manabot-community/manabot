@@ -5417,7 +5417,8 @@ impl Game {
         *fork.state.suspended_decision_mut() = None;
         let mut frame = Frame::new(player, suffix.to_vec());
         frame.bind_source(Some(object), Some(object));
-        fork.run_frame(frame.with_root(RootCompletion::Continue));
+        fork.run_execution(frame.with_root(RootCompletion::Continue))
+            .ok()?;
         let before = self.state.revisions();
         let after = fork.state.revisions();
         // A replacement choice or a write beyond the payer's life, an
@@ -6392,7 +6393,7 @@ impl Game {
         self.life_budget(player)
             .pay(1)
             .ok_or_else(|| AgentError("cannot pay 1 life".into()))?;
-        self.pay_life(player, 1);
+        self.pay_life(player, 1)?;
         self.state
             .mana_pool_mut(player)
             .add(&Mana::single(Color::Colorless), origin);
@@ -9355,7 +9356,7 @@ impl Game {
         ) {
             let caller = self.state.suspended_decision_mut().take().unwrap();
             let announced = matches!(&caller.decision, Decision::ManaUpfront {activation,..} if activation.announced_x.is_some());
-            self.complete_mana_upfront(caller);
+            self.complete_mana_upfront(caller)?;
             // X = 0 produces no color decision even with trivial choices visible.
             if announced
                 && matches!(self.state.suspended_decision.as_ref().map(|s| &s.decision),
@@ -9409,7 +9410,7 @@ impl Game {
     }
 
     /// Commit the remaining activation costs before evaluating its mana output.
-    fn complete_mana_upfront(&mut self, caller: SuspendedResolution) {
+    fn complete_mana_upfront(&mut self, caller: SuspendedResolution) -> Result<(), AgentError> {
         let Decision::ManaUpfront {
             player,
             permanent,
@@ -9439,7 +9440,7 @@ impl Game {
                 self.exert_permanent(object, player);
             }
         }
-        self.pay_life(player, activation.life.amount);
+        self.pay_life(player, activation.life.amount)?;
         let mut events: Vec<_> = activation
             .sacrificed()
             .filter(|&target| self.state.permanent_of(target).is_some())
@@ -9494,8 +9495,7 @@ impl Game {
             && activation.graveyard_exile == 0
             && activation.exile.is_none()
         {
-            self.complete_mana_output(output, caller.execution);
-            return;
+            return self.complete_mana_output(output, caller.execution);
         }
         let mut costs = Frame::new(player, Vec::new());
         costs.bind_source(output.source, output.source);
@@ -9548,7 +9548,7 @@ impl Game {
             costs,
             super::decision::ReturnAction::ManaOutput(Box::new(output)),
         );
-        self.run_frame(frame);
+        self.run_execution(frame)
     }
 
     /// End the activation before evaluating its output or running its suffix
@@ -9557,7 +9557,7 @@ impl Game {
         &mut self,
         pending: PendingManaOutput,
         caller: super::decision::Execution,
-    ) {
+    ) -> Result<(), AgentError> {
         self.complete_announcement(Announcement::Mana);
         let PendingManaOutput {
             announced_x,
@@ -9635,8 +9635,9 @@ impl Game {
         } else {
             let mut child = Frame::new(player, suffix);
             child.bind_source(source, source);
-            self.run_before_decision(child, caller);
+            self.run_before_decision(child, caller)?;
         }
+        Ok(())
     }
 
     /// Execute a tap from an exact production prefix, including fixed bonuses.
@@ -10714,11 +10715,11 @@ impl Game {
                     self.complete_mana_upfront(SuspendedResolution {
                         execution: suspended.execution,
                         decision: *decision,
-                    });
+                    })?;
                 }
                 SpendCompletion::Resolution(mut payment) => {
                     payment.receipt.record_mana(spent.mana().iter().cloned());
-                    self.advance_resolution_payment(payment, suspended.execution);
+                    self.advance_resolution_payment(payment, suspended.execution)?;
                 }
                 SpendCompletion::Plot(card) => self.complete_plot(card),
                 SpendCompletion::Foretell(card) => self.complete_foretell(player, card),

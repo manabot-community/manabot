@@ -37,7 +37,7 @@ fn naming_game() -> Game {
         false,
     );
     game.keep_opening_hands();
-    game.run_frame(Frame {
+    game.run_execution(Frame {
         targets: crate::flow::decision::FrameTargets {
             slots: vec![ResolutionTarget {
                 division: 0,
@@ -57,7 +57,8 @@ fn naming_game() -> Game {
                 filter: Default::default(),
             }],
         )
-    });
+    })
+    .unwrap();
     game.scenario_naming_vocabulary().unwrap();
     game
 }

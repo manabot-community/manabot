@@ -214,7 +214,7 @@ fn quiet_entry_installs_static_abilities_and_intrinsic_counters() {
             .counter_count(CounterKind::Lore),
         1
     );
-    game.perform_state_based_actions();
+    game.perform_state_based_actions().unwrap();
     assert_eq!(game.attached_permanent(aura), Some(host));
     assert!(game.permanent_object(walker).is_some());
 }
@@ -707,7 +707,7 @@ fn quiet_token_records_its_later_sacrifice_resolution() {
         game.state.mana_pool_mut(HERO).add(&Mana::parse("C"), None);
     }
     game.activate_ability_action(HERO, clue, 0).unwrap();
-    game.resolve_top_of_stack();
+    game.resolve_top_of_stack().unwrap();
     let rows = game.statistics.as_ref().unwrap().rows();
     let row = rows.iter().find(|row| row.name == "Clue Token").unwrap();
     assert_eq!(row.resolutions, Some(1));
@@ -814,7 +814,7 @@ fn quiet_move_preserves_exile_cards_and_defers_an_unattached_aura() {
     assert!(game.state.exile_links.is_empty());
     assert!(game.state.zones.contains(exiled, ZoneType::Exile, OPPONENT));
     assert!(game.permanent_object(aura).is_some());
-    game.perform_state_based_actions();
+    game.perform_state_based_actions().unwrap();
     let aura_arrival = game.state.object_of(aura_card);
     assert!(game
         .state
@@ -1043,7 +1043,7 @@ fn quiet_move_retires_combatants_and_defenders() {
     assert!(combat.attacker_to_blockers[&blocked].is_empty());
     assert!(game.state.live(removed_object).is_none());
     assert!(game.state.live(blocker_object).is_none());
-    game.resolve_combat_damage();
+    game.resolve_combat_damage().unwrap();
     assert_eq!(game.state.players[OPPONENT.0].life, life);
 }
 
@@ -1416,7 +1416,7 @@ fn monarch_link_survives_quiet_source_removal_and_ignores_a_new_exile_appearance
     assert!(stale.state.exile_links.is_empty());
 
     let batch = game.become_monarch(OPPONENT).unwrap();
-    game.complete_immediate_batch(batch);
+    game.complete_immediate_batch(batch).unwrap();
     assert!(game.state.permanent_of(game.state.now(exiled)).is_some());
     assert!(game.state.exile_links.is_empty());
 }

@@ -84,7 +84,8 @@ fn pay_during_resolution(game: &mut Game, mana: &str, life: u32) {
     game.continue_resolution(
         Frame::new(PAYER, Vec::new()),
         Some(Decision::Payment(payment)),
-    );
+    )
+    .unwrap();
     game.tick().unwrap();
 }
 
@@ -1588,7 +1589,8 @@ fn delve_with_combat_and_cast_rules_uses_the_pure_solver() {
     put(&mut game, "Teval, Arbiter of Virtue");
     let ovika = put(&mut game, "Ovika, Enigma Goliath");
     let spirits = Frame::new(PAYER, vec![Effect::create_tokens("token.spirit", 1)]);
-    game.run_frame(spirits.with_root(crate::flow::decision::RootCompletion::Continue));
+    game.run_execution(spirits.with_root(crate::flow::decision::RootCompletion::Continue))
+        .unwrap();
     for _ in 0..10 {
         put(&mut game, "Forest");
         put_in_graveyard(&mut game, "Forest");
@@ -2658,10 +2660,11 @@ fn coupled_sacrifice_history_counts_a_treasure_token() {
         .into(),
         ..Default::default()
     }];
-    game.run_frame(Frame::new(
+    game.run_execution(Frame::new(
         PAYER,
         vec![Effect::create_tokens("token.treasure", 1)],
-    ));
+    ))
+    .unwrap();
     let treasure = game
         .iter_battlefield_permanents(PAYER)
         .find(|id| *id != ogre)
@@ -3168,7 +3171,8 @@ fn coupled_resolution_waterbend_offers_fixed_taps_in_both_modes() {
         game.continue_resolution(
             Frame::new(PAYER, Vec::new()),
             Some(Decision::Payment(payment)),
-        );
+        )
+        .unwrap();
         game.tick().unwrap();
 
         for _ in 0..16 {
@@ -3571,7 +3575,8 @@ fn ironworks_choices_preserve_distinct_artifacts_and_required_opal_mana() {
         let ironworks = put(&mut game, "Krark-Clan Ironworks");
         let first = put(&mut game, "Campus Guide");
         let second = put(&mut game, "Campus Guide");
-        game.change_counters(second, CounterKind::Charge, 1);
+        game.change_counters(second, CounterKind::Charge, 1)
+            .unwrap();
         let opal = put(&mut game, "Mox Opal");
         pay_during_resolution(&mut game, cost, 0);
         game.begin_mana_activation(PAYER, ironworks, 0);

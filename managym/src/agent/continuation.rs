@@ -1120,7 +1120,8 @@ mod tests {
                 max: None,
                 if_paid: vec![],
             }),
-        );
+        )
+        .unwrap();
 
         let frames = game.continuation_frames(actor);
         assert_eq!(frames.len(), programs.len() + 1);

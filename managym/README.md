@@ -2097,14 +2097,17 @@ entry and Surveil movement use this owner. SBA progress distinguishes stable,
 changed and pending; a pending turn action cannot enter priority stabilization.
 Caller-less immediate batches (`complete_immediate_batch`,
 `apply_immediate_event`) auto-decline optional entry copies and declinable
-replacements. Mandatory choices require a retained caller.
-Sacrifice facts match their
-pre-move subjects after replacement choices and before any batch member leaves;
-trigger placement still waits for resolution. Policy inputs link visible
-results and proposals to the resolving program. Each frame that reads a departed
-object carries its last-known snapshot. Catalog-matched copies use a
-definition reference and ordered exceptions. Decision context and capture
-render text with the same projection.
+replacements. If a mandatory choice needs a retained caller, they return
+`AgentError` before committing that batch. A failure in a later consequence
+does not undo an earlier batch. Turn draws propagate errors through `Game::step`.
+The fixture helper `Game::draw_cards` stops the draw sequence on failure.
+
+Sacrifice facts match their pre-move subjects after replacement choices and
+before any batch member leaves. Trigger placement still waits for resolution.
+Policy inputs link visible results and proposals to the resolving program.
+Each frame that reads a departed object carries its last-known snapshot.
+Catalog-matched copies use a definition reference and ordered exceptions.
+Decision context and capture render text with the same projection.
 See [relations and facts](../docs/observation-and-model.md#relations-and-facts)
 for the distinction between current state and a lasting effect.
 

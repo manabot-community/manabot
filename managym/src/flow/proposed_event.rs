@@ -8,6 +8,7 @@
 
 use super::history_reads::PlayerHistoryFact;
 use super::turn::{NextTurn, SkippedTurnAction};
+use crate::agent::action::AgentError;
 use crate::state::ability::{InlineTrigger, TriggerCarrier};
 use std::{cell::LazyCell, collections::VecDeque, sync::Arc};
 
@@ -706,19 +707,27 @@ impl ProposedEvent {
         if count <= 0 {
             return None;
         }
-        let by = Some(by);
+        Self::counter_change(recipient, kind, count, Some(by))
+    }
+
+    fn counter_change(
+        recipient: Affected,
+        kind: CounterKind,
+        delta: i32,
+        by: Option<PlayerId>,
+    ) -> Option<Self> {
         match recipient {
             Affected::Player(player) => Some(Self::PlayerCounterChange {
                 player,
                 kind,
-                delta: count,
+                delta,
                 by,
             }),
             Affected::Object(target) => Some(Self::CounterChange {
                 target,
                 provenance: CounterProvenance::new(EventCause::Effect),
                 kind,
-                delta: count,
+                delta,
                 by,
             }),
             Affected::NextSpell(_) | Affected::NextSpellOfType(_, _) => None,
@@ -2190,13 +2199,16 @@ impl EventResult {
     }
 }
 
+type EventResults = smallvec::SmallVec<[EventResult; 1]>;
+type Candidates = smallvec::SmallVec<[ReplacementCandidate; 1]>;
+
 pub(crate) enum BatchProgress {
     Decision(Box<Decision>),
     /// Every member committed. Cards returning as a linked exile ends are
     /// consequences of the committed event: a new simultaneous event the
     /// caller runs next, which never replaces these results.
     Complete {
-        results: Vec<EventResult>,
+        results: EventResults,
         followups: Vec<ProposedEvent>,
     },
 }
@@ -2481,11 +2493,7 @@ fn duplicate_fold_key(
 /// ordering prompt only offers genuinely different choices. A pool folds only
 /// when no member can change what another matches; anything unknown fails
 /// closed.
-fn fold_duplicate_candidates(
-    event: &ProposedEvent,
-    candidates: &mut Vec<ReplacementCandidate>,
-    game: &Game,
-) {
+fn fold_duplicate_candidates(event: &ProposedEvent, candidates: &mut Candidates, game: &Game) {
     if candidates.len() < 2 {
         return;
     }
@@ -2785,15 +2793,15 @@ impl Game {
         target: ObjectId,
         cause: EventCause,
         cant_regenerate: bool,
-    ) -> Vec<ReplacementCandidate> {
+    ) -> Candidates {
         let Ok(id) = self.lookup_current_permanent(target) else {
-            return Vec::new();
+            return Candidates::new();
         };
         let Some(permanent) = &self.state.permanents[id] else {
-            return Vec::new();
+            return Candidates::new();
         };
         let object = permanent.object;
-        let mut out = Vec::new();
+        let mut out = Candidates::new();
         if cause == EventCause::Effect && permanent.counter_count(CounterKind::Shield) > 0 {
             out.push(ReplacementCandidate::rule(
                 object,
@@ -3370,7 +3378,7 @@ impl Game {
             }
             _ => Decision::OrderReplacement {
                 player: self.affected_player(&pending.event),
-                candidates: eligible,
+                candidates: eligible.into_vec(),
             },
         };
         Rewrite::Ask(MemberQuestion {
@@ -3442,7 +3450,7 @@ impl Game {
         &mut self,
         batch: &mut EventBatch,
         effect_controller: Option<PlayerId>,
-    ) -> BatchProgress {
+    ) -> Result<BatchProgress, AgentError> {
         // Earlier instructions and paid tap/life costs happened before this
         // proposal. Match them while their sources still exist; committing a
         // sacrifice must not erase the source's already-earned tap trigger.
@@ -3452,7 +3460,7 @@ impl Game {
         batch.cursor = 0;
         loop {
             if let Some(decision) = self.prepare_event_members(batch, effect_controller) {
-                return BatchProgress::Decision(Box::new(decision));
+                return Ok(BatchProgress::Decision(Box::new(decision)));
             }
             if batch.lifelink_proposed {
                 break;
@@ -3468,12 +3476,33 @@ impl Game {
                 }
             }
         }
+        if batch.events.len() == 1
+            && !matches!(batch.binding, EventBinding::Combat | EventBinding::Deaths)
+        {
+            let node = &batch.events[0];
+            if node.extras.is_none()
+                && !node.suppressed
+                && matches!(
+                    node.event,
+                    ProposedEvent::Damage { .. }
+                        | ProposedEvent::LifeChange { .. }
+                        | ProposedEvent::PlayerCounterChange { .. }
+                        | ProposedEvent::CounterChange { .. }
+                )
+            {
+                let result = self.commit_single_event(&node.event);
+                return Ok(BatchProgress::Complete {
+                    results: smallvec::smallvec![result],
+                    followups: Vec::new(),
+                });
+            }
+        }
         // Every member is ready. The board has not changed since the
         // proposals were made, so leave-the-battlefield abilities and last
         // known information are read now, before any member commits, as the
         // permanents all were before the event (CR 603.10a).
         let mut revealed_departures = Vec::new();
-        let departing: Vec<_> = batch
+        let departing: smallvec::SmallVec<[_; 1]> = batch
             .events
             .iter()
             .map(|pending| match &pending.event {
@@ -3543,7 +3572,7 @@ impl Game {
         } else {
             Vec::new()
         };
-        let mut results = Vec::with_capacity(batch.events.len());
+        let mut results = EventResults::with_capacity(batch.events.len());
         let mut followups = Vec::new();
         let mut died = Vec::new();
         let mut deaths = Vec::new();
@@ -4134,7 +4163,7 @@ impl Game {
             .x = removed;
         }
         for (player, amount) in life_gains {
-            self.change_life(player, amount);
+            self.change_life(player, amount)?;
         }
         for trigger in reflexive {
             let pending = self.enqueue_inline_trigger(
@@ -4180,7 +4209,21 @@ impl Game {
         }
         self.process_event_batch(&sources, &departure_sources);
         self.settle_event_boundary();
-        BatchProgress::Complete { results, followups }
+        Ok(BatchProgress::Complete { results, followups })
+    }
+
+    /// A settled hit, life change or counter change needs neither a departure
+    /// snapshot nor simultaneous bookkeeping. Keep both trigger boundaries.
+    fn commit_single_event(&mut self, event: &ProposedEvent) -> EventResult {
+        let result = if self.proposal_is_current(event) {
+            self.commit_proposed_event(event, None, MoveContext::default(), None, &mut Vec::new())
+        } else {
+            EventResult::default()
+        };
+        self.refresh_control();
+        self.process_event_batch(&[], &[]);
+        self.settle_event_boundary();
+        result
     }
 
     /// CR 101.4c: a look belongs to the selected entry instruction.
@@ -5183,26 +5226,33 @@ impl Game {
     /// Execute an event whose caller requires an immediate result. Game
     /// operations that can ask a replacement question retain an EventBatch on
     /// their Frame; this entry point must never turn Pending into success.
-    pub(crate) fn apply_immediate_event(&mut self, event: ProposedEvent) -> bool {
+    pub(crate) fn apply_immediate_event(
+        &mut self,
+        event: ProposedEvent,
+    ) -> Result<bool, AgentError> {
         let batch = self.event_batch(EventBinding::None, [event]);
-        self.complete_immediate_batch(batch)
+        Ok(self
+            .complete_immediate_batch(batch)?
             .first()
-            .is_some_and(|result| result.committed)
+            .is_some_and(|result| result.committed))
     }
 
     /// Commit `batch` and every consequence of it without a retained caller,
     /// returning the root's results.
     /// An optional entry copy is declined: no caller can ask for it.
-    pub(crate) fn complete_immediate_batch(&mut self, mut batch: EventBatch) -> Vec<EventResult> {
+    pub(crate) fn complete_immediate_batch(
+        &mut self,
+        mut batch: EventBatch,
+    ) -> Result<EventResults, AgentError> {
         let mut watch = None;
-        let (results, mut followups) = self.advance_immediate_batch(&mut batch);
+        let (results, mut followups) = self.advance_immediate_batch(&mut batch)?;
         while !followups.is_empty() {
             let Some(mut next) = self.followup_batch(followups, &mut watch) else {
                 break;
             };
-            followups = self.advance_immediate_batch(&mut next).1;
+            followups = self.advance_immediate_batch(&mut next)?.1;
         }
-        results
+        Ok(results)
     }
 
     /// CR 104.4b: retaliation can create a fresh damage event without
@@ -5238,10 +5288,10 @@ impl Game {
     fn advance_immediate_batch(
         &mut self,
         batch: &mut EventBatch,
-    ) -> (Vec<EventResult>, Vec<ProposedEvent>) {
+    ) -> Result<(EventResults, Vec<ProposedEvent>), AgentError> {
         loop {
-            match self.advance_event_batch(batch, None) {
-                BatchProgress::Complete { results, followups } => return (results, followups),
+            match self.advance_event_batch(batch, None)? {
+                BatchProgress::Complete { results, followups } => return Ok((results, followups)),
                 BatchProgress::Decision(decision) => match *decision {
                     Decision::EnterAsCopy {
                         replacement_index, ..
@@ -5251,7 +5301,11 @@ impl Game {
                     {
                         self.decline_replacement(batch, &candidates)
                     }
-                    _ => panic!("event requiring a choice needs a retained caller"),
+                    _ => {
+                        return Err(AgentError(
+                            "event requiring a choice needs a retained caller".into(),
+                        ))
+                    }
                 },
             }
         }
@@ -5732,7 +5786,7 @@ impl Game {
         matching_sources(sources, applies).chain(records.into_iter().flatten())
     }
 
-    fn turn_skip_replacements(&self, next: NextTurn) -> Vec<ReplacementCandidate> {
+    fn turn_skip_replacements(&self, next: NextTurn) -> Candidates {
         self.replacements_with_players(
             self.functioning_replacements(None),
             [PlayerId(0), PlayerId(1)],
@@ -5746,14 +5800,14 @@ impl Game {
         event: &ProposedEvent,
         entering: Option<&ProspectiveEntry<'_>>,
         applied: Option<&[ReplacementId]>,
-    ) -> Vec<ReplacementCandidate> {
+    ) -> Candidates {
         match event {
             ProposedEvent::ZoneMove {
                 object_id,
                 from,
                 to,
                 entry,
-            } => self.zone_move_replacements(*object_id, *from, *to, entry, entering),
+            } => self.zone_move_replacements(*object_id, *from, *to, entry, entering).into(),
             ProposedEvent::Destroy {
                 target,
                 cause,
@@ -5832,7 +5886,7 @@ impl Game {
                 by,
             } if *delta > 0 => {
                 let Ok(id) = self.lookup_current_permanent(*target) else {
-                    return Vec::new();
+                    return Candidates::new();
                 };
                 let controller = self.state.permanents[id]
                     .as_ref()
@@ -5887,7 +5941,7 @@ impl Game {
                         ))
                 })
                 .collect(),
-            _ => Vec::new(),
+            _ => Candidates::new(),
         }
     }
 
@@ -6019,7 +6073,7 @@ impl Game {
         cant_be_prevented: bool,
         amount: i32,
         applied: Option<&[ReplacementId]>,
-    ) -> Vec<ReplacementCandidate> {
+    ) -> Candidates {
         let mut candidates =
             self.damage_replacement_candidates(damage_source, target, combat, amount, applied);
         if candidates.iter().any(|candidate| {
@@ -6085,16 +6139,16 @@ impl Game {
         combat: bool,
         amount: i32,
         applied: Option<&[ReplacementId]>,
-    ) -> Vec<ReplacementCandidate> {
+    ) -> Candidates {
         let Some(affected_controller) = self.damage_target_controller(target) else {
-            return Vec::new();
+            return Candidates::new();
         };
         let applies_to =
             self.damage_matcher(damage_source, target, combat, amount, affected_controller);
         let applies = |source, controller, effect: &ReplacementEffect| {
             applies_to(false, source, controller, effect)
         };
-        let mut out: Vec<_> = self.matching_replacements(None, &applies).collect();
+        let mut out: Candidates = self.matching_replacements(None, &applies).collect();
         let damaged_object = match target {
             ProposedDamageTarget::Object(object) => Some(object),
             ProposedDamageTarget::Player(_) => None,
@@ -6283,7 +6337,7 @@ impl Game {
 
     fn add_player_protection(
         &self,
-        candidates: &mut Vec<ReplacementCandidate>,
+        candidates: &mut Candidates,
         player: PlayerId,
         damage_source: Option<ObjectId>,
     ) {
@@ -7711,14 +7765,24 @@ impl Game {
         Some(total)
     }
 
+    /// CR 614.16 modifies placement only. Removing counters can commit
+    /// directly after the previous instruction's triggers have been matched.
+    pub(super) fn remove_effect_counters(&mut self, from: Affected, kind: CounterKind, count: i32) {
+        let Some(event) = ProposedEvent::counter_change(from, kind, -count, None) else {
+            return;
+        };
+        self.process_game_events();
+        self.commit_single_event(&event);
+    }
+
     pub(crate) fn change_counters(
         &mut self,
         permanent_id: PermanentId,
         kind: CounterKind,
         delta: i32,
-    ) -> bool {
+    ) -> Result<bool, AgentError> {
         let Some(target) = self.permanent_object(permanent_id) else {
-            return false;
+            return Ok(false);
         };
         self.apply_immediate_event(ProposedEvent::CounterChange {
             provenance: CounterProvenance::new(EventCause::Effect),
@@ -7911,7 +7975,7 @@ mod tests {
         for events in [[miss.clone(), card_move.clone()], [card_move.clone(), miss]] {
             let mut branch = game.clone();
             let batch = branch.event_batch(EventBinding::None, events);
-            branch.complete_immediate_batch(batch);
+            branch.complete_immediate_batch(batch).unwrap();
             assert!(branch.state.pending_triggers.is_empty());
             assert!(branch
                 .state
@@ -7923,7 +7987,7 @@ mod tests {
         }
 
         let batch = game.event_batch(EventBinding::None, [create, card_move]);
-        let results = game.complete_immediate_batch(batch);
+        let results = game.complete_immediate_batch(batch).unwrap();
         let entrants: Vec<_> = results
             .iter()
             .flat_map(|result| result.arrivals())
@@ -7976,7 +8040,7 @@ mod tests {
             EventBinding::None,
             [move_to_graveyard.clone(), move_to_graveyard],
         );
-        let results = game.complete_immediate_batch(batch);
+        let results = game.complete_immediate_batch(batch).unwrap();
         let departed = results[0].departed().unwrap();
         let arrival = results[0].arrivals().next().unwrap();
         assert_eq!(departed.id(), battlefield);
@@ -7997,14 +8061,14 @@ mod tests {
             .unwrap();
         let entry = game.zone_move_proposal(token, ZoneType::Hand, ZoneEntry::default());
         let batch = game.event_batch(EventBinding::None, [entry]);
-        let results = game.complete_immediate_batch(batch);
+        let results = game.complete_immediate_batch(batch).unwrap();
         assert!(results[0].committed);
         assert!(results[0].departed().is_none());
         assert_eq!(results[0].arrivals().next(), Some(token));
 
         let exile = game.zone_move_proposal(token, ZoneType::Exile, ZoneEntry::default());
         let batch = game.event_batch(EventBinding::None, [exile]);
-        let results = game.complete_immediate_batch(batch);
+        let results = game.complete_immediate_batch(batch).unwrap();
         assert!(!results[0].committed);
         assert!(results[0].transition.is_none());
         assert_eq!(game.state.zones.zone_of(token), Some(ZoneType::Hand));
@@ -8219,7 +8283,7 @@ mod tests {
                     }],
                 );
                 while let super::BatchProgress::Decision(decision) =
-                    game.advance_event_batch(&mut batch, None)
+                    game.advance_event_batch(&mut batch, None).unwrap()
                 {
                     let super::Decision::OrderReplacement { candidates, .. } = *decision else {
                         panic!("expected a replacement choice")
@@ -8300,7 +8364,7 @@ mod tests {
                 }],
             );
             while let super::BatchProgress::Decision(decision) =
-                game.advance_event_batch(&mut batch, None)
+                game.advance_event_batch(&mut batch, None).unwrap()
             {
                 let super::Decision::OrderReplacement { candidates, .. } = *decision else {
                     panic!("expected a replacement choice")
@@ -8332,20 +8396,26 @@ mod tests {
         let current = game.state.live(object_id).expect("new object");
         let current_permanent = game.state.permanent_of(object_id).expect("new permanent");
 
-        assert!(!game.apply_immediate_event(ProposedEvent::CounterChange {
-            provenance: CounterProvenance::new(EventCause::Effect),
-            target: stale,
-            kind: CounterKind::PlusOnePlusOne,
-            delta: 2,
-            by: None,
-        }));
-        assert!(!game.apply_immediate_event(ProposedEvent::destroy(stale)));
-        assert!(!game.apply_immediate_event(ProposedEvent::ZoneMove {
-            object_id: stale,
-            from: Some(ZoneType::Battlefield),
-            to: ZoneType::Exile,
-            entry: ZoneEntry::default(),
-        }));
+        assert!(!game
+            .apply_immediate_event(ProposedEvent::CounterChange {
+                provenance: CounterProvenance::new(EventCause::Effect),
+                target: stale,
+                kind: CounterKind::PlusOnePlusOne,
+                delta: 2,
+                by: None,
+            })
+            .unwrap());
+        assert!(!game
+            .apply_immediate_event(ProposedEvent::destroy(stale))
+            .unwrap());
+        assert!(!game
+            .apply_immediate_event(ProposedEvent::ZoneMove {
+                object_id: stale,
+                from: Some(ZoneType::Battlefield),
+                to: ZoneType::Exile,
+                entry: ZoneEntry::default(),
+            })
+            .unwrap());
         assert_eq!(game.state.live(object_id), Some(current));
         assert_eq!(
             game.state.permanents[current_permanent]
@@ -8355,13 +8425,15 @@ mod tests {
             0
         );
 
-        assert!(game.apply_immediate_event(ProposedEvent::CounterChange {
-            provenance: CounterProvenance::new(EventCause::Effect),
-            target: current,
-            kind: CounterKind::PlusOnePlusOne,
-            delta: 2,
-            by: None,
-        }));
+        assert!(game
+            .apply_immediate_event(ProposedEvent::CounterChange {
+                provenance: CounterProvenance::new(EventCause::Effect),
+                target: current,
+                kind: CounterKind::PlusOnePlusOne,
+                delta: 2,
+                by: None,
+            })
+            .unwrap());
         assert_eq!(
             game.state.permanents[current_permanent]
                 .as_ref()
@@ -8369,7 +8441,9 @@ mod tests {
                 .counter_count(CounterKind::PlusOnePlusOne),
             2
         );
-        assert!(game.apply_immediate_event(ProposedEvent::destroy(current)));
+        assert!(game
+            .apply_immediate_event(ProposedEvent::destroy(current))
+            .unwrap());
         assert_eq!(
             game.state
                 .zones
@@ -8486,13 +8560,15 @@ mod tests {
                         program: vec![Effect::gain_life(1)].into(),
                     }];
                     let life = game.state.players[1].life;
-                    assert!(game.apply_immediate_event(ProposedEvent::Damage {
-                        source: Some(source),
-                        target: ProposedDamageTarget::Player(opponent),
-                        combat: false,
-                        amount: 1,
-                        cant_be_prevented: false,
-                    }));
+                    assert!(game
+                        .apply_immediate_event(ProposedEvent::Damage {
+                            source: Some(source),
+                            target: ProposedDamageTarget::Player(opponent),
+                            combat: false,
+                            amount: 1,
+                            cant_be_prevented: false,
+                        })
+                        .unwrap());
                     let context = (source, departed, whose, card_type);
                     assert_eq!(
                         life - game.state.players[1].life,
@@ -8589,13 +8665,15 @@ mod tests {
                     kind: DamageKind::Any,
                     transform: DamageTransform::Double,
                 }];
-                assert!(game.apply_immediate_event(ProposedEvent::Damage {
-                    source: None,
-                    target,
-                    combat: false,
-                    amount: 1,
-                    cant_be_prevented: false,
-                }));
+                assert!(game
+                    .apply_immediate_event(ProposedEvent::Damage {
+                        source: None,
+                        target,
+                        combat: false,
+                        amount: 1,
+                        cant_be_prevented: false,
+                    })
+                    .unwrap());
                 let amount = game.state.events.iter().find_map(|event| match event {
                     GameEvent::DamageDealt { amount, .. } => Some(*amount),
                     _ => None,
@@ -8622,7 +8700,7 @@ mod tests {
                 delta: 3,
             }],
         );
-        let results = game.complete_immediate_batch(batch);
+        let results = game.complete_immediate_batch(batch).unwrap();
         assert_eq!(game.state.players[0].life, i32::MAX);
         assert_eq!(results[0].life_delta, 1);
     }
@@ -8704,7 +8782,7 @@ mod tests {
                     },
                 );
                 let batch = game.event_batch(EventBinding::None, [entry]);
-                let result = &game.complete_immediate_batch(batch)[0];
+                let result = &game.complete_immediate_batch(batch).unwrap()[0];
                 let id = game
                     .lookup_current_permanent(result.arrivals().next().unwrap())
                     .unwrap();
@@ -8764,7 +8842,8 @@ mod tests {
             };
             let mut batch = game.event_batch(EventBinding::None, events);
             for (chooser, member) in [(active, 1), (other, 0)] {
-                let BatchProgress::Decision(decision) = game.advance_event_batch(&mut batch, None)
+                let BatchProgress::Decision(decision) =
+                    game.advance_event_batch(&mut batch, None).unwrap()
                 else {
                     panic!("expected competing replacements");
                 };
@@ -8776,7 +8855,7 @@ mod tests {
                 game.choose_replacement(&mut batch, &candidates[0]);
             }
             assert!(matches!(
-                game.advance_event_batch(&mut batch, None),
+                game.advance_event_batch(&mut batch, None).unwrap(),
                 BatchProgress::Complete { .. }
             ));
         }
@@ -8873,7 +8952,7 @@ mod tests {
             EventBinding::Destroyed,
             [melded, creature].map(|target| ProposedEvent::destroy(target)),
         ));
-        game.run_frame(frame);
+        game.run_execution(frame).unwrap();
         game.tick().unwrap();
 
         let suspended = game.state.suspended_decision.as_ref().unwrap();
@@ -8949,14 +9028,17 @@ mod tests {
                 .scenario_force_battlefield(controller, name, true)
                 .unwrap();
             let source = game.permanent_object(permanent).unwrap();
-            assert!(game.apply_immediate_event(ProposedEvent::destroy(source)));
+            assert!(game
+                .apply_immediate_event(ProposedEvent::destroy(source))
+                .unwrap());
             game.apply_immediate_event(ProposedEvent::Damage {
                 source: Some(source),
                 target: ProposedDamageTarget::Object(target),
                 combat: false,
                 amount: 1,
                 cant_be_prevented: false,
-            });
+            })
+            .unwrap();
             assert_eq!(
                 game.state.permanents[katilda].as_ref().unwrap().damage,
                 expected_damage,
@@ -9002,13 +9084,15 @@ mod tests {
             ProposedDamageTarget::Object(permanent(protected, name))
         });
         game.ability_coverage = Some(Box::default());
-        assert!(!game.apply_immediate_event(ProposedEvent::Damage {
-            source: Some(source),
-            target,
-            combat: false,
-            amount: 1,
-            cant_be_prevented: false,
-        }));
+        assert!(!game
+            .apply_immediate_event(ProposedEvent::Damage {
+                source: Some(source),
+                target,
+                combat: false,
+                amount: 1,
+                cant_be_prevented: false,
+            })
+            .unwrap());
         let key = CoverageKey(game.state[grantor].definition_id, AbilityKind::Static, 1);
         let counts = &game.ability_coverage.as_ref().unwrap().counts;
         assert_eq!(counts.len(), 1);
@@ -9045,13 +9129,15 @@ mod tests {
                 EffectDuration::EndOfTurn,
             );
         }
-        assert!(game.apply_immediate_event(ProposedEvent::Damage {
-            source: Some(object),
-            target: ProposedDamageTarget::Object(object),
-            combat: false,
-            amount: 1,
-            cant_be_prevented: false,
-        }));
+        assert!(game
+            .apply_immediate_event(ProposedEvent::Damage {
+                source: Some(object),
+                target: ProposedDamageTarget::Object(object),
+                combat: false,
+                amount: 1,
+                cant_be_prevented: false,
+            })
+            .unwrap());
         assert_eq!(game.live_permanent(ogre).damage, 2);
         game.end_turn_modifiers();
         assert!(!game.state.effects.has_replacement());
@@ -9095,13 +9181,15 @@ mod tests {
                 EffectDuration::EndOfTurn,
             );
         }
-        assert!(!game.apply_immediate_event(ProposedEvent::Damage {
-            source: sources[0],
-            target: ProposedDamageTarget::Player(PlayerId(1)),
-            combat: false,
-            amount: 3,
-            cant_be_prevented: false,
-        }));
+        assert!(!game
+            .apply_immediate_event(ProposedEvent::Damage {
+                source: sources[0],
+                target: ProposedDamageTarget::Player(PlayerId(1)),
+                combat: false,
+                amount: 3,
+                cant_be_prevented: false,
+            })
+            .unwrap());
         assert!(game.state.mandatory_loop_draw());
     }
 
@@ -9120,7 +9208,7 @@ mod tests {
         assert_ne!(candidates[0].identity, candidates[1].identity);
         let mut batch = game.event_batch(EventBinding::None, [event]);
         assert!(matches!(
-            game.advance_event_batch(&mut batch, None),
+            game.advance_event_batch(&mut batch, None).unwrap(),
             super::BatchProgress::Complete { .. }
         ));
         let expected: Vec<_> = candidates[..applied].iter().map(|c| c.identity).collect();
@@ -9259,14 +9347,79 @@ mod tests {
     }
 
     #[test]
+    fn immediate_damage_requires_a_caller_to_order_replacements() {
+        let (mut game, batch) = damage_order_fixture([
+            (DamageTransform::Double, DamageRecipient::any()),
+            (DamageTransform::Prevent(1), DamageRecipient::any()),
+        ]);
+        let life = game.state.players[0].life;
+        let error = game
+            .apply_immediate_event(batch.events[0].event.clone())
+            .unwrap_err();
+        assert!(error.0.contains("retained caller"));
+        assert_eq!(game.state.players[0].life, life);
+        assert!(game.state.suspended_decision.is_none());
+    }
+
+    #[cfg(feature = "benchmark")]
+    #[test]
+    #[ignore = "process-wide allocation counter, run alone with --test-threads 1"]
+    fn single_hit_batch_adds_no_allocations() {
+        for double in [false, true] {
+            let warmed = || {
+                let (mut game, batch) = damage_order_fixture(double.then(|| {
+                    (
+                        DamageTransform::Double,
+                        DamageRecipient::player(Actor::AnyPlayer),
+                    )
+                }));
+                let hit = batch.events[0].event.clone();
+                game.enter_unobserved_playout();
+                assert!(game.apply_immediate_event(hit.clone()).unwrap());
+                (game, hit)
+            };
+            // Debug builds independently recompute the layer board after
+            // writes. Measure that cost with the same hit already settled.
+            let baseline = if cfg!(debug_assertions) {
+                let (mut direct, mut settled) = warmed();
+                if let ProposedEvent::Damage { amount, .. } = &mut settled {
+                    if double {
+                        *amount *= 2;
+                    }
+                }
+                crate::allocator::start();
+                let result = direct.commit_single_event(&settled);
+                let traffic = crate::allocator::stop();
+                assert!(result.committed);
+                traffic
+            } else {
+                (0, 0)
+            };
+            let (mut game, hit) = warmed();
+            let life = game.state.players[0].life;
+            crate::allocator::start();
+            let committed = game.apply_immediate_event(hit);
+            let traffic = crate::allocator::stop();
+            assert!(committed.unwrap());
+            assert_eq!(
+                game.state.players[0].life,
+                life - if double { 6 } else { 3 }
+            );
+            assert_eq!(traffic, baseline, "double={double}");
+        }
+    }
+
+    #[test]
     fn doubling_one_hit_keeps_batch_storage_inline() {
         let (mut game, mut batch) =
             damage_order_fixture([(DamageTransform::Double, DamageRecipient::any())]);
         let life = game.state.players[0].life;
-        assert!(matches!(
-            game.advance_event_batch(&mut batch, None),
-            super::BatchProgress::Complete { .. }
-        ));
+        let super::BatchProgress::Complete { results, .. } =
+            game.advance_event_batch(&mut batch, None).unwrap()
+        else {
+            panic!("single mandatory replacement should commit")
+        };
+        assert!(!results.spilled());
         assert_eq!(game.state.players[0].life, life - 6);
         assert!(batch.events.resources.is_none());
         assert!(!batch.events.nodes.spilled());
@@ -9452,7 +9605,8 @@ mod tests {
                 EffectDuration::EndOfTurn,
             );
         }
-        let super::BatchProgress::Decision(decision) = game.advance_event_batch(&mut batch, None)
+        let super::BatchProgress::Decision(decision) =
+            game.advance_event_batch(&mut batch, None).unwrap()
         else {
             panic!("expected a choice of shields")
         };
@@ -9470,7 +9624,7 @@ mod tests {
             .unwrap();
         game.choose_replacement(&mut batch, first);
         assert!(matches!(
-            game.advance_event_batch(&mut batch, None),
+            game.advance_event_batch(&mut batch, None).unwrap(),
             super::BatchProgress::Complete { .. }
         ));
         let hits = batch
@@ -9665,7 +9819,7 @@ mod tests {
                     ..
                 }
             ));
-            game.complete_immediate_batch(batch);
+            game.complete_immediate_batch(batch).unwrap();
             let permanent = game.state.permanents[ogre].as_ref().unwrap();
             assert_eq!(permanent.damage, 0);
             assert_eq!(permanent.counter_count(kind), expected);
@@ -9806,6 +9960,33 @@ mod tests {
     }
 
     #[test]
+    fn state_based_death_propagates_an_unanswerable_exile_life_gain() {
+        let (mut game, _) = life_gain_fixture(&[(1, 1), (2, 0)]);
+        let watcher = game
+            .scenario_force_battlefield(PlayerId(1), "Mountain", true)
+            .unwrap();
+        let watcher = game.permanent_object(watcher).unwrap();
+        game.state[watcher]
+            .replacement_effects
+            .push(ReplacementEffect::ExileIfWouldDie {
+                whose: crate::state::ability::Whose::controlled_by(Actor::Opponent),
+                damaged_by: Actor::AnyPlayer,
+                predicate: crate::state::predicate::CardPredicate::creature(),
+                then: Vec::new(),
+                linked: false,
+                gain_life: 1,
+            });
+        let victim = game
+            .scenario_force_battlefield(PlayerId(0), "Gray Ogre", true)
+            .unwrap();
+        let life = game.state.players[1].life;
+        game.state.mark_damage(victim, 3, false);
+        let error = game.stabilize_before_priority().unwrap_err();
+        assert!(error.0.contains("retained caller"));
+        assert_eq!(game.state.players[1].life, life);
+    }
+
+    #[test]
     fn life_gain_folds_equal_modifiers_and_keeps_distinct_orders() {
         let read = |_: &Game, event: &ProposedEvent| match event {
             ProposedEvent::LifeChange { delta, .. } => *delta,
@@ -9864,7 +10045,7 @@ mod tests {
         batch.merge_proposals(mills);
         let hit = batch.events.order[0];
         assert!(matches!(
-            game.advance_event_batch(&mut batch, None),
+            game.advance_event_batch(&mut batch, None).unwrap(),
             super::BatchProgress::Complete { .. }
         ));
         assert_eq!(batch.events.order[0], hit);
@@ -9909,7 +10090,7 @@ mod tests {
         let mut asked = game.clone();
         let mut asked_batch = batch.clone();
         let super::BatchProgress::Decision(decision) =
-            asked.advance_event_batch(&mut asked_batch, None)
+            asked.advance_event_batch(&mut asked_batch, None).unwrap()
         else {
             panic!("competing mill modifiers must prompt");
         };
@@ -9929,7 +10110,7 @@ mod tests {
             let mut branch = game.clone();
             let mut batch = batch.clone();
             branch.choose_replacement(&mut batch, choice);
-            let progress = branch.advance_event_batch(&mut batch, None);
+            let progress = branch.advance_event_batch(&mut batch, None).unwrap();
             assert!(matches!(progress, super::BatchProgress::Complete { .. }));
             assert_eq!(graveyard(&branch, PlayerId(1)), 2);
             milled.insert(graveyard(&branch, PlayerId(0)));
@@ -9998,6 +10179,32 @@ mod tests {
             }],
         );
         (game, batch)
+    }
+
+    #[test]
+    fn immediate_creation_declines_only_the_optional_replacement() {
+        let (mut game, batch) = token_fixture(vec![
+            ReplacementEffect::ReplaceTokenCreation {
+                predicate: Default::default(),
+                with: crate::state::card::TokenReplacement::Token("token.treasure".into()),
+                optional: true,
+            },
+            ReplacementEffect::MultiplyTokens {
+                controlled_by: Actor::You,
+                multiplier: 2,
+            },
+        ]);
+        let results = game.complete_immediate_batch(batch).unwrap();
+        let arrivals: Vec<_> = results
+            .iter()
+            .flat_map(|result| result.arrivals())
+            .collect();
+        assert_eq!(arrivals.len(), 2);
+        for object in arrivals {
+            let id = game.lookup_current_permanent(object).unwrap();
+            assert!(game.characteristics(id).is_creature());
+        }
+        assert!(game.state.suspended_decision.is_none());
     }
 
     #[test]
@@ -10118,7 +10325,7 @@ mod tests {
         object: ObjectId,
         effects: Vec<ReplacementEffect>,
     ) -> usize {
-        let mut candidates: Vec<_> = effects
+        let mut candidates: super::Candidates = effects
             .into_iter()
             .enumerate()
             .map(|(i, e)| ReplacementCandidate::printed(object, i, e))
@@ -10383,7 +10590,7 @@ mod tests {
         let harvester = game
             .scenario_force_battlefield(PlayerId(1), "Bloodtithe Harvester", true)
             .unwrap();
-        game.change_counters(ogre, CounterKind::Shield, 1);
+        game.change_counters(ogre, CounterKind::Shield, 1).unwrap();
         let event = ProposedEvent::Damage {
             source: game.permanent_object(harvester),
             target: ProposedDamageTarget::Object(game.permanent_object(ogre).unwrap()),
@@ -10392,7 +10599,8 @@ mod tests {
             cant_be_prevented: false,
         };
         let mut batch = game.event_batch(EventBinding::None, [event]);
-        let BatchProgress::Decision(decision) = game.advance_event_batch(&mut batch, None) else {
+        let BatchProgress::Decision(decision) = game.advance_event_batch(&mut batch, None).unwrap()
+        else {
             panic!("expected a choice between protection and the shield counter");
         };
         let Decision::OrderReplacement { player, candidates } = *decision else {
@@ -10414,7 +10622,7 @@ mod tests {
             let mut batch = batch.clone();
             branch.choose_replacement(&mut batch, choice);
             assert!(matches!(
-                branch.advance_event_batch(&mut batch, None),
+                branch.advance_event_batch(&mut batch, None).unwrap(),
                 BatchProgress::Complete { .. }
             ));
             assert_eq!(batch.events[0].applied.as_slice(), [choice.identity]);
@@ -10466,12 +10674,14 @@ mod tests {
             (cat, other, true, 1, 1),
         ] {
             let mut branch = game.clone();
-            branch.apply_immediate_event(damage(
-                game.permanent_object(source).unwrap(),
-                game.permanent_object(target).unwrap(),
-                combat,
-                amount,
-            ));
+            branch
+                .apply_immediate_event(damage(
+                    game.permanent_object(source).unwrap(),
+                    game.permanent_object(target).unwrap(),
+                    combat,
+                    amount,
+                ))
+                .unwrap();
             assert_eq!(
                 branch.state.permanents[target].as_ref().unwrap().damage,
                 expected
@@ -10489,7 +10699,8 @@ mod tests {
         let tyrant_object = game.permanent_object(tyrant).unwrap();
         let proposal = damage(game.permanent_object(cat).unwrap(), fog_object, true, 1);
         let mut batch = game.event_batch(EventBinding::None, [proposal.clone()]);
-        let BatchProgress::Decision(decision) = game.advance_event_batch(&mut batch, None) else {
+        let BatchProgress::Decision(decision) = game.advance_event_batch(&mut batch, None).unwrap()
+        else {
             panic!("competing prevention and doubling")
         };
         let super::Decision::OrderReplacement { player, candidates } = *decision else {
@@ -10519,7 +10730,7 @@ mod tests {
             );
             assert_eq!(pending.events[0].applied.as_slice(), [choice.identity]);
             let BatchProgress::Complete { followups, .. } =
-                branch.advance_event_batch(&mut pending, None)
+                branch.advance_event_batch(&mut pending, None).unwrap()
             else {
                 panic!("replacement order must complete")
             };
@@ -10576,7 +10787,7 @@ mod tests {
                     damage(second, ProposedDamageTarget::Player(PlayerId(1)), 3),
                 ],
             );
-            game.complete_immediate_batch(batch);
+            game.complete_immediate_batch(batch).unwrap();
             let gains: Vec<_> = game
                 .state
                 .events
@@ -10605,7 +10816,7 @@ mod tests {
             }
             assert!(game.flush_triggers().is_none());
             for _ in &gains {
-                game.resolve_top_of_stack();
+                game.resolve_top_of_stack().unwrap();
             }
             let size = 2 + gains.len() as i32;
             assert_eq!(game.characteristics(mate).pt(), (size, size));
@@ -10617,11 +10828,13 @@ mod tests {
         let (mut game, _) = game_with_ogre();
         game.state.events.clear();
 
-        assert!(game.apply_immediate_event(ProposedEvent::LifeChange {
-            lifelink: None,
-            player: PlayerId(0),
-            delta: -3,
-        }));
+        assert!(game
+            .apply_immediate_event(ProposedEvent::LifeChange {
+                lifelink: None,
+                player: PlayerId(0),
+                delta: -3,
+            })
+            .unwrap());
 
         assert_eq!(game.state.players[0].life, 17);
         assert_eq!(
@@ -10748,7 +10961,7 @@ mod tests {
             );
 
             let batch = branch.event_batch(EventBinding::Deaths, [ProposedEvent::destroy(target)]);
-            let results = branch.complete_immediate_batch(batch);
+            let results = branch.complete_immediate_batch(batch).unwrap();
             let arrival = results[0].arrivals().next().unwrap();
             let destination = if applies {
                 ZoneType::Exile
@@ -10797,7 +11010,7 @@ mod tests {
             ),
             "normalize_proposal leaves death replacement to collect_replacements"
         );
-        let results = game.complete_immediate_batch(batch);
+        let results = game.complete_immediate_batch(batch).unwrap();
         let exiled = results[0].arrivals().next().unwrap();
         assert_eq!(game.state.zones.zone_of(exiled), Some(ZoneType::Exile));
 
@@ -10824,7 +11037,8 @@ mod tests {
             gain_life: 0,
         }];
         let mut batch = game.event_batch(EventBinding::Deaths, [ProposedEvent::destroy(object)]);
-        let BatchProgress::Decision(decision) = game.advance_event_batch(&mut batch, None) else {
+        let BatchProgress::Decision(decision) = game.advance_event_batch(&mut batch, None).unwrap()
+        else {
             panic!("competing death-to-exile replacements should ask OrderReplacement")
         };
         let Decision::OrderReplacement { candidates, .. } = *decision else {
@@ -10836,7 +11050,7 @@ mod tests {
             let mut pending = batch.clone();
             branch.choose_replacement(&mut pending, candidate);
             let BatchProgress::Complete { results, .. } =
-                branch.advance_event_batch(&mut pending, None)
+                branch.advance_event_batch(&mut pending, None).unwrap()
             else {
                 panic!("choosing one exile replacement completes the move")
             };
@@ -10878,7 +11092,7 @@ mod tests {
                 entry: ZoneEntry::default(),
             }],
         );
-        let results = game.complete_immediate_batch(batch);
+        let results = game.complete_immediate_batch(batch).unwrap();
         let mut names: Vec<_> = results
             .iter()
             .flat_map(|result| result.arrivals())
@@ -10999,7 +11213,7 @@ mod tests {
                 entry: ZoneEntry::default(),
             }],
         );
-        let results = game.complete_immediate_batch(batch);
+        let results = game.complete_immediate_batch(batch).unwrap();
         let arrival = results[0].arrivals().next().unwrap();
         assert_eq!(game.state.zones.zone_of(arrival), Some(ZoneType::Exile));
         assert_ne!(arrival, hidden);
@@ -11066,7 +11280,7 @@ mod tests {
                 game.zone_move_proposal(mover, ZoneType::Graveyard, ZoneEntry::default());
             let mut batch = game.event_batch(EventBinding::None, [proposal]);
             let super::BatchProgress::Decision(decision) =
-                game.advance_event_batch(&mut batch, None)
+                game.advance_event_batch(&mut batch, None).unwrap()
             else {
                 panic!("expected competing graveyard replacements");
             };
@@ -11084,7 +11298,7 @@ mod tests {
             );
             game.choose_replacement(&mut batch, &candidates[1]);
             let super::BatchProgress::Complete { results, .. } =
-                game.advance_event_batch(&mut batch, None)
+                game.advance_event_batch(&mut batch, None).unwrap()
             else {
                 panic!("the chosen replacement should exile the card");
             };

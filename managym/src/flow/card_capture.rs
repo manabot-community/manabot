@@ -544,6 +544,7 @@ mod tests {
         );
         assert!(game
             .complete_immediate_batch(batch)
+            .unwrap()
             .iter()
             .all(|event| !event.committed));
         let prevented = game.state.zones.latest().last().unwrap();
@@ -577,8 +578,8 @@ mod tests {
         use ZoneType::{Graveyard, Stack};
 
         let (mut game, copy) = copied_spell("Lightning Bolt", vec![Target::Player(PlayerId(0))]);
-        game.resolve_top_of_stack();
-        game.perform_state_based_actions();
+        game.resolve_top_of_stack().unwrap();
+        game.perform_state_based_actions().unwrap();
 
         assert_eq!(
             copy_history(&game, copy),
@@ -596,11 +597,11 @@ mod tests {
         use ZoneType::{Battlefield, Graveyard, Stack};
 
         let (mut game, copy) = copied_spell("Gray Ogre", vec![]);
-        game.resolve_top_of_stack();
+        game.resolve_top_of_stack().unwrap();
         let token = game.state.zones.successor(copy).unwrap();
         assert_eq!(game.state[token].kind(), ObjectKind::Token);
         game.move_object(token, Graveyard);
-        game.perform_state_based_actions();
+        game.perform_state_based_actions().unwrap();
 
         assert_eq!(
             copy_history(&game, copy),
@@ -617,7 +618,7 @@ mod tests {
     fn capture_matches_the_final_snapshot_of_an_unresolved_spell_copy() {
         let (mut game, copy) = copied_spell("Gray Ogre", vec![]);
         game.state.players[0].life = 0;
-        game.perform_state_based_actions();
+        game.perform_state_based_actions().unwrap();
         assert!(game.is_game_over());
 
         let mut moves = copy_moves(&game, copy);
@@ -770,7 +771,9 @@ mod tests {
         }
         // Ending the turn during combat also settles the ledger.
         let mut surviving = game.rollback_snapshot();
-        surviving.run_frame(Frame::new(active, vec![Effect::EndTheTurn]));
+        surviving
+            .run_execution(Frame::new(active, vec![Effect::EndTheTurn]))
+            .unwrap();
         let facts = surviving.exposure_mut().unwrap();
         assert_eq!(facts.attackers_lost_for_nothing, [1, 0]);
         assert_eq!(facts.blockers_lost_for_nothing, [0, 1]);
@@ -931,16 +934,17 @@ mod tests {
                 let batch = game.counter_spells([object_id], None, |_| {
                     crate::flow::resolution::CounterFate::Graveyard
                 });
-                game.run_frame(
+                game.run_execution(
                     crate::flow::decision::Frame {
                         batch: Some(batch),
                         ..crate::flow::decision::Frame::new(PlayerId(0), vec![])
                     }
                     .with_root(crate::flow::decision::RootCompletion::Continue),
-                );
+                )
+                .unwrap();
             }
             if outcome == "completed" {
-                game.resolve_top_of_stack();
+                game.resolve_top_of_stack().unwrap();
             }
             let exposure = game
                 .card_capture

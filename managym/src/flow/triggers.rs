@@ -1692,6 +1692,7 @@ impl Game {
                 && before.is_none_or(<[_]>::is_empty)
                 && !self.delayed_watches(EventKind::Simultaneous)
             {
+                self.state.recycle_pending_events(events);
                 continue;
             }
             for commit in events.split(|event| matches!(event, GameEvent::BatchBreak)) {
@@ -1736,6 +1737,7 @@ impl Game {
                     _ => self.check_triggers_for_event(&batch, &sources, None, &[]),
                 }
             }
+            self.state.recycle_pending_events(events);
         }
     }
 

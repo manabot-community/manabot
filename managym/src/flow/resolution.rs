@@ -14,6 +14,7 @@ use rand::{seq::SliceRandom, Rng};
 use std::{borrow::Cow, collections::BTreeSet, sync::Arc};
 
 use crate::{
+    agent::action::AgentError,
     cards::content_pack::default_content_pack,
     flow::{
         cast_permission::{FaceDownViewer, PlayGrant},
@@ -2052,11 +2053,11 @@ impl Game {
         self.bound_value(value, controller, None, None)
     }
 
-    pub(crate) fn resolve_top_of_stack(&mut self) {
+    pub(crate) fn resolve_top_of_stack(&mut self) -> Result<(), AgentError> {
         // The resolving object stays on the stack until its final step
         // (CR 608.2m/n).
         let Some(stacked) = self.state.stack_objects.last().cloned() else {
-            return;
+            return Ok(());
         };
         let source = stacked.effect_source();
         let Some(targets) = self.resolution_targets(&stacked, source) else {
@@ -2069,12 +2070,11 @@ impl Game {
                 {
                     let spell = spell.clone();
                     self.presentation_resolving(&stacked);
-                    self.resolve_spell_object(spell, source, Vec::new());
-                    return;
+                    return self.resolve_spell_object(spell, source, Vec::new());
                 }
             }
             if let StackObject::Spell(spell) = stacked {
-                self.run_frame(
+                self.run_execution(
                     Frame {
                         batch: Some(self.event_batch(
                             EventBinding::Countered {
@@ -2090,12 +2090,12 @@ impl Game {
                         ..Frame::new(spell.controller, Vec::new())
                     }
                     .with_root(RootCompletion::Continue),
-                );
+                )?;
             } else {
                 self.remove_stack_ability(stacked.id());
                 self.presentation_ability_fizzled(&stacked);
             }
-            return;
+            return Ok(());
         };
         self.presentation_resolving(&stacked);
         match stacked {
@@ -2278,7 +2278,7 @@ impl Game {
         spell: SpellOnStack,
         source: Option<AbilitySource>,
         targets: Vec<ResolutionTarget>,
-    ) {
+    ) -> Result<(), AgentError> {
         let object = spell.object;
         use crate::state::bound_program::SegmentKind;
         let program = &spell.bound;
@@ -2347,7 +2347,7 @@ impl Game {
             };
             frame.append_segment(next);
         }
-        self.run_frame(frame);
+        self.run_execution(frame)
     }
 
     /// CR 725.1: waiting triggers have been discarded and stacked abilities
@@ -2602,7 +2602,7 @@ impl Game {
         ability: ActivatedAbilityOnStack,
         source: Option<AbilitySource>,
         targets: Vec<ResolutionTarget>,
-    ) {
+    ) -> Result<(), AgentError> {
         let counted_key = ability
             .ability_key()
             .filter(|_| ability.bound.effects().any(Effect::reads_resolution_count));
@@ -2644,14 +2644,14 @@ impl Game {
             ..FrameEnv::new(ability.controller)
         };
         let frame = Frame::for_stack(env, ability.bound.segments(), 0, targets);
-        self.run_frame(frame.with_root(RootCompletion::Ability(ability.id)));
+        self.run_execution(frame.with_root(RootCompletion::Ability(ability.id)))
     }
 
     fn resolve_triggered_ability(
         &mut self,
         triggered: TriggeredAbilityOnStack,
         targets: Vec<ResolutionTarget>,
-    ) {
+    ) -> Result<(), AgentError> {
         let source_controller = triggered
             .source_lki
             .as_ref()
@@ -2729,14 +2729,14 @@ impl Game {
         }) {
             self.presentation_resolution_cancelled();
             self.remove_stack_ability(triggered.id);
-            return;
+            return Ok(());
         }
 
         if let Some(key) = ability_key.filter(|_| reads_resolution_count) {
             frame.env_mut().resolutions_this_turn = self.state.record_ability_resolution(key);
         }
 
-        self.run_frame(frame);
+        self.run_execution(frame)
     }
 
     /// CR 608.2b: check every chosen slot against its own clause once, before
@@ -4732,7 +4732,7 @@ impl Game {
                                     .as_ref()
                                     .map_or(0, |permanent| permanent.counter_count(kind));
                                 if count > 0 {
-                                    self.change_counters(id, kind, -count);
+                                    self.remove_effect_counters(affected, kind, count);
                                     let left = self.state.permanents[id]
                                         .as_ref()
                                         .map_or(count, |permanent| permanent.counter_count(kind));
@@ -4745,14 +4745,7 @@ impl Game {
                             for &kind in kinds {
                                 let count = self.state.players[player.0].counters.get(kind);
                                 if count > 0 {
-                                    self.apply_immediate_event(
-                                        ProposedEvent::PlayerCounterChange {
-                                            player,
-                                            kind,
-                                            delta: -count,
-                                            by: None,
-                                        },
-                                    );
+                                    self.remove_effect_counters(affected, kind, count);
                                 }
                             }
                         }
@@ -4788,7 +4781,9 @@ impl Game {
                         };
                         let before = present(self);
                         if before > 0 {
-                            self.change_counters(id, kind, -1);
+                            if let Some(object) = self.permanent_object(id) {
+                                self.remove_effect_counters(Affected::Object(object), kind, 1);
+                            }
                             frame.results_mut().counters_removed += before - present(self);
                         }
                     }

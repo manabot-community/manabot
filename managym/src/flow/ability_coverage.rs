@@ -640,7 +640,7 @@ mod tests {
                 ..TriggerOccurrence::new(player, Some(AbilitySource::exact(source)), 0)
             },
         }));
-        game.resolve_top_of_stack();
+        game.resolve_top_of_stack().unwrap();
         assert!(game.is_game_over());
         let counts = game.ability_coverage.as_ref().unwrap().counts[&key];
         assert_eq!((counts.stacked, counts.resolved), (1, 1));
@@ -693,7 +693,7 @@ mod tests {
                     ..TriggerOccurrence::new(player, Some(AbilitySource::exact(source)), 0)
                 },
             }));
-            game.resolve_top_of_stack();
+            game.resolve_top_of_stack().unwrap();
             let counts = game.ability_coverage.as_ref().unwrap().counts[&key];
             assert_eq!(counts.resolved, counts.stacked - 1);
         }

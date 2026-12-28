@@ -4121,10 +4121,11 @@ mod identity_tests {
         let deck = BTreeMap::from([("Island".into(), 40)]);
         let (mut game, player, hand) = priority_hand(deck, "Island", PhaseKind::PrecombatMain);
         // Exceed the inline capacity and keep every appearance in issue order.
-        game.run_frame(Frame::new(
+        game.run_execution(Frame::new(
             player,
             Effect::exile_top_to_play(17, PlayDuration::ThisTurn),
-        ));
+        ))
+        .unwrap();
         let grants = &game.state.cast_permissions.grants;
         assert_eq!(grants.len(), 17);
         let mut fork = game.fork_unobserved();

@@ -558,15 +558,22 @@ impl Game {
     /// Draw `amount` cards outside a resolving instruction, running each
     /// replacement's instructions as its own frame.
     pub fn draw_cards(&mut self, player: PlayerId, amount: usize) {
-        self.run_draws(player, amount, false);
+        // The public fixture API has no error channel. Stop the draw
+        // sequence on failure. Turn draws propagate errors through tick.
+        let _ = self.run_draws(player, amount, false);
     }
 
     /// Draw `amount` cards one at a time (CR 121.2) as a frame of its own:
     /// the turn-based draw (CR 504.1) and draws outside a resolution.
-    pub(super) fn run_draws(&mut self, player: PlayerId, amount: usize, draw_step: bool) {
+    pub(super) fn run_draws(
+        &mut self,
+        player: PlayerId,
+        amount: usize,
+        draw_step: bool,
+    ) -> Result<(), AgentError> {
         let mut frame = Frame::new(player, Vec::new());
         frame.batch = Some(self.draw_instruction(&frame, [(player, amount)], draw_step));
-        self.run_frame(frame.with_root(RootCompletion::Continue));
+        self.run_execution(frame.with_root(RootCompletion::Continue))
     }
 
     /// CR 702.94a: as `player` draws `card`, the first card they've drawn
@@ -907,6 +914,7 @@ impl Game {
             }],
         );
         self.complete_immediate_batch(batch)
+            .ok()?
             .iter()
             .flat_map(|result| result.arrivals())
             .find_map(|object| self.lookup_current_permanent(object).ok())
@@ -1650,6 +1658,7 @@ impl Game {
         let event = self.zone_move_proposal(object, to_zone, entry);
         let batch = self.event_batch(EventBinding::None, [event]);
         self.complete_immediate_batch(batch)
+            .ok()?
             .into_iter()
             .next()
             .and_then(|result| result.transition)
@@ -2925,9 +2934,11 @@ mod tests {
         let read_err = game.announced_spell(hand_object).unwrap_err();
         assert_eq!(read_err.0, expected);
 
+        #[cfg(debug_assertions)]
         let writes_before = game.state.writes();
         let write_err = game.announced_spell_mut(hand_object).unwrap_err();
         assert_eq!(write_err.0, expected);
+        #[cfg(debug_assertions)]
         assert_eq!(game.state.writes(), writes_before);
 
         let operation = Operation::Spell {

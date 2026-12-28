@@ -507,7 +507,7 @@ impl Game {
                     let mut frame =
                         Frame::new(player, Vec::new()).with_root(RootCompletion::Continue);
                     frame.batch = Some(self.event_batch(EventBinding::None, [event]));
-                    self.run_frame(frame);
+                    self.run_execution(frame)?;
                 }
                 self.remember_opening_hand_reveals(player, &opening);
                 // CR 614.12: an "as this enters" choice resolves before any

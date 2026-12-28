@@ -4301,7 +4301,7 @@ mod focus_tests {
             }],
         );
         frame.bind_source(Some(source), Some(source));
-        game.run_frame(frame);
+        game.run_execution(frame).unwrap();
 
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
         let hidden = Observation::for_player(&game, player);
@@ -4366,7 +4366,7 @@ mod focus_tests {
         let entry = game.zone_move_proposal(token, ZoneType::Battlefield, ZoneEntry::default());
         let mut frame = Frame::new(player, Vec::new());
         frame.batch = Some(game.event_batch(EventBinding::None, [entry]));
-        game.run_frame(frame);
+        game.run_execution(frame).unwrap();
         assert!(matches!(
             game.state.suspended_decision.as_ref().unwrap().decision,
             Decision::EnterAsCopy { object_id, .. } if object_id == token
@@ -5175,7 +5175,7 @@ mod tests {
         let mut frame = Frame::new(first, vec![]);
         let entry = game.zone_move_proposal(voice, ZoneType::Battlefield, ZoneEntry::default());
         frame.batch = Some(game.event_batch(EventBinding::None, [entry]));
-        game.run_frame(frame);
+        game.run_execution(frame).unwrap();
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
         assert_eq!(game.pending_public_objects(), [voice]);
 

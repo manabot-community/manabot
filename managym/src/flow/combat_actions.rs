@@ -1053,9 +1053,9 @@ impl Game {
             })
     }
 
-    pub(crate) fn resolve_combat_damage(&mut self) {
+    pub(crate) fn resolve_combat_damage(&mut self) -> Result<(), AgentError> {
         let Some(combat) = &self.state.combat else {
-            return;
+            return Ok(());
         };
         let pass = if combat.regular_damage_step {
             CombatDamagePass::NormalWithFirstStrike
@@ -1070,7 +1070,7 @@ impl Game {
         };
         let frame =
             Frame::new(self.active_player(), Vec::new()).with_root(RootCompletion::Continue);
-        self.assign_combat_damage(frame, pass, Vec::new(), None);
+        self.assign_combat_damage(frame, pass, Vec::new(), None)
     }
 
     pub(crate) fn assign_combat_damage(
@@ -1079,7 +1079,7 @@ impl Game {
         pass: CombatDamagePass,
         assigned: Vec<i32>,
         unblocked_answer: Option<ObjectId>,
-    ) {
+    ) -> Result<(), AgentError> {
         // The binary choice is always this attacker's first assignment. A
         // decline can still prompt for a split on the very same attacker.
         let start = unblocked_answer.and_then(|attacker| {
@@ -1103,7 +1103,7 @@ impl Game {
             );
             if let Some(split) = next {
                 self.suspend_combat_damage(frame, pass, assigned, split);
-                return;
+                return Ok(());
             }
         }
 
@@ -1121,10 +1121,11 @@ impl Game {
         match result {
             None => {
                 frame.batch = Some(self.event_batch(EventBinding::Combat, events));
-                self.run_frame(frame);
+                self.run_execution(frame)?;
             }
             Some(split) => self.suspend_combat_damage(frame, pass, assigned, split),
         }
+        Ok(())
     }
 
     fn suspend_combat_damage(

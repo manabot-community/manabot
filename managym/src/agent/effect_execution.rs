@@ -3799,7 +3799,7 @@ mod tests {
         );
         frame.bind_source(Some(source), Some(source));
         frame.scope_mut().selected.push(target);
-        game.run_frame(frame);
+        game.run_execution(frame).unwrap();
     }
 
     fn create_copy(game: &mut Game, source: ObjectId) {
@@ -3814,7 +3814,7 @@ mod tests {
             }],
         );
         frame.bind_source(Some(source), Some(source));
-        game.run_frame(frame);
+        game.run_execution(frame).unwrap();
     }
 
     fn only_token(game: &Game) -> ObjectId {
@@ -4054,7 +4054,7 @@ mod tests {
                 toughness: None,
             }],
         );
-        let token = game.complete_immediate_batch(batch)[0]
+        let token = game.complete_immediate_batch(batch).unwrap()[0]
             .arrivals()
             .next()
             .unwrap();
@@ -4100,7 +4100,7 @@ mod tests {
                 Vec::new()
             };
             let batch = token_copy_batch(&game, &source, exceptions);
-            let results = game.complete_immediate_batch(batch);
+            let results = game.complete_immediate_batch(batch).unwrap();
             let token = results[0].arrivals().next().unwrap();
             let frame = departing_copy_frame(&mut game, token);
             let tokens = &frame.effect_execution;
@@ -4490,7 +4490,7 @@ mod tests {
             .env_mut()
             .spent
             .contribute(payer, How::Sacrificed, Toward::Printed);
-        game.run_frame(effect);
+        game.run_execution(effect).unwrap();
         let suspended = game.state.suspended_decision.as_ref().unwrap();
         assert!(!suspended.execution.has_work());
         assert!(matches!(suspended.decision, Decision::ChooseObject { .. }));
@@ -4571,7 +4571,8 @@ mod tests {
                 completion: Box::new(SpendCompletion::Resolution(payment)),
             },
         ] {
-            game.continue_resolution(frame.clone(), Some(decision));
+            game.continue_resolution(frame.clone(), Some(decision))
+                .unwrap();
             game.publish_action_space(game.suspended_decision_action_space().unwrap());
             let frames = game.continuation_frames(viewer);
             let [frame, obligation] = frames.as_slice() else {
@@ -4619,7 +4620,7 @@ mod tests {
             ];
             let mut frame = Frame::new(viewer, effects.clone());
             frame.env_mut().program = effects;
-            game.run_frame(frame);
+            game.run_execution(frame).unwrap();
             game.publish_action_space(game.suspended_decision_action_space().unwrap());
             let mut frames = game.continuation_frames(viewer);
             game.project_effect_execution(&game.view(viewer).unwrap(), &mut frames, true)

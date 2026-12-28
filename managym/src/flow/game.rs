@@ -1690,6 +1690,15 @@ impl TrackedState {
         &mut self.state.pending_events
     }
 
+    /// Reuse the ordinary trigger queue without recording a rules write.
+    /// A trigger can enqueue another wave while the old one is being read.
+    pub(super) fn recycle_pending_events(&mut self, mut drained: Vec<GameEvent>) {
+        if self.state.pending_events.is_empty() && drained.capacity() <= 4 {
+            drained.clear();
+            self.state.pending_events = drained;
+        }
+    }
+
     pub(crate) fn observation_events_mut(&mut self) -> &mut Vec<GameEvent> {
         self.note_debug_write();
         &mut self.state.observation_events

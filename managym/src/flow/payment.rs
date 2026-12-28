@@ -1672,10 +1672,16 @@ impl Game {
         }
     }
 
-    pub(super) fn pay_player_counters(&mut self, player: PlayerId, kind: CounterKind, count: u32) {
+    pub(super) fn pay_player_counters(
+        &mut self,
+        player: PlayerId,
+        kind: CounterKind,
+        count: u32,
+    ) -> Result<(), AgentError> {
         if count > 0 {
-            self.apply_immediate_event(Self::player_counter_payment(player, kind, count));
+            self.apply_immediate_event(Self::player_counter_payment(player, kind, count))?;
         }
+        Ok(())
     }
 
     /// Creatures `player` controls that can take `-1/-1` counters (CR 701.68b).
@@ -2732,7 +2738,7 @@ impl Game {
         &mut self,
         mut payment: PaymentProgress,
         frame: Execution,
-    ) {
+    ) -> Result<(), AgentError> {
         if payment.waterbends() {
             payment.waterbend = true;
         }
@@ -2741,7 +2747,7 @@ impl Game {
         while !payment.can_decline() {
             let life = match payment.owed.first() {
                 Some(&CostComponent::RemovePlayerCounters(kind, count)) => {
-                    self.pay_player_counters(payment.player, kind, count.into());
+                    self.pay_player_counters(payment.player, kind, count.into())?;
                     payment.owed.remove(0);
                     continue;
                 }
@@ -2750,13 +2756,14 @@ impl Game {
                 _ => break,
             };
             payment.owed.remove(0);
-            self.pay_life_cost(payment.player, life, &mut payment.receipt);
+            self.pay_life_cost(payment.player, life, &mut payment.receipt)?;
         }
         if payment.owed.is_empty() {
-            self.finish_resolution_payment(payment, frame);
+            self.finish_resolution_payment(payment, frame)?;
         } else {
-            self.continue_resolution(frame, Some(payment.decision()));
+            self.continue_resolution(frame, Some(payment.decision()))?;
         }
+        Ok(())
     }
 
     /// CR 701.61a: each Food sacrificed, or three cards exiled, is a forage.
@@ -2778,7 +2785,7 @@ impl Game {
         &mut self,
         payment: PaymentProgress,
         mut frame: Execution,
-    ) {
+    ) -> Result<(), AgentError> {
         if let Some(key) = payment.spends {
             self.spend_once_each_turn(key);
         }
@@ -2825,7 +2832,6 @@ impl Game {
             ) {
                 self.record_public_resolution_payment(payment.player, &payment.receipt);
             }
-            self.run_frame(frame);
         } else {
             frame.push(
                 Frame {
@@ -2840,8 +2846,8 @@ impl Game {
                 },
                 ReturnAction::ResolutionPayment,
             );
-            self.run_frame(frame);
         }
+        self.run_execution(frame)
     }
 }
 
@@ -5043,7 +5049,7 @@ impl Game {
             }
         }
         let life = payment.life();
-        self.pay_life_cost(player, life, &mut payment.receipt);
+        self.pay_life_cost(player, life, &mut payment.receipt)?;
         let tap = payment.owes(&CostComponent::Source(How::Tapped));
         let mut frame = Frame::new(player, Vec::new());
         let root = match payment.operation {
@@ -5200,8 +5206,7 @@ impl Game {
                 }
             }
         };
-        self.run_frame(frame.with_root(root));
-        Ok(())
+        self.run_execution(frame.with_root(root))
     }
 
     fn source_counter_cost(
@@ -5490,9 +5495,10 @@ impl Game {
         player: PlayerId,
         life: u32,
         receipt: &mut PaymentReceipt,
-    ) {
-        self.pay_life(player, life);
+    ) -> Result<(), AgentError> {
+        self.pay_life(player, life)?;
         receipt.pay_life(life);
+        Ok(())
     }
 
     fn retained_help_taps(

@@ -423,7 +423,7 @@ fn hypothesize_decklist_distinguishes_an_unlucky_seed_from_an_impossible_deal() 
         }
         .into(),
     );
-    source.run_frame(frame);
+    source.run_execution(frame).unwrap();
     source.publish_action_space(source.suspended_decision_action_space().unwrap());
     assert_eq!(source.action_space().unwrap().player, Some(viewer));
     let known = source.known_decklist(viewer).unwrap();

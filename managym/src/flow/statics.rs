@@ -5626,7 +5626,9 @@ mod cache_tests {
             game.scenario_force_battlefield(PlayerId(player), "Eerie Gravestone", true)
                 .unwrap()
         });
-        assert!(game.change_counters(stones[2], CounterKind::PlusOnePlusOne, 1));
+        assert!(game
+            .change_counters(stones[2], CounterKind::PlusOnePlusOne, 1)
+            .unwrap());
         let [opponent, first, second] = stones.map(|id| game.characteristics(id));
         assert_eq!(
             opponent.activated_abilities[0].mana_cost.cost,
@@ -5893,7 +5895,9 @@ mod cache_tests {
             .unwrap();
         assert_cast_reuses_board(&mut game);
 
-        assert!(game.change_counters(land, CounterKind::PlusOnePlusOne, 1));
+        assert!(game
+            .change_counters(land, CounterKind::PlusOnePlusOne, 1)
+            .unwrap());
         assert_cast_reuses_board(&mut game);
 
         game.animate_permanent(land, None, opponent);
@@ -6148,7 +6152,7 @@ mod cache_tests {
                 draw_step: true,
             }],
         );
-        let results = game.complete_immediate_batch(batch);
+        let results = game.complete_immediate_batch(batch).unwrap();
         let drawn = &results[0];
         assert!(drawn.committed);
         assert_eq!(drawn.departed().unwrap().id(), top);

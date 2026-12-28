@@ -768,7 +768,7 @@ fn failed_life_payment_remembers_each_unchanged_obligation_tail() {
         assert_cached_failure(&mut search, &game, &owed[start..], None);
     }
     let mut paid = game.fork_unobserved();
-    paid.change_life(PLAYER, -1);
+    paid.change_life(PLAYER, -1).unwrap();
     assert_cached_failure(&mut search, &paid, &owed[3..], None);
 }
 

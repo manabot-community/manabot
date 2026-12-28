@@ -501,12 +501,13 @@ mod tests {
             by: None,
         });
         game.move_object(bounced, ZoneType::Hand);
-        game.run_frame(Frame::new(
+        game.run_execution(Frame::new(
             PlayerId(1),
             vec![Effect::destroy(ObjectSelector::chosen(
                 CardPredicate::card_type(CardType::Creature),
             ))],
-        ));
+        ))
+        .unwrap();
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
         let viewer = PlayerId(1);
         assert_eq!(game.action_space().unwrap().player, Some(viewer));
@@ -654,13 +655,14 @@ mod tests {
         let object = game.permanent_object(cecil).unwrap();
         let mut sacrifice = Frame::new(PlayerId(0), vec![Effect::sacrifice_this()]);
         sacrifice.bind_source(Some(object), Some(object));
-        game.run_frame(sacrifice);
-        game.run_frame(Frame::new(
+        game.run_execution(sacrifice).unwrap();
+        game.run_execution(Frame::new(
             PlayerId(1),
             vec![Effect::destroy(ObjectSelector::chosen(
                 CardPredicate::card_type(CardType::Creature),
             ))],
-        ));
+        ))
+        .unwrap();
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
         let facts = game.decision_context(PlayerId(1)).unwrap().recent_facts;
         assert!(

@@ -105,7 +105,8 @@ fn rollout_auto_mana_preserves_optional_pay_or_decline_and_finishes_spending() {
             vec![crate::state::ability::Effect::draw_cards(1.into())],
             vec![],
         ))),
-    );
+    )
+    .unwrap();
     game.tick().unwrap();
     let root = env.snapshot().unwrap();
     let mut decline = root.restore(auto_rollout()).unwrap();
@@ -215,7 +216,7 @@ fn rollout_auto_mana_pays_a_coupled_waterbend_restored_mid_payment() {
         game.scenario_force_battlefield(player, "Gray Ogre", true)
             .unwrap();
     }
-    game.run_frame(Frame::new(
+    game.run_execution(Frame::new(
         player,
         vec![Effect::OptionalPayment {
             cost: Box::new(PaymentCost::waterbend(2)),
@@ -224,7 +225,8 @@ fn rollout_auto_mana_pays_a_coupled_waterbend_restored_mid_payment() {
             if_paid: vec![Effect::draw_cards(EffectValue::Fixed(2))],
             if_declined: Vec::new(),
         }],
-    ));
+    ))
+    .unwrap();
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
     let hand_before = game.state.zones.size(ZoneType::Hand, player);
     let root = env.snapshot().unwrap();

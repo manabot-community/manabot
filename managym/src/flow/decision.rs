@@ -789,7 +789,7 @@ impl Frame {
 
 impl Execution {
     /// Give the current instruction an isolated scope and retain its suffix.
-    /// Completing the scope emits its fact exactly once through `run_frame`.
+    /// Completing the scope emits its fact exactly once through `run_execution`.
     pub(crate) fn complete_with_event(&mut self, event: GameEvent) {
         let mut child = self.child_scope(Vec::new());
         // The search the event announces is part of this scope's instruction,
@@ -2472,7 +2472,7 @@ impl Game {
                 if !self.can_pay_player_counters(player, kind, count) {
                     return Err(AgentError("unpayable counters".into()));
                 }
-                self.pay_player_counters(player, kind, count);
+                self.pay_player_counters(player, kind, count)?;
                 ValueChoice::Number(count)
             }
             ValueChoiceKind::Opponent => ValueChoice::Opponent(self.next_player(player)),
@@ -2495,7 +2495,7 @@ impl Game {
                 if !self.can_pay_life(player, life) {
                     return Err(AgentError("unpayable life".into()));
                 }
-                self.pay_life(player, life);
+                self.pay_life(player, life)?;
                 ValueChoice::Number(life)
             }
             kind @ (ValueChoiceKind::NoncreatureCardType | ValueChoiceKind::CardType) => {
@@ -2877,13 +2877,13 @@ impl Game {
         owner: PlayerId,
         hand_exiles: Option<u16>,
         mut frame: Execution,
-    ) {
+    ) -> Result<(), AgentError> {
         self.shuffle_library(owner);
         // Keep draw replacements on the suspended spell's frame.
         if let Some(count) = hand_exiles.filter(|&count| count > 0) {
             frame.batch = Some(self.draw_instruction(&frame, [(owner, usize::from(count))], false));
         }
-        self.run_frame(frame);
+        self.run_execution(frame)
     }
 
     fn named_search_match(&self, object: ObjectId, name: Option<&str>) -> bool {
@@ -2921,7 +2921,7 @@ impl Game {
         &mut self,
         frame: impl Into<Execution>,
         next: Option<Decision>,
-    ) {
+    ) -> Result<(), AgentError> {
         let mut frame = frame.into();
         match next {
             Some(decision) => {
@@ -2936,7 +2936,7 @@ impl Game {
                             execution: frame,
                             decision,
                         },
-                    );
+                    )?;
                 } else {
                     *self.state.suspended_decision_mut() = Some(SuspendedResolution {
                         execution: frame,
@@ -2944,17 +2944,22 @@ impl Game {
                     });
                 }
             }
-            None => self.run_frame(frame),
+            None => self.run_execution(frame)?,
         }
+        Ok(())
     }
 
     /// Run cost effects before making the caller's next decision available.
     /// The caller has already committed its earlier costs; resumption restores
     /// its exact progress instead of invoking the payment entry point again.
-    pub(crate) fn run_before_decision(&mut self, child: Frame, caller: SuspendedResolution) {
+    pub(crate) fn run_before_decision(
+        &mut self,
+        child: Frame,
+        caller: SuspendedResolution,
+    ) -> Result<(), AgentError> {
         let mut frame = caller.execution;
         frame.push(child, ReturnAction::Resume(Box::new(caller.decision)));
-        self.run_frame(frame);
+        self.run_execution(frame)
     }
 
     /// CR 725.1: finish state-based actions without granting priority. A
@@ -2962,7 +2967,7 @@ impl Game {
     fn finish_end_turn_sbas(&mut self) -> Result<bool, AgentError> {
         while !self.is_game_over() {
             self.collect_waiting_triggers();
-            match self.perform_state_based_actions() {
+            match self.perform_state_based_actions()? {
                 SbaProgress::Stable => return Ok(true),
                 SbaProgress::Changed => continue,
                 SbaProgress::Pending => {
@@ -2977,13 +2982,6 @@ impl Game {
             }
         }
         Ok(false)
-    }
-
-    /// Execute a frame's remaining effects. If an effect suspends for a
-    /// decision, park the frame; otherwise finalize the resolution.
-    pub(crate) fn run_frame(&mut self, frame: impl Into<Execution>) {
-        self.run_execution(frame.into())
-            .expect("only a discard payment resumes an announced cost");
     }
 
     pub(super) fn permanent_controller_or_lki(&self, object: ObjectId) -> Option<PlayerId> {
@@ -3114,7 +3112,7 @@ impl Game {
                 return Ok(None);
             }
             ReturnAction::ManaOutput(output) => {
-                self.complete_mana_output(*output, frame);
+                self.complete_mana_output(*output, frame)?;
                 return Ok(None);
             }
             ReturnAction::DiscardDuringResolution(decision) => {
@@ -3126,7 +3124,7 @@ impl Game {
                         .receipt
                         .contribute(discarded, How::Discarded, Toward::Printed);
                 }
-                self.advance_resolution_payment(payment, frame);
+                self.advance_resolution_payment(payment, frame)?;
                 return Ok(None);
             }
             ReturnAction::Event(event) => {
@@ -3173,14 +3171,16 @@ impl Game {
         Ok(Some(frame))
     }
 
-    pub(crate) fn run_execution(&mut self, mut frame: Execution) -> Result<(), AgentError> {
+    /// Run until completion or park the execution on its next decision.
+    pub(crate) fn run_execution(&mut self, frame: impl Into<Execution>) -> Result<(), AgentError> {
+        let mut frame = frame.into();
         let mut followup_watch = None;
         while !self.is_game_over() {
             self.refresh_control();
             self.refresh_visible_cards();
             if let Some(mut batch) = frame.batch.take() {
                 let actor = batch.binding.actor().unwrap_or(frame.actor);
-                match self.advance_event_batch(&mut batch, Some(actor)) {
+                match self.advance_event_batch(&mut batch, Some(actor))? {
                     BatchProgress::Decision(decision) => {
                         frame.batch = Some(batch);
                         *self.state.suspended_decision_mut() = Some(SuspendedResolution {
@@ -4681,7 +4681,7 @@ impl Game {
         source: Option<ObjectId>,
         mana: &crate::state::mana::Mana,
         then: Vec<Effect>,
-    ) {
+    ) -> Result<(), AgentError> {
         let color = crate::state::mana::Color::COLORS
             .into_iter()
             .find(|&color| mana.mana[color as usize] > 0);
@@ -4689,8 +4689,9 @@ impl Game {
             let mut child = Frame::new(player, then);
             child.bind_source(source, source);
             child.scope_mut().chosen_value = Some(Box::new(ValueChoice::Color(color)));
-            self.run_frame(child.with_root(RootCompletion::Continue));
+            self.run_execution(child.with_root(RootCompletion::Continue))?;
         }
+        Ok(())
     }
 
     /// The board a pending color choice would leave, when the choice also
@@ -4711,7 +4712,7 @@ impl Game {
         let (player, source, then) = (*player, *source, then.clone());
         let mut probe = self.fork_unobserved();
         let mut suspended = probe.state.suspended_decision_mut().take()?;
-        probe.run_color_suffix(player, source, mana, then);
+        probe.run_color_suffix(player, source, mana, then).ok()?;
         if let Decision::ManaChoice {
             production: ManaProduction::Output { then, .. },
             ..
@@ -4773,7 +4774,7 @@ impl Game {
         if let ManaProduction::Output { source, then, .. }
         | ManaProduction::Split { source, then, .. } = production
         {
-            self.run_color_suffix(player, *source, mana, std::mem::take(then));
+            self.run_color_suffix(player, *source, mana, std::mem::take(then))?;
         }
         if let Some(sink) = &mut self.ability_coverage {
             let key = match production {
@@ -4943,7 +4944,7 @@ impl Game {
                 payment.committed = true;
                 if matches!(payment.current(), Some(CostComponent::Mana { cost, .. }) if cost.mana_value == 0)
                 {
-                    self.advance_resolution_payment(payment, suspended.execution);
+                    self.advance_resolution_payment(payment, suspended.execution)?;
                 } else {
                     *self.state.suspended_decision_mut() = Some(SuspendedResolution {
                         decision: Decision::Payment(payment),
@@ -5006,8 +5007,7 @@ impl Game {
                 {
                     entry.attack_target = Some(defender);
                 }
-                self.run_frame(suspended.execution);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             (
                 Decision::EnterAsCopy {
@@ -5034,8 +5034,7 @@ impl Game {
                     .expect("retained event batch");
                 self.choose_entry_copy(&mut batch, *replacement_index, of);
                 suspended.execution.batch = Some(batch);
-                self.run_frame(suspended.execution);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             (
                 Decision::ChooseConniver {
@@ -5055,8 +5054,7 @@ impl Game {
                     *count,
                     std::mem::take(candidates),
                 );
-                self.run_frame(suspended.execution);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             (Decision::OrderMeldedCards { .. }, Action::ChooseMode { mode, .. }) if *mode < 2 => {
                 let batch = suspended
@@ -5068,8 +5066,7 @@ impl Game {
                     .extras
                     .get_or_insert_default()
                     .second_card_first = Some(*mode == 1);
-                self.run_frame(suspended.execution);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             (
                 Decision::AssignCombatDamage {
@@ -5098,7 +5095,7 @@ impl Game {
                     *pass,
                     std::mem::take(assigned),
                     blocker.is_none().then_some(*attacker),
-                );
+                )?;
                 Ok(())
             }
             (Decision::OrderEntryChoices { questions, .. }, Action::ChooseMode { mode, .. }) => {
@@ -5136,7 +5133,7 @@ impl Game {
                         }
                         let bid = bid.as_mut().expect("guarded");
                         if life > 0 {
-                            self.pay_life(*player, life);
+                            self.pay_life(*player, life)?;
                             bid.totals[player.0] += life;
                             bid.passes = 0;
                         } else {
@@ -5163,7 +5160,7 @@ impl Game {
                                     EventBinding::Created { attacking: false },
                                     events,
                                 ));
-                            self.run_frame(suspended.execution);
+                            self.run_execution(suspended.execution)?;
                         } else {
                             *player = self.next_player(*player);
                             let Decision::ChooseEntryValue { scope: next, .. } =
@@ -5183,7 +5180,7 @@ impl Game {
                                 .as_mut()
                                 .expect("entry batch")
                                 .answer_riot(row == 0, *player);
-                            self.run_frame(suspended.execution);
+                            self.run_execution(suspended.execution)?;
                             return Ok(());
                         }
                         let value = match self.entry_value(*player, &question.kind, row) {
@@ -5196,7 +5193,7 @@ impl Game {
                         suspended
                             .execution
                             .bind_chosen_value(self, question.object, value);
-                        self.run_frame(suspended.execution);
+                        self.run_execution(suspended.execution)?;
                     }
                     None => {
                         *self.state.suspended_decision_mut() = Some(suspended);
@@ -5270,15 +5267,13 @@ impl Game {
                 } else {
                     suspended.execution.env_mut().x = i32::from(x);
                 }
-                self.continue_resolution(suspended.execution, Some(Decision::Payment(payment)));
-                Ok(())
+                self.continue_resolution(suspended.execution, Some(Decision::Payment(payment)))
             }
             (Decision::ChoosePaymentX { if_declined, .. }, Action::Decline { .. }) => {
                 suspended
                     .execution
                     .prepend_effects(std::mem::take(if_declined).into_iter());
-                self.run_frame(suspended.execution);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             (
                 Decision::SearchNamed {
@@ -5324,7 +5319,7 @@ impl Game {
                     *remaining -= 1;
                 }
                 if *remaining == Some(0) {
-                    self.finish_named_search(*owner, *hand_exiles, suspended.execution);
+                    self.finish_named_search(*owner, *hand_exiles, suspended.execution)?;
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                 }
@@ -5341,8 +5336,7 @@ impl Game {
                 },
                 Action::Decline { .. },
             ) if self.can_stop_named_search(*owner, name.as_deref(), *remaining, *any_number) => {
-                self.finish_named_search(*owner, *hand_exiles, suspended.execution);
-                Ok(())
+                self.finish_named_search(*owner, *hand_exiles, suspended.execution)
             }
             (
                 Decision::Payment(payment) | Decision::Behold(payment),
@@ -5402,11 +5396,11 @@ impl Game {
                     )
                 };
                 if complete {
-                    self.advance_resolution_payment(payment, suspended.execution);
+                    self.advance_resolution_payment(payment, suspended.execution)?;
                 } else {
                     // Part of the cost is spent; the payer cannot back out.
                     payment.committed = true;
-                    self.continue_resolution(suspended.execution, Some(payment.decision()));
+                    self.continue_resolution(suspended.execution, Some(payment.decision()))?;
                 }
                 Ok(())
             }
@@ -5448,9 +5442,9 @@ impl Game {
                     object,
                     kind,
                 ) {
-                    self.advance_resolution_payment(payment, suspended.execution);
+                    self.advance_resolution_payment(payment, suspended.execution)?;
                 } else {
-                    self.continue_resolution(suspended.execution, Some(payment.decision()));
+                    self.continue_resolution(suspended.execution, Some(payment.decision()))?;
                 }
                 Ok(())
             }
@@ -5471,8 +5465,7 @@ impl Game {
                 let Decision::Payment(payment) = suspended.decision else {
                     unreachable!()
                 };
-                self.continue_resolution(suspended.execution, Some(payment.decision()));
-                Ok(())
+                self.continue_resolution(suspended.execution, Some(payment.decision()))
             }
             (Decision::Payment(payment), Action::SelectCard { object, .. })
                 if matches!(
@@ -5532,11 +5525,11 @@ impl Game {
                             *self.state.suspended_decision_mut() = Some(suspended);
                             return Err(AgentError("cannot pay life cost".into()));
                         }
-                        self.pay_life_cost(player, life, &mut payment.receipt);
+                        self.pay_life_cost(player, life, &mut payment.receipt)?;
                         let Decision::Payment(payment) = suspended.decision else {
                             unreachable!()
                         };
-                        self.advance_resolution_payment(payment, suspended.execution);
+                        self.advance_resolution_payment(payment, suspended.execution)?;
                         return Ok(());
                     }
                     Some(CostComponent::OpponentGainsLife(life)) => {
@@ -5546,12 +5539,12 @@ impl Game {
                                 *self.state.suspended_decision_mut() = Some(suspended);
                                 return Err(AgentError("opponent cannot gain life".into()));
                             }
-                            self.change_life(opponent, i32::try_from(*life).unwrap_or(i32::MAX));
+                            self.change_life(opponent, i32::try_from(*life).unwrap_or(i32::MAX))?;
                         }
                         let Decision::Payment(payment) = suspended.decision else {
                             unreachable!()
                         };
-                        self.advance_resolution_payment(payment, suspended.execution);
+                        self.advance_resolution_payment(payment, suspended.execution)?;
                         return Ok(());
                     }
                     Some(CostComponent::Source(How::Tapped)) => {
@@ -5565,7 +5558,7 @@ impl Game {
                         let Decision::Payment(payment) = suspended.decision else {
                             unreachable!()
                         };
-                        self.advance_resolution_payment(payment, suspended.execution);
+                        self.advance_resolution_payment(payment, suspended.execution)?;
                         return Ok(());
                     }
                     Some(&CostComponent::SacrificePower { power }) => {
@@ -5576,7 +5569,7 @@ impl Game {
                         let Decision::Payment(payment) = suspended.decision else {
                             unreachable!()
                         };
-                        self.advance_resolution_payment(payment, suspended.execution);
+                        self.advance_resolution_payment(payment, suspended.execution)?;
                         return Ok(());
                     }
                     Some(component @ CostComponent::CollectEvidence { .. }) => {
@@ -5587,7 +5580,7 @@ impl Game {
                         let Decision::Payment(payment) = suspended.decision else {
                             unreachable!()
                         };
-                        self.advance_resolution_payment(payment, suspended.execution);
+                        self.advance_resolution_payment(payment, suspended.execution)?;
                         return Ok(());
                     }
                     Some(CostComponent::DiscardAtRandom) => {
@@ -5609,11 +5602,11 @@ impl Game {
                             *self.state.suspended_decision_mut() = Some(suspended);
                             return Err(AgentError("cannot pay player counters".into()));
                         }
-                        self.pay_player_counters(payment.player, kind, count.into());
+                        self.pay_player_counters(payment.player, kind, count.into())?;
                         let Decision::Payment(payment) = suspended.decision else {
                             unreachable!()
                         };
-                        self.advance_resolution_payment(payment, suspended.execution);
+                        self.advance_resolution_payment(payment, suspended.execution)?;
                         return Ok(());
                     }
                     Some(&CostComponent::GetCounters(kind, count)) => {
@@ -5623,11 +5616,11 @@ impl Game {
                             kind,
                             delta: i32::from(count),
                             by: Some(player),
-                        });
+                        })?;
                         let Decision::Payment(payment) = suspended.decision else {
                             unreachable!()
                         };
-                        self.advance_resolution_payment(payment, suspended.execution);
+                        self.advance_resolution_payment(payment, suspended.execution)?;
                         return Ok(());
                     }
                     Some(CostComponent::Mana { cost, .. }) => cost.clone(),
@@ -5662,8 +5655,7 @@ impl Game {
                 )
             }
             (Decision::ChooseObject { optional: true, .. }, Action::Decline { .. }) => {
-                self.run_frame(suspended.execution);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             (Decision::Payment(payment) | Decision::Behold(payment), Action::Decline { .. })
                 if payment.can_decline() =>
@@ -5695,8 +5687,7 @@ impl Game {
                 }
                 let effects = std::mem::take(&mut payment.if_declined);
                 suspended.execution.prepend_effects(effects.into_iter());
-                self.run_frame(suspended.execution);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             (Decision::ManaChoice { player, .. }, Action::ChooseMode { mode, .. }) => {
                 let player = *player;
@@ -5728,8 +5719,7 @@ impl Game {
                 // The instruction runs next, over the chosen permanent.
                 suspended.execution.results_mut().chosen = Some(selected);
                 suspended.execution.program.edit().push_front(*effect);
-                self.run_frame(suspended.execution);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             (
                 Decision::Retarget {
@@ -5759,8 +5749,7 @@ impl Game {
                     unreachable!()
                 };
                 let next = self.finish_retarget(player, object, chosen, may_keep);
-                self.continue_resolution(suspended.execution, next);
-                Ok(())
+                self.continue_resolution(suspended.execution, next)
             }
             (
                 Decision::DistributeCounters {
@@ -5791,8 +5780,7 @@ impl Game {
                     ProposedEvent::put_counters(Affected::Object(target), *kind, amount, *player)
                 });
                 suspended.execution.batch = Some(self.event_batch(EventBinding::None, events));
-                self.run_frame(suspended.execution);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             (
                 Decision::Discard {
@@ -5832,8 +5820,7 @@ impl Game {
                     },
                     std::mem::take(selected),
                 ));
-                self.run_frame(suspended.execution);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
 
             (
@@ -5873,7 +5860,7 @@ impl Game {
                         looked.len() as u32,
                         bottom.len() as u32,
                     );
-                    self.run_frame(suspended.execution);
+                    self.run_execution(suspended.execution)?;
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                 }
@@ -5899,8 +5886,7 @@ impl Game {
                     .expect("entry batch")
                     .cursor_entry_mut()
                     .attached_to = Some(attachment);
-                self.run_frame(suspended.execution);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             (
                 Decision::EachPlayerMay {
@@ -5923,7 +5909,7 @@ impl Game {
                     }
                     let mut frame = suspended.execution;
                     frame.push(child, ReturnAction::Return);
-                    self.run_frame(frame);
+                    self.run_execution(frame)?;
                 }
                 Ok(())
             }
@@ -5936,15 +5922,14 @@ impl Game {
                 candidates.retain(|candidate| candidate != target);
                 chosen.push(*target);
                 if candidates.is_empty() {
-                    self.finish_proliferate(suspended);
+                    self.finish_proliferate(suspended)?;
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                 }
                 Ok(())
             }
             (Decision::Proliferate { .. }, Action::Decline { .. }) => {
-                self.finish_proliferate(suspended);
-                Ok(())
+                self.finish_proliferate(suspended)
             }
             (Decision::ManifestDread { player, looked }, Action::SelectCard { object, .. })
                 if looked.contains(object) =>
@@ -5986,8 +5971,7 @@ impl Game {
                         ReturnAction::Return
                     },
                 );
-                self.run_frame(suspended.execution);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             (
                 Decision::OrderGraveyard {
@@ -6015,7 +5999,7 @@ impl Game {
                         *object_ids = cards;
                         *next = 0;
                     } else {
-                        self.run_frame(suspended.execution);
+                        self.run_execution(suspended.execution)?;
                         return Ok(());
                     }
                 }
@@ -6043,7 +6027,7 @@ impl Game {
                     // The order is chosen one card at a time. Only the whole
                     // placement can expose a new top or retire an appearance.
                     self.place_library_order(*player, object_ids, *end);
-                    self.run_frame(suspended.execution);
+                    self.run_execution(suspended.execution)?;
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                 }
@@ -6078,7 +6062,7 @@ impl Game {
                         targets,
                         departed.as_deref(),
                     );
-                    self.run_frame(suspended.execution);
+                    self.run_execution(suspended.execution)?;
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                 }
@@ -6117,12 +6101,10 @@ impl Game {
                     DiscardCause::effect(&suspended.execution),
                     [*object_id],
                 ));
-                self.run_frame(suspended.execution);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             (Decision::DiscardFromRevealedHand { optional: true, .. }, Action::Decline { .. }) => {
-                self.run_frame(suspended.execution);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             (
                 Decision::CastDuringResolution {
@@ -6194,12 +6176,10 @@ impl Game {
                     [self.zone_move_proposal(*object_id, ZoneType::Exile, Default::default())],
                 );
                 suspended.execution.batch = Some(batch);
-                self.run_frame(suspended.execution);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             (Decision::ExileLinked { up_to: true, .. }, Action::Decline { .. }) => {
-                self.run_frame(suspended.execution);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             (
                 Decision::CastDuringResolution { player, offer, .. },
@@ -6219,7 +6199,7 @@ impl Game {
                 }
                 offer.record_play(*object_id);
                 *self.state.cast_caller_mut() = Some(Box::new(suspended));
-                self.commit_land_play(player, *object_id, *profile, false, Vec::new());
+                self.commit_land_play(player, *object_id, *profile, false, Vec::new())?;
                 Ok(())
             }
             (Decision::CastDuringResolution { .. }, Action::Decline { .. }) => {
@@ -6231,8 +6211,7 @@ impl Game {
                     unreachable!()
                 };
                 self.close_cast_window(offer, &mut frame);
-                self.run_frame(frame);
-                Ok(())
+                self.run_execution(frame)
             }
             (
                 Decision::PartitionPiles {
@@ -6295,8 +6274,7 @@ impl Game {
                     });
                 suspended.execution.batch =
                     Some(self.event_batch(EventBinding::OwnSacrifices, events));
-                self.run_frame(suspended.execution);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             (
                 Decision::ChoosePile {
@@ -6335,8 +6313,7 @@ impl Game {
                     },
                     events,
                 ));
-                self.run_frame(suspended.execution);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             (
                 Decision::OpponentSplitsRevealed {
@@ -6370,8 +6347,7 @@ impl Game {
                     .collect();
                 let mut frame = suspended.execution;
                 frame.select_scope(chosen, rest, None, effects);
-                self.run_frame(frame);
-                Ok(())
+                self.run_execution(frame)
             }
             (
                 Decision::Surveil {
@@ -6383,7 +6359,7 @@ impl Game {
             ) if looked.contains(object_id) && !graveyard.contains(object_id) => {
                 graveyard.push(*object_id);
                 if graveyard.len() == looked.len() {
-                    self.finish_surveil_selection(suspended);
+                    self.finish_surveil_selection(suspended)?;
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                 }
@@ -6423,12 +6399,10 @@ impl Game {
                 suspended
                     .execution
                     .select_scope(winners, rest, None, std::mem::take(effects));
-                self.run_frame(suspended.execution);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             (Decision::Surveil { .. }, Action::Decline { .. }) => {
-                self.finish_surveil_selection(suspended);
-                Ok(())
+                self.finish_surveil_selection(suspended)
             }
             (
                 Decision::SelectObjects {
@@ -6449,7 +6423,7 @@ impl Game {
                         .is_none()
                 {
                     debug_assert!(enough);
-                    self.finish_card_selection(suspended);
+                    self.finish_card_selection(suspended)?;
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                 }
@@ -6461,8 +6435,7 @@ impl Game {
                 },
                 Action::Decline { .. },
             ) if selected.len() >= *min || (*may && selected.is_empty()) => {
-                self.finish_card_selection(suspended);
-                Ok(())
+                self.finish_card_selection(suspended)
             }
             (
                 Decision::NameCard {
@@ -6505,8 +6478,7 @@ impl Game {
                         );
                     }
                 }
-                self.run_frame(suspended.execution);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             (
                 Decision::ChooseRoomDoor { player, room, mode },
@@ -6534,8 +6506,7 @@ impl Game {
                 } else {
                     self.unlock_door(id, *door);
                 }
-                self.run_frame(suspended.execution);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             (Decision::ChooseOption { options, .. }, Action::ChooseMode { mode, .. }) => {
                 if *mode >= options.len() {
@@ -6550,7 +6521,7 @@ impl Game {
                         return Err(AgentError("mana color out of range".into()));
                     }
                     let next = split.advance(&mut suspended.execution);
-                    self.continue_resolution(suspended.execution, next);
+                    self.continue_resolution(suspended.execution, next)?;
                     return Ok(());
                 }
                 let effects = std::mem::take(&mut options[*mode]);
@@ -6562,8 +6533,7 @@ impl Game {
                     }
                 }
                 suspended.execution.prepend_effects(effects.into_iter());
-                self.run_frame(suspended.execution);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             (
                 Decision::LegendRule {
@@ -6593,11 +6563,11 @@ impl Game {
                     *self.state.suspended_decision_mut() = Some(suspended);
                 } else {
                     let completion = suspended.execution.root;
-                    self.perform_state_based_actions_with_legends(keep);
+                    self.perform_state_based_actions_with_legends(keep)?;
                     if let Some(pending) = self.state.suspended_decision_mut().as_mut() {
                         pending.execution.root = completion;
                     } else {
-                        self.run_frame(Frame::new(*player, Vec::new()).with_root(completion));
+                        self.run_execution(Frame::new(*player, Vec::new()).with_root(completion))?;
                     }
                 }
                 Ok(())
@@ -6630,8 +6600,7 @@ impl Game {
                     },
                     ReturnAction::Return,
                 );
-                self.run_frame(suspended.execution);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             (
                 Decision::Learn { player },
@@ -6657,12 +6626,10 @@ impl Game {
                 if let Some(appearance) = self.latest_appearance(*object_id) {
                     let _ = self.reveal_object_to_hand(appearance, *player, ZoneEntry::default());
                 }
-                self.run_frame(suspended.execution);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             (Decision::Learn { .. }, Action::Decline { .. }) => {
-                self.run_frame(suspended.execution);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             _ => {
                 let err = AgentError("action does not match pending decision".to_string());
@@ -7211,7 +7178,7 @@ impl Game {
         self.state.cast_permissions_mut().grant(grant);
     }
 
-    fn finish_card_selection(&mut self, suspended: SuspendedResolution) {
+    fn finish_card_selection(&mut self, suspended: SuspendedResolution) -> Result<(), AgentError> {
         let searcher = suspended.decision.own_library_searcher();
         let Decision::SelectObjects {
             origin,
@@ -7236,16 +7203,14 @@ impl Game {
             let mut batch = frame.batch.take().expect("retained entry");
             self.choose_entry_move(&mut batch, how, selected);
             frame.batch = Some(batch);
-            self.run_frame(frame);
-            return;
+            return self.run_execution(frame);
         }
         if origin == SelectionOrigin::AsEntersCounter {
             let mut frame = suspended.execution;
             let mut batch = frame.batch.take().expect("retained entry");
             self.choose_entry_counter(&mut batch, selected);
             frame.batch = Some(batch);
-            self.run_frame(frame);
-            return;
+            return self.run_execution(frame);
         }
         if let Some(mut walk) = walk {
             walk.chosen.extend(selected);
@@ -7254,8 +7219,7 @@ impl Game {
             }
             let mut frame = suspended.execution;
             let next = self.walk_selection(*walk, effects, &mut frame);
-            self.continue_resolution(frame, next);
-            return;
+            return self.continue_resolution(frame, next);
         }
         let mut frame = suspended.execution;
         // A replacement can remove the found cards from the resolving
@@ -7274,7 +7238,7 @@ impl Game {
         let from = from.as_ref().and_then(SelectionDomain::retained_zone);
         frame.select_scope(selected, unselected, from, effects);
         frame.scope_mut().selected_library_top = library_top;
-        self.run_frame(frame);
+        self.run_execution(frame)
     }
 
     /// Put one more counter of each existing kind on the recipients in one batch.
@@ -7308,7 +7272,7 @@ impl Game {
         self.event_batch(EventBinding::None, events)
     }
 
-    fn finish_proliferate(&mut self, mut suspended: SuspendedResolution) {
+    fn finish_proliferate(&mut self, mut suspended: SuspendedResolution) -> Result<(), AgentError> {
         let Decision::Proliferate { player, chosen, .. } = suspended.decision else {
             unreachable!("proliferate decision")
         };
@@ -7316,12 +7280,15 @@ impl Game {
             .into_iter()
             .filter_map(|target| self.affected_target(target));
         suspended.execution.batch = Some(self.one_more_of_each_counter_kind(recipients, player));
-        self.run_frame(suspended.execution);
+        self.run_execution(suspended.execution)
     }
 
     /// Commit the chosen graveyard cards as one batch, then order the kept
     /// cards. The frame's completion announces Surveilled only after ordering.
-    fn finish_surveil_selection(&mut self, mut suspended: SuspendedResolution) {
+    fn finish_surveil_selection(
+        &mut self,
+        mut suspended: SuspendedResolution,
+    ) -> Result<(), AgentError> {
         let Decision::Surveil {
             player,
             looked,
@@ -7357,7 +7324,7 @@ impl Game {
             end: LibraryEnd::Top,
         });
         suspended.execution.batch = Some(batch);
-        self.continue_resolution(suspended.execution, next);
+        self.continue_resolution(suspended.execution, next)
     }
 
     /// Reorder inspected cards, first to draw first. Compare their final
@@ -7643,7 +7610,8 @@ mod learn_tests {
     }
 
     fn learn(game: &mut Game) {
-        game.run_frame(Frame::new(PlayerId(0), vec![Effect::Learn]));
+        game.run_execution(Frame::new(PlayerId(0), vec![Effect::Learn]))
+            .unwrap();
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
     }
 
@@ -8516,7 +8484,7 @@ mod payment_tests {
             false,
         );
         game.keep_opening_hands();
-        game.run_frame(Frame::new(
+        game.run_execution(Frame::new(
             PlayerId(0),
             vec![
                 Effect::OptionalPayment {
@@ -8528,7 +8496,8 @@ mod payment_tests {
                 },
                 Effect::draw_cards(EffectValue::Fixed(3)),
             ],
-        ));
+        ))
+        .unwrap();
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
         game
     }
@@ -8540,7 +8509,7 @@ mod payment_tests {
         let mut game = Game::new(vec![config(), config()], 165, false);
         game.keep_opening_hands();
         let before = game.state.zones.size(ZoneType::Hand, player);
-        game.run_frame(Frame::new(
+        game.run_execution(Frame::new(
             player,
             vec![Effect::OptionalPayment {
                 cost: Box::new(PaymentCost::Mana(ManaCost::parse("1W"))),
@@ -8549,7 +8518,8 @@ mod payment_tests {
                 if_paid: vec![],
                 if_declined: vec![Effect::draw_cards(EffectValue::Fixed(1))],
             }],
-        ));
+        ))
+        .unwrap();
         let space = game.suspended_decision_action_space().unwrap();
         assert!(matches!(space.actions.as_slice(), [Action::Decline { .. }]));
         game.execute_decision_action(&space.actions[0]).unwrap();
@@ -9320,7 +9290,7 @@ mod event_result_tests {
                     game.discard_proposal(discard, DiscardCause::effect(&frame)),
                 ],
             );
-            let mut results = game.complete_immediate_batch(batch.clone());
+            let mut results = game.complete_immediate_batch(batch.clone()).unwrap();
             let moved = results[0].transition.as_mut().unwrap();
             let first = moved.arrival.id();
             moved.meld_arrival = game.latest_appearance(second);

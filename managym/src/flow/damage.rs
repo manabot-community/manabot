@@ -3,6 +3,7 @@
 
 use super::history_reads::{HistoryMask, PlayerHistoryFact};
 use crate::{
+    agent::action::AgentError,
     flow::{
         event::{CombatPlayerHit, DamageTarget, EventSubject, GameEvent},
         game::Game,
@@ -403,7 +404,7 @@ impl Game {
             });
     }
 
-    pub(crate) fn change_life(&mut self, player: PlayerId, delta: i32) -> bool {
+    pub(crate) fn change_life(&mut self, player: PlayerId, delta: i32) -> Result<bool, AgentError> {
         self.apply_immediate_event(ProposedEvent::LifeChange {
             player,
             delta,
@@ -611,7 +612,7 @@ impl Game {
     #[cfg(test)]
     pub(crate) fn gain_life(&mut self, player: PlayerId, amount: i32) {
         if amount > 0 {
-            self.change_life(player, amount);
+            self.change_life(player, amount).unwrap();
         }
     }
 

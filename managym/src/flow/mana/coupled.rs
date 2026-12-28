@@ -1709,7 +1709,7 @@ impl CoupledSearch<'_, '_> {
                     // CR 614.1a, 118.11: the payment exiles cards, which a
                     // field restore cannot undo, so pay on a fork.
                     let mut fork = fork_for_payment(game);
-                    fork.exile_for_life(player, amount.amount);
+                    fork.exile_for_life(player, amount.amount).ok()?;
                     return self.visit_board(&mut Some(fork), tail, None);
                 }
                 // Life loss changes only these two memo fields. On failure
@@ -1718,7 +1718,7 @@ impl CoupledSearch<'_, '_> {
                 let life = game.state.players[player.0].life;
                 let lost = game.state.turn.history[player.0].life_lost;
                 let game = input.as_mut()?;
-                game.change_life(player, -(amount.amount as i32));
+                game.change_life(player, -(amount.amount as i32)).ok()?;
                 let result = self.visit_board(input, tail, None);
                 if result.is_none() {
                     let state = &mut input.as_mut()?.state;
@@ -2007,8 +2007,9 @@ impl CoupledSearch<'_, '_> {
         let prefix_taps = self.prefix_taps.take();
         let path = if activation.mana_cost.mana_value == 0 {
             if upfront_payable(game, &caller).is_some() {
-                game.complete_mana_upfront(caller);
-                self.visit(input.take()?, obligations, producer)
+                game.complete_mana_upfront(caller)
+                    .ok()
+                    .and_then(|_| self.visit(input.take()?, obligations, producer))
             } else {
                 *game.state.suspended_decision_mut() = Some(caller);
                 None
@@ -2210,8 +2211,7 @@ fn upfront_payable(game: &Game, caller: &SuspendedResolution) -> Option<()> {
 
 fn complete_upfront(game: &mut Game, caller: SuspendedResolution) -> Option<()> {
     upfront_payable(game, &caller)?;
-    game.complete_mana_upfront(caller);
-    Some(())
+    game.complete_mana_upfront(caller).ok()
 }
 
 fn fork_for_payment(game: &Game) -> Game {

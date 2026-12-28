@@ -2,6 +2,7 @@
 // State-based actions.
 
 use crate::{
+    agent::action::AgentError,
     experience::PresentationRule,
     flow::{
         decision::{Frame, RootCompletion},
@@ -210,32 +211,32 @@ impl Game {
 
     /// Perform one simultaneous batch, or suspend for required legend choices.
     /// Stabilization repeats changed batches before granting priority (CR 704.3).
-    pub(crate) fn perform_state_based_actions(&mut self) -> SbaProgress {
+    pub(crate) fn perform_state_based_actions(&mut self) -> Result<SbaProgress, AgentError> {
         if self.state.stable_sba.is_some() && !self.is_game_over() {
             #[cfg(debug_assertions)]
             {
                 let mut check = self.clone();
                 check.state.transients_checked = false;
-                debug_assert_eq!(check.check_state_based_actions(), SbaProgress::Stable);
+                debug_assert_eq!(check.check_state_based_actions()?, SbaProgress::Stable);
                 // Stable can still consume an empty draw or deathtouch mark,
                 // or remove a defender. None may be pending on a quiet pass.
                 debug_assert_eq!(check.state.writes(), self.state.writes());
             }
-            return SbaProgress::Stable;
+            return Ok(SbaProgress::Stable);
         }
         self.check_state_based_actions()
     }
 
-    fn check_state_based_actions(&mut self) -> SbaProgress {
+    fn check_state_based_actions(&mut self) -> Result<SbaProgress, AgentError> {
         self.remove_invalid_defenders();
         self.remove_noncreatures_from_combat();
         // Choose all legends before applying any of this simultaneous batch.
         // Terminal SBAs take precedence over asking a player who already lost.
         if self.is_game_over() {
-            return SbaProgress::Stable;
+            return Ok(SbaProgress::Stable);
         }
         if self.commit_state_based_losses() {
-            return SbaProgress::Changed;
+            return Ok(SbaProgress::Changed);
         }
         let board = self.layer_board();
         let groups = self.legend_groups(&board);
@@ -250,9 +251,9 @@ impl Game {
                 groups,
                 keep: Vec::new(),
             });
-            return SbaProgress::Pending;
+            return Ok(SbaProgress::Pending);
         }
-        let progress = self.perform_state_based_batch(&board, &[]);
+        let progress = self.perform_state_based_batch(&board, &[])?;
         if progress == SbaProgress::Stable {
             let reads = if board.sba_reads_turn_or_stack()
                 || !self.state.transients_checked
@@ -268,13 +269,13 @@ impl Game {
             };
             self.state.stable_sba = Some(reads);
         }
-        progress
+        Ok(progress)
     }
 
     pub(crate) fn perform_state_based_actions_with_legends(
         &mut self,
         keep: &[ObjectId],
-    ) -> SbaProgress {
+    ) -> Result<SbaProgress, AgentError> {
         let board = self.layer_board();
         let legend_losers: Vec<ObjectId> = self
             .legend_groups(&board)
@@ -289,7 +290,7 @@ impl Game {
         &mut self,
         board: &LayerBoard,
         legend_losers: &[ObjectId],
-    ) -> SbaProgress {
+    ) -> Result<SbaProgress, AgentError> {
         // Candidate discovery uses exact object identities. The mutable
         // storage slot is resolved only while inspecting the current object;
         // no later commit can accidentally follow a re-entered card.
@@ -402,23 +403,25 @@ impl Game {
                 let mut frame = Frame::new(self.active_player(), Vec::new());
                 frame.batch = Some(batch);
                 frame.return_to = super::decision::ReturnAction::StateBased;
-                self.run_frame(frame.with_root(RootCompletion::Continue));
-                return if self.state.suspended_decision.is_some() {
+                self.run_execution(frame.with_root(RootCompletion::Continue))?;
+                return Ok(if self.state.suspended_decision.is_some() {
                     SbaProgress::Pending
                 } else {
                     SbaProgress::Changed
-                };
+                });
             }
         }
         // With no departures the same battlefield still supplies both checks.
         let canceled = has_opposing_counters && self.annihilate_opposing_counters();
         // Canceling counters can change an attachment's layered subtypes.
         let detached = (has_non_aura_attachments || canceled) && self.detach_illegal_attachments();
-        if self.remove_transient_objects() || detached || canceled || started_engines {
-            SbaProgress::Changed
-        } else {
-            SbaProgress::Stable
-        }
+        Ok(
+            if self.remove_transient_objects() || detached || canceled || started_engines {
+                SbaProgress::Changed
+            } else {
+                SbaProgress::Stable
+            },
+        )
     }
 
     /// CR 704.5q. A batch with departures calls this at commit, after
@@ -857,7 +860,8 @@ mod tests {
             game.take_observation_events();
 
             if let Some((player, effect)) = instruction {
-                game.run_frame(Frame::new(player, vec![effect]));
+                game.run_execution(Frame::new(player, vec![effect]))
+                    .unwrap();
             } else {
                 game.scenario_set_life(seats[1], 0);
                 game.tick().unwrap();
@@ -987,30 +991,36 @@ mod tests {
         let token = game.prepare_token("token.ally", player, None).unwrap();
         game.state.place_object(token, player, ZoneType::Graveyard);
 
-        assert_eq!(game.perform_state_based_actions(), SbaProgress::Changed);
+        assert_eq!(
+            game.perform_state_based_actions().unwrap(),
+            SbaProgress::Changed
+        );
         let survivor = game.live_permanent(land);
         assert_eq!(survivor.attached_to, None);
         assert_eq!(survivor.counter_count(CounterKind::PlusOnePlusOne), 1);
         assert_eq!(survivor.counter_count(CounterKind::MinusOneMinusOne), 0);
         assert_eq!(game.state.live(token), None);
-        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        assert_eq!(
+            game.perform_state_based_actions().unwrap(),
+            SbaProgress::Stable
+        );
     }
 
     #[test]
     fn quiet_priority_and_state_based_losses_on_separate_forks() {
         let mut game = zero_loyalty_fixture();
         let player = game.active_player();
-        assert!(game.stabilize_before_priority().is_none());
+        assert!(game.stabilize_before_priority().unwrap().is_none());
         let mut fork = game.clone();
 
         game.pass_priority(player);
         assert!(game.state.stable_sba.is_some());
         let before = game.state.deterministic_hash();
-        assert!(game.stabilize_before_priority().is_none());
+        assert!(game.stabilize_before_priority().unwrap().is_none());
         assert_eq!(game.state.deterministic_hash(), before);
 
         *fork.state.life_mut(player).unwrap() = 0;
-        assert!(fork.stabilize_before_priority().is_none());
+        assert!(fork.stabilize_before_priority().unwrap().is_none());
         assert!(fork.state.loss(player.0).unwrap().life_total);
         assert!(!game.is_game_over());
     }
@@ -1052,18 +1062,27 @@ mod tests {
         game.state
             .change_counters(wall, CounterKind::PlusOnePlusOne, 1);
         game.state.mark_damage(wall, 4, false);
-        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        assert_eq!(
+            game.perform_state_based_actions().unwrap(),
+            SbaProgress::Stable
+        );
         assert!(game.state.tap(mountain));
         game.state
             .mana_pool_mut(player)
             .add(&crate::state::mana::Mana::parse("R"), None);
         assert!(game.remove_stack_ability(trigger).is_some());
         assert!(game.state.stable_sba.is_some());
-        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        assert_eq!(
+            game.perform_state_based_actions().unwrap(),
+            SbaProgress::Stable
+        );
 
         game.state
             .change_counters(wall, CounterKind::PlusOnePlusOne, -1);
-        assert_eq!(game.perform_state_based_actions(), SbaProgress::Changed);
+        assert_eq!(
+            game.perform_state_based_actions().unwrap(),
+            SbaProgress::Changed
+        );
         assert!(game.permanent_object(wall).is_none());
     }
 
@@ -1073,10 +1092,16 @@ mod tests {
         let druid = game
             .scenario_force_battlefield(PlayerId(0), "Paradise Druid", true)
             .unwrap();
-        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        assert_eq!(
+            game.perform_state_based_actions().unwrap(),
+            SbaProgress::Stable
+        );
         assert!(game.state.tap(druid));
         assert!(game.state.stable_sba.is_none());
-        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        assert_eq!(
+            game.perform_state_based_actions().unwrap(),
+            SbaProgress::Stable
+        );
         assert!(!game.characteristics(druid).keywords.has(Keyword::Hexproof));
     }
 
@@ -1087,7 +1112,10 @@ mod tests {
         let ogre = game
             .scenario_force_battlefield(player, "Gray Ogre", true)
             .unwrap();
-        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        assert_eq!(
+            game.perform_state_based_actions().unwrap(),
+            SbaProgress::Stable
+        );
 
         let affected = game.affected_permanent(ogre).unwrap();
         game.apply_continuous(
@@ -1097,7 +1125,10 @@ mod tests {
             Modification::AddTypes(vec![CardType::Enchantment]),
             EffectDuration::EndOfTurn,
         );
-        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        assert_eq!(
+            game.perform_state_based_actions().unwrap(),
+            SbaProgress::Stable
+        );
         game.apply_continuous(
             None,
             player,
@@ -1105,7 +1136,10 @@ mod tests {
             Modification::AddSubtypes(vec!["Aura".into()]),
             EffectDuration::EndOfTurn,
         );
-        assert_eq!(game.perform_state_based_actions(), SbaProgress::Changed);
+        assert_eq!(
+            game.perform_state_based_actions().unwrap(),
+            SbaProgress::Changed
+        );
         assert!(game.permanent_object(ogre).is_none());
     }
 
@@ -1148,27 +1182,41 @@ mod tests {
             .unwrap();
         // Start just before chapter III so the only trigger is the last one.
         game.state.change_counters(saga, CounterKind::Lore, 2);
-        assert!(game.apply_immediate_event(ProposedEvent::CounterChange {
-            provenance: CounterProvenance::new(EventCause::TurnAction),
-            target: game.permanent_object(saga).unwrap(),
-            kind: CounterKind::Lore,
-            delta: 1,
-            by: Some(PlayerId(0)),
-        }));
+        assert!(game
+            .apply_immediate_event(ProposedEvent::CounterChange {
+                provenance: CounterProvenance::new(EventCause::TurnAction),
+                target: game.permanent_object(saga).unwrap(),
+                kind: CounterKind::Lore,
+                delta: 1,
+                by: Some(PlayerId(0)),
+            })
+            .unwrap());
         game.collect_waiting_triggers();
         assert_eq!(game.state.pending_triggers.len(), 1);
-        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        assert_eq!(
+            game.perform_state_based_actions().unwrap(),
+            SbaProgress::Stable
+        );
         let mut pending = game.clone();
         pending.state.pending_triggers_mut().clear();
-        assert_eq!(pending.perform_state_based_actions(), SbaProgress::Changed);
+        assert_eq!(
+            pending.perform_state_based_actions().unwrap(),
+            SbaProgress::Changed
+        );
         assert!(pending.permanent_object(saga).is_none());
 
         assert!(game.flush_triggers().is_none());
         assert_eq!(game.state.stack_objects.len(), 1);
-        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        assert_eq!(
+            game.perform_state_based_actions().unwrap(),
+            SbaProgress::Stable
+        );
         // Isolate the stack write from any effects the ability could resolve.
         game.state.stack_objects_mut().pop().unwrap();
-        assert_eq!(game.perform_state_based_actions(), SbaProgress::Changed);
+        assert_eq!(
+            game.perform_state_based_actions().unwrap(),
+            SbaProgress::Changed
+        );
         assert!(game.permanent_object(saga).is_none());
     }
 
@@ -1182,18 +1230,30 @@ mod tests {
         let land = game
             .scenario_force_battlefield(player, "Mountain", true)
             .unwrap();
-        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        assert_eq!(
+            game.perform_state_based_actions().unwrap(),
+            SbaProgress::Stable
+        );
         game.state.tap(land);
         *game.state.mana_pool_mut(player) = Mana::parse("RRRRRR").into();
         assert!(game.state.stable_sba.is_some());
-        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        assert_eq!(
+            game.perform_state_based_actions().unwrap(),
+            SbaProgress::Stable
+        );
 
         let king = game.scenario_force_battlefield(player, ozai, true).unwrap();
         game.state.mark_damage(king, 7, false);
-        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        assert_eq!(
+            game.perform_state_based_actions().unwrap(),
+            SbaProgress::Stable
+        );
         let mut paid = game.clone();
         *paid.state.mana_pool_mut(player) = Mana::parse("RRRRR").into();
-        assert_eq!(paid.perform_state_based_actions(), SbaProgress::Changed);
+        assert_eq!(
+            paid.perform_state_based_actions().unwrap(),
+            SbaProgress::Changed
+        );
         assert!(paid.permanent_object(king).is_none());
         assert!(game.permanent_object(king).is_some());
     }
@@ -1216,10 +1276,16 @@ mod tests {
         let colossus = game
             .scenario_force_battlefield(PlayerId(0), "Darksteel Colossus", false)
             .unwrap();
-        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        assert_eq!(
+            game.perform_state_based_actions().unwrap(),
+            SbaProgress::Stable
+        );
         game.state.mark_damage(colossus, 1, true);
 
-        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        assert_eq!(
+            game.perform_state_based_actions().unwrap(),
+            SbaProgress::Stable
+        );
         let survivor = game.state.permanents[colossus].as_ref().unwrap();
         assert_eq!(survivor.damage, 1);
         assert!(!survivor.deathtouch_damage);
@@ -1261,15 +1327,26 @@ mod tests {
         let ids = [survivor, dying].map(|id| game.permanent_object(id).unwrap());
         let [kept, died] = ids.map(|object| game.object_event_ref(object).unwrap());
 
-        assert_eq!(game.perform_state_based_actions(), SbaProgress::Changed);
+        assert_eq!(
+            game.perform_state_based_actions().unwrap(),
+            SbaProgress::Changed
+        );
         let rules = game.presentation.as_ref().unwrap().rules.clone();
         assert!(rules.contains(&(died, PresentationRule::LethalDamage)));
         assert!(!rules.iter().any(|(reference, _)| *reference == kept));
 
         // The lethal damage stays marked and proposes nothing.
-        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        assert_eq!(
+            game.perform_state_based_actions().unwrap(),
+            SbaProgress::Stable
+        );
+        #[cfg(debug_assertions)]
         let writes = game.state.writes();
-        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        assert_eq!(
+            game.perform_state_based_actions().unwrap(),
+            SbaProgress::Stable
+        );
+        #[cfg(debug_assertions)]
         assert_eq!(game.state.writes(), writes);
         assert_eq!(
             game.live_permanent(survivor)
@@ -1351,7 +1428,10 @@ mod tests {
             .characteristics(opp_walker)
             .exempt_sbas
             .contains(StateBasedAction::ZeroLoyalty));
-        assert_eq!(game.perform_state_based_actions(), SbaProgress::Changed);
+        assert_eq!(
+            game.perform_state_based_actions().unwrap(),
+            SbaProgress::Changed
+        );
         assert!(game.state.permanents[own_walker].is_some());
         assert!(game.state.permanents[opp_walker].is_none());
     }
@@ -1377,7 +1457,10 @@ mod tests {
             Modification::StateBasedActionDoesntApply(StateBasedAction::ZeroLoyalty),
             EffectDuration::EndOfTurn,
         );
-        assert_eq!(game.perform_state_based_actions(), SbaProgress::Changed);
+        assert_eq!(
+            game.perform_state_based_actions().unwrap(),
+            SbaProgress::Changed
+        );
         assert!(game.state.permanents[exempt].is_some());
         assert!(game.state.permanents[other].is_none());
     }
@@ -1406,7 +1489,10 @@ mod tests {
             .characteristics(walker)
             .exempt_sbas
             .contains(StateBasedAction::ZeroLoyalty));
-        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        assert_eq!(
+            game.perform_state_based_actions().unwrap(),
+            SbaProgress::Stable
+        );
         assert!(game.state.permanents[walker].is_some());
 
         // Phasing out Sanctum Lurker removes its static ability from layers.
@@ -1415,7 +1501,10 @@ mod tests {
             .characteristics(walker)
             .exempt_sbas
             .contains(StateBasedAction::ZeroLoyalty));
-        assert_eq!(game.perform_state_based_actions(), SbaProgress::Changed);
+        assert_eq!(
+            game.perform_state_based_actions().unwrap(),
+            SbaProgress::Changed
+        );
         assert!(game.state.permanents[walker].is_none());
 
         // Removing abilities from Sanctum Lurker in layer 6 also removes the exemption.
@@ -1439,7 +1528,10 @@ mod tests {
             .characteristics(walker)
             .exempt_sbas
             .contains(StateBasedAction::ZeroLoyalty));
-        assert_eq!(game.perform_state_based_actions(), SbaProgress::Changed);
+        assert_eq!(
+            game.perform_state_based_actions().unwrap(),
+            SbaProgress::Changed
+        );
         assert!(game.state.permanents[walker].is_none());
     }
 
