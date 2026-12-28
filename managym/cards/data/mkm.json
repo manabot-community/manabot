@@ -4,28 +4,55 @@
     "scryfall_id": "1c1aa6f8-2d34-4f4b-9184-0eab2e4745f7",
     "name": "Aftermath Analyst",
     "mana_cost": "{1}{G}",
-    "types": ["Creature"],
-    "subtypes": ["Elf", "Detective"],
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Elf",
+      "Detective"
+    ],
     "power": 1,
     "toughness": 3,
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "program": [{"effect": "MillCards", "count": 3}]
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": "This"
+          },
+          "program": [
+            {
+              "effect": "MillCards",
+              "count": 3
+            }
+          ]
         }
       }
     ],
     "activated_abilities": [
       {
-        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "costs": [
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Sacrificed"
+          }
+        ],
         "mana_cost": "{3}{G}",
         "effects": [
           {
             "effect": "Move",
             "what": {
               "select": "Each",
-              "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Land"}
+              "clause": {
+                "zones": [
+                  "Graveyard"
+                ],
+                "whose": {
+                  "owned_by": "You"
+                },
+                "card_type": "Land"
+              }
             },
             "to": "Battlefield",
             "tapped": true
@@ -40,38 +67,76 @@
     "scryfall_id": "46e8faf9-4230-4bb5-ad2e-b520ab338c35",
     "name": "Analyze the Pollen",
     "mana_cost": "{G}",
-    "types": ["Sorcery"],
-    "additional_costs": [{"CollectEvidence": 8}],
+    "types": [
+      "Sorcery"
+    ],
+    "additional_costs": [
+      {
+        "CollectEvidence": 8
+      }
+    ],
     "spell_effects": [
       {
         "effect": "If",
-        "condition": {"AdditionalCostPaid": "CollectEvidence"},
+        "condition": {
+          "AdditionalCostPaid": "CollectEvidence"
+        },
         "then": [
           {
             "effect": "SelectCards",
-            "from": {"Zone": "Library"},
-            "predicate": {"card_types_any": ["Creature", "Land"]},
+            "from": {
+              "Zone": "Library"
+            },
+            "predicate": {
+              "card_types_any": [
+                "Creature",
+                "Land"
+              ]
+            },
             "max": 1,
             "effects": [
-              {"effect": "Reveal", "what": "Selected"},
-              {"effect": "Move", "what": "Selected", "to": "Hand"},
+              {
+                "effect": "Reveal",
+                "what": "Selected"
+              },
+              {
+                "effect": "Move",
+                "what": "Selected",
+                "to": "Hand"
+              },
               "ShuffleLibrary"
             ],
-            "if_declined": ["ShuffleLibrary"]
+            "if_declined": [
+              "ShuffleLibrary"
+            ]
           }
         ],
         "otherwise": [
           {
             "effect": "SelectCards",
-            "from": {"Zone": "Library"},
-            "predicate": {"supertype": "basic", "card_type": "Land"},
+            "from": {
+              "Zone": "Library"
+            },
+            "predicate": {
+              "supertype": "basic",
+              "card_type": "Land"
+            },
             "max": 1,
             "effects": [
-              {"effect": "Reveal", "what": "Selected"},
-              {"effect": "Move", "what": "Selected", "to": "Hand"},
+              {
+                "effect": "Reveal",
+                "what": "Selected"
+              },
+              {
+                "effect": "Move",
+                "what": "Selected",
+                "to": "Hand"
+              },
               "ShuffleLibrary"
             ],
-            "if_declined": ["ShuffleLibrary"]
+            "if_declined": [
+              "ShuffleLibrary"
+            ]
           }
         ]
       }
@@ -79,59 +144,365 @@
     "text_box": "As an additional cost to cast this spell, you may collect evidence 8. (Exile cards with total mana value 8 or greater from your graveyard.)\nSearch your library for a basic land card. If evidence was collected, instead search your library for a creature or land card. Reveal that card, put it into your hand, then shuffle."
   },
   {
+    "key": "mkm.archdruids_charm",
+    "scryfall_id": "00c2c17b-889b-416b-af58-c4039efec2bb",
+    "name": "Archdruid's Charm",
+    "mana_cost": "{G}{G}{G}",
+    "types": [
+      "Instant"
+    ],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "SelectCards",
+              "from": {
+                "Zone": "Library"
+              },
+              "predicate": {
+                "any_of": [
+                  {
+                    "card_type": "Creature"
+                  },
+                  {
+                    "card_type": "Land"
+                  }
+                ]
+              },
+              "max": 1,
+              "effects": [
+                {
+                  "effect": "Reveal",
+                  "what": "Selected"
+                },
+                {
+                  "effect": "Move",
+                  "what": {
+                    "Matching": {
+                      "of": "Selected",
+                      "predicate": {
+                        "card_type": "Land"
+                      }
+                    }
+                  },
+                  "to": "Battlefield",
+                  "tapped": true
+                },
+                {
+                  "effect": "Move",
+                  "what": {
+                    "Matching": {
+                      "of": "Selected",
+                      "predicate": {
+                        "none_of": [
+                          {
+                            "card_type": "Land"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "to": "Hand"
+                },
+                "ShuffleLibrary"
+              ],
+              "if_declined": [
+                "ShuffleLibrary"
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": [
+                    "Battlefield"
+                  ],
+                  "whose": {
+                    "controlled_by": "You"
+                  },
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              }
+            },
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": [
+                    "Battlefield"
+                  ],
+                  "whose": {
+                    "controlled_by": "Opponent"
+                  },
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              }
+            },
+            {
+              "effect": "PutCounters",
+              "on": {
+                "ClauseTarget": 0
+              },
+              "kind": "plus_one_plus_one",
+              "amount": 1
+            },
+            {
+              "effect": "DealDamage",
+              "amount": {
+                "value": "Property",
+                "of": {
+                  "ClauseTarget": 0
+                },
+                "property": "Power"
+              },
+              "what": {
+                "ClauseTarget": 1
+              },
+              "by": {
+                "ClauseTarget": 0
+              }
+            }
+          ],
+          [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": [
+                  "Battlefield"
+                ],
+                "card_types_any": [
+                  "Artifact",
+                  "Enchantment"
+                ]
+              },
+              "to": "Exile"
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Search your library for a creature or land card and reveal it. Put it onto the battlefield tapped if it's a land card. Otherwise, put it into your hand. Then shuffle.\n• Put a +1/+1 counter on target creature you control. It deals damage equal to its power to target creature you don't control.\n• Exile target artifact or enchantment."
+  },
+  {
     "key": "mkm.assemble_the_players",
     "scryfall_id": "f5bcb21a-8559-4791-8cd0-482e7b8dcfd2",
     "name": "Assemble the Players",
     "mana_cost": "{1}{W}",
-    "types": ["Enchantment"],
+    "types": [
+      "Enchantment"
+    ],
     "statics": [
       "LookAtLibraryTop",
       {
         "static": "PlayPermission",
-        "from": {"scope": "LibraryTop", "owner": "You"},
+        "from": {
+          "scope": "LibraryTop",
+          "owner": "You"
+        },
         "who": "You",
         "limit": "OnceEachTurn",
-        "terms": {"predicate": {"card_type": "Creature", "max_power": 2}}
+        "terms": {
+          "predicate": {
+            "card_type": "Creature",
+            "max_power": 2
+          }
+        }
       }
     ],
     "text_box": "You may look at the top card of your library any time.\nOnce each turn, you may cast a creature spell with power 2 or less from the top of your library."
+  },
+  {
+    "key": "mkm.auspicious_arrival",
+    "scryfall_id": "49598c0a-3b3c-42a2-9358-ff072de9d9f2",
+    "name": "Auspicious Arrival",
+    "mana_cost": "{1}{W}",
+    "types": [
+      "Instant"
+    ],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": [
+              "Battlefield"
+            ],
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {
+              "ModifyPt": {
+                "power": 2,
+                "toughness": 2
+              }
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {
+        "effect": "Investigate",
+        "token": "token.clue"
+      }
+    ],
+    "text_box": "Target creature gets +2/+2 until end of turn. Investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
   },
   {
     "key": "mkm.axebane_ferox",
     "scryfall_id": "3ddd5e33-5a58-4321-8742-236d6cc6f4f4",
     "name": "Axebane Ferox",
     "mana_cost": "{2}{G}{G}",
-    "types": ["Creature"],
-    "subtypes": ["Beast"],
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Beast"
+    ],
     "power": 4,
     "toughness": 4,
-    "keywords": ["haste", "deathtouch"],
-    "statics": [{"Ward": {"CollectEvidence": 4}}],
+    "keywords": [
+      "haste",
+      "deathtouch"
+    ],
+    "statics": [
+      {
+        "Ward": {
+          "CollectEvidence": 4
+        }
+      }
+    ],
     "text_box": "Deathtouch, haste\nWard—Collect evidence 4. (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player exiles cards with total mana value 4 or greater from their graveyard.)"
+  },
+  {
+    "key": "mkm.behind_the_mask",
+    "scryfall_id": "e522b043-fbd8-48a4-9f20-39e2a66a35ec",
+    "name": "Behind the Mask",
+    "mana_cost": "{U}",
+    "types": [
+      "Instant"
+    ],
+    "additional_costs": [
+      {
+        "CollectEvidence": 6
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": [
+              "Battlefield"
+            ],
+            "card_types_any": [
+              "Artifact",
+              "Creature"
+            ]
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {
+              "AddTypes": [
+                "Artifact",
+                "Creature"
+              ]
+            },
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "If",
+            "condition": {
+              "AdditionalCostPaid": "CollectEvidence"
+            },
+            "then": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {
+                  "SetBasePt": {
+                    "power": 1,
+                    "toughness": 1
+                  }
+                },
+                "duration": "EndOfTurn"
+              }
+            ],
+            "otherwise": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {
+                  "SetBasePt": {
+                    "power": 4,
+                    "toughness": 3
+                  }
+                },
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, you may collect evidence 6. (Exile cards with total mana value 6 or greater from your graveyard.)\nUntil end of turn, target artifact or creature becomes an artifact creature with base power and toughness 4/3. If evidence was collected, it has base power and toughness 1/1 until end of turn instead."
   },
   {
     "key": "mkm.blood_spatter_analysis",
     "scryfall_id": "2b80feb8-5cc8-4e91-ac22-a733305a67de",
     "name": "Blood Spatter Analysis",
     "mana_cost": "{B}{R}",
-    "types": ["Enchantment"],
+    "types": [
+      "Enchantment"
+    ],
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": "This"
+          },
           "program": [
             {
               "effect": "TargetClause",
               "requirement": {
                 "spec": {
-                  "zones": ["Battlefield"],
-                  "whose": {"controlled_by": "Opponent"},
+                  "zones": [
+                    "Battlefield"
+                  ],
+                  "whose": {
+                    "controlled_by": "Opponent"
+                  },
                   "card_type": "Creature"
                 },
                 "min": 1,
                 "max": 1
               },
-              "effects": [{"effect": "DealDamage", "amount": 3, "what": "Target"}]
+              "effects": [
+                {
+                  "effect": "DealDamage",
+                  "amount": 3,
+                  "what": "Target"
+                }
+              ]
             }
           ]
         }
@@ -140,22 +511,45 @@
         "Triggered": {
           "condition": {
             "when": "Dies",
-            "subject": {"Matching": {"predicate": {"card_type": "Creature"}}},
+            "subject": {
+              "Matching": {
+                "predicate": {
+                  "card_type": "Creature"
+                }
+              }
+            },
             "per": "Batch"
           },
           "program": [
-            {"effect": "MillCards", "count": 1},
-            {"effect": "PutCounters", "on": "This", "kind": "bloodstain", "amount": 1},
+            {
+              "effect": "MillCards",
+              "count": 1
+            },
+            {
+              "effect": "PutCounters",
+              "on": "This",
+              "kind": "bloodstain",
+              "amount": 1
+            },
             {
               "effect": "If",
               "condition": {
                 "if": "Compare",
-                "left": {"value": "Property", "of": "This", "property": {"Counters": "bloodstain"}},
+                "left": {
+                  "value": "Property",
+                  "of": "This",
+                  "property": {
+                    "Counters": "bloodstain"
+                  }
+                },
                 "op": "Ge",
                 "right": 5
               },
               "then": [
-                {"effect": "Sacrifice", "what": "This"},
+                {
+                  "effect": "Sacrifice",
+                  "what": "This"
+                },
                 {
                   "effect": "If",
                   "condition": "Moved",
@@ -167,14 +561,24 @@
                           "effect": "TargetClause",
                           "requirement": {
                             "spec": {
-                              "zones": ["Graveyard"],
-                              "whose": {"owned_by": "You"},
+                              "zones": [
+                                "Graveyard"
+                              ],
+                              "whose": {
+                                "owned_by": "You"
+                              },
                               "card_type": "Creature"
                             },
                             "min": 1,
                             "max": 1
                           },
-                          "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+                          "effects": [
+                            {
+                              "effect": "Move",
+                              "what": "Target",
+                              "to": "Hand"
+                            }
+                          ]
                         }
                       ]
                     }
@@ -193,26 +597,48 @@
     "scryfall_id": "5aeae6fb-3834-4891-924e-3d1fb3e19e09",
     "name": "Candlestick",
     "mana_cost": "{U}",
-    "types": ["Artifact"],
-    "subtypes": ["Clue", "Equipment"],
+    "types": [
+      "Artifact"
+    ],
+    "subtypes": [
+      "Clue",
+      "Equipment"
+    ],
     "activated_abilities": [
       {
-        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "costs": [
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Sacrificed"
+          }
+        ],
         "mana_cost": "{2}",
-        "effects": [{"effect": "DrawCards", "count": 1}]
+        "effects": [
+          {
+            "effect": "DrawCards",
+            "count": 1
+          }
+        ]
       },
       {
         "equip": true,
         "mana_cost": "{2}",
-        "restrictions": {"sorcery_timing": true},
+        "restrictions": {
+          "sorcery_timing": true
+        },
         "effects": [
           {
             "effect": "Attach",
             "attachment": "This",
             "what": {
               "select": "Target",
-              "zones": ["Battlefield"],
-              "whose": {"controlled_by": "You"},
+              "zones": [
+                "Battlefield"
+              ],
+              "whose": {
+                "controlled_by": "You"
+              },
               "card_type": "Creature"
             }
           }
@@ -224,7 +650,12 @@
         "static": "Continuous",
         "scope": "Attached",
         "modifications": [
-          {"ModifyPt": {"power": 1, "toughness": 1}},
+          {
+            "ModifyPt": {
+              "power": 1,
+              "toughness": 1
+            }
+          },
           {
             "GrantTriggered": {
               "Triggered": {
@@ -234,7 +665,12 @@
                   "per": "Object",
                   "attackers": "Any"
                 },
-                "program": [{"effect": "Surveil", "count": 2}]
+                "program": [
+                  {
+                    "effect": "Surveil",
+                    "count": 2
+                  }
+                ]
               }
             }
           }
@@ -251,19 +687,30 @@
     ],
     "name": "Case of the Gateway Express",
     "mana_cost": "{1}{W}",
-    "types": ["Enchantment"],
-    "subtypes": ["Case"],
+    "types": [
+      "Enchantment"
+    ],
+    "subtypes": [
+      "Case"
+    ],
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": "This"
+          },
           "program": [
             {
               "effect": "TargetClause",
               "requirement": {
                 "spec": {
-                  "zones": ["Battlefield"],
-                  "whose": {"controlled_by": "Opponent"},
+                  "zones": [
+                    "Battlefield"
+                  ],
+                  "whose": {
+                    "controlled_by": "Opponent"
+                  },
                   "card_type": "Creature"
                 },
                 "min": 1,
@@ -273,12 +720,18 @@
                 {
                   "effect": "DealDamage",
                   "amount": 1,
-                  "what": {"ClauseTarget": 0},
+                  "what": {
+                    "ClauseTarget": 0
+                  },
                   "by": {
                     "select": "Each",
                     "clause": {
-                      "zones": ["Battlefield"],
-                      "whose": {"controlled_by": "You"},
+                      "zones": [
+                        "Battlefield"
+                      ],
+                      "whose": {
+                        "controlled_by": "You"
+                      },
                       "card_type": "Creature"
                     }
                   }
@@ -290,14 +743,35 @@
       },
       {
         "Triggered": {
-          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "condition": {
+            "when": "BeginningOf",
+            "step": "End",
+            "whose": "You"
+          },
           "intervening_if": {
             "AllOf": [
-              {"Not": {"if": "SourceMatches", "designation": "solved"}},
-              {"if": "Compare", "left": {"value": "AttackedThisTurn"}, "op": "Ge", "right": 3}
+              {
+                "Not": {
+                  "if": "SourceMatches",
+                  "designation": "solved"
+                }
+              },
+              {
+                "if": "Compare",
+                "left": {
+                  "value": "AttackedThisTurn"
+                },
+                "op": "Ge",
+                "right": 3
+              }
             ]
           },
-          "program": [{"effect": "Solve", "what": "This"}]
+          "program": [
+            {
+              "effect": "Solve",
+              "what": "This"
+            }
+          ]
         }
       }
     ],
@@ -305,10 +779,27 @@
       {
         "static": "Continuous",
         "scope": {
-          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+          "Matching": {
+            "whose": {
+              "controlled_by": "You"
+            },
+            "predicate": {
+              "card_type": "Creature"
+            }
+          }
         },
-        "condition": {"if": "SourceMatches", "designation": "solved"},
-        "modifications": [{"ModifyPt": {"power": 1, "toughness": 0}}]
+        "condition": {
+          "if": "SourceMatches",
+          "designation": "solved"
+        },
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": 1,
+              "toughness": 0
+            }
+          }
+        ]
       }
     ],
     "text_box": "When this Case enters, choose target creature you don't control. Each creature you control deals 1 damage to that creature.\nTo solve — Three or more creatures attacked this turn. (If unsolved, solve at the beginning of your end step.)\nSolved — Creatures you control get +1/+0."
@@ -318,8 +809,12 @@
     "scryfall_id": "ac63941b-3f78-4bd3-8b05-ca12aaaa006c",
     "name": "Case of the Uneaten Feast",
     "mana_cost": "{W}",
-    "types": ["Enchantment"],
-    "subtypes": ["Case"],
+    "types": [
+      "Enchantment"
+    ],
+    "subtypes": [
+      "Case"
+    ],
     "abilities": [
       {
         "Triggered": {
@@ -327,45 +822,87 @@
             "when": "EntersTheBattlefield",
             "subject": {
               "Matching": {
-                "whose": {"controlled_by": "You"},
-                "predicate": {"card_type": "Creature"}
+                "whose": {
+                  "controlled_by": "You"
+                },
+                "predicate": {
+                  "card_type": "Creature"
+                }
               }
             }
           },
-          "program": [{"effect": "GainLife", "amount": 1}]
+          "program": [
+            {
+              "effect": "GainLife",
+              "amount": 1
+            }
+          ]
         }
       },
       {
         "Triggered": {
-          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "condition": {
+            "when": "BeginningOf",
+            "step": "End",
+            "whose": "You"
+          },
           "intervening_if": {
             "AllOf": [
               {
                 "if": "Compare",
-                "left": {"value": "TurnHistory", "who": "You", "count": "LifeGained"},
+                "left": {
+                  "value": "TurnHistory",
+                  "who": "You",
+                  "count": "LifeGained"
+                },
                 "op": "Ge",
                 "right": 5
               },
-              {"Not": {"if": "SourceMatches", "designation": "solved"}}
+              {
+                "Not": {
+                  "if": "SourceMatches",
+                  "designation": "solved"
+                }
+              }
             ]
           },
-          "program": [{"effect": "Solve", "what": "This"}]
+          "program": [
+            {
+              "effect": "Solve",
+              "what": "This"
+            }
+          ]
         }
       }
     ],
     "activated_abilities": [
       {
-        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "costs": [
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Sacrificed"
+          }
+        ],
         "mana_cost": "{0}",
-        "restrictions": {"condition": {"if": "SourceMatches", "designation": "solved"}},
+        "restrictions": {
+          "condition": {
+            "if": "SourceMatches",
+            "designation": "solved"
+          }
+        },
         "effects": [
           {
             "effect": "GrantPlay",
             "what": {
               "select": "Each",
               "clause": {
-                "zones": ["Graveyard"],
-                "whose": {"owned_by": "You"},
+                "zones": [
+                  "Graveyard"
+                ],
+                "whose": {
+                  "owned_by": "You"
+                },
                 "card_type": "Creature"
               }
             },
@@ -377,23 +914,79 @@
     "text_box": "Whenever a creature you control enters, you gain 1 life.\nTo solve — You've gained 5 or more life this turn. (If unsolved, solve at the beginning of your end step.)\nSolved — Sacrifice this Case: Creature cards in your graveyard gain \"You may cast this card from your graveyard\" until end of turn."
   },
   {
+    "key": "mkm.caught_red_handed",
+    "scryfall_id": "95bc5f89-2f01-40c4-9883-4c90ab89fcbb",
+    "name": "Caught Red-Handed",
+    "mana_cost": "{4}{R}",
+    "types": [
+      "Instant"
+    ],
+    "statics": [
+      "CantBeCountered"
+    ],
+    "spell_effects": [
+      {
+        "effect": "GainControl",
+        "player": "You",
+        "what": {
+          "select": "Target",
+          "zones": [
+            "Battlefield"
+          ],
+          "card_type": "Creature"
+        },
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "Untap",
+        "what": "Target"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {
+          "AddKeywords": [
+            "haste"
+          ]
+        },
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "Suspect",
+        "what": "Target"
+      }
+    ],
+    "text_box": "This spell can't be countered. (This includes by the ward ability.)\nGain control of target creature until end of turn. Untap that creature. It gains haste until end of turn. Suspect it. (It has menace and can't block.)"
+  },
+  {
     "key": "mkm.chalk_outline",
     "scryfall_id": "b3ff56c1-4153-4e15-9ac6-06d93fa2ae50",
     "name": "Chalk Outline",
     "mana_cost": "{3}{G}",
-    "types": ["Enchantment"],
+    "types": [
+      "Enchantment"
+    ],
     "abilities": [
       {
         "Triggered": {
           "condition": {
             "when": "LeavesGraveyard",
             "whose": "You",
-            "predicate": {"card_type": "Creature"},
+            "predicate": {
+              "card_type": "Creature"
+            },
             "per": "Batch"
           },
           "program": [
-            {"effect": "CreateToken", "token": "token.detective_2_2_wu", "count": 1},
-            {"effect": "Investigate", "token": "token.clue"}
+            {
+              "effect": "CreateToken",
+              "token": "token.detective_2_2_wu",
+              "count": 1
+            },
+            {
+              "effect": "Investigate",
+              "token": "token.clue"
+            }
           ]
         }
       }
@@ -404,32 +997,66 @@
     "key": "mkm.commercial_district",
     "scryfall_id": "bf220c06-3cce-4bdd-aa58-83940c223e9c",
     "name": "Commercial District",
-    "types": ["Land"],
-    "subtypes": ["Mountain", "Forest"],
+    "types": [
+      "Land"
+    ],
+    "subtypes": [
+      "Mountain",
+      "Forest"
+    ],
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "program": [{"effect": "Surveil", "count": 1}]
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": "This"
+          },
+          "program": [
+            {
+              "effect": "Surveil",
+              "count": 1
+            }
+          ]
         }
       }
     ],
     "activated_abilities": [
       {
-        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "costs": [
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Tapped"
+          }
+        ],
         "mana_cost": "{0}",
         "effects": [
           {
             "effect": "ChooseOne",
             "options": [
-              [{"effect": "AddMana", "mana": "{R}"}],
-              [{"effect": "AddMana", "mana": "{G}"}]
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{R}"
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{G}"
+                }
+              ]
             ]
           }
         ]
       }
     ],
-    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "replacement_effects": [
+      {
+        "replace": "EntersTapped",
+        "on": "This"
+      }
+    ],
     "text_box": "({T}: Add {R} or {G}.)\nThis land enters tapped.\nWhen this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
   },
   {
@@ -437,25 +1064,42 @@
     "scryfall_id": "38e31fa6-a445-47c6-a73f-135087f6d760",
     "name": "Concealed Weapon",
     "mana_cost": "{1}{R}",
-    "types": ["Artifact"],
-    "subtypes": ["Equipment"],
+    "types": [
+      "Artifact"
+    ],
+    "subtypes": [
+      "Equipment"
+    ],
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "TurnedFaceUp", "subject": "This"},
+          "condition": {
+            "when": "TurnedFaceUp",
+            "subject": "This"
+          },
           "program": [
             {
               "effect": "TargetClause",
               "requirement": {
                 "spec": {
-                  "zones": ["Battlefield"],
-                  "whose": {"controlled_by": "You"},
+                  "zones": [
+                    "Battlefield"
+                  ],
+                  "whose": {
+                    "controlled_by": "You"
+                  },
                   "card_type": "Creature"
                 },
                 "min": 1,
                 "max": 1
               },
-              "effects": [{"effect": "Attach", "attachment": "This", "what": "Target"}]
+              "effects": [
+                {
+                  "effect": "Attach",
+                  "attachment": "This",
+                  "what": "Target"
+                }
+              ]
             }
           ]
         }
@@ -465,15 +1109,21 @@
       {
         "equip": true,
         "mana_cost": "{1}{R}",
-        "restrictions": {"sorcery_timing": true},
+        "restrictions": {
+          "sorcery_timing": true
+        },
         "effects": [
           {
             "effect": "Attach",
             "attachment": "This",
             "what": {
               "select": "Target",
-              "zones": ["Battlefield"],
-              "whose": {"controlled_by": "You"},
+              "zones": [
+                "Battlefield"
+              ],
+              "whose": {
+                "controlled_by": "You"
+              },
               "card_type": "Creature"
             }
           }
@@ -481,11 +1131,20 @@
       }
     ],
     "statics": [
-      {"Disguise": "{2}{R}"},
+      {
+        "Disguise": "{2}{R}"
+      },
       {
         "static": "Continuous",
         "scope": "Attached",
-        "modifications": [{"ModifyPt": {"power": 3, "toughness": 0}}]
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": 3,
+              "toughness": 0
+            }
+          }
+        ]
       }
     ],
     "text_box": "Equipped creature gets +3/+0.\nDisguise {2}{R} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)\nWhen this Equipment is turned face up, attach it to target creature you control.\nEquip {1}{R}"
@@ -495,7 +1154,9 @@
     "scryfall_id": "8e02731a-8698-4b41-99c3-f0a19fc31430",
     "name": "Connecting the Dots",
     "mana_cost": "{1}{R}",
-    "types": ["Enchantment"],
+    "types": [
+      "Enchantment"
+    ],
     "abilities": [
       {
         "Triggered": {
@@ -503,8 +1164,12 @@
             "when": "Attacks",
             "subject": {
               "Matching": {
-                "whose": {"controlled_by": "You"},
-                "predicate": {"card_type": "Creature"}
+                "whose": {
+                  "controlled_by": "You"
+                },
+                "predicate": {
+                  "card_type": "Creature"
+                }
               }
             },
             "per": "Object",
@@ -514,7 +1179,9 @@
             {
               "effect": "Move",
               "face_down": true,
-              "what": {"LibraryTop": 1},
+              "what": {
+                "LibraryTop": 1
+              },
               "to": "Exile",
               "linked": "WithSource"
             }
@@ -524,9 +1191,22 @@
     ],
     "activated_abilities": [
       {
-        "costs": ["DiscardHand", {"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "costs": [
+          "DiscardHand",
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Sacrificed"
+          }
+        ],
         "mana_cost": "{1}{R}",
-        "effects": [{"effect": "Move", "what": "ExiledWithSource", "to": "Hand"}]
+        "effects": [
+          {
+            "effect": "Move",
+            "what": "ExiledWithSource",
+            "to": "Hand"
+          }
+        ]
       }
     ],
     "text_box": "Whenever a creature you control attacks, exile the top card of your library face down. (You can't look at it.)\n{1}{R}, Discard your hand, Sacrifice this enchantment: Put all cards exiled with this enchantment into their owners' hands."
@@ -536,26 +1216,60 @@
     "scryfall_id": "c3faa376-7391-4084-8b57-15d71ab07cbd",
     "name": "Cryptic Coat",
     "mana_cost": "{2}{U}",
-    "types": ["Artifact"],
-    "subtypes": ["Equipment"],
+    "types": [
+      "Artifact"
+    ],
+    "subtypes": [
+      "Equipment"
+    ],
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "program": ["Cloak", {"effect": "Attach", "attachment": "This", "what": "Moved"}]
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": "This"
+          },
+          "program": [
+            "Cloak",
+            {
+              "effect": "Attach",
+              "attachment": "This",
+              "what": "Moved"
+            }
+          ]
         }
       }
     ],
     "activated_abilities": [
-      {"mana_cost": "{1}{U}", "effects": [{"effect": "Move", "what": "This", "to": "Hand"}]}
+      {
+        "mana_cost": "{1}{U}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": "This",
+            "to": "Hand"
+          }
+        ]
+      }
     ],
     "statics": [
       {
         "static": "Continuous",
         "scope": "Attached",
-        "modifications": [{"ModifyPt": {"power": 1, "toughness": 0}}]
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": 1,
+              "toughness": 0
+            }
+          }
+        ]
       },
-      {"static": "Restriction", "scope": "Attached", "kind": "CantBeBlocked"}
+      {
+        "static": "Restriction",
+        "scope": "Attached",
+        "kind": "CantBeBlocked"
+      }
     ],
     "text_box": "When this Equipment enters, cloak the top card of your library, then attach this Equipment to it. (To cloak a card, put it onto the battlefield face down as a 2/2 creature with ward {2}. Turn it face up any time for its mana cost if it's a creature card.)\nEquipped creature gets +1/+0 and can't be blocked.\n{1}{U}: Return this Equipment to its owner's hand."
   },
@@ -564,24 +1278,48 @@
     "scryfall_id": "3876aa0f-b199-43f5-8a91-c2d620b8ef84",
     "name": "Deadly Cover-Up",
     "mana_cost": "{3}{B}{B}",
-    "types": ["Sorcery"],
-    "additional_costs": [{"CollectEvidence": 6}],
+    "types": [
+      "Sorcery"
+    ],
+    "additional_costs": [
+      {
+        "CollectEvidence": 6
+      }
+    ],
     "spell_effects": [
       {
         "effect": "Destroy",
-        "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}}
+        "what": {
+          "select": "Each",
+          "clause": {
+            "zones": [
+              "Battlefield"
+            ],
+            "card_type": "Creature"
+          }
+        }
       },
       {
         "effect": "If",
-        "condition": {"AdditionalCostPaid": "CollectEvidence"},
+        "condition": {
+          "AdditionalCostPaid": "CollectEvidence"
+        },
         "then": [
           {
             "effect": "SelectCards",
-            "from": {"select": "ZoneOf", "player": "EachOpponent", "zone": "Graveyard"},
+            "from": {
+              "select": "ZoneOf",
+              "player": "EachOpponent",
+              "zone": "Graveyard"
+            },
             "min": 1,
             "max": 1,
             "effects": [
-              {"effect": "Move", "what": "Selected", "to": "Exile"},
+              {
+                "effect": "Move",
+                "what": "Selected",
+                "to": "Exile"
+              },
               {
                 "effect": "SearchAndExileNamed",
                 "player": "EachOpponent",
@@ -601,10 +1339,18 @@
     "scryfall_id": "5ad92dbd-828e-425f-8cab-819a04ea9020",
     "name": "Deduce",
     "mana_cost": "{1}{U}",
-    "types": ["Instant"],
+    "types": [
+      "Instant"
+    ],
     "spell_effects": [
-      {"effect": "DrawCards", "count": 1},
-      {"effect": "Investigate", "token": "token.clue"}
+      {
+        "effect": "DrawCards",
+        "count": 1
+      },
+      {
+        "effect": "Investigate",
+        "token": "token.clue"
+      }
     ],
     "text_box": "Draw a card. Investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
   },
@@ -613,9 +1359,16 @@
     "scryfall_id": "be219928-3d0e-4d00-b124-152ce8a8c13b",
     "name": "Delney, Streetwise Lookout",
     "mana_cost": "{2}{W}",
-    "supertypes": ["Legendary"],
-    "types": ["Creature"],
-    "subtypes": ["Human", "Scout"],
+    "supertypes": [
+      "Legendary"
+    ],
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Human",
+      "Scout"
+    ],
     "power": 2,
     "toughness": 2,
     "statics": [
@@ -623,20 +1376,38 @@
         "static": "Continuous",
         "scope": {
           "Matching": {
-            "whose": {"controlled_by": "You"},
-            "predicate": {"card_type": "Creature", "max_power": 2}
+            "whose": {
+              "controlled_by": "You"
+            },
+            "predicate": {
+              "card_type": "Creature",
+              "max_power": 2
+            }
           }
         },
         "modifications": [
-          {"GrantStatic": {"BlockRestriction": {"CantBeBlockedBy": {"min_power": 3}}}}
+          {
+            "GrantStatic": {
+              "BlockRestriction": {
+                "CantBeBlockedBy": {
+                  "min_power": 3
+                }
+              }
+            }
+          }
         ]
       },
       {
         "static": "TriggersAdditionalTime",
         "scope": {
           "Matching": {
-            "whose": {"controlled_by": "You"},
-            "predicate": {"card_type": "Creature", "max_power": 2}
+            "whose": {
+              "controlled_by": "You"
+            },
+            "predicate": {
+              "card_type": "Creature",
+              "max_power": 2
+            }
           }
         }
       }
@@ -644,35 +1415,93 @@
     "text_box": "Creatures you control with power 2 or less can't be blocked by creatures with power 3 or greater.\nIf a triggered ability of a creature you control with power 2 or less triggers, that ability triggers an additional time."
   },
   {
+    "key": "mkm.demand_answers",
+    "scryfall_id": "2a35d1cb-5a61-49b7-a124-e8713655e4c3",
+    "name": "Demand Answers",
+    "mana_cost": "{1}{R}",
+    "types": [
+      "Instant"
+    ],
+    "additional_costs": [
+      {
+        "Pay": {
+          "AnyOf": [
+            {
+              "cost": "Sacrifice",
+              "predicate": {
+                "card_type": "Artifact"
+              }
+            },
+            "Discard"
+          ]
+        }
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "DrawCards",
+        "count": 2
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, sacrifice an artifact or discard a card.\nDraw two cards."
+  },
+  {
     "key": "mkm.detectives_satchel",
     "scryfall_id": "2c05bf2d-7d4f-4717-b1ea-ec4284854f4f",
     "name": "Detective's Satchel",
     "mana_cost": "{2}{U}{R}",
-    "types": ["Artifact"],
+    "types": [
+      "Artifact"
+    ],
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": "This"
+          },
           "program": [
-            {"effect": "Investigate", "token": "token.clue"},
-            {"effect": "Investigate", "token": "token.clue"}
+            {
+              "effect": "Investigate",
+              "token": "token.clue"
+            },
+            {
+              "effect": "Investigate",
+              "token": "token.clue"
+            }
           ]
         }
       }
     ],
     "activated_abilities": [
       {
-        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "costs": [
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Tapped"
+          }
+        ],
         "mana_cost": "{0}",
         "restrictions": {
           "condition": {
             "if": "Compare",
-            "left": {"value": "TurnHistory", "who": "You", "count": "ArtifactsSacrificed"},
+            "left": {
+              "value": "TurnHistory",
+              "who": "You",
+              "count": "ArtifactsSacrificed"
+            },
             "op": "Ge",
             "right": 1
           }
         },
-        "effects": [{"effect": "CreateToken", "token": "token.thopter_1_1_c_flying", "count": 1}]
+        "effects": [
+          {
+            "effect": "CreateToken",
+            "token": "token.thopter_1_1_c_flying",
+            "count": 1
+          }
+        ]
       }
     ],
     "text_box": "When this artifact enters, investigate twice. (To investigate, create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")\n{T}: Create a 1/1 colorless Thopter artifact creature token with flying. Activate only if you've sacrificed an artifact this turn."
@@ -682,83 +1511,212 @@
     "scryfall_id": "80a1cd28-d2a5-4d1a-aa03-a6a5958ae432",
     "name": "Doorkeeper Thrull",
     "mana_cost": "{1}{W}",
-    "types": ["Creature"],
-    "subtypes": ["Thrull"],
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Thrull"
+    ],
     "power": 1,
     "toughness": 2,
-    "keywords": ["flying", "flash"],
-    "statics": [{"static": "SuppressEntersTriggers", "card_types_any": ["Artifact", "Creature"]}],
+    "keywords": [
+      "flying",
+      "flash"
+    ],
+    "statics": [
+      {
+        "static": "SuppressEntersTriggers",
+        "card_types_any": [
+          "Artifact",
+          "Creature"
+        ]
+      }
+    ],
     "text_box": "Flash\nFlying\nArtifacts and creatures entering don't cause abilities to trigger."
+  },
+  {
+    "key": "mkm.drag_the_canal",
+    "scryfall_id": "066fed99-5aa5-42db-9472-240cfc2f4f42",
+    "name": "Drag the Canal",
+    "mana_cost": "{U}{B}",
+    "types": [
+      "Instant"
+    ],
+    "spell_effects": [
+      {
+        "effect": "CreateToken",
+        "token": "token.detective_2_2_wu",
+        "count": 1
+      },
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "TurnHistory",
+            "who": "EachPlayer",
+            "count": "CreaturesDied"
+          },
+          "op": "Ge",
+          "right": 1
+        },
+        "then": [
+          {
+            "effect": "GainLife",
+            "amount": 2
+          },
+          {
+            "effect": "Surveil",
+            "count": 2
+          },
+          {
+            "effect": "Investigate",
+            "token": "token.clue"
+          }
+        ]
+      }
+    ],
+    "text_box": "Create a 2/2 white and blue Detective creature token. If a creature died this turn, you gain 2 life, surveil 2, then investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
   },
   {
     "key": "mkm.elegant_parlor",
     "scryfall_id": "72c6d541-e2cb-4d6e-acac-90a8f53b7006",
     "name": "Elegant Parlor",
-    "types": ["Land"],
-    "subtypes": ["Mountain", "Plains"],
+    "types": [
+      "Land"
+    ],
+    "subtypes": [
+      "Mountain",
+      "Plains"
+    ],
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "program": [{"effect": "Surveil", "count": 1}]
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": "This"
+          },
+          "program": [
+            {
+              "effect": "Surveil",
+              "count": 1
+            }
+          ]
         }
       }
     ],
     "activated_abilities": [
       {
-        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "costs": [
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Tapped"
+          }
+        ],
         "mana_cost": "{0}",
         "effects": [
           {
             "effect": "ChooseOne",
             "options": [
-              [{"effect": "AddMana", "mana": "{R}"}],
-              [{"effect": "AddMana", "mana": "{W}"}]
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{R}"
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{W}"
+                }
+              ]
             ]
           }
         ]
       }
     ],
-    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "replacement_effects": [
+      {
+        "replace": "EntersTapped",
+        "on": "This"
+      }
+    ],
     "text_box": "({T}: Add {R} or {W}.)\nThis land enters tapped.\nWhen this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
   },
   {
     "key": "mkm.escape_tunnel",
     "scryfall_id": "93ddde4f-d35e-4128-8f43-d0eadbd715de",
     "name": "Escape Tunnel",
-    "types": ["Land"],
+    "types": [
+      "Land"
+    ],
     "activated_abilities": [
       {
         "costs": [
-          {"cost": "Object", "what": "This", "how": "Tapped"},
-          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Tapped"
+          },
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Sacrificed"
+          }
         ],
         "mana_cost": "{0}",
         "effects": [
           {
             "effect": "SelectCards",
-            "from": {"Zone": "Library"},
-            "predicate": {"supertype": "basic", "card_type": "Land"},
+            "from": {
+              "Zone": "Library"
+            },
+            "predicate": {
+              "supertype": "basic",
+              "card_type": "Land"
+            },
             "max": 1,
             "effects": [
-              {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+              {
+                "effect": "Move",
+                "what": "Selected",
+                "to": "Battlefield",
+                "tapped": true
+              },
               "ShuffleLibrary"
             ],
-            "if_declined": ["ShuffleLibrary"]
+            "if_declined": [
+              "ShuffleLibrary"
+            ]
           }
         ]
       },
       {
         "costs": [
-          {"cost": "Object", "what": "This", "how": "Tapped"},
-          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Tapped"
+          },
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Sacrificed"
+          }
         ],
         "mana_cost": "{0}",
         "effects": [
           {
             "effect": "TargetClause",
             "requirement": {
-              "spec": {"zones": ["Battlefield"], "card_type": "Creature", "max_power": 2},
+              "spec": {
+                "zones": [
+                  "Battlefield"
+                ],
+                "card_type": "Creature",
+                "max_power": 2
+              },
               "min": 1,
               "max": 1
             },
@@ -766,7 +1724,9 @@
               {
                 "effect": "ApplyContinuous",
                 "affected": "Target",
-                "modification": {"Restriction": "CantBeBlocked"},
+                "modification": {
+                  "Restriction": "CantBeBlocked"
+                },
                 "duration": "EndOfTurn"
               }
             ]
@@ -781,13 +1741,21 @@
     "scryfall_id": "b65209da-cf48-4d37-b045-7d181070fd05",
     "name": "Expedited Inheritance",
     "mana_cost": "{R}{R}",
-    "types": ["Enchantment"],
+    "types": [
+      "Enchantment"
+    ],
     "abilities": [
       {
         "Triggered": {
           "condition": {
             "when": "IsDealtDamage",
-            "subject": {"Matching": {"predicate": {"card_type": "Creature"}}}
+            "subject": {
+              "Matching": {
+                "predicate": {
+                  "card_type": "Creature"
+                }
+              }
+            }
           },
           "program": [
             {
@@ -797,12 +1765,20 @@
                 {
                   "effect": "May",
                   "effects": [
-                    {"effect": "Move", "what": {"LibraryTop": "TriggeringAmount"}, "to": "Exile"},
+                    {
+                      "effect": "Move",
+                      "what": {
+                        "LibraryTop": "TriggeringAmount"
+                      },
+                      "to": "Exile"
+                    },
                     {
                       "effect": "GrantPlay",
                       "what": "Moved",
                       "until": "ThroughYourNextTurn",
-                      "terms": {"play_lands": true}
+                      "terms": {
+                        "play_lands": true
+                      }
                     }
                   ]
                 }
@@ -815,44 +1791,313 @@
     "text_box": "Whenever a creature is dealt damage, its controller may exile that many cards from the top of their library. They may play those cards until the end of their next turn."
   },
   {
+    "key": "mkm.fanatical_strength",
+    "scryfall_id": "28ee8b5b-ab55-4a26-9491-a0dc20cf54c8",
+    "name": "Fanatical Strength",
+    "mana_cost": "{1}{G}",
+    "types": [
+      "Instant"
+    ],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": [
+              "Battlefield"
+            ],
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {
+              "ModifyPt": {
+                "power": 3,
+                "toughness": 3
+              }
+            },
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {
+              "AddKeywords": [
+                "trample"
+              ]
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Target creature gets +3/+3 and gains trample until end of turn."
+  },
+  {
+    "key": "mkm.felonious_rage",
+    "scryfall_id": "4538d6a8-a24a-40e3-b894-45a30882c92a",
+    "name": "Felonious Rage",
+    "mana_cost": "{R}",
+    "types": [
+      "Instant"
+    ],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Target",
+          "zones": [
+            "Battlefield"
+          ],
+          "whose": {
+            "controlled_by": "You"
+          },
+          "card_type": "Creature"
+        },
+        "modification": {
+          "ModifyPt": {
+            "power": 2,
+            "toughness": 0
+          }
+        },
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {
+          "AddKeywords": [
+            "haste"
+          ]
+        },
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "CreateDelayedTrigger",
+        "event": "Dies",
+        "frequency": "Once",
+        "expiry": "ThisTurn",
+        "remember": "Target",
+        "program": [
+          {
+            "effect": "CreateToken",
+            "token": "token.detective_2_2_wu",
+            "count": 1
+          }
+        ]
+      }
+    ],
+    "text_box": "Target creature you control gets +2/+0 and gains haste until end of turn. When that creature dies this turn, create a 2/2 white and blue Detective creature token."
+  },
+  {
     "key": "mkm.forensic_gadgeteer",
     "scryfall_id": "97d08a15-e61c-4421-a541-c68a4f87cb74",
     "name": "Forensic Gadgeteer",
     "mana_cost": "{2}{U}",
-    "types": ["Creature"],
-    "subtypes": ["Vedalken", "Artificer", "Detective"],
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Vedalken",
+      "Artificer",
+      "Detective"
+    ],
     "power": 2,
     "toughness": 3,
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "Casts", "who": "You", "predicate": {"card_type": "Artifact"}},
-          "program": [{"effect": "Investigate", "token": "token.clue"}]
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {
+              "card_type": "Artifact"
+            }
+          },
+          "program": [
+            {
+              "effect": "Investigate",
+              "token": "token.clue"
+            }
+          ]
         }
       }
     ],
     "statics": [
       {
         "static": "CostModification",
-        "subject": {"subject": "Activated", "source": {"card_type": "Artifact"}},
-        "change": {"Reduce": {"amount": {"Generic": 1}, "minimum_mana": 1}}
+        "subject": {
+          "subject": "Activated",
+          "source": {
+            "card_type": "Artifact"
+          }
+        },
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": 1
+            },
+            "minimum_mana": 1
+          }
+        }
       }
     ],
     "text_box": "Whenever you cast an artifact spell, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")\nActivated abilities of artifacts you control cost {1} less to activate. This effect can't reduce the mana in that cost to less than one mana."
+  },
+  {
+    "key": "mkm.galvanize",
+    "scryfall_id": "64ed3bfa-3294-45dd-825e-3afc2580f0d4",
+    "name": "Galvanize",
+    "mana_cost": "{1}{R}",
+    "types": [
+      "Instant"
+    ],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": [
+              "Battlefield"
+            ],
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {
+                "value": "TurnHistory",
+                "who": "You",
+                "count": "CardsDrawn"
+              },
+              "op": "Ge",
+              "right": 2
+            },
+            "then": [
+              {
+                "effect": "DealDamage",
+                "amount": 5,
+                "what": "Target"
+              }
+            ],
+            "otherwise": [
+              {
+                "effect": "DealDamage",
+                "amount": 3,
+                "what": "Target"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Galvanize deals 3 damage to target creature. If you've drawn two or more cards this turn, Galvanize deals 5 damage to that creature instead."
+  },
+  {
+    "key": "mkm.get_a_leg_up",
+    "scryfall_id": "34e61e0f-d0f3-492a-92f1-36f72a91583a",
+    "name": "Get a Leg Up",
+    "mana_cost": "{G}",
+    "types": [
+      "Instant"
+    ],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": [
+              "Battlefield"
+            ],
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {
+              "ModifyPt": {
+                "power": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": [
+                        "Battlefield"
+                      ],
+                      "whose": {
+                        "controlled_by": "You"
+                      },
+                      "card_type": "Creature"
+                    }
+                  }
+                },
+                "toughness": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": [
+                        "Battlefield"
+                      ],
+                      "whose": {
+                        "controlled_by": "You"
+                      },
+                      "card_type": "Creature"
+                    }
+                  }
+                }
+              }
+            },
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {
+              "AddKeywords": [
+                "reach"
+              ]
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Until end of turn, target creature gets +1/+1 for each creature you control and gains reach."
   },
   {
     "key": "mkm.hard_hitting_question",
     "scryfall_id": "8ad807c2-14a7-4464-bf57-c323fb3c0bd0",
     "name": "Hard-Hitting Question",
     "mana_cost": "{G}",
-    "types": ["Sorcery"],
+    "types": [
+      "Sorcery"
+    ],
     "spell_effects": [
       {
         "effect": "TargetClause",
         "requirement": {
           "spec": {
-            "zones": ["Battlefield"],
-            "whose": {"controlled_by": "You"},
+            "zones": [
+              "Battlefield"
+            ],
+            "whose": {
+              "controlled_by": "You"
+            },
             "card_type": "Creature"
           },
           "min": 1,
@@ -863,9 +2108,16 @@
         "effect": "TargetClause",
         "requirement": {
           "spec": {
-            "zones": ["Battlefield"],
-            "whose": {"controlled_by": "Opponent"},
-            "card_types_any": ["Creature", "Planeswalker"]
+            "zones": [
+              "Battlefield"
+            ],
+            "whose": {
+              "controlled_by": "Opponent"
+            },
+            "card_types_any": [
+              "Creature",
+              "Planeswalker"
+            ]
           },
           "min": 1,
           "max": 1
@@ -873,9 +2125,17 @@
       },
       {
         "effect": "DealDamage",
-        "amount": {"value": "Property", "of": "Affected", "property": "Power"},
-        "what": {"ClauseTarget": 1},
-        "by": {"ClauseTarget": 0}
+        "amount": {
+          "value": "Property",
+          "of": "Affected",
+          "property": "Power"
+        },
+        "what": {
+          "ClauseTarget": 1
+        },
+        "by": {
+          "ClauseTarget": 0
+        }
       }
     ],
     "text_box": "Target creature you control deals damage equal to its power to target creature or planeswalker you don't control."
@@ -884,32 +2144,66 @@
     "key": "mkm.hedge_maze",
     "scryfall_id": "5260f8ae-805b-4eae-badf-62de0f768867",
     "name": "Hedge Maze",
-    "types": ["Land"],
-    "subtypes": ["Forest", "Island"],
+    "types": [
+      "Land"
+    ],
+    "subtypes": [
+      "Forest",
+      "Island"
+    ],
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "program": [{"effect": "Surveil", "count": 1}]
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": "This"
+          },
+          "program": [
+            {
+              "effect": "Surveil",
+              "count": 1
+            }
+          ]
         }
       }
     ],
     "activated_abilities": [
       {
-        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "costs": [
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Tapped"
+          }
+        ],
         "mana_cost": "{0}",
         "effects": [
           {
             "effect": "ChooseOne",
             "options": [
-              [{"effect": "AddMana", "mana": "{G}"}],
-              [{"effect": "AddMana", "mana": "{U}"}]
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{G}"
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{U}"
+                }
+              ]
             ]
           }
         ]
       }
     ],
-    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "replacement_effects": [
+      {
+        "replace": "EntersTapped",
+        "on": "This"
+      }
+    ],
     "text_box": "({T}: Add {G} or {U}.)\nThis land enters tapped.\nWhen this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
   },
   {
@@ -917,12 +2211,22 @@
     "scryfall_id": "0b5cdb01-eaa4-4a0a-b42a-332bcf4d6fff",
     "name": "Ill-Timed Explosion",
     "mana_cost": "{2}{U}{R}",
-    "types": ["Sorcery"],
+    "types": [
+      "Sorcery"
+    ],
     "spell_effects": [
-      {"effect": "DrawCards", "count": 2},
+      {
+        "effect": "DrawCards",
+        "count": 2
+      },
       {
         "effect": "OptionalPayment",
-        "cost": {"All": ["Discard", "Discard"]},
+        "cost": {
+          "All": [
+            "Discard",
+            "Discard"
+          ]
+        },
         "if_paid": [
           {
             "effect": "WhenYouDo",
@@ -931,13 +2235,20 @@
                 "effect": "DealDamage",
                 "amount": {
                   "value": "Property",
-                  "of": {"Paid": "Discarded"},
+                  "of": {
+                    "Paid": "Discarded"
+                  },
                   "property": "ManaValue",
                   "aggregate": "Max"
                 },
                 "what": {
                   "select": "Each",
-                  "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+                  "clause": {
+                    "zones": [
+                      "Battlefield"
+                    ],
+                    "card_type": "Creature"
+                  }
                 }
               }
             ]
@@ -952,20 +2263,31 @@
     "scryfall_id": "2a7a3ec4-afaa-45e1-8cde-f15bf4bd7379",
     "name": "Illicit Masquerade",
     "mana_cost": "{3}{B}",
-    "types": ["Enchantment"],
-    "keywords": ["flash"],
+    "types": [
+      "Enchantment"
+    ],
+    "keywords": [
+      "flash"
+    ],
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": "This"
+          },
           "program": [
             {
               "effect": "PutCounters",
               "on": {
                 "select": "Each",
                 "clause": {
-                  "zones": ["Battlefield"],
-                  "whose": {"controlled_by": "You"},
+                  "zones": [
+                    "Battlefield"
+                  ],
+                  "whose": {
+                    "controlled_by": "You"
+                  },
                   "card_type": "Creature"
                 }
               },
@@ -981,25 +2303,44 @@
             "when": "Dies",
             "subject": {
               "Matching": {
-                "whose": {"controlled_by": "You"},
-                "predicate": {"with_counter": "impostor", "card_type": "Creature"}
+                "whose": {
+                  "controlled_by": "You"
+                },
+                "predicate": {
+                  "with_counter": "impostor",
+                  "card_type": "Creature"
+                }
               }
             }
           },
           "program": [
-            {"effect": "Move", "what": "Triggering", "to": "Exile"},
+            {
+              "effect": "Move",
+              "what": "Triggering",
+              "to": "Exile"
+            },
             {
               "effect": "TargetClause",
               "requirement": {
                 "spec": {
-                  "zones": ["Graveyard"],
-                  "whose": {"owned_by": "You"},
+                  "zones": [
+                    "Graveyard"
+                  ],
+                  "whose": {
+                    "owned_by": "You"
+                  },
                   "card_type": "Creature"
                 },
                 "max": 1,
                 "relation": "OtherThanTriggering"
               },
-              "effects": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": "Target",
+                  "to": "Battlefield"
+                }
+              ]
             }
           ]
         }
@@ -1012,25 +2353,37 @@
     "scryfall_id": "0bb91a22-2040-4a37-85f8-5f22de8c5907",
     "name": "Insidious Roots",
     "mana_cost": "{B}{G}",
-    "types": ["Enchantment"],
+    "types": [
+      "Enchantment"
+    ],
     "abilities": [
       {
         "Triggered": {
           "condition": {
             "when": "LeavesGraveyard",
             "whose": "You",
-            "predicate": {"card_type": "Creature"},
+            "predicate": {
+              "card_type": "Creature"
+            },
             "per": "Batch"
           },
           "program": [
-            {"effect": "CreateToken", "token": "token.plant_0_1_g", "count": 1},
+            {
+              "effect": "CreateToken",
+              "token": "token.plant_0_1_g",
+              "count": 1
+            },
             {
               "effect": "PutCounters",
               "on": {
                 "select": "Each",
                 "clause": {
-                  "zones": ["Battlefield"],
-                  "whose": {"controlled_by": "You"},
+                  "zones": [
+                    "Battlefield"
+                  ],
+                  "whose": {
+                    "controlled_by": "You"
+                  },
                   "subtype": "Plant"
                 }
               },
@@ -1046,24 +2399,60 @@
         "static": "Continuous",
         "scope": {
           "Matching": {
-            "whose": {"controlled_by": "You"},
-            "predicate": {"token": true, "card_type": "Creature"}
+            "whose": {
+              "controlled_by": "You"
+            },
+            "predicate": {
+              "token": true,
+              "card_type": "Creature"
+            }
           }
         },
         "modifications": [
           {
             "GrantActivated": {
-              "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+              "costs": [
+                {
+                  "cost": "Object",
+                  "what": "This",
+                  "how": "Tapped"
+                }
+              ],
               "mana_cost": "{0}",
               "effects": [
                 {
                   "effect": "ChooseOne",
                   "options": [
-                    [{"effect": "AddMana", "mana": "{W}"}],
-                    [{"effect": "AddMana", "mana": "{U}"}],
-                    [{"effect": "AddMana", "mana": "{B}"}],
-                    [{"effect": "AddMana", "mana": "{R}"}],
-                    [{"effect": "AddMana", "mana": "{G}"}]
+                    [
+                      {
+                        "effect": "AddMana",
+                        "mana": "{W}"
+                      }
+                    ],
+                    [
+                      {
+                        "effect": "AddMana",
+                        "mana": "{U}"
+                      }
+                    ],
+                    [
+                      {
+                        "effect": "AddMana",
+                        "mana": "{B}"
+                      }
+                    ],
+                    [
+                      {
+                        "effect": "AddMana",
+                        "mana": "{R}"
+                      }
+                    ],
+                    [
+                      {
+                        "effect": "AddMana",
+                        "mana": "{G}"
+                      }
+                    ]
                   ]
                 }
               ]
@@ -1079,44 +2468,111 @@
     "scryfall_id": "fbe62f47-df17-4646-88ca-89a8ec4deee9",
     "name": "Intrude on the Mind",
     "mana_cost": "{3}{U}{U}",
-    "types": ["Instant"],
+    "types": [
+      "Instant"
+    ],
     "spell_effects": [
-      {"effect": "SeparatePiles", "look": 5, "public": true, "controller_splits": true},
-      {"effect": "CreateToken", "token": "token.thopter_0_0_c_flying", "count": 1},
+      {
+        "effect": "SeparatePiles",
+        "look": 5,
+        "public": true,
+        "controller_splits": true
+      },
+      {
+        "effect": "CreateToken",
+        "token": "token.thopter_0_0_c_flying",
+        "count": 1
+      },
       {
         "effect": "PutCounters",
         "on": "CreatedThisWay",
         "kind": "plus_one_plus_one",
-        "amount": {"value": "Objects", "of": "Moved", "in_zone": "Graveyard"}
+        "amount": {
+          "value": "Objects",
+          "of": "Moved",
+          "in_zone": "Graveyard"
+        }
       }
     ],
     "text_box": "Reveal the top five cards of your library and separate them into two piles. An opponent chooses one of those piles. Put that pile into your hand and the other into your graveyard. Create a 0/0 colorless Thopter artifact creature token with flying, then put a +1/+1 counter on it for each card put into your graveyard this way."
+  },
+  {
+    "key": "mkm.it_doesnt_add_up",
+    "scryfall_id": "aef279e1-cbce-4766-9d56-02fa6c79d69d",
+    "name": "It Doesn't Add Up",
+    "mana_cost": "{3}{B}{B}",
+    "types": [
+      "Instant"
+    ],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": [
+            "Graveyard"
+          ],
+          "whose": {
+            "owned_by": "You"
+          },
+          "card_type": "Creature"
+        },
+        "to": "Battlefield"
+      },
+      {
+        "effect": "Suspect",
+        "what": "Moved"
+      }
+    ],
+    "text_box": "Return target creature card from your graveyard to the battlefield. Suspect it. (It has menace and can't block.)"
   },
   {
     "key": "mkm.knife",
     "scryfall_id": "b6883788-e1ee-4ddd-add2-24d6bc367717",
     "name": "Knife",
     "mana_cost": "{R}",
-    "types": ["Artifact"],
-    "subtypes": ["Clue", "Equipment"],
+    "types": [
+      "Artifact"
+    ],
+    "subtypes": [
+      "Clue",
+      "Equipment"
+    ],
     "activated_abilities": [
       {
-        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "costs": [
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Sacrificed"
+          }
+        ],
         "mana_cost": "{2}",
-        "effects": [{"effect": "DrawCards", "count": 1}]
+        "effects": [
+          {
+            "effect": "DrawCards",
+            "count": 1
+          }
+        ]
       },
       {
         "equip": true,
         "mana_cost": "{2}",
-        "restrictions": {"sorcery_timing": true},
+        "restrictions": {
+          "sorcery_timing": true
+        },
         "effects": [
           {
             "effect": "Attach",
             "attachment": "This",
             "what": {
               "select": "Target",
-              "zones": ["Battlefield"],
-              "whose": {"controlled_by": "You"},
+              "zones": [
+                "Battlefield"
+              ],
+              "whose": {
+                "controlled_by": "You"
+              },
               "card_type": "Creature"
             }
           }
@@ -1129,8 +2585,17 @@
         "scope": "Attached",
         "condition": "YourTurn",
         "modifications": [
-          {"ModifyPt": {"power": 1, "toughness": 0}},
-          {"AddKeywords": ["first_strike"]}
+          {
+            "ModifyPt": {
+              "power": 1,
+              "toughness": 0
+            }
+          },
+          {
+            "AddKeywords": [
+              "first_strike"
+            ]
+          }
         ]
       }
     ],
@@ -1141,30 +2606,54 @@
     "scryfall_id": "5524b712-c67d-4d2e-9344-9e85a6ce3227",
     "name": "Krenko, Baron of Tin Street",
     "mana_cost": "{2}{R}",
-    "supertypes": ["Legendary"],
-    "types": ["Creature"],
-    "subtypes": ["Goblin"],
+    "supertypes": [
+      "Legendary"
+    ],
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Goblin"
+    ],
     "power": 3,
     "toughness": 3,
-    "keywords": ["haste"],
+    "keywords": [
+      "haste"
+    ],
     "abilities": [
       {
         "Triggered": {
           "condition": {
             "when": "LeavesTheBattlefield",
-            "subject": {"Matching": {"predicate": {"card_type": "Artifact"}}},
+            "subject": {
+              "Matching": {
+                "predicate": {
+                  "card_type": "Artifact"
+                }
+              }
+            },
             "to": "Graveyard"
           },
           "program": [
             {
               "effect": "OptionalPayment",
-              "cost": {"Mana": "{R}"},
+              "cost": {
+                "Mana": "{R}"
+              },
               "if_paid": [
-                {"effect": "CreateToken", "token": "token.goblin_1_1_r", "count": 1},
+                {
+                  "effect": "CreateToken",
+                  "token": "token.goblin_1_1_r",
+                  "count": 1
+                },
                 {
                   "effect": "ApplyContinuous",
                   "affected": "CreatedThisWay",
-                  "modification": {"AddKeywords": ["haste"]},
+                  "modification": {
+                    "AddKeywords": [
+                      "haste"
+                    ]
+                  },
                   "duration": "EndOfTurn"
                 }
               ]
@@ -1176,8 +2665,17 @@
     "activated_abilities": [
       {
         "costs": [
-          {"cost": "Object", "what": "This", "how": "Tapped"},
-          {"cost": "Sacrifice", "predicate": {"card_type": "Artifact"}}
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Tapped"
+          },
+          {
+            "cost": "Sacrifice",
+            "predicate": {
+              "card_type": "Artifact"
+            }
+          }
         ],
         "mana_cost": "{0}",
         "effects": [
@@ -1186,8 +2684,12 @@
             "on": {
               "select": "Each",
               "clause": {
-                "zones": ["Battlefield"],
-                "whose": {"controlled_by": "You"},
+                "zones": [
+                  "Battlefield"
+                ],
+                "whose": {
+                  "controlled_by": "You"
+                },
                 "subtype": "Goblin"
               }
             },
@@ -1204,17 +2706,33 @@
     "scryfall_id": "f663cd86-39e6-467b-85b7-dd27536251a6",
     "name": "Krovod Haunch",
     "mana_cost": "{W}",
-    "types": ["Artifact"],
-    "subtypes": ["Food", "Equipment"],
+    "types": [
+      "Artifact"
+    ],
+    "subtypes": [
+      "Food",
+      "Equipment"
+    ],
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "Dies", "subject": "This"},
+          "condition": {
+            "when": "Dies",
+            "subject": "This"
+          },
           "program": [
             {
               "effect": "OptionalPayment",
-              "cost": {"Mana": "{1}{W}"},
-              "if_paid": [{"effect": "CreateToken", "token": "token.dog_1_1_w", "count": 2}]
+              "cost": {
+                "Mana": "{1}{W}"
+              },
+              "if_paid": [
+                {
+                  "effect": "CreateToken",
+                  "token": "token.dog_1_1_w",
+                  "count": 2
+                }
+              ]
             }
           ]
         }
@@ -1223,24 +2741,43 @@
     "activated_abilities": [
       {
         "costs": [
-          {"cost": "Object", "what": "This", "how": "Tapped"},
-          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Tapped"
+          },
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Sacrificed"
+          }
         ],
         "mana_cost": "{2}",
-        "effects": [{"effect": "GainLife", "amount": 3}]
+        "effects": [
+          {
+            "effect": "GainLife",
+            "amount": 3
+          }
+        ]
       },
       {
         "equip": true,
         "mana_cost": "{2}",
-        "restrictions": {"sorcery_timing": true},
+        "restrictions": {
+          "sorcery_timing": true
+        },
         "effects": [
           {
             "effect": "Attach",
             "attachment": "This",
             "what": {
               "select": "Target",
-              "zones": ["Battlefield"],
-              "whose": {"controlled_by": "You"},
+              "zones": [
+                "Battlefield"
+              ],
+              "whose": {
+                "controlled_by": "You"
+              },
               "card_type": "Creature"
             }
           }
@@ -1251,7 +2788,14 @@
       {
         "static": "Continuous",
         "scope": "Attached",
-        "modifications": [{"ModifyPt": {"power": 2, "toughness": 0}}]
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": 2,
+              "toughness": 0
+            }
+          }
+        ]
       }
     ],
     "text_box": "Equipped creature gets +2/+0.\n{2}, {T}, Sacrifice this Equipment: You gain 3 life.\nWhen this Equipment is put into a graveyard from the battlefield, you may pay {1}{W}. If you do, create two 1/1 white Dog creature tokens.\nEquip {2}"
@@ -1261,19 +2805,35 @@
     "scryfall_id": "86a8a1af-b1cf-47fc-ab42-7efa07a1c95b",
     "name": "Kylox's Voltstrider",
     "mana_cost": "{1}{U}{R}",
-    "types": ["Artifact"],
-    "subtypes": ["Vehicle"],
+    "types": [
+      "Artifact"
+    ],
+    "subtypes": [
+      "Vehicle"
+    ],
     "power": 4,
     "toughness": 4,
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "condition": {
+            "when": "Attacks",
+            "subject": "This",
+            "per": "Object",
+            "attackers": "Any"
+          },
           "program": [
             {
               "effect": "MayCast",
-              "from": {"ExiledWithSource": {}},
-              "predicate": {"card_types_any": ["Instant", "Sorcery"]},
+              "from": {
+                "ExiledWithSource": {}
+              },
+              "predicate": {
+                "card_types_any": [
+                  "Instant",
+                  "Sorcery"
+                ]
+              },
               "leave_stack": "BottomOfLibraryInsteadOfGraveyard"
             }
           ]
@@ -1282,7 +2842,11 @@
     ],
     "activated_abilities": [
       {
-        "costs": [{"CollectEvidenceLinked": 6}],
+        "costs": [
+          {
+            "CollectEvidenceLinked": 6
+          }
+        ],
         "mana_cost": "{0}",
         "effects": [
           {
@@ -1294,7 +2858,13 @@
         ]
       },
       {
-        "costs": [{"cost": "TapPower", "power": 2, "toward": "Crew"}],
+        "costs": [
+          {
+            "cost": "TapPower",
+            "power": 2,
+            "toward": "Crew"
+          }
+        ],
         "mana_cost": "{0}",
         "effects": [
           {
@@ -1313,22 +2883,50 @@
     "scryfall_id": "32a701da-47d6-4c85-a428-adeb4a20678d",
     "name": "Lazav, Wearer of Faces",
     "mana_cost": "{U}{B}",
-    "supertypes": ["Legendary"],
-    "types": ["Creature"],
-    "subtypes": ["Shapeshifter", "Detective"],
+    "supertypes": [
+      "Legendary"
+    ],
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Shapeshifter",
+      "Detective"
+    ],
     "power": 2,
     "toughness": 3,
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "condition": {
+            "when": "Attacks",
+            "subject": "This",
+            "per": "Object",
+            "attackers": "Any"
+          },
           "program": [
             {
               "effect": "TargetClause",
-              "requirement": {"spec": {"zones": ["Graveyard"]}, "min": 1, "max": 1},
+              "requirement": {
+                "spec": {
+                  "zones": [
+                    "Graveyard"
+                  ]
+                },
+                "min": 1,
+                "max": 1
+              },
               "effects": [
-                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "WithSource"},
-                {"effect": "Investigate", "token": "token.clue"}
+                {
+                  "effect": "Move",
+                  "what": "Target",
+                  "to": "Exile",
+                  "linked": "WithSource"
+                },
+                {
+                  "effect": "Investigate",
+                  "token": "token.clue"
+                }
               ]
             }
           ]
@@ -1339,7 +2937,14 @@
           "condition": {
             "when": "Sacrificed",
             "subject": {
-              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Clue"}}
+              "Matching": {
+                "whose": {
+                  "controlled_by": "You"
+                },
+                "predicate": {
+                  "subtype": "Clue"
+                }
+              }
             }
           },
           "program": [
@@ -1351,7 +2956,9 @@
                   "from": {
                     "select": "Matching",
                     "of": "ExiledWithSource",
-                    "predicate": {"card_type": "Creature"}
+                    "predicate": {
+                      "card_type": "Creature"
+                    }
                   },
                   "min": 1,
                   "max": 1,
@@ -1377,34 +2984,65 @@
     "scryfall_id": "87f69249-c6e4-40c1-9870-b9c45ce24c39",
     "name": "Lead Pipe",
     "mana_cost": "{B}",
-    "types": ["Artifact"],
-    "subtypes": ["Clue", "Equipment"],
+    "types": [
+      "Artifact"
+    ],
+    "subtypes": [
+      "Clue",
+      "Equipment"
+    ],
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "Dies", "subject": "Attached"},
-          "program": [{"effect": "LoseLife", "player": "EachOpponent", "amount": 1}]
+          "condition": {
+            "when": "Dies",
+            "subject": "Attached"
+          },
+          "program": [
+            {
+              "effect": "LoseLife",
+              "player": "EachOpponent",
+              "amount": 1
+            }
+          ]
         }
       }
     ],
     "activated_abilities": [
       {
-        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "costs": [
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Sacrificed"
+          }
+        ],
         "mana_cost": "{2}",
-        "effects": [{"effect": "DrawCards", "count": 1}]
+        "effects": [
+          {
+            "effect": "DrawCards",
+            "count": 1
+          }
+        ]
       },
       {
         "equip": true,
         "mana_cost": "{2}",
-        "restrictions": {"sorcery_timing": true},
+        "restrictions": {
+          "sorcery_timing": true
+        },
         "effects": [
           {
             "effect": "Attach",
             "attachment": "This",
             "what": {
               "select": "Target",
-              "zones": ["Battlefield"],
-              "whose": {"controlled_by": "You"},
+              "zones": [
+                "Battlefield"
+              ],
+              "whose": {
+                "controlled_by": "You"
+              },
               "card_type": "Creature"
             }
           }
@@ -1415,7 +3053,14 @@
       {
         "static": "Continuous",
         "scope": "Attached",
-        "modifications": [{"ModifyPt": {"power": 2, "toughness": 0}}]
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": 2,
+              "toughness": 0
+            }
+          }
+        ]
       }
     ],
     "text_box": "Equipped creature gets +2/+0.\nWhenever equipped creature dies, each opponent loses 1 life.\n{2}, Sacrifice this Equipment: Draw a card.\nEquip {2}"
@@ -1425,25 +3070,62 @@
     "scryfall_id": "bf6e59be-f959-4f4a-8c2d-b7c441e88135",
     "name": "Leyline of the Guildpact",
     "mana_cost": "{G/W}{G/U}{B/G}{R/G}",
-    "types": ["Enchantment"],
+    "types": [
+      "Enchantment"
+    ],
     "statics": [
       "BeginOnBattlefield",
       {
         "static": "Continuous",
         "scope": {
           "Matching": {
-            "whose": {"controlled_by": "You"},
-            "predicate": {"none_of": [{"card_type": "Land"}]}
+            "whose": {
+              "controlled_by": "You"
+            },
+            "predicate": {
+              "none_of": [
+                {
+                  "card_type": "Land"
+                }
+              ]
+            }
           }
         },
-        "modifications": [{"SetColors": ["White", "Blue", "Black", "Red", "Green"]}]
+        "modifications": [
+          {
+            "SetColors": [
+              "White",
+              "Blue",
+              "Black",
+              "Red",
+              "Green"
+            ]
+          }
+        ]
       },
       {
         "static": "Continuous",
         "scope": {
-          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+          "Matching": {
+            "whose": {
+              "controlled_by": "You"
+            },
+            "predicate": {
+              "card_type": "Land"
+            }
+          }
         },
-        "modifications": [{"AddSubtypes": ["Plains", "Island", "Swamp", "Mountain", "Forest"]}]
+        "modifications": [
+          {
+            "AddSubtypes": [
+              "Plains",
+              "Island",
+              "Swamp",
+              "Mountain",
+              "Forest"
+            ]
+          }
+        ]
       }
     ],
     "text_box": "If this card is in your opening hand, you may begin the game with it on the battlefield.\nEach nonland permanent you control is all colors.\nLands you control are every basic land type in addition to their other types."
@@ -1453,24 +3135,44 @@
     "scryfall_id": "97fb11c7-7b7f-4bdb-a022-53e28ebadecc",
     "name": "Living Conundrum",
     "mana_cost": "{4}{U}",
-    "types": ["Creature"],
-    "subtypes": ["Elemental"],
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Elemental"
+    ],
     "power": 2,
     "toughness": 5,
-    "keywords": ["hexproof"],
+    "keywords": [
+      "hexproof"
+    ],
     "statics": [
       {
         "static": "Continuous",
         "scope": "This",
         "condition": {
           "if": "Compare",
-          "left": {"value": "Player", "who": "You", "quantity": "CardsInLibrary"},
+          "left": {
+            "value": "Player",
+            "who": "You",
+            "quantity": "CardsInLibrary"
+          },
           "op": "Eq",
           "right": 0
         },
         "modifications": [
-          {"SetBasePt": {"power": 10, "toughness": 10}},
-          {"AddKeywords": ["flying", "vigilance"]}
+          {
+            "SetBasePt": {
+              "power": 10,
+              "toughness": 10
+            }
+          },
+          {
+            "AddKeywords": [
+              "flying",
+              "vigilance"
+            ]
+          }
         ]
       }
     ],
@@ -1479,11 +3181,18 @@
         "replace": "ActiveIf",
         "active_if": {
           "if": "Compare",
-          "left": {"value": "Player", "who": "You", "quantity": "CardsInLibrary"},
+          "left": {
+            "value": "Player",
+            "who": "You",
+            "quantity": "CardsInLibrary"
+          },
           "op": "Eq",
           "right": 0
         },
-        "effect": {"replace": "DrawInstead", "who": "You"}
+        "effect": {
+          "replace": "DrawInstead",
+          "who": "You"
+        }
       }
     ],
     "text_box": "Hexproof\nIf you would draw a card while your library has no cards in it, skip that draw instead.\nAs long as there are no cards in your library, this creature has base power and toughness 10/10 and has flying and vigilance."
@@ -1493,19 +3202,28 @@
     "scryfall_id": "c3896705-bbd2-4ffb-a590-ee78e0eabdc5",
     "name": "Long Goodbye",
     "mana_cost": "{1}{B}",
-    "types": ["Instant"],
+    "types": [
+      "Instant"
+    ],
     "spell_effects": [
       {
         "effect": "Destroy",
         "what": {
           "select": "Target",
-          "zones": ["Battlefield"],
-          "card_types_any": ["Creature", "Planeswalker"],
+          "zones": [
+            "Battlefield"
+          ],
+          "card_types_any": [
+            "Creature",
+            "Planeswalker"
+          ],
           "max_mana_value": 3
         }
       }
     ],
-    "statics": ["CantBeCountered"],
+    "statics": [
+      "CantBeCountered"
+    ],
     "text_box": "This spell can't be countered. (This includes by the ward ability.)\nDestroy target creature or planeswalker with mana value 3 or less."
   },
   {
@@ -1513,28 +3231,45 @@
     "scryfall_id": "6308dc62-d945-4761-aa4c-ef8e9271e901",
     "name": "Lost in the Maze",
     "mana_cost": "{X}{U}{U}",
-    "types": ["Enchantment"],
-    "keywords": ["flash"],
+    "types": [
+      "Enchantment"
+    ],
+    "keywords": [
+      "flash"
+    ],
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": "This"
+          },
           "program": [
             {
               "effect": "TargetClause",
               "requirement": {
-                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "spec": {
+                  "zones": [
+                    "Battlefield"
+                  ],
+                  "card_type": "Creature"
+                },
                 "min": 1,
                 "max_x": true
               },
               "effects": [
-                {"effect": "Tap", "what": "Targets"},
+                {
+                  "effect": "Tap",
+                  "what": "Targets"
+                },
                 {
                   "effect": "PutCounters",
                   "on": {
                     "select": "Matching",
                     "of": "Targets",
-                    "predicate": {"card_type": "Creature"},
+                    "predicate": {
+                      "card_type": "Creature"
+                    },
                     "controlled_by": "Opponent"
                   },
                   "kind": "stun",
@@ -1551,11 +3286,18 @@
         "static": "KeywordGrant",
         "scope": {
           "Matching": {
-            "whose": {"controlled_by": "You"},
-            "predicate": {"tapped": true, "card_type": "Creature"}
+            "whose": {
+              "controlled_by": "You"
+            },
+            "predicate": {
+              "tapped": true,
+              "card_type": "Creature"
+            }
           }
         },
-        "keywords": ["hexproof"]
+        "keywords": [
+          "hexproof"
+        ]
       }
     ],
     "text_box": "Flash\nWhen this enchantment enters, tap X target creatures. Put a stun counter on each of those creatures you don't control. (If a permanent with a stun counter would become untapped, remove one from it instead.)\nTapped creatures you control have hexproof."
@@ -1564,32 +3306,66 @@
     "key": "mkm.lush_portico",
     "scryfall_id": "c17816e8-28b1-4295-a637-efb0e5c18873",
     "name": "Lush Portico",
-    "types": ["Land"],
-    "subtypes": ["Forest", "Plains"],
+    "types": [
+      "Land"
+    ],
+    "subtypes": [
+      "Forest",
+      "Plains"
+    ],
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "program": [{"effect": "Surveil", "count": 1}]
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": "This"
+          },
+          "program": [
+            {
+              "effect": "Surveil",
+              "count": 1
+            }
+          ]
         }
       }
     ],
     "activated_abilities": [
       {
-        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "costs": [
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Tapped"
+          }
+        ],
         "mana_cost": "{0}",
         "effects": [
           {
             "effect": "ChooseOne",
             "options": [
-              [{"effect": "AddMana", "mana": "{G}"}],
-              [{"effect": "AddMana", "mana": "{W}"}]
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{G}"
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{W}"
+                }
+              ]
             ]
           }
         ]
       }
     ],
-    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "replacement_effects": [
+      {
+        "replace": "EntersTapped",
+        "on": "This"
+      }
+    ],
     "text_box": "({T}: Add {G} or {W}.)\nThis land enters tapped.\nWhen this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
   },
   {
@@ -1597,16 +3373,28 @@
     "scryfall_id": "73475d29-2673-4614-86d3-404232426aa8",
     "name": "Make Your Move",
     "mana_cost": "{2}{W}",
-    "types": ["Instant"],
+    "types": [
+      "Instant"
+    ],
     "spell_effects": [
       {
         "effect": "Destroy",
         "what": {
           "select": "Target",
-          "zones": ["Battlefield"],
+          "zones": [
+            "Battlefield"
+          ],
           "any_of": [
-            {"card_types_any": ["Artifact", "Enchantment"]},
-            {"min_power": 4, "card_type": "Creature"}
+            {
+              "card_types_any": [
+                "Artifact",
+                "Enchantment"
+              ]
+            },
+            {
+              "min_power": 4,
+              "card_type": "Creature"
+            }
           ]
         }
       }
@@ -1618,28 +3406,45 @@
     "scryfall_id": "e45d2e0c-d70d-40e5-8c3d-db6803393516",
     "name": "Makeshift Binding",
     "mana_cost": "{2}{W}",
-    "types": ["Enchantment"],
+    "types": [
+      "Enchantment"
+    ],
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": "This"
+          },
           "program": [
             {
               "effect": "TargetClause",
               "requirement": {
                 "spec": {
-                  "zones": ["Battlefield"],
-                  "whose": {"controlled_by": "Opponent"},
+                  "zones": [
+                    "Battlefield"
+                  ],
+                  "whose": {
+                    "controlled_by": "Opponent"
+                  },
                   "card_type": "Creature"
                 },
                 "min": 1,
                 "max": 1
               },
               "effects": [
-                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "UntilSourceLeaves"}
+                {
+                  "effect": "Move",
+                  "what": "Target",
+                  "to": "Exile",
+                  "linked": "UntilSourceLeaves"
+                }
               ]
             },
-            {"effect": "GainLife", "amount": 2}
+            {
+              "effect": "GainLife",
+              "amount": 2
+            }
           ]
         }
       }
@@ -1650,32 +3455,66 @@
     "key": "mkm.meticulous_archive",
     "scryfall_id": "652236c2-84ef-45e4-b5fc-ed6170bc3d6c",
     "name": "Meticulous Archive",
-    "types": ["Land"],
-    "subtypes": ["Plains", "Island"],
+    "types": [
+      "Land"
+    ],
+    "subtypes": [
+      "Plains",
+      "Island"
+    ],
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "program": [{"effect": "Surveil", "count": 1}]
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": "This"
+          },
+          "program": [
+            {
+              "effect": "Surveil",
+              "count": 1
+            }
+          ]
         }
       }
     ],
     "activated_abilities": [
       {
-        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "costs": [
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Tapped"
+          }
+        ],
         "mana_cost": "{0}",
         "effects": [
           {
             "effect": "ChooseOne",
             "options": [
-              [{"effect": "AddMana", "mana": "{W}"}],
-              [{"effect": "AddMana", "mana": "{U}"}]
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{W}"
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{U}"
+                }
+              ]
             ]
           }
         ]
       }
     ],
-    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "replacement_effects": [
+      {
+        "replace": "EntersTapped",
+        "on": "This"
+      }
+    ],
     "text_box": "({T}: Add {W} or {U}.)\nThis land enters tapped.\nWhen this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
   },
   {
@@ -1683,42 +3522,172 @@
     "scryfall_id": "1e0c695d-62f9-4805-9e2f-7032e8464136",
     "name": "No More Lies",
     "mana_cost": "{W}{U}",
-    "types": ["Instant"],
+    "types": [
+      "Instant"
+    ],
     "spell_effects": [
       {
         "effect": "CounterUnlessPays",
-        "what": {"select": "Target", "zones": ["Stack"]},
-        "cost": {"Mana": "{3}"},
+        "what": {
+          "select": "Target",
+          "zones": [
+            "Stack"
+          ]
+        },
+        "cost": {
+          "Mana": "{3}"
+        },
         "exile_if": {}
       }
     ],
     "text_box": "Counter target spell unless its controller pays {3}. If that spell is countered this way, exile it instead of putting it into its owner's graveyard."
   },
   {
+    "key": "mkm.not_on_my_watch",
+    "scryfall_id": "700294fc-7c16-4f7d-bce0-7452d8e9c401",
+    "name": "Not on My Watch",
+    "mana_cost": "{1}{W}",
+    "types": [
+      "Instant"
+    ],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": [
+            "Battlefield"
+          ],
+          "attacking": true,
+          "card_type": "Creature"
+        },
+        "to": "Exile"
+      }
+    ],
+    "text_box": "Exile target attacking creature."
+  },
+  {
     "key": "mkm.novice_inspector",
     "scryfall_id": "0ad38866-fc5f-4f62-89c1-afc0f50765aa",
     "name": "Novice Inspector",
     "mana_cost": "{W}",
-    "types": ["Creature"],
-    "subtypes": ["Human", "Detective"],
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Human",
+      "Detective"
+    ],
     "power": 1,
     "toughness": 2,
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "program": [{"effect": "Investigate", "token": "token.clue"}]
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": "This"
+          },
+          "program": [
+            {
+              "effect": "Investigate",
+              "token": "token.clue"
+            }
+          ]
         }
       }
     ],
     "text_box": "When this creature enters, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
   },
   {
+    "key": "mkm.on_the_job",
+    "scryfall_id": "48b92629-4196-4943-91fd-8c8d5f3fcaef",
+    "name": "On the Job",
+    "mana_cost": "{2}{W}{W}",
+    "types": [
+      "Instant"
+    ],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": [
+              "Battlefield"
+            ],
+            "whose": {
+              "controlled_by": "You"
+            },
+            "card_type": "Creature"
+          }
+        },
+        "modification": {
+          "ModifyPt": {
+            "power": 2,
+            "toughness": 1
+          }
+        },
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "Investigate",
+        "token": "token.clue"
+      }
+    ],
+    "text_box": "Creatures you control get +2/+1 until end of turn. Investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
+  },
+  {
+    "key": "mkm.out_cold",
+    "scryfall_id": "aabfada0-3c1b-4237-b06c-573071ccd68d",
+    "name": "Out Cold",
+    "mana_cost": "{3}{U}",
+    "types": [
+      "Instant"
+    ],
+    "statics": [
+      "CantBeCountered"
+    ],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": [
+              "Battlefield"
+            ],
+            "card_type": "Creature"
+          },
+          "min": 0,
+          "max": 2
+        },
+        "effects": [
+          {
+            "effect": "Tap",
+            "what": "Targets"
+          },
+          {
+            "effect": "PutCounters",
+            "on": "Targets",
+            "kind": "stun",
+            "amount": 1
+          }
+        ]
+      },
+      {
+        "effect": "Investigate",
+        "token": "token.clue"
+      }
+    ],
+    "text_box": "This spell can't be countered. (This includes by the ward ability.)\nTap up to two target creatures and put a stun counter on each of them. Investigate. (If a permanent with a stun counter would become untapped, remove one from it instead.)"
+  },
+  {
     "key": "mkm.pick_your_poison",
     "scryfall_id": "f58cfb23-4d99-4133-bf4b-d7e7c7d17cea",
     "name": "Pick Your Poison",
     "mana_cost": "{G}",
-    "types": ["Sorcery"],
+    "types": [
+      "Sorcery"
+    ],
     "spell_effects": {
       "Modes": {
         "modes": [
@@ -1727,13 +3696,24 @@
               "effect": "EachPlayerChooses",
               "from": {
                 "select": "Each",
-                "clause": {"zones": ["Battlefield"], "card_type": "Artifact"}
+                "clause": {
+                  "zones": [
+                    "Battlefield"
+                  ],
+                  "card_type": "Artifact"
+                }
               },
               "own": true,
               "chooser": "EachOpponent",
               "min": 1,
               "max": 1,
-              "effects": [{"effect": "Sacrifice", "who": "EachOpponent", "what": "Selected"}]
+              "effects": [
+                {
+                  "effect": "Sacrifice",
+                  "who": "EachOpponent",
+                  "what": "Selected"
+                }
+              ]
             }
           ],
           [
@@ -1741,13 +3721,24 @@
               "effect": "EachPlayerChooses",
               "from": {
                 "select": "Each",
-                "clause": {"zones": ["Battlefield"], "card_type": "Enchantment"}
+                "clause": {
+                  "zones": [
+                    "Battlefield"
+                  ],
+                  "card_type": "Enchantment"
+                }
               },
               "own": true,
               "chooser": "EachOpponent",
               "min": 1,
               "max": 1,
-              "effects": [{"effect": "Sacrifice", "who": "EachOpponent", "what": "Selected"}]
+              "effects": [
+                {
+                  "effect": "Sacrifice",
+                  "who": "EachOpponent",
+                  "what": "Selected"
+                }
+              ]
             }
           ],
           [
@@ -1755,13 +3746,25 @@
               "effect": "EachPlayerChooses",
               "from": {
                 "select": "Each",
-                "clause": {"zones": ["Battlefield"], "keyword": "flying", "card_type": "Creature"}
+                "clause": {
+                  "zones": [
+                    "Battlefield"
+                  ],
+                  "keyword": "flying",
+                  "card_type": "Creature"
+                }
               },
               "own": true,
               "chooser": "EachOpponent",
               "min": 1,
               "max": 1,
-              "effects": [{"effect": "Sacrifice", "who": "EachOpponent", "what": "Selected"}]
+              "effects": [
+                {
+                  "effect": "Sacrifice",
+                  "who": "EachOpponent",
+                  "what": "Selected"
+                }
+              ]
             }
           ]
         ]
@@ -1774,30 +3777,58 @@
     "scryfall_id": "a6cc4c6f-4a84-4d42-89fa-7405f7ad6ba0",
     "name": "Polygraph Orb",
     "mana_cost": "{4}{B}",
-    "types": ["Artifact"],
+    "types": [
+      "Artifact"
+    ],
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": "This"
+          },
           "program": [
             {
               "effect": "SelectCards",
-              "from": {"LibraryTop": 4},
+              "from": {
+                "LibraryTop": 4
+              },
               "min": 2,
               "max": 2,
               "effects": [
-                {"effect": "Move", "what": "Selected", "to": "Hand"},
-                {"effect": "Move", "what": "Unselected", "to": "Graveyard"}
+                {
+                  "effect": "Move",
+                  "what": "Selected",
+                  "to": "Hand"
+                },
+                {
+                  "effect": "Move",
+                  "what": "Unselected",
+                  "to": "Graveyard"
+                }
               ]
             },
-            {"effect": "LoseLife", "player": "You", "amount": 2}
+            {
+              "effect": "LoseLife",
+              "player": "You",
+              "amount": 2
+            }
           ]
         }
       }
     ],
     "activated_abilities": [
       {
-        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}, {"CollectEvidence": 3}],
+        "costs": [
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Tapped"
+          },
+          {
+            "CollectEvidence": 3
+          }
+        ],
         "mana_cost": "{2}",
         "effects": [
           {
@@ -1809,10 +3840,21 @@
                 "cost": {
                   "AnyOf": [
                     "Discard",
-                    {"cost": "Sacrifice", "predicate": {"card_type": "Creature"}}
+                    {
+                      "cost": "Sacrifice",
+                      "predicate": {
+                        "card_type": "Creature"
+                      }
+                    }
                   ]
                 },
-                "if_declined": [{"effect": "LoseLife", "player": "You", "amount": 3}]
+                "if_declined": [
+                  {
+                    "effect": "LoseLife",
+                    "player": "You",
+                    "amount": 3
+                  }
+                ]
               }
             ]
           }
@@ -1822,25 +3864,110 @@
     "text_box": "When this artifact enters, look at the top four cards of your library. Put two of them into your hand and the rest into your graveyard. You lose 2 life.\n{2}, {T}, Collect evidence 3: Each opponent loses 3 life unless they discard a card or sacrifice a creature. (To collect evidence 3, exile cards with total mana value 3 or greater from your graveyard.)"
   },
   {
+    "key": "mkm.presumed_dead",
+    "scryfall_id": "4dd64e5c-ea0b-4ea0-aba3-88e7e96ac7ba",
+    "name": "Presumed Dead",
+    "mana_cost": "{1}{B}",
+    "types": [
+      "Instant"
+    ],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": [
+              "Battlefield"
+            ],
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {
+              "ModifyPt": {
+                "power": 2,
+                "toughness": 0
+              }
+            },
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {
+              "GrantTriggered": {
+                "Triggered": {
+                  "condition": {
+                    "when": "Dies",
+                    "subject": "This"
+                  },
+                  "program": [
+                    {
+                      "effect": "Move",
+                      "what": "This",
+                      "to": "Battlefield",
+                      "under": "Owner"
+                    },
+                    {
+                      "effect": "Suspect",
+                      "what": "Moved"
+                    }
+                  ]
+                }
+              }
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Until end of turn, target creature gets +2/+0 and gains \"When this creature dies, return it to the battlefield under its owner's control and suspect it.\" (A suspected creature has menace and can't block.)"
+  },
+  {
     "key": "mkm.proft_s_eidetic_memory",
     "scryfall_id": "af5b29b3-974c-4200-8df8-b072c11e1600",
     "name": "Proft's Eidetic Memory",
     "mana_cost": "{1}{U}",
-    "supertypes": ["Legendary"],
-    "types": ["Enchantment"],
+    "supertypes": [
+      "Legendary"
+    ],
+    "types": [
+      "Enchantment"
+    ],
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "program": [{"effect": "DrawCards", "count": 1}]
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": "This"
+          },
+          "program": [
+            {
+              "effect": "DrawCards",
+              "count": 1
+            }
+          ]
         }
       },
       {
         "Triggered": {
-          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "condition": {
+            "when": "BeginningOf",
+            "step": "Combat",
+            "whose": "You"
+          },
           "intervening_if": {
             "if": "Compare",
-            "left": {"value": "TurnHistory", "who": "You", "count": "CardsDrawn"},
+            "left": {
+              "value": "TurnHistory",
+              "who": "You",
+              "count": "CardsDrawn"
+            },
             "op": "Ge",
             "right": 2
           },
@@ -1849,8 +3976,12 @@
               "effect": "PutCounters",
               "on": {
                 "select": "Target",
-                "zones": ["Battlefield"],
-                "whose": {"controlled_by": "You"},
+                "zones": [
+                  "Battlefield"
+                ],
+                "whose": {
+                  "controlled_by": "You"
+                },
                 "card_type": "Creature"
               },
               "kind": "plus_one_plus_one",
@@ -1860,7 +3991,11 @@
                 "left": {
                   "value": "Arithmetic",
                   "op": "Sub",
-                  "left": {"value": "TurnHistory", "who": "You", "count": "CardsDrawn"},
+                  "left": {
+                    "value": "TurnHistory",
+                    "who": "You",
+                    "count": "CardsDrawn"
+                  },
                   "right": 1
                 },
                 "right": 0
@@ -1870,78 +4005,195 @@
         }
       }
     ],
-    "statics": [{"static": "PlayerHas", "modification": {"MaxHandSize": "Unlimited"}}],
+    "statics": [
+      {
+        "static": "PlayerHas",
+        "modification": {
+          "MaxHandSize": "Unlimited"
+        }
+      }
+    ],
     "text_box": "When Proft's Eidetic Memory enters, draw a card.\nYou have no maximum hand size.\nAt the beginning of combat on your turn, if you've drawn more than one card this turn, put X +1/+1 counters on target creature you control, where X is the number of cards you've drawn this turn minus one."
   },
   {
     "key": "mkm.raucous_theater",
     "scryfall_id": "b598c93e-dae1-4d71-a9e4-917abf76d2d0",
     "name": "Raucous Theater",
-    "types": ["Land"],
-    "subtypes": ["Swamp", "Mountain"],
+    "types": [
+      "Land"
+    ],
+    "subtypes": [
+      "Swamp",
+      "Mountain"
+    ],
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "program": [{"effect": "Surveil", "count": 1}]
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": "This"
+          },
+          "program": [
+            {
+              "effect": "Surveil",
+              "count": 1
+            }
+          ]
         }
       }
     ],
     "activated_abilities": [
       {
-        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "costs": [
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Tapped"
+          }
+        ],
         "mana_cost": "{0}",
         "effects": [
           {
             "effect": "ChooseOne",
             "options": [
-              [{"effect": "AddMana", "mana": "{B}"}],
-              [{"effect": "AddMana", "mana": "{R}"}]
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{B}"
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{R}"
+                }
+              ]
             ]
           }
         ]
       }
     ],
-    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "replacement_effects": [
+      {
+        "replace": "EntersTapped",
+        "on": "This"
+      }
+    ],
     "text_box": "({T}: Add {B} or {R}.)\nThis land enters tapped.\nWhen this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
+  },
+  {
+    "key": "mkm.reasonable_doubt",
+    "scryfall_id": "270570a3-8637-4e4e-92d9-e985474cd5d2",
+    "name": "Reasonable Doubt",
+    "mana_cost": "{1}{U}",
+    "types": [
+      "Instant"
+    ],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": [
+              "Stack"
+            ]
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": [
+              "Battlefield"
+            ],
+            "card_type": "Creature"
+          },
+          "min": 0,
+          "max": 1
+        }
+      },
+      {
+        "effect": "CounterUnlessPays",
+        "what": {
+          "ClauseTarget": 0
+        },
+        "cost": {
+          "Mana": "{2}"
+        }
+      },
+      {
+        "effect": "Suspect",
+        "what": {
+          "ClauseTarget": 1
+        }
+      }
+    ],
+    "text_box": "Counter target spell unless its controller pays {2}.\nSuspect up to one target creature. (A suspected creature has menace and can't block.)"
   },
   {
     "key": "mkm.repulsive_mutation",
     "scryfall_id": "71701c28-f113-4d38-8fd3-a19cd9749661",
     "name": "Repulsive Mutation",
     "mana_cost": "{X}{U}{G}",
-    "types": ["Instant"],
+    "types": [
+      "Instant"
+    ],
     "spell_effects": [
       {
         "effect": "TargetClause",
         "requirement": {
           "spec": {
-            "zones": ["Battlefield"],
-            "whose": {"controlled_by": "You"},
+            "zones": [
+              "Battlefield"
+            ],
+            "whose": {
+              "controlled_by": "You"
+            },
             "card_type": "Creature"
           },
           "min": 1,
           "max": 1
         },
         "effects": [
-          {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": "X"}
+          {
+            "effect": "PutCounters",
+            "on": "Target",
+            "kind": "plus_one_plus_one",
+            "amount": "X"
+          }
         ]
       },
       {
         "effect": "TargetClause",
-        "requirement": {"spec": {"zones": ["Stack"]}, "max": 1},
+        "requirement": {
+          "spec": {
+            "zones": [
+              "Stack"
+            ]
+          },
+          "max": 1
+        },
         "effects": [
           {
             "effect": "CounterUnlessPays",
             "what": "Target",
-            "cost": {"Mana": "{X}"},
+            "cost": {
+              "Mana": "{X}"
+            },
             "x": {
               "value": "Property",
               "of": {
                 "select": "Each",
                 "clause": {
-                  "zones": ["Battlefield"],
-                  "whose": {"controlled_by": "You"},
+                  "zones": [
+                    "Battlefield"
+                  ],
+                  "whose": {
+                    "controlled_by": "You"
+                  },
                   "card_type": "Creature"
                 }
               },
@@ -1959,26 +4211,48 @@
     "scryfall_id": "6881946c-5036-4d9f-926f-932c9a592aff",
     "name": "Rope",
     "mana_cost": "{G}",
-    "types": ["Artifact"],
-    "subtypes": ["Clue", "Equipment"],
+    "types": [
+      "Artifact"
+    ],
+    "subtypes": [
+      "Clue",
+      "Equipment"
+    ],
     "activated_abilities": [
       {
-        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "costs": [
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Sacrificed"
+          }
+        ],
         "mana_cost": "{2}",
-        "effects": [{"effect": "DrawCards", "count": 1}]
+        "effects": [
+          {
+            "effect": "DrawCards",
+            "count": 1
+          }
+        ]
       },
       {
         "equip": true,
         "mana_cost": "{3}",
-        "restrictions": {"sorcery_timing": true},
+        "restrictions": {
+          "sorcery_timing": true
+        },
         "effects": [
           {
             "effect": "Attach",
             "attachment": "This",
             "what": {
               "select": "Target",
-              "zones": ["Battlefield"],
-              "whose": {"controlled_by": "You"},
+              "zones": [
+                "Battlefield"
+              ],
+              "whose": {
+                "controlled_by": "You"
+              },
               "card_type": "Creature"
             }
           }
@@ -1989,9 +4263,25 @@
       {
         "static": "Continuous",
         "scope": "Attached",
-        "modifications": [{"ModifyPt": {"power": 1, "toughness": 2}}, {"AddKeywords": ["reach"]}]
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": 1,
+              "toughness": 2
+            }
+          },
+          {
+            "AddKeywords": [
+              "reach"
+            ]
+          }
+        ]
       },
-      {"static": "Restriction", "scope": "Attached", "kind": "CantBeBlockedByMoreThanOne"}
+      {
+        "static": "Restriction",
+        "scope": "Attached",
+        "kind": "CantBeBlockedByMoreThanOne"
+      }
     ],
     "text_box": "Equipped creature gets +1/+2, has reach, and can't be blocked by more than one creature.\n{2}, Sacrifice this Equipment: Draw a card.\nEquip {3}"
   },
@@ -1999,90 +4289,257 @@
     "key": "mkm.scene_of_the_crime",
     "scryfall_id": "de039992-631b-4feb-a522-acdb0a6d1f26",
     "name": "Scene of the Crime",
-    "types": ["Land", "Artifact"],
-    "subtypes": ["Clue"],
+    "types": [
+      "Land",
+      "Artifact"
+    ],
+    "subtypes": [
+      "Clue"
+    ],
     "activated_abilities": [
       {
-        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "costs": [
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Tapped"
+          }
+        ],
         "mana_cost": "{0}",
-        "effects": [{"effect": "AddMana", "mana": "{C}"}]
+        "effects": [
+          {
+            "effect": "AddMana",
+            "mana": "{C}"
+          }
+        ]
       },
       {
         "costs": [
-          {"cost": "Object", "what": "This", "how": "Tapped"},
-          {"Tap": [{"predicate": {"card_type": "Creature"}}, "Printed"]}
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Tapped"
+          },
+          {
+            "Tap": [
+              {
+                "predicate": {
+                  "card_type": "Creature"
+                }
+              },
+              "Printed"
+            ]
+          }
         ],
         "mana_cost": "{0}",
         "effects": [
           {
             "effect": "ChooseOne",
             "options": [
-              [{"effect": "AddMana", "mana": "{W}"}],
-              [{"effect": "AddMana", "mana": "{U}"}],
-              [{"effect": "AddMana", "mana": "{B}"}],
-              [{"effect": "AddMana", "mana": "{R}"}],
-              [{"effect": "AddMana", "mana": "{G}"}]
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{W}"
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{U}"
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{B}"
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{R}"
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{G}"
+                }
+              ]
             ]
           }
         ]
       },
       {
-        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "costs": [
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Sacrificed"
+          }
+        ],
         "mana_cost": "{2}",
-        "effects": [{"effect": "DrawCards", "count": 1}]
+        "effects": [
+          {
+            "effect": "DrawCards",
+            "count": 1
+          }
+        ]
       }
     ],
-    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "replacement_effects": [
+      {
+        "replace": "EntersTapped",
+        "on": "This"
+      }
+    ],
     "text_box": "This land enters tapped.\n{T}: Add {C}.\n{T}, Tap an untapped creature you control: Add one mana of any color.\n{2}, Sacrifice this land: Draw a card."
   },
   {
     "key": "mkm.shadowy_backstreet",
     "scryfall_id": "69c1b656-1d67-499c-bf0f-417682a86c7d",
     "name": "Shadowy Backstreet",
-    "types": ["Land"],
-    "subtypes": ["Plains", "Swamp"],
+    "types": [
+      "Land"
+    ],
+    "subtypes": [
+      "Plains",
+      "Swamp"
+    ],
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "program": [{"effect": "Surveil", "count": 1}]
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": "This"
+          },
+          "program": [
+            {
+              "effect": "Surveil",
+              "count": 1
+            }
+          ]
         }
       }
     ],
     "activated_abilities": [
       {
-        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "costs": [
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Tapped"
+          }
+        ],
         "mana_cost": "{0}",
         "effects": [
           {
             "effect": "ChooseOne",
             "options": [
-              [{"effect": "AddMana", "mana": "{W}"}],
-              [{"effect": "AddMana", "mana": "{B}"}]
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{W}"
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{B}"
+                }
+              ]
             ]
           }
         ]
       }
     ],
-    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "replacement_effects": [
+      {
+        "replace": "EntersTapped",
+        "on": "This"
+      }
+    ],
     "text_box": "({T}: Add {W} or {B}.)\nThis land enters tapped.\nWhen this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
+  },
+  {
+    "key": "mkm.slice_from_the_shadows",
+    "scryfall_id": "317800b3-6b2d-4de6-8e44-7e54dd623055",
+    "name": "Slice from the Shadows",
+    "mana_cost": "{X}{B}",
+    "types": [
+      "Instant"
+    ],
+    "statics": [
+      "CantBeCountered"
+    ],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": [
+              "Battlefield"
+            ],
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {
+              "ModifyPt": {
+                "power": {
+                  "value": "Arithmetic",
+                  "op": "Sub",
+                  "left": 0,
+                  "right": "X"
+                },
+                "toughness": {
+                  "value": "Arithmetic",
+                  "op": "Sub",
+                  "left": 0,
+                  "right": "X"
+                }
+              }
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "This spell can't be countered. (This includes by the ward ability.)\nTarget creature gets -X/-X until end of turn."
   },
   {
     "key": "mkm.soul_enervation",
     "scryfall_id": "6f22ac67-06ce-47cc-a515-d216d30b9cae",
     "name": "Soul Enervation",
     "mana_cost": "{3}{B}",
-    "types": ["Enchantment"],
-    "keywords": ["flash"],
+    "types": [
+      "Enchantment"
+    ],
+    "keywords": [
+      "flash"
+    ],
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": "This"
+          },
           "program": [
             {
               "effect": "TargetClause",
               "requirement": {
-                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "spec": {
+                  "zones": [
+                    "Battlefield"
+                  ],
+                  "card_type": "Creature"
+                },
                 "min": 1,
                 "max": 1
               },
@@ -2090,7 +4547,12 @@
                 {
                   "effect": "ApplyContinuous",
                   "affected": "Target",
-                  "modification": {"ModifyPt": {"power": -4, "toughness": -4}},
+                  "modification": {
+                    "ModifyPt": {
+                      "power": -4,
+                      "toughness": -4
+                    }
+                  },
                   "duration": "EndOfTurn"
                 }
               ]
@@ -2103,12 +4565,21 @@
           "condition": {
             "when": "LeavesGraveyard",
             "whose": "You",
-            "predicate": {"card_type": "Creature"},
+            "predicate": {
+              "card_type": "Creature"
+            },
             "per": "Batch"
           },
           "program": [
-            {"effect": "LoseLife", "player": "EachOpponent", "amount": 1},
-            {"effect": "GainLife", "amount": 1}
+            {
+              "effect": "LoseLife",
+              "player": "EachOpponent",
+              "amount": 1
+            },
+            {
+              "effect": "GainLife",
+              "amount": 1
+            }
           ]
         }
       }
@@ -2120,27 +4591,54 @@
     "scryfall_id": "6bbf7394-9b17-45f8-a25b-d865e8452b2c",
     "name": "Steamcore Scholar",
     "mana_cost": "{2}{U}",
-    "types": ["Creature"],
-    "subtypes": ["Weird", "Detective"],
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Weird",
+      "Detective"
+    ],
     "power": 2,
     "toughness": 2,
-    "keywords": ["flying", "vigilance"],
+    "keywords": [
+      "flying",
+      "vigilance"
+    ],
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": "This"
+          },
           "program": [
-            {"effect": "DrawCards", "count": 2},
+            {
+              "effect": "DrawCards",
+              "count": 2
+            },
             {
               "effect": "OptionalPayment",
               "cost": {
                 "cost": "DiscardMatching",
                 "any_of": [
-                  {"card_types_any": ["Instant", "Sorcery"]},
-                  {"keyword": "flying", "card_type": "Creature"}
+                  {
+                    "card_types_any": [
+                      "Instant",
+                      "Sorcery"
+                    ]
+                  },
+                  {
+                    "keyword": "flying",
+                    "card_type": "Creature"
+                  }
                 ]
               },
-              "if_declined": [{"effect": "Discard", "count": 2}]
+              "if_declined": [
+                {
+                  "effect": "Discard",
+                  "count": 2
+                }
+              ]
             }
           ]
         }
@@ -2149,30 +4647,79 @@
     "text_box": "Flying, vigilance\nWhen this creature enters, draw two cards. Then discard two cards unless you discard an instant or sorcery card or a creature card with flying."
   },
   {
+    "key": "mkm.sudden_setback",
+    "scryfall_id": "0b9e5fd6-a5ea-4ae5-83f5-89ed6a658dd3",
+    "name": "Sudden Setback",
+    "mana_cost": "{2}{U}{U}",
+    "types": [
+      "Instant"
+    ],
+    "spell_effects": [
+      {
+        "effect": "OwnerPutsIntoLibrary",
+        "target": {
+          "zones": [
+            "Stack",
+            "Battlefield"
+          ],
+          "none_of": [
+            {
+              "card_type": "Land"
+            }
+          ]
+        },
+        "top": true
+      }
+    ],
+    "text_box": "The owner of target spell or nonland permanent puts it on their choice of the top or bottom of their library."
+  },
+  {
     "key": "mkm.teysa_opulent_oligarch",
     "scryfall_id": "9b5a13dd-c2fd-432e-bc49-cc62d94d62a0",
     "name": "Teysa, Opulent Oligarch",
     "mana_cost": "{1}{W}{B}",
-    "supertypes": ["Legendary"],
-    "types": ["Creature"],
-    "subtypes": ["Human", "Advisor"],
+    "supertypes": [
+      "Legendary"
+    ],
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Human",
+      "Advisor"
+    ],
     "power": 2,
     "toughness": 3,
-    "keywords": ["deathtouch"],
+    "keywords": [
+      "deathtouch"
+    ],
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "condition": {
+            "when": "BeginningOf",
+            "step": "End",
+            "whose": "You"
+          },
           "program": [
             {
               "effect": "If",
               "condition": {
                 "if": "Compare",
-                "left": {"value": "TurnHistory", "who": "EachOpponent", "count": "LifeLost"},
+                "left": {
+                  "value": "TurnHistory",
+                  "who": "EachOpponent",
+                  "count": "LifeLost"
+                },
                 "op": "Gt",
                 "right": 0
               },
-              "then": [{"effect": "Investigate", "token": "token.clue"}]
+              "then": [
+                {
+                  "effect": "Investigate",
+                  "token": "token.clue"
+                }
+              ]
             }
           ]
         }
@@ -2184,36 +4731,111 @@
             "condition": {
               "when": "Dies",
               "subject": {
-                "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Clue"}}
+                "Matching": {
+                  "whose": {
+                    "controlled_by": "You"
+                  },
+                  "predicate": {
+                    "subtype": "Clue"
+                  }
+                }
               }
             }
           },
-          "program": [{"effect": "CreateToken", "token": "token.spirit_1_1_wb_flying", "count": 1}]
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.spirit_1_1_wb_flying",
+              "count": 1
+            }
+          ]
         }
       }
     ],
     "text_box": "Deathtouch\nAt the beginning of your end step, investigate for each opponent who lost life this turn.\nWhenever a Clue you control is put into a graveyard from the battlefield, create a 1/1 white and black Spirit creature token with flying. This ability triggers only once each turn."
   },
   {
+    "key": "mkm.the_chase_is_on",
+    "scryfall_id": "1d54d596-f7aa-4b05-ab13-19b246698c04",
+    "name": "The Chase Is On",
+    "mana_cost": "{2}{R}",
+    "types": [
+      "Instant"
+    ],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": [
+              "Battlefield"
+            ],
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {
+              "ModifyPt": {
+                "power": 3,
+                "toughness": 0
+              }
+            },
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {
+              "AddKeywords": [
+                "first_strike"
+              ]
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {
+        "effect": "Investigate",
+        "token": "token.clue"
+      }
+    ],
+    "text_box": "Target creature gets +3/+0 and gains first strike until end of turn. Investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
+  },
+  {
     "key": "mkm.thinking_cap",
     "scryfall_id": "6d2565e1-dd7b-462b-8270-a17913277793",
     "name": "Thinking Cap",
     "mana_cost": "{1}",
-    "types": ["Artifact"],
-    "subtypes": ["Equipment"],
+    "types": [
+      "Artifact"
+    ],
+    "subtypes": [
+      "Equipment"
+    ],
     "activated_abilities": [
       {
         "equip": true,
         "mana_cost": "{1}",
-        "restrictions": {"sorcery_timing": true},
+        "restrictions": {
+          "sorcery_timing": true
+        },
         "effects": [
           {
             "effect": "Attach",
             "attachment": "This",
             "what": {
               "select": "Target",
-              "zones": ["Battlefield"],
-              "whose": {"controlled_by": "You"},
+              "zones": [
+                "Battlefield"
+              ],
+              "whose": {
+                "controlled_by": "You"
+              },
               "card_type": "Creature",
               "subtype": "Detective"
             }
@@ -2223,15 +4845,21 @@
       {
         "equip": true,
         "mana_cost": "{3}",
-        "restrictions": {"sorcery_timing": true},
+        "restrictions": {
+          "sorcery_timing": true
+        },
         "effects": [
           {
             "effect": "Attach",
             "attachment": "This",
             "what": {
               "select": "Target",
-              "zones": ["Battlefield"],
-              "whose": {"controlled_by": "You"},
+              "zones": [
+                "Battlefield"
+              ],
+              "whose": {
+                "controlled_by": "You"
+              },
               "card_type": "Creature"
             }
           }
@@ -2242,7 +4870,14 @@
       {
         "static": "Continuous",
         "scope": "Attached",
-        "modifications": [{"ModifyPt": {"power": 1, "toughness": 2}}]
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": 1,
+              "toughness": 2
+            }
+          }
+        ]
       }
     ],
     "text_box": "Equipped creature gets +1/+2.\nEquip Detective {1}\nEquip {3} ({3}: Attach to target creature you control. Equip only as a sorcery.)"
@@ -2251,96 +4886,240 @@
     "key": "mkm.thundering_falls",
     "scryfall_id": "17260fff-b239-4af4-9306-3236ae3fa5a5",
     "name": "Thundering Falls",
-    "types": ["Land"],
-    "subtypes": ["Island", "Mountain"],
+    "types": [
+      "Land"
+    ],
+    "subtypes": [
+      "Island",
+      "Mountain"
+    ],
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "program": [{"effect": "Surveil", "count": 1}]
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": "This"
+          },
+          "program": [
+            {
+              "effect": "Surveil",
+              "count": 1
+            }
+          ]
         }
       }
     ],
     "activated_abilities": [
       {
-        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "costs": [
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Tapped"
+          }
+        ],
         "mana_cost": "{0}",
         "effects": [
           {
             "effect": "ChooseOne",
             "options": [
-              [{"effect": "AddMana", "mana": "{U}"}],
-              [{"effect": "AddMana", "mana": "{R}"}]
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{U}"
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{R}"
+                }
+              ]
             ]
           }
         ]
       }
     ],
-    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "replacement_effects": [
+      {
+        "replace": "EntersTapped",
+        "on": "This"
+      }
+    ],
     "text_box": "({T}: Add {U} or {R}.)\nThis land enters tapped.\nWhen this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
+  },
+  {
+    "key": "mkm.toxin_analysis",
+    "scryfall_id": "0eda1aff-c1f4-4171-a800-605396cc8168",
+    "name": "Toxin Analysis",
+    "mana_cost": "{B}",
+    "types": [
+      "Instant"
+    ],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": [
+              "Battlefield"
+            ],
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {
+              "AddKeywords": [
+                "deathtouch",
+                "lifelink"
+              ]
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {
+        "effect": "Investigate",
+        "token": "token.clue"
+      }
+    ],
+    "text_box": "Target creature gains deathtouch and lifelink until end of turn. Investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
   },
   {
     "key": "mkm.undercity_sewers",
     "scryfall_id": "2b5801fb-2026-4f25-98bc-ebb2f99684b9",
     "name": "Undercity Sewers",
-    "types": ["Land"],
-    "subtypes": ["Island", "Swamp"],
+    "types": [
+      "Land"
+    ],
+    "subtypes": [
+      "Island",
+      "Swamp"
+    ],
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "program": [{"effect": "Surveil", "count": 1}]
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": "This"
+          },
+          "program": [
+            {
+              "effect": "Surveil",
+              "count": 1
+            }
+          ]
         }
       }
     ],
     "activated_abilities": [
       {
-        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "costs": [
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Tapped"
+          }
+        ],
         "mana_cost": "{0}",
         "effects": [
           {
             "effect": "ChooseOne",
             "options": [
-              [{"effect": "AddMana", "mana": "{U}"}],
-              [{"effect": "AddMana", "mana": "{B}"}]
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{U}"
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{B}"
+                }
+              ]
             ]
           }
         ]
       }
     ],
-    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "replacement_effects": [
+      {
+        "replace": "EntersTapped",
+        "on": "This"
+      }
+    ],
     "text_box": "({T}: Add {U} or {B}.)\nThis land enters tapped.\nWhen this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
   },
   {
     "key": "mkm.underground_mortuary",
     "scryfall_id": "f6ca59cd-8779-4a84-a54b-e863b79c61f0",
     "name": "Underground Mortuary",
-    "types": ["Land"],
-    "subtypes": ["Swamp", "Forest"],
+    "types": [
+      "Land"
+    ],
+    "subtypes": [
+      "Swamp",
+      "Forest"
+    ],
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "program": [{"effect": "Surveil", "count": 1}]
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": "This"
+          },
+          "program": [
+            {
+              "effect": "Surveil",
+              "count": 1
+            }
+          ]
         }
       }
     ],
     "activated_abilities": [
       {
-        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "costs": [
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Tapped"
+          }
+        ],
         "mana_cost": "{0}",
         "effects": [
           {
             "effect": "ChooseOne",
             "options": [
-              [{"effect": "AddMana", "mana": "{B}"}],
-              [{"effect": "AddMana", "mana": "{G}"}]
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{B}"
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{G}"
+                }
+              ]
             ]
           }
         ]
       }
     ],
-    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "replacement_effects": [
+      {
+        "replace": "EntersTapped",
+        "on": "This"
+      }
+    ],
     "text_box": "({T}: Add {B} or {G}.)\nThis land enters tapped.\nWhen this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
   },
   {
@@ -2348,26 +5127,59 @@
     "scryfall_id": "078933b3-6d82-45f2-94e8-addf54cf1704",
     "name": "Vein Ripper",
     "mana_cost": "{3}{B}{B}{B}",
-    "types": ["Creature"],
-    "subtypes": ["Vampire", "Assassin"],
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Vampire",
+      "Assassin"
+    ],
     "power": 6,
     "toughness": 5,
-    "keywords": ["flying"],
+    "keywords": [
+      "flying"
+    ],
     "abilities": [
       {
         "Triggered": {
           "condition": {
             "when": "Dies",
-            "subject": {"Matching": {"predicate": {"card_type": "Creature"}}}
+            "subject": {
+              "Matching": {
+                "predicate": {
+                  "card_type": "Creature"
+                }
+              }
+            }
           },
           "program": [
-            {"effect": "LoseLife", "player": {"Target": {"players": "Opponent"}}, "amount": 2},
-            {"effect": "GainLife", "amount": 2}
+            {
+              "effect": "LoseLife",
+              "player": {
+                "Target": {
+                  "players": "Opponent"
+                }
+              },
+              "amount": 2
+            },
+            {
+              "effect": "GainLife",
+              "amount": 2
+            }
           ]
         }
       }
     ],
-    "statics": [{"Ward": {"cost": "Sacrifice", "predicate": {"card_type": "Creature"}}}],
+    "statics": [
+      {
+        "Ward": {
+          "cost": "Sacrifice",
+          "predicate": {
+            "card_type": "Creature"
+          }
+        }
+      }
+    ],
     "text_box": "Flying\nWard—Sacrifice a creature.\nWhenever a creature dies, target opponent loses 2 life and you gain 2 life."
   },
   {
@@ -2375,7 +5187,9 @@
     "scryfall_id": "b3e8f8bd-1c8b-4a7c-96c4-57a247ce9ccc",
     "name": "Warleader's Call",
     "mana_cost": "{1}{W}{R}",
-    "types": ["Enchantment"],
+    "types": [
+      "Enchantment"
+    ],
     "abilities": [
       {
         "Triggered": {
@@ -2383,12 +5197,24 @@
             "when": "EntersTheBattlefield",
             "subject": {
               "Matching": {
-                "whose": {"controlled_by": "You"},
-                "predicate": {"card_type": "Creature"}
+                "whose": {
+                  "controlled_by": "You"
+                },
+                "predicate": {
+                  "card_type": "Creature"
+                }
               }
             }
           },
-          "program": [{"effect": "DealDamage", "amount": 1, "what": {"Players": "EachOpponent"}}]
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": 1,
+              "what": {
+                "Players": "EachOpponent"
+              }
+            }
+          ]
         }
       }
     ],
@@ -2396,9 +5222,23 @@
       {
         "static": "Continuous",
         "scope": {
-          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+          "Matching": {
+            "whose": {
+              "controlled_by": "You"
+            },
+            "predicate": {
+              "card_type": "Creature"
+            }
+          }
         },
-        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": 1,
+              "toughness": 1
+            }
+          }
+        ]
       }
     ],
     "text_box": "Creatures you control get +1/+1.\nWhenever a creature you control enters, this enchantment deals 1 damage to each opponent."
@@ -2408,28 +5248,56 @@
     "scryfall_id": "fc3340bd-1d8c-4c21-a59d-e092fcbe02e3",
     "name": "Worldsoul's Rage",
     "mana_cost": "{X}{R}{G}",
-    "types": ["Sorcery"],
+    "types": [
+      "Sorcery"
+    ],
     "spell_effects": [
       {
         "effect": "TargetClause",
         "requirement": {
           "spec": {
             "players": "AnyPlayer",
-            "zones": ["Battlefield"],
-            "card_types_any": ["Creature", "Planeswalker", "Battle"]
+            "zones": [
+              "Battlefield"
+            ],
+            "card_types_any": [
+              "Creature",
+              "Planeswalker",
+              "Battle"
+            ]
           },
           "min": 1,
           "max": 1
         },
         "effects": [
-          {"effect": "DealDamage", "amount": "X", "what": "Target"},
+          {
+            "effect": "DealDamage",
+            "amount": "X",
+            "what": "Target"
+          },
           {
             "effect": "SelectCards",
-            "from": {"Union": [{"Zone": "Hand"}, {"Zone": "Graveyard"}]},
-            "predicate": {"card_type": "Land"},
+            "from": {
+              "Union": [
+                {
+                  "Zone": "Hand"
+                },
+                {
+                  "Zone": "Graveyard"
+                }
+              ]
+            },
+            "predicate": {
+              "card_type": "Land"
+            },
             "max": "X",
             "effects": [
-              {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true}
+              {
+                "effect": "Move",
+                "what": "Selected",
+                "to": "Battlefield",
+                "tapped": true
+              }
             ]
           }
         ]
@@ -2442,26 +5310,48 @@
     "scryfall_id": "c36cc39b-8f3b-4297-b118-86fa624308b4",
     "name": "Wrench",
     "mana_cost": "{W}",
-    "types": ["Artifact"],
-    "subtypes": ["Clue", "Equipment"],
+    "types": [
+      "Artifact"
+    ],
+    "subtypes": [
+      "Clue",
+      "Equipment"
+    ],
     "activated_abilities": [
       {
-        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "costs": [
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Sacrificed"
+          }
+        ],
         "mana_cost": "{2}",
-        "effects": [{"effect": "DrawCards", "count": 1}]
+        "effects": [
+          {
+            "effect": "DrawCards",
+            "count": 1
+          }
+        ]
       },
       {
         "equip": true,
         "mana_cost": "{2}",
-        "restrictions": {"sorcery_timing": true},
+        "restrictions": {
+          "sorcery_timing": true
+        },
         "effects": [
           {
             "effect": "Attach",
             "attachment": "This",
             "what": {
               "select": "Target",
-              "zones": ["Battlefield"],
-              "whose": {"controlled_by": "You"},
+              "zones": [
+                "Battlefield"
+              ],
+              "whose": {
+                "controlled_by": "You"
+              },
               "card_type": "Creature"
             }
           }
@@ -2473,21 +5363,46 @@
         "static": "Continuous",
         "scope": "Attached",
         "modifications": [
-          {"ModifyPt": {"power": 1, "toughness": 1}},
-          {"AddKeywords": ["vigilance"]},
+          {
+            "ModifyPt": {
+              "power": 1,
+              "toughness": 1
+            }
+          },
+          {
+            "AddKeywords": [
+              "vigilance"
+            ]
+          },
           {
             "GrantActivated": {
-              "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+              "costs": [
+                {
+                  "cost": "Object",
+                  "what": "This",
+                  "how": "Tapped"
+                }
+              ],
               "mana_cost": "{3}",
               "effects": [
                 {
                   "effect": "TargetClause",
                   "requirement": {
-                    "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                    "spec": {
+                      "zones": [
+                        "Battlefield"
+                      ],
+                      "card_type": "Creature"
+                    },
                     "min": 1,
                     "max": 1
                   },
-                  "effects": [{"effect": "Tap", "what": "Target"}]
+                  "effects": [
+                    {
+                      "effect": "Tap",
+                      "what": "Target"
+                    }
+                  ]
                 }
               ]
             }

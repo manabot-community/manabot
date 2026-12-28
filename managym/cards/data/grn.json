@@ -4,19 +4,28 @@
     "scryfall_id": "b4c8ddc1-d95c-499f-b1d1-f608f8f07b02",
     "name": "Affectionate Indrik",
     "mana_cost": "{5}{G}",
-    "types": ["Creature"],
-    "subtypes": ["Beast"],
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Beast"
+    ],
     "power": 4,
     "toughness": 4,
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": "This"
+          },
           "program": [
             {
               "effect": "SelectCards",
               "from": "This",
-              "predicate": {"card_type": "Creature"},
+              "predicate": {
+                "card_type": "Creature"
+              },
               "max": 1,
               "effects": [
                 {
@@ -24,8 +33,12 @@
                   "first": "Selected",
                   "second": {
                     "select": "Target",
-                    "zones": ["Battlefield"],
-                    "whose": {"controlled_by": "Opponent"},
+                    "zones": [
+                      "Battlefield"
+                    ],
+                    "whose": {
+                      "controlled_by": "Opponent"
+                    },
                     "card_type": "Creature"
                   }
                 }
@@ -38,19 +51,88 @@
     "text_box": "When this creature enters, you may have it fight target creature you don't control. (Each deals damage equal to its power to the other.)"
   },
   {
+    "key": "grn.assassins_trophy",
+    "scryfall_id": "906b6e99-128f-4c11-8daf-16099d35b0d4",
+    "name": "Assassin's Trophy",
+    "mana_cost": "{B}{G}",
+    "types": [
+      "Instant"
+    ],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": [
+            "Battlefield"
+          ],
+          "whose": {
+            "controlled_by": "Opponent"
+          }
+        }
+      },
+      {
+        "effect": "ForPlayer",
+        "player": "TargetController",
+        "effects": [
+          {
+            "effect": "May",
+            "effects": [
+              {
+                "effect": "SelectCards",
+                "from": {
+                  "Zone": "Library"
+                },
+                "predicate": {
+                  "supertype": "basic",
+                  "card_type": "Land"
+                },
+                "max": 1,
+                "effects": [
+                  {
+                    "effect": "Move",
+                    "what": "Selected",
+                    "to": "Battlefield"
+                  },
+                  "ShuffleLibrary"
+                ],
+                "if_declined": [
+                  "ShuffleLibrary"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Destroy target permanent an opponent controls. Its controller may search their library for a basic land card, put it onto the battlefield, then shuffle."
+  },
+  {
     "key": "grn.burglar_rat",
     "scryfall_id": "e9f7f218-fd2a-4233-8753-065ddc314f2d",
     "name": "Burglar Rat",
     "mana_cost": "{1}{B}",
-    "types": ["Creature"],
-    "subtypes": ["Rat"],
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Rat"
+    ],
     "power": 1,
     "toughness": 1,
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "program": [{"effect": "Discard", "who": "EachOpponent"}]
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": "This"
+          },
+          "program": [
+            {
+              "effect": "Discard",
+              "who": "EachOpponent"
+            }
+          ]
         }
       }
     ],
@@ -61,18 +143,39 @@
     "scryfall_id": "5a970429-6369-4422-a343-00b30267f09d",
     "name": "Circuitous Route",
     "mana_cost": "{3}{G}",
-    "types": ["Sorcery"],
+    "types": [
+      "Sorcery"
+    ],
     "spell_effects": [
       {
         "effect": "SelectCards",
-        "from": {"Zone": "Library"},
-        "predicate": {"any_of": [{"supertype": "basic", "card_type": "Land"}, {"subtype": "Gate"}]},
+        "from": {
+          "Zone": "Library"
+        },
+        "predicate": {
+          "any_of": [
+            {
+              "supertype": "basic",
+              "card_type": "Land"
+            },
+            {
+              "subtype": "Gate"
+            }
+          ]
+        },
         "max": 2,
         "effects": [
-          {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+          {
+            "effect": "Move",
+            "what": "Selected",
+            "to": "Battlefield",
+            "tapped": true
+          },
           "ShuffleLibrary"
         ],
-        "if_declined": ["ShuffleLibrary"]
+        "if_declined": [
+          "ShuffleLibrary"
+        ]
       }
     ],
     "text_box": "Search your library for up to two basic land cards and/or Gate cards, put them onto the battlefield tapped, then shuffle."
@@ -82,26 +185,46 @@
     "scryfall_id": "9d9fda5d-df8f-45d6-b8f0-33f903c4bf83",
     "name": "Conclave Tribunal",
     "mana_cost": "{3}{W}",
-    "types": ["Enchantment"],
-    "mana_assists": ["Convoke"],
+    "types": [
+      "Enchantment"
+    ],
+    "mana_assists": [
+      "Convoke"
+    ],
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": "This"
+          },
           "program": [
             {
               "effect": "TargetClause",
               "requirement": {
                 "spec": {
-                  "zones": ["Battlefield"],
-                  "whose": {"controlled_by": "Opponent"},
-                  "none_of": [{"card_type": "Land"}]
+                  "zones": [
+                    "Battlefield"
+                  ],
+                  "whose": {
+                    "controlled_by": "Opponent"
+                  },
+                  "none_of": [
+                    {
+                      "card_type": "Land"
+                    }
+                  ]
                 },
                 "min": 1,
                 "max": 1
               },
               "effects": [
-                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "UntilSourceLeaves"}
+                {
+                  "effect": "Move",
+                  "what": "Target",
+                  "to": "Exile",
+                  "linked": "UntilSourceLeaves"
+                }
               ]
             }
           ]
@@ -115,13 +238,24 @@
     "scryfall_id": "86ecaedc-08f1-4de7-aae8-056df57940e0",
     "name": "Goblin Cratermaker",
     "mana_cost": "{1}{R}",
-    "types": ["Creature"],
-    "subtypes": ["Goblin", "Warrior"],
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Goblin",
+      "Warrior"
+    ],
     "power": 2,
     "toughness": 2,
     "activated_abilities": [
       {
-        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "costs": [
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Sacrificed"
+          }
+        ],
         "mana_cost": "{1}",
         "effects": {
           "Modes": {
@@ -130,11 +264,22 @@
                 {
                   "effect": "TargetClause",
                   "requirement": {
-                    "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                    "spec": {
+                      "zones": [
+                        "Battlefield"
+                      ],
+                      "card_type": "Creature"
+                    },
                     "min": 1,
                     "max": 1
                   },
-                  "effects": [{"effect": "DealDamage", "amount": 2, "what": "Target"}]
+                  "effects": [
+                    {
+                      "effect": "DealDamage",
+                      "amount": 2,
+                      "what": "Target"
+                    }
+                  ]
                 }
               ],
               [
@@ -142,16 +287,33 @@
                   "effect": "TargetClause",
                   "requirement": {
                     "spec": {
-                      "zones": ["Battlefield"],
+                      "zones": [
+                        "Battlefield"
+                      ],
                       "none_of": [
-                        {"colors_any": ["White", "Blue", "Black", "Red", "Green"]},
-                        {"card_type": "Land"}
+                        {
+                          "colors_any": [
+                            "White",
+                            "Blue",
+                            "Black",
+                            "Red",
+                            "Green"
+                          ]
+                        },
+                        {
+                          "card_type": "Land"
+                        }
                       ]
                     },
                     "min": 1,
                     "max": 1
                   },
-                  "effects": [{"effect": "Destroy", "what": "Target"}]
+                  "effects": [
+                    {
+                      "effect": "Destroy",
+                      "what": "Target"
+                    }
+                  ]
                 }
               ]
             ]
@@ -166,11 +328,18 @@
     "scryfall_id": "3313bd5c-b657-47a3-822a-dd0d9165492a",
     "name": "Healer's Hawk",
     "mana_cost": "{W}",
-    "types": ["Creature"],
-    "subtypes": ["Bird"],
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Bird"
+    ],
     "power": 1,
     "toughness": 1,
-    "keywords": ["flying", "lifelink"],
+    "keywords": [
+      "flying",
+      "lifelink"
+    ],
     "text_box": "Flying\nLifelink (Damage dealt by this creature also causes you to gain that much life.)"
   },
   {
@@ -178,33 +347,63 @@
     "scryfall_id": "3028075c-5fc5-4942-a984-1ffcf7a8933d",
     "name": "Knight of Autumn",
     "mana_cost": "{1}{W}{G}",
-    "types": ["Creature"],
-    "subtypes": ["Dryad", "Knight"],
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Dryad",
+      "Knight"
+    ],
     "power": 2,
     "toughness": 1,
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": "This"
+          },
           "program": {
             "Modes": {
               "modes": [
-                [{"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 2}],
+                [
+                  {
+                    "effect": "PutCounters",
+                    "on": "This",
+                    "kind": "plus_one_plus_one",
+                    "amount": 2
+                  }
+                ],
                 [
                   {
                     "effect": "TargetClause",
                     "requirement": {
                       "spec": {
-                        "zones": ["Battlefield"],
-                        "card_types_any": ["Artifact", "Enchantment"]
+                        "zones": [
+                          "Battlefield"
+                        ],
+                        "card_types_any": [
+                          "Artifact",
+                          "Enchantment"
+                        ]
                       },
                       "min": 1,
                       "max": 1
                     },
-                    "effects": [{"effect": "Destroy", "what": "Target"}]
+                    "effects": [
+                      {
+                        "effect": "Destroy",
+                        "what": "Target"
+                      }
+                    ]
                   }
                 ],
-                [{"effect": "GainLife", "amount": 4}]
+                [
+                  {
+                    "effect": "GainLife",
+                    "amount": 4
+                  }
+                ]
               ]
             }
           }
@@ -216,11 +415,18 @@
   {
     "key": "grn.midnight_reaper",
     "scryfall_id": "5e122fe0-51c5-404d-a7b9-3d161a426c35",
-    "notes": ["Includes its own death (CR 603.10a)."],
+    "notes": [
+      "Includes its own death (CR 603.10a)."
+    ],
     "name": "Midnight Reaper",
     "mana_cost": "{2}{B}",
-    "types": ["Creature"],
-    "subtypes": ["Zombie", "Knight"],
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Zombie",
+      "Knight"
+    ],
     "power": 3,
     "toughness": 2,
     "abilities": [
@@ -230,14 +436,32 @@
             "when": "Dies",
             "subject": {
               "Matching": {
-                "whose": {"controlled_by": "You"},
-                "predicate": {"none_of": [{"token": true}], "card_type": "Creature"}
+                "whose": {
+                  "controlled_by": "You"
+                },
+                "predicate": {
+                  "none_of": [
+                    {
+                      "token": true
+                    }
+                  ],
+                  "card_type": "Creature"
+                }
               }
             }
           },
           "program": [
-            {"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}},
-            {"effect": "DrawCards", "count": 1}
+            {
+              "effect": "DealDamage",
+              "amount": 1,
+              "what": {
+                "Players": "You"
+              }
+            },
+            {
+              "effect": "DrawCards",
+              "count": 1
+            }
           ]
         }
       }
@@ -249,8 +473,13 @@
     "scryfall_id": "5fc6adff-dcb3-456d-a8c2-0e77b784ff89",
     "name": "Murmuring Mystic",
     "mana_cost": "{3}{U}",
-    "types": ["Creature"],
-    "subtypes": ["Human", "Wizard"],
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Human",
+      "Wizard"
+    ],
     "power": 1,
     "toughness": 5,
     "abilities": [
@@ -259,10 +488,19 @@
           "condition": {
             "when": "Casts",
             "who": "You",
-            "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+            "predicate": {
+              "card_types_any": [
+                "Instant",
+                "Sorcery"
+              ]
+            }
           },
           "program": [
-            {"effect": "CreateToken", "token": "token.bird_illusion_1_1_u_flying", "count": 1}
+            {
+              "effect": "CreateToken",
+              "token": "token.bird_illusion_1_1_u_flying",
+              "count": 1
+            }
           ]
         }
       }
@@ -274,15 +512,23 @@
     "scryfall_id": "24c30bb0-06ba-432b-a20c-6fa79b0dc68a",
     "name": "Nullhide Ferox",
     "mana_cost": "{2}{G}{G}",
-    "types": ["Creature"],
-    "subtypes": ["Beast"],
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Beast"
+    ],
     "power": 6,
     "toughness": 6,
-    "keywords": ["hexproof"],
+    "keywords": [
+      "hexproof"
+    ],
     "activated_abilities": [
       {
         "mana_cost": "{2}",
-        "restrictions": {"any_player_may_activate": true},
+        "restrictions": {
+          "any_player_may_activate": true
+        },
         "effects": [
           {
             "effect": "ApplyContinuous",
@@ -296,10 +542,24 @@
     "statics": [
       {
         "static": "PlayerHas",
-        "modification": {"CantCast": {"none_of": [{"card_type": "Creature"}]}}
+        "modification": {
+          "CantCast": {
+            "none_of": [
+              {
+                "card_type": "Creature"
+              }
+            ]
+          }
+        }
       }
     ],
-    "replacement_effects": [{"replace": "DiscardedInstead", "by": "Opponent", "to": "Battlefield"}],
+    "replacement_effects": [
+      {
+        "replace": "DiscardedInstead",
+        "by": "Opponent",
+        "to": "Battlefield"
+      }
+    ],
     "text_box": "Hexproof\nYou can't cast noncreature spells.\n{2}: This creature loses all abilities until end of turn. Any player may activate this ability.\nIf a spell or ability an opponent controls causes you to discard this card, put it onto the battlefield instead of putting it into your graveyard."
   },
   {
@@ -307,8 +567,13 @@
     "scryfall_id": "bee125cb-12b9-4f78-8e1d-6018d9c52275",
     "name": "Pelt Collector",
     "mana_cost": "{G}",
-    "types": ["Creature"],
-    "subtypes": ["Elf", "Warrior"],
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Elf",
+      "Warrior"
+    ],
     "power": 1,
     "toughness": 1,
     "abilities": [
@@ -320,8 +585,12 @@
                 "when": "EntersTheBattlefield",
                 "subject": {
                   "Matching": {
-                    "whose": {"controlled_by": "You"},
-                    "predicate": {"card_type": "Creature"},
+                    "whose": {
+                      "controlled_by": "You"
+                    },
+                    "predicate": {
+                      "card_type": "Creature"
+                    },
                     "another": true
                   }
                 }
@@ -330,8 +599,12 @@
                 "when": "Dies",
                 "subject": {
                   "Matching": {
-                    "whose": {"controlled_by": "You"},
-                    "predicate": {"card_type": "Creature"},
+                    "whose": {
+                      "controlled_by": "You"
+                    },
+                    "predicate": {
+                      "card_type": "Creature"
+                    },
                     "another": true
                   }
                 }
@@ -340,12 +613,25 @@
           },
           "intervening_if": {
             "if": "Compare",
-            "left": {"value": "Property", "of": "Triggering", "property": "Power"},
+            "left": {
+              "value": "Property",
+              "of": "Triggering",
+              "property": "Power"
+            },
             "op": "Gt",
-            "right": {"value": "Property", "of": "This", "property": "Power"}
+            "right": {
+              "value": "Property",
+              "of": "This",
+              "property": "Power"
+            }
           },
           "program": [
-            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+            {
+              "effect": "PutCounters",
+              "on": "This",
+              "kind": "plus_one_plus_one",
+              "amount": 1
+            }
           ]
         }
       }
@@ -359,12 +645,20 @@
           "left": {
             "value": "Property",
             "of": "This",
-            "property": {"Counters": "plus_one_plus_one"}
+            "property": {
+              "Counters": "plus_one_plus_one"
+            }
           },
           "op": "Ge",
           "right": 3
         },
-        "modifications": [{"AddKeywords": ["trample"]}]
+        "modifications": [
+          {
+            "AddKeywords": [
+              "trample"
+            ]
+          }
+        ]
       }
     ],
     "text_box": "Whenever another creature you control enters or dies, if that creature's power is greater than this creature's, put a +1/+1 counter on this creature.\nAs long as this creature has three or more +1/+1 counters on it, it has trample."
@@ -374,11 +668,20 @@
     "scryfall_id": "285c4d9e-0f22-49a8-b68c-150fd0d4b617",
     "name": "Swiftblade Vindicator",
     "mana_cost": "{W}{R}",
-    "types": ["Creature"],
-    "subtypes": ["Human", "Soldier"],
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Human",
+      "Soldier"
+    ],
     "power": 1,
     "toughness": 1,
-    "keywords": ["vigilance", "trample", "double_strike"],
+    "keywords": [
+      "vigilance",
+      "trample",
+      "double_strike"
+    ],
     "text_box": "Double strike (This creature deals both first-strike and regular combat damage.)\nVigilance (Attacking doesn't cause this creature to tap.)\nTrample (This creature can deal excess combat damage to the player or planeswalker it's attacking.)"
   },
   {
@@ -386,14 +689,21 @@
     "scryfall_id": "270a0863-7d07-43f0-925d-a8ce0383a1cb",
     "name": "Thousand-Year Storm",
     "mana_cost": "{4}{U}{R}",
-    "types": ["Enchantment"],
+    "types": [
+      "Enchantment"
+    ],
     "abilities": [
       {
         "Triggered": {
           "condition": {
             "when": "Casts",
             "who": "You",
-            "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+            "predicate": {
+              "card_types_any": [
+                "Instant",
+                "Sorcery"
+              ]
+            }
           },
           "program": [
             {
@@ -401,7 +711,12 @@
               "count": {
                 "value": "SpellsCastBeforeTriggering",
                 "who": "You",
-                "spells": {"card_types_any": ["Instant", "Sorcery"]}
+                "spells": {
+                  "card_types_any": [
+                    "Instant",
+                    "Sorcery"
+                  ]
+                }
               },
               "then": "CopyTriggeringObject"
             }
@@ -416,23 +731,40 @@
     "scryfall_id": "fa1190a4-3d7e-4500-991f-e36ec3d1d9dc",
     "name": "Trostani Discordant",
     "mana_cost": "{3}{W}{G}",
-    "supertypes": ["Legendary"],
-    "types": ["Creature"],
-    "subtypes": ["Dryad"],
+    "supertypes": [
+      "Legendary"
+    ],
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Dryad"
+    ],
     "power": 1,
     "toughness": 4,
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": "This"
+          },
           "program": [
-            {"effect": "CreateToken", "token": "token.soldier_1_1_w_lifelink", "count": 2}
+            {
+              "effect": "CreateToken",
+              "token": "token.soldier_1_1_w_lifelink",
+              "count": 2
+            }
           ]
         }
       },
       {
         "Triggered": {
-          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "condition": {
+            "when": "BeginningOf",
+            "step": "End",
+            "whose": "You"
+          },
           "program": [
             {
               "effect": "ForPlayer",
@@ -444,8 +776,12 @@
                   "what": {
                     "select": "Each",
                     "clause": {
-                      "zones": ["Battlefield"],
-                      "whose": {"owned_by": "You"},
+                      "zones": [
+                        "Battlefield"
+                      ],
+                      "whose": {
+                        "owned_by": "You"
+                      },
                       "card_type": "Creature"
                     }
                   },
@@ -462,12 +798,23 @@
         "static": "Continuous",
         "scope": {
           "Matching": {
-            "whose": {"controlled_by": "You"},
-            "predicate": {"card_type": "Creature"},
+            "whose": {
+              "controlled_by": "You"
+            },
+            "predicate": {
+              "card_type": "Creature"
+            },
             "another": true
           }
         },
-        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": 1,
+              "toughness": 1
+            }
+          }
+        ]
       }
     ],
     "text_box": "Other creatures you control get +1/+1.\nWhen Trostani enters, create two 1/1 white Soldier creature tokens with lifelink.\nAt the beginning of your end step, each player gains control of all creatures they own."
