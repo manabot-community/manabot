@@ -468,6 +468,7 @@ class BuilderEvalDeal(StrictModel):
     arm: SprintArm
     builder_uri: str
     builder_sha256: str
+    builder_size_bytes: int = Field(default=0, ge=0)
     greedy: bool = True
     precision: EvalPrecision = "bf16"
 
@@ -495,7 +496,9 @@ def _builder_pairing_spec(match: Match[BuilderEvalDeal]) -> PairingSpec:
     pools = playable_population_pools(deal.population, "held_out")[:EVAL_POOLS_PER_SET]
     if built is None:
         ref = ArtifactRef(
-            uri=deal.builder_uri, sha256=deal.builder_sha256, size_bytes=0
+            uri=deal.builder_uri,
+            sha256=deal.builder_sha256,
+            size_bytes=deal.builder_size_bytes,
         )
         local_path = fetch_etude_checkpoint(
             ref,
@@ -581,6 +584,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                                     arm=arm,
                                     builder_uri=ckpt.artifact.uri,
                                     builder_sha256=ckpt.artifact.sha256,
+                                    builder_size_bytes=ckpt.artifact.size_bytes,
                                     greedy=True,
                                     precision="bf16",
                                 ),
