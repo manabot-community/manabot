@@ -1,0 +1,260 @@
+# MKM 3 — Murders at Karlov Manor instants and sorceries part 1 of 2 (27 cards)
+
+Task `9399de` · Base commit `8ae88e2fb6ea3bae6dc6693d6b0006665ae2cef7` · Batch manifest: `.lf/scratch/batch.tsv`
+
+## Host, locking, and build rules (carry in every pass)
+
+- **Host & cache:** Run on `mini-heart` using `sccache` and one shared native build slot. Check free disk (`252 GiB` avail on `/` at plan time) and memory before running builds or QA.
+- **Shared native locks (mandatory order):** Prefix every native build, test, measurement, and extension rebuild with:
+  ```sh
+  /usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock env CARGO_BUILD_JOBS=1
+  ```
+  Acquire **only** those two lock paths in that exact order; reversing them deadlocks concurrent checkouts. Release both locks between commands.
+- **macOS bounded execution (<5 min):** `mini-heart` lacks GNU `timeout`. Place `perl -e 'alarm 290; exec @ARGV' --` **after** both `lockf` commands and `env CARGO_BUILD_JOBS=1`, immediately before the test binary or QA runner. Pre-build test binaries with `cargo test --no-run` under the same locks when compilation could eat the 290s budget. Combine multiple focused filters targeting the same test binary into one bounded invocation and record matched check counts.
+- **Python & Scryfall:** Use `uv run` for Python (first venv sync without native build: `uv sync --locked --python 3.13 --extra dev --extra artifacts --extra play --no-install-package managym`, then rebuild the extension under the two locks via `uv run python scripts/build_managym_extension.py`). Use the local Default Cards snapshot:
+  `"/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"` (quoted) for `scripts/cards/refresh_printings.py` and `scripts/refresh_card_fixture.py`. Rebuild this checkout's extension before refreshing printings or running `coverage.py` / `judge_qa_census.py`.
+- **Compatibility & hygiene:** Preserve `0.4.x` compatibility (append enum variants, omit-empty fields, zero drift on unrelated cards, receipts, digests, Academy fixtures, or `.lf/wave/coverage/review.jsonl`). Verify both `card_frames` settings of the single graph policy input, exact legal offers, viewer privacy, sampled worlds, forks, and replay. Run `cargo fmt --manifest-path managym/Cargo.toml --all -- --check` after the last Rust edit before each push, and `cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets` (under locks) before the first push since slices 2–4 add enum variants / struct fields used across crates. Keep bounded fixtures only (no artificial load or full training). No additional Work or workspaces.
+
+## Cohort audit (27 assigned Oracle IDs)
+
+Reconciled against `main` (`8ae88e2fb6ea3bae6dc6693d6b0006665ae2cef7`) and the local Scryfall snapshot:
+
+- **Already admitted (1):** `m13.murder` (`938b4e2c-88d9-4637-bc00-e228920c9a78`) — present in `managym/cards/data/m13.json`, `managym/cards/src/printings/m13.tsv` (already indexes `mkm` reprint + booster), and tested in `managym/cards/tests/cards/m13.rs`. Kept in `batch.tsv` (`slice-1`) to verify coverage without duplicate admission.
+- **Missing (26):**
+  - First printing `grn` (1): `grn.assassins_trophy` (`managym/cards/data/grn.json`, `managym/cards/tests/cards/grn.rs`, test root `d_g`).
+  - First printing `mkm` (25): `managym/cards/data/mkm.json`, `managym/cards/tests/cards/mkm.rs`, test root `m`.
+- **Cross-engine refactors / blocked cards:** **None.** All 26 missing cards either compose directly from existing primitives (23 cards) or need small, local, CR-aligned primitives (3 cards).
+- **`.lf/wave/coverage/review.jsonl`:** None of the 27 Oracle IDs currently have entries in `review.jsonl`, and none are blocked or have open defects; per `docs/development.md#card-batch-handoff-checks`, leave `review.jsonl` untouched when admitting cards.
+- **Existing tokens reused:** `token.clue` and `token.detective_2_2_wu` already exist in `managym/cards/data/tokens.json`.
+- **Existing MKM primitives verified:** `AdditionalCost::CollectEvidence`, `Condition::AdditionalCostPaid(CollectEvidence)`, `Effect::Suspect`, `Effect::TurnFaceUp` (including CR 701.40g instant/sorcery reveal-and-stay-face-down in `flow/zones.rs:2474`), `Effect::Cloak`, `StaticAbility::Disguise`, `CardPredicate.put_into_graveyard_this_turn`, `CastFrom::CopiesOf` (plus permanent copy -> token conversion in `game_object.rs:1315` per CR 111.12), `Effect::OwnerPutsIntoLibrary`, `Effect::MayLookAtWhileExiled`, `ManaSpending::AnyType`, `AdditionalCost::Pay(PaymentCost::AnyOf(...))`, `ObjectSelector::LibraryTopOf`.
+
+---
+
+## Shared mechanisms
+
+### 1. Unsuspecting and designation-bound suspected duration (`Eliminate the Impossible`)
+
+- **CR rule & noun:** CR 701.60a–d (**suspected** designation; CR 701.60c: *"A suspected permanent has menace and 'This creature can't block' for as long as it's suspected"*), CR 611.2b, CR 613.1f, CR 613.7d, CR 702.26d (designations persist through phasing out).
+- **Engine comparison:**
+  - **Phase** (`crates/engine/src/game/effects/suspect.rs`, `crates/engine/src/game/layers.rs:3829` `derive_suspected_abilities`): stores `is_suspected: bool` on `GameObject` and re-derives menace + `CantBlock` during base reset before Layer 6. Clearing the flag (`Effect::Unsuspect`) cleanly stops deriving both abilities while leaving printed menace intact, **but** re-deriving before Layer 6 violates CR 613.7d timestamps when a permanent becomes suspected *after* a `LoseAllAbilities` static (Humility / Dress Down) already entered.
+  - **Forge** (`forge-game/src/main/java/forge/game/ability/effects/AlterAttributeEffect.java`, `forge-gui/res/cardsfolder/e/eliminate_the_impossible.txt`): uses `DB$ AlterAttribute` (`Attributes$ Suspected | Activate$ False`) over `Valid Creature.OppCtrl+IsSuspected`.
+  - **XMage** (`Mage.Sets/src/mage/cards/e/EliminateTheImpossible.java`): iterates opponents' creatures and calls `permanent.setSuspected(false, game, source)` (no dedicated XMage `SuspectTest.java`).
+- **Single owner & managym choice:**
+  - `managym`'s existing `Game::suspect` (`managym/src/flow/zones.rs:1190`) already gets Layer 6 timestamps right by pushing two `ContinuousEffect` records (`AddKeywords(Menace)` and `GrantStatic(CantBlock)`) stamped when the creature becomes suspected, **except** they currently use `EffectDuration::Indefinite` so removing `Designation::Suspected` would leave menace and `CantBlock` stuck forever.
+  - Append `EffectDuration::WhileAffectedHasDesignation(crate::permanent::Designation)` to `EffectDuration` (`managym/state/src/effect.rs`) — paralleling `EffectDuration::WhileAffectedHasCounter(CounterKind)`, **except** `phase_out` (`managym/src/flow/effects.rs:1044`) must **not** expire `WhileAffectedHasDesignation` because phasing out does not remove designations (CR 702.26d).
+  - Switch `Game::suspect` (`managym/src/flow/zones.rs:1190`) from `EffectDuration::Indefinite` to `EffectDuration::WhileAffectedHasDesignation(Designation::Suspected)`.
+  - Add `Game::unsuspect(id)` (`managym/src/flow/zones.rs`): if `permanent.has_designation(Designation::Suspected)`, clear `Designation::Suspected` and remove `WhileAffectedHasDesignation(Designation::Suspected)` records on `Affected::Object(object)`. Idempotent on non-suspected permanents; leaves printed menace / printed `CantBlock` untouched.
+  - Append `Effect::Unsuspect { what: ObjectSelector }` to `Effect` (`managym/state/src/ability.rs`) — mirroring `Effect::Prepare` / `Effect::Unprepare` and leaving `Effect::Suspect` serialization/tokens unchanged on `0.4.x`.
+- **Consumer projection:**
+  - `Observation`: `PermanentData.designations` already emits/clears `"suspected"`; map `EffectDuration::WhileAffectedHasDesignation` in `managym/src/agent/observation.rs` alongside `WhileAffectedHasCounter`.
+  - `PolicyInput`: `Designation::Suspected => TextTerm::Suspected` already projects; register `Effect::Unsuspect` and `EffectDuration::WhileAffectedHasDesignation` in `record_vocabulary.rs`, `observability.rs`, `ability_description.rs`, and `heuristic/knowledge.rs`.
+  - `text_observation` & `Academy`: reads `PermanentData.designations` and `ability_description.rs` (`"... is no longer suspected"` / `"for as long as it is suspected"`).
+- **Rust fixture scenarios:**
+  1. Suspected opponent creature gets -2/-0, loses `"suspected"` designation, loses menace and `CantBlock`, and can legally block; printed menace on a suspected creature survives unsuspecting.
+  2. Non-suspected opponent creatures still get -2/-0; your own suspected creatures stay suspected; creatures opponents gain control of later in the turn neither get -2/-0 nor stop being suspected (ruling `f01f78f0337d`).
+  3. Layer 6 timestamp interaction: suspect → `LoseAllAbilities` (loses menace/`CantBlock`, stays suspected) → unsuspect (designation cleared) → re-suspect (gains menace/`CantBlock` with newer timestamp over existing `LoseAllAbilities`).
+  4. Phasing out a suspected creature and phasing it back in retains `"suspected"`, menace, and `CantBlock` (CR 702.26d).
+
+### 2. Per-target-beyond-first cost increase & multi-target player controller selector (`Officious Interrogation`)
+
+- **CR rule & noun:** CR 601.2f (target-dependent cost increase, shared with Strive CR 702.104a), CR 118.9d (increases apply over "without paying its mana cost"), CR 202.3 (mana value unchanged), CR 608.2b (illegal targets excluded on resolution).
+- **Engine comparison:**
+  - **Phase** (`crates/engine/src/game/casting.rs:14798, 14854, 14957`): stores an ad-hoc `strive_cost: Option<ManaCost>` on `GameObject` and multiplies by `targets.len().saturating_sub(1)` during CR 601.2f cost increases. Adding an ad-hoc field to `Object` violates `managym`'s static-cost ownership rule and inflates `size_of::<Object>()`.
+  - **Forge** (`forge-gui/res/cardsfolder/o/officious_interrogation.txt`, `CostAdjustment.java`): `S:Mode$ RaiseCost | ValidCard$ Card.Self | Amount$ TargetedObjects$Amount/Minus.1 | Relative$ True | Cost$ W U` + `X:Count$Valid Creature.Targ`.
+  - **XMage** (`Mage.Sets/src/mage/cards/o/OfficiousInterrogation.java`, `Mage/src/main/java/mage/abilities/abilityword/StriveAbility.java`): `CostModificationEffectImpl` (`INCREASE_COST`, `Zone.STACK`) adding `{W}{U}` per `targets.size() - 1`, and `OfficiousInterrogationCount` summing creatures controlled by every player in `target.getTargets()` (no dedicated XMage `OfficiousInterrogationTest.java` or `StriveTest.java`).
+- **Single owner & managym choice:**
+  - Single owner for target-dependent spell cost modifications is `CostTarget` (`managym/state/src/cost_modification.rs`). Append `CostTarget::BeyondFirst` — zero `size_of::<Object>()` growth and directly reusable by Strive cards.
+  - In `managym/src/flow/cost_modification.rs`:
+    - Generalize `increase_spell_cost` to accept a multiplier `i32` (mirroring `reduce_spell_cost`), adding `ManaAmount::Mana(mana)` `multiplier` times and scaling `Generic` / `Repeated` by `multiplier`.
+    - `target_multiplier(CostTarget::BeyondFirst, ..., targets)` returns `targets.count().saturating_sub(1) as i32`.
+    - When `targets == None` (pre-target castability check), compute `requirements.iter().map(|r| r.min).sum::<usize>().saturating_sub(1) as i32` (so Officious Interrogation with `min: 0` has minimum cost `{W}{U}`).
+    - `spell_priced_by_targets` already returns `true` whenever `modifier.target.is_some()`, and `target_leaves_cost_payable` already rechecks `can_pay_cast_with_targets` for each candidate target — withholding unaffordable 2nd targets cleanly.
+  - In `managym/src/flow/resolution.rs:628` (`BoundController::TargetPlayer`): currently checks only `game.present_primary_target(frame?)`. Generalize it to collect all still-legal `Target::Player(seat)` from `frame.active_targets()` (falling back to `present_primary_target` when there is no active clause). Identical for all existing 1-target spells; for multi-player clauses like Officious Interrogation, `EffectValue::Objects { of: Each(Creature, controller: TargetPlayer) }` sums creatures controlled by all remaining legal target players and excludes any player who became illegal (CR 608.2b).
+  - Author Officious Interrogation with `CostModification::increase(CostSubject::This, ManaCost::parse("{W}{U}")).if_targets(CostTarget::BeyondFirst)` and `TargetClause(players: AnyPlayer, min: 0, max: 2)` -> `Repeat { count: Objects(Each(Creature, controller: TargetPlayer)), effect: Investigate("token.clue") }`.
+- **Consumer projection:**
+  - `CostTarget::BeyondFirst`: add text in `ability_description.rs` (`" for each target beyond the first"`) and `static_ability.rs`, wire in `compiler/facts.rs`, `record_vocabulary.rs`, and `observability.rs`.
+  - `Observation`, `PolicyInput`, `text_observation`, `Academy`: existing payment preview and `ChooseTarget` offer pruning (`flow/mana/preview.rs`, `flow/play.rs`) automatically show legal target choices and the locked `{W}{W}{U}{U}` total cost when 2 targets are chosen.
+- **Rust fixture scenarios:**
+  1. 0 targets for `{W}{U}` → resolves, 0 Clues (ruling `c13aa4eb8e9e`).
+  2. 1 target player for `{W}{U}` → investigates equal to that player's creatures; cannot target same player twice; with only `{W}{U}` mana, 2nd target player is NOT offered.
+  3. 2 target players for `{W}{W}{U}{U}` → investigates equal to sum of both players' creatures (and fires "whenever you investigate" X times).
+  4. 1 of 2 target players gains hexproof in response → only legal target's creatures counted (ruling `515702378a07`); all chosen targets illegal → fizzles, 0 Clues (ruling `70fb33cf79bb`).
+  5. Mana value on stack stays 2 with 2 targets (ruling `44a5eb55c449`).
+  6. Cast "without paying its mana cost" with 2 targets still charges `{W}{U}` (ruling `15b023382725`).
+  7. Copying with "choose new targets" keeps exact target count (ruling `9cd4ace31db1`).
+
+### 3. Disguise predicate & shuffled face-down pile cloak (`Expose the Culprit`)
+
+- **CR rule & noun:** CR 701.58a (**cloak**), CR 701.24a (**shuffle**), CR 702.168a (**disguise**), CR 708.5 (controller may look at face-down permanents they control), CR 110.2a (cloaking player controls entering permanents), CR 111.8 (exiled tokens can't return), CR 701.40g (turning face-down instant/sorcery face up reveals it and leaves it face down).
+- **Engine comparison:**
+  - **Phase** (`crates/engine/src/game/effects/cloak.rs`, `crates/engine/src/game/casting.rs:22227`): uses layer-aware `object_has_effective_keyword_kind(..., KeywordKind::Disguise)` for filtering and `ChooseObjectsIntoTrackedSet → Shuffle{TrackedSet} → Cloak{TrackedSet}` (`CloakExileDeliveryComplete`), with 4 targeted tests: shuffled order without library shuffle, object reset dropping counters/Auras, empty selection inertness, and opponent-owned disguise creature returning cloaked under the cloaking player's control (CR 110.2a).
+  - **Forge** (`forge-gui/res/cardsfolder/e/expose_the_culprit.txt`, `CloakEffect.java`, `ManifestBaseEffect.java`): `ChangeZone` (`Creature.faceUp+YouCtrl+withDisguise`, `ExileFaceDown$ True`, `RememberChanged$ True`) → `DB$ Cloak | Defined$ Remembered | Shuffle$ True`.
+  - **XMage** (`Mage.Sets/src/mage/cards/e/ExposeTheCulprit.java`, `DisguiseTest.java`): `TargetPermanent(0, MAX_VALUE)` with `not(FaceDown)` + `AbilityPredicate(DisguiseAbility.class)`, moves cards face-down to Exile, calls `Collections.shuffle(cardsToCloak)`, then `ManifestEffect.doManifestCards(..., true)`.
+- **Single owner & managym choice:**
+  - **Disguise predicate:** Add omitted-by-default `has_disguise: bool` to `CardPredicate` (`managym/state/src/predicate/wire.rs` + `FastFlag::Disguise` in `predicate.rs`). `PrintedTarget` checks `statics.iter().any(|s| matches!(s, StaticAbility::Disguise(_)))`; `CharacteristicView` (`managym/src/flow/layers.rs:5386`) checks functioning layered statics so a disguise creature under `LoseAllAbilities` (Dress Down / Humility) does **not** match! Face-up is already expressed by `none_of: [{"face_down": true}]`.
+  - **Shuffled cloaked entry on `Effect::Move`:** `Effect::Move` already owns zone transitions, face-down exile (`face_down: true`), CR 111.8 token-return refusal (`resolution.rs:4442`), simultaneous batches, and `EntryFace`. Add two omitted-by-default flags on `Effect::Move` (`managym/state/src/ability.rs`, preserving `0.4.x` serialization and existing `Effect::Cloak` untouched):
+    - `#[author(default = false)] #[serde(default, skip_serializing_if = "std::ops::Not::not")] cloaked: bool` — sets `EntryFace::Cloaked` on `ZoneType::Battlefield` entry (under `frame.actor`'s control by default, CR 110.2a).
+    - `#[author(default = false)] #[serde(default, skip_serializing_if = "std::ops::Not::not")] shuffled: bool` — Fisher-Yates shuffles `selected` with `self.state.rng` *before* proposing moves / minting new battlefield `ObjectId`s, `PermanentId`s, and timestamps.
+  - Author `Expose the Culprit` as `Program::Modes { min: 1, max: 2 }`:
+    - Mode 1: `TurnFaceUp(Target(Battlefield, Creature, face_down: true))` (CR 701.40g already handled by `turn_permanent_face_up` in `flow/zones.rs:2474`!).
+    - Mode 2: `SelectCards(from: Each(Battlefield, controlled_by: You, Creature, has_disguise: true, none_of: [face_down: true]), min: 0, max: Objects(Each(...)), effects: [Move(Selected -> Exile, face_down: true), Move(Moved -> Battlefield, cloaked: true, shuffled: true)])`.
+- **Consumer projection & viewer privacy:**
+  - `CardPredicate.has_disguise` and `Effect::Move { cloaked, shuffled }`: wire in `ability_description.rs`, `observability.rs`, `record_vocabulary.rs`, `heuristic/knowledge.rs`.
+  - **Privacy (`Observation`, `PolicyInput`, `text_observation`, `Academy`, `known_decklist`):** Shuffling `selected` before minting battlefield appearances prevents leaking the permutation through `ObjectId`, `PermanentId`, or timestamp ordering. `GameEvent::CardMoved` already hides `object_id` when `face_down: true` (`observation.rs:3250`). Controller sees exact underlying faces on their own cloaked permanents (CR 708.5) and can turn them face up for mana cost or disguise cost; opponent sees only nameless 2/2 face-down creatures with ward {2} across `Observation`, `PolicyInput`, `text_observation`, and `recent_events`. Verify `known_decklist` and possible-world resampling preserve viewer privacy and exact fork/replay determinism.
+- **Rust fixture scenarios:**
+  1. Mode 1 turns a face-down disguise/cloaked/manifested creature face up (no ETB triggers, tap state/attachments/counters preserved, fires turned-face-up trigger); targeting a face-down instant/sorcery reveals it and leaves it face down without triggering turned-face-up (ruling `98548842886e`, CR 701.40g).
+  2. Mode 2 with 2+ face-up disguise creatures: exiles face-down, shuffles via game RNG (deterministic under replay/fork, varies across seeds, does NOT shuffle libraries), cloaks them as 2/2s with ward {2}; controller sees identities and can turn face up for mana cost or disguise cost; opponent `Observation` / `PolicyInput` / `text_observation` / `recent_events` see no identity leak (ruling `de0d47939473`).
+  3. Object reset: +1/+1 counters and attached Auras are dropped; orphaned Aura goes to graveyard on SBA (CR 400.7, 704.5m).
+  4. Empty selection / 0 eligible creatures: legal to cast Mode 2 and select 0; inert no-op.
+  5. Opponent-owned disguise creature stolen via `Caught Red-Handed` returns cloaked under the cloaking player's control (CR 110.2a, Phase scenario).
+  6. Token copy of a disguise creature exiled by Mode 2 stays in exile (never cloaked, CR 111.8) and ceases on SBA.
+  7. Face-up disguise creature that lost all abilities (`LoseAllAbilities`) is ineligible for Mode 2.
+  8. Both modes chosen: Mode 1 turns a face-down disguise creature face up, and Mode 2 can immediately exile & cloak that same creature.
+
+---
+
+## Slices
+
+### `slice-1` — Composing Instants & Sorceries (23 new cards + 1 already-admitted)
+
+- **Cards:**
+  - Verify existing (1): `m13.murder` (`managym/cards/tests/cards/m13.rs`).
+  - New `grn` (1): `grn.assassins_trophy` (`managym/cards/data/grn.json`, `managym/cards/tests/cards/grn.rs`).
+  - New `mkm` (22): `mkm.archdruids_charm`, `mkm.auspicious_arrival`, `mkm.behind_the_mask`, `mkm.caught_red_handed`, `mkm.demand_answers`, `mkm.drag_the_canal`, `mkm.fanatical_strength`, `mkm.felonious_rage`, `mkm.galvanize`, `mkm.get_a_leg_up`, `mkm.it_doesnt_add_up`, `mkm.not_on_my_watch`, `mkm.on_the_job`, `mkm.out_cold`, `mkm.outrageous_robbery`, `mkm.presumed_dead`, `mkm.reasonable_doubt`, `mkm.reenact_the_crime`, `mkm.slice_from_the_shadows`, `mkm.sudden_setback`, `mkm.the_chase_is_on`, `mkm.toxin_analysis`.
+- **Non-trivial cross-engine scenarios to reproduce in Rust fixtures:**
+  - `Archdruid's Charm`: Mode 1 with a creature-land (Dryad Arbor / land creature) puts it onto the battlefield tapped (checks `Land` branch first); Mode 2 legality requires both a creature you control and a creature you don't control (`02b7e3f8b351`); if your creature is illegal on resolution, no counter and no damage (`7a940e1a38d3`); if opponent's creature is illegal, your creature still gets +1/+1 counter (`811f2b86855e`).
+  - `Assassin's Trophy`: indestructible target still lets opponent search (`d0b97829a118`); illegal target fizzles with no search (`716416e4e603`); declining search does NOT shuffle (`40af2b555ea1`); land enters untapped.
+  - `Behind the Mask`: without evidence → 4/3 artifact creature; with collect evidence 6 → 1/1 artifact creature; overwrites earlier `SetBasePt`, preserves `+1/+1` counters and `ModifyPt` (`15bc45a7201a`); animating a Vehicle does not count as crewing (`c910857af44d`); cannot choose collect evidence if graveyard MV < 6 (`6241b69a09d3`).
+  - `Caught Red-Handed`: can't be countered (including by ward — verify ward trigger resolves without countering); steals, untaps, grants haste, and suspects creature.
+  - `Demand Answers`: mandatory `AnyOf` additional cost offers sacrificing an artifact OR discarding a card (not both); uncastable with neither; draws 2.
+  - `Drag the Canal`: always makes 2/2 W/U Detective; only gains 2 life, surveils 2, and investigates if a creature died this turn (morbid).
+  - `Felonious Rage`: pumps +2/+0 + haste and creates a `ThisTurn` delayed dies trigger on the exact captured creature (returns 2/2 W/U Detective if it dies this turn, not next turn, not if exiled).
+  - `Galvanize`: 3 damage normally, 5 damage if you drew 2+ cards this turn (checked at resolution).
+  - `Get a Leg Up`: count locked once at resolution (`a84e6061ed8a`), includes targeted creature if you control it (`29ad6751bd22`), grants reach.
+  - `It Doesn't Add Up`: reanimates creature from your graveyard and suspects it.
+  - `Out Cold`: can't be countered (including ward `e7c3c6b5061b`); 0 targets still resolves and investigates; 1–2 targets all illegal fizzles with no Clue (`86989726402c`); taps and puts stun counters.
+  - `Outrageous Robbery`: X=0 exiles 0; X>0 exiles top X of target opponent's library face down; you may look at and play lands (main phase/empty stack timing `311fcff63b25`) and cast spells spending mana of **any type** (including paying `{C}` colorless mana costs with colored mana — verify `ManaSpending::AnyType` vs `AnyColor`!); opponent's `Observation` / `PolicyInput` / `text_observation` cannot see the exiled cards!
+  - `Presumed Dead`: grants +2/+0 and granted dies trigger until end of turn; when creature dies, returns under owner's control (even if opponent controlled it when it died!) and suspects it; if exiled instead of dying, does not return; token dying does not return.
+  - `Reasonable Doubt`: cannot be cast without a legal target spell (`fa7e271237df`); can be cast with 0 creature targets; if opponent pays {2} (or spell becomes illegal while creature is legal), chosen creature is still suspected.
+  - `Reenact the Crime`: targets nonland card put into ANY graveyard from ANY zone this turn (discard, mill, dies, countered/resolved spell); rejects cards from prior turns and land cards; exiles, copies, and offers free cast during resolution (`9680b79aeb03`) for both instant/sorcery AND permanent cards (permanent spell copy enters as a token per CR 111.12!); X forced to 0 (`a8aa4a0d4d85`, `43ab5061f66c`); no alternative costs allowed, optional/mandatory additional costs (e.g., Demand Answers) apply (`b554cf5511be`); declining lets copy cease on SBA (`4cf6d32b6f3e`).
+  - `Slice from the Shadows`: can't be countered (including ward `618d82825426`), gives `-X/-X` until end of turn (X=0 legal).
+  - `Sudden Setback`: targets spell on stack OR nonland permanent (rejects lands); **owner** (not controller when stolen!) chooses top or bottom of library (`e1faf5700f57`, test with melded permanent or stolen permanent + spell on stack).
+  - `Auspicious Arrival`, `Fanatical Strength`, `Not on My Watch`, `On the Job`, `The Chase Is On`, `Toxin Analysis`: positive + negative/fizzle tests (including attacking-only restriction for `Not on My Watch`, all-illegal-targets fizzle yields no Clue).
+- **Card test roots & focused filters:**
+  - Roots: `d_g`, `m`, `catalog`
+  - Format + check + build + run under shared locks:
+    - `MANAGYM_CARDS_FORMAT=write cargo test --manifest-path managym/Cargo.toml -p managym-cards --test catalog`
+    - `cargo test --manifest-path managym/Cargo.toml -p managym-cards --test d_g grn::assassins_trophy`
+    - `cargo test --manifest-path managym/Cargo.toml -p managym-cards --test m mkm::` (filtered to new tests)
+- **Deleted symbols:** None.
+
+### `slice-2` — Local Primitive: Unsuspecting & Designation-Bound Suspected Duration (`mkm.eliminate_the_impossible`)
+
+- **Engine changes:**
+  - `managym/state/src/effect.rs`: append `EffectDuration::WhileAffectedHasDesignation(crate::permanent::Designation)`.
+  - `managym/state/src/ability.rs`: append `Effect::Unsuspect { what: ObjectSelector }`.
+  - `managym/src/flow/zones.rs`: `Game::suspect` uses `EffectDuration::WhileAffectedHasDesignation(Designation::Suspected)`; add `Game::unsuspect`.
+  - `managym/src/flow/effects.rs`, `managym/src/flow/resolution.rs`, `managym/src/flow/action.rs`: handle `Effect::Unsuspect` and `WhileAffectedHasDesignation` (do NOT expire on `phase_out`!).
+  - `managym/src/agent/{ability_description.rs, observation.rs, record_vocabulary.rs, heuristic/knowledge.rs}`, `managym/cards/tests/cards/observability.rs`: wire projections & exhaustive witnesses.
+- **Card & tests:** `mkm.eliminate_the_impossible` in `managym/cards/data/mkm.json` and `managym/cards/tests/cards/mkm.rs` (plus focused rules/layer test for timestamp + phasing).
+- **Card test roots & focused filters:**
+  - Roots: `m`, `catalog`, `observability`, plus `spm::j_jonah_jameson` (`s_z`) to confirm existing suspect witnesses stay green.
+  - Filters: `mkm::eliminate_the_impossible`, `spm::j_jonah_jameson`, `observability::every_effect_variant_reaches_the_learning_tokens`, `record_vocabulary`.
+- **Deleted symbols:** None.
+
+### `slice-3` — Local Primitive: `CostTarget::BeyondFirst` & Multi-Target `BoundController::TargetPlayer` (`mkm.officious_interrogation`)
+
+- **Engine changes:**
+  - `managym/state/src/cost_modification.rs`: append `CostTarget::BeyondFirst`.
+  - `managym/src/flow/cost_modification.rs`: multiplier-aware `increase_spell_cost`, `CostTarget::BeyondFirst` handling in `target_multiplier` and pre-target minimum calculation.
+  - `managym/src/flow/resolution.rs`: generalize `BoundController::TargetPlayer` to read all present `Target::Player` from `frame.active_targets()` (falling back to `present_primary_target`).
+  - `managym/src/agent/{ability_description.rs, ability_description/static_ability.rs, record_vocabulary.rs}`, `managym/src/compiler/facts.rs`, `managym/src/flow/statics.rs`, `managym/cards/tests/cards/{definitions.rs, observability.rs}`.
+- **Card & tests:** `mkm.officious_interrogation` in `managym/cards/data/mkm.json` and `managym/cards/tests/cards/mkm.rs`.
+- **Card test roots & focused filters:**
+  - Roots: `m`, `catalog`, `observability`
+  - Filters: `mkm::officious_interrogation`, `observability::`, `cost_modification`.
+- **Deleted symbols:** None.
+
+### `slice-4` — Local Primitive: `CardPredicate.has_disguise` & Shuffled Cloaked Entry (`mkm.expose_the_culprit`) + Final Batch Handoff
+
+- **Engine changes:**
+  - `managym/state/src/predicate/wire.rs` & `managym/state/src/predicate.rs`: add omitted-by-default `has_disguise: bool` / `FastFlag::Disguise` (printed check on `PrintedTarget`, functioning layered static check on `CharacteristicView` in `managym/src/flow/layers.rs`).
+  - `managym/state/src/ability.rs` & `managym/src/flow/resolution.rs`: add omitted-by-default `cloaked: bool` and `shuffled: bool` on `Effect::Move` (`EntryFace::Cloaked` on `ZoneType::Battlefield` entry; deterministic `self.state.rng` shuffle of `selected` before proposing moves / minting appearances).
+  - `managym/src/agent/{ability_description.rs, record_vocabulary.rs, heuristic/knowledge.rs}`, `managym/cards/tests/cards/observability.rs`.
+- **Card & tests:** `mkm.expose_the_culprit` in `managym/cards/data/mkm.json` and `managym/cards/tests/cards/mkm.rs` (including viewer privacy across `Observation` / `PolicyInput` / `text_observation` / `recent_events`, fork/replay determinism, Phase's 4 Mode 2 scenarios, and Mode 1 CR 701.40g instant/sorcery reveal witness for ruling `98548842886e`).
+- **Card test roots & focused filters:**
+  - Roots: `m`, `d_g`, `catalog`, `observability`, `rules_tests`, `conformance_tests`.
+  - Filters: `mkm::expose_the_culprit`, `observability::`, `record_vocabulary`, `effect_execution`.
+- **Deleted symbols:** None.
+- **Final slice handoff checks (all must pass at HEAD before review):**
+  1. Formatting & Clippy (under locks):
+     - `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`
+     - `cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets`
+  2. Extension rebuild & metadata refresh (under locks for rebuild):
+     - `uv run python scripts/build_managym_extension.py`
+     - `uv run python scripts/cards/refresh_printings.py "/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"`
+     - `uv run python scripts/refresh_card_fixture.py --bulk "/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"`
+     - `uv run --no-project python scripts/rulings_census.py --set mkm --set grn --dump-missing` → append reviewed rows to `managym/tests/fixtures/oracle_rulings/{mkm,grn}.jsonl` and zero-ruling keys to `mkm.none.txt`.
+  3. Rust handoff checks (under locks + `perl -e 'alarm 290; exec @ARGV' --`):
+     - `cargo test --manifest-path managym/Cargo.toml -p managym --test conformance_tests`
+     - `cargo test --manifest-path managym/Cargo.toml -p managym-cards --lib printings::`
+     - `cargo test --manifest-path managym/Cargo.toml -p managym-cards --test catalog`
+     - `cargo test --manifest-path managym/Cargo.toml -p managym-cards --test observability`
+     - `cargo test --manifest-path managym/Cargo.toml -p managym --test rules_tests oracle_rulings`
+     - `cargo test --manifest-path managym/Cargo.toml -p managym --test rules_tests mechanic_rulings -- --nocapture`
+     - `cargo test --manifest-path managym/Cargo.toml -p managym --test rules_tests cr_citations`
+     - `cargo test --manifest-path managym/Cargo.toml -p managym-engine --lib state_edit`
+     - `cargo test --manifest-path managym/Cargo.toml -p managym-engine --lib record_vocabulary`
+     - `cargo test --manifest-path managym/Cargo.toml -p managym-engine --lib effect_execution`
+  4. Python handoff checks (from repo root):
+     - `uv run --extra dev python -m pytest tests/infra/test_check_scryfall.py tests/infra/test_card_coverage_audit.py -q`
+     - `uv run python scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv --bulk "/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"`
+     - `uv run --no-project python scripts/rulings_census.py --set mkm --set grn`
+     - `uv run --no-project python scripts/judge_qa_census.py check`
+     - `uv run --extra dev python -m pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q`
+     - `uv run --extra dev python -m pytest tests/model/test_input_readings.py tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py -q`
+     - `uv run python scripts/public_api.py check`
+  5. Both `card_frames` settings, viewer privacy, sampled worlds, forks, replay, and bounded seeded QA (few seeds per payment mode, bounded with `perl -e 'alarm 290; exec @ARGV' --`).
+
+---
+
+## Authoritative Oracle rulings plan
+
+Fetched from Scryfall WotC rulings for all 27 assigned cards (`55` distinct ruling hashes across the cohort: `28` already in `managym/tests/fixtures/oracle_rulings/`, `27` new, plus `5` zero-ruling new cards + `m13.murder` already audited):
+
+- **Zero-ruling cards (`mkm.none.txt`):** `mkm.demand_answers`, `mkm.fanatical_strength`, `mkm.felonious_rage`, `mkm.galvanize`, `mkm.not_on_my_watch`. (`m13.murder` already audited.)
+- **Already-indexed shared rulings (28 hashes):**
+  - Clue / Investigate shared boilerplate (`60d5e73d29dc`, `868eb2660720`, `03c9201f72cc`, `70fb33cf79bb`, `ee1d6b1f1dea`) — reuse existing verified witnesses (and add dedicated target-fizzle witnesses on targeted investigate spells `mkm.auspicious_arrival`, `mkm.out_cold`, `mkm.the_chase_is_on`, `mkm.toxin_analysis`, `mkm.officious_interrogation`).
+  - Suspect shared rulings (`be5faf6b064d`, `06c485181c4c`, `1b0e572e01ba`) — existing witness `cards::spm::j_jonah_jameson_suspects_stack_across_creatures_and_survive_losing_abilities` plus dedicated MKM witnesses.
+  - Collect evidence shared rulings (`6241b69a09d3`, `51513c97d58d`) — reuse / pair with `mkm.behind_the_mask` witnesses.
+  - Cloak / Face-down shared rulings (`123e4a2bc032`, `f9ac01b1819b`, `68f0e811c54a`, `f7668a2d0cd6`, `7db57e19b0a1`, `5208004a2c18`, `ff639fefba1b`, `b403bc840b37`, `9f77343a15bf`, `2dc1a92bb733`) — reuse verified MKM/DSK witnesses; `9e3aeebf729b` is `out-of-scope` (`table procedure`); `787e473ce846` and `c37674aeb5f4` currently carry `needs` (`face-down-reveals` / `face-down-spells`) — verify whether existing catalog tests satisfy `787e473ce846` or keep aligned with `mkm.jsonl`; **`98548842886e`** (forced turn-face-up of instant/sorcery reveals and stays face down) becomes **`tested`** via `cards::mkm::expose_the_culprit_mode1_reveals_face_down_instant_without_turning_up`!
+  - Play-from-exile / free-cast shared rulings (`311fcff63b25`, `43ab5061f66c`, `a8aa4a0d4d85`, `4cf6d32b6f3e`) — reuse or back with `mkm.outrageous_robbery` and `mkm.reenact_the_crime` witnesses.
+- **New ruling hashes (27) — every in-scope ruling gets a dedicated Rust witness:**
+  - `mkm.archdruids_charm`: `02b7e3f8b351` (mode 2 requires both creatures), `7a940e1a38d3` (your creature illegal → no counter, no damage), `811f2b86855e` (opponent's creature illegal → still puts counter).
+  - `grn.assassins_trophy`: `d0b97829a118` (indestructible legal target → still may search), `716416e4e603` (illegal target → fizzles, no search), `40af2b555ea1` (declining search → no shuffle).
+  - `mkm.behind_the_mask`: `15bc45a7201a` (overwrites earlier base P/T, keeps counters/ModifyPt), `c910857af44d` (animating Vehicle does not count as crewing).
+  - `mkm.caught_red_handed` / `eliminate_the_impossible` / `it_doesnt_add_up` / `presumed_dead` / `reasonable_doubt`: `87b906418845` (losing abilities removes menace/can't block but keeps suspected), `b702c45a4596` (multiple creatures can be suspected simultaneously).
+  - `mkm.eliminate_the_impossible`: `f01f78f0337d` (only affects creatures opponents control at resolution; later-gained creatures unaffected).
+  - `mkm.expose_the_culprit`: `de0d47939473` (pile shuffled to hide identities from opponents; controller may look at cloaked permanents).
+  - `mkm.get_a_leg_up`: `a84e6061ed8a` (count locked at resolution), `29ad6751bd22` (counts targeted creature you control).
+  - `mkm.officious_interrogation`: `515702378a07` (illegal target player's creatures excluded), `c13aa4eb8e9e` (0 targets legal; no duplicate targets), `44a5eb55c449` (MV unchanged by extra targets), `9cd4ace31db1` (copied spell keeps target count), `15b023382725` (free cast still pays `{W}{U}` per target beyond first).
+  - `mkm.out_cold`: `e7c3c6b5061b` (ward may be paid but won't counter), `86989726402c` (0 targets resolves; all chosen targets illegal fizzles with no Clue).
+  - `mkm.outrageous_robbery`: `f7fb8761b2b9` (`out-of-scope`, `multiplayer`: leaving the game in 1v1 ends the game immediately).
+  - `mkm.reasonable_doubt`: `fa7e271237df` (requires a legal target spell; cannot cast solely to suspect).
+  - `mkm.reenact_the_crime`: `9680b79aeb03` (cast during resolution while on stack), `b554cf5511be` (no alternative costs; optional/mandatory additional costs like `Demand Answers` apply).
+  - `mkm.slice_from_the_shadows`: `618d82825426` (ward may be paid but won't counter).
+  - `mkm.sudden_setback`: `e1faf5700f57` (owner chooses top/bottom; melded permanent's cards all go together in owner's chosen order).
+
+---
+
+## Stress shapes
+
+Boards in this batch that can grow copies, grants, or choices (for `card-perf`):
+
+| Card(s) | Step / Phase | Growth axis |
+|---|---|---|
+| `mkm.expose_the_culprit` (Mode 2) | Resolution (`SelectObjects` + simultaneous `Move` exile → shuffled cloak entry) | $N$ face-up creatures you control with disguise: $0..N$ sequential `SelectCard` picks ($O(N)$ offers per step) plus $N$ simultaneous LTB/ETB transitions and `EntryFace::Cloaked` layer views. |
+| `mkm.officious_interrogation` | Resolution (`Repeat(X, Investigate)`) + subsequent priority | $C$ creatures across both targeted players: creates $C$ Clue tokens and fires $C$ `KeywordAction::Investigate` + artifact-ETB triggers; adds $C$ Clue `{2}, Sacrifice` activations to priority action space and mana preview. |
+| `mkm.outrageous_robbery` | Cast (`X` announcement) → Resolution (`Move` + `MayLookAtWhileExiled` + `GrantPlay`) → every subsequent priority | Large $X$: appends $X$ persistent `WhileInZone` + `ManaSpending::AnyType` play grants and `FaceDownExile` viewers scanned on every priority offer generation, mana preview, and viewer projection. |
+| `mkm.reenact_the_crime` | Target announcement + Resolution (`CopiesOf` cast window) | $G$ nonland cards put into graveyards this turn (e.g. heavy mill/wheel): target enumeration scans $G$ graveyard objects; casting a copy with optional/mandatory additional costs exercises nested cast-window payment preview. |
+| `mkm.eliminate_the_impossible` | Resolution (`ApplyContinuous` + `Unsuspect`) + Layer 6 rebuild | $K$ suspected creatures opponents control: removes $2K$ `WhileAffectedHasDesignation(Suspected)` continuous-effect records and adds $K$ `-2/-0` `EndOfTurn` records, triggering full layer-board invalidation. |
