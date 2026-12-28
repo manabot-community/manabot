@@ -638,7 +638,10 @@ pub struct RecordedDamageDealt {
     /// The object that dealt it: a new incarnation after a zone change counts
     /// as another source (CR 400.7). Totals-only games omit the identity
     /// to preserve their canonical replay bytes.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::state::game_object::exact"
+    )]
     pub source: Option<ObjectId>,
 }
 
@@ -1748,6 +1751,39 @@ mod schedule_tests {
         card::CardType,
         zone::{ZoneManager, ZoneType},
     };
+
+    #[test]
+    fn damage_dealt_hash_preserves_source_generation_only_when_recorded() {
+        use crate::{flow::game::Game, state::player::PlayerConfig};
+
+        let players = ["A", "B"]
+            .map(|name| PlayerConfig::new(name, [("Island".into(), 20)].into()))
+            .to_vec();
+        let game = Game::new(players, 19, false);
+        let controller = PlayerId(0);
+        let first = game.state.zones.zone_objects(ZoneType::Library, controller)[0];
+        let next = ZoneManager::successor_id(first).unwrap();
+        let with_damage = |source| {
+            let mut fork = game.fork_unobserved();
+            fork.state.record_damage_dealt_log(RecordedDamageDealt {
+                controller,
+                combat: false,
+                amount: 1,
+                colors: 0,
+                source,
+            });
+            fork
+        };
+        assert_ne!(
+            with_damage(Some(first)).state.deterministic_hash(),
+            with_damage(Some(next)).state.deterministic_hash()
+        );
+        let totals = with_damage(None).state.deterministic_hash_value();
+        let record = totals["turn"]["damage_dealt_this_turn"][0]
+            .as_object()
+            .unwrap();
+        assert!(!record.contains_key("source"));
+    }
 
     /// CR 120.2: one source dealing damage repeatedly is one source, per controller.
     #[test]
