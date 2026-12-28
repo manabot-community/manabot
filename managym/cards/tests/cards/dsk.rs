@@ -4458,6 +4458,15 @@ fn paranormal_analyst_triggers_on_a_short_library_and_returns_nothing() {
 
 /// Rip at its second main phase, tapped, with `top` pinned over its library.
 fn rip_reveals(top: &[&str]) -> (Scenario, Vec<ObjectId>) {
+    rip_reveals_after(top, |_, _| {})
+}
+
+/// As [`rip_reveals`], with `before_resolution` run while the Survival
+/// trigger is on the stack.
+fn rip_reveals_after(
+    top: &[&str],
+    before_resolution: impl FnOnce(&mut Scenario, PermanentId),
+) -> (Scenario, Vec<ObjectId>) {
     use crate::support::game::pin_top;
     let mut names = vec![
         "Rip, Spawn Hunter",
@@ -4472,6 +4481,7 @@ fn rip_reveals(top: &[&str]) -> (Scenario, Vec<ObjectId>) {
     pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
     attack_with_group(&mut s, &[rip]);
     s.advance_to_active_step(0, StepKind::PostcombatMain);
+    before_resolution(&mut s, rip);
     let cards = pin_top(&mut s, top);
     // Let the trigger resolve up to its card selection.
     for _ in 0..20 {
@@ -4537,6 +4547,48 @@ fn rip_spawn_hunter_can_decline_and_puts_every_revealed_card_on_the_bottom() {
     for card in cards {
         assert!(bottom.contains(&now(&s, card)));
         assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Library));
+    }
+}
+
+/// Ruling: X is Rip's power as the ability resolves, so pumping Rip in
+/// response reveals more cards.
+#[test]
+fn rip_spawn_hunter_reveals_its_power_as_the_trigger_resolves() {
+    use crate::support::inspect::library;
+    let top = [
+        "Gray Ogre",
+        "Hill Giant",
+        "Forest",
+        "Forest",
+        "Forest",
+        "Forest",
+    ];
+    let (mut s, cards) = rip_reveals_after(&top, |s, rip| {
+        set_counters(s, rip, CounterKind::PlusOnePlusOne, 2);
+    });
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    let bottom: Vec<_> = library(&s, 0).into_iter().take(6).collect();
+    for card in cards {
+        assert!(bottom.contains(&now(&s, card)), "all six were revealed");
+    }
+}
+
+/// Ruling: if Rip left the battlefield while tapped, its last-known power
+/// (CR 113.7a) sets X and the trigger still reveals.
+#[test]
+fn rip_spawn_hunter_departed_while_tapped_uses_its_last_known_power() {
+    use crate::support::inspect::library;
+    let top = ["Gray Ogre", "Hill Giant", "Forest", "Forest"];
+    let (mut s, cards) = rip_reveals_after(&top, |s, rip| {
+        let object = s.game().permanent_object(rip).unwrap();
+        s.game_mut().move_object(object, ZoneType::Graveyard);
+    });
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    let bottom: Vec<_> = library(&s, 0).into_iter().take(4).collect();
+    for card in cards {
+        assert!(bottom.contains(&now(&s, card)), "four were revealed");
     }
 }
 
