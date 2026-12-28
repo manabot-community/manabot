@@ -1,1 +1,2 @@
 - Resolved (Pass 3 review): Voltstrider + Rest in Peace (CR 616.1) DOES offer `Decision::OrderReplacement` (`proposed_event.rs:5558` + `5658`). Pass 4 missed the prompt because `tests/support/play.rs:1162` `settle()` auto-selects action 0 on non-priority decisions. Use `resolve_top(&mut s)` + `choose_replacement(&mut s, pick)` as in `managym/cards/tests/cards/mbs.rs:583`.
+- Compress 61108ec15 retained existing catalog and Python handoff evidence for unchanged inputs. Used native tests for the private Rust flow changes.

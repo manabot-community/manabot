@@ -2,31 +2,13 @@
 
 ## Review targets
 
-Updated from `card-review` pass 4 (`concept-review.page.html`, reviewed HEAD `a45bed5c1`).
-Pass 3 targets 2 (Oracle ruling `41350cdb9450` repointed to `blood_spatter_analysis_counts_deaths_and_returns_a_creature_at_five`), 3 (all 8 missing witnesses added: `Thinking Cap` Equip 3, `Candlestick`, `Lead Pipe`, `Soul Enervation`, `Lost in the Maze` X=0 + untap, `Krovod Haunch` Food sac, `Magnifying Glass` `{T}: Add {C}`, and `Kylox's Voltstrider` + `Rest in Peace` CR 616.1 both picks), and 4 (verification gates on `a45bed5c1`: `fmt`, `catalog` 68, `mkm` 165, `soi` 2, `oracle_rulings` 1, `public_api`, `coverage`, `rulings_census`, `judge_qa_census`, 284 Python tests) are **met**.
+Updated from `card-review` pass 5 (reviewed HEAD `8bdcf419b`; skipped concept-page rewrite — no new concept since pass 4, all cross-consumer checks pass).
+All review targets are **met** — verdict: **`advance`**.
 
-Only **1** concrete item remains before returning `advance`:
-
-1. **Add the O(1) ability-loss fast-path guard to `turn_up_mana_costs` (`managym/src/flow/action.rs:2157-2163`)**
-   - `a45bed5c1` gated the fork behind `printing.face_down_cost().filter(...)` (skipping plain manifests), but still calls `self.fork_observed()` + `face_up.characteristics(id)` **unconditionally** for every face-down morph/disguise permanent on every priority pass (`action.rs:2270`) and `PolicyInput` choice encoding (`policy_input/choices.rs:2903`), even on ordinary boards with zero ability-removing effects.
-   - Inside `self.state.permanent_of(object).is_some_and(|id| { ... })`, return `false` without calling `self.fork_observed()` unless:
-     ```rust
-     let may_lose = self.characteristics(id).abilities_lost
-         || self.layer_board().removes_abilities
-         || self.effects_on(id).any(|effect| {
-             matches!(
-                 effect.modification,
-                 crate::state::effect::Modification::SetBasicLandType(_)
-                     | crate::state::effect::Modification::SetChosenBasicLandType
-             )
-         });
-     if !may_lose {
-         return false;
-     }
-     ```
-     (Note: use `self.effects_on(id)` from `managym/src/flow/effects.rs:338` — `self.state.effects` is `ContinuousEffects`, not a `Vec`.)
-2. **Rebuild & verify after the `action.rs` edit**
-   - Under the dual shared locks: rebuild `managym/_managym*.so` (`uv run --no-sync python scripts/build_managym_extension.py`), run `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`, `cargo test --manifest-path managym/Cargo.toml -p managym-cards --test m concealed_weapon`, `cargo test --manifest-path managym/Cargo.toml -p managym-engine --lib face_down`, `cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets --all-features`, and `uv run --no-sync python -m pytest tests/model/test_pinned_pilot.py tests/semantic/test_text_observation.py -q`. Record the passing commit here.
+1. **O(1) ability-loss fast-path guard in `turn_up_mana_costs` (`managym/src/flow/action.rs:2159-2177`)** — **Met** (`8bdcf419b`).
+   - Guards `self.fork_observed()` behind `self.characteristics(id).abilities_lost || self.layer_board().removes_abilities || self.effects_on(id).any(|effect| matches!(effect.modification, LoseAllAbilities | LoseNonManaAbilities | SetBasicLandType(_) | SetChosenBasicLandType))`, eliminating unconditional `Game` clones on ordinary boards with face-down morph/disguise permanents while remaining exact under every ability-loss interaction.
+2. **Rebuild & cross-consumer verification on `8bdcf419b`** — **Met**.
+   - Rebuilt `managym/_managym.cpython-313-darwin.so` under dual locks; `cargo fmt --manifest-path managym/Cargo.toml --all -- --check` clean; `cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets --all-features` exit 0 (0 warnings in `action.rs:21xx`); `cargo test -p managym-cards --test m concealed_weapon` 6/6, `cargo test -p managym-cards --test m mkm` 165/165, `cargo test -p managym-engine --lib face_down` 24/24; `scripts/public_api.py check` ok; `scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv` `Problems: None` (22 ready, 2 blocked: `Cryptex`, `A Killer Among Us`); `scripts/rulings_census.py --set mkm --set soi` 0 missing / 0 stale (183 tested, 0 ignored, 6 needs, 22 out-of-scope); `scripts/judge_qa_census.py check` 0 missing / 0 stale; `pytest tests/model/test_pinned_pilot.py tests/semantic/test_text_observation.py -q` 255 passed. (Prior `a45bed5c1` passes for untouched `catalog` 68/68, `soi` `magnifying_glass` 2/2, and `oracle_rulings` 1/1 also hold.)
 
 ## Deferred findings
 
@@ -475,3 +457,10 @@ For `ship-review` (below the `## Review targets` bar for this Task):
 - Pass F: Illicit Masquerade witnesses (external counter, no-counter creature) committed, fmt clean. Token/leaves-graveyard witnesses skipped (no token helper; leaving-graveyard covered by no-target test). Open: target 6 rest (Blood Spatter external sacrifice), target 7.
 - Pass G: Blood Spatter external-removal witness committed (target 6 done). Open: target 7 (rebuild, printings/fixture/census, rulings mkm+soi, fmt/clippy/coverage).
 - Pass H: rebuilt extension; refreshed printings/fixture; judge_qa_census check clean; fmt clean; coverage report ran. Ledgered mkm (40 rows, 7 zero-ruling cards) and soi (3 rows) -> commit 0ad98a854. 13 mkm rulings still lack witnesses (assemble b09240, blood_spatter f207, chalk_outline 6b22, concealed_weapon 270315/7db57e/d5d545/f765b4/fa50267, connecting_the_dots 267434, expedited 67ca8c, krovod 69ddca, rope ddd0e0, soul_enervation 599f7d, polygraph none). Not run: clippy, rules_tests oracle_rulings guard (rules_tests needs a feature to build), Python tests.
+
+## Compress 61108ec15
+
+Shared hidden slot draws, name allocations and eligibility for foretell, morph and disguise. Retained draw order and the face-up ability loss fast path. Removed a temporary linked evidence vector and repeated payment dispatch. No catalog, schema, Python or fixture changes.
+
+Under both shared locks in the specified order (one Cargo job, sccache, prebuild then 285s alarm, two test threads), 240 Rust tests passed. Engine lib filters face_down, foretold, manifest and state_edit passed 86 combined. Card target m filters concealed_weapon, dress_down and voltstrider passed 16 combined, printings:: 4 and observability 122. For -p managym use --features managym-test-support/fixtures (plain --features fixtures failed to expose Scenario::snapshot and restore in cr_510_combat_damage.rs). conformance_tests passed 6, rules_tests cr_citations and oracle_rulings 4 combined, mechanic_rulings --nocapture 2.
+uv run --no-sync python -m pytest tests/infra/test_check_scryfall.py tests/infra/test_card_coverage_audit.py tests/model/test_input_readings.py -q passed 93. Retained the existing catalog, extension, fixture, coverage, census and text evidence recorded above. The Rust tests cover this private flow refactor. The Python checks used the existing catalog build. Batch still lists 22 ready and 2 blocked (Cryptex and A Killer Among Us).
