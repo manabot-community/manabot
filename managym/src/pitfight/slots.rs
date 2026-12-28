@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 
 use crate::{
-    agent::observation::{visible_sideboard, visit_visible_cards},
     state::{
         game_object::{ObjectId, PlayerId},
         stack_object::StackObject,
@@ -58,13 +57,15 @@ pub(super) fn upgrade_slots(game: &Game) -> BTreeMap<ObjectId, Slot> {
 /// canonical PlayerConfig order. All other indices follow SeatBuild.
 pub fn submitted_slots(env: &Env, viewer: usize) -> BTreeMap<i32, Slot> {
     let mut slots = BTreeMap::new();
-    let Some(game) = env.game.as_ref().filter(|_| viewer < 2) else {
+    let Some(game) = env.game.as_ref() else {
         return slots;
     };
     let Some(format) = &game.state.format else {
         return slots;
     };
-    let viewer = PlayerId(viewer);
+    let Ok(view) = game.view(PlayerId(viewer)) else {
+        return slots;
+    };
     let mut roster = BTreeMap::new();
     for (seat, start) in format.seats.iter().enumerate() {
         let player = &game.state.players[seat];
@@ -109,7 +110,7 @@ pub fn submitted_slots(env: &Env, viewer: usize) -> BTreeMap<i32, Slot> {
         roster.get(&game.state.card_id(id)?).copied()
     };
     let upgrades = upgrade_slots(game);
-    visit_visible_cards(game, &game.view_for_seat(viewer), |id, zone| {
+    view.visit_visible_cards(|id, zone| {
         let object = &game.state[id];
         let slot = if zone == ZoneType::Command {
             upgrades.get(&id).copied()
@@ -136,7 +137,7 @@ pub fn submitted_slots(env: &Env, viewer: usize) -> BTreeMap<i32, Slot> {
             }
         }
     }
-    for card in visible_sideboard(game, viewer) {
+    for card in view.visible_sideboard() {
         if let Some(&slot) = roster.get(&card) {
             slots.insert(game.state.cards[card].public_id.0 as i32, slot);
         }

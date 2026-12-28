@@ -1837,6 +1837,70 @@ fn trigger_order_same_source_joins_preserve_ability_and_causal_context() {
 }
 
 #[test]
+fn trigger_event_labels_follow_the_chooser_inspecting_face_down_exile() {
+    use crate::flow::{
+        cast_permission::FaceDownViewer, proposed_event::ZoneEntry, turn::PlayerControl,
+    };
+    use crate::state::ability::PlayerControlDuration;
+
+    let (mut game, source, ..) = fixture();
+    let (owner, chooser) = (PlayerId(0), PlayerId(1));
+    let top = game.library_from_top(owner).next().unwrap();
+    let exiled = game
+        .move_object_with_entry(
+            game.latest_appearance(top).unwrap(),
+            ZoneType::Exile,
+            ZoneEntry {
+                face_down: true,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .arrival
+        .into_id();
+    game.let_look_at_face_down(
+        exiled,
+        FaceDownViewer::Player(chooser),
+        None,
+        Default::default(),
+    );
+    let mut first = trigger(source, vec![Effect::gain_life(1)], 900);
+    first.context = Some(Target::ExiledCard(exiled));
+    game.state.pending_triggers = vec![first, trigger(source, vec![Effect::gain_life(2)], 901)];
+    let space = game.flush_triggers().unwrap();
+    game.publish_action_space(space.clone());
+    let hidden = game.semantic_decision_frame().unwrap();
+    assert!(!hidden.offers[0].label.contains(" — event:"));
+
+    game.state.turn.player_controls.push(PlayerControl {
+        player: owner,
+        controller: chooser,
+        duration: PlayerControlDuration::NextTurn,
+        active: true,
+        extra_turn_after: false,
+    });
+    game.publish_action_space(space);
+    let frame = game.semantic_decision_frame().unwrap();
+    assert_eq!(frame.actor as usize, chooser.0);
+    assert_eq!(game.action_space().unwrap().actions[0].player(), owner);
+    let label = &frame.offers[0].label;
+    assert!(label.contains(" — event:"));
+    let obs = Observation::for_player(&game, chooser);
+    assert_eq!(
+        obs.action_space.actions[0].description.as_ref(),
+        Some(label)
+    );
+    assert_eq!(
+        &game.decision(Some(chooser)).unwrap().offers[0].label,
+        label
+    );
+    assert!(Observation::for_player(&game, owner)
+        .action_space
+        .actions
+        .is_empty());
+}
+
+#[test]
 fn trigger_order_input_keeps_public_departures_and_omits_unavailable_context() {
     use crate::cards::content_pack::default_content_pack;
     use crate::policy_input::{project, tests::check_trigger_reference};

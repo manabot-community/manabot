@@ -296,7 +296,7 @@ impl<'game> Projection<'game> {
     ) -> usize {
         self.node(
             NodeData::Effect(EffectNode {
-                viewer_controls: (player == self.viewer).into(),
+                viewer_controls: (player == self.view.viewer).into(),
                 stack_depth: 0,
                 x,
             }),
@@ -312,8 +312,9 @@ impl<'game> Projection<'game> {
     ) -> Cow<'a, AbilityProgram> {
         match source {
             ActivationSource::Card(card) => self
+                .view
                 .game
-                .card_activation_effects(self.game.state.object_of(card), ability),
+                .card_activation_effects(self.view.game.state.object_of(card), ability),
             ActivationSource::Permanent(_) => Cow::Borrowed(&ability.effects),
         }
     }
@@ -348,13 +349,8 @@ impl<'game> Projection<'game> {
         text: Program,
         x: i32,
     ) -> usize {
-        let object = self.game.activation_object(source);
-        let definition = object.and_then(|id| {
-            self.game
-                .view_for_seat(self.viewer)
-                .object_reference(id)
-                .definition
-        });
+        let object = self.view.game.activation_object(source);
+        let definition = object.and_then(|id| self.view.object_reference(id).definition);
         let node = self.announced_ability(
             player,
             definition.map(crate::state::card::CardDefId),
@@ -433,7 +429,7 @@ impl<'game> Projection<'game> {
         &mut self,
         divisions: &[i32],
     ) -> Result<Instructions<'game>, PolicyInputError> {
-        let game = self.game;
+        let game = self.view.game;
         let trigger = game
             .state
             .trigger_placement
@@ -464,7 +460,7 @@ impl<'game> Projection<'game> {
         permission: Option<(&PlayGrant, PlayerId)>,
     ) -> Result<(Program, Option<usize>), PolicyInputError> {
         let (definition, face) = default_content_pack()
-            .spell_printing(&self.game.state[object], profile)
+            .spell_printing(&self.view.game.state[object], profile)
             .ok_or_else(|| PolicyInputError::projection("missing offered face"))?;
         let mut operands = literal(role, program(&face.spell_effects)?);
         // The focus stays on the physical card, even when the offered back
@@ -504,7 +500,7 @@ impl<'game> Projection<'game> {
             OfferedCards::Zone(zone) => ZoneSet::single(*zone),
             OfferedCards::Objects(objects) => {
                 let mut zones = ZoneSet::EMPTY;
-                for (object, zone) in self.game.live_cast_objects(objects) {
+                for (object, zone) in self.view.game.live_cast_objects(objects) {
                     zones = zones.union(ZoneSet::single(zone));
                     if let Some(&card) = self.cards.get(&object) {
                         self.context.push((answer(AnswerLabel::From), card));
@@ -522,7 +518,7 @@ impl<'game> Projection<'game> {
                 }
                 if !owner.is_any() {
                     let caster = suspended.decision.player();
-                    for player in self.game.players_starting_with_active() {
+                    for player in self.view.game.players_starting_with_active() {
                         if owner.includes(caster, player) {
                             let target = self.target(Target::Player(player));
                             self.context.push((answer(AnswerLabel::Owner), target));
@@ -569,7 +565,7 @@ impl<'game> Projection<'game> {
             decline.extend(effect_program(&offer.if_none_cast)?);
         }
         let decline = literal(Some(TextTerm::Decline.word()), decline);
-        let game = self.game;
+        let game = self.view.game;
         self.offers(actions, |view, action| match action {
             Action::SelectCard { object, .. } | Action::CastSpell { object, .. } => {
                 let player = action.player();
@@ -630,7 +626,7 @@ impl<'game> Projection<'game> {
         let node = match &payment.operation {
             Operation::Spell { object, .. } => {
                 let node = self.announce(*object)?;
-                if let Some(spell) = self.game.spell_on_stack(*object) {
+                if let Some(spell) = self.view.game.spell_on_stack(*object) {
                     for grant in spell.announced_costs.grants() {
                         self.object_edge(node, grant.source, answer(AnswerLabel::From));
                     }
@@ -685,7 +681,7 @@ impl<'game> Projection<'game> {
         // Keep the full owed cost in the ask. Show the active balance next to
         // the payer's pool without changing the ask or the offer operands.
         let mut balance = vec![AnswerLabel::Remaining.word()];
-        balance.extend(pips(&self.game.unfunded_mana(payer, cost))?);
+        balance.extend(pips(&self.view.game.unfunded_mana(payer, cost))?);
         self.nodes[self.targets[&Target::Player(payer)]]
             .programs
             .push(balance);
@@ -718,18 +714,23 @@ impl<'game> Projection<'game> {
         }
 
         self.ask_term = Some(AskTerm::Mana);
-        let payments = self.game.published_help_taps(player, payment, actions);
-        self.offers(actions, |view, action| match action {
+        let payments = self.view.game.published_help_taps(player, payment, actions);
+        self.offers(actions, |projection, action| match action {
             Action::PayCost { .. } => {
                 Ok((literal(Some(TextTerm::PayCost.word()), Vec::new()), None))
             }
             Action::ChooseMode { .. } => Ok((life_payment(cost, action)?, None)),
             Action::SelectCard { object, .. }
-                if view.game.payment_help(player, payment).delve.is_some() =>
+                if projection
+                    .view
+                    .game
+                    .payment_help(player, payment)
+                    .delve
+                    .is_some() =>
             {
                 Ok((
                     program(&(Toward::Delve, Color::Generic))?,
-                    Some(view.card(*object)?),
+                    Some(projection.card(*object)?),
                 ))
             }
             Action::WaterbendTap { permanent, .. } => {
@@ -740,9 +741,9 @@ impl<'game> Projection<'game> {
                 for &paid in options {
                     append_term(&mut text, tap_payment(paid, cost)?);
                 }
-                Ok((text, Some(view.target(Target::Permanent(*permanent)))))
+                Ok((text, Some(projection.target(Target::Permanent(*permanent)))))
             }
-            _ => view.mana_ability_offer(action),
+            _ => projection.mana_ability_offer(action),
         })
     }
 
@@ -808,8 +809,8 @@ impl<'game> Projection<'game> {
         } else {
             self.ask_text = program(&public_cost_component(component))?;
         }
-        self.offers(actions, |view, action| match action {
-            Action::SelectCard { object, .. } => Ok((Vec::new(), Some(view.card(*object)?))),
+        self.offers(actions, |projection, action| match action {
+            Action::SelectCard { object, .. } => Ok((Vec::new(), Some(projection.card(*object)?))),
             Action::ChooseMode { mode, .. } => {
                 let text = match component {
                     CostComponent::AnyOf(costs) => {
@@ -818,7 +819,7 @@ impl<'game> Projection<'game> {
                         program(&branch)?
                     }
                     CostComponent::BeholdChosenType { .. } => {
-                        match view.game.behold_type_option(*mode) {
+                        match projection.view.game.behold_type_option(*mode) {
                             Some(BeholdTypeOption::Type(name)) => program(&name)?,
                             Some(BeholdTypeOption::Group(_, [first, last])) => {
                                 literal(Some(TextTerm::Group.word()), program(&(first, last))?)
@@ -946,7 +947,7 @@ impl<'game> Projection<'game> {
         let node = if let Some(&node) = self.cards.get(&object) {
             node
         } else {
-            let reference = self.game.view_for_seat(self.viewer).reference(object);
+            let reference = self.view.reference(object);
             if reference == Default::default() {
                 return None;
             }
@@ -1133,7 +1134,7 @@ impl<'game> Projection<'game> {
             self.context.push((answer(AnswerLabel::Payment), node));
             paying = true;
         }
-        if let Some((payer, payment, CostComponent::Mana { cost, .. })) = self.game.paying() {
+        if let Some((payer, payment, CostComponent::Mana { cost, .. })) = self.view.game.paying() {
             if payer == player {
                 let node = self.payment_subject(player, payment)?;
                 self.nodes[node].programs.push(pips(cost)?);
@@ -1203,7 +1204,7 @@ impl<'game> Projection<'game> {
                 ability_index,
                 player,
             } => {
-                let game = self.game;
+                let game = self.view.game;
                 let card = game.state.card_of(*object).ok_or_else(|| unsupported(a))?;
                 let ability = game
                     .card_ability_in_zone(*player, card, *ability_index)
@@ -1230,7 +1231,7 @@ impl<'game> Projection<'game> {
                 ability_index,
                 ..
             } => {
-                let chars = self.game.characteristics(*permanent);
+                let chars = self.view.game.characteristics(*permanent);
                 let ability = &chars.activated_abilities[*ability_index];
                 let source = self.target(Target::Permanent(*permanent));
                 let body = self.activation_program(
@@ -1366,7 +1367,7 @@ impl<'game> Projection<'game> {
         chosen: &[Target],
         actions: &[Action],
     ) -> Result<(), PolicyInputError> {
-        let game = self.game;
+        let game = self.view.game;
         let item = game
             .retargeted_stack_object(object)
             .ok_or_else(|| PolicyInputError::projection("missing retarget subject"))?;
@@ -1537,7 +1538,7 @@ impl<'game> Projection<'game> {
     ) -> Result<usize, PolicyInputError> {
         let node = self.announced_ability(
             trigger.controller,
-            Some(self.game.pending_trigger_definition(trigger)),
+            Some(self.view.game.pending_trigger_definition(trigger)),
             program(&trigger.shown(rule))?,
             trigger.x,
         );
@@ -1554,7 +1555,7 @@ impl<'game> Projection<'game> {
         kind: ActionSpaceKind,
         actions: &[Action],
     ) -> Result<(), PolicyInputError> {
-        let game = self.game;
+        let game = self.view.game;
         let rule = |trigger| {
             game.pending_trigger_rule(trigger)
                 .ok_or_else(|| PolicyInputError::projection("missing trigger rule"))
@@ -1605,7 +1606,7 @@ impl<'game> Projection<'game> {
         kind: ActionSpaceKind,
         actions: &[Action],
     ) -> Result<(), PolicyInputError> {
-        let game = self.game;
+        let game = self.view.game;
         if let Some(opening) = game.state.opening() {
             self.ask_term = match opening.stage {
                 OpeningStage::Declare => Some(AskTerm::Mulligan),
@@ -2177,7 +2178,7 @@ impl<'game> Projection<'game> {
                     ..
                 } => {
                     self.ask_term = Some(AskTerm::ChoosePile);
-                    let entitled = *public || game.view_for_seat(self.viewer).shares(*owner);
+                    let entitled = *public || self.view.shares(*owner);
                     let roles = if *public {
                         [Some(TextTerm::First.word()), Some(TextTerm::Second.word())]
                     } else {
@@ -2253,16 +2254,13 @@ impl<'game> Projection<'game> {
                         self.ask_text = program(count)?;
                     }
                     self.ask_term = Some(AskTerm::Order);
-                    return self.offers(actions, |view, action| {
+                    return self.offers(actions, |projection, action| {
                         let Action::ChooseMode { mode, .. } = action else {
                             return Err(unsupported(action));
                         };
                         let object = candidates[*mode];
-                        let node = view.replacement_object(object).unwrap_or_else(|| {
-                            view.reference_node(
-                                object,
-                                view.game.view_for_seat(view.viewer).reference(object),
-                            )
+                        let node = projection.replacement_object(object).unwrap_or_else(|| {
+                            projection.reference_node(object, projection.view.reference(object))
                         });
                         Ok((Vec::new(), Some(node)))
                     });

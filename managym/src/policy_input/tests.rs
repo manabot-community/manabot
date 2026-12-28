@@ -3784,7 +3784,7 @@ fn extra_turn_skip_order_projects_in_input_and_text() {
     assert!(ask_text(&input).contains(&EventWord::BeginExtraTurn.word()));
     assert_eq!(offers(&input).count(), 2);
     let mut frames = game.continuation_frames(affected);
-    game.project_effect_execution(affected, &mut frames, true)
+    game.project_effect_execution(&game.view(affected).unwrap(), &mut frames, true)
         .unwrap();
     assert!(frames
         .iter()
@@ -3830,7 +3830,7 @@ fn mill_replacement_order_projects_in_input() {
     assert_eq!(offers(&input).count(), 2);
     let viewer = opponent;
     let mut frames = game.continuation_frames(viewer);
-    game.project_effect_execution(viewer, &mut frames, true)
+    game.project_effect_execution(&game.view(viewer).unwrap(), &mut frames, true)
         .unwrap();
     let mill = (
         crate::policy_input::TokenKind::Text as u16,
@@ -3894,7 +3894,7 @@ fn destruction_replacement_order_projects_in_input_and_text() {
     assert!(ask_text(&input).contains(&EventWord::Destroy.word()));
     assert_eq!(offers(&input).count(), 2);
     let mut frames = game.continuation_frames(PlayerId(0));
-    game.project_effect_execution(PlayerId(0), &mut frames, true)
+    game.project_effect_execution(&game.view(PlayerId(0)).unwrap(), &mut frames, true)
         .unwrap();
     assert!(frames
         .iter()
@@ -3948,7 +3948,7 @@ fn adventure_replacement_order_projects_in_input() {
         .decision
         .player();
     let mut frames = game.continuation_frames(viewer);
-    game.project_effect_execution(viewer, &mut frames, true)
+    game.project_effect_execution(&game.view(viewer).unwrap(), &mut frames, true)
         .unwrap();
     let token = (
         crate::policy_input::TokenKind::Variant as u16,
@@ -4032,7 +4032,7 @@ fn gift_completion_projects_while_the_delivery_order_is_pending() {
         let input = project(&game).unwrap().admit().unwrap();
         assert!(offers(&input).count() >= 2);
         let mut frames = game.continuation_frames(viewer);
-        game.project_effect_execution(viewer, &mut frames, card_frames)
+        game.project_effect_execution(&game.view(viewer).unwrap(), &mut frames, card_frames)
             .unwrap();
         if card_frames {
             assert!(frames
@@ -5043,7 +5043,10 @@ fn reserved_counter_removals_project_permanent_and_kind() {
         .unwrap();
     let context = game.decision_context(player).unwrap();
     assert_eq!(context.paid.len(), kinds.len());
-    let text = game.pending_lines(player).unwrap().join("\n");
+    let text = game
+        .pending_lines(&game.view(player).unwrap())
+        .unwrap()
+        .join("\n");
     for ((kind, edge), paid) in kinds.into_iter().zip(edges).zip(context.paid) {
         assert_eq!((edge.source, edge.target), (input.ask.holder, target));
         assert_eq!(edge.literal, program(&kind).unwrap());
@@ -7595,7 +7598,7 @@ fn departed_power_projects_while_damage_replacements_are_ordered() {
     for viewer in [caster, opponent] {
         let observation = Observation::for_player(&game, viewer);
         let mut frames = game.continuation_frames(viewer);
-        game.project_effect_execution(viewer, &mut frames, true)
+        game.project_effect_execution(&game.view(viewer).unwrap(), &mut frames, true)
             .unwrap();
         for frames in [&observation.continuation, &frames] {
             // Only the player ordering the replacements sees the frame.
@@ -7648,7 +7651,7 @@ fn casualty_announcement_projects_while_the_spell_awaits_mana() {
             .unwrap();
     }
     let mut frames = game.continuation_frames(player);
-    game.project_effect_execution(player, &mut frames, true)
+    game.project_effect_execution(&game.view(player).unwrap(), &mut frames, true)
         .unwrap();
     assert!(frames.iter().any(|frame| frame
         .effect_execution_summary
@@ -7795,7 +7798,9 @@ fn input_keeps_announced_unattach_attached_until_payment() {
         assert_eq!(edge.source, input.ask.holder, "{stage}");
         assert_eq!(input.nodes[edge.target].definition, sword_def, "{stage}");
         let program = game
-            .announced_program(game.pending_choice.as_ref().unwrap(), PlayerId(0))
+            .view(PlayerId(0))
+            .unwrap()
+            .announced_program(game.pending_choice.as_ref().unwrap())
             .unwrap();
         assert_eq!(
             program.remembered,
@@ -11546,7 +11551,10 @@ fn booster_tutor_projects_only_the_open_pack_to_both_viewers() {
         assert_eq!(names, ["Opt", "Swamp"]);
         let view = game.try_decision_view(viewer).unwrap();
         assert_eq!(view.board.agent_sideboard, obs.agent_sideboard);
-        let text = game.pending_lines(viewer).unwrap().join(" ");
+        let text = game
+            .pending_lines(&game.view(viewer).unwrap())
+            .unwrap()
+            .join(" ");
         assert!(
             text.contains("Opt") && text.contains("Swamp") && !text.contains("Dark Ritual"),
             "{viewer:?} {text}"

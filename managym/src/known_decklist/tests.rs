@@ -58,6 +58,13 @@ fn invalid_viewer_cannot_project_a_board_or_read_knowledge() {
     for viewer in [PlayerId(2), PlayerId(usize::MAX)] {
         assert!(game.view(viewer).is_err());
         assert!(game.try_decision_view(viewer).is_err());
+        assert!(game.try_decision_context(viewer).is_err());
+        assert!(
+            matches!(game.capture_decision(viewer, 0), Err(crate::decision::SemanticError::ViewerOutOfBounds(index)) if index == viewer.0)
+        );
+        for frames in [false, true] {
+            assert!(crate::policy_input::project_for_player(&game, viewer, 1, frames).is_err());
+        }
         assert!(crate::agent::observation::Observation::try_for_player(&game, viewer).is_err());
     }
 }
@@ -268,7 +275,7 @@ fn simultaneous_face_down_departures_keep_copy_counts_after_order_or_visibility_
         let events = game.take_observation_events();
         let moves: Vec<_> = events
             .iter()
-            .flat_map(|event| Observation::event_data(&game, event, VIEWER))
+            .flat_map(|event| Observation::event_data(&game.view(VIEWER).unwrap(), event))
             .filter(|row| {
                 [EventType::CardMoved as i32, EventType::CardRevealed as i32]
                     .contains(&row.event_type)
@@ -870,7 +877,7 @@ fn large_exile_capture_preserves_order_and_separates_memory_from_look_permission
     for viewer in [VIEWER, OWNER] {
         let visible = game.view_for_seat(viewer);
         let mut board = Vec::new();
-        crate::agent::observation::visit_visible_cards(&game, &visible, |object, zone| {
+        visible.visit_visible_cards(|object, zone| {
             if zone == ZoneType::Exile {
                 board.push(object);
             }
@@ -883,10 +890,10 @@ fn large_exile_capture_preserves_order_and_separates_memory_from_look_permission
                 vec![]
             }
         );
-        let references = game.remembered_references(&bindings, viewer);
+        let references = visible.remembered_references(&bindings);
         assert_eq!(references.len(), bindings.len());
         for (reference, &object) in references.iter().zip(&frame.moved) {
-            assert_eq!(*reference, game.view_for_seat(viewer).reference(object));
+            assert_eq!(*reference, visible.reference(object));
             assert_eq!(reference.definition.is_some(), board.contains(&object));
         }
     }

@@ -6,7 +6,7 @@ use super::statics::BoardFeature;
 use std::collections::BTreeMap;
 
 #[cfg(any(test, feature = "python"))]
-use crate::{agent::observation::visit_visible_cards, state::stack_object::StackObject};
+use crate::{flow::view::View, state::stack_object::StackObject};
 
 use crate::{
     agent::action::ActionSpace,
@@ -102,6 +102,34 @@ pub(crate) const NAMELESS_PERMANENT_NAME: &str = "a nameless permanent";
 pub(crate) struct ObservedIdentity {
     pub reference: ObjectEventRef,
     pub visible_slot: Option<u32>,
+}
+
+#[cfg(any(test, feature = "python"))]
+impl View<'_> {
+    pub(crate) fn board_definition_keys(&self) -> BTreeMap<u32, String> {
+        let mut keys = BTreeMap::new();
+        let mut insert = |id: PublicId, object| {
+            if let Some(key) = self.game.observed_definition_key(object) {
+                keys.insert(id.0, key.to_owned());
+            }
+        };
+        for player in [self.viewer, self.game.next_player(self.viewer)] {
+            for id in self.game.iter_battlefield_including_phased_out(player) {
+                if let Some(permanent) = &self.game.state.permanents[id] {
+                    insert(permanent.id, permanent.object);
+                }
+            }
+        }
+        self.visit_visible_cards(|object, _| {
+            insert(self.game.state[object].id, object);
+        });
+        for stacked in &self.game.state.stack_objects {
+            if let StackObject::Spell(spell) = stacked {
+                insert(self.game.observed_object_id(spell.object), spell.object);
+            }
+        }
+        keys
+    }
 }
 
 impl Game {
@@ -281,32 +309,6 @@ impl Game {
     pub(crate) fn observed_definition_key(&self, object: ObjectId) -> Option<&'static str> {
         let definition = self.observed_definition(object)?;
         (!definition.key.is_empty()).then_some(definition.key)
-    }
-
-    #[cfg(any(test, feature = "python"))]
-    pub(crate) fn board_definition_keys(&self, viewer: PlayerId) -> BTreeMap<u32, String> {
-        let mut keys = BTreeMap::new();
-        let mut insert = |id: PublicId, object| {
-            if let Some(key) = self.observed_definition_key(object) {
-                keys.insert(id.0, key.to_owned());
-            }
-        };
-        for player in [viewer, self.next_player(viewer)] {
-            for id in self.iter_battlefield_including_phased_out(player) {
-                if let Some(permanent) = &self.state.permanents[id] {
-                    insert(permanent.id, permanent.object);
-                }
-            }
-        }
-        visit_visible_cards(self, &self.view_for_seat(viewer), |object, _| {
-            insert(self.state[object].id, object);
-        });
-        for stacked in &self.state.stack_objects {
-            if let StackObject::Spell(spell) = stacked {
-                insert(self.observed_object_id(spell.object), spell.object);
-            }
-        }
-        keys
     }
 
     /// Whether an object is face down now, or was when it left the
@@ -659,7 +661,7 @@ mod tests {
         let token_id = game.state.permanents[token].as_ref().unwrap().id.0;
 
         for (index, seat) in seats.into_iter().enumerate() {
-            let keys = game.board_definition_keys(seat);
+            let keys = game.view(seat).unwrap().board_definition_keys();
             assert_eq!(keys[&token_id], "token.spirit");
             assert!(keys.contains_key(&hand[index]));
             assert!(!keys.contains_key(&hand[1 - index]));

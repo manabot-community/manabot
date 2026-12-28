@@ -1,4 +1,5 @@
 use super::effects::ActivationLock;
+use crate::flow::view::View;
 use crate::state::card::NameFilter;
 use crate::state::permanent::RoomDoor;
 use crate::state::permission::{LeaveStack, PlayCost, PlayKeyword, PlayScope};
@@ -171,8 +172,14 @@ impl Game {
         })
     }
 
+    #[cfg(test)]
     pub(crate) fn action_description(&self, action: &Action) -> Option<String> {
         self.action_description_with_trigger(
+            &self.view_for_seat(
+                self.action_space()
+                    .and_then(|space| space.player)
+                    .unwrap_or_else(|| action.player()),
+            ),
             action,
             self.action_trigger(action),
             &mut TriggerDescriptions::default(),
@@ -194,6 +201,7 @@ impl Game {
 
     pub(crate) fn action_description_with_trigger<'a>(
         &'a self,
+        visible: &View<'a>,
         action: &Action,
         trigger: Option<&'a PendingTrigger>,
         descriptions: &mut TriggerDescriptions<'a>,
@@ -605,16 +613,16 @@ impl Game {
                     program_description(&ability.effects)
                 ))
             }
-            Action::ChooseTrigger { player, .. } => {
+            Action::ChooseTrigger { .. } => {
                 let trigger = trigger?;
-                let text = descriptions.pending(self, trigger)?;
+                let text = descriptions.pending(visible, trigger)?;
                 const PREFIX: &str = "Put on stack next — ";
                 let mut label = String::with_capacity(PREFIX.len() + text.len());
                 label.push_str(PREFIX);
                 label.push_str(&text);
                 if let Some(event) = trigger
                     .context
-                    .and_then(|context| self.trigger_event_label(context, *player))
+                    .and_then(|context| self.trigger_event_label(context, visible))
                 {
                     label.push_str(&event);
                 }
@@ -1143,8 +1151,8 @@ impl Game {
 
     /// " — event: Gray Ogre (object 7)": what a trigger's event is about,
     /// as `viewer` sees it, for its placement offer and its stack entry.
-    pub(crate) fn trigger_event_label(&self, context: Target, viewer: PlayerId) -> Option<String> {
-        let visible = self.view_for_seat(viewer).target(context);
+    pub(crate) fn trigger_event_label(&self, context: Target, view: &View<'_>) -> Option<String> {
+        let visible = view.target(context);
         // Event descriptions use the recorded object appearance, including
         // the card that produced an ability on the stack.
         let source = match context {
@@ -1155,9 +1163,7 @@ impl Game {
             }
             _ => visible.stack.and_then(|entry| entry.source_object()),
         };
-        let reference = source.map_or(visible.reference, |object| {
-            self.view_for_seat(viewer).object_reference(object)
-        });
+        let reference = source.map_or(visible.reference, |object| view.object_reference(object));
         if let Some(seat) = reference.player {
             return Some(format!(" — event: Seat {}", seat + 1));
         }

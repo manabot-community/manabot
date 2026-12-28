@@ -1,6 +1,7 @@
 //! Current stack and unfinished decisions, projected once from rules authority.
 //! References link only to exact, visible incarnations.
 
+use crate::flow::view::View;
 #[cfg(test)]
 use crate::state::{
     game_object::Target,
@@ -507,13 +508,16 @@ impl Game {
         viewer: PlayerId,
         text: bool,
     ) -> Vec<ContinuationFrame> {
-        self.try_build_continuation_frames(viewer, text, &self.pending_programs(viewer))
+        let Ok(visible) = self.view(viewer) else {
+            return Vec::new();
+        };
+        self.try_build_continuation_frames(&visible, text, &visible.pending_programs())
             .expect("valid continuation state")
     }
 
     pub(crate) fn try_build_continuation_frames(
         &self,
-        viewer: PlayerId,
+        visible: &View<'_>,
         text: bool,
         pending: &PendingPrograms,
     ) -> Result<Vec<ContinuationFrame>, AgentError> {
@@ -542,8 +546,10 @@ impl Game {
         {
             frames.push(self.stack_frame(object, program, &frames, &mut programs));
         }
-        if self.action_space().and_then(|s| s.player) == Some(viewer) && !self.is_game_over() {
-            self.append_private_frames(viewer, &mut frames, &mut programs)?;
+        if self.action_space().and_then(|s| s.player) == Some(visible.viewer)
+            && !self.is_game_over()
+        {
+            self.append_private_frames(visible, &mut frames, &mut programs)?;
         }
         frames.extend(
             self.state
@@ -557,7 +563,7 @@ impl Game {
             ContinuationFrame {
                 kind: kind::SKIPPED_TURN_ACTION,
                 controller: action.controller.0,
-                source: self.view_for_seat(viewer).object_reference(action.source),
+                source: visible.object_reference(action.source),
                 mode: Some(index),
                 program: program.tokens,
                 program_description: program.description,
@@ -606,7 +612,7 @@ impl Game {
                 ..Default::default()
             });
         }
-        self.project_effect_execution(viewer, &mut frames, text)?;
+        self.project_effect_execution(visible, &mut frames, text)?;
         Ok(frames)
     }
 
@@ -659,18 +665,6 @@ impl Game {
         frame
     }
 
-    pub(crate) fn remembered_references(
-        &self,
-        objects: &[crate::state::binding::ObjectBinding],
-        viewer: PlayerId,
-    ) -> Vec<VisibleReference> {
-        let visible = self.view_for_seat(viewer);
-        objects
-            .iter()
-            .map(|binding| visible.reference(binding.object))
-            .collect()
-    }
-
     pub(crate) fn viewer_pending_triggers(
         &self,
         viewer: PlayerId,
@@ -695,23 +689,23 @@ impl Game {
     /// The acting viewer's announcement, resolution and placement frames.
     fn append_private_frames<'a>(
         &'a self,
-        viewer: PlayerId,
+        visible: &View<'_>,
         frames: &mut Vec<ContinuationFrame>,
         programs: &mut FramePrograms<'a>,
     ) -> Result<(), AgentError> {
         let mut parent = None;
         if let Some(caller) = &self.state.cast_caller {
-            self.append_suspended_frames(caller, viewer, frames, programs, None);
+            self.append_suspended_frames(caller, visible, frames, programs, None);
             parent = frames.len().checked_sub(1);
         }
         if let Some(pending) = &self.pending_choice {
-            let mut announcement = self.announcement_frame(pending, viewer)?;
+            let mut announcement = self.announcement_frame(pending, visible)?;
             announcement.parent = parent;
             frames.push(announcement);
             parent = frames.len().checked_sub(1);
         }
         if let Some(suspended) = &self.state.suspended_decision {
-            self.append_suspended_frames(suspended, viewer, frames, programs, parent);
+            self.append_suspended_frames(suspended, visible, frames, programs, parent);
         }
         if let Some(placement) = &self.state.trigger_placement {
             let parent = frames.len();
@@ -721,12 +715,12 @@ impl Game {
                 controller: placement.controller().0,
                 ..ContinuationFrame::default()
             });
-            for trigger in self.viewer_pending_triggers(viewer) {
+            for trigger in self.viewer_pending_triggers(visible.viewer) {
                 let placing = placement
                     .placing
                     .as_ref()
                     .is_some_and(|placing| placing.id == trigger.id);
-                let mut frame = self.program_frame(self.trigger_program(trigger, viewer));
+                let mut frame = self.program_frame(visible.trigger_program(trigger));
                 frame.kind = if placing {
                     kind::PLACING_TRIGGER
                 } else {
@@ -856,9 +850,9 @@ impl Game {
     fn announcement_frame(
         &self,
         pending: &PendingChoice,
-        viewer: PlayerId,
+        visible: &View<'_>,
     ) -> Result<ContinuationFrame, AgentError> {
-        let mut program = self.announced_program(pending, viewer)?;
+        let mut program = visible.announced_program(pending)?;
         let chosen_modes = std::mem::take(&mut program.chosen_modes);
         let mut frame = self.program_frame(program);
         frame.kind = kind::ANNOUNCEMENT;
@@ -882,7 +876,7 @@ impl Game {
                 frame.context = parent
                     .chosen()
                     .get(slots[*next])
-                    .map(|t| self.view_for_seat(viewer).target(*t).reference);
+                    .map(|t| visible.target(*t).reference);
             }
             PendingChoice::AnnounceHybrid { .. } | PendingChoice::ActivationHybrid { .. } => {
                 frame.decision = obligation::ANNOUNCE_HYBRID;
@@ -916,25 +910,23 @@ impl Game {
     fn append_suspended_frames<'a>(
         &self,
         suspended: &'a SuspendedResolution,
-        viewer: PlayerId,
+        visible: &View<'_>,
         frames: &mut Vec<ContinuationFrame>,
         programs: &mut FramePrograms<'a>,
         mut parent: Option<usize>,
     ) {
-        let visible = self.view_for_seat(viewer);
         for part in suspended.continuation() {
             let mut frame = match part {
                 ResolutionRef::Frame(effect) => {
                     let remembered = visible
                         .frame_references(effect, parent.map(|i| frames[i].remembered.as_slice()));
-                    let mut frame =
-                        self.program_frame(self.effect_program(effect, viewer, remembered));
+                    let mut frame = self.program_frame(visible.effect_program(effect, remembered));
                     frame.kind = kind::RESOLUTION;
                     programs.write(&effect.program, frames, &mut frame);
                     frame
                 }
                 ResolutionRef::Decision(decision) => {
-                    let mut frame = self.resolution_decision_frame(decision, viewer);
+                    let mut frame = self.resolution_decision_frame(decision, visible);
                     // A vote has no source of its own; it is the resolving spell's.
                     if matches!(decision, Decision::Vote { .. }) {
                         if let Some(parent) = parent {
@@ -953,9 +945,9 @@ impl Game {
     fn resolution_decision_frame(
         &self,
         decision: &Decision,
-        viewer: PlayerId,
+        visible: &View<'_>,
     ) -> ContinuationFrame {
-        let suspended = self.suspended_decision(decision, viewer);
+        let suspended = visible.suspended_decision(decision);
         let mut frame = ContinuationFrame {
             kind: kind::OBLIGATION,
             decision: obligation_code(suspended.kind, suspended.each_player, suspended.ordered_end),

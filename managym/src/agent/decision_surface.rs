@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{ser::SerializeStruct, Deserialize, Serialize};
 
+use crate::flow::view::View;
 use crate::{
     agent::action::{Action, ActionSpace, ActionSpaceKind},
     cards::content_pack::default_content_pack,
@@ -198,11 +199,18 @@ impl std::error::Error for DecisionSurfaceError {}
 impl Game {
     /// Resolve the object addresses recorded by decision schema version 8.
     /// Invalid or constrained prompts issue no bindings.
-    pub(crate) fn object_candidate_bindings(&self) -> Vec<ObjectCandidateBinding> {
-        self.try_object_candidate_bindings().unwrap_or_default()
+    pub(crate) fn object_candidate_bindings(
+        &self,
+        visible: &View<'_>,
+    ) -> Vec<ObjectCandidateBinding> {
+        self.try_object_candidate_bindings(visible)
+            .unwrap_or_default()
     }
 
-    fn try_object_candidate_bindings(&self) -> Option<Vec<ObjectCandidateBinding>> {
+    fn try_object_candidate_bindings(
+        &self,
+        visible: &View<'_>,
+    ) -> Option<Vec<ObjectCandidateBinding>> {
         if self.is_game_over() {
             return None;
         }
@@ -210,7 +218,7 @@ impl Game {
         let viewer = space.player?;
         wire_player_id(viewer).ok()?;
         match space.kind {
-            ActionSpaceKind::Priority => self.priority_candidate_bindings(&space.actions, viewer),
+            ActionSpaceKind::Priority => self.priority_candidate_bindings(&space.actions, visible),
             ActionSpaceKind::DeclareAttacker if !self.attacker_declaration_is_constrained() => {
                 let (player, attackers) = self.current_attacker_declaration().ok()?;
                 let defenders: Vec<_> = self.declaration_targets(player).collect();
@@ -227,7 +235,7 @@ impl Game {
     fn priority_candidate_bindings(
         &self,
         actions: &[Action],
-        viewer: PlayerId,
+        visible: &View<'_>,
     ) -> Option<Vec<ObjectCandidateBinding>> {
         let mut bindings = Vec::new();
         let mut offers = 0;
@@ -244,7 +252,7 @@ impl Game {
             offers += 1;
             self.state.live(object)?;
             for (index, target) in self
-                .deduplicate_interchangeable_targets(targets, viewer)
+                .deduplicate_interchangeable_targets(targets, visible)
                 .into_iter()
                 .enumerate()
             {
@@ -362,31 +370,49 @@ impl Game {
             .action_space()
             .ok_or(DecisionSurfaceError::NoActiveActionSpace)?;
         Ok(DecisionSurface {
-            projection: self.decision_projection(action_space)?,
+            projection: self
+                .decision_projection(action_space, &self.chooser_view(action_space)?)?,
             actions: action_space.actions.clone(),
             binding: DecisionBinding(self.decision_epoch),
         })
     }
 
-    pub(crate) fn decision_projection(
+    pub(crate) fn chooser_view(
         &self,
+        space: &ActionSpace,
+    ) -> Result<View<'_>, DecisionSurfaceError> {
+        let chooser = space.player.ok_or(DecisionSurfaceError::MissingActor)?;
+        self.view(chooser)
+            .map_err(|e| DecisionSurfaceError::Invariant(e.0))
+    }
+
+    pub(crate) fn decision_projection<'a>(
+        &'a self,
         action_space: &ActionSpace,
+        visible: &View<'a>,
     ) -> Result<DecisionProjection, DecisionSurfaceError> {
-        let actor = action_space
-            .player
-            .ok_or(DecisionSurfaceError::MissingActor)?;
-        let wire_actor = wire_player_id(actor)?;
+        if action_space.player != Some(visible.viewer) {
+            return Err(DecisionSurfaceError::WrongDecision);
+        }
+        let wire_actor = wire_player_id(visible.viewer)?;
         if action_space.actions.is_empty() {
             return Err(DecisionSurfaceError::Invariant(
                 "search action space is empty".to_string(),
             ));
         }
 
+        let mut descriptions = crate::agent::ability_description::TriggerDescriptions::default();
         let mut offers = Vec::with_capacity(action_space.actions.len());
         for action in &action_space.actions {
             let id = next_offer_id(offers.len())?;
             let label = self
-                .action_description(action)
+                .action_description_with_trigger(
+                    visible,
+                    action,
+                    self.action_trigger(action),
+                    &mut descriptions,
+                    None,
+                )
                 .unwrap_or_else(|| format!("{:?}", action.action_type()));
             let public_commitment = match (action_space.kind, action) {
                 (_, Action::PassPriority { .. }) => Some(PublicCommitment::PassPriority),

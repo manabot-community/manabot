@@ -8086,7 +8086,7 @@ mod learn_tests {
                 ..
             }
         ));
-        let reveal = Observation::event_data(&game, events[0], PlayerId(1));
+        let reveal = Observation::event_data(&game.view(PlayerId(1)).unwrap(), events[0]);
         assert_eq!(reveal[0].event_type, EventType::CardRevealed as i32);
         assert_eq!(reveal[0].source_kind, EventEntityKind::Definition as i32);
         assert_eq!(reveal[0].source_id, definition.0 as i32);

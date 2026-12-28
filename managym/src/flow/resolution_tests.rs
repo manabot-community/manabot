@@ -1715,18 +1715,28 @@ fn repeat_pass_captures_project_each_scope_only_to_the_chooser() {
     let (mut game, first, second) = fixture(player);
     let mut frame = super::EffectFrame::new(player, vec![]);
     frame.remember_exact(game.permanent_object(first).unwrap());
-    let first_only = game.remembered_references(&frame.remembered, player);
+    let first_only = game
+        .view(player)
+        .unwrap()
+        .remembered_references(&frame.remembered);
     frame.repeat_pass(vec![]);
     let mut next = frame.remembered[0].clone();
     next.object = game.permanent_object(second).unwrap();
     frame.remembered.push(next);
-    let both = game.remembered_references(&frame.remembered, player);
+    let both = game
+        .view(player)
+        .unwrap()
+        .remembered_references(&frame.remembered);
     frame.repeat_pass(vec![pause()]);
     game.run_frame(frame);
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
 
-    let (chooser, _) = game.try_decision_holder(player).unwrap();
-    let (waiting, _) = game.try_decision_holder(PlayerId(1)).unwrap();
+    let (chooser, _) = game.view(player).unwrap().try_decision_holder().unwrap();
+    let (waiting, _) = game
+        .view(PlayerId(1))
+        .unwrap()
+        .try_decision_holder()
+        .unwrap();
     assert!(waiting.programs.is_empty());
     assert_eq!(
         chooser
@@ -10366,8 +10376,10 @@ fn departed_face_down_spell_cannot_be_named_as_a_trigger_source() {
     let mut frame = EffectFrame::new(controller, Vec::new());
     frame.bind_source(Some(spell), Some(spell));
     for viewer in [controller, PlayerId(1)] {
-        assert!(game.event_lines(&event, viewer).is_empty());
-        let source = game.effect_source_reference(&frame, viewer);
+        assert!(game
+            .event_lines(&event, &game.view(viewer).unwrap())
+            .is_empty());
+        let source = game.view(viewer).unwrap().effect_source_reference(&frame);
         assert_eq!((source.object, source.definition), (None, None));
     }
 }
@@ -12624,7 +12636,8 @@ fn public_vote_distinguishes_identical_permanents_after_first_vote() {
     )).unwrap();
     let voted = game.object_event_ref(objects[0]).unwrap();
     for viewer in [controller, other] {
-        let data = crate::agent::observation::Observation::event_data(&game, event, viewer);
+        let data =
+            crate::agent::observation::Observation::event_data(&game.view(viewer).unwrap(), event);
         assert_eq!(data[0].controller_id, controller.0 as i32);
         assert_eq!(data[0].target_id, voted.entity.0 as i32);
         assert_eq!(data[0].target_incarnation, voted.incarnation as i32);

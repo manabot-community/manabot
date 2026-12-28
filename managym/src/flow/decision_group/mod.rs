@@ -26,6 +26,7 @@ use crate::flow::combat::DeclarationKind;
 use crate::flow::decision::Decision;
 use crate::flow::event::GameEvent;
 use crate::flow::game::Game;
+use crate::flow::view::View;
 use crate::state::ability::LibraryEnd as StateLibraryEnd;
 use crate::state::game_object::{ObjectId, PlayerId};
 use crate::state::zone::ZoneType;
@@ -424,7 +425,7 @@ fn active_spec(game: &Game, viewer: PlayerId) -> DecisionSpec {
 /// Every hidden-zone object `viewer` can currently see: hands of seats sharing
 /// information with `viewer`, plus `library_inspection` across the
 /// suspended decision continuation.
-fn visible_hidden_objects(view: &crate::flow::view::View<'_>) -> BTreeSet<ObjectId> {
+fn visible_hidden_objects(view: &View<'_>) -> BTreeSet<ObjectId> {
     let game = view.game;
     let mut visible = BTreeSet::new();
     for seat in [PlayerId(0), PlayerId(1)] {
@@ -450,7 +451,7 @@ fn visible_hidden_objects(view: &crate::flow::view::View<'_>) -> BTreeSet<Object
 /// True when stepping from step `i` into step `i+1` crossed a hidden-info
 /// boundary (draw, reveal, RNG advance/shuffle, or newly visible hidden object).
 fn crossed_hidden_boundary(
-    view: &crate::flow::view::View<'_>,
+    view: &View<'_>,
     events_before: usize,
     rng_before: &ChaCha8Rng,
     visible_at_start: &BTreeSet<ObjectId>,
@@ -720,14 +721,15 @@ fn format_offer_label(
 }
 
 fn project_offers(
-    game: &Game,
-    actor: PlayerId,
+    visible: &View<'_>,
     frame: &crate::decision::DecisionFrame,
-) -> Vec<DecisionOffer> {
-    let subjects = game.decision_offer_subjects(actor);
-    let mut aliases = game.decision_offer_aliases(actor);
+) -> Result<Vec<DecisionOffer>, AgentError> {
+    let game = visible.game;
+    let subjects = game.try_decision_offer_subjects(visible)?;
+    let mut aliases = game.offer_aliases(visible);
+    let mut descriptions = crate::agent::ability_description::TriggerDescriptions::default();
     let space = game.action_space();
-    frame
+    Ok(frame
         .offers
         .iter()
         .enumerate()
@@ -741,9 +743,14 @@ fn project_offers(
             let label = space
                 .and_then(|s| {
                     s.actions.get(index).map(|action| {
-                        game.action_description(action).unwrap_or_else(|| {
-                            format_offer_label(game, s.kind, action, offer_subjects)
-                        })
+                        game.action_description_with_trigger(
+                            visible,
+                            action,
+                            game.action_trigger(action),
+                            &mut descriptions,
+                            None,
+                        )
+                        .unwrap_or_else(|| format_offer_label(game, s.kind, action, offer_subjects))
                     })
                 })
                 .unwrap_or_else(|| offer.label.clone());
@@ -755,24 +762,28 @@ fn project_offers(
                 aliases: offer_aliases,
             }
         })
-        .collect()
+        .collect())
 }
 
 impl Game {
-    fn build_decision(&self, frame: crate::decision::DecisionFrame) -> ActiveDecision {
+    fn build_decision(
+        &self,
+        frame: crate::decision::DecisionFrame,
+        visible: &View<'_>,
+    ) -> Result<ActiveDecision, AgentError> {
         let actor = PlayerId(frame.actor as usize);
-        let offers = project_offers(self, actor, &frame);
+        let offers = project_offers(visible, &frame)?;
         let address = DecisionAddress {
             viewer: actor.0,
             revision: frame.revision,
             fingerprint: frame.fingerprint,
         };
         let spec = active_spec(self, actor);
-        ActiveDecision {
+        Ok(ActiveDecision {
             address,
             offers,
             spec,
-        }
+        })
     }
 
     pub(crate) fn verify_step(&self, step: &DecisionStep) -> Result<(), AgentError> {
@@ -791,15 +802,12 @@ impl Game {
     /// acting player). Returns `None` when the game is over, there is no
     /// active chooser, or `viewer` is specified and is not the current actor.
     pub fn decision(&self, viewer: Option<PlayerId>) -> Option<ActiveDecision> {
-        if self.is_game_over() {
-            return None;
-        }
-        let frame = self.semantic_decision_frame().ok()?;
+        let (frame, visible) = self.decision_with_view().ok()?;
         let actor = PlayerId(frame.actor as usize);
         if viewer.is_some_and(|requested| requested != actor) {
             return None;
         }
-        Some(self.build_decision(frame))
+        self.build_decision(frame, &visible).ok()
     }
 
     /// Read-only preview of `choice`, optionally bound to `at` for optimistic
@@ -810,8 +818,8 @@ impl Game {
         at: Option<&DecisionAddress>,
         choice: &DecisionChoice,
     ) -> Result<DecisionPreview, AgentError> {
-        let frame = self
-            .semantic_decision_frame()
+        let (frame, visible) = self
+            .decision_with_view()
             .map_err(|error| AgentError(error.to_string()))?;
         let actor = PlayerId(frame.actor as usize);
         if let Some(expected) = at {
@@ -822,7 +830,7 @@ impl Game {
                 return Err(AgentError("stale or unauthorized decision".into()));
             }
         }
-        let decision = self.build_decision(frame);
+        let decision = self.build_decision(frame, &visible)?;
         if let &DecisionChoice::Single { offer_id } = choice {
             if offer_id >= decision.offers.len() {
                 return Ok(DecisionPreview::refused(

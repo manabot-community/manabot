@@ -12,6 +12,7 @@ use serde::{de::IgnoredAny, ser::SerializeStruct, Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
+use crate::flow::view::View;
 use crate::{
     agent::{
         action::AgentError,
@@ -294,13 +295,26 @@ impl Game {
     /// action space. Fails closed on a terminal state or when no external
     /// decision is published.
     pub fn semantic_decision_frame(&self) -> Result<DecisionFrame, SemanticError> {
+        self.decision_with_view().map(|(frame, _)| frame)
+    }
+
+    pub(crate) fn decision_with_view(&self) -> Result<(DecisionFrame, View<'_>), SemanticError> {
         if self.is_game_over() {
             return Err(SemanticError::GameOver);
         }
         let space = self.action_space().ok_or(SemanticError::NoActiveDecision)?;
-        let projection = self.decision_projection(space)?;
+        let visible = self.chooser_view(space)?;
+        Ok((self.frame_for_chooser(space, &visible)?, visible))
+    }
+
+    fn frame_for_chooser<'a>(
+        &'a self,
+        space: &crate::agent::action::ActionSpace,
+        visible: &View<'a>,
+    ) -> Result<DecisionFrame, SemanticError> {
+        let projection = self.decision_projection(space, visible)?;
         let fingerprint = decision_fingerprint(self.decision_epoch, &projection);
-        let object_candidates = self.bind_frame_candidates(&fingerprint);
+        let object_candidates = self.bind_frame_candidates(&fingerprint, visible);
         Ok(DecisionFrame {
             schema_version: SEMANTIC_DECISION_VERSION,
             revision: self.decision_epoch,
@@ -311,8 +325,12 @@ impl Game {
         })
     }
 
-    fn bind_frame_candidates(&self, fingerprint: &str) -> Vec<ObjectCandidateAddress> {
-        let bindings = self.object_candidate_bindings();
+    fn bind_frame_candidates(
+        &self,
+        fingerprint: &str,
+        visible: &View<'_>,
+    ) -> Vec<ObjectCandidateAddress> {
+        let bindings = self.object_candidate_bindings(visible);
         let mut private = self.semantic_object_candidates.borrow_mut();
         bindings
             .into_iter()
@@ -339,11 +357,21 @@ impl Game {
         if self.is_game_over() {
             return Ok(());
         }
-        let offers = self
-            .decision_surface()
+        let space = self
+            .action_space()
+            .ok_or_else(|| AgentError(DecisionSurfaceError::NoActiveActionSpace.to_string()))?;
+        let visible = self
+            .chooser_view(space)
             .map_err(|e| AgentError(e.to_string()))?;
-        let fingerprint = decision_fingerprint(self.decision_epoch, offers.projection());
-        if take(&fingerprint)? && self.bind_frame_candidates(&fingerprint).is_empty() {
+        let projection = self
+            .decision_projection(space, &visible)
+            .map_err(|e| AgentError(e.to_string()))?;
+        let fingerprint = decision_fingerprint(self.decision_epoch, &projection);
+        if take(&fingerprint)?
+            && self
+                .bind_frame_candidates(&fingerprint, &visible)
+                .is_empty()
+        {
             return Err(AgentError(
                 SemanticError::UnknownObjectCandidate.to_string(),
             ));
@@ -355,17 +383,23 @@ impl Game {
     /// `decision` is present only when `viewer` is the acting player, so a
     /// non-acting viewer never sees the actor's legal offers.
     pub fn semantic_observation(&self, viewer: PlayerId) -> Result<Observation, SemanticError> {
-        self.semantic_observation_with_input(viewer)
+        self.semantic_observation_with_input(&self.semantic_view(viewer)?)
             .map(|(observation, _)| observation)
+    }
+
+    pub(crate) fn semantic_view(&self, viewer: PlayerId) -> Result<View<'_>, SemanticError> {
+        self.view(viewer)
+            .map_err(|_| SemanticError::ViewerOutOfBounds(viewer.0))
     }
 
     /// Keep the native input available to capture without projecting the same
     /// viewer state and continuation a second time.
-    pub(crate) fn semantic_observation_with_input(
-        &self,
-        viewer: PlayerId,
+    pub(crate) fn semantic_observation_with_input<'a>(
+        &'a self,
+        visible: &View<'a>,
     ) -> Result<(Observation, AgentObservation), SemanticError> {
-        let (agent_obs, viewer_state_json) = self.semantic_viewer_input(viewer)?;
+        let viewer = visible.viewer;
+        let (agent_obs, viewer_state_json) = self.semantic_viewer_input(visible)?;
         let viewer_state_hash = semantic_viewer_hash(&viewer_state_json);
         #[cfg(feature = "benchmark")]
         let composite_timer =
@@ -376,13 +410,9 @@ impl Game {
         let decision = if self.is_game_over() {
             None
         } else {
-            let actor_is_viewer =
-                self.action_space().and_then(|space| space.player) == Some(viewer);
-            if actor_is_viewer {
-                self.semantic_decision_frame().ok()
-            } else {
-                None
-            }
+            self.action_space()
+                .filter(|space| space.player == Some(viewer))
+                .and_then(|space| self.frame_for_chooser(space, visible).ok())
         };
 
         let observation = Observation {
@@ -414,23 +444,19 @@ impl Game {
     /// no projection is retained across mutations. Fixed-viewer presentation
     /// events remain absent, exactly as in `semantic_observation`.
     pub fn semantic_viewer_state_hash(&self, viewer: PlayerId) -> Result<String, SemanticError> {
-        let (_, viewer_state_json) = self.semantic_viewer_input(viewer)?;
+        let (_, viewer_state_json) = self.semantic_viewer_input(&self.semantic_view(viewer)?)?;
         Ok(semantic_viewer_hash(&viewer_state_json))
     }
 
     /// One owner for viewer validation, privacy and canonical projection bytes.
     fn semantic_viewer_input(
         &self,
-        viewer: PlayerId,
+        visible: &View<'_>,
     ) -> Result<(AgentObservation, String), SemanticError> {
         #[cfg(feature = "benchmark")]
         let projection_timer = crate::benchmark_search::Timer::new("semantic/viewer_projection");
-        if viewer.0 >= self.state.players.len() {
-            return Err(SemanticError::ViewerOutOfBounds(viewer.0));
-        }
-        let agent_obs = AgentObservation::try_for_player(self, viewer)
+        let agent_obs = AgentObservation::for_view(visible, &[])
             .map_err(|error| SemanticError::IllegalCommand(error.0))?;
-        let visible = self.view_for_seat(viewer);
         if !agent_obs.opponent_cards.iter().all(|card| {
             card.zone != ZoneType::Hand
                 || visible
@@ -516,13 +542,14 @@ impl Game {
         let after_revision = self.decision_epoch;
 
         let events = self.take_observation_events();
+        let visible = self.semantic_view(actor)?;
         let event_identities = events
             .iter()
-            .flat_map(|event| AgentObservation::event_data(self, event, actor))
+            .flat_map(|event| AgentObservation::event_data(&visible, event))
             .map(|event| event_identity(&event))
             .collect();
 
-        let observation = self.semantic_observation(actor)?;
+        let (observation, _) = self.semantic_observation_with_input(&visible)?;
         let next_decision = if done {
             None
         } else {
