@@ -5403,6 +5403,14 @@ pub enum Effect {
         /// Exile face down (CR 406.3): hidden until a play grant reveals it.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         face_down: bool,
+        /// Enter the battlefield cloaked (CR 701.58a): face down as a 2/2
+        /// with ward {2}, under the resolving player's control (CR 110.2a).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        cloaked: bool,
+        /// Put the chosen objects in a random order before moving them
+        /// (CR 701.24a), so their order reveals nothing about which is which.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        shuffled: bool,
         /// A stated end replaces the usual shuffle-into-library movement.
         #[serde(skip_serializing_if = "Option::is_none")]
         library_end: Option<LibraryEnd>,
@@ -5499,6 +5507,12 @@ pub enum Effect {
     /// Suspect each permanent `what` names (CR 701.60a): it gains menace and
     /// can't block; one already suspected stays so.
     Suspect {
+        what: ObjectSelector,
+    },
+    /// A permanent that isn't suspected anymore (CR 701.60a): it loses the
+    /// designation, and with it menace and "can't block" from being suspected.
+    /// One that isn't suspected is unchanged.
+    Unsuspect {
         what: ObjectSelector,
     },
     /// Monstrosity `amount` (CR 701.37a): each non-monstrous permanent `what`
@@ -8325,6 +8339,7 @@ impl Effect {
             | Self::UnlockDoor { .. }
             | Self::TurnFaceUp { .. }
             | Self::Suspect { .. }
+            | Self::Unsuspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
             | Self::Untap { .. }
@@ -8524,6 +8539,7 @@ impl Effect {
             | Self::UnlockDoor { .. }
             | Self::TurnFaceUp { .. }
             | Self::Suspect { .. }
+            | Self::Unsuspect { .. }
             | Self::PhaseOut { .. }
             | Self::Untap { .. }
             | Self::RemoveAllCounters { .. }
@@ -8728,6 +8744,7 @@ impl Effect {
             | Self::UnlockDoor { .. }
             | Self::TurnFaceUp { .. }
             | Self::Suspect { .. }
+            | Self::Unsuspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
             | Self::Untap { .. }
@@ -8908,6 +8925,7 @@ impl Effect {
             | Effect::UnlockDoor { what: selector, .. }
             | Effect::TurnFaceUp { what: selector }
             | Effect::Suspect { what: selector }
+            | Effect::Unsuspect { what: selector }
             | Effect::Monstrosity { what: selector, .. }
             | Effect::PhaseOut { what: selector }
             | Effect::Tap { what: selector }
@@ -9118,6 +9136,7 @@ impl Effect {
             | Self::UnlockDoor { .. }
             | Self::TurnFaceUp { .. }
             | Self::Suspect { .. }
+            | Self::Unsuspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
             | Self::Untap { .. }
@@ -9435,6 +9454,7 @@ impl Effect {
             | Self::UnlockDoor { .. }
             | Self::TurnFaceUp { .. }
             | Self::Suspect { .. }
+            | Self::Unsuspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
             | Self::Untap { .. }
@@ -10051,6 +10071,8 @@ impl Effect {
         Effect::Move {
             unrevealed,
             face_down: false,
+            cloaked: false,
+            shuffled: false,
             library_end: None,
             library_depth: None,
             what,
@@ -10105,6 +10127,8 @@ impl Effect {
         Effect::Move {
             unrevealed: false,
             face_down: false,
+            cloaked: false,
+            shuffled: false,
             library_end: Some(end),
             library_depth: None,
             what,
@@ -10147,6 +10171,8 @@ impl Effect {
             Effect::Move {
                 unrevealed: false,
                 face_down: false,
+                cloaked: false,
+                shuffled: false,
                 library_end: None,
                 library_depth: None,
                 what: ObjectSelector::Moved,
@@ -10174,6 +10200,8 @@ impl Effect {
         Self::Move {
             unrevealed: false,
             face_down: false,
+            cloaked: false,
+            shuffled: false,
             what,
             to: ZoneType::Battlefield,
             tapped,
@@ -10233,6 +10261,8 @@ impl Effect {
         Effect::Move {
             unrevealed: false,
             face_down: false,
+            cloaked: false,
+            shuffled: false,
             library_end: None,
             library_depth: None,
             what,
@@ -10269,6 +10299,8 @@ impl Effect {
         Effect::Move {
             unrevealed: false,
             face_down: false,
+            cloaked: false,
+            shuffled: false,
             library_end: None,
             library_depth: None,
             what,
@@ -10292,6 +10324,8 @@ impl Effect {
             Effect::Move {
                 unrevealed: false,
                 face_down: true,
+                cloaked: false,
+                shuffled: false,
                 library_end: None,
                 library_depth: None,
                 what,

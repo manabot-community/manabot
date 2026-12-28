@@ -1021,7 +1021,8 @@ impl ContinuousEffectData {
             &effect.modification,
             &subject,
             match effect.duration {
-                crate::state::effect::EffectDuration::WhileAffectedHasCounter(_) => {
+                crate::state::effect::EffectDuration::WhileAffectedHasCounter(_)
+                | crate::state::effect::EffectDuration::WhileAffectedHasDesignation(_) => {
                     format!("{:?}", effect.duration)
                 }
                 duration => <&'static str>::from(duration).to_owned(),

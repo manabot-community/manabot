@@ -43,6 +43,10 @@ export function effectLabel(effect: ContinuousEffect): string {
     const kind = tellCounter(counter[1].replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase());
     duration = `while it has ${/^[aeiou]/.test(kind) ? 'an' : 'a'} ${kind} counter`;
   }
+  const designation = /^WhileAffectedHasDesignation\((\w+)\)$/.exec(effect.duration);
+  if (designation) {
+    duration = `while it is ${designation[1].replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()}`;
+  }
   return [effect.source ?? 'An effect', duration].filter(Boolean).join(', ');
 }
 
