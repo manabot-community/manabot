@@ -97,6 +97,21 @@
     "text_box": "You may look at the top card of your library any time.\nOnce each turn, you may cast a creature spell with power 2 or less from the top of your library."
   },
   {
+    "key": "mkm.audience_with_trostani",
+    "scryfall_id": "8b4b7b29-b1c1-4413-80d9-3c8585ed8eb4",
+    "name": "Audience with Trostani",
+    "mana_cost": "{2}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "CreateToken", "token": "token.plant_0_1_g", "count": 1},
+      {
+        "effect": "DrawCards",
+        "count": {"value": "DistinctPermanentNames", "token": true, "card_type": "Creature"}
+      }
+    ],
+    "text_box": "Create a 0/1 green Plant creature token, then draw cards equal to the number of differently named creature tokens you control."
+  },
+  {
     "key": "mkm.axebane_ferox",
     "scryfall_id": "3ddd5e33-5a58-4321-8742-236d6cc6f4f4",
     "name": "Axebane Ferox",
@@ -187,6 +202,34 @@
       }
     ],
     "text_box": "When this enchantment enters, it deals 3 damage to target creature an opponent controls.\nWhenever one or more creatures die, mill a card and put a bloodstain counter on this enchantment. Then sacrifice it if it has five or more bloodstain counters on it. When you do, return target creature card from your graveyard to your hand."
+  },
+  {
+    "key": "mkm.call_a_surprise_witness",
+    "scryfall_id": "e9e844d2-80de-4473-acd3-c39c1b11246f",
+    "name": "Call a Surprise Witness",
+    "mana_cost": "{1}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Graveyard"],
+          "whose": {"owned_by": "You"},
+          "card_type": "Creature",
+          "max_mana_value": 3
+        },
+        "to": "Battlefield"
+      },
+      {"effect": "PutCounters", "on": "Moved", "kind": "flying", "amount": 1},
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Moved",
+        "modification": {"AddSubtypes": ["Spirit"]},
+        "duration": "Indefinite"
+      }
+    ],
+    "text_box": "Return target creature card with mana value 3 or less from your graveyard to the battlefield. Put a flying counter on it. It's a Spirit in addition to its other types."
   },
   {
     "key": "mkm.candlestick",
@@ -375,6 +418,42 @@
       }
     ],
     "text_box": "Whenever a creature you control enters, you gain 1 life.\nTo solve — You've gained 5 or more life this turn. (If unsolved, solve at the beginning of your end step.)\nSolved — Sacrifice this Case: Creature cards in your graveyard gain \"You may cast this card from your graveyard\" until end of turn."
+  },
+  {
+    "key": "mkm.cerebral_confiscation",
+    "scryfall_id": "3c3c3d15-b775-44a2-91ea-4abcc3cf2dba",
+    "name": "Cerebral Confiscation",
+    "mana_cost": "{2}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [{"effect": "Discard", "who": "Target", "count": 2}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "RevealHandDiscardChosen",
+                  "player": "Target",
+                  "predicate": {"none_of": [{"card_type": "Land"}]}
+                }
+              ]
+            }
+          ]
+        ],
+        "min": 1,
+        "up_to": 1
+      }
+    },
+    "text_box": "Choose one —\n• Target opponent discards two cards.\n• Target opponent reveals their hand. You choose a nonland card from it. That player discards that card."
   },
   {
     "key": "mkm.chalk_outline",
@@ -2116,6 +2195,43 @@
     "text_box": "Flash\nWhen this enchantment enters, target creature gets -4/-4 until end of turn.\nWhenever one or more creature cards leave your graveyard, each opponent loses 1 life and you gain 1 life."
   },
   {
+    "key": "mkm.soul_search",
+    "scryfall_id": "0f852937-381d-4445-99d3-2ecb8af6bb6a",
+    "name": "Soul Search",
+    "mana_cost": "{W}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"},
+            "predicate": {"none_of": [{"card_type": "Land"}]},
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Exile"},
+              {
+                "effect": "If",
+                "condition": {
+                  "if": "Compare",
+                  "left": {"value": "Property", "of": "Moved", "property": "ManaValue"},
+                  "op": "Le",
+                  "right": 1
+                },
+                "then": [
+                  {"effect": "CreateToken", "token": "token.spirit_1_1_wb_flying", "count": 1}
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Target opponent reveals their hand. You choose a nonland card from it. Exile that card. If the card's mana value is 1 or less, create a 1/1 white and black Spirit creature token with flying."
+  },
+  {
     "key": "mkm.steamcore_scholar",
     "scryfall_id": "6bbf7394-9b17-45f8-a25b-d865e8452b2c",
     "name": "Steamcore Scholar",
@@ -2147,6 +2263,35 @@
       }
     ],
     "text_box": "Flying, vigilance\nWhen this creature enters, draw two cards. Then discard two cards unless you discard an instant or sorcery card or a creature card with flying."
+  },
+  {
+    "key": "mkm.suspicious_detonation",
+    "scryfall_id": "6e280482-ed7e-4011-899e-096ff7bd4c41",
+    "name": "Suspicious Detonation",
+    "mana_cost": "{4}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 4,
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "TurnHistory", "who": "You", "count": "ArtifactsSacrificed"},
+          "op": "Ge",
+          "right": 1
+        },
+        "change": {"Reduce": {"amount": {"Generic": 3}}}
+      },
+      "CantBeCountered"
+    ],
+    "text_box": "This spell costs {3} less to cast if you've sacrificed an artifact this turn.\nThis spell can't be countered. (This includes by the ward ability.)\nSuspicious Detonation deals 4 damage to target creature."
   },
   {
     "key": "mkm.teysa_opulent_oligarch",
@@ -2193,6 +2338,28 @@
       }
     ],
     "text_box": "Deathtouch\nAt the beginning of your end step, investigate for each opponent who lost life this turn.\nWhenever a Clue you control is put into a graveyard from the battlefield, create a 1/1 white and black Spirit creature token with flying. This ability triggers only once each turn."
+  },
+  {
+    "key": "mkm.they_went_this_way",
+    "scryfall_id": "f4a31d4a-34bc-46b4-b20f-a5460191b35d",
+    "name": "They Went This Way",
+    "mana_cost": "{2}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"supertype": "basic", "card_type": "Land"},
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+          "ShuffleLibrary"
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      },
+      {"effect": "Investigate", "token": "token.clue"}
+    ],
+    "text_box": "Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. Investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
   },
   {
     "key": "mkm.thinking_cap",
@@ -2278,6 +2445,63 @@
     ],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
     "text_box": "({T}: Add {U} or {R}.)\nThis land enters tapped.\nWhen this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
+  },
+  {
+    "key": "mkm.torch_the_witness",
+    "scryfall_id": "22bbf709-d8e9-4e3b-8ec8-206f1b2162b3",
+    "name": "Torch the Witness",
+    "mana_cost": "{X}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": {"value": "Arithmetic", "op": "Mul", "left": 2, "right": "X"},
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      },
+      {
+        "effect": "If",
+        "condition": {"if": "Compare", "left": "ExcessDamage", "op": "Gt", "right": 0},
+        "then": [{"effect": "Investigate", "token": "token.clue"}]
+      }
+    ],
+    "text_box": "Torch the Witness deals twice X damage to target creature. If excess damage was dealt to that creature this way, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
+  },
+  {
+    "key": "mkm.treacherous_greed",
+    "scryfall_id": "7c0ee59f-439a-47ab-b543-e0e013419f12",
+    "name": "Treacherous Greed",
+    "mana_cost": "{1}{W}{B}",
+    "types": ["Instant"],
+    "additional_costs": [
+      {
+        "Pay": {
+          "cost": "Sacrifice",
+          "predicate": {"card_type": "Creature", "has_dealt_damage_this_turn": true}
+        }
+      }
+    ],
+    "spell_effects": [
+      {"effect": "DrawCards", "count": 3},
+      {"effect": "LoseLife", "player": "EachOpponent", "amount": 3},
+      {"effect": "GainLife", "amount": 3}
+    ],
+    "text_box": "As an additional cost to cast this spell, sacrifice a creature that dealt damage this turn.\nDraw three cards. Each opponent loses 3 life and you gain 3 life."
+  },
+  {
+    "key": "mkm.unauthorized_exit",
+    "scryfall_id": "7695437c-1b7e-4163-aade-ca79b9c70e15",
+    "name": "Unauthorized Exit",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Target", "zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+        "to": "Hand"
+      },
+      {"effect": "Surveil", "count": 1}
+    ],
+    "text_box": "Return target nonland permanent to its owner's hand. Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
   },
   {
     "key": "mkm.undercity_sewers",

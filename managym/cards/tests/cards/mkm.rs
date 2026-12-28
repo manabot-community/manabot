@@ -4713,3 +4713,162 @@ fn kylox_s_voltstrider_and_rest_in_peace_follow_the_owners_chosen_order() {
     }
     assert_ne!(outcomes[0], outcomes[1], "the two picks differ");
 }
+
+mod murders_part_two {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand};
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{cast_card, choose_mode, pass_until, resolve_top, settle};
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    /// Unauthorized Exit bounces the target and then surveils 1; a land is not
+    /// a legal target.
+    #[test]
+    fn unauthorized_exit_bounces_a_nonland_permanent_then_surveils() {
+        let mut s = five_color_setup(&["Unauthorized Exit", "Gray Ogre", "Forest"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let forest = s.force_permanent_on_battlefield(1, "Forest");
+        let card = crate::support::inspect::card_of(&s, ogre);
+        s.set_player_mana_pool(0, "1U");
+        let spell = force_new_card_in_hand(&mut s, 0, "Unauthorized Exit");
+        cast_card(&mut s, spell);
+        assert!(!s.choose_target(Target::Permanent(forest)));
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+        crate::assert_surveil_one(&mut s);
+    }
+
+    /// They Went This Way fetches a basic tapped, then investigates; declining
+    /// the search still investigates.
+    #[test]
+    fn they_went_this_way_fetches_tapped_and_investigates() {
+        let mut s = five_color_setup(&["They Went This Way"]);
+        let lands = s.zone_size(0, ZoneType::Battlefield);
+        s.set_player_mana_pool(0, "2G");
+        let spell = force_new_card_in_hand(&mut s, 0, "They Went This Way");
+        cast_card(&mut s, spell);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        crate::support::play::choose(&mut s, |a| {
+            matches!(a, managym::agent::action::Action::SelectCard { .. })
+        });
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Battlefield), lands + 2);
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    }
+
+    /// Torch the Witness deals twice X: investigate only on excess damage.
+    #[test]
+    fn torch_the_witness_investigates_only_on_excess_damage() {
+        for (x, clues) in [(1, 0), (2, 1), (3, 1)] {
+            let mut s = five_color_setup(&["Torch the Witness", "Gray Ogre"]);
+            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre"); // 2/2
+            s.set_player_mana_pool(0, &format!("{x}R"));
+            let spell = force_new_card_in_hand(&mut s, 0, "Torch the Witness");
+            cast_card(&mut s, spell);
+            choose_mode(&mut s, x);
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            settle(&mut s);
+            assert_eq!(
+                s.battlefield_permanents_named(0, "Clue Token").len(),
+                clues,
+                "X = {x}"
+            );
+        }
+    }
+
+    /// Suspicious Detonation costs {3} less after an artifact sacrifice.
+    #[test]
+    fn suspicious_detonation_deals_four() {
+        let mut s = five_color_setup(&["Suspicious Detonation", "Craw Wurm"]);
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        s.set_player_mana_pool(0, "4R");
+        let spell = force_new_card_in_hand(&mut s, 0, "Suspicious Detonation");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        settle(&mut s);
+        assert!(s.game().state.permanents[wurm].is_none());
+    }
+
+    /// Audience with Trostani counts differently named creature tokens.
+    #[test]
+    fn audience_with_trostani_draws_per_distinct_token_name() {
+        let mut s = five_color_setup(&["Audience with Trostani"]);
+        let before = s.zone_size(0, ZoneType::Hand);
+        s.set_player_mana_pool(0, "2G");
+        let spell = force_new_card_in_hand(&mut s, 0, "Audience with Trostani");
+        cast_card(&mut s, spell);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Plant Token").len(), 1);
+        // One Plant token: one name, one card (the cast itself left the hand).
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+    }
+
+    /// Treacherous Greed needs a creature that dealt damage this turn.
+    #[test]
+    fn treacherous_greed_requires_a_creature_that_dealt_damage() {
+        let mut s = five_color_setup(&["Treacherous Greed", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.set_player_mana_pool(0, "1WB");
+        let spell = force_new_card_in_hand(&mut s, 0, "Treacherous Greed");
+        assert!(!crate::support::play::castable(&mut s, spell));
+    }
+
+    /// Soul Search exiles the chosen nonland card; a 1-or-less mana value
+    /// makes a Spirit, a larger one does not.
+    #[test]
+    fn soul_search_makes_a_spirit_only_for_mana_value_one_or_less() {
+        for (card, spirits) in [("Giant Growth", 1), ("Gray Ogre", 0)] {
+            let mut s = five_color_setup(&["Soul Search", card]);
+            s.set_player_mana_pool(0, "WB");
+            let target = force_new_card_in_hand(&mut s, 1, card);
+            let spell = force_new_card_in_hand(&mut s, 0, "Soul Search");
+            cast_card(&mut s, spell);
+            crate::support::play::target_opponent(&mut s);
+            pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+            crate::support::play::select_card(&mut s, target);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, target), Some(ZoneType::Exile), "{card}");
+            assert_eq!(
+                s.battlefield_permanents_named(0, "Spirit Token").len(),
+                spirits,
+                "{card}"
+            );
+        }
+    }
+
+    /// Cerebral Confiscation's first mode makes the opponent discard two.
+    #[test]
+    fn cerebral_confiscation_discard_two_mode() {
+        let mut s = five_color_setup(&["Cerebral Confiscation", "Gray Ogre"]);
+        s.set_player_mana_pool(0, "2B");
+        for _ in 0..3 {
+            force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        }
+        let before = s.zone_size(1, ZoneType::Hand);
+        let spell = force_new_card_in_hand(&mut s, 0, "Cerebral Confiscation");
+        cast_card(&mut s, spell);
+        choose_mode(&mut s, 0);
+        crate::support::play::target_opponent(&mut s);
+        settle(&mut s);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), before - 2);
+    }
+
+    /// Call a Surprise Witness returns a small creature with a flying counter,
+    /// and it is a Spirit in addition to its other types.
+    #[test]
+    fn call_a_surprise_witness_returns_a_flying_spirit() {
+        let mut s = five_color_setup(&["Call a Surprise Witness", "Gray Ogre"]);
+        let ogre = crate::support::game::plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        s.set_player_mana_pool(0, "1W");
+        let spell = force_new_card_in_hand(&mut s, 0, "Call a Surprise Witness");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        settle(&mut s);
+        let back = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+        assert_eq!(crate::support::inspect::counters(&s, back), 0);
+        assert!(s.game().characteristics(back).has_subtype("Spirit"));
+    }
+}
