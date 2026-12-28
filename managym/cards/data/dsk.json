@@ -7078,6 +7078,25 @@
     }
   },
   {
+    "key": "dsk.paranormal_analyst",
+    "scryfall_id": "60cf954a-5503-460c-8720-8960842eea47",
+    "name": "Paranormal Analyst",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Detective"],
+    "power": 1,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Performs", "who": "You", "any_of": ["ManifestDread"]},
+          "program": [{"effect": "Move", "what": "Remembered", "to": "Hand"}]
+        }
+      }
+    ],
+    "text_box": "Whenever you manifest dread, put a card you put into your graveyard this way into your hand."
+  },
+  {
     "key": "dsk.patched_plaything",
     "scryfall_id": "513da431-4f3a-4f4a-8be4-7e162dd93307",
     "name": "Patched Plaything",

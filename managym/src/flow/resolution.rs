@@ -7665,6 +7665,14 @@ impl Game {
                 let looked = self.library_top_objects(player, count);
                 self.remember_library_objects(player, &looked, Audience::Owner);
                 let bind = entry.face == EntryFace::Cloaked || super::decision::reads_moved(frame);
+                if entry.face != EntryFace::Cloaked {
+                    // CR 701.62b: manifesting dread is announced even from a
+                    // library of fewer than two cards.
+                    frame.complete_with_event(GameEvent::ManifestedDread {
+                        player,
+                        graveyard_cards: Vec::new(),
+                    });
+                }
                 match looked.as_slice() {
                     [] => {
                         if bind {

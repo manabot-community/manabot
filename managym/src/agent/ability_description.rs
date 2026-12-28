@@ -1335,6 +1335,7 @@ fn keyword_action_text(who: Actor, action: KeywordAction) -> String {
         KeywordAction::Scry => ("scry", "scries"),
         KeywordAction::Proliferate => ("proliferate", "proliferates"),
         KeywordAction::Surveil => ("surveil", "surveils"),
+        KeywordAction::ManifestDread => ("manifest dread", "manifests dread"),
         KeywordAction::Connive => ("connive", "connives"),
         KeywordAction::Investigate => ("investigate", "investigates"),
         KeywordAction::Forage => ("forage", "forages"),
@@ -1756,6 +1757,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
                             }
                             KeywordAction::Scry => "scried".into(),
                             KeywordAction::Surveil => "surveilled".into(),
+                            KeywordAction::ManifestDread => "manifested dread".into(),
                             KeywordAction::Connive => "connived".into(),
                             KeywordAction::Investigate => "investigated".into(),
                             KeywordAction::Forage => "foraged".into(),

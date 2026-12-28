@@ -411,6 +411,7 @@ impl PlayerTurnHistory {
             KeywordAction::Connive
             | KeywordAction::Investigate
             | KeywordAction::Forage
+            | KeywordAction::ManifestDread
             | KeywordAction::GiveGift => false,
             KeywordAction::Proliferate => self.proliferated,
             KeywordAction::Discard => self.cards_discarded > 0,

@@ -3117,8 +3117,33 @@ impl Game {
                 self.advance_resolution_payment(payment, frame)?;
                 return Ok(None);
             }
-            ReturnAction::Event(event) => {
-                if matches!(event, GameEvent::Surveilled { .. }) {
+            ReturnAction::Event(mut event) => {
+                if let GameEvent::ManifestedDread {
+                    player,
+                    graveyard_cards,
+                } = &mut event
+                {
+                    // Only cards that actually reached the graveyard count; a
+                    // replacement that exiled the card leaves nothing to take.
+                    let reads = reads_moved(&frame);
+                    let child_results = child.results;
+                    *graveyard_cards = child_results
+                        .as_ref()
+                        .map(|r| r.this_way.clone())
+                        .unwrap_or_default()
+                        .into_iter()
+                        .filter(|&object| {
+                            self.state.zones.zone_of(object) == Some(ZoneType::Graveyard)
+                        })
+                        .collect();
+                    let _ = player;
+                    if reads {
+                        let results = frame.results_mut();
+                        (results.moved, results.moved_from) = child_results
+                            .map(|r| (r.moved, r.moved_from))
+                            .unwrap_or_default();
+                    }
+                } else if matches!(event, GameEvent::Surveilled { .. }) {
                     frame.results_mut().this_way =
                         child.results.map(|r| r.this_way).unwrap_or_default();
                 } else if matches!(event, GameEvent::Investigated { .. }) {
@@ -5913,7 +5938,7 @@ impl Game {
                     .filter(|other| *other != object)
                     .collect();
                 self.forget_public_library_prefix(player, looked_len);
-                let bind = reads_moved(&suspended.execution);
+                let bind = suspended.execution.callers.last().is_some_and(reads_moved);
                 let manifest = self.face_down_batch(
                     object,
                     ZoneEntry::manifested(player),
@@ -5930,7 +5955,7 @@ impl Game {
                         },
                     )
                 });
-                suspended.execution.batch = Some(self.event_batch(EventBinding::None, milled));
+                suspended.execution.batch = Some(self.event_batch(EventBinding::ThisWay, milled));
                 suspended.execution.push(
                     Frame {
                         batch: Some(manifest),

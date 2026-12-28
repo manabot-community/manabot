@@ -2812,6 +2812,9 @@ pub enum KeywordAction {
     Earthbend,
     Firebend,
     Airbend,
+    /// Manifesting dread (CR 701.62): once per instruction, even when fewer
+    /// than two cards were looked at (CR 701.62b).
+    ManifestDread,
     /// Discarding a card (CR 701.9): once for each card put into its
     /// owner's graveyard from their hand.
     Discard,

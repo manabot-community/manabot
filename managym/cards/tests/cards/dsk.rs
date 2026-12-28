@@ -4406,6 +4406,57 @@ fn dissection_tools_attach_to_the_manifested_card_not_the_milled_one() {
 }
 
 #[test]
+fn paranormal_analyst_returns_the_card_manifest_dread_put_into_the_graveyard() {
+    use crate::support::{
+        inspect::{now, zone_of},
+        play::{cast, resolve_top, select_card, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Dissection Tools", "Paranormal Analyst", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Paranormal Analyst");
+    let [kept, milled] = pin_top(&mut s, &["Gray Ogre", "Forest"])
+        .try_into()
+        .unwrap();
+    cast(&mut s, "Dissection Tools");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, kept);
+    settle(&mut s);
+    // The Analyst's trigger is on the stack above the Tools' pending attach.
+    while s.game().state.stack_objects.len() > 0 {
+        resolve_top(&mut s);
+    }
+
+    assert_eq!(zone_of(&s, now(&s, milled)), Some(ZoneType::Hand));
+    assert!(s.game().state[now(&s, kept)].is_face_down());
+}
+
+#[test]
+fn paranormal_analyst_triggers_on_a_short_library_and_returns_nothing() {
+    use crate::support::{
+        inspect::{hand, library},
+        play::{cast, resolve_top, spend_colorless},
+    };
+    for remaining in [0, 1] {
+        let mut s = five_color_setup(&["Manifest Dread", "Paranormal Analyst"]);
+        s.force_permanent_on_battlefield(0, "Paranormal Analyst");
+        cast(&mut s, "Manifest Dread");
+        spend_colorless(&mut s);
+        for card in library(&s, 0).into_iter().skip(remaining) {
+            s.game_mut().move_object(card, ZoneType::Exile);
+        }
+        let before = hand(&s, 0).len();
+        resolve_top(&mut s);
+        // CR 701.62b: the trigger still goes on the stack.
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        resolve_top(&mut s);
+        assert_eq!(hand(&s, 0).len(), before);
+    }
+}
+
+#[test]
 fn unable_to_scream_shows_its_turn_up_restriction_only_on_face_down_creatures() {
     use managym::state::game_object::Target;
 
@@ -15755,5 +15806,9 @@ fn niko_exiling_oblivious_bookworm_does_not_trigger_shards_at_end_step() {
     let hand = s.zone_size(0, ZoneType::Hand);
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand, "nothing drew");
-    assert_eq!(s.battlefield_permanents_named(0, "Oblivious Bookworm").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Oblivious Bookworm")
+            .len(),
+        1
+    );
 }

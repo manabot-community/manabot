@@ -3458,6 +3458,7 @@ impl Observation {
             | GameEvent::CoinFlipped { .. }
             | GameEvent::DieRolled { .. }
             | GameEvent::Surveilled { .. }
+            | GameEvent::ManifestedDread { .. }
             | GameEvent::Connived { .. }
             | GameEvent::RingTempted { .. }
             | GameEvent::Investigated { .. }
