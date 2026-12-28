@@ -6237,7 +6237,7 @@ Spirit whose size equals the count.
 
 `Effect::Investigate` proposes one Clue through `ProposedEvent::CreateTokens`.
 When the batch completes, `ObjectSelector::Created` sees the resulting tokens
-and `GameEvent::Investigated` fires once for `frame.controller`, even if a
+and `GameEvent::Investigated` fires once for `frame.actor`, even if a
 replacement created several tokens or no Clue at all. `PerformedThisTurn`
 does not track investigations.
 
@@ -6341,6 +6341,27 @@ triggers again at pre-priority stabilization.
 A single instruction can make several changes between checks. The untap step
 also has no mid-step check.
 
+**Execution frames.** A suspended resolution owns one flat
+`Execution { frames: Vec<Frame>, root: RootCompletion }` call stack in
+[`flow/decision.rs`](../managym/src/flow/decision.rs) instead of nested parent
+pointers. For example, when a spell runs `ForPlayer`, `ForEachColor`, or Endure
+and pauses for a choice, the engine pushes a lexical block frame
+(`ReturnAction::PopForPlayer` or `ReturnAction::NextColor`) that moves the
+parent's `scope` and `results` down and back on pop while switching only
+`actor` or the bound color — so later instructions still read what the body
+moved, `CountersPut` accumulates across colors, and
+`frame.env.resolving_controller` stays fixed without pushing synthetic
+`Effect::RestoreController` or `Effect::BindColor` instructions (those variants
+remain dormant in `state/src/ability.rs` only for `0.4.x` wire compatibility).
+Scope frames (`Selection`, `NextTarget`, `Pass`, `Connive`, `Event`,
+`Manifested`, `ResolutionPayment`, `StateBased`, `Resume`, `Return`) share
+immutable invocation metadata via `Arc<FrameEnv>`, clone
+`Option<Box<FrameScope>>` down, start `Option<Box<FrameResults>>` empty, and
+merge results back only through their `ReturnAction`.
+[`state/hash.rs`](../managym/src/state/hash.rs) projects the stack to the v61
+JSON layout so `MATCH_STATE_HASH_VERSION = 61` digests and `PolicyInput` rows
+stay identical.
+
 **Proposed events.** Damage, life change, mill, destruction, counter change,
 zone movement and turn beginning are submitted as a typed `ProposedEvent` before
 any state mutates.
@@ -6366,6 +6387,25 @@ chooses whether Crystal Barricade prevents a Bolt on another of their creatures
 before a damage doubler applies. Lifelink uses the damage actually dealt by
 each source. Angels of Vitality replace that source's gain before the damage
 batch commits.
+
+Inside [`flow/proposed_event.rs`](../managym/src/flow/proposed_event.rs), an
+`EventBatch` stores an append-only `SmallVec<[EventNode; 1]>` alongside its
+execution `order: SmallVec<[EventId; 1]>` and optional boxed `BatchResources`.
+Each `EventNode` carries a stable batch-local `EventId`, its source proposal
+`ordinal` (shared by split siblings), and boxed `EventExtras` for cold entry,
+damage, destroy, draw, and move fields. Replacements return
+`Rewrite::{Keep, Replace, Split, Suppress, Ask}`: doubling a single Lightning
+Bolt with Twinflame Tyrant edits that node in place (`Rewrite::Replace`) with
+zero heap allocation via `try_commit_single_event`, while redirecting 2 of 4
+damage with Harm's Way or splitting damage with Nomads en-Kor appends child
+`EventNode`s (`Rewrite::Split`), inserts their `EventId`s into `order`, and
+deducts the shield's remaining budget from `BatchResources` without
+invalidating other `RedirectionRecipient` `EventId`s. Caller-less immediate
+batches (`complete_immediate_batch`, `apply_immediate_event`) continue to
+decline optional entry copies and declinable replacements and return
+`Err(AgentError)` instead of panicking if they reach a mandatory choice.
+[`state/hash.rs`](../managym/src/state/hash.rs) preserves the v61 layout of
+suspended batches and redirections.
 
 `Effect::Connive { what, count }` evaluates N once as the instruction resolves
 (CR 608.2h). For N ≤ 0, there is no event to replace or trigger on
@@ -6820,6 +6860,23 @@ Crew and saddle prompts show the power still owed, and the resulting ability
 points to each creature tapped to pay it. A triggered ability on the stack
 points to its source permanent, like an activated one.
 
+**Payment solver boundary.** Feasibility checks, legal next-step filtering (so
+unpayable casts, modes, or taps never enter the RL action mask), and automatic
+witness planning share one `PaymentProblem<'a>` interface in
+[`flow/mana/problem.rs`](../managym/src/flow/mana/problem.rs). For example,
+when evaluating candidate casts or activations on a board with Coalition Relic,
+Selvala, Krark-Clan Ironworks, or Hogaak, the engine builds one `PaymentModel`
+supply snapshot per player and decision boundary (guided by each face's
+compiled `PaymentMask` and `BoardArithmeticProfile`) and borrows it into a
+`PaymentProblem` per candidate (`for_cost`, `for_current_payment`,
+`for_announced`, `for_mana_choice`, `for_upfront`). `PaymentProblem` owns the
+five-tier dispatch (`direct` → `matcher::SupplyIndex` → `projected` →
+`coupled::CoupledSearch` → `autotapper`) behind `is_feasible() -> bool`,
+`step_is_legal(..) -> bool`, `witness() -> Option<Vec<PaymentStep>>`,
+`choose_auto_taps`, and `next_auto_step`, preserving `ManaProduction::Split`
+staging and count-before-tapping without rebuilding the supply model per
+candidate.
+
 ## Worlds
 
 The engine has no world label. `managym.world_identity()`
@@ -6981,6 +7038,9 @@ shuffles.
 | --- | --- |
 | Turn, priority, stack, combat | [`managym/src/flow/`](../managym/src/flow/) |
 | Decisions and forced play | `Game::tick`, `publish_action_space` in [`flow/tick.rs`](../managym/src/flow/tick.rs) |
+| Execution frames | `Execution`, `Frame`, `FrameEnv`, `ReturnAction` in [`flow/decision.rs`](../managym/src/flow/decision.rs) |
+| Proposed event batches | `EventBatch`, `EventNode`, `EventId`, `Rewrite` in [`flow/proposed_event.rs`](../managym/src/flow/proposed_event.rs) |
+| Payment solver | `PaymentProblem`, `PaymentModel` in [`flow/mana/problem.rs`](../managym/src/flow/mana/problem.rs) and [`flow/mana.rs`](../managym/src/flow/mana.rs) |
 | Decision view | `Game::try_decision_view` in [`decision_view.rs`](../managym/src/decision_view.rs) |
 | Hidden information | `KnowledgeState`, `Audience` in [`flow/knowledge.rs`](../managym/src/flow/knowledge.rs) |
 | Viewer permissions | `View<'a>` (`game.view`) in [`flow/view.rs`](../managym/src/flow/view.rs) |

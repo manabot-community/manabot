@@ -339,6 +339,25 @@ compute the requested facts from the actual face.
   before moves or shuffles erase evidence. Borrow [`game.view(viewer)?`](src/flow/view.rs)
   once per position to share visibility checks across observations, policy input,
   descriptions and sampling. See [viewer roles](../docs/engine.md#observations).
+- **Execution stack** lives in [`Execution`](src/flow/decision.rs)
+  (`frames: Vec<Frame>`, single stack-bottom `root: RootCompletion`). Each
+  `Frame` shares invocation metadata through `Arc<FrameEnv>` and splits boxed
+  locals by lifetime into `FrameScope` (inherited by child scopes) and
+  `FrameResults` (fresh per scope, merged up only by `ReturnAction`). Block
+  frames (`ForPlayer`, `ForEachColor`, Endure) move the parent's `scope` and
+  `results` down and back instead of pushing synthetic queue instructions. See
+  [execution frames](../docs/engine.md#resolution-contracts).
+- **Event-graph batches** in [`flow/proposed_event.rs`](src/flow/proposed_event.rs)
+  keep an append-only `SmallVec<[EventNode; 1]>` and execution
+  `order: SmallVec<[EventId; 1]>` with boxed `EventExtras` and
+  `BatchResources`. Replacements return `Rewrite::{Keep, Replace, Split,
+  Suppress, Ask}`, keeping `EventId` handles stable across splits and running
+  ordinary single-event commits on the stack with no heap allocation.
+- **Unified payment solver** in [`flow/mana/problem.rs`](src/flow/mana/problem.rs)
+  pairs a borrowed `PaymentModel` supply snapshot with one candidate demand in
+  `PaymentProblem<'a>`, owning the five-tier dispatch (`direct` →
+  `matcher::SupplyIndex` → `projected` → `coupled::CoupledSearch` →
+  `autotapper`) for feasibility, legal next-step filtering, and witnesses.
 
 In a game every object has a kind (`ObjectKind::Card`, `Token`, `Emblem` or
 `Copy`): a token is never
@@ -1693,8 +1712,12 @@ the whole chosen clause, including retargeting. Named searches retain native
 permission to inspect the searched zones only during the instruction. Semantic
 capture uses that permission too.
 
-Mana offers and waterbend affordability ask whether payment can finish.
-Automatic production uses an executable witness from `flow/mana.rs`.
+Mana offers, legal next-step filtering, and waterbend affordability ask a
+`PaymentProblem` built over one borrowed `PaymentModel` per player and decision
+boundary (`flow/mana/problem.rs`), keeping `is_feasible`, `step_is_legal`, and
+executable witnesses (`witness`, `choose_auto_taps`, `next_auto_step`) on the
+same five-tier solver (`direct` → `matcher::SupplyIndex` → `projected` →
+`coupled::CoupledSearch` → `autotapper`).
 A mana source is reserved while its printed
 upfront cost is pending; `Decision::ManaUpfront` retains the parent decision
 and frame. [Choose X](#manual-mana-sources) before paying an inline mana
@@ -1845,10 +1868,11 @@ immutable entries, source lists, output alternatives and tap-candidate lists.
 Reservations detach source lists on writes. Debug builds recompute every hit.
 The cache stays outside hashes and observations.
 
-A cached board profile identifies when a payment step can change a later
-cost, what mana an ability produces, or whether it can activate. In those
-cases, `PaymentModel` tries activations, taps, delve reservations and choices on
-game forks. Once the player has chosen the objects for an activation, the
+A cached board profile (`PaymentMask` and `BoardArithmeticProfile`) identifies
+when a payment step can change a later cost, what mana an ability produces, or
+whether it can activate. In those cases, `PaymentProblem` dispatches to coupled
+search over its borrowed `PaymentModel`, trying activations, taps, delve
+reservations and choices on game forks. Once the player has chosen the objects for an activation, the
 fork tries to pay its fee from its own mana pool before scanning sources.
 The fork can finish with the pure solver once its remaining sources suffice.
 The search remembers failed payment states within the query. Its key includes the
@@ -2034,17 +2058,21 @@ cards kept on top and keeps the chosen prefix private. The obligation codes
 are 27 for top order and 23 for bottom order. For top order, the mode gives
 the committed prefix length.
 
-`EffectFrame::completion` owns the return destination: the interrupted scope,
-a retained caller decision, a completed-operation event, root spell cleanup,
-or root priority. Completion events fire before the caller's suffix; Scry and
-Surveil wait for every partition and ordering choice. `continue_resolution` runs
-any pending batch before exposing the next decision. An `EventBatch` on the active
-frame retains every proposal, applied replacement identity, pre-departure facts
-and result until replacement choices and consequent linked returns finish. The
-affected player chooses each replacement; applicability is recomputed after every
-transformation. No member
-commits until the complete batch is ready. Native obligation code 29 names this
-choice, with source-specific labels and focus.
+`Execution` owns the flat `Vec<Frame>` call stack and its single stack-bottom
+`RootCompletion` (spell cleanup, ability resolution, cost step, priority, and
+similar roots), while each `Frame.return_to` (`ReturnAction`) states how that
+frame hands results back to its parent, resumes a saved caller decision, or
+finishes a state-based batch. Completion events fire before the caller's suffix;
+Scry and Surveil wait for every partition and ordering choice. `run_execution`
+drains any pending `EventBatch` on the active frame before exposing the next
+decision. Each `EventBatch` holds an append-only list of `EventNode`s keyed by
+stable `EventId`, their execution `order`, boxed mechanic-specific `EventExtras`,
+and optional `BatchResources` (redirection shield budgets and taken entry
+objects) until replacement choices and consequent linked returns finish. The
+affected player chooses each replacement; replacements return
+`Rewrite::{Keep, Replace, Split, Suppress, Ask}` and applicability is recomputed
+after every transformation. No member commits until the complete batch is ready.
+Native obligation code 29 names this choice, with source-specific labels and focus.
 
 Entry replacement filters apply continuous effects to the proposed permanent
 while battlefield counts still describe the position before the batch.
@@ -2066,8 +2094,10 @@ replacement restores the saved decision without paying costs again or opening
 priority. Combat, SBA departures, spell finalization, activated costs, token
 entry and Surveil movement use this owner. SBA progress distinguishes stable,
 changed and pending; a pending turn action cannot enter priority stabilization.
-Immediate fixture/arithmetic helpers require completion without a question and
-fail explicitly if used for a choice-bearing event. Sacrifice facts match their
+Caller-less immediate batches (`complete_immediate_batch`,
+`apply_immediate_event`) auto-decline optional entry copies and declinable
+replacements and return `Err(AgentError)` if a mandatory choice is required
+without a retained caller. Sacrifice facts match their
 pre-move subjects after replacement choices and before any batch member leaves;
 trigger placement still waits for resolution. Policy inputs link visible
 results and proposals to the resolving program. Each frame that reads a departed
