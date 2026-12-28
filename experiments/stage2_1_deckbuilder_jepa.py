@@ -1199,6 +1199,15 @@ def report() -> Report:
             "PR #1267 (4aa838) lands MSH -> include MSH in held-out Limited "
             "deckbuilder evaluations",
         ),
+        lead=Series(
+            title="Basic-land allocation loss never left uniform",
+            keys=("distill/stage2_basic_ce",),
+            caption=(
+                "Every arm's basic-land cross-entropy sat at ln(5) = 1.609 for the "
+                "whole run: the builder split basics evenly across all five colors, "
+                "so every deck played a five-color mana base."
+            ),
+        ),
         body=markdown_file("reports/stage2_1_deckbuilder_jepa.md"),
         evals=(
             *(
