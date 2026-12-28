@@ -5466,7 +5466,14 @@ fn officious_interrogation_keeps_its_mana_value_with_extra_targets() {
     assert!(s.choose_target(Target::Player(PlayerId(0))));
     assert!(s.choose_target(Target::Player(PlayerId(1))));
     let on_stack = crate::support::inspect::now(&s, spell);
-    assert_eq!(s.game().state[on_stack].mana_cost.as_ref().unwrap().mana_value, 2);
+    assert_eq!(
+        s.game().state[on_stack]
+            .mana_cost
+            .as_ref()
+            .unwrap()
+            .mana_value,
+        2
+    );
 }
 
 #[test]
@@ -5488,13 +5495,20 @@ fn sudden_setback_lets_the_owner_choose_top_or_bottom() {
     pass_until(&mut s, ActionSpaceKind::Modal);
     assert!(matches!(
         s.action_space().actions[0],
-        Action::ChooseMode { player: PlayerId(1), .. }
+        Action::ChooseMode {
+            player: PlayerId(1),
+            ..
+        }
     ));
 }
 
 /// Slice from the Shadows and Out Cold cannot be countered, so declining to
 /// pay a target's ward cost leaves them on the stack to resolve.
-fn ward_declined_still_resolves(spell: &str, mana: &str, mode: Option<usize>) -> (Scenario, PermanentId) {
+fn ward_declined_still_resolves(
+    spell: &str,
+    mana: &str,
+    mode: Option<usize>,
+) -> (Scenario, PermanentId) {
     let mut s = five_color_setup(&[spell, "Vein Ripper", "Gray Ogre"]);
     s.game_mut().skip_trivial = false;
     let ripper = s.force_permanent_on_battlefield(1, "Vein Ripper");
