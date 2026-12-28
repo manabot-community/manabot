@@ -5222,6 +5222,10 @@ fn eliminate_the_impossible_shrinks_opposing_creatures_and_unsuspects_them() {
     assert_eq!(pt_modifications(&s, own_ogre), (0, 0));
     assert!(is_suspected(&s, own_ogre), "only opponents' creatures");
     assert!(keywords(&s, own_ogre).has(Keyword::Menace));
+
+    // A creature they control only after resolution is untouched.
+    let later = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    assert_eq!(pt_modifications(&s, later), (0, 0));
 }
 
 #[test]
@@ -5344,4 +5348,180 @@ fn expose_the_culprit_mode_one_turns_a_face_down_creature_face_up() {
     // The lone face-down creature is the only legal target and is chosen for us.
     settle(&mut s);
     assert!(!s.game().state[object].is_face_down());
+}
+
+/// Replace the permanent with a new object of the same card, so spells that
+/// targeted the old one see an illegal target (CR 400.7, 608.2b).
+fn replace_with_new_object(s: &mut Scenario, id: PermanentId) {
+    let object = card_of(s, id);
+    let object = move_card(s, object, ZoneType::Hand);
+    move_card(s, object, ZoneType::Battlefield);
+}
+
+fn archdruids_fight(mine_leaves: bool) -> (Scenario, PermanentId, ObjectId) {
+    use crate::support::play::choose_mode;
+    let mut s = five_color_setup(&["Archdruid's Charm", "Hill Giant", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let theirs_card = card_of(&s, theirs);
+    s.set_player_mana_pool(0, "GGG");
+    cast_owned(&mut s, "Archdruid's Charm");
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Permanent(mine)));
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    replace_with_new_object(&mut s, if mine_leaves { mine } else { theirs });
+    settle(&mut s);
+    (s, mine, theirs_card)
+}
+
+#[test]
+fn archdruids_charm_fight_mode_needs_a_creature_on_each_side() {
+    let mut s = five_color_setup(&["Archdruid's Charm", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.set_player_mana_pool(0, "GGG");
+    cast_owned(&mut s, "Archdruid's Charm");
+    let offers_fight = s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+    assert!(!offers_fight, "no creature you don't control to target");
+}
+
+#[test]
+fn archdruids_charm_deals_no_damage_when_your_creature_is_no_longer_a_legal_target() {
+    let (s, _mine, theirs) = archdruids_fight(true);
+    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Battlefield));
+}
+
+#[test]
+fn archdruids_charm_still_adds_the_counter_when_the_other_creature_is_illegal() {
+    let (s, mine, theirs) = archdruids_fight(false);
+    assert_eq!(counters(&s, mine), 1);
+    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Battlefield));
+}
+
+#[test]
+fn get_a_leg_up_bonus_is_locked_when_it_resolves() {
+    let (mut s, giant) = pump_hill_giant("Get a Leg Up", "G");
+    assert_eq!(s.game().characteristics(giant).pt(), (4, 4));
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    assert_eq!(s.game().characteristics(giant).pt(), (4, 4));
+}
+
+#[test]
+fn out_cold_may_have_no_targets_and_fizzles_when_every_target_is_illegal() {
+    let mut s = five_color_setup(&["Out Cold", "Hill Giant"]);
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "3U");
+    cast_owned(&mut s, "Out Cold");
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(clues(&s), 1, "zero targets still investigates");
+
+    let mut s = five_color_setup(&["Out Cold", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "3U");
+    cast_owned(&mut s, "Out Cold");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    replace_with_new_object(&mut s, giant);
+    settle(&mut s);
+    assert_eq!(clues(&s), 0, "all targets illegal: no effect, no Clue");
+}
+
+#[test]
+fn officious_interrogation_may_have_no_targets_and_never_repeats_a_target() {
+    use crate::support::{game::force_new_card_in_hand, play::cast_card};
+    let mut s = five_color_setup(&["Officious Interrogation", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let spell = force_new_card_in_hand(&mut s, 0, "Officious Interrogation");
+    s.set_player_mana_pool(0, "WUWU");
+    cast_card(&mut s, spell);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(
+        !s.choose_target(Target::Player(PlayerId(1))),
+        "CR 115.3: the same player cannot be chosen twice"
+    );
+
+    let mut s = five_color_setup(&["Officious Interrogation", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let spell = force_new_card_in_hand(&mut s, 0, "Officious Interrogation");
+    s.set_player_mana_pool(0, "WU");
+    cast_card(&mut s, spell);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 0);
+}
+
+#[test]
+fn officious_interrogation_keeps_its_mana_value_with_extra_targets() {
+    use crate::support::{game::force_new_card_in_hand, play::cast_card};
+    let mut s = five_color_setup(&["Officious Interrogation"]);
+    let spell = force_new_card_in_hand(&mut s, 0, "Officious Interrogation");
+    s.set_player_mana_pool(0, "WUWU");
+    cast_card(&mut s, spell);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let on_stack = crate::support::inspect::now(&s, spell);
+    assert_eq!(s.game().state[on_stack].mana_cost.as_ref().unwrap().mana_value, 2);
+}
+
+#[test]
+fn reasonable_doubt_cannot_be_cast_without_a_spell_to_target() {
+    use crate::support::{game::force_new_card_in_hand, play::castable};
+    let mut s = five_color_setup(&["Reasonable Doubt"]);
+    let spell = force_new_card_in_hand(&mut s, 0, "Reasonable Doubt");
+    s.set_player_mana_pool(0, "1U");
+    assert!(!castable(&mut s, spell));
+}
+
+#[test]
+fn sudden_setback_lets_the_owner_choose_top_or_bottom() {
+    let mut s = five_color_setup(&["Sudden Setback", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "2UU");
+    cast_owned(&mut s, "Sudden Setback");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    assert!(matches!(
+        s.action_space().actions[0],
+        Action::ChooseMode { player: PlayerId(1), .. }
+    ));
+}
+
+/// Slice from the Shadows and Out Cold cannot be countered, so declining to
+/// pay a target's ward cost leaves them on the stack to resolve.
+fn ward_declined_still_resolves(spell: &str, mana: &str, mode: Option<usize>) -> (Scenario, PermanentId) {
+    let mut s = five_color_setup(&[spell, "Vein Ripper", "Gray Ogre"]);
+    s.game_mut().skip_trivial = false;
+    let ripper = s.force_permanent_on_battlefield(1, "Vein Ripper");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, mana);
+    cast_owned(&mut s, spell);
+    if let Some(mode) = mode {
+        crate::support::play::choose_mode(&mut s, mode);
+    }
+    assert!(s.choose_target(Target::Permanent(ripper)));
+    crate::support::play::pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    (s, ripper)
+}
+
+#[test]
+fn slice_from_the_shadows_is_not_countered_when_ward_is_declined() {
+    let (s, ripper) = ward_declined_still_resolves("Slice from the Shadows", "2B", Some(2));
+    assert_eq!(s.game().characteristics(ripper).pt(), (4, 3));
+}
+
+#[test]
+fn out_cold_is_not_countered_when_ward_is_declined() {
+    let (s, ripper) = ward_declined_still_resolves("Out Cold", "3U", None);
+    assert_eq!(clues(&s), 1);
+    assert!(crate::support::inspect::tapped(&s, ripper));
 }

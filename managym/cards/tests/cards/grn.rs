@@ -1238,3 +1238,48 @@ fn assassins_trophy_destroys_and_lets_its_controller_fetch_a_basic() {
     settle(&mut s);
     assert!(permanent_of(&s, found).is_some());
 }
+
+#[test]
+fn assassins_trophy_fizzles_without_a_search_and_still_searches_for_an_indestructible_target() {
+    use crate::support::{
+        game::until_end_of_turn,
+        inspect::{card_of, zone_of},
+        play::{cast, pass_until},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            card::{Keyword, Keywords},
+            effect::Modification,
+            game_object::Target,
+            zone::ZoneType,
+        },
+    };
+    // Illegal on resolution: the spell does not resolve, so nobody searches.
+    let mut s = five_color_setup(&["Assassin's Trophy", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "BG");
+    cast(&mut s, "Assassin's Trophy");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let object = card_of(&s, ogre);
+    let object = crate::support::game::move_card(&mut s, object, ZoneType::Hand);
+    crate::support::game::move_card(&mut s, object, ZoneType::Battlefield);
+    settle(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+
+    // Legal but not destroyed: its controller may still search.
+    let mut s = five_color_setup(&["Assassin's Trophy", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+    );
+    let ogre_card = card_of(&s, ogre);
+    s.set_player_mana_pool(0, "BG");
+    cast(&mut s, "Assassin's Trophy");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+}
