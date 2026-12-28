@@ -5895,3 +5895,41 @@ fn expose_the_culprit_does_not_offer_a_disguise_creature_that_lost_its_abilities
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
     assert!(!s.game().state[ogre].is_face_down());
 }
+
+#[test]
+fn reasonable_doubt_lets_the_spell_resolve_when_its_controller_pays_two() {
+    use crate::support::inspect::{now, stack_spell_card};
+    let mut s = five_color_setup(&["Reasonable Doubt", "Hill Giant", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "3R");
+    let giant = cast_owned(&mut s, "Hill Giant");
+    s.set_player_mana_pool(0, "3U");
+    cast_owned(&mut s, "Reasonable Doubt");
+    let spell = stack_spell_card(&s, "Hill Giant");
+    assert!(s.choose_target(Target::StackSpell(now(&s, spell))));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    crate::support::play::pay_or_decline(&mut s, true);
+    settle(&mut s);
+    // The two mana left over pay the tax, so the Giant is not countered.
+    assert_ne!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+    assert!(suspected(&s, ogre), "the suspect clause happens either way");
+}
+
+#[test]
+fn outrageous_robbery_with_x_zero_exiles_nothing() {
+    use crate::support::{
+        game::{force_new_card_in_hand, pin_library_top},
+        play::cast_card,
+    };
+    let mut s = five_color_setup(&["Outrageous Robbery", "Hill Giant", "Forest"]);
+    let top = pin_library_top(&mut s, 1, &["Hill Giant", "Forest"]);
+    let robbery = force_new_card_in_hand(&mut s, 0, "Outrageous Robbery");
+    s.set_player_mana_pool(0, "BB");
+    cast_card(&mut s, robbery);
+    crate::support::play::choose_mode(&mut s, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Library));
+}
