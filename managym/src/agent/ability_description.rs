@@ -5512,6 +5512,7 @@ fn duration_text(duration: EffectDuration) -> &'static str {
         EffectDuration::Indefinite => "",
         EffectDuration::WhileAttached => " while attached",
         EffectDuration::WhileYouControlSource => " for as long as you control this",
+        EffectDuration::UntilNextEndStep => " until the next end step",
         EffectDuration::UntilYourNextTurn => " until your next turn",
         EffectDuration::UntilEndOfYourNextTurn => " until the end of your next turn",
         EffectDuration::UntilSourceCastFromExile => " until the source card is cast from exile",

@@ -15538,3 +15538,101 @@ fn marvin_activation_resolves_after_donor_leaves_battlefield() {
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }
+
+fn niko_with_shards(extra: &[&str]) -> (Scenario, PermanentId, Vec<PermanentId>) {
+    let mut names = vec!["Niko, Light of Hope"];
+    names.extend_from_slice(extra);
+    let mut s = five_color_setup(&names);
+    enter_and_settle(&mut s, "Niko, Light of Hope");
+    let niko = permanent_named(&s, "Niko, Light of Hope");
+    clear_summoning_sickness(&mut s, niko);
+    let shards = s.battlefield_permanents_named(0, "Shard Token");
+    assert_eq!(shards.len(), 2, "Niko creates two Shard tokens");
+    (s, niko, shards)
+}
+
+fn is_creature(s: &Scenario, id: PermanentId) -> bool {
+    s.game().characteristics(id).types.is_creature()
+}
+
+#[test]
+fn niko_shard_scries_then_draws() {
+    let (mut s, _, shards) = niko_with_shards(&[]);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, shards[0], 0);
+    pass_until(&mut s, ActionSpaceKind::Scry);
+    choose(&mut s, |a| {
+        matches!(
+            a,
+            Action::ScryCard {
+                to_bottom: false,
+                ..
+            }
+        )
+    });
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Shard Token").len(), 1);
+}
+
+#[test]
+fn niko_turns_shards_into_copies_until_the_next_end_step_then_returns_the_creature() {
+    let (mut s, niko, shards) = niko_with_shards(&["Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, niko, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    for &shard in &shards {
+        assert!(is_creature(&s, shard), "a Shard is now a copy of Gray Ogre");
+        assert_eq!(s.game().characteristics(shard).pt(), (2, 2));
+    }
+    s.advance_to_active_step(0, StepKind::End);
+    for &shard in &shards {
+        assert!(!is_creature(&s, shard), "reverts as the end step begins");
+    }
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+}
+
+#[test]
+fn niko_fizzles_when_the_target_is_gone_at_resolution() {
+    let (mut s, niko, shards) = niko_with_shards(&["Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, niko, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    move_card(&mut s, ogre_card, ZoneType::Graveyard);
+    settle(&mut s);
+    for &shard in &shards {
+        assert!(!is_creature(&s, shard), "illegal target: no copy happens");
+    }
+}
+
+#[test]
+fn niko_activated_in_the_end_step_lasts_through_cleanup_to_the_next_end_step() {
+    let (mut s, niko, shards) = niko_with_shards(&["Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, niko, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    for &shard in &shards {
+        assert!(is_creature(&s, shard), "survives the cleanup step");
+    }
+    s.advance_to_active_step(1, StepKind::End);
+    for &shard in &shards {
+        assert!(!is_creature(&s, shard));
+    }
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+}

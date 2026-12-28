@@ -5505,7 +5505,7 @@
     "name": "Marvin, Murderous Mimic",
     "mana_cost": "{2}",
     "supertypes": ["Legendary"],
-    "types": ["Artifact", "Creature"],
+    "types": ["Creature", "Artifact"],
     "subtypes": ["Toy"],
     "power": 2,
     "toughness": 2,
@@ -5513,8 +5513,7 @@
       {
         "static": "HasActivatedAbilitiesOf",
         "source": {"Battlefield": {"different_name": true}},
-        "predicate": {"card_type": "Creature"},
-        "scope": "This"
+        "predicate": {"card_type": "Creature"}
       }
     ],
     "text_box": "Marvin has all activated abilities of creatures you control that don't have the same name as this creature."
@@ -6061,6 +6060,84 @@
       }
     ],
     "text_box": "This land enters tapped unless a player has 13 or less life.\n{T}: Add {W} or {B}."
+  },
+  {
+    "key": "dsk.niko_light_of_hope",
+    "scryfall_id": "91ad013f-de8d-4980-b4b6-c7f91ff495b1",
+    "name": "Niko, Light of Hope",
+    "mana_cost": "{2}{W}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 3,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.shard", "count": 2}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "none_of": [{"supertype": "Legendary"}],
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {"effect": "Move", "what": "Target", "to": "Exile"},
+              {
+                "effect": "BecomeCopy",
+                "what": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtype": "Shard"
+                  }
+                },
+                "of": "Target",
+                "duration": "UntilNextEndStep"
+              },
+              {
+                "effect": "If",
+                "condition": "Moved",
+                "then": [
+                  {
+                    "effect": "CreateDelayedTrigger",
+                    "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+                    "frequency": "Once",
+                    "expiry": "Never",
+                    "remember": "Moved",
+                    "program": [
+                      {
+                        "effect": "Move",
+                        "what": "Remembered",
+                        "to": "Battlefield",
+                        "under": "Owner"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "When Niko enters, create two Shard tokens. (They're enchantments with \"{2}, Sacrifice this token: Scry 1, then draw a card.\")\n{2}, {T}: Exile target nonlegendary creature you control. Shards you control become copies of it until the next end step. Return it to the battlefield under its owner's control at the beginning of the next end step."
   },
   {
     "key": "dsk.norin_swift_survivalist",

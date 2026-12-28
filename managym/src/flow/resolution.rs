@@ -8320,6 +8320,14 @@ impl Game {
                 .permanent_object(id)
                 .or_else(|| self.departed_permanent_lki(id).map(|lki| lki.object));
         }
+        // The chosen target as it last was, once this resolution has moved it.
+        if let (ObjectSelector::Target(_), Some(Target::Permanent(id))) =
+            (what, frame.primary_target())
+        {
+            return self
+                .permanent_object(id)
+                .or_else(|| self.departed_permanent_lki(id).map(|lki| lki.object));
+        }
         let known = |&object: &ObjectId| {
             self.state.live(object).is_some() || self.object_lki(object).is_some()
         };
