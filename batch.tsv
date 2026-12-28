@@ -1,0 +1,33 @@
+oracle_id	slice	blocked_on	name
+d14fdc1d-62bc-4e9c-b79b-8c9c3232f0bc	slice-1-compositions	-	Festerleech
+75e7f7c7-fa98-497b-bf5e-8f74571e190c	slice-1-compositions	-	Forensic Researcher
+92d24b75-419b-4068-89c1-db9945f74972	slice-1-compositions	-	Furtive Courier
+1f3e7420-86aa-4847-bc2d-21f6bae470c8	slice-1-compositions	-	Gearbane Orangutan
+af294df7-f8a0-4d52-88cb-086678463970	slice-1-compositions	-	Gleaming Geardrake
+eebe3fd6-afd0-4bb3-9e8f-c737497dae33	slice-1-compositions	-	Glint Weaver
+9ea58a77-9b2e-4ae2-8a31-a51804900a3b	slice-1-compositions	-	Gravestone Strider
+6eff5e17-946b-4433-9f48-88f103844c42	slice-1-compositions	-	Griffnaut Tracker
+4b707ef4-2c17-41e7-8dac-583791a98055	slice-1-compositions	-	Haazda Vigilante
+a6e2d8bd-8fe7-4de0-af25-7ad3e9dcb81b	slice-1-compositions	-	Harried Dronesmith
+923b2a1b-d7b6-439d-9681-c7ba88165c31	slice-1-compositions	-	Hedge Whisperer
+dc4d5602-47cb-47c8-8a43-3b840e12b79c	slice-1-compositions	-	Homicide Investigator
+288fcf5c-f5aa-4f62-9dd8-ba295df48f7a	slice-1-compositions	-	Hotshot Investigators
+12bced67-69bc-4fc7-a585-577060afdd50	slice-1-compositions	-	Inside Source
+8074afbf-190b-4a24-b939-cc559bdffe38	slice-1-compositions	-	Izoni, Center of the Web
+e43400fe-3df5-4942-abc3-b9bba34fc7cd	slice-1-compositions	-	Jaded Analyst
+e86c965b-ac10-4fff-b682-dddd6d9747c6	slice-1-compositions	-	Judith, Carnage Connoisseur
+2f2d75a0-d751-4c74-b357-8f92a992447f	slice-1-compositions	-	Kellan, Inquisitive Prodigy // Tail the Suspect
+b563ae31-338e-4bcc-a05f-d7ed7c3fe46e	slice-1-compositions	-	Kraul Whipcracker
+b759e8a6-8dd0-48ce-8816-e45b35a79895	slice-2-disguise-compositions	-	Faerie Snoop
+66e74e8f-036e-4b26-a4a8-2365891765bc	slice-2-disguise-compositions	-	Flourishing Bloom-Kin
+7ea0012b-b90b-43d6-bb5b-e4e92452bea7	slice-2-disguise-compositions	-	Forum Familiar
+d7f777ae-6122-4af9-b962-7574bc8e2691	slice-2-disguise-compositions	-	Gadget Technician
+37f2ec12-d703-40cd-a155-053ae2e4ddcc	slice-2-disguise-compositions	-	Granite Witness
+d0a4efc3-fa68-48f2-a6d0-2fff93e05c77	slice-2-disguise-compositions	-	Greenbelt Radical
+c1d9c41a-0941-4b7e-b8a6-890d30386458	slice-2-disguise-compositions	-	Hunted Bonebrute
+73f44500-fe83-40fa-b6f2-ed5673d0edcc	slice-2-disguise-compositions	-	Karlov Watchdog
+af2b36ee-2945-41d3-a186-8fd28f3cde16	slice-3-face-down-cost-modifiers	-	Fugitive Codebreaker
+ff4b9723-d5f1-40d2-aa35-fa3d2a6f4b5c	slice-3-face-down-cost-modifiers	-	Goblin Maskmaker
+d181310f-404b-4f26-8024-b7b537d1fd90	slice-4-damage-and-suspect-primitives	-	Frantic Scapegoat
+c293f1c0-93de-4a73-aaf6-4e9f01e557ec	slice-4-damage-and-suspect-primitives	-	Innocent Bystander
+9b7d037f-3269-4e3b-9744-a977acb69c67	slice-5-collect-evidence-x-and-handoff	-	Incinerator of the Guilty
