@@ -5,3 +5,5 @@ Card-perf uses the Work's one-job limit on mini-heart. Mirror Box isn't in this 
 Engine-measure retained the one-job mini-heart limit and reused the paired release runs because e8f41bfe8 only adds bench_states recipes. Vary hosts using a temporary recipe with 16 Elves and the Aura fixed. Restore and rebuild the checked-in recipe afterward.
 
 Engine-implement used eight passes of the same 48–64 donor series for sampling because one optimized pass ended before sample attached. Single-pass work and digests checked separately.
+
+Pass 2 reused the aeef207a4 release logs, host patch and workspace defaults. Set only managym-engine test opt-level to 0 to bound debug compilation. Kept lazy reservation at one slot per live permanent given the measured tradeoff at eight donors.
