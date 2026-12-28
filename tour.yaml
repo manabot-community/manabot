@@ -1,0 +1,15 @@
+at: c59fd5fdc3ecb31f1db00755adf379fd3cd26bee
+first:
+  - path: managym/cards/data/mkm.json
+    why: the 24 MKM card definitions
+  - path: managym/src/flow/
+    why: engine changes: payment, turn-up, replacements, sampling
+  - path: managym/cards/tests/cards/mkm.rs
+    why: per-card rules witnesses
+  - path: managym/examples/bench_states/mkm.rs
+    why: MKM benchmark boards
+hide:
+  - path: managym/tests/fixtures/
+    why: regenerated Scryfall and ruling fixtures
+  - path: tests/public_api.json
+    why: recorded API snapshot
