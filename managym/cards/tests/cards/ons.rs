@@ -421,8 +421,9 @@ mod fetchlands {
         let badlands = library_card(&s, 0, "Badlands");
         let top = crate::support::inspect::library_top(&s, 0);
         let definition = s.game().state[top].definition_id;
-        s.game_mut().state.players[0]
-            .known_library
+        s.game_mut()
+            .state
+            .fixture_library_mut(0)
             .own
             .insert(0, definition);
         activate_first(&mut s, land);
@@ -432,7 +433,7 @@ mod fetchlands {
         assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
         assert!(s.battlefield_permanents_named(0, "Badlands").is_empty());
         assert!(
-            s.game().state.players[0].known_library.is_empty(),
+            s.game().state.fixture_library(0).is_empty(),
             "the shuffle forgets library order (CR 701.24a)"
         );
         assert_eq!(zone_of(&s, badlands), Some(ZoneType::Library));

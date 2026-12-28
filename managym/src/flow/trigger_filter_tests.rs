@@ -375,8 +375,14 @@ fn coarse_filter_admits_trigger_occurrences() {
     check(transforms.clone(), entry.clone());
     check(transforms, E::PermanentTransformed { permanent });
     check(
-        C::TurnedFaceUp { subject: This },
-        E::PermanentTurnedFaceUp { permanent },
+        C::TurnedFaceUp {
+            subject: This,
+            by: Actor::AnyPlayer,
+        },
+        E::PermanentTurnedFaceUp {
+            permanent,
+            by: PlayerId(0),
+        },
     );
 
     let death = moved(
@@ -988,8 +994,8 @@ fn turning_up_an_ordinary_manifest_skips_trigger_matching() {
         .unwrap();
     let object = game.manifest(card, player);
     game.process_game_events();
-    assert!(game.turn_permanent_face_up(object));
-    assert!(!game.turn_permanent_face_up(object));
+    assert!(game.turn_permanent_face_up(object, player));
+    assert!(!game.turn_permanent_face_up(object, player));
     // Debug builds also consult the full index to validate this negative.
     assert!(!game.may_watch(EventMask::of(EventKind::PermanentTurnedFaceUp)));
     game.process_game_events();

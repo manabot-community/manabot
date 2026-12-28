@@ -3329,7 +3329,7 @@ fn vger_looks_without_revealing_and_draws_even_from_an_empty_hand() {
         s.assert_zone_size(0, ZoneType::Hand, drawn + 1);
         s.assert_zone_size(1, ZoneType::Hand, secret.iter().len());
         // Only the looker learns the hand; the card stays where it was.
-        let known = |p: usize| s.game().state.players[p].known_hand.values().sum::<u32>();
+        let known = |p: usize| s.game().state.fixture_hand(p).values().sum::<u32>();
         assert_eq!(known(1), cards);
         assert_eq!(known(0), 0);
     }

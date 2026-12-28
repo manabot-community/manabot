@@ -304,10 +304,7 @@ fn bouncing_a_face_down_permanent_reveals_it() {
     assert!(s.choose_target(managym::state::game_object::Target::Permanent(target)));
     spend_colorless(&mut s);
     settle(&mut s);
-    assert_eq!(
-        s.game().state.players[0].known_hand.get(&definition),
-        Some(&1)
-    );
+    assert_eq!(s.game().state.fixture_hand(0).get(&definition), Some(&1));
 }
 
 #[test]

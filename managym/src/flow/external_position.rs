@@ -1668,6 +1668,7 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::flow::knowledge::Audience;
     use crate::{
         agent::{
             action::{Action, ActionSpaceKind},
@@ -2478,7 +2479,10 @@ mod tests {
                 .definition_id,
             CardDefId::ANONYMOUS
         );
-        let target = game.target_reference(Target::Permanent(permanent), viewer);
+        let target = game
+            .view_for_seat(viewer)
+            .target(Target::Permanent(permanent))
+            .reference;
         assert_eq!(target.object, None);
         assert_eq!(target.definition, None);
     }
@@ -2503,7 +2507,7 @@ mod tests {
 
         for inspected in [false, true] {
             if inspected {
-                game.reveal_library_objects(owner, &[token]);
+                game.remember_library_objects(owner, &[token], Audience::Public);
             }
             let observation = Observation::try_new(&game, []).unwrap();
             let player = [&observation.agent, &observation.opponent]

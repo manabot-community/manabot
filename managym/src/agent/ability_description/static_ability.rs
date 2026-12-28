@@ -137,7 +137,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             };
             let sentence = continuous_description(
                 &ObjectSelector::Players(player),
-                &modification.map_amount(|n| (*n).into()),
+                modification,
                 EffectDuration::Indefinite,
             );
             while_condition(condition.as_ref(), sentence)
@@ -672,6 +672,11 @@ fn static_cost_description(modifier: &CostModification) -> String {
             format!("plotting cards from {} hand", actor_possessive(*who)),
             "costs",
             "plotted",
+        ),
+        CostSubject::Unlock => (
+            format!("unlocking doors of {} Rooms", actor_possessive(*who)),
+            "costs",
+            "unlocked",
         ),
         CostSubject::ThisActivated { ability } => (
             format!("this permanent's {}abilities", activated(ability)),

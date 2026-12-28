@@ -30,6 +30,7 @@ use nodes::{CardFrame, EffectNode, ObjectNode, Player, Turn};
 use nodes::{Node, NodeData};
 
 use self::instructions::Instructions;
+use crate::flow::view::View;
 use crate::{
     agent::{
         action::Action, continuation::VisibleReference, observation::CastPermissionData,
@@ -505,9 +506,8 @@ fn inset_word(profile: SpellProfile) -> Option<Word> {
 
 struct Projection<'a> {
     adds_types: bool,
-    game: &'a Game,
+    view: &'a View<'a>,
     reads: HistoryMask,
-    viewer: PlayerId,
     card_frames: bool,
     has_outside_game: bool,
     targets: HashMap<Target, usize>,
@@ -583,12 +583,15 @@ impl Projection<'_> {
         caster: PlayerId,
         face: &PrintedCharacteristics,
     ) -> Result<Program, PolicyInputError> {
-        let terms = CastPermissionData::from_grant(self.game, grant, caster, face);
-        grant_program(&terms, self.game.state.players[self.viewer.0].id.0 as i32)
+        let terms = CastPermissionData::from_grant(self.view.game, grant, caster, face);
+        grant_program(
+            &terms,
+            self.view.game.state.players[self.view.viewer.0].id.0 as i32,
+        )
     }
 
     fn play_permissions(&mut self) -> Result<(), PolicyInputError> {
-        let game = self.game;
+        let game = self.view.game;
         for grant in &game.state.cast_permissions.grants {
             if grant.is_keyword(crate::state::permission::PlayKeyword::Prepared)
                 || game.state.zones.zone_of(grant.object).is_none()
@@ -614,8 +617,8 @@ impl Projection<'_> {
     }
 
     fn board(&mut self, actions: &[Action]) -> Result<(), PolicyInputError> {
-        let game = self.game;
-        let seats = [self.viewer, game.next_player(self.viewer)];
+        let game = self.view.game;
+        let seats = [self.view.viewer, game.next_player(self.view.viewer)];
         let decision = game.state.suspended_decision.as_ref().map(|s| &s.decision);
         let payer = match decision {
             Some(Decision::ManaSpend { player, .. } | Decision::ManaUpfront { player, .. }) => {
@@ -643,7 +646,7 @@ impl Projection<'_> {
             let node = self.node(
                 NodeData::Player(Player {
                     life: player.life,
-                    is_viewer: (seat == self.viewer).into(),
+                    is_viewer: (seat == self.view.viewer).into(),
                     active: (seat == active).into(),
                     payer: (payer == Some(seat)).into(),
                     library_count: game.state.zones.size(ZoneType::Library, seat) as i32,
@@ -693,7 +696,7 @@ impl Projection<'_> {
                     game.object_mana_value(perm.object),
                 )
             });
-            let definition = game.observed_permanent_definition(self.viewer, perm);
+            let definition = self.view.observed_permanent_definition(perm);
             let node = self.node(
                 NodeData::Object(ObjectNode {
                     zone: ZoneType::Battlefield as i32 + 1,
@@ -705,8 +708,8 @@ impl Projection<'_> {
                     attacking: perm.attacking.into(),
                     blocking: combat.is_some_and(|combat| combat.is_blocking(id)).into(),
                     blocked: blocked.contains(&id).into(),
-                    viewer_owns: (object.owner == self.viewer).into(),
-                    viewer_controls: (perm.controller == self.viewer).into(),
+                    viewer_owns: (object.owner == self.view.viewer).into(),
+                    viewer_controls: (perm.controller == self.view.viewer).into(),
                     face_down: object.is_face_down().into(),
                     summoning_sick: (perm.without_continuous_control
                         && view.restricted_by_summoning_sickness())
@@ -840,10 +843,10 @@ impl Projection<'_> {
             }
             self.targets.insert(item.as_target(), node);
         }
-        let visible = game.visible_objects(self.viewer);
+        let visible = self.view;
         for seat in seats {
             let player = self.targets[&Target::Player(seat)];
-            for (origin, pooled) in game.pooled_mana_sources(seat, &visible) {
+            for (origin, pooled) in game.pooled_mana_sources(seat, visible) {
                 let source = self
                     .cards
                     .get(&origin.object)
@@ -869,7 +872,7 @@ impl Projection<'_> {
             }
             let node = self.node(
                 NodeData::Effect(EffectNode {
-                    viewer_controls: (control.controller == self.viewer).into(),
+                    viewer_controls: (control.controller == self.view.viewer).into(),
                     ..EffectNode::default()
                 }),
                 None,
@@ -916,7 +919,7 @@ impl Projection<'_> {
             }
             let node = self.node(
                 NodeData::Effect(EffectNode {
-                    viewer_controls: (effect.controller == self.viewer).into(),
+                    viewer_controls: (effect.controller == self.view.viewer).into(),
                     ..EffectNode::default()
                 }),
                 effect.source,
@@ -1020,7 +1023,7 @@ impl Projection<'_> {
             let n = u8::try_from(toxic).unwrap_or(u8::MAX);
             programs.push(program(&StaticAbility::Toxic(n))?);
         }
-        if self.game.cant_be_blocked(permanent) {
+        if self.view.game.cant_be_blocked(permanent) {
             programs.push(program(&Restriction::CantBeBlocked)?);
         }
         let hexproof_from_lost = printed_abilities.is_some_and(|face| {
@@ -1058,7 +1061,7 @@ impl Projection<'_> {
         stack_depth: i32,
         copy_face: Option<&Object>,
     ) -> Result<usize, PolicyInputError> {
-        let viewer_controls = (item.controller() == self.viewer).into();
+        let viewer_controls = (item.controller() == self.view.viewer).into();
         let ability = EffectNode {
             viewer_controls,
             stack_depth,
@@ -1073,8 +1076,8 @@ impl Projection<'_> {
                         None,
                     ),
                     None => {
-                        let card = &self.game.state[s.object];
-                        let keywords = self.game.spell_keywords(s.object, s.controller);
+                        let card = &self.view.game.state[s.object];
+                        let keywords = self.view.game.spell_keywords(s.object, s.controller);
                         (
                             card,
                             self.live_frame(s.object, card, keywords),
@@ -1091,14 +1094,12 @@ impl Projection<'_> {
                         kicked: s.announced_costs.has_optional_additional_cost().into(),
                         x: s.x.into(),
                         zone: ZoneType::Stack as i32 + 1,
-                        viewer_owns: (card.owner == self.viewer).into(),
+                        viewer_owns: (card.owner == self.view.viewer).into(),
                         face_down: card.is_face_down().into(),
                         ..frame
                     },
                     // CR 708.5: its controller may look at a face-down spell.
-                    if card.is_face_down()
-                        && self.game.shares_information(self.viewer, s.controller)
-                    {
+                    if card.is_face_down() && self.view.shares(s.controller) {
                         card.retained_base().0
                     } else {
                         card.definition_id
@@ -1141,16 +1142,18 @@ impl Projection<'_> {
                 if let Some(name) = s.spent.creature_type() {
                     self.entry_answer(node, &ValueChoice::CreatureType(name.to_owned()))?;
                 }
-                if let Some(colors) =
-                    effective_colors(self.game, s.object, self.game.global_added_colors())
-                {
+                if let Some(colors) = effective_colors(
+                    self.view.game,
+                    s.object,
+                    self.view.game.global_added_colors(),
+                ) {
                     self.nodes[node]
                         .programs
                         .push(fact(TextTerm::EffectiveColors, program(&colors)?));
                 }
                 if let Some(subtypes) = self
                     .adds_types
-                    .then(|| self.game.effective_off_battlefield_subtypes(s.object))
+                    .then(|| self.view.game.effective_off_battlefield_subtypes(s.object))
                     .flatten()
                 {
                     self.nodes[node]
@@ -1178,7 +1181,7 @@ impl Projection<'_> {
         };
         if copy_face.is_none() {
             runtime_facts::stack_object_programs(
-                self.game,
+                self.view.game,
                 item,
                 self.reads,
                 &mut self.nodes[node].programs,
@@ -1198,7 +1201,7 @@ impl Projection<'_> {
                 self.cost_objects(node, &s.spent)?;
                 if text.reads(crate::state::ability::ContextMask::SPELL_MANA_SOURCES) {
                     for origin in s.spent.mana_sources() {
-                        let reference = self.game.visible_reference(origin.object, self.viewer);
+                        let reference = self.view.reference(origin.object);
                         if reference != VisibleReference::default() {
                             let target = self.reference_node(origin.object, reference);
                             self.edge(node, target, answer(AnswerLabel::Context));
@@ -1211,7 +1214,7 @@ impl Projection<'_> {
                 }
                 if let Some(defender) = s
                     .sneak_defender
-                    .and_then(|d| self.game.attack_target_subject(d))
+                    .and_then(|d| self.view.game.attack_target_subject(d))
                 {
                     let target = self.target(defender);
                     self.edge(node, target, (EdgeKind::Attacks, None));
@@ -1229,15 +1232,15 @@ impl Projection<'_> {
                 if let Some(defender) = a
                     .paid
                     .returned_attack_target()
-                    .and_then(|d| self.game.attack_target_subject(d))
+                    .and_then(|d| self.view.game.attack_target_subject(d))
                 {
                     let target = self.target(defender);
                     self.edge(node, target, (EdgeKind::Attacks, None));
                 }
                 if self.reads.reads(HistoryMask::COMBAT_HITS)
-                    && self.game.state.permanent_of(a.source_object).is_none()
+                    && self.view.game.state.permanent_of(a.source_object).is_none()
                 {
-                    for seat in self.game.state.turn.combat_players(a.source_object) {
+                    for seat in self.view.game.state.turn.combat_players(a.source_object) {
                         let target = self.target(Target::Player(seat));
                         self.edge(node, target, answer(AnswerLabel::DealtCombatDamageTo));
                     }
@@ -1255,9 +1258,9 @@ impl Projection<'_> {
 
     /// Join exact battlefield appearances after both seats have nodes.
     fn standing_edges(&mut self) {
-        let game = self.game;
+        let game = self.view.game;
         let turn = &game.state.turn;
-        for seat in [self.viewer, game.next_player(self.viewer)] {
+        for seat in [self.view.viewer, game.next_player(self.view.viewer)] {
             for id in game.iter_battlefield_including_phased_out(seat) {
                 let permanent = game.state.permanents[id].as_ref().unwrap();
                 let source = self.cards[&permanent.object];
@@ -1303,7 +1306,7 @@ impl Projection<'_> {
     fn attachment_node(&mut self, host: AttachmentTarget) -> Option<usize> {
         match host {
             AttachmentTarget::Permanent(object) => self.replacement_object(object),
-            AttachmentTarget::Card(card) => (self.game.state.zones.zone_of(card)
+            AttachmentTarget::Card(card) => (self.view.game.state.zones.zone_of(card)
                 == Some(ZoneType::Graveyard))
             .then(|| self.replacement_object(card))
             .flatten(),
@@ -1344,6 +1347,7 @@ impl Projection<'_> {
             // was put.
             let object = match paid.how {
                 How::Discarded if !self.cards.contains_key(&paid.object) => self
+                    .view
                     .game
                     .state
                     .paid_discard(paid.object)
@@ -1372,19 +1376,20 @@ impl Projection<'_> {
         }
         let card = match target {
             Target::GraveyardCard(object) => Some(object),
-            Target::ExiledCard(object) => self.game.state.discarded_card_now(object),
+            Target::ExiledCard(object) => self.view.game.state.discarded_card_now(object),
             _ => None,
         };
         if let Some(&node) = card.and_then(|object| self.cards.get(&object)) {
             return node;
         }
         // A reference can outlast the appearance it names.
-        let reference = self.game.target_reference(target, self.viewer);
+        let reference = self.view.target(target).reference;
         let data = match target {
             Target::Permanent(id)
-                if self.card_frames && self.game.permanent_object(id).is_none() =>
+                if self.card_frames && self.view.game.permanent_object(id).is_none() =>
             {
-                self.game
+                self.view
+                    .game
                     .departed_permanent_lki(id)
                     .map(Self::departed_frame)
             }
@@ -1414,11 +1419,11 @@ impl Projection<'_> {
         if !self.card_frames || reference == VisibleReference::default() {
             return ObjectNode::default();
         }
-        if let Some(lki) = self.game.object_lki(object) {
+        if let Some(lki) = self.view.game.object_lki(object) {
             return Self::departed_frame(lki);
         }
         if reference.definition.is_some() {
-            if let Some(spell) = self.game.state.spell_lki.get(&object) {
+            if let Some(spell) = self.view.game.state.spell_lki.get(&object) {
                 return ObjectNode {
                     frame: Some(CardFrame {
                         mana_value: spell.mana_value.into(),
@@ -1427,7 +1432,7 @@ impl Projection<'_> {
                     ..ObjectNode::default()
                 };
             }
-            if let Ok(card) = self.game.state.object(object) {
+            if let Ok(card) = self.view.game.state.object(object) {
                 return self.live_frame(object, card, card.keywords);
             }
         }
@@ -1511,7 +1516,7 @@ impl Projection<'_> {
 
     fn triggering_edge(&mut self, source: usize, context: Option<Target>) {
         let Some(context) = context else { return };
-        if self.game.target_reference(context, self.viewer) != VisibleReference::default() {
+        if self.view.target(context).reference != VisibleReference::default() {
             let target = self.target(context);
             self.edge(source, target, answer(AnswerLabel::Context));
         }
@@ -1591,12 +1596,6 @@ pub(crate) fn project_for_player(
     limit: usize,
     card_frames: bool,
 ) -> Result<PolicyInput, PolicyInputError> {
-    if viewer.0 >= game.state.players.len() {
-        return Err(PolicyInputError::projection(format!(
-            "player index {} is out of bounds",
-            viewer.0
-        )));
-    }
     let decision = game
         .action_space()
         .filter(|space| space.player == Some(viewer))
@@ -1614,11 +1613,13 @@ fn project_view(
     let actions = decision.map_or(&[][..], |(space, limit)| {
         &space.actions[..space.actions.len().min(limit)]
     });
+    let visible = game.view(viewer).map_err(|_| {
+        PolicyInputError::projection(format!("player index {} is out of bounds", viewer.0))
+    })?;
     let mut view = Projection {
         adds_types: game.has_off_battlefield_creature_types(),
-        game,
+        view: &visible,
         reads: game.history_reads(),
-        viewer,
         card_frames,
         has_outside_game: false,
         targets: HashMap::new(),
@@ -1784,21 +1785,14 @@ fn project_view(
         writer_graph_changed: view.has_outside_game,
         card_frames,
     };
-    stack_objects(
-        game,
-        viewer,
-        &mut input,
-        view.cards,
-        &view.remembered_library,
-    );
+    stack_objects(&visible, &mut input, view.cards, &view.remembered_library);
     Ok(input)
 }
 
 /// Only fold appearances that have no individual graph bindings. A rules
 /// equivalence class may still have one member named by a published offer.
 fn stack_objects(
-    game: &Game,
-    viewer: PlayerId,
+    visible: &View<'_>,
     view: &mut PolicyInput,
     objects: HashMap<ObjectId, usize>,
     remembered_library: &[usize],
@@ -1820,7 +1814,7 @@ fn stack_objects(
         .collect();
     candidates.sort_unstable_by_key(|&(_, row)| row);
     let objects: Vec<_> = candidates.iter().map(|&(object, _)| object).collect();
-    let Some(reps) = game.interchangeable_object_reps(&objects, viewer) else {
+    let Some(reps) = visible.game.interchangeable_object_reps(&objects, visible) else {
         return;
     };
     let mut removed = vec![false; view.nodes.len()];

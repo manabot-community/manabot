@@ -30,7 +30,7 @@ fn milling_colossus_reveals_and_shuffles_without_a_zone_change() {
     clear_summoning_sickness(&mut s, dummy);
     let colossus = pin_top(&mut s, &["Darksteel Colossus"])[0];
     let definition = s.game().state[colossus].definition_id;
-    let known = &mut s.game_mut().state.players[0].known_library;
+    let known = s.game_mut().state.fixture_library_mut(0);
     known.own.insert(0, definition);
     known.public.insert(0, definition);
     let count = s.zone_size(0, ZoneType::Library);
@@ -43,7 +43,7 @@ fn milling_colossus_reveals_and_shuffles_without_a_zone_change() {
         assert_ne!(now(game, colossus), colossus);
         assert!(game.game().state.live(colossus).is_none());
         assert_eq!(game.zone_size(0, ZoneType::Library), count);
-        assert!(game.game().state.players[0].known_library.is_empty());
+        assert!(game.game().state.fixture_library(0).is_empty());
         let events: Vec<_> = game.game().state.events.iter().skip(cursor).collect();
         assert_eq!(events.iter().filter(|e| matches!(e, GameEvent::CardRevealed { owner: PlayerId(0), definition: d } if *d == definition)).count(), 1);
         assert!(!events.iter().any(

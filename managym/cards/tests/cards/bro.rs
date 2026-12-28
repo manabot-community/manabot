@@ -307,7 +307,7 @@ fn foundations_5d_bushwhack() {
         managym::flow::event::GameEvent::CardRevealed { definition: shown, .. } if *shown == definition
     )));
     assert_eq!(
-        search.game().state.players[0].known_hand.get(&definition),
+        search.game().state.fixture_hand(0).get(&definition),
         Some(&1)
     );
     choose_mode(&mut s, 1);

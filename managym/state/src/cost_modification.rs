@@ -158,7 +158,8 @@ fn value_reads_zones(value: &EffectValue, zones: [ZoneType; 2]) -> bool {
         EffectValue::Fixed(_) => false,
         EffectValue::PermanentsEnteredThisTurn { .. }
         | EffectValue::AttackedThisTurn(_)
-        | EffectValue::AttackedThisTurnBy { .. } => false,
+        | EffectValue::AttackedThisTurnBy { .. }
+        | EffectValue::CreaturesDiedThisTurn { .. } => false,
         EffectValue::DistinctPermanentNames(predicate)
         | EffectValue::MostPermanentsSharingName(predicate) => {
             predicate.source_relation().is_some() || zones.contains(&ZoneType::Battlefield)
@@ -272,6 +273,8 @@ pub enum CostSubject {
     ThisActivated { ability: Option<ActivatedKind> },
     /// Plotting a card from hand, a special action (CR 116.2k, 702.170a).
     Plot,
+    /// Unlocking a locked door of a Room, a special action (CR 709.5e, 116.2m).
+    Unlock,
 }
 
 /// A keyword activated ability that cost effects name.

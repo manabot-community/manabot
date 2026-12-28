@@ -1280,8 +1280,15 @@ pub enum TriggerCondition {
         holds: Condition,
         condition: Box<TriggerCondition>,
     },
-    /// Match the face now showing (CR 708.8, 603.2).
-    TurnedFaceUp { subject: TriggerSubject },
+    /// Match the face now showing (CR 708.8, 603.2). `by` limits it to the
+    /// player who turned the permanent face up ("whenever you turn a
+    /// permanent face up"), which need not be its controller.
+    TurnedFaceUp {
+        subject: TriggerSubject,
+        #[author(default = Actor::AnyPlayer)]
+        #[serde(default, skip_serializing_if = "Actor::is_any")]
+        by: Actor,
+    },
     /// CR 709.5, 116.2k: "When you unlock this door" — the source's own door.
     UnlocksDoor { door: crate::permanent::RoomDoor },
     /// CR 709.5e: "Whenever you fully unlock a Room" — a door unlock that
@@ -1329,6 +1336,9 @@ pub enum Condition {
         op: CompareOp,
         right: Box<EffectValue>,
     },
+    /// "if the number of [value] is a prime number" (CR 107.1): a whole
+    /// number of at least 2 with no positive divisors but 1 and itself.
+    IsPrime(Box<EffectValue>),
     /// "If it's day" / "if it's night" (CR 732.1): false while it is
     /// neither.
     DayNight(DayNight),
@@ -1928,6 +1938,11 @@ impl CompareOp {
         }
     }
 }
+
+pub fn is_prime(n: i32) -> bool {
+    n >= 2 && !(2..=n.isqrt()).any(|divisor| n % divisor == 0)
+}
+
 /// Facts retained from the enclosing resolution, after accounting for
 /// bindings introduced by modes, reflexive abilities and delayed triggers.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -2147,6 +2162,7 @@ impl Condition {
     pub(crate) fn context_reads(&self) -> ContextMask {
         match self {
             Self::Compare { left, right, .. } => left.context_reads() | right.context_reads(),
+            Self::IsPrime(value) => value.context_reads(),
             Self::ObjectsShareColor { of }
             | Self::ObjectsShareName { of }
             | Self::ObjectsShareCardType { of } => of.context_reads(),
@@ -2238,6 +2254,7 @@ impl Condition {
         use ValueNeeds as Needs;
         match self {
             Self::Compare { left, right, .. } => left.needs().union(right.needs()),
+            Self::IsPrime(value) => value.needs(),
             Self::AllOf(conditions) | Self::AnyOf(conditions) => conditions
                 .iter()
                 .map(Self::needs)
@@ -3695,6 +3712,13 @@ pub enum EffectValue {
     TimesAdditionalCostPaid(AdditionalCostKind),
     /// Matching creatures declared as attackers this turn by the specified actor.
     AttackedThisTurnBy {
+        #[author(default = Box::<CardPredicate>::default())]
+        predicate: Box<CardPredicate>,
+        who: Actor,
+    },
+    /// Matching creatures controlled by `who` that died this turn (CR 700.4),
+    /// each read as it last existed on the battlefield (CR 603.10a, 608.2h).
+    CreaturesDiedThisTurn {
         #[author(default = Box::<CardPredicate>::default())]
         predicate: Box<CardPredicate>,
         who: Actor,
@@ -5440,6 +5464,12 @@ pub enum Effect {
         #[author(default = RoomDoorMode::Unlock)]
         #[serde(default, skip_serializing_if = "RoomDoorMode::is_unlock")]
         mode: RoomDoorMode,
+    },
+    /// Turn each face-down permanent `what` names face up (CR 701.40g): the
+    /// effect, not the special action of CR 702.37e. A face-down instant or
+    /// sorcery is revealed and stays face down (CR 701.40g).
+    TurnFaceUp {
+        what: ObjectSelector,
     },
     /// Suspect each permanent `what` names (CR 701.60a): it gains menace and
     /// can't block; one already suspected stays so.
@@ -8263,6 +8293,7 @@ impl Effect {
             | Self::Harness { .. }
             | Self::Solve { .. }
             | Self::UnlockDoor { .. }
+            | Self::TurnFaceUp { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
@@ -8461,6 +8492,7 @@ impl Effect {
             | Self::Harness { .. }
             | Self::Solve { .. }
             | Self::UnlockDoor { .. }
+            | Self::TurnFaceUp { .. }
             | Self::Suspect { .. }
             | Self::PhaseOut { .. }
             | Self::Untap { .. }
@@ -8664,6 +8696,7 @@ impl Effect {
             | Self::Harness { .. }
             | Self::Solve { .. }
             | Self::UnlockDoor { .. }
+            | Self::TurnFaceUp { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
@@ -8843,6 +8876,7 @@ impl Effect {
             | Effect::Harness { what: selector }
             | Effect::Solve { what: selector }
             | Effect::UnlockDoor { what: selector, .. }
+            | Effect::TurnFaceUp { what: selector }
             | Effect::Suspect { what: selector }
             | Effect::Monstrosity { what: selector, .. }
             | Effect::PhaseOut { what: selector }
@@ -9052,6 +9086,7 @@ impl Effect {
             | Self::Harness { .. }
             | Self::Solve { .. }
             | Self::UnlockDoor { .. }
+            | Self::TurnFaceUp { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
@@ -9368,6 +9403,7 @@ impl Effect {
             | Self::Harness { .. }
             | Self::Solve { .. }
             | Self::UnlockDoor { .. }
+            | Self::TurnFaceUp { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
@@ -10397,7 +10433,8 @@ impl EffectValue {
             | Self::MostPermanentsSharingName(_)
             | Self::PermanentsEnteredThisTurn { .. }
             | Self::AttackedThisTurn(_)
-            | Self::AttackedThisTurnBy { .. } => ContextMask::NONE,
+            | Self::AttackedThisTurnBy { .. }
+            | Self::CreaturesDiedThisTurn { .. } => ContextMask::NONE,
         }
     }
 
@@ -10408,7 +10445,8 @@ impl EffectValue {
             Self::DistinctPermanentNames(predicate)
             | Self::MostPermanentsSharingName(predicate)
             | Self::AttackedThisTurn(predicate)
-            | Self::AttackedThisTurnBy { predicate, .. } => Needs::predicate(predicate),
+            | Self::AttackedThisTurnBy { predicate, .. }
+            | Self::CreaturesDiedThisTurn { predicate, .. } => Needs::predicate(predicate),
             Self::PermanentsEnteredThisTurn { predicate, another } => {
                 let needs = Needs::predicate(predicate);
                 if *another {

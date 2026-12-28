@@ -2868,7 +2868,7 @@ impl Game {
                 object,
                 selection: None,
                 known_to: [PlayerId(0), PlayerId(1)]
-                    .map(|viewer| self.sees_printing(object, viewer)),
+                    .map(|viewer| self.view_for_seat(viewer).sees_printing(object)),
             })
             .collect()
     }
@@ -2928,7 +2928,7 @@ impl Game {
             GameEvent::ControlChanged { permanent, .. }
             | GameEvent::PermanentTapped { permanent, .. }
             | GameEvent::PermanentTransformed { permanent }
-            | GameEvent::PermanentTurnedFaceUp { permanent }
+            | GameEvent::PermanentTurnedFaceUp { permanent, .. }
                 if reads_triggering =>
             {
                 Some(Target::Permanent(*permanent))
@@ -3040,8 +3040,8 @@ impl Game {
         reads_event_value: impl FnOnce() -> bool,
     ) -> Option<PlayerId> {
         match event {
-            GameEvent::PermanentTurnedFaceUp { permanent }
-            | GameEvent::DoorUnlocked { permanent, .. } => self.state.permanents[*permanent]
+            GameEvent::PermanentTurnedFaceUp { by, .. } => Some(*by),
+            GameEvent::DoorUnlocked { permanent, .. } => self.state.permanents[*permanent]
                 .as_ref()
                 .map(|p| p.controller),
             GameEvent::AttackersUnblocked { player, .. } => Some(*player),
@@ -5064,10 +5064,16 @@ impl Game {
                 GameEvent::PermanentAttached { attachment, .. },
             ) => self.subject_matches_permanent(subject, owner, *attachment),
             (
-                TriggerCondition::TurnedFaceUp { subject },
-                GameEvent::PermanentTurnedFaceUp { permanent },
-            )
-            | (
+                TriggerCondition::TurnedFaceUp { subject, by },
+                GameEvent::PermanentTurnedFaceUp {
+                    permanent,
+                    by: player,
+                },
+            ) => {
+                by.includes(source_controller, *player)
+                    && self.subject_matches_permanent(subject, owner, *permanent)
+            }
+            (
                 TriggerCondition::BecomesUntapped { subject },
                 GameEvent::PermanentUntapped { permanent },
             )

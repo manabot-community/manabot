@@ -1692,7 +1692,7 @@ fn trigger_order_projection_tracks_visible_frames_across_groups() {
     game.publish_action_space(space);
 
     let check = |game: &Game, viewer, expected: &[Option<usize>]| {
-        let visible = game.visible_objects(viewer);
+        let visible = game.view_for_seat(viewer);
         let obs = Observation::for_player(game, viewer);
         let options = &obs.action_space.actions;
         let actions = &game.action_space().unwrap().actions;
@@ -1834,6 +1834,57 @@ fn trigger_order_same_source_joins_preserve_ability_and_causal_context() {
     game.step(2).unwrap();
     game.step(0).unwrap();
     check_trigger_causes(&project(&game).unwrap(), &[5, 5, 4]);
+}
+
+#[test]
+fn trigger_event_labels_follow_the_chooser_inspecting_face_down_exile() {
+    use crate::flow::{cast_permission::FaceDownViewer, scenario::exile_card, turn::PlayerControl};
+    use crate::state::ability::PlayerControlDuration;
+
+    let (mut game, source, ..) = fixture();
+    let (owner, chooser) = (PlayerId(0), PlayerId(1));
+    let top = game.library_from_top(owner).next().unwrap();
+    let exiled = exile_card(&mut game, top, true);
+    game.let_look_at_face_down(
+        exiled,
+        FaceDownViewer::Player(chooser),
+        None,
+        Default::default(),
+    );
+    let mut first = trigger(source, vec![Effect::gain_life(1)], 900);
+    first.context = Some(Target::ExiledCard(exiled));
+    game.state.pending_triggers = vec![first, trigger(source, vec![Effect::gain_life(2)], 901)];
+    let space = game.flush_triggers().unwrap();
+    game.publish_action_space(space.clone());
+    let hidden = game.semantic_decision_frame().unwrap();
+    assert!(!hidden.offers[0].label.contains(" — event:"));
+
+    game.state.turn.player_controls.push(PlayerControl {
+        player: owner,
+        controller: chooser,
+        duration: PlayerControlDuration::NextTurn,
+        active: true,
+        extra_turn_after: false,
+    });
+    game.publish_action_space(space);
+    let frame = game.semantic_decision_frame().unwrap();
+    assert_eq!(frame.actor as usize, chooser.0);
+    assert_eq!(game.action_space().unwrap().actions[0].player(), owner);
+    let label = &frame.offers[0].label;
+    assert!(label.contains(" — event:"));
+    let obs = Observation::for_player(&game, chooser);
+    assert_eq!(
+        obs.action_space.actions[0].description.as_ref(),
+        Some(label)
+    );
+    assert_eq!(
+        &game.decision(Some(chooser)).unwrap().offers[0].label,
+        label
+    );
+    assert!(Observation::for_player(&game, owner)
+        .action_space
+        .actions
+        .is_empty());
 }
 
 #[test]
@@ -5106,7 +5157,7 @@ fn splice_picks_stay_private_until_finish_and_charge_each_physical_card() {
         [second, first]
     );
     assert_eq!(
-        game.state.players[player.0].known_hand[&game.state[first].definition_id],
+        game.state.knowledge.known_hand[player.0][&game.state[first].definition_id],
         2
     );
     for card in [first, second] {

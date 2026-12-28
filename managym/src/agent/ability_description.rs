@@ -8,7 +8,7 @@ use crate::state::stack_object::AdditionalCostKind;
 use std::borrow::Cow;
 
 use crate::cards::content_pack::default_content_pack;
-use crate::flow::{game::Game, trigger::PendingTrigger};
+use crate::flow::{trigger::PendingTrigger, view::View};
 use crate::state::ability::{EachSelector, Modes, WhenKicked, SELECT_EXACTLY_MAX};
 use crate::state::payment::Toward;
 use crate::state::stack_object::{TriggerOccurrence, TriggeredAbilityOnStack};
@@ -114,7 +114,7 @@ pub(crate) struct TriggerDescriptions<'a> {
 impl<'a> TriggerDescriptions<'a> {
     fn describe(
         &mut self,
-        game: &Game,
+        visible: &View<'_>,
         trigger: &'a TriggerOccurrence,
         face: Option<&'a PrintedCharacteristics>,
         rule: TriggerRule<'_>,
@@ -125,7 +125,7 @@ impl<'a> TriggerDescriptions<'a> {
                 face,
                 trigger
                     .source_object()
-                    .map_or("Player", |source| game.unnamed_label(source)),
+                    .map_or("Player", |source| visible.game.unnamed_label(source)),
                 rule,
                 modes,
                 trigger.x,
@@ -158,30 +158,34 @@ impl<'a> TriggerDescriptions<'a> {
 
     pub(crate) fn pending(
         &mut self,
-        game: &'a Game,
+        visible: &View<'a>,
         trigger: &'a PendingTrigger,
     ) -> Option<Cow<'_, str>> {
         let modes = trigger.bound.chosen_modes();
         Some(self.describe(
-            game,
+            visible,
             trigger,
-            game.pending_trigger_face(trigger),
-            game.pending_trigger_rule(trigger)?,
+            visible.game.pending_trigger_face(trigger),
+            visible.game.pending_trigger_rule(trigger)?,
             (trigger.modes_chosen || !modes.is_empty()).then_some(modes.as_slice()),
         ))
     }
 
-    pub(super) fn stacked(&mut self, game: &Game, trigger: &'a TriggeredAbilityOnStack) -> String {
+    pub(super) fn stacked(
+        &mut self,
+        visible: &View<'_>,
+        trigger: &'a TriggeredAbilityOnStack,
+    ) -> String {
         let rule = crate::flow::resolution::stacked_trigger_rule(trigger);
         // A spell's cast trigger it acquired from a static names its grantor.
         let grantor = matches!(
             rule.event,
             TriggerCarrier::Condition(condition) if *condition.leaf() == TriggerCondition::YouCastThis
         )
-        .then(|| game.state.permanents[trigger.acquired?.grantor()?].as_ref())
+        .then(|| visible.game.state.permanents[trigger.acquired?.grantor()?].as_ref())
         .flatten();
         let text = self.describe(
-            game,
+            visible,
             trigger,
             crate::flow::resolution::stacked_trigger_face(trigger),
             rule,
@@ -190,7 +194,7 @@ impl<'a> TriggerDescriptions<'a> {
         match grantor {
             Some(permanent) => format!(
                 "{text} (granted by {})",
-                game.observed_object_name(permanent.object)
+                visible.game.observed_object_name(permanent.object)
             ),
             None => text.into_owned(),
         }
@@ -557,13 +561,18 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 subject_description(subject, attached)
             )
         }
-        TriggerCondition::TurnedFaceUp { subject } => {
+        TriggerCondition::TurnedFaceUp { subject, by } => {
             let when = if matches!(subject, TriggerSubject::This) {
                 "When"
             } else {
                 "Whenever"
             };
-            format!("{when} {} is turned face up", subject_description(subject, attached))
+            let subject = subject_description(subject, attached);
+            match by {
+                Actor::You => format!("{when} you turn {subject} face up"),
+                Actor::Opponent => format!("{when} an opponent turns {subject} face up"),
+                Actor::AnyPlayer => format!("{when} {subject} is turned face up"),
+            }
         }
         TriggerCondition::UnlocksDoor { .. } => "When you unlock this door".to_string(),
         TriggerCondition::FullyUnlocksRoom { who } => {
@@ -1815,6 +1824,9 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         {
             text
         }
+        Condition::IsPrime(value) => {
+            format!("{} is a prime number", value_description(triggering, value))
+        }
         Condition::Compare { left, op, right } => format!(
             "{} {} {}",
             value_description(triggering, left),
@@ -1932,6 +1944,10 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
                     with_indefinite_article(&predicate_description(predicate, "permanent"))
                 )
             }
+            Condition::IsPrime(value) => format!(
+                "{} isn't a prime number",
+                value_description(triggering, value)
+            ),
             Condition::Compare { left, op, right } => format!(
                 "{} {} {}",
                 value_description(triggering, left),
@@ -3330,6 +3346,15 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 Actor::AnyPlayer => "that attacked",
             },
         ),
+        EffectValue::CreaturesDiedThisTurn { predicate, who } => format!(
+            "the number of {} {} died this turn",
+            predicate_description(predicate, "creatures"),
+            match who {
+                Actor::You => "you controlled that",
+                Actor::Opponent => "an opponent controlled that",
+                Actor::AnyPlayer => "that",
+            },
+        ),
         EffectValue::TimesAdditionalCostPaid(kind) => {
             format!(
                 "the number of times {} was paid",
@@ -4710,6 +4735,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             },
             selector_description(triggering, what)
         ),
+        TurnFaceUp { what } => format!("Turn {} face up", selector_description(triggering, what)),
         PhaseOut { what } => format!("Phase out {}", selector_description(triggering, what)),
         Tap { what } => format!("Tap {}", selector_description(triggering, what)),
         Unattach { what } => format!("Unattach {}", selector_description(triggering, what)),
@@ -6312,6 +6338,10 @@ fn modification_sentence(
                         delta.unsigned_abs()
                     )
                 }
+                MaxHandSize::SetTo(value) => format!(
+                    "{whose} maximum hand size is {}{until}",
+                    describe_value(value)
+                ),
                 MaxHandSize::Unlimited => match affected {
                     ObjectSelector::Players(PlayerSelector::You) => format!("You have no maximum hand size{until}"),
                     ObjectSelector::This => format!("no maximum hand size{until}"),

@@ -6,6 +6,7 @@ use super::effects::ActivationLock;
 pub(crate) use board_features::BoardFeatures;
 pub(super) use board_features::{BoardFeature, StaticMask};
 
+use crate::state::ability::is_prime;
 #[cfg(test)]
 use crate::state::ability::EffectValue;
 use crate::state::ability::{AbilityKey, AbilitySet, AbilitySlot};
@@ -13,7 +14,10 @@ use crate::state::card::CardDefId;
 #[cfg(test)]
 use crate::state::permission::{PlayDuration, PlayTerms};
 
-use super::{cast_permission::StaticPlaySource, cost_modification::CostModifierSource};
+use super::{
+    cast_permission::StaticPlaySource,
+    cost_modification::{CostModifierSource, UnlockCosts},
+};
 use crate::{
     compiler::{FactMask, StateReads},
     flow::{
@@ -562,9 +566,9 @@ pub(super) struct PlayerPlayRules {
     /// Additional life for targeting the source itself, keyed by its current appearance.
     pub target_life_costs: BTreeMap<ObjectId, Vec<CostModifierSource>>,
     pub activation_cost_modifiers: Vec<CostModifierSource>,
-    /// Plotting is a special action, not an activated ability (CR 116.2k), so
-    /// activation reducers never touch it.
+    /// Each special action has its own modifiers (CR 116.2, 709.5e, 702.170a).
     pub plot_cost_modifiers: Vec<CostModifierSource>,
+    pub unlock_costs: UnlockCosts,
     /// "Cast [predicate] spells as though they had flash" from each source,
     /// with the condition that source asks as the spell is announced.
     pub flash_spells: Vec<FlashPermission>,
@@ -1063,6 +1067,7 @@ impl Game {
             let mut control_changes = Vec::new();
             let mut player_modifications: [Vec<PlayerRule>; 2] = Default::default();
             let mut play_rules: [PlayerPlayRules; 2] = Default::default();
+            let mut unlock_modifiers: [Vec<CostModifierSource>; 2] = Default::default();
             let mut dynamic_activations = false;
             let mut static_kinds = StaticMask::default();
             let mut arithmetic = PaymentProfileBuilder::default();
@@ -1141,8 +1146,16 @@ impl Game {
                                             .map(|condition| (condition, controller)),
                                     });
                                 }
+                                // `maximum_hand_size` reads its own amount in
+                                // timestamp order (CR 613.11).
+                                None if matches!(**modification, Modification::MaxHandSize(_)) => {}
                                 None => player_modifications[seat].push(PlayerRule {
-                                    modification: modification.as_ref().clone(),
+                                    modification: modification.map_amount(|value| match value {
+                                        crate::state::ability::EffectValue::Fixed(amount) => {
+                                            *amount
+                                        }
+                                        _ => 0,
+                                    }),
                                     source: object_id,
                                     slot,
                                     controller,
@@ -1198,6 +1211,7 @@ impl Game {
                                         &mut rules.activation_cost_modifiers
                                     }
                                     CostSubject::Plot => &mut rules.plot_cost_modifiers,
+                                    CostSubject::Unlock => &mut unlock_modifiers[seat],
                                     CostSubject::This => continue,
                                 };
                                 modifiers.push(CostModifierSource {
@@ -1417,6 +1431,11 @@ impl Game {
             let arithmetic = arithmetic.finish(evaluated.reads, evaluated.keyword_reads);
             let mut reads = evaluated.reads;
             reads.merge_state(evaluated.keyword_reads);
+            for (rules, sources) in play_rules.iter_mut().zip(unlock_modifiers) {
+                if !sources.is_empty() {
+                    rules.unlock_costs = UnlockCosts::from_sources(sources);
+                }
+            }
             let activation_modifiers = std::array::from_fn(|seat| {
                 play_rules[seat].has_activation_price_modifiers()
                     || player_modifications[seat].iter().any(|rule| {
@@ -1526,35 +1545,6 @@ impl Game {
         grants
     }
 
-    pub(super) fn reveals_opponent_hand(&self, viewer: PlayerId) -> bool {
-        self.player_has(viewer, &Modification::SeesOpponentsHands)
-            || self.player_has(self.next_player(viewer), &Modification::HandRevealed)
-    }
-
-    /// CR 708.5: whether `viewer`, or a seat whose information they share,
-    /// may look at the face-down creature `permanent`.
-    pub(crate) fn looks_at_opponent_face_down_creature(
-        &self,
-        viewer: PlayerId,
-        permanent: &crate::state::permanent::Permanent,
-    ) -> bool {
-        if !self.may_have_board_feature(BoardFeature::Visibility) {
-            return false;
-        }
-        let may_look = self.with_layer_board(|board| {
-            (0..self.state.players.len()).any(|seat| {
-                let seat = PlayerId(seat);
-                seat != permanent.controller
-                    && self.shares_information(viewer, seat)
-                    && board.play_rules[seat.0].look_at_opponent_face_down_creatures
-            })
-        });
-        may_look
-            && self
-                .lookup_current_permanent(permanent.object)
-                .is_ok_and(|id| self.characteristics(id).is_creature())
-    }
-
     pub(crate) fn library_top_access(&self) -> [LibraryTopAccess; 2] {
         self.with_layer_board(|board| {
             [PlayerId(0), PlayerId(1)].map(|owner| {
@@ -1570,6 +1560,7 @@ impl Game {
     ) -> LibraryTopAccess {
         if self
             .state
+            .knowledge
             .library_top_announcement
             .as_ref()
             .is_some_and(|announcement| {
@@ -1592,14 +1583,6 @@ impl Game {
 
     pub(crate) fn looks_at_library_top(&self, owner: PlayerId) -> bool {
         self.library_top_access_for(owner) != LibraryTopAccess::Hidden
-    }
-
-    pub(crate) fn sees_library_top(&self, viewer: PlayerId, owner: PlayerId) -> bool {
-        match self.library_top_access_for(owner) {
-            LibraryTopAccess::Public => true,
-            LibraryTopAccess::Controller => self.shares_information(viewer, owner),
-            LibraryTopAccess::Hidden => false,
-        }
     }
 
     /// Debug check that the board and trigger index cached at the current
@@ -2177,6 +2160,7 @@ impl Game {
         debug_assert!(!matches!(
             condition,
             Condition::Compare { .. }
+                | Condition::IsPrime(_)
                 | Condition::ControlsDistinctNamesAtLeast { .. }
                 | Condition::AllOf(_)
                 | Condition::AnyOf(_)
@@ -2440,11 +2424,6 @@ impl Game {
         )
     }
 
-    pub(crate) fn drawn_this_turn(&self, viewer: PlayerId, object: ObjectId) -> bool {
-        self.state.turn.drawn_this_turn.contains(&object)
-            && self.shares_information(viewer, self.state[object].owner)
-    }
-
     pub(crate) fn graveyard_arrival(
         &self,
         object: ObjectId,
@@ -2677,6 +2656,14 @@ impl Game {
         // An unrevealed discard to a hidden zone has no known characteristics (CR 701.9c).
         if frame.hidden_this_way.contains(&object) {
             return *predicate == CardPredicate::default();
+        }
+        // "Revealed this way" reads the printed card, not the face-down mask.
+        if self
+            .state
+            .object(object)
+            .is_ok_and(|card| card.is_face_down())
+        {
+            return self.printing_matches_predicate(object, predicate, asker);
         }
         self.recorded_object_matches_predicate(object, predicate, asker)
     }
@@ -3627,6 +3614,13 @@ impl Game {
                     .next()
                     .is_some()
             }),
+            Condition::IsPrime(value) => {
+                let read = match frame {
+                    Some(frame) => self.effect_value(value, frame),
+                    None => self.bound_value(value, controller, source, triggering),
+                };
+                is_prime(read)
+            }
             Condition::Compare { left, op, right } => {
                 if condition.is_default_attacked_this_turn() {
                     return self.state.turn.history[controller.0].attacked;
@@ -5083,10 +5077,9 @@ mod cache_tests {
                 Modification::CantLoseAndOpponentsCantWin,
                 Game::protected_from_loss,
             ),
-            (
-                Modification::SeesOpponentsHands,
-                Game::reveals_opponent_hand,
-            ),
+            (Modification::SeesOpponentsHands, |game, player| {
+                game.view_for_seat(player).reveals_opponent_hand()
+            }),
             (
                 Modification::CantCastOrActivate,
                 Game::nonmana_priority_locked,
@@ -5099,14 +5092,15 @@ mod cache_tests {
                 },
             ),
             (Modification::HandRevealed, |game, player| {
-                game.reveals_opponent_hand(game.next_player(player))
+                game.view_for_seat(game.next_player(player))
+                    .reveals_opponent_hand()
             }),
         ];
         for (modification, restricted) in rules {
             assert!(!restricted(&game, opponent), "{modification:?} absent");
             game.state[object].statics = vec![StaticAbility::PlayerHas {
                 who: Actor::Opponent,
-                modification: Box::new(modification.clone()),
+                modification: Box::new(modification.map_amount(|&amount| amount.into())),
                 condition: Some(Condition::YourTurn),
                 enchanted: false,
             }];

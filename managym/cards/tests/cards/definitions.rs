@@ -262,6 +262,8 @@ fn walk_values(
                         Needs::RESOLUTION
                     }
                     (_, "ModifyDamage") | ("CreatureRule", "condition") => Needs::SOURCE,
+                    // A static hand size is read while its source functions (CR 604.2).
+                    (_, "SetTo") => Needs::SOURCE,
                     (_, "Continuous" | "KeywordGrant") => {
                         if field
                             .get("scope")
@@ -351,7 +353,7 @@ fn walk_values(
                     "amount" | "count" | "power" | "toughness" | "generic" | "division"
                     | "look" | "min" | "max" | "max_mana_value" | "exact_mana_value" | "x"
                     | "up_to" | "LifeValue" | "LibraryTop" | "Below" | "TotalAtMost" | "Add"
-                    | "AtLeast" => (value_needs(field), ""),
+                    | "AtLeast" | "SetTo" => (value_needs(field), ""),
                     // Announcement binds the controller and X, never the source
                     // (`can_add_clause_target`); `max_value` also reads a
                     // trigger's "that much".
@@ -1293,6 +1295,7 @@ impl TargetAudit {
                 | Effect::Harness { .. }
                 | Effect::Solve { .. }
                 | Effect::UnlockDoor { .. }
+                | Effect::TurnFaceUp { .. }
                 | Effect::Monstrosity { .. }
                 | Effect::Suspect { .. }
                 | Effect::PhaseOut { .. }
@@ -2399,8 +2402,9 @@ fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<St
     fn supported(modifier: &Value, own_ability: bool) -> bool {
         let subject = &modifier["subject"];
         let own = subject == "This";
-        // Plotting is priced by generic reductions and taxes (CR 702.170a).
-        let plot = subject == "Plot";
+        // Plotting (CR 702.170a) and unlocking (CR 709.5e) are priced by generic
+        // reductions and taxes.
+        let special_action = subject == "Plot" || subject == "Unlock";
         let spells = subject.get("Spells").is_some();
         let activated = subject.get("Activated").or(subject.get("ThisActivated"));
         let equip = activated.is_some_and(|subject| subject["ability"] == "Equip");
@@ -2415,7 +2419,7 @@ fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<St
             let generic = reduce["amount"].get("Generic").is_some();
             let floor = reduce.get("minimum_mana").is_some();
             return match (own, spells, activated.is_some(), target) {
-                (false, false, false, None) if plot => generic,
+                (false, false, false, None) if special_action => generic,
                 (true, _, _, None) | (false, false, true, None) => generic || !floor,
                 (false, true, _, None) => !floor,
                 (false, true, _, Some(_)) => matching && !floor,
@@ -2432,7 +2436,8 @@ fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<St
                 && target.is_some_and(|target| target["Matching"].get("per").is_none());
             return !own_ability
                 && (targeted
-                    || (target.is_none() && (own || plot || spells || activated.is_some())));
+                    || (target.is_none()
+                        && (own || special_action || spells || activated.is_some())));
         }
         // An additional life cost on spells that target the source (CR 118.8).
         if change.get("IncreaseLife").is_some() {
@@ -3468,6 +3473,39 @@ fn any_zone_restrictions_target_activations_of_matching_sources() {
     let mut check = Check(&supported);
     for definition in authored_definitions() {
         definition.walk(&mut check);
+    }
+}
+
+/// `PlayerHas` rules read their amounts at layer-build time, where only
+/// `Fixed` amounts exist (`statics.rs` falls back to 0 otherwise); only
+/// `MaxHandSize::SetTo` evaluates its amount when asked (CR 402.2).
+#[test]
+fn player_has_modifications_carry_only_fixed_amounts() {
+    use managym::state::effect::MaxHandSize;
+    struct Check;
+    impl Visitor for Check {
+        fn node(&mut self, node: &dyn Any) {
+            let Some(StaticAbility::PlayerHas { modification, .. }) =
+                node.downcast_ref::<StaticAbility>()
+            else {
+                return;
+            };
+            if matches!(
+                **modification,
+                Modification::MaxHandSize(MaxHandSize::SetTo(_))
+            ) {
+                return;
+            }
+            let dynamic = modification
+                .find_amount(|value| (!matches!(value, EffectValue::Fixed(_))).then_some(value));
+            assert!(
+                dynamic.is_none(),
+                "PlayerHas amount {dynamic:?} would read as 0: {modification:?}"
+            );
+        }
+    }
+    for definition in authored_definitions() {
+        definition.walk(&mut Check);
     }
 }
 

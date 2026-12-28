@@ -12,7 +12,6 @@ use crate::{
     cards::content_pack::default_content_pack,
     experience::PresentationRule,
     flow::{
-        cast_permission::{FaceDownExile, FaceDownViewer},
         decision::{Decision, EffectFrame, FrameCompletion},
         event::GameEvent,
         game::{CastChoices, Game},
@@ -167,43 +166,6 @@ fn show_back_face(object: &mut Object) {
 }
 
 impl Game {
-    pub(crate) fn set_known_hand_count(
-        &mut self,
-        player: PlayerId,
-        definition: CardDefId,
-        count: u32,
-    ) {
-        let known = self.state.known_hand_mut(player);
-        if count == 0 {
-            known.remove(&definition);
-        } else {
-            known.insert(definition, count);
-        }
-    }
-
-    /// Retain only independent minima after a hand departure. A definition
-    /// is supplied only when the opponent can identify the departing card.
-    pub(crate) fn forget_hand_card(&mut self, player: PlayerId, definition: Option<CardDefId>) {
-        if self.state.players[player.0].known_hand.is_empty() {
-            return;
-        }
-        self.remember_decklist(player, &[]);
-        let known = self.state.known_hand_mut(player);
-        if let Some(definition) = definition {
-            if let Some(count) = known.get_mut(&definition) {
-                *count = count.saturating_sub(1);
-                if *count == 0 {
-                    known.remove(&definition);
-                }
-            }
-        } else {
-            known.retain(|_, count| {
-                *count = count.saturating_sub(1);
-                *count > 0
-            });
-        }
-    }
-
     /// A melded permanent sums the two front faces (CR 202.3c). A token
     /// copying the result has no constituent cards and keeps mana value zero.
     pub(super) fn meld_mana_value(&self, first: CardId, second: CardId) -> u8 {
@@ -276,43 +238,6 @@ impl Game {
             == Some(object)
     }
 
-    pub(crate) fn shuffle_library(&mut self, player: PlayerId) {
-        self.shuffle_library_excluding(player, &[]);
-    }
-
-    /// Shuffle `player`'s library except `excluded`, which keep their ranks
-    /// and appearances for the instruction to place (CR 701.24b).
-    pub(super) fn shuffle_library_excluding(&mut self, player: PlayerId, excluded: &[ObjectId]) {
-        self.forget_library_order(player);
-        self.state.library_order_pins_mut(player).clear();
-        // CR 701.20d. Retire every shuffled appearance even if its physical
-        // card comes back to the same rank. The surrounding instruction owns
-        // publication of the resulting top, including during announcements.
-        let mut shuffled = Vec::new();
-        if let Some(state) = self.state.library_top_exposures_mut().as_mut() {
-            let seat = &mut state[player.0];
-            for set in [&mut seat.revealed, &mut seat.instruction] {
-                set.retain(|object| {
-                    let kept = excluded.contains(object);
-                    if !kept {
-                        shuffled.push(*object);
-                    }
-                    kept
-                });
-            }
-        }
-        for object in shuffled {
-            // Sampling can deal a previously seen physical card to another
-            // hidden zone without making a rules move.
-            if self.state.zones.zone_of(object) == Some(ZoneType::Library) {
-                let appearance = self.latest_appearance(object).expect("library object");
-                let _ = self.renew_library_appearance(player, appearance);
-            }
-        }
-        self.state.shuffle_library_excluding(player, excluded);
-        self.assert_library_knowledge();
-    }
-
     /// Renew a revealed card that stays in its library (CR 701.20d). Card
     /// capture follows appearances, so it records the new one too.
     pub(super) fn renew_library_appearance(
@@ -368,8 +293,7 @@ impl Game {
             owner: player,
             definition,
         });
-        let before = self.state.players[player.0]
-            .known_hand
+        let before = self.state.knowledge.known_hand[player.0]
             .get(&definition)
             .copied()
             .unwrap_or(0);
@@ -382,67 +306,6 @@ impl Game {
             self.set_known_hand_count(player, definition, before + 1);
         }
         Some(moved)
-    }
-
-    /// `player` reveals their hand: every card in it becomes public
-    /// definition knowledge, as with a card revealed into hand.
-    pub(crate) fn reveal_hand(&mut self, player: PlayerId) {
-        for object in self
-            .state
-            .zones
-            .zone_objects(ZoneType::Hand, player)
-            .to_vec()
-        {
-            self.emit(GameEvent::CardRevealed {
-                owner: player,
-                definition: self.state[object].definition_id,
-            });
-        }
-        self.remember_hand(player);
-    }
-
-    /// Reveal chosen hand cards and retain their public definition minima.
-    pub(crate) fn reveal_hand_cards(&mut self, player: PlayerId, objects: &[ObjectId]) {
-        for &object in objects {
-            self.emit(GameEvent::CardRevealed {
-                owner: player,
-                definition: self.state[object].definition_id,
-            });
-        }
-        self.remember_hand_minima(player, objects);
-    }
-
-    pub(super) fn remember_hand_minima(&mut self, player: PlayerId, objects: &[ObjectId]) {
-        if objects.is_empty() {
-            return;
-        }
-        let mut counts = std::collections::BTreeMap::new();
-        for &object in objects {
-            *counts
-                .entry(self.state[object].definition_id)
-                .or_insert(0_u32) += 1;
-        }
-        let known = self.state.known_hand_mut(player);
-        for (definition, count) in counts {
-            let minimum = known.entry(definition).or_default();
-            *minimum = (*minimum).max(count);
-        }
-        self.remember_decklist(player, objects);
-    }
-
-    /// In a two-player game, inspecting the opponent's hand establishes the
-    /// same definition minima as revealing it, without a reveal event.
-    pub(crate) fn remember_hand(&mut self, player: PlayerId) {
-        let mut counts = std::collections::BTreeMap::new();
-        for object in self.state.zones.zone_objects(ZoneType::Hand, player).iter() {
-            *counts
-                .entry(self.state[*object].definition_id)
-                .or_insert(0_u32) += 1;
-        }
-        for (definition, count) in counts {
-            self.set_known_hand_count(player, definition, count);
-        }
-        self.remember_decklist(player, &[]);
     }
 
     /// The permanents `player` controls, in battlefield order.
@@ -1712,24 +1575,6 @@ impl Game {
         }
     }
 
-    /// Reposition an arrival both players could follow from its zone move.
-    pub(super) fn place_library_arrival(
-        &mut self,
-        owner: PlayerId,
-        object: ObjectId,
-        index: usize,
-    ) {
-        let from = self
-            .library_from_top(owner)
-            .position(|card| card == object)
-            .expect("arrival in library");
-        let last = self.state.zones.size(ZoneType::Library, owner) - 1;
-        let to = last.saturating_sub(index);
-        self.state.known_library_mut(owner).move_position(from, to);
-        self.state.reposition_library(owner, object, index);
-        self.assert_library_knowledge();
-    }
-
     /// Return the object this move made (CR 400.7j), even if a consequent
     /// event moves it again. A move that does not happen (the object is
     /// already there, or already gone) returns `object` itself.
@@ -1877,30 +1722,7 @@ impl Game {
         let owner = self.state.entry_object(prior_object).owner;
         match old_zone {
             Some(ZoneType::Library) => {
-                self.remember_library_decklist(owner);
-                self.state
-                    .library_order_pins_mut(owner)
-                    .remove(&prior_object);
-                let position = (entry.library_departure != LibraryDeparture::Unspecified)
-                    .then(|| {
-                        self.library_from_top(owner)
-                            .position(|object| object == prior_object)
-                    })
-                    .flatten();
-                if let Some(position) = position {
-                    // An earlier card of the batch may stay for a shuffle, so
-                    // the departing card is not always the top.
-                    self.state
-                        .known_library_mut(owner)
-                        .remove_position(position)
-                } else {
-                    debug_assert!(
-                        entry.library_departure == LibraryDeparture::Unspecified,
-                        "departing library card is in its library"
-                    );
-                    self.state.known_library_mut(owner).forget_order();
-                    None
-                }
+                self.forget_library_departure(owner, prior_object, entry.library_departure)
             }
             Some(ZoneType::Hand) if to_zone != ZoneType::Hand => {
                 let seen = ((to_zone != ZoneType::Library || entry.shuffle_library == Some(true))
@@ -2119,6 +1941,14 @@ impl Game {
                     1,
                 );
             }
+            if to_zone == ZoneType::Graveyard
+                && lki.was_creature()
+                && self
+                    .history_reads()
+                    .reads(super::history_reads::HistoryMask::DIED_THIS_TURN)
+            {
+                self.state.record_creature_died(lki.clone());
+            }
             if to_zone == ZoneType::Graveyard && self.state.combat.is_some() {
                 if let Some(exposure) = self.exposure_mut() {
                     exposure.combat.deaths.insert(lki.permanent);
@@ -2208,25 +2038,18 @@ impl Game {
             .and_then(CardDefId::catalog_id)
             .filter(|&shown| shown == entered_definition);
         if to_zone == ZoneType::Library {
-            self.state.library_order_pins_mut(owner).insert(object_id);
             let own = public_printing.or_else(|| {
                 (old_zone == Some(ZoneType::Hand) && entered_definition == definition)
                     .then_some(entered_definition)
             });
-            self.state
-                .known_library_mut(owner)
-                .insert_top(public_printing, own);
+            self.remember_library_arrival(owner, object_id, public_printing, own);
         }
         if to_zone == ZoneType::Hand
             && (known_top == Some(entered_definition)
                 || (shown_printing.and_then(CardDefId::catalog_id) == Some(entered_definition)
                     && self.state[object_id].is_card()))
         {
-            *self
-                .state
-                .known_hand_mut(owner)
-                .entry(entered_definition)
-                .or_default() += 1;
+            self.remember_hand_arrival(owner, entered_definition);
         }
         // CR 400.7k requires a zone change. Re-exile creates a new object
         // within the same zone (CR 406.7).
@@ -2254,10 +2077,7 @@ impl Game {
             );
         }
         if to_zone == ZoneType::Exile && entry_face_down {
-            self.state
-                .cast_permissions_mut()
-                .face_down
-                .push(FaceDownExile::new(object_id));
+            self.record_face_down_exile(object_id);
         }
         if to_zone == ZoneType::Exile && !entry.counters.is_empty() {
             self.state
@@ -2509,11 +2329,8 @@ impl Game {
                 .arrival;
             let object = arrival.id();
             if to_zone == ZoneType::Library {
-                self.state.library_order_pins_mut(owner).insert(object);
                 let definition = self.state[object].definition_id;
-                self.state
-                    .known_library_mut(owner)
-                    .insert_top(None, Some(definition));
+                self.remember_library_arrival(owner, object, None, Some(definition));
             }
             if to_zone == ZoneType::Graveyard {
                 self.state
@@ -2611,12 +2428,19 @@ impl Game {
 
     /// CR 708.8, 603.2. Check triggers on the revealed face, with the
     /// permanent's identity and continuous effects intact.
-    pub(super) fn turn_permanent_face_up(&mut self, object: ObjectId) -> bool {
+    pub(super) fn turn_permanent_face_up(&mut self, object: ObjectId, by: PlayerId) -> bool {
         let Some(id) = self.state.permanent_of(object) else {
             return false;
         };
         // CR 101.2: "can't" beats the special action and any effect.
         if self.has_restriction(id, crate::state::card::Restriction::CantTurnFaceUp) {
+            return false;
+        }
+        // CR 701.40g: an instant or sorcery can't be turned face up; it is
+        // revealed and stays face down.
+        let printed = self.state[object].retained_base().1;
+        if self.state[object].is_face_down() && printed.types.is_instant_or_sorcery() {
+            self.reveal_cards(&[object]);
             return false;
         }
         if !self.state[object].turn_face_up() {
@@ -2628,7 +2452,7 @@ impl Game {
         }
         self.renew_permanent_timestamp(id);
         self.refresh_control();
-        self.emit_trigger_event(GameEvent::PermanentTurnedFaceUp { permanent: id });
+        self.emit_trigger_event(GameEvent::PermanentTurnedFaceUp { permanent: id, by });
         true
     }
 
@@ -2761,15 +2585,7 @@ impl Game {
         permanent.controller = controller;
         permanent.without_continuous_control = true;
         state.place_object(object_id, controller, ZoneType::Battlefield);
-        for record in &mut state.cast_permissions.face_down {
-            if let Some(FaceDownViewer::Source { source, viewers }) = &mut record.viewer {
-                if *source == object_id
-                    && state.zones.zone_of(record.object) == Some(ZoneType::Exile)
-                {
-                    viewers.insert(controller);
-                }
-            }
-        }
+        state.remember_exile_controller(object_id, controller);
         self.remove_permanent_from_combat(permanent_id);
         self.presentation_control_changed(object_id, controller, returned, rule);
         self.emit(GameEvent::ControlChanged {

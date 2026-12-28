@@ -184,7 +184,7 @@ fn brineborn_cutthroat_grows_only_from_spells_cast_on_an_opponents_turn() {
     };
     use managym::{
         flow::turn::StepKind,
-        state::{game_object::PlayerId, permanent::CounterKind, player::ManaPayment},
+        state::{permanent::CounterKind, player::ManaPayment},
     };
     let bolt = |s: &mut Scenario| {
         let card = force_new_card_in_hand(s, 0, "Lightning Bolt");
@@ -221,7 +221,7 @@ fn brineborn_cutthroat_cannot_see_its_own_cast_and_grows_if_the_next_is_countere
     };
     use managym::{
         flow::turn::StepKind,
-        state::{game_object::PlayerId, player::ManaPayment, zone::ZoneType},
+        state::{player::ManaPayment, zone::ZoneType},
     };
     let mut s = five_color_setup(&["Brineborn Cutthroat", "Lightning Bolt", "Counterspell"]);
     s.game_mut().mana_payment = [ManaPayment::Auto; 2];
@@ -1048,7 +1048,6 @@ fn pridemate_paladin_and_angel_count_lifelink_by_damage_source() {
 #[test]
 fn pridemate_paladin_and_angel_apply_once_to_a_life_gain_amount() {
     use crate::support::{inspect::counters, play::enter_and_settle};
-    use managym::state::game_object::PlayerId;
     let mut s = five_color_setup(&[
         "Ajani's Pridemate",
         "Twinblade Paladin",

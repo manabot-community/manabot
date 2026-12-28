@@ -266,9 +266,9 @@ fn urzas_bauble_looks_at_one_random_card_and_draws_at_the_next_upkeep() {
     s.pass_priority();
     s.pass_priority();
     settle(&mut s);
-    let known: u32 = s.game().state.players[1].known_hand.values().sum();
+    let known: u32 = s.game().state.fixture_hand(1).values().sum();
     assert_eq!(known, 1);
-    assert!(s.game().state.players[0].known_hand.is_empty());
+    assert!(s.game().state.fixture_hand(0).is_empty());
     assert_eq!(hand(&s, 0).len(), before, "no draw yet");
     s.advance_to_active_step(1, StepKind::Upkeep);
     settle(&mut s);
@@ -292,14 +292,8 @@ fn urzas_bauble_leaks_nothing_for_own_or_empty_hands_but_still_draws() {
         s.pass_priority();
         s.pass_priority();
         settle(&mut s);
-        assert!(
-            s.game().state.players[0].known_hand.is_empty(),
-            "target {target}"
-        );
-        assert!(
-            s.game().state.players[1].known_hand.is_empty(),
-            "target {target}"
-        );
+        assert!(s.game().state.fixture_hand(0).is_empty(), "target {target}");
+        assert!(s.game().state.fixture_hand(1).is_empty(), "target {target}");
         s.advance_to_active_step(1, StepKind::Upkeep);
         settle(&mut s);
         assert_eq!(hand(&s, 0).len(), before + 1, "target {target}");

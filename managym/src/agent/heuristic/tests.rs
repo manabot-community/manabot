@@ -1072,7 +1072,9 @@ fn heuristic_untaps_the_best_tapped_creature_and_sacrifices_the_cheapest() {
             optional: false,
             effect: Box::new(effect),
         });
-        obs.decision = Some(Box::new(game.try_decision_holder(player).unwrap()));
+        obs.decision = Some(Box::new(
+            game.view(player).unwrap().try_decision_holder().unwrap(),
+        ));
         assert_eq!(choose(&obs), expected);
     }
 }

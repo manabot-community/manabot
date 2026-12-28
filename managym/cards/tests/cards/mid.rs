@@ -1799,8 +1799,9 @@ fn siphon_insight_keeps_the_owners_library_knowledge_the_same_either_way() {
         let mut s = five_color_setup(&["Siphon Insight", "Forest", "Hill Giant"]);
         let top = pin_library_top(&mut s, 1, &["Forest", "Hill Giant", "Forest"]);
         let known = s.game().state[top[0]].definition_id;
-        s.game_mut().state.players[1]
-            .known_library
+        s.game_mut()
+            .state
+            .fixture_library_mut(1)
             .own
             .insert(0, known);
         cast(&mut s, "Siphon Insight");
@@ -1809,7 +1810,7 @@ fn siphon_insight_keeps_the_owners_library_knowledge_the_same_either_way() {
         pass_until(&mut s, ActionSpaceKind::LookAndSelect);
         select_card(&mut s, top[pick]);
         settle(&mut s);
-        let knowledge = &s.game().state.players[1].known_library;
+        let knowledge = s.game().state.fixture_library(1);
         assert!(knowledge.own.is_empty(), "pick {pick}: {knowledge:?}");
         assert!(knowledge.public.is_empty(), "pick {pick}");
         // CR 401.2: the caster alone remembers the card they bottomed.

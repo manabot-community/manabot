@@ -29,7 +29,7 @@ use crate::{
         game::{CastChoices, Game},
         history_reads::HistoryMask,
         identity::LatestAppearance,
-        knowledge::Announcement,
+        knowledge::{Announcement, Audience},
         payment::{CostComponent, LifeCost, LifePayment, Payment, PaymentProgress},
         proposed_event::{
             BatchProgress, DiscardCause, EntryFace, EventBatch, EventBinding, EventResult,
@@ -48,7 +48,6 @@ use crate::{
         card::{ActivatedAbilityDefinition, SacrificeCost, TapCost},
         effect::{Affected, CopyException},
         game_object::{AbilitySource, CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
-        knowledge::LibraryKnowledge,
         mana::ManaCost,
         payment::{How, PaymentReceipt, Toward},
         permanent::{CounterKind, RoomDoor, RoomDoorMode, SpellEntry, ValueChoice},
@@ -2855,20 +2854,6 @@ impl Game {
             .any(|id| self.permanent_matches_predicate(id, &army, Asker::Frame(frame)))
     }
 
-    /// Temporary native permission to inspect another player's hidden zones.
-    /// It ends with the search instruction and never depends on deck disclosure.
-    pub(crate) fn searches_private_zones(&self, viewer: PlayerId, owner: PlayerId) -> bool {
-        self.state
-            .suspended_decision
-            .as_ref()
-            .is_some_and(|suspended| {
-                suspended.decisions().any(|decision| {
-                    matches!(decision, Decision::SearchNamed { owner: searched, .. }
-                    if *searched == owner && self.can_inspect_selection(viewer, decision))
-                })
-            })
-    }
-
     /// Search permission reveals all cards in the searched zones only to
     /// the chooser; eligibility by name restricts actions, not information.
     pub(crate) fn named_search_objects(
@@ -3430,7 +3415,7 @@ impl Game {
                         return Ok(());
                     }
                     FrameCompletion::TurnFaceUp(object) => {
-                        if self.turn_permanent_face_up(object) {
+                        if self.turn_permanent_face_up(object, frame.controller) {
                             self.process_game_events();
                         }
                         self.complete_announcement(Announcement::TurnFaceUp);
@@ -3964,7 +3949,7 @@ impl Game {
     /// The action space for the pending mid-resolution decision, if any.
     pub(crate) fn suspended_decision_action_space(&self) -> Option<ActionSpace> {
         let suspended = self.state.suspended_decision.as_ref()?;
-        let visible = self.visible_objects(self.decision_controller(suspended.decision.player()));
+        let visible = self.view_for_seat(self.decision_controller(suspended.decision.player()));
         let source_focus = || {
             visible
                 .source_focus(suspended.frame.source())
@@ -5909,7 +5894,7 @@ impl Game {
                 if remaining.is_empty() {
                     self.put_on_bottom_of_library_in_order(*player, bottom, true, false);
                     self.put_on_top_of_library(*player, top);
-                    self.remember_library_objects(*player, bottom);
+                    self.remember_library_objects(*player, bottom, Audience::Owner);
                     self.record_public_choice(
                         *player,
                         crate::agent::public_facts::PublicChoice::Scried,
@@ -7184,8 +7169,7 @@ impl Game {
                 if self.state.zones.top(ZoneType::Library, player) == Some(*object) =>
             {
                 // Everyone can track a single top card moving to the bottom.
-                let bottom = self.state.zones.size(ZoneType::Library, player) - 1;
-                self.state.known_library_mut(player).move_top_to(bottom);
+                self.remember_top_to_bottom(player);
                 let appearance = self.latest_appearance(*object).expect("library top");
                 *object = self.place_in_library(player, appearance, 0).into_id();
                 self.assert_library_knowledge();
@@ -7199,10 +7183,8 @@ impl Game {
         }
         let random = end == LibraryEnd::BottomRandom && objects.len() > 1;
         self.put_on_bottom_of_library_in_order(player, objects, false, random);
-        if end == LibraryEnd::Bottom && chooser == player {
-            self.remember_library_objects(player, objects);
-        } else if end == LibraryEnd::Bottom {
-            self.remember_opponent_library_objects(player, objects);
+        if end == LibraryEnd::Bottom {
+            self.remember_library_objects(player, objects, Audience::private(player, chooser));
         } else if objects.len() > 1 {
             self.forget_library_order(player);
         }
@@ -7421,7 +7403,7 @@ impl Game {
         for object in objects.iter().rev() {
             self.state.reposition_library(player, *object, usize::MAX);
         }
-        self.remember_library_objects(player, objects);
+        self.remember_library_objects(player, objects, Audience::Owner);
         self.assert_library_knowledge();
     }
 
@@ -7544,9 +7526,7 @@ impl Game {
                     .into_id();
             }
         }
-        self.state
-            .library_order_pins_mut(player)
-            .extend(placed.iter().copied());
+        self.pin_library_objects(player, placed);
     }
 
     /// Put a card already in its owner's library at one end: a reorder
@@ -7560,29 +7540,6 @@ impl Game {
         let owner = self.state[appearance.id()].owner;
         let index = self.library_index(owner, end, 1);
         self.reposition_library_object(owner, appearance, index)
-    }
-
-    /// A card the resolution put on top of its owner's library: the
-    /// resolving player saw it, and a revealed one (Campus Guide) is public.
-    pub(crate) fn remember_placed_top(
-        &mut self,
-        object: ObjectId,
-        previous: ObjectId,
-        frame: &EffectFrame,
-    ) {
-        let owner = self.state[object].owner;
-        let definition = self.state[object].definition_id;
-        let public = frame.selected_revealed && frame.selected.contains(&previous);
-        let knowledge = self.state.known_library_mut(owner);
-        if public {
-            knowledge.public.insert(0, definition);
-            LibraryKnowledge::bound(&mut knowledge.public);
-        }
-        if public || frame.controller == owner {
-            knowledge.own.insert(0, definition);
-            LibraryKnowledge::bound(&mut knowledge.own);
-        }
-        self.assert_library_knowledge();
     }
 
     /// Reveal cards from the top of `player`'s library until one matches
@@ -7608,8 +7565,8 @@ impl Game {
             revealed.push(object);
         }
         self.reveal_cards(&revealed);
-        self.reveal_library_objects(player, &revealed);
-        self.remember_library_objects(player, &revealed);
+        self.remember_library_objects(player, &revealed, Audience::Public);
+        self.remember_library_objects(player, &revealed, Audience::Owner);
         revealed.retain(|object| !found.contains(object));
         (found, revealed)
     }
@@ -7623,9 +7580,7 @@ impl Game {
     ) -> LatestAppearance {
         self.forget_library_order(owner);
         let arrival = self.place_in_library(owner, appearance, index);
-        self.state
-            .library_order_pins_mut(owner)
-            .insert(arrival.id());
+        self.pin_library_objects(owner, &[arrival.id()]);
         arrival
     }
 }
@@ -8131,7 +8086,7 @@ mod learn_tests {
                 ..
             }
         ));
-        let reveal = Observation::event_data(&game, events[0], PlayerId(1));
+        let reveal = Observation::event_data(&game.view(PlayerId(1)).unwrap(), events[0]);
         assert_eq!(reveal[0].event_type, EventType::CardRevealed as i32);
         assert_eq!(reveal[0].source_kind, EventEntityKind::Definition as i32);
         assert_eq!(reveal[0].source_id, definition.0 as i32);
@@ -8152,7 +8107,10 @@ mod learn_tests {
                 .viewer_state_hash
         );
         game.draw_cards(PlayerId(0), 1);
-        assert_eq!(game.state.players[0].known_hand.get(&definition), Some(&1));
+        assert_eq!(
+            game.state.knowledge.known_hand[0].get(&definition),
+            Some(&1)
+        );
         // Rebuilding a viewer projection needs no event queue or client memory.
         game.take_observation_events();
         assert_eq!(
@@ -8164,7 +8122,7 @@ mod learn_tests {
         );
         let with_knowledge = game.state.deterministic_hash();
         let mut without = game.clone();
-        without.state.players[0].known_hand.clear();
+        without.state.knowledge.known_hand[0].clear();
         assert_ne!(without.state.deterministic_hash(), with_knowledge);
     }
 
@@ -8236,8 +8194,8 @@ mod learn_tests {
             assert!(world.hand["Firebending Lesson"] >= 1);
             let branch = space.materialize(&game, world, 42).unwrap();
             assert_eq!(
-                branch.state.players[0].known_hand,
-                game.state.players[0].known_hand
+                branch.state.knowledge.known_hand[0],
+                game.state.knowledge.known_hand[0]
             );
             assert_eq!(
                 crate::possible_worlds::viewer_observation(&branch, PlayerId(1)),
@@ -8254,7 +8212,7 @@ mod learn_tests {
         forged.hand = BTreeMap::from([("Island".to_string(), 2)]);
         assert!(space.materialize(&game, &forged, 42).is_err());
         let mut stale = game.clone();
-        stale.state.players[0].known_hand.clear();
+        stale.state.knowledge.known_hand[0].clear();
         assert!(space.materialize(&stale, &space.worlds()[0], 42).is_err());
     }
 
@@ -8288,7 +8246,10 @@ mod learn_tests {
                 .position(|action| matches!(action, Action::LearnTakeLesson { .. }))
                 .unwrap();
             branch.step(action_index).unwrap();
-            assert_eq!(branch.state.players[0].known_hand.values().sum::<u32>(), 2);
+            assert_eq!(
+                branch.state.knowledge.known_hand[0].values().sum::<u32>(),
+                2
+            );
         }
         let mut seen = std::collections::BTreeSet::new();
         for seed in 0..32 {
@@ -8319,8 +8280,8 @@ mod learn_tests {
                 assert!(hand.contains(object));
             }
             assert_eq!(
-                branch.state.players[0].known_hand,
-                source.state.players[0].known_hand
+                branch.state.knowledge.known_hand[0],
+                source.state.knowledge.known_hand[0]
             );
             assert_eq!(
                 PossibleWorldSpace::for_viewer(&branch, PlayerId(1)).worlds(),
@@ -8391,14 +8352,17 @@ mod learn_tests {
             .find(|object| game.state[game.state.object_of(*object)].definition_id == definition)
             .unwrap();
         game.move_object(game.state.object_of(duplicate), ZoneType::Hand);
-        assert_eq!(game.state.players[0].known_hand.get(&definition), Some(&1));
+        assert_eq!(
+            game.state.knowledge.known_hand[0].get(&definition),
+            Some(&1)
+        );
         game.move_object(game.state.object_of(duplicate), ZoneType::Graveyard);
         assert!(game.state.zones.contains(
             game.state.object_of(retrieved),
             ZoneType::Hand,
             PlayerId(0)
         ));
-        assert!(game.state.players[0].known_hand.is_empty());
+        assert!(game.state.knowledge.known_hand[0].is_empty());
     }
 
     #[test]
@@ -8421,7 +8385,7 @@ mod learn_tests {
         let index = branch.action_space().unwrap().actions.iter().position(|action|
             matches!(action, Action::LearnDiscard { object: chosen, .. } if *chosen == branch.state.object_of(card))).unwrap();
         branch.step(index).unwrap();
-        assert!(branch.state.players[0].known_hand.is_empty());
+        assert!(branch.state.knowledge.known_hand[0].is_empty());
         let departed = witness(&branch);
         let inner = branch.clone();
         let index = branch
@@ -8432,7 +8396,10 @@ mod learn_tests {
             .position(|action| matches!(action, Action::LearnTakeLesson { .. }))
             .unwrap();
         branch.step(index).unwrap();
-        assert_eq!(branch.state.players[0].known_hand.values().sum::<u32>(), 1);
+        assert_eq!(
+            branch.state.knowledge.known_hand[0].values().sum::<u32>(),
+            1
+        );
         branch.determinize(PlayerId(1), 22).unwrap();
         branch = inner;
         assert!(witness(&branch) == departed, "nested restore");
@@ -9402,8 +9369,8 @@ mod event_result_tests {
                 [&library[2..3], &pair, &library[3..]].concat()
             );
             let check_order_knowledge = |branch: &Game, position: usize| {
-                let own = branch.library_facts(player, player);
-                let opponent = branch.library_facts(player, PlayerId(1));
+                let own = branch.view_for_seat(player).library_facts(player);
+                let opponent = branch.view_for_seat(PlayerId(1)).library_facts(player);
                 for (offset, object) in pair.iter().enumerate() {
                     assert_eq!(
                         own.get(&(position + offset)),

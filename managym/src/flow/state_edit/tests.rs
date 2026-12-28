@@ -273,13 +273,13 @@ fn quiet_entry_preserves_hand_and_library_knowledge_and_retires_history_links() 
     assert_eq!(game.state.zones.size(ZoneType::Hand, HERO), hand_size - 1);
     let pinned = game.state.object_of(pinned_card);
     assert_eq!(library[0], pinned);
-    assert!(game.state.library_order_pins[HERO.0].contains(&pinned));
+    assert!(game.state.knowledge.library_order_pins[HERO.0].contains(&pinned));
     assert_eq!(library.iter().last(), Some(&top));
     assert_eq!(
-        game.state.players[HERO.0].known_library.public[&0],
+        game.state.knowledge.known_library[HERO.0].public[&0],
         game.state[top].definition_id
     );
-    assert!(!game.state.players[HERO.0].known_hand.contains_key(&known));
+    assert!(!game.state.knowledge.known_hand[HERO.0].contains_key(&known));
     let mut expired = 0;
     for (before, after) in before.iter().zip(game.policy_history.iter()) {
         let mut expected = before.clone();
@@ -441,16 +441,14 @@ fn automatic_source_uses_all_six_tiers_and_preserves_the_known_hand_minimum() {
     branch
         .edit_game_state(&[move_ogre.clone(), move_ogre.clone()])
         .unwrap();
-    assert_eq!(branch.state.players[HERO.0].known_hand[&definition], 1);
+    assert_eq!(branch.state.knowledge.known_hand[HERO.0][&definition], 1);
 
     let expected = [
         library, unknown, plain, graveyard, known, linked, granted, countered,
     ];
     game.edit_game_state(&vec![move_ogre; expected.len()])
         .unwrap();
-    assert!(!game.state.players[HERO.0]
-        .known_hand
-        .contains_key(&definition));
+    assert!(!game.state.knowledge.known_hand[HERO.0].contains_key(&definition));
     assert!(game.state.exile_links.is_empty());
     let capture = game.card_capture.as_ref().unwrap();
     let (entries, refills) = capture.moves.split_at(expected.len());
@@ -482,13 +480,13 @@ fn automatic_source_replaces_a_hand_card_quietly_without_using_marked_library_ca
     let definition = game.state[card].definition_id;
     game.set_known_hand_count(HERO, definition, 1);
     let pinned = game.library_from_top(HERO).last().unwrap();
-    game.state.library_order_pins_mut(HERO).insert(pinned);
+    game.pin_library_objects(HERO, &[pinned]);
     let top = game.reveal_library_top(HERO).unwrap();
     game.process_game_events();
     game.refresh_priority_actions(HERO);
     enable_exposure_and_statistics(&mut game);
 
-    let known_library = game.state.players[HERO.0].known_library.clone();
+    let known_library = game.state.knowledge.known_library[HERO.0].clone();
     let hand_size = game.state.zones.size(ZoneType::Hand, HERO);
     let library = game
         .state
@@ -521,13 +519,11 @@ fn automatic_source_replaces_a_hand_card_quietly_without_using_marked_library_ca
             branch.state.zones.size(ZoneType::Library, HERO),
             library.len() - 1
         );
-        assert_eq!(branch.state.players[HERO.0].known_library, known_library);
+        assert_eq!(branch.state.knowledge.known_library[HERO.0], known_library);
         assert_eq!(branch.library_from_top(HERO).next(), Some(top));
         assert_eq!(branch.library_from_top(HERO).last(), Some(pinned));
-        assert!(branch.state.library_order_pins[HERO.0].contains(&pinned));
-        assert!(!branch.state.players[HERO.0]
-            .known_hand
-            .contains_key(&definition));
+        assert!(branch.state.knowledge.library_order_pins[HERO.0].contains(&pinned));
+        assert!(!branch.state.knowledge.known_hand[HERO.0].contains_key(&definition));
         assert_eq!(branch.state.turn.history[HERO.0].cards_drawn, draws);
         assert_eq!(branch.state.events.len(), events);
         let capture = branch.card_capture.as_ref().unwrap();
@@ -586,7 +582,7 @@ fn hand_refill_leaves_the_last_library_card_available_to_later_edits() {
         .unwrap();
     let definition = game.state[top].definition_id;
     assert_eq!(
-        refilled.state.players[HERO.0].known_hand.get(&definition),
+        refilled.state.knowledge.known_hand[HERO.0].get(&definition),
         Some(&1)
     );
     assert_eq!(refilled.state.zones.size(ZoneType::Hand, HERO), hand_size);
@@ -648,7 +644,7 @@ fn automatic_source_still_moves_the_card_with_an_empty_library() {
         let top = branch.library_from_top(HERO).next();
         if let Some(card) = top {
             assert_eq!(branch.state[card].name, "Mountain");
-            assert!(branch.state.library_order_pins[HERO.0].contains(&card));
+            assert!(branch.state.knowledge.library_order_pins[HERO.0].contains(&card));
         }
     }
 }
@@ -1072,7 +1068,7 @@ fn library_bottom_keeps_existing_knowledge_and_pins_the_card() {
     let arrival = game.state.object_of(card);
     assert_eq!(library.iter().next(), Some(&arrival));
     assert_eq!(library.iter().last(), Some(&top));
-    let facts = &game.state.players[OPPONENT.0].known_library.public;
+    let facts = &game.state.knowledge.known_library[OPPONENT.0].public;
     assert_eq!(facts.get(&0), Some(&game.state[top].definition_id));
     assert_eq!(
         facts.get(&(library.len() - 1)),
@@ -1220,13 +1216,15 @@ fn clear_hand_and_move_card_preserve_library_and_hand_invariants() {
     // Record a public top-of-library fact before clearing hand to bottom.
     let top = game.library_from_top(HERO).next().unwrap();
     let top_def = game.state[top].definition_id;
-    game.state.known_library_mut(HERO).public.insert(0, top_def);
+    game.state.knowledge.known_library[HERO.0]
+        .public
+        .insert(0, top_def);
 
     game.edit_game_state(&[ClearHand { player: HERO.0 }])
         .unwrap();
     assert_eq!(game.state.zones.size(ZoneType::Hand, HERO), 0);
     assert_eq!(game.state.zones.size(ZoneType::Library, HERO), total_cards);
-    assert!(game.state.players[HERO.0].known_hand.is_empty());
+    assert!(game.state.knowledge.known_hand[HERO.0].is_empty());
     assert_eq!(game.library_from_top(HERO).next().unwrap(), top);
 
     game.edit_game_state(&[
@@ -1304,8 +1302,7 @@ fn card_edits_move_a_known_library_card_to_hand_or_graveyard() {
     let card = game.state.card_of(top).unwrap();
     let definition = game.state[top].definition_id;
     let name = game.state[top].name.to_string();
-    game.state
-        .known_library_mut(HERO)
+    game.state.knowledge.known_library[HERO.0]
         .public
         .insert(0, definition);
     let mut to_hand = game.clone();
@@ -1344,10 +1341,8 @@ fn card_edits_move_a_known_library_card_to_hand_or_graveyard() {
         to_hand.state.zones.zone_of(to_hand.state.object_of(card)),
         Some(ZoneType::Hand)
     );
-    assert!(!game.state.players[HERO.0]
-        .known_hand
-        .contains_key(&definition));
-    assert_eq!(to_hand.state.players[HERO.0].known_hand[&definition], 1);
+    assert!(!game.state.knowledge.known_hand[HERO.0].contains_key(&definition));
+    assert_eq!(to_hand.state.knowledge.known_hand[HERO.0][&definition], 1);
 }
 
 #[test]
