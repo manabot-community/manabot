@@ -11751,6 +11751,32 @@ mod richer_rooms {
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 3);
     }
 
+    /// Grimoire: after discarding, "if you have no cards in hand, you lose
+    /// the game" (the Bolt is the only card in hand and is cast).
+    #[test]
+    fn marina_vendrells_grimoire_loses_the_game_with_an_empty_hand_after_life_loss() {
+        let mut s = five_color_setup(&[GRIMOIRE, "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, GRIMOIRE);
+        let hand: Vec<_> = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Hand, PlayerId(0))
+            .to_vec();
+        for object in hand {
+            s.game_mut().move_object(object, ZoneType::Graveyard);
+        }
+        cast_at_player(&mut s, "Lightning Bolt", "R", 0);
+        for _ in 0..40 {
+            if s.game().is_game_over() {
+                break;
+            }
+            s.pass_priority();
+        }
+        s.assert_life(0, 17);
+        assert!(s.game().is_game_over(), "empty hand after life loss loses");
+    }
+
     /// Grimoire: you don't lose at 0 or less life.
     #[test]
     fn marina_vendrells_grimoire_keeps_you_in_the_game_at_zero_life() {
@@ -12341,11 +12367,10 @@ mod richer_rooms {
         assert_eq!(s.battlefield_permanents_named(0, TALE).len(), 1);
     }
 
-    /// Rest in Peace exiles the milled cards instead, so nothing is milled:
-    /// no pair is found, nothing is drawn, and the chapter stops.
+    /// CR 701.17c: Rest in Peace exiles the milled cards into a public zone,
+    /// so they are still milled: the matching pair draws and the chapter repeats.
     #[test]
-    #[ignore = "dsk.the_tale_of_tamiyo: the Milled binding follows cards into any public zone (decision.rs EventBinding::Milled), so Rest in Peace exiles still count as milled and draw; CR 701.17a says only cards put into a graveyard are milled"]
-    fn tale_of_tamiyo_mills_nothing_under_rest_in_peace() {
+    fn tale_of_tamiyo_still_mills_into_exile_under_rest_in_peace() {
         let mut s = five_color_unfunded_setup(&[
             TALE,
             "Forest",
@@ -12366,16 +12391,9 @@ mod richer_rooms {
         s.set_player_mana_pool(0, "2U");
         cast_card(&mut s, card);
         settle(&mut s);
-        let names: Vec<_> = s
-            .game()
-            .state
-            .zones
-            .zone_objects(ZoneType::Graveyard, PlayerId(0))
-            .iter()
-            .map(|id| s.game().state[*id].name.clone())
-            .collect();
-        assert_eq!(graveyard(&s), 0, "{names:?}");
-        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+        assert_eq!(graveyard(&s), 0, "Rest in Peace exiles instead");
+        assert!(s.zone_size(0, ZoneType::Exile) >= 2, "milled cards are exiled");
+        assert!(s.zone_size(0, ZoneType::Hand) > hand, "the pair still draws");
     }
 
     /// Chapter IV also targets Tamiyo planeswalker cards, and only those
