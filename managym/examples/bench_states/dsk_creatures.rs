@@ -940,3 +940,54 @@ fn exposure_after_both_elves_attack() {
         "Four untapped Forests plus 1 floating should cast Fear of Exposure"
     );
 }
+
+#[test]
+fn role_model_replays_pending_and_stacked_counter_transfers() {
+    let r = super::recipe("role-model-wipe", 4);
+    let (_, mut live) = checkpoints(&super::build(&r), &r).remove(0);
+    let path = target_path(&live, r.size);
+    live.step(path[0]).unwrap();
+    assert_eq!(
+        live.action_space_kind(),
+        Some(ActionSpaceKind::OrderTriggers)
+    );
+    let snapshot = live.snapshot().unwrap();
+    let mut replay = snapshot.restore(Default::default()).unwrap();
+    let mut transfers = 0;
+    for &index in &path[1..] {
+        let offers = actions(&mut live);
+        assert_eq!(offers, actions(&mut replay));
+        if matches!(offers[index as usize], Action::ChooseTarget { .. }) {
+            assert!(offers.iter().any(|a| matches!(a, Action::Decline { .. })));
+            transfers += 1;
+        }
+        #[cfg(feature = "python")]
+        for viewer in 0..2 {
+            for frames in [false, true] {
+                assert_eq!(
+                    live.policy_input_for_player(viewer, 512, frames).unwrap(),
+                    replay.policy_input_for_player(viewer, 512, frames).unwrap()
+                );
+            }
+        }
+        assert_eq!(live.step(index).unwrap().0, replay.step(index).unwrap().0);
+        assert_eq!(live.state_digest().unwrap(), replay.state_digest().unwrap());
+    }
+    assert_eq!(transfers, r.size);
+    assert_eq!(live.action_space_kind(), Some(ActionSpaceKind::Priority));
+    let state = &live.fixture_game_mut().state;
+    let giant = state
+        .permanents
+        .iter()
+        .flatten()
+        .find(|p| state[p.object].name == "Hill Giant")
+        .unwrap();
+    for kind in [
+        CounterKind::PlusOnePlusOne,
+        CounterKind::Flying,
+        CounterKind::Lifelink,
+        CounterKind::Stun,
+    ] {
+        assert_eq!(giant.counter_count(kind), r.size as i32);
+    }
+}

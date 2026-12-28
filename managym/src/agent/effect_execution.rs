@@ -397,6 +397,27 @@ pub(crate) struct EncodedCharacteristics {
     tokens: Box<[(u16, i32)]>,
 }
 
+enum CharacteristicSource<'a> {
+    Fresh,
+    Move(&'a RetainedDeparture),
+    Target,
+}
+
+impl EncodedCharacteristics {
+    fn encode(source: &PermanentLki) -> Box<[(u16, i32)]> {
+        crate::cards::tokens::rules_tokens(&characteristic_values(source), default_content_pack())
+            .expect("last known characteristic tokens")
+            .into_boxed_slice()
+    }
+
+    fn new(source: &PermanentLki) -> Self {
+        Self {
+            source: source.clone(),
+            tokens: Self::encode(source),
+        }
+    }
+}
+
 fn characteristic_values(lki: &PermanentLki) -> impl Serialize + '_ {
     let PermanentLki {
         designations: _,
@@ -589,7 +610,7 @@ impl<'a, 'game> Projection<'a, 'game> {
 
     fn retained_object(&mut self, object: ObjectId) {
         if let Some(lki) = self.visible.game.object_lki(object) {
-            self.lki(lki, None);
+            self.lki(lki, CharacteristicSource::Fresh);
         }
     }
 
@@ -597,7 +618,7 @@ impl<'a, 'game> Projection<'a, 'game> {
         match target {
             Target::Permanent(id) => {
                 if let Some(lki) = self.visible.game.departed_permanent_lki(id) {
-                    self.lki(lki, None);
+                    self.lki(lki, CharacteristicSource::Target);
                 }
             }
             // A live spell's stack row already carries these facts.
@@ -1241,7 +1262,7 @@ impl<'a, 'game> Projection<'a, 'game> {
         });
     }
 
-    fn lki(&mut self, lki: &PermanentLki, departure: Option<&RetainedDeparture>) {
+    fn lki(&mut self, lki: &PermanentLki, source: CharacteristicSource<'_>) {
         if !self.first_object_read(lki.object) {
             return;
         }
@@ -1311,29 +1332,46 @@ impl<'a, 'game> Projection<'a, 'game> {
             self.copiable_values(values, &[], reference.definition.map(CardDefId));
             self.note(|| format!("Last copiable form: {}.", values.definition.name));
         }
-        const FIELD: ExecutionField = field::LAST_KNOWN_CHARACTERISTICS;
-        if let Some(departure) = departure {
-            let encode = || {
-                crate::cards::tokens::rules_tokens(
-                    &characteristic_values(lki),
-                    default_content_pack(),
-                )
-                .expect("last known characteristic tokens")
-                .into_boxed_slice()
-            };
-            let cached = departure.characteristics.get_or_init(|| {
-                Box::new(EncodedCharacteristics {
-                    source: lki.clone(),
-                    tokens: encode(),
-                })
-            });
-            if cached.source == *lki {
-                debug_assert_eq!(cached.tokens, encode());
-                self.field_name(FIELD);
-                self.tokens.append_rules_tokens(&cached.tokens);
-                self.note(|| format!("{FIELD}: {}", lki_characteristics_description(lki)));
-                return;
+        match source {
+            CharacteristicSource::Fresh => self.write_characteristics(lki, None),
+            CharacteristicSource::Move(departure) => {
+                let cached = departure
+                    .characteristics
+                    .get_or_init(|| Box::new(EncodedCharacteristics::new(lki)));
+                self.write_characteristics(lki, (cached.source == *lki).then_some(cached));
             }
+            CharacteristicSource::Target => {
+                // Trigger targets recur across ordering, targeting and priority.
+                // Slots repeat across games and forks. Only full snapshot
+                // equality permits sharing the viewer-independent tokens.
+                const SLOTS: usize = 32;
+                thread_local! {
+                    static TARGETS: std::cell::RefCell<Vec<Option<EncodedCharacteristics>>> =
+                        std::cell::RefCell::new((0..SLOTS).map(|_| None).collect());
+                }
+                TARGETS.with_borrow_mut(|targets| {
+                    let entry = &mut targets[lki.permanent.0 % SLOTS];
+                    if entry.as_ref().is_none_or(|cached| cached.source != *lki) {
+                        *entry = Some(EncodedCharacteristics::new(lki));
+                    }
+                    self.write_characteristics(lki, entry.as_ref());
+                });
+            }
+        }
+    }
+
+    fn write_characteristics(
+        &mut self,
+        lki: &PermanentLki,
+        cached: Option<&EncodedCharacteristics>,
+    ) {
+        const FIELD: ExecutionField = field::LAST_KNOWN_CHARACTERISTICS;
+        if let Some(cached) = cached {
+            debug_assert_eq!(cached.tokens, EncodedCharacteristics::encode(lki));
+            self.field_name(FIELD);
+            self.tokens.append_rules_tokens(&cached.tokens);
+            self.note(|| format!("{FIELD}: {}", lki_characteristics_description(lki)));
+            return;
         }
         self.field_with_note(FIELD, &characteristic_values(lki), || {
             lki_characteristics_description(lki)
@@ -2506,7 +2544,7 @@ fn project_frame(
     out.objects(field::MOVED, &effect.moved);
     for departure in effect.moved_from.iter() {
         if let Some(lki) = out.visible.game.object_lki(departure.object) {
-            out.lki(lki, Some(departure));
+            out.lki(lki, CharacteristicSource::Move(departure));
         }
     }
     for departed in effect.departed_pt.iter() {
@@ -3751,7 +3789,7 @@ mod tests {
         game.move_object(object, ZoneType::Graveyard);
         let lki = game.object_lki(object).expect("departed permanent");
         assert!(lki.copiable.is_some());
-        projected_frame(game, |out| out.lki(lki, None))
+        projected_frame(game, |out| out.lki(lki, CharacteristicSource::Fresh))
     }
 
     fn become_copy(
@@ -4042,8 +4080,15 @@ mod tests {
                 out.finish(&mut frame);
                 frame
             };
-            let fresh = project(None);
-            assert_eq!(project(Some(&departure)), fresh);
+            let fresh = project(CharacteristicSource::Fresh);
+            assert_eq!(project(CharacteristicSource::Move(&departure)), fresh);
+            let target = Target::Permanent(game.object_lki(token).unwrap().permanent);
+            let mut out = Projection::new(&visible, true);
+            out.retained_target(target, None);
+            out.retained_target(target, None);
+            let mut frame = ContinuationFrame::default();
+            out.finish(&mut frame);
+            assert_eq!(frame, fresh);
             fresh.effect_execution
         };
         let before = check(&game, owner);
