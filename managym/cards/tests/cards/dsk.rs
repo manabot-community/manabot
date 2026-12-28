@@ -4491,6 +4491,108 @@ fn paranormal_analyst_returns_nothing_when_leyline_exiles_the_milled_card() {
     assert!(s.game().state[now(&s, kept)].is_face_down());
 }
 
+/// CR 701.62a: the Analyst returns a card "put into your graveyard this way";
+/// if it left the graveyard before the trigger resolved there is nothing to return.
+#[test]
+fn paranormal_analyst_returns_nothing_when_the_milled_card_left_the_graveyard() {
+    use crate::support::{
+        inspect::{now, zone_of},
+        play::{cast, resolve_top, select_card, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Dissection Tools", "Paranormal Analyst", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Paranormal Analyst");
+    let [kept, milled] = pin_top(&mut s, &["Gray Ogre", "Forest"])
+        .try_into()
+        .unwrap();
+    cast(&mut s, "Dissection Tools");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, kept);
+    settle(&mut s);
+    let milled_now = now(&s, milled);
+    s.game_mut().move_object(milled_now, ZoneType::Exile);
+    while s.game().state.stack_objects.len() > 0 {
+        resolve_top(&mut s);
+    }
+
+    assert_eq!(zone_of(&s, now(&s, milled)), Some(ZoneType::Exile));
+}
+
+/// Two Analysts each trigger, but the one milled card can only be returned once.
+#[test]
+fn two_paranormal_analysts_both_resolve_and_the_milled_card_ends_in_hand() {
+    use crate::support::{
+        inspect::{now, zone_of},
+        play::{cast, resolve_top, select_card, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Dissection Tools", "Paranormal Analyst", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Paranormal Analyst");
+    s.force_permanent_on_battlefield(0, "Paranormal Analyst");
+    let [kept, milled] = pin_top(&mut s, &["Gray Ogre", "Forest"])
+        .try_into()
+        .unwrap();
+    cast(&mut s, "Dissection Tools");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, kept);
+    settle(&mut s);
+    while s.game().state.stack_objects.len() > 0 {
+        resolve_top(&mut s);
+    }
+
+    assert_eq!(zone_of(&s, now(&s, milled)), Some(ZoneType::Hand));
+}
+
+/// Ruling: Rip's trigger checks "if Rip is tapped" again on resolution (CR 603.4),
+/// so untapping it in response reveals nothing.
+#[test]
+fn rip_spawn_hunter_does_nothing_when_untapped_in_response() {
+    use crate::support::inspect::library;
+    let top = ["Gray Ogre", "Hill Giant", "Forest", "Forest"];
+    let before = {
+        let (s, _) = rip_reveals_after(&top, |_, _| {});
+        library(&s, 0).len()
+    };
+    let (mut s, cards) = rip_reveals_after(&top, |s, rip| {
+        s.game_mut().state.permanents[rip].as_mut().unwrap().tapped = false;
+    });
+    assert!(!crate::support::inspect::has_action(&s, |a| {
+        matches!(a, Action::SelectCard { .. } | Action::Decline { .. })
+    }));
+    settle(&mut s);
+    assert_eq!(library(&s, 0).len(), before);
+    drop(cards);
+}
+
+/// CR 604.3: a `*/*` characteristic-defining ability works in the library, so
+/// Tarmogoyf's power there counts the card types in graveyards (creature + artifact = 2).
+#[test]
+fn rip_spawn_hunter_reads_a_cda_power_in_the_library() {
+    use crate::support::inspect::offered_cards;
+    use crate::support::play::select_card;
+    let top = ["Gray Ogre", "Tarmogoyf", "Forest", "Forest"];
+    let (mut s, cards) = rip_reveals_after(&top, |s, _| {
+        for name in ["Hill Giant", "Smuggler's Copter"] {
+            let card = move_to_hand(s, name);
+            s.game_mut().move_object(card, ZoneType::Graveyard);
+        }
+    });
+    let [ogre, goyf, ..] = cards[..] else {
+        panic!()
+    };
+    select_card(&mut s, goyf);
+    assert!(
+        !offered_cards(&s).contains(&ogre),
+        "Tarmogoyf's library power 2 equals Gray Ogre's"
+    );
+}
+
 /// Rip at its second main phase, tapped, with `top` pinned over its library.
 fn rip_reveals(top: &[&str]) -> (Scenario, Vec<ObjectId>) {
     rip_reveals_after(top, |_, _| {})
