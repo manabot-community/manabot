@@ -1458,6 +1458,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                 self.mark_object(*object);
                 self.walk_cast_choices(cast);
             }
+            PendingChoice::TurnFaceUpX { object, .. } => self.mark_object(*object),
             PendingChoice::ActivationX {
                 player: _,
                 source,
@@ -1841,9 +1842,8 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             | RootCompletion::Continue
             | RootCompletion::PlayLand { .. }
             | RootCompletion::EndTurn => {}
-            RootCompletion::TurnFaceUp(object) | RootCompletion::UnlockDoor { object, .. } => {
-                self.mark_object(*object)
-            }
+            RootCompletion::TurnFaceUp { object, .. }
+            | RootCompletion::UnlockDoor { object, .. } => self.mark_object(*object),
             RootCompletion::TakeCompanion(card) => {
                 self.mark_object(self.game.state.object_of(*card))
             }
@@ -3698,6 +3698,7 @@ impl Game {
                 | PendingChoice::CastCostChoice { .. }
                 | PendingChoice::AdditionalCost { .. }
                 | PendingChoice::ActivationX { .. }
+                | PendingChoice::TurnFaceUpX { .. }
                 | PendingChoice::ActivationMode(_)
                 | PendingChoice::ActivationHybrid { .. }
                 | PendingChoice::ActivationUnattach { .. }

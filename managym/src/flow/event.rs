@@ -567,6 +567,9 @@ pub enum GameEvent {
         permanent: PermanentId,
         /// The player who turned it face up (CR 708.8).
         by: PlayerId,
+        /// The announced X of a turn-up cost such as disguise {X}; 0 otherwise.
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        x: u8,
     },
     /// CR 709.5, 116.2k: a Room's door became unlocked.
     DoorUnlocked {

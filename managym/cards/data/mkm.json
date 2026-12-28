@@ -565,6 +565,46 @@
     "text_box": "Flying, vigilance, haste\nWhenever a player attacks with three or more creatures, you draw a card.\nWhenever a player attacks with five or more creatures, Aurelia deals 3 damage to each of your opponents and you gain 3 life."
   },
   {
+    "key": "mkm.aurelias_vindicator",
+    "scryfall_id": "5901dff4-e09b-4747-9297-797a1a057cd5",
+    "name": "Aurelia's Vindicator",
+    "mana_cost": "{2}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Angel"],
+    "power": 4,
+    "toughness": 2,
+    "keywords": ["flying", "lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "TurnedFaceUp", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield", "Graveyard"], "card_type": "Creature"},
+                "max": 1,
+                "another": true,
+                "max_x": true
+              },
+              "effects": [
+                {"effect": "Move", "what": "Targets", "to": "Exile", "linked": "WithSource"}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "LeavesTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Move", "what": "ExiledWithSource", "to": "Hand"}]
+        }
+      }
+    ],
+    "statics": [{"Ward": {"Mana": "{2}"}}, {"Disguise": "{X}{3}{W}"}],
+    "text_box": "Flying, lifelink, ward {2}\nDisguise {X}{3}{W} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)\nWhen this creature is turned face up, exile up to X other target creatures from the battlefield and/or creature cards from graveyards.\nWhen this creature leaves the battlefield, return the exiled cards to their owners' hands."
+  },
+  {
     "key": "mkm.auspicious_arrival",
     "scryfall_id": "49598c0a-3b3c-42a2-9358-ff072de9d9f2",
     "name": "Auspicious Arrival",

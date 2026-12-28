@@ -4683,7 +4683,7 @@ impl Game {
                 frame.results_mut().moved_from = Default::default();
                 for id in self.selected_permanents(what, frame) {
                     let object = self.live_permanent(id).object;
-                    if self.turn_permanent_face_up(object, frame.actor) {
+                    if self.turn_permanent_face_up(object, frame.actor, 0) {
                         frame.results_mut().moved.push(object);
                     }
                 }

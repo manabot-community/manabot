@@ -172,7 +172,13 @@ pub enum RootCompletion {
     /// Remove the resolving ability and restart the priority round.
     Ability(PublicId),
     /// The committed manifest payment reveals this exact appearance when paid.
-    TurnFaceUp(#[serde(serialize_with = "crate::state::game_object::exact")] ObjectId),
+    TurnFaceUp {
+        #[serde(serialize_with = "crate::state::game_object::exact")]
+        object: ObjectId,
+        /// The announced X of the turn-up cost (CR 702.37e); 0 without {X}.
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        x: u8,
+    },
     /// CR 116.2k: the paid special action unlocks this Room's door.
     UnlockDoor {
         #[serde(serialize_with = "crate::state::game_object::exact")]
@@ -3164,7 +3170,7 @@ impl Game {
             ReturnAction::ResolutionPayment => {
                 if !matches!(
                     frame.active_root(),
-                    Some(RootCompletion::TurnFaceUp(_) | RootCompletion::UnlockDoor { .. })
+                    Some(RootCompletion::TurnFaceUp { .. } | RootCompletion::UnlockDoor { .. })
                 ) {
                     self.record_public_resolution_payment(child.actor, &child.env.spent);
                 }
@@ -3402,8 +3408,8 @@ impl Game {
                 self.complete_companion(frame.actor, card);
                 return Ok(None);
             }
-            RootCompletion::TurnFaceUp(object) => {
-                if self.turn_permanent_face_up(object, frame.actor) {
+            RootCompletion::TurnFaceUp { object, x } => {
+                if self.turn_permanent_face_up(object, frame.actor, x) {
                     self.process_game_events();
                 }
                 self.complete_announcement(Announcement::TurnFaceUp);

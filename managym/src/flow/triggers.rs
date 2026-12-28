@@ -2203,6 +2203,10 @@ impl Game {
             if let GameEvent::CardCycled { x, .. } = event {
                 trigger.x = i32::from(*x);
             }
+            // CR 702.37e, 107.3: a turned-face-up trigger knows the X it was paid with.
+            if let GameEvent::PermanentTurnedFaceUp { x, .. } = event {
+                trigger.x = i32::from(*x);
+            }
             // CR 701.37c: "monstrosity X" abilities read the X it became monstrous with.
             if let GameEvent::BecameMonstrous { amount, .. } = event {
                 trigger.x = *amount;
@@ -5105,6 +5109,7 @@ impl Game {
                 GameEvent::PermanentTurnedFaceUp {
                     permanent,
                     by: player,
+                    ..
                 },
             ) => {
                 by.includes(source_controller, *player)

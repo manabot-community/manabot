@@ -25,8 +25,8 @@ use crate::{
     },
     state::{
         ability::{
-            CastFrom, CastWindow, DayNight, Effect, EffectValue, InlineTrigger, LibraryEnd, ObjectSelector,
-            PaymentCost, TriggerCarrier,
+            CastFrom, CastWindow, DayNight, Effect, EffectValue, InlineTrigger, LibraryEnd,
+            ObjectSelector, PaymentCost, TriggerCarrier,
         },
         card::{
             CardDefId, Keyword, PrintedCharacteristics, ReplacementEffect, StaticAbility,
@@ -2515,7 +2515,7 @@ impl Game {
 
     /// CR 708.8, 603.2. Check triggers on the revealed face, with the
     /// permanent's identity and continuous effects intact.
-    pub(super) fn turn_permanent_face_up(&mut self, object: ObjectId, by: PlayerId) -> bool {
+    pub(super) fn turn_permanent_face_up(&mut self, object: ObjectId, by: PlayerId, x: u8) -> bool {
         let Some(id) = self.state.permanent_of(object) else {
             return false;
         };
@@ -2547,7 +2547,11 @@ impl Game {
                 .permanents_turned_face_up,
             1,
         );
-        self.emit_trigger_event(GameEvent::PermanentTurnedFaceUp { permanent: id, by });
+        self.emit_trigger_event(GameEvent::PermanentTurnedFaceUp {
+            permanent: id,
+            by,
+            x,
+        });
         true
     }
 
@@ -2571,7 +2575,8 @@ impl Game {
             })
             .collect();
         if placements.is_empty()
-            || self.with_layer_board(|board| board.view(id).printed_replacements(printed).is_empty())
+            || self
+                .with_layer_board(|board| board.view(id).printed_replacements(printed).is_empty())
         {
             return;
         }

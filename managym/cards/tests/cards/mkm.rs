@@ -8469,7 +8469,9 @@ mod karlov_creatures_turn_face_up_counters {
         cast_profile(s, card, SpellProfile::FaceDown);
         spend_colorless(s);
         settle(s);
-        s.battlefield_permanents_named(0, "").pop().expect("face-down permanent")
+        s.battlefield_permanents_named(0, "")
+            .pop()
+            .expect("face-down permanent")
     }
 
     fn unmask(s: &mut Scenario, cost: &str) {
@@ -8483,7 +8485,11 @@ mod karlov_creatures_turn_face_up_counters {
         let mut s = board(&["Bubble Smuggler"]);
         let id = face_down(&mut s, "Bubble Smuggler");
         unmask(&mut s, "5U");
-        let id = s.battlefield_permanents_named(0, "Bubble Smuggler").first().copied().unwrap_or(id);
+        let id = s
+            .battlefield_permanents_named(0, "Bubble Smuggler")
+            .first()
+            .copied()
+            .unwrap_or(id);
         assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), 4);
         assert_eq!(pt(&s, id), (6, 5));
     }
@@ -8521,15 +8527,24 @@ mod karlov_creatures_turn_face_up_counters {
     /// Cloak the top library card named `name` for seat 0 and return its permanent.
     fn cloak(s: &mut Scenario, name: &str) -> (managym::state::game_object::ObjectId, PermanentId) {
         let card = crate::support::inspect::library_card(s, 0, name);
-        let object = s.game_mut().cloak(card, managym::state::game_object::PlayerId(0));
-        let id = s.game().state.permanent_of(object).expect("cloaked permanent");
+        let object = s
+            .game_mut()
+            .cloak(card, managym::state::game_object::PlayerId(0));
+        let id = s
+            .game()
+            .state
+            .permanent_of(object)
+            .expect("cloaked permanent");
         (object, id)
     }
 
     fn turn_up_with_etrata(s: &mut Scenario, id: PermanentId) {
         s.set_player_mana_pool(0, "2UB");
         s.game_mut().scenario_refresh_priority().unwrap();
-        choose(s, |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == id));
+        choose(
+            s,
+            |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == id),
+        );
     }
 
     /// Ruling 98548842886e / CR 701.40g: an instant can't be turned face up, so
@@ -8557,5 +8572,87 @@ mod karlov_creatures_turn_face_up_counters {
         turn_up_with_etrata(&mut s, id);
         settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+    }
+}
+
+mod karlov_creatures_disguise_x {
+    use super::board;
+    use crate::support::{
+        game::{force_new_card_in_hand, move_to_hand, plant_in_graveyard, Scenario},
+        inspect::zone_of,
+        play::{cast_profile, choose, choose_mode, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{
+            card::SpellProfile, game_object::PermanentId, game_object::Target, zone::ZoneType,
+        },
+    };
+
+    fn face_down(s: &mut Scenario) -> PermanentId {
+        let card = move_to_hand(s, "Aurelia's Vindicator");
+        s.set_player_mana_pool(0, "3");
+        cast_profile(s, card, SpellProfile::FaceDown);
+        spend_colorless(s);
+        settle(s);
+        s.battlefield_permanents_named(0, "")
+            .pop()
+            .expect("face-down permanent")
+    }
+
+    fn start_turn_up(s: &mut Scenario, mana: &str) {
+        s.set_player_mana_pool(0, mana);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(s, |a| matches!(a, Action::TurnFaceUp { .. }));
+    }
+
+    fn x_offers(s: &Scenario) -> Vec<usize> {
+        s.action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::ChooseMode { mode, .. } => Some(*mode),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// CR 107.3, 702.37e: X is announced as the special action begins, and
+    /// only values the player can pay are offered.
+    #[test]
+    fn turning_up_announces_x_and_offers_only_payable_values() {
+        let mut s = board(&["Aurelia's Vindicator"]);
+        face_down(&mut s);
+        start_turn_up(&mut s, "W6");
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+        // {X}{3}{W} with seven mana: X = 0 through 3.
+        assert_eq!(x_offers(&s), vec![0, 1, 2, 3]);
+    }
+
+    /// X = 2 exiles up to two other creatures from the battlefield and/or
+    /// graveyards; the leave trigger returns the exiled cards (CR 603.10a).
+    #[test]
+    fn turned_up_with_x_exiles_battlefield_and_graveyard_creatures() {
+        let mut s = board(&["Aurelia's Vindicator", "Hill Giant", "Gray Ogre"]);
+        face_down(&mut s);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        let _ = force_new_card_in_hand;
+        start_turn_up(&mut s, "WW6");
+        choose_mode(&mut s, 2);
+        let giant_object = s.game().state.permanents[giant].as_ref().unwrap().object;
+        assert!(s.choose_target(Target::Permanent(giant)));
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        if let Some(done) = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::Decline { .. } | Action::PassPriority { .. }))
+        {
+            s.step_action(done);
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, giant_object), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
     }
 }

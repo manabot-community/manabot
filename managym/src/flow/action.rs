@@ -163,7 +163,11 @@ impl Game {
     pub(crate) fn announces_x(&self) -> bool {
         matches!(
             self.pending_choice,
-            Some(PendingChoice::AnnounceX { .. } | PendingChoice::ActivationX { .. })
+            Some(
+                PendingChoice::AnnounceX { .. }
+                    | PendingChoice::ActivationX { .. }
+                    | PendingChoice::TurnFaceUpX { .. }
+            )
         ) || self.state.suspended_decision.as_ref().is_some_and(|s| {
             matches!(
                 s.decision,
@@ -2304,6 +2308,7 @@ impl Game {
                     crate::state::card::Restriction::CantTurnFaceUp,
                 )
                 && self.turn_up_mana_costs(permanent.object).any(|cost| {
+                    let cost = cost.with_x(0);
                     self.can_pay_mana_cost(player, &cost)
                         || self.offers_life_for_mana(player, &cost)
                             && self.can_pay_with_mana_abilities(player, &cost, None)
@@ -2709,6 +2714,11 @@ impl Game {
                 *player,
                 self.legal_activation_x_values(*player, *source, *ability_index, ability),
                 self.activation_focus(*source).into_iter().collect(),
+            )),
+            PendingChoice::TurnFaceUpX { player, object } => Some(x_action_space(
+                *player,
+                self.legal_turn_up_x_values(*player, *object).map(i32::from),
+                vec![self.state[object].id],
             )),
             PendingChoice::AnnounceHybrid {
                 player,
@@ -3197,12 +3207,24 @@ impl Game {
                 let cost = self
                     .turn_up_cost(*object)
                     .ok_or_else(|| AgentError("no turn-up cost".into()))?;
+                if self.turn_up_announces_x(*object) {
+                    return self.announce(super::knowledge::Announcement::TurnFaceUp, |game| {
+                        game.pending_choice = Some(PendingChoice::TurnFaceUpX {
+                            player: *player,
+                            object: *object,
+                        });
+                        Ok(())
+                    });
+                }
                 self.begin_special_action_payment(
                     *player,
                     *object,
                     cost,
                     super::knowledge::Announcement::TurnFaceUp,
-                    RootCompletion::TurnFaceUp(*object),
+                    RootCompletion::TurnFaceUp {
+                        object: *object,
+                        x: 0,
+                    },
                 )
             }
             Action::UnlockDoor { .. } | Action::LockDoor { .. }
@@ -3380,6 +3402,11 @@ impl Game {
                 if matches!(self.pending_choice, Some(PendingChoice::ActivationX { .. })) =>
             {
                 self.choose_activation_x_action(*player, *mode)
+            }
+            Action::ChooseMode { player, mode }
+                if matches!(self.pending_choice, Some(PendingChoice::TurnFaceUpX { .. })) =>
+            {
+                self.choose_turn_up_x_action(*player, *mode)
             }
             Action::ChooseMode { player, mode }
                 if matches!(

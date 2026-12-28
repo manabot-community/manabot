@@ -528,7 +528,7 @@ impl<'a> View<'a> {
         // Announcing the special action shows the creature and its cost
         // before the controller chooses which mana to spend.
         let showing = self.game.state.suspended_decision.as_ref().is_some_and(|pending| {
-            matches!(pending.execution.root, super::decision::RootCompletion::TurnFaceUp(id) if id == permanent.object)
+            matches!(pending.execution.root, super::decision::RootCompletion::TurnFaceUp { object, .. } if object == permanent.object)
         });
         (showing
             || self.shares(permanent.controller)

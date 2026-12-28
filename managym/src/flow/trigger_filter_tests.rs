@@ -1003,8 +1003,8 @@ fn turning_up_an_ordinary_manifest_skips_trigger_matching() {
         .unwrap();
     let object = game.manifest(card, player);
     game.process_game_events();
-    assert!(game.turn_permanent_face_up(object, player));
-    assert!(!game.turn_permanent_face_up(object, player));
+    assert!(game.turn_permanent_face_up(object, player, 0));
+    assert!(!game.turn_permanent_face_up(object, player, 0));
     // Debug builds also consult the full index to validate this negative.
     assert!(!game.may_watch(EventMask::of(EventKind::PermanentTurnedFaceUp)));
     game.process_game_events();

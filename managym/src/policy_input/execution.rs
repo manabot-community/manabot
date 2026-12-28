@@ -218,7 +218,7 @@ impl Projection<'_> {
                     super::designation_term(door.designation()).word(),
                 ]);
             }
-            (_, Some(RootCompletion::TurnFaceUp(_))) => {
+            (_, Some(RootCompletion::TurnFaceUp { .. })) => {
                 self.nodes[node]
                     .programs
                     .push(vec![EventWord::TurnsFaceUp.word()]);

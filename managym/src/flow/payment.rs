@@ -2881,7 +2881,7 @@ impl Game {
         if cost_events.is_empty() {
             if !matches!(
                 frame.active_root(),
-                Some(RootCompletion::TurnFaceUp(_) | RootCompletion::UnlockDoor { .. })
+                Some(RootCompletion::TurnFaceUp { .. } | RootCompletion::UnlockDoor { .. })
             ) {
                 self.record_public_resolution_payment(payment.player, &payment.receipt);
             }
@@ -2914,17 +2914,28 @@ impl Game {
         completion: RootCompletion,
     ) -> Result<(), AgentError> {
         self.announce(announcement, |game| {
-            let mut frame = Frame::new(player, Vec::new());
-            frame.bind_source(Some(object), Some(object));
-            let frame = frame.with_root(completion);
-            let mut payment = PaymentProgress::new(player, vec![cost], vec![], vec![]);
-            payment.committed = true;
-            *game.state.suspended_decision_mut() = Some(SuspendedResolution {
-                execution: frame,
-                decision: Decision::Payment(payment),
-            });
+            game.suspend_special_action_payment(player, object, cost, completion);
             Ok(())
         })
+    }
+
+    /// Start paying a special action whose announcement is already open.
+    pub(super) fn suspend_special_action_payment(
+        &mut self,
+        player: PlayerId,
+        object: ObjectId,
+        cost: CostComponent,
+        completion: RootCompletion,
+    ) {
+        let mut frame = Frame::new(player, Vec::new());
+        frame.bind_source(Some(object), Some(object));
+        let frame = frame.with_root(completion);
+        let mut payment = PaymentProgress::new(player, vec![cost], vec![], vec![]);
+        payment.committed = true;
+        *self.state.suspended_decision_mut() = Some(SuspendedResolution {
+            execution: frame,
+            decision: Decision::Payment(payment),
+        });
     }
 
     pub(super) fn sacrifice_payment_candidates<A>(

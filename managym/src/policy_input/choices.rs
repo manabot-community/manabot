@@ -2364,6 +2364,11 @@ impl<'game> Projection<'game> {
                     Ok((text, None))
                 })
             }
+            (Some(PendingChoice::TurnFaceUpX { object, .. }), _) => {
+                let node = self.card(*object)?;
+                self.ask_on(node);
+                self.announce_x(actions)
+            }
             (Some(PendingChoice::AnnounceX { object, .. }), _) => {
                 self.announce(*object)?;
                 self.announce_x(actions)
