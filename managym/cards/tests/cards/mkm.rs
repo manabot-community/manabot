@@ -9179,6 +9179,30 @@ mod karlov_creatures_disguise_x {
         assert!(!s.game().state[object].is_face_down());
     }
 
+    /// CR 107.3b, 702.37e: a cloaked Vindicator announcing X = 2 owes
+    /// {2}{3}{W}; four mana offers only X = 0, six offers X = 0..=2, and
+    /// choosing 2 drains all six.
+    #[test]
+    fn cloaked_vindicator_with_x_two_owes_five_plus_white() {
+        let mut s = board(&["Aurelia's Vindicator"]);
+        let card = crate::support::inspect::library_card(&s, 0, "Aurelia's Vindicator");
+        let object = s
+            .game_mut()
+            .cloak(card, managym::state::game_object::PlayerId(0));
+        s.set_player_mana_pool(0, "5W");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::TurnFaceUp { object: o, .. } if *o == object),
+        );
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+        assert_eq!(x_offers(&s), vec![0, 1, 2]);
+        choose_mode(&mut s, 2);
+        settle(&mut s);
+        assert!(!s.game().state[object].is_face_down());
+        assert_eq!(s.game().state.players[0].mana_pool.mana().total(), 0);
+    }
+
     /// Ruling f4a95b04a4da: if the Vindicator leaves before the turn-up
     /// trigger resolves, its leave trigger finds nothing, so the exiled card
     /// stays exiled.
