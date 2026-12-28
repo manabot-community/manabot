@@ -16235,6 +16235,81 @@ fn niko_exiling_clone_copies_clones_copiable_values() {
     }
 }
 
+/// CR 400.7, 303.4a: a stolen creature exiled by Niko comes back under its
+/// owner's control at the next end step, not Niko's controller's.
+#[test]
+fn niko_returns_a_stolen_creature_under_its_owner() {
+    use crate::support::play::cast;
+    let (mut s, niko, shards) = niko_with_shards(&["Control Magic", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "2UU");
+    cast(&mut s, "Control Magic");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, niko, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(shards
+        .iter()
+        .all(|&shard| s.game().characteristics(shard).name == "Gray Ogre"));
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+}
+
+/// CR 111.7, 707.2: exiling a creature token makes the Shards copy the token's
+/// last known values; a token that left the battlefield never returns.
+#[test]
+fn niko_exiling_a_creature_token_copies_it_and_the_token_does_not_return() {
+    use crate::support::play::cast;
+    let (mut s, niko, shards) = niko_with_shards(&["Dragon Fodder"]);
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Dragon Fodder");
+    settle(&mut s);
+    let goblins = s.battlefield_permanents_named(0, "Goblin Token");
+    assert_eq!(goblins.len(), 2);
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, niko, 0);
+    assert!(s.choose_target(Target::Permanent(goblins[0])));
+    settle(&mut s);
+    for &shard in &shards {
+        let view = s.game().characteristics(shard);
+        assert_eq!((view.name.as_str(), view.pt()), ("Goblin Token", (1, 1)));
+    }
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Shard Token").len(), 2);
+}
+
+/// Ruling 80c0abd3f8dd: a Clone copying a creature with {X} in its mana cost
+/// has X = 0, and so do the Shards copying that Clone.
+#[test]
+fn niko_exiling_a_clone_of_an_x_creature_copies_it_with_x_zero() {
+    let (mut s, niko, shards) = niko_with_shards(&["Clone", "Slumbering Trudge"]);
+    let trudge = s.force_permanent_on_battlefield(1, "Slumbering Trudge");
+    let clone = crate::support::play::cast_clone_as(&mut s, trudge);
+    let clone = crate::support::inspect::permanent_of(&s, clone).expect("clone entered");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, niko, 0);
+    assert!(s.choose_target(Target::Permanent(clone)));
+    settle(&mut s);
+    for &shard in &shards {
+        let view = s.game().characteristics(shard);
+        assert_eq!(view.name, "Slumbering Trudge");
+        assert_eq!(view.pt(), (6, 6));
+        assert_eq!(
+            crate::support::inspect::observed(&s, shard).mana_value(),
+            1,
+            "{{X}}{{G}} with X = 0"
+        );
+    }
+}
+
 /// Ruling bccc64dae543: counters and non-copy pumps on the exiled creature do
 /// not carry over to the Shards.
 #[test]
