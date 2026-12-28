@@ -2,6 +2,8 @@
 
 ## Review targets
 
+**Pass 4 (a45bed5c1): all four targets met** — turn_up_mana_costs forks only for morph/disguise printings, ruling 41350cdb9450 repointed, 8 witnesses added (mkm 165, catalog 68, oracle_rulings 1, soi magnifying 2, fmt, clippy, public_api, coverage, censuses, 284 Python tests pass).
+
 Updated from `card-review` pass 3 (`concept-review.page.html`, reviewed HEAD `90248890d`).
 Pass 2 targets 1 (3 CI/handoff gates: `mkm.json` format, `tests/public_api.json`, `batch.tsv`), 2-rules (CR 702.168e face-up ability-loss check + `Dress Down` witness), 3-partial (`Polygraph Orb` `01d41c7a6672`, `Kylox's Voltstrider` Sorcery + countered spell `9a19a1ee7081`, `Blood Spatter Analysis` `418e87304f46`), and 4-partial (`Concealed Weapon` stack/battlefield privacy `7db57e19b0a1`, `Expedited Inheritance` opponent expiry, `Connecting the Dots` privacy + empty hand `3a941c527ad8`, `Blood Spatter` batched deaths, `Illicit Masquerade` token death) are **met**. All cross-consumer gates (`fmt`, `catalog` 68, `oracle_rulings` 1, `mkm` 158, `soi` 1, `public_api`, `coverage`, `rulings_census`, `judge_qa_census`, and 284 Python tests) pass on `90248890d`.
 
