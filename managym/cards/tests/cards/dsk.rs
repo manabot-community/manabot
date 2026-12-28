@@ -11064,6 +11064,22 @@ mod richer_rooms {
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
     }
 
+    /// Greenhouse: lands you control tap for one mana of any color, so a
+    /// Mountain alone pays for a white spell once the left half is cast.
+    #[test]
+    fn greenhouse_lets_a_mountain_pay_for_a_white_spell() {
+        let mut s = five_color_unfunded_setup(&[GREENHOUSE, "Mountain", "Savannah Lions"]);
+        s.force_permanent_on_battlefield(0, "Mountain");
+        let lions = move_to_hand(&mut s, "Savannah Lions");
+        assert!(!castable(&mut s, lions), "a Mountain makes only red");
+        let card = move_to_hand(&mut s, GREENHOUSE);
+        s.set_player_mana_pool(0, "2G");
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        settle(&mut s);
+        s.set_player_mana_pool(0, "");
+        assert!(castable(&mut s, lions), "the Mountain now taps for white");
+    }
+
     #[test]
     fn mirror_room_copies_a_creature_as_a_reflection() {
         let mut s = five_color_setup(&[MIRROR, "Hill Giant"]);
