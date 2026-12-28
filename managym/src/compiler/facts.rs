@@ -365,6 +365,7 @@ impl StateReads {
             | ObjectProperty::ManaValue
             | ObjectProperty::ManaSpent
             | ObjectProperty::AnnouncedX
+            | ObjectProperty::UnlockedDoors
             | ObjectProperty::ManaSymbols(_)
             | ObjectProperty::ColorsSpent => 0,
             ObjectProperty::DamageDealtThisTurn => {
@@ -481,7 +482,7 @@ impl StateReads {
             Condition::AnyGraveyardAtLeast { .. } => self.facts.include(FactMask::GRAVEYARD),
             Condition::ObjectsShareColor { of }
             | Condition::ObjectsShareName { of }
-            | Condition::ObjectsShareCardType { of } => {
+            | Condition::ObjectsShareCardType { of, .. } => {
                 let field = match condition {
                     Condition::ObjectsShareColor { .. } => COLORS,
                     Condition::ObjectsShareName { .. } => NAME,

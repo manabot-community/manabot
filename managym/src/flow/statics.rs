@@ -4080,18 +4080,33 @@ impl Game {
                     name.parts().any(|part| owners.insert(part, object).is_some_and(|other| other != object))
                 })
             }),
-            Condition::ObjectsShareCardType { of } => frame.is_some_and(|frame| {
+            Condition::ObjectsShareCardType { of, any_pair } => frame.is_some_and(|frame| {
                 let mut common = u16::MAX;
+                let mut seen = 0u16;
+                let mut distinct = Vec::new();
                 for object in self.select(of, frame) {
                     let types = self.state.permanent_of(object).map_or_else(
                         || self.state[object].types.types.clone(),
                         |permanent| self.layer_view(permanent).types.types.clone(),
                     );
-                    common &= types
+                    let mask = types
                         .iter()
                         .fold(0u16, |mask, &card_type| mask | 1u16 << (card_type as u8));
+                    if *any_pair {
+                        // Multiple target clauses can name the same object.
+                        if distinct.contains(&object) {
+                            continue;
+                        }
+                        distinct.push(object);
+                        if seen & mask != 0 {
+                            return true;
+                        }
+                        seen |= mask;
+                    } else {
+                        common &= mask;
+                    }
                 }
-                common != 0
+                !*any_pair && common != 0
             }),
             Condition::SpellManaFrom(predicate) => frame
                 .is_some_and(|frame| self.payment_mana_from(&frame.env.spent, predicate, asker)),

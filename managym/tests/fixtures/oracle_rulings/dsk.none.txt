@@ -21,6 +21,7 @@ dsk.split_up
 dsk.thornspire_verge
 dsk.unstoppable_slasher
 dsk.violent_urge
+dsk.raucous_carnival
 dsk.cryptid_inspector
 dsk.appendage_amalgam
 dsk.attack_in_the_box

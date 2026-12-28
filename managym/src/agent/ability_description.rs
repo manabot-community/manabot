@@ -2079,8 +2079,9 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             "at least two of {} have the same name",
             selector_description(triggering, of)
         ),
-        Condition::ObjectsShareCardType { of } => format!(
-            "all of {} share a card type",
+        Condition::ObjectsShareCardType { of, any_pair } => format!(
+            "{} of {} share a card type",
+            if *any_pair { "at least two" } else { "all" },
             selector_description(triggering, of)
         ),
         Condition::SpellManaFrom(predicate) => format!(
@@ -3444,6 +3445,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 ObjectProperty::Toughness => "toughness".into(),
                 ObjectProperty::ManaValue => "mana value".into(),
                 ObjectProperty::AnnouncedX => "announced X".into(),
+                ObjectProperty::UnlockedDoors => "number of unlocked doors".into(),
                 ObjectProperty::DamageDealtThisTurn => "damage dealt to it this turn".into(),
                 ObjectProperty::ManaSpent => "mana spent to cast".into(),
                 ObjectProperty::ColorsSpent => "colors of mana spent to cast".into(),
@@ -5676,6 +5678,7 @@ fn target_unit_description(property: ObjectProperty) -> String {
             format!("{} mana symbol in the mana cost of", color_word(color))
         }
         ObjectProperty::AnnouncedX => "point of X announced for".into(),
+        ObjectProperty::UnlockedDoors => "unlocked door of".into(),
         ObjectProperty::DamageDealtThisTurn => "point of damage dealt this turn to".into(),
     }
 }
