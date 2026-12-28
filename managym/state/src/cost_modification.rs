@@ -395,6 +395,9 @@ impl CastOrigin {
 pub enum CostTarget {
     /// The permanent granting this modifier.
     This,
+    /// The change repeats for each target of the spell beyond the first
+    /// (CR 601.2f; Strive, CR 702.104a).
+    BeyondFirst,
     Matching {
         predicate: CardPredicate,
         /// Controller and owner restrictions relative to the player who pays

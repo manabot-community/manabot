@@ -2436,8 +2436,11 @@ fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<St
                 && matching
                 && increase.get("Generic").is_some()
                 && target.is_some_and(|target| target["Matching"].get("per").is_none());
+            // Strive: the spell's own tax repeats per target beyond the first.
+            let beyond_first = own && target.is_some_and(|target| target == "BeyondFirst");
             return !own_ability
                 && (targeted
+                    || beyond_first
                     || (target.is_none()
                         && (own || special_action || spells || activated.is_some())));
         }

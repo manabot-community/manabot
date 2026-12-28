@@ -504,6 +504,8 @@ fn cr_400_7_stale_delayed_trigger_reference_is_rejected() {
         effects: managym::flow::trigger::DelayedEffects::new(vec![Effect::Move {
             unrevealed: false,
             face_down: false,
+            cloaked: false,
+            shuffled: false,
             library_end: None,
             library_depth: None,
             what: ObjectSelector::This,

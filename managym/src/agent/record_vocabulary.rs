@@ -390,7 +390,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 SpendPredicate, SpendPredicates,
             },
             payment::{How, Toward},
-            permanent::{Parity, ValueChoice},
+            permanent::{Designation, Parity, ValueChoice},
             permission::{LeaveStack, PlayCost, PlayDuration, PlayFace, PlayTerms},
             predicate::CardPredicate,
             subtype::CreatureTypes,
@@ -556,7 +556,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         UntilSourceCastFromExile, ControllersNextUntapStep, YourNextUntapStep,
         ControllersNextTurn,
         WhileSourceOnBattlefield, WhileSourceTapped, WhileAffectedHasCounter(counter),
-        EndOfCombat, WhileYouControlAffected, WhileAttached, WhileSuspected, UntilNextEndStep,
+        WhileAffectedHasDesignation(Designation::Suspected),
+        EndOfCombat, WhileYouControlAffected, WhileAttached, UntilNextEndStep,
     );
     let two = OfferedMana::new(&ManaCost::parse("{2}")).expect("plain cost");
     witnesses!(out, CastAlternative; PayCountersManaValue(counter), Discard, Free, Permission, Warp, FaceDown, Cost(0), Mana(two), TextSwap(TextSwap::Cleave));

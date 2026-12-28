@@ -1334,6 +1334,10 @@ pub enum EffectDuration {
     /// source isn't tapped, and ends once it untaps, leaves the battlefield
     /// or phases out, whoever controls it (CR 611.2b).
     WhileSourceTapped,
+    /// "For as long as it's [designation]": ends for good once the affected
+    /// permanent loses the designation (CR 611.2b). Phasing out keeps
+    /// designations (CR 702.26d), so it doesn't end this.
+    WhileAffectedHasDesignation(crate::permanent::Designation),
     /// "For as long as [that permanent] has a [kind] counter on it": ends
     /// for good once the affected object has none, even if it gets another
     /// later (CR 611.2b).
@@ -1353,11 +1357,6 @@ pub enum EffectDuration {
     /// look. Made during an end step, it survives that turn's cleanup (CR
     /// 514.2 ends only `EndOfTurn` records) and lasts to the next turn's.
     UntilNextEndStep,
-    /// "For as long as it's suspected" (CR 701.60a): ends once the affected
-    /// permanent is no longer suspected, which keeps the suspected
-    /// permanent's menace and "can't block" apart from the same abilities
-    /// from other sources.
-    WhileSuspected,
 }
 
 impl EffectDuration {
@@ -1379,8 +1378,8 @@ impl EffectDuration {
             | Self::ControllersNextUntapStep
             | Self::ControllersNextTurn
             | Self::YourNextUntapStep
-            | Self::WhileSuspected
-            | Self::WhileAffectedHasCounter(_) => super::ability::ContextMask::NONE,
+            | Self::WhileAffectedHasCounter(_)
+            | Self::WhileAffectedHasDesignation(_) => super::ability::ContextMask::NONE,
         }
     }
 }

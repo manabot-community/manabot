@@ -4,7 +4,15 @@ use super::{
 };
 use managym::{
     flow::trigger::{ExileLink, ExileReturn},
-    state::{ability::AbilitySet, card::SpellProfile, mana::Mana, player::ManaPayment},
+    state::{
+        ability::AbilitySet,
+        card::{Keyword, Keywords, Restriction, SpellProfile, StaticAbility, StaticScope},
+        effect::{Affected, ContinuousEffect, EffectDuration, Modification},
+        mana::{Mana, ManaCost},
+        permanent::Designation,
+        player::ManaPayment,
+        predicate::GraveyardArrival,
+    },
 };
 
 const BRANCH: &str = "Branch of Vitu-Ghazi";
@@ -49,6 +57,11 @@ pub(super) const STATES: &[State] = &[
     State::new("mkm-cases", "Lingering Souls under N solved Pilfered Proofs and N solved Locked Hothouses with lands on top"),
     State::new("mkm-justice", "Kaya watches Lantern of the Lost exile N creatures beside N tokens"),
     State::new("mkm-masks", "Guttersnipe pings then attacks alongside N other creatures before Burning Masks checks sources"),
+    State::new("mkm-expose", "Expose the Culprit cloaks N Gray Ogres given disguise"),
+    State::new("mkm-officious", "Officious Interrogation investigates for N creatures split across both players"),
+    State::new("mkm-robbery", "Outrageous Robbery exiles N Lightning Bolts face down with mana to cast them"),
+    State::new("mkm-reenact", "Reenact the Crime targets Demand Answers among N discarded nonlands with a card to discard"),
+    State::new("mkm-eliminate", "Eliminate the Impossible removes suspicion from N opposing Gray Ogres"),
 ];
 
 pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
@@ -83,6 +96,41 @@ pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
             a.add("Gray Ogre", n);
             a.add("Mountain", 2);
             a.hand = vec!["Crash Through".into(), "Lightning Bolt".into()];
+        "mkm-expose" => {
+            a.add("Gray Ogre", n);
+            a.hand.push("Expose the Culprit".into());
+        }
+        "mkm-officious" => {
+            a.add("Gray Ogre", n / 2);
+            b.add("Gray Ogre", n - n / 2);
+            a.hand.push("Officious Interrogation".into());
+        }
+        "mkm-robbery" => {
+            b.library_top = vec!["Lightning Bolt".into(); n];
+            a.hand.push("Outrageous Robbery".into());
+        }
+        "mkm-reenact" => {
+            a.graveyard = [
+                "Demand Answers",
+                "Lightning Bolt",
+                "Counterspell",
+                "Shivan Dragon",
+                "Giant Growth",
+                "Day of Judgment",
+                "Pyroclasm",
+                "Wrath of God",
+            ]
+            .iter()
+            .chain(super::CREATURES)
+            .cycle()
+            .take(n)
+            .map(|card| (*card).into())
+            .collect();
+            a.hand = vec!["Reenact the Crime".into(), "Forest".into()];
+        }
+        "mkm-eliminate" => {
+            b.add("Gray Ogre", n);
+            a.hand.push("Eliminate the Impossible".into());
         }
         "mkm-delve" => {
             a.add("Scene of the Crime", 1);
@@ -197,6 +245,64 @@ pub(super) fn prepare(r: &Recipe, env: &mut Env) {
         "mkm-masks" => {
             g.state.players[1].life = 200;
             return;
+        "mkm-expose" => {
+            // As in the card witness, grant disguise to a creature for mode two.
+            let state = &mut *g.state;
+            for (i, p) in state.permanents.iter_mut().flatten().enumerate() {
+                if p.controller != PlayerId(0) {
+                    continue;
+                }
+                p.change_counters(CounterKind::PlusOnePlusOne, i as i32);
+                state.objects[p.object.slot()]
+                    .statics
+                    .push(StaticAbility::Disguise(ManaCost::parse("{1}")));
+            }
+            "3R"
+        }
+        "mkm-officious" => "2WUWU",
+        "mkm-robbery" => "66BB",
+        "mkm-reenact" => {
+            let state = &mut *g.state;
+            for &object in state
+                .zones
+                .zone_objects(ZoneType::Graveyard, PlayerId(0))
+                .iter()
+            {
+                state
+                    .turn
+                    .record_graveyard_arrival(object, GraveyardArrival::Discarded);
+            }
+            "1UUU"
+        }
+        "mkm-eliminate" => {
+            let state = &mut *g.state;
+            for p in state.permanents.iter_mut().flatten() {
+                if state.objects[p.object.slot()].name != "Gray Ogre" {
+                    continue;
+                }
+                p.set_designation(Designation::Suspected, true);
+                let timestamp = state.id_gen.next_timestamp();
+                for modification in [
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Menace])),
+                    Modification::GrantStatic(Box::new(StaticAbility::restriction(
+                        StaticScope::This,
+                        Restriction::CantBlock,
+                    ))),
+                ] {
+                    state.effects.push(ContinuousEffect {
+                        timestamp,
+                        source: None,
+                        controller: p.controller,
+                        affected: Affected::Object(p.object),
+                        modification,
+                        duration: EffectDuration::WhileAffectedHasDesignation(
+                            Designation::Suspected,
+                        ),
+                        source_object: None,
+                    });
+                }
+            }
+            "3U"
         }
         "mkm-inheritance" => "1RRR",
         "mkm-maze" => {
@@ -327,6 +433,92 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
             rows.push(("resolution".into(), before_resolution(end, false)));
         }
         "mkm-branch" | "mkm-disguise" | "mkm-dress-down" => {
+        "mkm-expose" | "mkm-officious" | "mkm-robbery" | "mkm-reenact" | "mkm-eliminate" => {
+            rows.push(("priority".into(), root.fork().unwrap()));
+            let mut cast = follow(root, &[("cast", 0)]);
+            match r.state.as_str() {
+                "mkm-robbery" => {
+                    super::msh::choose(
+                        &mut cast,
+                        |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == n),
+                    );
+                }
+                "mkm-officious" => {
+                    for _ in 0..2 {
+                        super::msh::choose(&mut cast, |a| matches!(a, Action::ChooseTarget { .. }));
+                    }
+                }
+                "mkm-reenact" => {
+                    assert_eq!(
+                        cast.action_space_kind(),
+                        Some(ActionSpaceKind::ChooseTarget)
+                    );
+                    rows.push(("targets".into(), cast.fork().unwrap()));
+                    let state = &cast.fixture_game_mut().state;
+                    let demand = state
+                        .zones
+                        .zone_objects(ZoneType::Graveyard, PlayerId(0))
+                        .iter()
+                        .copied()
+                        .find(|&id| state[id].name == "Demand Answers")
+                        .unwrap();
+                    super::msh::choose(
+                        &mut cast,
+                        |a| matches!(a,Action::ChooseTarget { target: super::Target::GraveyardCard(id),.. } if *id == demand),
+                    );
+                }
+                _ => {}
+            }
+            let resolution = before_resolution(cast, false);
+            let mut after = follow(&resolution, &[("resolve", 0)]);
+            rows.push(("resolution".into(), resolution));
+            match r.state.as_str() {
+                "mkm-expose" => {
+                    rows.push(("first".into(), after.fork().unwrap()));
+                    for left in (1..=n).rev() {
+                        let offers = actions(&mut after);
+                        let mut picks = offers
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, a)| matches!(a, Action::SelectCard { .. }));
+                        assert_eq!(picks.clone().count(), left);
+                        if left == 1 {
+                            rows.push(("last".into(), after.fork().unwrap()));
+                        }
+                        after.step(picks.next().unwrap().0 as i64).unwrap();
+                    }
+                    after = settle(after);
+                }
+                "mkm-robbery" => assert_eq!(
+                    after
+                        .fixture_game_mut()
+                        .state
+                        .zones
+                        .zone_objects(ZoneType::Exile, PlayerId(1))
+                        .len(),
+                    n
+                ),
+                "mkm-officious" => {
+                    // Interchangeable Clues can share a single activation offer.
+                    let state = &after.fixture_game_mut().state;
+                    assert_eq!(
+                        state
+                            .zones
+                            .battlefield_objects(PlayerId(0))
+                            .iter()
+                            .filter(|&&id| state[id].name == "Clue Token")
+                            .count(),
+                        n
+                    );
+                }
+                "mkm-eliminate" => {
+                    assert_eq!(after.fixture_game_mut().state.effects.iter().count(), n)
+                }
+                _ => {}
+            }
+            rows.push(("after".into(), after));
+        }
+        "mkm-disguise" | "mkm-dress-down" => {
             let mut e = root.fork().unwrap();
             for _ in 0..n {
                 let i = actions(&mut e)

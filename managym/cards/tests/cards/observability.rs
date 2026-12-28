@@ -4173,6 +4173,8 @@ fn every_object_and_player_selector_reaches_the_learning_tokens() {
         let effect = Effect::Move {
             unrevealed: false,
             face_down: false,
+            cloaked: false,
+            shuffled: false,
             library_end: None,
             library_depth: None,
             what: ObjectSelector::Moved,
@@ -7617,6 +7619,7 @@ fn every_static_and_cost_variant_covers_the_cost_modification_parts() {
         ("Firion, Wild Rose Warrior", &["CostSubject::ThisActivated"]),
         ("Dwarven Mauler", &["CostTarget::This"]),
         ("Warrior's Blades", &["CostTarget::Matching"]),
+        ("Officious Interrogation", &["CostTarget::BeyondFirst"]),
         ("Thalia, the Survivor", &["CostChange::Increase"]),
         ("Aven Interrupter", &["CastOrigin::GraveyardOrExile"]),
         (

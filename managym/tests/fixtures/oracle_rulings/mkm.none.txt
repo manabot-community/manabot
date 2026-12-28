@@ -24,3 +24,8 @@ mkm.thinking_cap
 mkm.wrench
 mkm.fae_flight
 mkm.undergrowth_recon
+mkm.demand_answers
+mkm.fanatical_strength
+mkm.felonious_rage
+mkm.galvanize
+mkm.not_on_my_watch

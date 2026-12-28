@@ -3744,6 +3744,11 @@ impl Game {
             }
         }
         let known_creature = self.plain_attacking_tokens(batch);
+        let hidden_batch = !shuffle_moved
+            && batch.events.len() > 1
+            && self.record_viewer_history
+            && !departing.iter().any(|(_, reveals)| *reveals)
+            && self.plain_face_down_moves(batch);
         let mut recorded = [false; 2];
         for (pending, (departing_lki, reveals_departure)) in batch.events.iter().zip(departing) {
             let event = &pending.event;
@@ -3772,7 +3777,7 @@ impl Game {
                         && (*to == ZoneType::Hand
                             || (*to == ZoneType::Library && end == Some(LibraryEnd::BottomRandom)))
                 );
-            if !returning {
+            if !returning && !hidden_batch {
                 recorded = [false; 2];
             }
             // "When damage is prevented this way" (CR 603.12).
@@ -3899,19 +3904,20 @@ impl Game {
                     || entry.shuffle_library == Some(true))
                 .then(|| card.retained_base().0)
                 .and_then(CardDefId::catalog_id);
-                if returning
-                    && card.is_card()
-                    && match to {
-                        ZoneType::Hand => !self
-                            .view_for_seat(PlayerId(1 - owner.0))
-                            .sees_entire_hand(owner),
-                        // An empty library can expose the arrival as a public top.
-                        ZoneType::Library => {
-                            self.state.zones.size(ZoneType::Library, owner) > 0
-                                && !self.is_face_down_in_exile(*object_id)
+                if hidden_batch
+                    || returning
+                        && card.is_card()
+                        && match to {
+                            ZoneType::Hand => !self
+                                .view_for_seat(PlayerId(1 - owner.0))
+                                .sees_entire_hand(owner),
+                            // An empty library can expose the arrival as a public top.
+                            ZoneType::Library => {
+                                self.state.zones.size(ZoneType::Library, owner) > 0
+                                    && !self.is_face_down_in_exile(*object_id)
+                            }
+                            _ => false,
                         }
-                        _ => false,
-                    }
                 {
                     context.decklist_recorded = recorded[owner.0];
                     recorded[owner.0] = true;
@@ -4670,6 +4676,52 @@ impl Game {
             || (matches!(binding, EventBinding::Created { attacking: true })
                 && self.state.combat.is_some()
                 && controller == self.active_player())
+    }
+
+    // CR 406.3, 708.5: hiding cards can only reduce the opponent's evidence
+    // unless they can inspect an arrival or another rule changes visibility.
+    // In a uniform batch the first departure then captures each owner's maximum.
+    fn plain_face_down_moves(&self, batch: &EventBatch) -> bool {
+        let ProposedEvent::ZoneMove {
+            to: destination, ..
+        } = &batch.events[0].event
+        else {
+            return false;
+        };
+        batch.events.iter().all(|pending| {
+            let ProposedEvent::ZoneMove {
+                object_id,
+                from,
+                to,
+                entry,
+            } = &pending.event
+            else {
+                return false;
+            };
+            if to != destination
+                || !entry.is_face_down()
+                || pending.suppressed
+                || !pending.applied.is_empty()
+                || pending.extras().counter_removal.is_some()
+                || entry.shuffle_library.is_some()
+                || entry.entry_modifications.is_some()
+                || entry.entry_copy
+                || !self.state.zones.is_latest(*object_id)
+            {
+                return false;
+            }
+            let card = self.state.entry_object(*object_id);
+            card.is_card()
+                && match (from, to) {
+                    (Some(ZoneType::Battlefield), ZoneType::Exile) => entry.face_down,
+                    (Some(ZoneType::Exile), ZoneType::Battlefield) => {
+                        entry.face.is_face_down()
+                            && entry.controller.is_none_or(|holder| holder == card.owner)
+                            && self.decision_controller(card.owner) == card.owner
+                    }
+                    _ => false,
+                }
+        }) && !self.may_change_visibility_during_moves()
     }
 
     // Check the same type invariant as EnteringPermanent::unmodified_types

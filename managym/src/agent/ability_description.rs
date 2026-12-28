@@ -2226,6 +2226,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         has_x_in_mana_cost,
         has_adventure,
         no_abilities,
+        has_disguise,
         play_keyword,
         cast_with,
         even_mana_value,
@@ -2473,6 +2474,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     if *has_x_in_mana_cost {
         terms.push("with {X} in its mana cost".into());
     }
+    if *has_disguise {
+        terms.push("with disguise".into());
+    }
     if *has_adventure {
         terms.push("that has an Adventure".into());
     }
@@ -2683,6 +2687,8 @@ fn bounded_return_description(
         library_depth: None,
         unrevealed: false,
         face_down: false,
+        cloaked: false,
+        shuffled: false,
         attacking_player: None,
         attach_to: None,
     }] = effects
@@ -4766,13 +4772,15 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             PlayerSelector::You => format!("{}{}acrifice {}", if *exploit { "Exploit: " } else { "" }, if *optional { "You may s" } else { "S" }, selector_description(triggering, what)),
             _ => format!("{} sacrifices {} they control", player_description(triggering, who), selector_description(triggering, what)),
         },
-        Move { what, to, tapped, transformed, attacking, attacking_player, under, with_counters, entry_modifications, linked, optional, library_end, unrevealed, face_down: _, attach_to, library_depth } => {
+        Move { what, to, tapped, transformed, attacking, attacking_player, under, with_counters, entry_modifications, linked, optional, library_end, unrevealed, face_down: _, cloaked, shuffled, attach_to, library_depth } => {
             if let Some(depth) = library_depth { format!("Put {} into its owner's library just beneath the top {} cards", selector_description(triggering, what), value_description(triggering, depth)) }
             else if let Some(end) = library_end { library_placement(&selector_description(triggering, what), *end) }
             else if *unrevealed && *to == ZoneType::Hand { format!("Put {} into its owner's hand without revealing it", selector_description(triggering, what)) }
             else {
                 let mut text = move_description(triggering, what, *to, *tapped, *transformed, attacking.then_some(attacking_player.as_ref()), under.as_ref(), with_counters, *linked);
                 if *optional { text.insert_str(0, "You may "); }
+                if *cloaked { text.push_str(" cloaked"); }
+                if *shuffled { text.insert_str(0, "In random order: "); }
                 match attach_to {
                     Some(AttachHost::Player(player)) => text.push_str(&format!(" attached to {}", player_description(triggering, player))),
                     Some(AttachHost::Permanent(host)) => text.push_str(&format!(" attached to {}", selector_description(triggering, host))),
@@ -5605,9 +5613,12 @@ fn duration_text(duration: EffectDuration) -> &'static str {
         }
         EffectDuration::WhileSourceTapped => " for as long as this remains tapped",
         EffectDuration::WhileAffectedHasCounter(_) => " for as long as it has such a counter",
+        EffectDuration::WhileAffectedHasDesignation(
+            crate::state::permanent::Designation::Suspected,
+        ) => " for as long as it is suspected",
+        EffectDuration::WhileAffectedHasDesignation(_) => " for as long as it has that designation",
         EffectDuration::EndOfCombat => " until end of combat",
         EffectDuration::WhileYouControlAffected => " until you lose control of it",
-        EffectDuration::WhileSuspected => " for as long as it's suspected",
     }
 }
 
@@ -5709,6 +5720,7 @@ fn ability_cost_modification_description(modifier: &CostModification) -> String 
     let target = match &modifier.target {
         None => String::new(),
         Some(CostTarget::This) => " if it targets this".into(),
+        Some(CostTarget::BeyondFirst) => " for each target beyond the first".into(),
         Some(CostTarget::Matching {
             predicate,
             whose,
@@ -8305,6 +8317,8 @@ mod tests {
                 Effect::Move {
                     unrevealed: false,
                     face_down: false,
+                    cloaked: false,
+                    shuffled: false,
                     what: ObjectSelector::Moved,
                     to: ZoneType::Battlefield,
                     tapped: false,

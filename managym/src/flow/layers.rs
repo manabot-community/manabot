@@ -5335,6 +5335,13 @@ impl DerivedStatus<'_> {
         }
     }
 
+    fn has_disguise(&self) -> bool {
+        match self {
+            Self::Live { view, .. } | Self::Entering { view, .. } => view.has_disguise(),
+            Self::Departed { .. } => false,
+        }
+    }
+
     fn has_abilities(&self, statics_present: Option<bool>) -> bool {
         match self {
             Self::Live {
@@ -5598,6 +5605,7 @@ impl PredicateTarget for CharacteristicView<'_> {
             FromBattlefield | Graveyard | Discarded | Warped => false,
             Adventure => self.derived.has_adventure(),
             NoAbilities => !self.derived.has_abilities(self.statics_present),
+            Disguise => self.derived.has_disguise(),
             Attacked => {
                 matches!(self.derived,DerivedStatus::Live{game,object,..} if game.state.turn.attack_count(object)>0)
             }

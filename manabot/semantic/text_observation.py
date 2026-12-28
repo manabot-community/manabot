@@ -1886,6 +1886,9 @@ class _Renderer:
             }.get(kind, re.sub(r"(?<!^)([A-Z])", r" \1", kind).lower())
             article = "an" if counter[0] in "aeiou" else "a"
             until = f"while it has {article} {counter} counter: "
+        if match := re.fullmatch(r"WhileAffectedHasDesignation\((\w+)\)", effect.duration):
+            designation = re.sub(r"(?<!^)([A-Z])", r" \1", match[1]).lower()
+            until = f"while it is {designation}: "
         source = (
             f" (from {self.definition(effect.source_registry_key)})"
             if effect.source_registry_key is not None
