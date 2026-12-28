@@ -3224,6 +3224,9 @@
       "PlayerTurnHistory": {
         "kind": "class",
         "members": {
+          "artifacts_died": {
+            "kind": "attribute"
+          },
           "artifacts_sacrificed": {
             "kind": "attribute"
           },
@@ -3255,6 +3258,9 @@
             "kind": "attribute"
           },
           "counters_put_on_creatures": {
+            "kind": "attribute"
+          },
+          "creature_cards_put_into_graveyard": {
             "kind": "attribute"
           },
           "creatures_died": {

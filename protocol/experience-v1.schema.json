@@ -2339,6 +2339,12 @@
       "description": "What one player has done this turn, for conditions that read turn history\n(\"if you attacked this turn\", \"your second card each turn\"). The owner of\nevery such fact: the turn reset, the state hash and the policy's player\nrow all read this struct.",
       "type": "object",
       "properties": {
+        "artifacts_died": {
+          "description": "Artifacts put into a graveyard from the battlefield under this\nplayer's control, tokens included (CR 700.4), by last known\ninformation (CR 608.2h).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "artifacts_sacrificed": {
           "description": "Artifact permanents this player sacrificed (CR 701.21a), by last known\ninformation (CR 608.2h).",
           "type": "integer",
@@ -2399,6 +2405,12 @@
         },
         "counters_put_on_creatures": {
           "description": "Counters of any kind this player put on creatures (CR 122.6),\nincluding those a creature entered the battlefield with.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "creature_cards_put_into_graveyard": {
+          "description": "Creature cards put into this player's graveyard from anywhere\n(CR 108.2b, 400.7).",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
