@@ -345,3 +345,7 @@ Every ruling fetched from Scryfall (`2024-09-20`, `wotc`). After refreshing prin
    - **Cards:** `N` copies of `Paranormal Analyst` + repeated `Manifest Dread` spells/triggers.
    - **Step:** `Decision::ManifestDread` completion -> `GameEvent::ManifestedDread` -> trigger matching & `Remembered` capture -> resolution.
    - **Growth axis:** `N = 4, 16, 32` Paranormal Analysts; verify `graveyard_cards` clone/trigger-matching stays linear and zero-allocation on non-manifest-dread events.
+
+
+## Slice-5 pass 1 (committed): distinct_powers field/decision/resolution/AskTerm/description + Rip card + 3 tests (offers/decline/untapped); dsk:: 666/666, catalog 68/68, observability 122/122.
+Still owed: Rip rulings witnesses (LKI power on leave, pump before resolution, tapped-then-untapped, extra main), `record_vocabulary.rs` witness for distinct_powers, text_observation pytest, public_api.py check/protocol schema, printings refresh, rulings census, judge_qa census, clippy, plus Analyst/Bookworm owed witnesses and handoff checks.
