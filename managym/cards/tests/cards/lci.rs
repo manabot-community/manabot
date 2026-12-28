@@ -87,7 +87,7 @@ fn eaten_by_piranhas_makes_a_black_skeleton_without_its_other_types() {
     assert!(s.choose_target(Target::Permanent(elves)));
     settle(&mut s);
     let view = s.game().characteristics(elves);
-    assert_eq!(view.subtypes, vec!["Skeleton".to_string()]);
+    assert_eq!(view.subtypes.as_slice(), ["Skeleton"]);
     assert_eq!(
         view.types.types.iter().copied().collect::<Vec<_>>(),
         vec![CardType::Creature]
@@ -2506,6 +2506,215 @@ fn confounding_riddle_counters_a_spell_unless_four_is_paid() {
     }
 }
 
+/// Runs player 0's turn to its end step with a Stalactite Stalker in play
+/// and puts `name` from player 0's library into their graveyard first.
+fn stalker_end_step_counters(name: &str) -> i32 {
+    use crate::support::game::move_from_library;
+    use managym::flow::turn::StepKind;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Stalactite Stalker", name]);
+    let stalker = s.force_permanent_on_battlefield(0, "Stalactite Stalker");
+    s.advance_to_active_step(0, StepKind::Main);
+    move_from_library(&mut s, 0, name, ZoneType::Graveyard);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    counters_of(&s, stalker, CounterKind::PlusOnePlusOne)
+}
+
+/// CR 700.11: a permanent card milled from the library is a descent, so
+/// the end-step trigger puts a +1/+1 counter on the Stalker.
+#[test]
+fn stalactite_stalker_grows_after_a_permanent_card_reaches_your_graveyard() {
+    assert_eq!(stalker_end_step_counters("Gray Ogre"), 1);
+}
+
+/// An instant card in the graveyard is not a descent, so the intervening
+/// "if" (CR 603.4) fails and no counter is added.
+#[test]
+fn stalactite_stalker_ignores_nonpermanent_cards() {
+    assert_eq!(stalker_end_step_counters("Lightning Bolt"), 0);
+}
+
+/// CR 700.11: exile is not a graveyard, so a permanent card exiled from the
+/// library is no descent.
+#[test]
+fn stalactite_stalker_ignores_exile() {
+    use crate::support::game::move_from_library;
+    use managym::flow::turn::StepKind;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Stalactite Stalker", "Gray Ogre"]);
+    let stalker = s.force_permanent_on_battlefield(0, "Stalactite Stalker");
+    s.advance_to_active_step(0, StepKind::Main);
+    move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Exile);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, stalker, CounterKind::PlusOnePlusOne), 0);
+}
+
+/// "You descended this turn" is per turn: a descent during the opponent's
+/// turn leaves no counter at the Stalker's own end step.
+#[test]
+fn stalactite_stalker_ignores_descent_from_an_earlier_turn() {
+    use crate::support::game::move_from_library;
+    use managym::flow::turn::StepKind;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Stalactite Stalker", "Gray Ogre"]);
+    let stalker = s.force_permanent_on_battlefield(0, "Stalactite Stalker");
+    s.advance_to_active_step(1, StepKind::Main);
+    move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, stalker, CounterKind::PlusOnePlusOne), 0);
+}
+
+/// "{2}{B}, Sacrifice: target creature gets -X/-X, X = Stalker's power":
+/// a Stalker with one counter (power 2) kills a 2/2 after being sacrificed.
+#[test]
+fn stalactite_stalker_sacrifice_shrinks_by_its_last_known_power() {
+    use crate::support::game::set_counters;
+    use crate::support::play::activate;
+    let mut s = five_color_setup(&["Stalactite Stalker", "Gray Ogre"]);
+    s.allow_priority_floats();
+    let stalker = s.force_permanent_on_battlefield(0, "Stalactite Stalker");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, stalker, CounterKind::PlusOnePlusOne, 1);
+    s.set_player_mana_pool(0, "2B");
+    activate(&mut s, stalker, 0);
+    s.choose_target_named("Gray Ogre");
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Stalactite Stalker")
+        .is_empty());
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
+
+/// Several descents in one turn still trigger the end-step ability once.
+#[test]
+fn stalactite_stalker_triggers_once_however_many_times_you_descended() {
+    use crate::support::game::move_from_library;
+    use managym::flow::turn::StepKind;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Stalactite Stalker", "Gray Ogre"]);
+    let stalker = s.force_permanent_on_battlefield(0, "Stalactite Stalker");
+    s.advance_to_active_step(0, StepKind::Main);
+    move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+    move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, stalker, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// The Stalker need not have been in play when you descended: a Stalker that
+/// enters after the permanent card reached the graveyard still triggers.
+#[test]
+fn stalactite_stalker_counts_a_descent_from_before_it_entered() {
+    use crate::support::game::move_from_library;
+    use managym::flow::turn::StepKind;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Stalactite Stalker", "Gray Ogre"]);
+    s.advance_to_active_step(0, StepKind::Main);
+    move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+    let stalker = s.force_permanent_on_battlefield(0, "Stalactite Stalker");
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, stalker, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// The descent is a fact about the turn: the card leaving the graveyard
+/// afterwards does not undo it.
+#[test]
+fn stalactite_stalker_counts_a_descent_even_if_the_card_leaves_the_graveyard() {
+    use crate::support::game::{move_card, move_from_library};
+    use managym::flow::turn::StepKind;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Stalactite Stalker", "Gray Ogre"]);
+    let stalker = s.force_permanent_on_battlefield(0, "Stalactite Stalker");
+    s.advance_to_active_step(0, StepKind::Main);
+    let milled = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+    move_card(&mut s, milled, ZoneType::Exile);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, stalker, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// A token dying is not a descent: tokens are not cards.
+#[test]
+fn stalactite_stalker_ignores_a_token_put_into_the_graveyard() {
+    use crate::support::game::move_card;
+    use crate::support::inspect::card_of;
+    use managym::flow::turn::StepKind;
+    use managym::state::game_object::PlayerId;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Stalactite Stalker"]);
+    let stalker = s.force_permanent_on_battlefield(0, "Stalactite Stalker");
+    s.advance_to_active_step(0, StepKind::Main);
+    let token = s
+        .game_mut()
+        .create_token("token.ally", PlayerId(0))
+        .unwrap();
+    settle(&mut s);
+    let object = card_of(&s, token);
+    move_card(&mut s, object, ZoneType::Graveyard);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, stalker, CounterKind::PlusOnePlusOne), 0);
+}
+
+/// A modal double-faced card in the graveyard has only its front face's
+/// characteristics, so Fell Mire (back face) dying is not a permanent card.
+#[test]
+fn stalactite_stalker_ignores_a_back_face_land_that_dies() {
+    use crate::support::game::{move_card, move_to_hand};
+    use managym::flow::turn::StepKind;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Stalactite Stalker", "Fell the Profane"]);
+    let stalker = s.force_permanent_on_battlefield(0, "Stalactite Stalker");
+    let card = move_to_hand(&mut s, "Fell the Profane");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::PlayLand { object, profile: managym::state::card::SpellProfile::BackFace, .. } if *object == card),
+    );
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    move_card(&mut s, card, ZoneType::Graveyard);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, stalker, CounterKind::PlusOnePlusOne), 0);
+}
+
+/// A countered Adventure spell goes to the graveyard as its creature card, a
+/// permanent card, so countering Stomp descends.
+#[test]
+fn stalactite_stalker_counts_a_countered_adventure_spell() {
+    use crate::support::game::{move_from_library, move_to_hand};
+    use crate::support::inspect::top_spell;
+    use crate::support::play::{cast_card, cast_profile, pay_rest, target_opponent};
+    use managym::flow::turn::StepKind;
+    use managym::state::{card::SpellProfile, zone::ZoneType};
+    let mut s = five_color_setup(&[
+        "Stalactite Stalker",
+        "Bonecrusher Giant",
+        "Thranduil's Decree",
+    ]);
+    let stalker = s.force_permanent_on_battlefield(0, "Stalactite Stalker");
+    let decree = move_from_library(&mut s, 1, "Thranduil's Decree", ZoneType::Hand);
+    let giant = move_to_hand(&mut s, "Bonecrusher Giant");
+    s.advance_to_active_step(0, StepKind::Main);
+    cast_profile(&mut s, giant, SpellProfile::Adventure);
+    target_opponent(&mut s);
+    pay_rest(&mut s);
+    let stomp = top_spell(&s).object;
+    s.pass_priority();
+    cast_card(&mut s, decree);
+    assert!(s.choose_target(Target::StackSpell(stomp)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, stalker, CounterKind::PlusOnePlusOne), 1);
+}
+
 /// Greedy Freebooter's death trigger scries 1 (keep or bottom) and makes one
 /// untapped Treasure.
 #[test]
@@ -3249,11 +3458,13 @@ fn ojer_axonil_floor_follows_its_current_power() {
     use crate::support::play::resolve_top;
     let mut s = five_color_setup(&[OJER, "Giant Growth", "Lightning Bolt"]);
     let ojer = s.force_permanent_on_battlefield(0, OJER);
-    s.set_player_mana_pool(0, "G");
+    s.set_player_mana_pool(0, "RG");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
     cast(&mut s, "Giant Growth");
     assert!(s.choose_target(Target::Permanent(ojer)));
     resolve_top(&mut s);
-    ojer_strike(&mut s, "Lightning Bolt", Target::Player(PlayerId(1)));
+    resolve_top(&mut s);
     assert_eq!(s.life(1), 13, "3 damage is raised to 7");
 }
 

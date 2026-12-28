@@ -1327,6 +1327,12 @@
           "type": "integer",
           "format": "int32"
         },
+        "damage_received_this_turn": {
+          "description": "Total damage dealt to it this turn (CR 120.3), when a card reads it.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "damaged_permanents": {
           "type": "array",
           "items": {
@@ -2396,8 +2402,20 @@
           "format": "uint32",
           "minimum": 0
         },
+        "creatures_exiled": {
+          "description": "Creatures that left the battlefield for exile under this player's\ncontrol (CR 406.1).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "creatures_left": {
           "description": "Creatures that left the battlefield under this player's control, to\nany zone (CR 400.7).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "descended": {
+          "description": "Permanent cards put into this player's graveyard from anywhere\n(CR 700.11).",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
@@ -2429,6 +2447,12 @@
         "flipped_coin": {
           "description": "This player has flipped a coin this turn (CR 705), whether or not\ntheir flip was replaced.",
           "type": "boolean"
+        },
+        "foods_sacrificed": {
+          "description": "Food permanents this player sacrificed (CR 701.21a, 111.10b), by\nlast known information (CR 608.2h).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
         },
         "land_entered": {
           "description": "A land entered the battlefield under this player's control.",
@@ -2511,6 +2535,12 @@
         },
         "plus_one_counters_put_on_creatures": {
           "description": "+1/+1 counters this player put on creatures (CR 122.6), including\nthose a creature entered the battlefield with.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "postcombat_mains": {
+          "description": "Postcombat main phases begun during this player's turn (CR 500.8,\n500.11, 505.1a): the first is the turn's second main phase and later\nones are additional main phases, which are not \"your second main\nphase\".",
           "type": "integer",
           "format": "uint32",
           "minimum": 0

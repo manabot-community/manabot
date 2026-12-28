@@ -91,7 +91,6 @@ impl Game {
         mut visit: impl FnMut(CreatureRule) -> std::ops::ControlFlow<()>,
     ) -> std::ops::ControlFlow<()> {
         let board = self.layer_board();
-        let kinds = &board.static_kinds;
         let mut visit_rule = |source: StaticSource, ability: &StaticAbility| {
             if let StaticAbility::CreatureRule {
                 scope,
@@ -122,10 +121,10 @@ impl Game {
             }
             std::ops::ControlFlow::Continue(())
         };
-        if kinds.shared_creature_rules {
+        if board.has_feature(BoardFeature::SharedCreatureRules) {
             return self.try_for_each_functioning_static(None, visit_rule);
         }
-        if !kinds.self_creature_rules {
+        if !board.has_feature(BoardFeature::SelfCreatureRules) {
             return std::ops::ControlFlow::Continue(());
         }
         // Only "this creature" rules function, and those reach only their

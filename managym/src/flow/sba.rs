@@ -12,7 +12,7 @@ use crate::{
         statics::{Asker, Characteristics, LayerBoard},
     },
     state::{
-        ability::{Ability, TargetSpec, TriggerCondition, TriggerSubject},
+        ability::{IntrinsicRule, TargetSpec, TriggerCarrier, TriggerCondition, TriggeredAbility},
         card::StateBasedAction,
         effect::Modification,
         game_object::{ObjectId, ObjectKind, PermanentId, PlayerId},
@@ -260,7 +260,7 @@ impl Game {
                     .state
                     .players
                     .iter()
-                    .any(|player| player.dungeon.on_bottommost_room())
+                    .any(|player| super::dungeon::bottommost_dungeon(player.dungeon).is_some())
             {
                 SbaReads::TurnOrStack
             } else {
@@ -574,19 +574,7 @@ impl Game {
             };
             let from = self.state.zones.zone_of(object_id);
             match from {
-                Some(ZoneType::Library) => {
-                    self.state.forget_library_appearance(owner, object_id);
-                    self.state.library_order_pins_mut(owner).remove(&object_id);
-                    // A token's departure is public. Shift known positions at
-                    // that position without forgetting unrelated identities.
-                    let position = self
-                        .library_from_top(owner)
-                        .position(|object| object == object_id)
-                        .unwrap();
-                    self.state
-                        .known_library_mut(owner)
-                        .remove_position(position);
-                }
+                Some(ZoneType::Library) => self.forget_library_token(owner, object_id),
                 Some(ZoneType::Hand) => {
                     self.forget_hand_card(owner, Some(self.state[object_id].definition_id));
                 }
@@ -614,18 +602,13 @@ impl Game {
     /// yet left the stack, which keeps it from being put into a graveyard.
     fn defeat_trigger_pending(&self, battle: ObjectId) -> bool {
         let object = self.state.live(battle);
-        let defeat = |source: Option<ObjectId>, source_ref, inline: &Option<Box<_>>| {
+        let defeat = |source: Option<ObjectId>, source_ref, inline: &Option<std::sync::Arc<_>>| {
             source == Some(battle)
                 && source_ref == object
                 && matches!(
                     inline.as_deref(),
                     Some(crate::state::ability::InlineTrigger {
-                        event: crate::state::ability::TriggerCarrier::Condition(
-                            TriggerCondition::LastCounterRemoved {
-                                subject: TriggerSubject::This,
-                                kind: CounterKind::Defense,
-                            }
-                        ),
+                        event: TriggerCarrier::Intrinsic(IntrinsicRule::SiegeDefeat),
                         ..
                     })
                 )
@@ -650,7 +633,7 @@ impl Game {
                 && inline.is_none()
                 && matches!(
                     self.state[saga].abilities.get(index),
-                    Some(Ability::Triggered { condition, .. }) if wanted(condition)
+                    Some(TriggeredAbility { condition, .. }) if wanted(condition)
                 )
         };
         self.state.pending_triggers.iter().any(|trigger| {
@@ -871,8 +854,8 @@ mod tests {
                 [hand, library, exile]
             });
             let before = seats.map(|viewer| Observation::for_player(&game, viewer));
-            assert!(!game.sees_printing(manifests[2].0, seats[0]));
-            assert!(!game.sees_printing(manifests[0].0, seats[1]));
+            assert!(!game.view_for_seat(seats[0]).sees_printing(manifests[2].0));
+            assert!(!game.view_for_seat(seats[1]).sees_printing(manifests[0].0));
             game.take_observation_events();
 
             if let Some((player, effect)) = instruction {
@@ -921,7 +904,7 @@ mod tests {
                 }
                 assert!(observation.opponent_cards.is_empty());
                 for object in hidden[opponent] {
-                    let reference = game.visible_reference(object, viewer);
+                    let reference = game.view_for_seat(viewer).reference(object);
                     assert!(reference.definition.is_none() && reference.object.is_none());
                 }
                 let opposing_printing = [manifests[0].2, manifests[2].2][opponent];
@@ -974,7 +957,7 @@ mod tests {
         game.scenario_set_life(protected, 0);
         game.tick().unwrap();
         assert!(!game.is_game_over());
-        assert!(!game.sees_printing(manifest, opponent));
+        assert!(!game.view_for_seat(opponent).sees_printing(manifest));
         assert!(!game
             .take_observation_events()
             .iter()
@@ -1126,6 +1109,34 @@ mod tests {
         );
         assert_eq!(game.perform_state_based_actions(), SbaProgress::Changed);
         assert!(game.permanent_object(ogre).is_none());
+    }
+
+    #[test]
+    fn only_the_intrinsic_defeat_trigger_keeps_a_siege_alive() {
+        use crate::state::{
+            ability::{IntrinsicRule, TriggerCarrier},
+            game_object::AbilitySource,
+        };
+
+        let player = PlayerId(0);
+        let name = "Invasion of Amonkhet";
+        let mut game = quiet_board_with(name);
+        let siege = game.scenario_force_battlefield(player, name, true).unwrap();
+        let battle = game.permanent_object(siege).unwrap();
+        let defeat = IntrinsicRule::SiegeDefeat.trigger();
+        let mut granted = defeat.clone();
+        granted.event = TriggerCarrier::Condition(IntrinsicRule::SiegeDefeat.condition().clone());
+        assert_eq!(
+            serde_json::to_vec(&defeat).unwrap(),
+            serde_json::to_vec(&granted).unwrap()
+        );
+        game.enqueue_inline_trigger(AbilitySource::exact(battle), player, granted, None);
+        assert!(!game.defeat_trigger_pending(battle));
+        game.state.pending_triggers_mut().clear();
+        game.enqueue_inline_trigger(AbilitySource::exact(battle), player, defeat, None);
+        assert!(game.defeat_trigger_pending(battle));
+        assert!(game.flush_triggers().is_none());
+        assert!(game.defeat_trigger_pending(battle));
     }
 
     #[test]

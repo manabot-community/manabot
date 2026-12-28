@@ -56,18 +56,22 @@ impl Game {
                 "public history v1 requires 0..32 rows".into(),
             ));
         }
-        let (observation, mut agent) = self.semantic_observation_with_input(viewer)?;
+        let view = self.semantic_view(viewer)?;
+        let (observation, mut agent) = view.semantic_observation_with_input()?;
         if observation.decision.is_none() {
             return Err(SemanticError::NoActiveDecision);
         }
         // Captured frames carry the effect execution text the LLM view and
         // pending summaries read; the policy observation itself never does.
-        self.project_effect_execution(viewer, &mut agent.continuation, true)
+        self.project_effect_execution(&view, &mut agent.continuation, true)
             .map_err(|error| SemanticError::IllegalCommand(error.0))?;
         // Capture admits only policy history, not the presentation's prose suffix.
+        let (holder, _) = agent
+            .decision
+            .as_deref()
+            .ok_or(SemanticError::NoActiveDecision)?;
         let continuation = self
-            .try_decision_holder(viewer)
-            .and_then(|(holder, _)| self.decision_context_from_holder(viewer, &holder))
+            .decision_context_from_holder(&view, holder)
             .map_err(|error| SemanticError::IllegalCommand(error.0))?;
         let mut objects = BTreeMap::new();
         let live_by_alias: BTreeMap<_, _> = self
@@ -258,8 +262,7 @@ impl Game {
             content_digest: default_content_pack().content_digest(),
             observation,
             objects,
-            opponent_hand: self
-                .visible_objects(viewer)
+            opponent_hand: view
                 .opponent_hand()
                 .iter()
                 .copied()
@@ -500,10 +503,9 @@ mod tests {
         game.move_object(bounced, ZoneType::Hand);
         game.run_frame(EffectFrame::new(
             PlayerId(1),
-            vec![Effect::destroy(ObjectSelector::chosen(CardPredicate {
-                card_type: Some(CardType::Creature),
-                ..Default::default()
-            }))],
+            vec![Effect::destroy(ObjectSelector::chosen(
+                CardPredicate::card_type(CardType::Creature),
+            ))],
         ));
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
         let viewer = PlayerId(1);
@@ -517,7 +519,7 @@ mod tests {
         let events: Vec<_> = game
             .take_observation_events()
             .iter()
-            .flat_map(|event| Observation::event_data(&game, event, PlayerId(1)))
+            .flat_map(|event| Observation::event_data(&game.view(PlayerId(1)).unwrap(), event))
             .collect();
         assert!(events
             .iter()
@@ -600,7 +602,7 @@ mod tests {
         let rows: Vec<_> = game
             .take_observation_events()
             .iter()
-            .flat_map(|event| Observation::event_data(&game, event, PlayerId(1)))
+            .flat_map(|event| Observation::event_data(&game.view(PlayerId(1)).unwrap(), event))
             .collect();
         let damage = rows
             .iter()
@@ -655,10 +657,9 @@ mod tests {
         game.run_frame(sacrifice);
         game.run_frame(EffectFrame::new(
             PlayerId(1),
-            vec![Effect::destroy(ObjectSelector::chosen(CardPredicate {
-                card_type: Some(CardType::Creature),
-                ..Default::default()
-            }))],
+            vec![Effect::destroy(ObjectSelector::chosen(
+                CardPredicate::card_type(CardType::Creature),
+            ))],
         ));
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
         let facts = game.decision_context(PlayerId(1)).unwrap().recent_facts;

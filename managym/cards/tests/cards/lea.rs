@@ -792,8 +792,8 @@ fn cr_707_10_fork_changes_the_copy_color_and_keeps_the_mode() {
     else {
         panic!("expected Emerald Charm and its copy");
     };
-    assert_eq!(charm.chosen_modes, [2]);
-    assert_eq!(copy.chosen_modes, charm.chosen_modes);
+    assert_eq!(charm.bound.chosen_modes().as_slice(), [2]);
+    assert_eq!(copy.bound.chosen_modes(), charm.bound.chosen_modes());
     assert_eq!(
         s.game().state[copy.object].mana_value_cost(),
         s.game().state[charm.object].mana_value_cost()
@@ -1672,7 +1672,7 @@ fn library_of_leng_puts_a_discard_on_top_or_lets_it_go() {
 
 fn card_of_top(s: &Scenario) -> Option<String> {
     let top = library_top(s, 0);
-    Some(s.game().state[top].name.clone())
+    Some(s.game().state[top].name.to_string())
 }
 
 #[test]
@@ -1757,7 +1757,7 @@ fn library_of_leng_does_not_show_the_opponent_the_discarded_card() {
         settle(&mut s);
         assert_eq!(library_top(&s, 0), now(&s, hidden));
         let seen = Observation::for_player(s.game(), PlayerId(1)).to_json();
-        let name = s.game().state[now(&s, hidden)].name.clone();
+        let name = s.game().state[now(&s, hidden)].name.to_string();
         (seen, name)
     };
     let (ogre, _) = seen_by_opponent("Gray Ogre");

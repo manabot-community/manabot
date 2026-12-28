@@ -24,7 +24,7 @@ fn named_coil_upkeep_copies_only_another_controlled_nonland() {
     use crate::support::{game::five_color_setup, play::settle};
     use managym::flow::turn::StepKind;
     use managym::state::{
-        ability::{Ability, Effect, TriggerCondition, TriggerSubject},
+        ability::{Effect, TriggerCondition, TriggerSubject, TriggeredAbility},
         effect::{Affected, EffectDuration, Modification},
     };
     let mut s = five_color_setup(&["Extravagant Replication", "Gray Ogre"]);
@@ -53,7 +53,7 @@ fn named_coil_upkeep_copies_only_another_controlled_nonland() {
         None,
         PlayerId(0),
         [Affected::Object(object)],
-        Modification::GrantTriggered(Box::new(Ability::Triggered {
+        Modification::GrantTriggered(Box::new(TriggeredAbility {
             condition: TriggerCondition::dies(TriggerSubject::This),
             intervening_if: None,
             program: vec![Effect::gain_life(3)].into(),

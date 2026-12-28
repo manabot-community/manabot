@@ -2480,6 +2480,14 @@ impl PyPermanent {
         self.data.entered_this_turn
     }
     #[getter]
+    fn damage_received_this_turn(&self) -> u32 {
+        self.data.damage_received_this_turn
+    }
+    #[setter]
+    fn set_damage_received_this_turn(&mut self, value: u32) {
+        self.data.damage_received_this_turn = value;
+    }
+    #[getter]
     fn dealt_damage_this_turn(&self) -> bool {
         self.data.dealt_damage_this_turn
     }
@@ -5499,7 +5507,7 @@ fn token_definitions(py: Python<'_>) -> PyResult<Bound<'_, PyList>> {
         let token = &row.definition;
         let item = PyDict::new_bound(py);
         item.set_item("key", token.key)?;
-        item.set_item("name", &token.name)?;
+        item.set_item("name", token.name.as_str())?;
         item.set_item("power", token.power)?;
         item.set_item("toughness", token.toughness)?;
         item.set_item(
@@ -5519,8 +5527,22 @@ fn token_definitions(py: Python<'_>) -> PyResult<Bound<'_, PyList>> {
                 .map(|kind| format!("{kind:?}"))
                 .collect::<Vec<_>>(),
         )?;
-        item.set_item("supertypes", &token.supertypes)?;
-        item.set_item("subtypes", &token.subtypes)?;
+        item.set_item(
+            "supertypes",
+            token
+                .supertypes
+                .iter()
+                .map(|kind| kind.as_str())
+                .collect::<Vec<_>>(),
+        )?;
+        item.set_item(
+            "subtypes",
+            token
+                .subtypes
+                .iter()
+                .map(|id| id.as_str())
+                .collect::<Vec<_>>(),
+        )?;
         item.set_item("keywords", token.keywords.names())?;
         item.set_item("text_box", token.text_box.as_ref())?;
         definitions.append(item)?;

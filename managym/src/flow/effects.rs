@@ -20,11 +20,12 @@ use crate::{
     flow::{
         game::Game,
         proposed_event::{EventBinding, ZoneEntry},
-        resolution::TargetingSource,
+        resolution::{GameValueEnv, TargetingSource},
         turn::NextTurn,
+        value::evaluate_value,
     },
     state::{
-        ability::DamageKind,
+        ability::{DamageKind, DelayedExpiry},
         card::{
             BlockRestriction, CardDefId, GraveyardMover, Keyword, Keywords, ReplacementEffect,
             ReplacementZone, Restriction, Skipped, StaticAbility,
@@ -564,14 +565,20 @@ impl Game {
                 who,
                 modification,
                 condition,
+                enchanted,
             } = ability
             else {
                 return;
             };
-            let Modification::MaxHandSize(change) = **modification else {
+            let Modification::MaxHandSize(change) = &**modification else {
                 return;
             };
-            if !who.includes(source.controller, player)
+            let applies = if *enchanted {
+                self.enchanted_player(source.object) == Some(player)
+            } else {
+                who.includes(source.controller, player)
+            };
+            if !applies
                 || condition.as_ref().is_some_and(|condition| {
                     !self.check_source_condition(condition, source.controller, source.object)
                 })
@@ -585,6 +592,12 @@ impl Game {
                     || Timestamp::entered_at(self.state[source.object].id),
                     |permanent| permanent.timestamp,
                 );
+            let change = change.map_amount(|value| {
+                evaluate_value(
+                    &GameValueEnv::bound(self, source.controller, Some(source.object), None),
+                    value,
+                )
+            });
             changes.push((timestamp, change));
         });
         changes.extend(self.player_effects(player).filter_map(|effect| {
@@ -604,6 +617,7 @@ impl Game {
             .fold(Some(i64::from(base)), |maximum, (_, change)| match change {
                 MaxHandSize::Set(size) => Some(i64::from(size)),
                 MaxHandSize::Adjust(delta) => maximum.map(|size| size + i64::from(delta)),
+                MaxHandSize::SetTo(size) => Some(i64::from(size)),
                 MaxHandSize::Unlimited => None,
             });
         maximum.map(|size| size.max(0) as usize)
@@ -1203,13 +1217,23 @@ impl Game {
         if self.state.effects.has_end_of_your_next_turn(player) {
             self.state.effects.begin_end_of_your_next_turn(player);
         }
-        if self.state.delayed_triggers.iter().any(|trigger| {
-            trigger.expiry == crate::state::ability::DelayedExpiry::UntilYourNextTurn
-                && trigger.controller == player
-        }) {
-            self.state.delayed_triggers_mut().retain(|trigger| {
-                !(trigger.expiry == crate::state::ability::DelayedExpiry::UntilYourNextTurn
-                    && trigger.controller == player)
+        let due = |trigger: &crate::flow::trigger::DelayedTrigger| {
+            trigger.controller == player
+                && matches!(
+                    trigger.expiry,
+                    DelayedExpiry::UntilYourNextTurn | DelayedExpiry::UntilEndOfYourNextTurn
+                )
+        };
+        if self.state.delayed_triggers.iter().any(due) {
+            self.state.delayed_triggers_mut().retain_mut(|trigger| {
+                if !due(trigger) {
+                    return true;
+                }
+                if trigger.expiry == DelayedExpiry::UntilYourNextTurn {
+                    return false;
+                }
+                trigger.expiry = DelayedExpiry::ThisTurn;
+                true
             });
         }
     }

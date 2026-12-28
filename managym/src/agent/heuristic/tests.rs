@@ -1072,7 +1072,9 @@ fn heuristic_untaps_the_best_tapped_creature_and_sacrifices_the_cheapest() {
             optional: false,
             effect: Box::new(effect),
         });
-        obs.decision = Some(Box::new(game.try_decision_holder(player).unwrap()));
+        obs.decision = Some(Box::new(
+            game.view(player).unwrap().try_decision_holder().unwrap(),
+        ));
         assert_eq!(choose(&obs), expected);
     }
 }
@@ -1324,6 +1326,7 @@ fn heuristic_surviving_mana_pays_with_imprisoned_land_and_saves_red() {
         vec![Effect::OptionalPayment {
             cost: Box::new(PaymentCost::Mana(ManaCost::parse("{1}"))),
             repeat: false,
+            max_times: None,
             if_paid: vec![Effect::draw_cards(EffectValue::Fixed(1))],
             if_declined: Vec::new(),
         }],
@@ -1422,6 +1425,7 @@ fn heuristic_source_reluctance_excludes_plain_intrinsic_mana() {
             vec![Effect::OptionalPayment {
                 cost: Box::new(PaymentCost::Mana(ManaCost::parse("1"))),
                 repeat: false,
+                max_times: None,
                 if_paid: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 if_declined: Vec::new(),
             }],

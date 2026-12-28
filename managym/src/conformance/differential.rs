@@ -7,13 +7,14 @@ use crate::{
     flow::{
         event::{DamageTarget, GameEvent},
         game::Game,
+        statics::Asker,
         turn::{CombatHitSource, DamageHistory, PlayerTurnHistory, RecordedCast, StepKind},
     },
     state::{
         ability::DayNight,
         game_object::{ObjectId, PermanentId, PlayerId},
         permanent::CounterKind,
-        predicate::GraveyardArrival,
+        predicate::{CardPredicate, GraveyardArrival},
         zone::ZoneType,
     },
 };
@@ -104,7 +105,9 @@ impl HistoryFold {
                 equal("TurnStarted.turn_number", &(self.number + 1), &turn_number)?;
                 if let Some(ended) = self.active.replace(player) {
                     self.completed[ended.0] += 1;
-                    self.previous = Some((ended, std::mem::take(&mut self.turn)));
+                    let mut completed = std::mem::take(&mut self.turn);
+                    completed.players[ended.0].postcombat_mains = 0;
+                    self.previous = Some((ended, completed));
                     self.damage_pairs = DamageHistory::default();
                     self.combat_hits.clear();
                     self.sourced_damage.clear();
@@ -129,6 +132,7 @@ impl HistoryFold {
                 }
                 match step {
                     StepKind::BeginningOfCombat => history[active.0].combat_phases += 1,
+                    StepKind::PostcombatMain => history[active.0].postcombat_mains += 1,
                     StepKind::End => history[active.0].end_steps += 1,
                     _ => {}
                 }
@@ -246,6 +250,8 @@ impl HistoryFold {
                     history.permanents_left += 1;
                     history.nonland_permanents_left += u16::from(!lki.was_land());
                     history.creatures_left += u16::from(lki.was_creature());
+                    history.creatures_exiled +=
+                        u16::from(lki.was_creature() && to == ZoneType::Exile);
                     history.creatures_died +=
                         u16::from(lki.was_creature() && to == ZoneType::Graveyard);
                     history.nontoken_creatures_died += u16::from(
@@ -279,6 +285,11 @@ impl HistoryFold {
                 history[owner.0].permanents_returned_to_hand +=
                     u16::from(left && to == ZoneType::Hand);
                 if to == ZoneType::Graveyard {
+                    history[owner.0].descended += u16::from(
+                        card.is_card()
+                            && from.is_some_and(|zone| zone != to)
+                            && game.state.objects[object_id.slot()].types.is_permanent(),
+                    );
                     self.graveyard.push((
                         object_id,
                         GraveyardArrival::from_move(from, discarded || madness_fallback),
@@ -357,9 +368,11 @@ impl HistoryFold {
                     return Err(format!("non-positive CountersPut: {count}"));
                 }
                 if kind == CounterKind::PlusOnePlusOne {
-                    self.turn.plus_one_counters[by.0] += count as u32;
+                    let total = &mut self.turn.plus_one_counters[by.0];
+                    *total = total.saturating_add(count as u32);
                 }
-                self.turn.counters[by.0] += count as u32;
+                let total = &mut self.turn.counters[by.0];
+                *total = total.saturating_add(count as u32);
                 self.counters_put
                     .insert((permanent_object(game, permanent)?, by, kind));
             }
@@ -371,8 +384,18 @@ impl HistoryFold {
                 self.targeted
                     .insert((permanent_object(game, permanent)?, by_controller));
             }
-            GameEvent::PermanentSacrificed { controller, .. } => {
-                history[controller.0].permanents_sacrificed += 1
+            GameEvent::PermanentSacrificed {
+                controller,
+                object_id,
+                ..
+            } => {
+                history[controller.0].permanents_sacrificed += 1;
+                let was_food = game.recorded_object_matches_predicate(
+                    object_id,
+                    &CardPredicate::subtype("Food"),
+                    Asker::Rules,
+                );
+                history[controller.0].foods_sacrificed += u16::from(was_food);
             }
             GameEvent::LoyaltyAbilityActivated { player, .. } => {
                 history[player.0].loyalty_abilities_activated += 1
@@ -593,6 +616,7 @@ impl TurnHistory {
                 max_attack_batch_power: actual.max_attack_batch_power,
                 combat_phases: actual.combat_phases,
                 end_steps: actual.end_steps,
+                postcombat_mains: actual.postcombat_mains,
                 flipped_coin: actual.flipped_coin,
                 plays_outside_hand: actual.plays_outside_hand,
                 cards_left_graveyard: actual.cards_left_graveyard,
@@ -601,6 +625,9 @@ impl TurnHistory {
                 dilemmas_faced: actual.dilemmas_faced,
                 permanents_returned_to_hand: actual.permanents_returned_to_hand,
                 creatures_left: actual.creatures_left,
+                creatures_exiled: actual.creatures_exiled,
+                foods_sacrificed: actual.foods_sacrificed,
+                descended: actual.descended,
                 land_entered: false,
                 plus_one_counters_put_on_creatures: 0,
                 counters_put_on_creatures: 0,
@@ -742,7 +769,7 @@ mod tests {
 
     #[test]
     fn damage_dealt_log_keeps_controller_colors_and_kind_as_dealt() {
-        use crate::flow::{history_reads::HistoryReads, turn::RecordedDamageDealt};
+        use crate::flow::{history_reads::HistoryMask, turn::RecordedDamageDealt};
         use crate::state::mana::Color;
         let (mut game, baseline) = board();
         let knight = game.state.permanents[PermanentId(0)]
@@ -768,7 +795,7 @@ mod tests {
             "unread log stays empty"
         );
 
-        game.pool_history_reads = HistoryReads::DAMAGE_DEALT_LOG;
+        game.pool_history_reads = HistoryMask::DAMAGE_DEALT_LOG;
         deal(&mut game, knight, 1, false);
         deal(&mut game, elves, 0, true);
         let log = game.state.turn.damage_dealt_this_turn();

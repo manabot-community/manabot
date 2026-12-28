@@ -29,7 +29,7 @@ fn guildgates_enter_tapped_and_supply_either_color() {
         tapped_dual_land_pays_either_color(name, colors, |s, land| {
             assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
             assert!(s.game().state.stack_objects.is_empty());
-            assert_eq!(s.game().characteristics(land).subtypes, ["Gate"]);
+            assert_eq!(s.game().characteristics(land).subtypes.as_slice(), ["Gate"]);
         });
     }
 }
@@ -239,7 +239,7 @@ fn chromatic_lantern_leaves_land_types_alone() {
     s.force_permanent_on_battlefield(0, "Chromatic Lantern");
     let mountain = s.force_permanent_on_battlefield(0, "Mountain");
     let subtypes = s.game().characteristics(mountain).subtypes.clone();
-    assert_eq!(subtypes, ["Mountain"]);
+    assert_eq!(subtypes.as_slice(), ["Mountain"]);
 }
 
 /// CR 702.96a: the printed text returns one opposing nonland permanent; the
@@ -1126,4 +1126,21 @@ fn supreme_verdict_survives_a_real_counterspell() {
     assert_eq!(zone_of(&s, verdict_card), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, a), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, b), Some(ZoneType::Graveyard));
+}
+
+/// Ethereal Armor counts every enchantment its controller controls, itself
+/// included, and grants first strike.
+#[test]
+fn ethereal_armor_counts_enchantments_you_control() {
+    use crate::support::{game::five_color_setup, play::cast};
+    let mut s = five_color_setup(&["Ethereal Armor", "Gray Ogre", "Valgavoth's Lair"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Valgavoth's Lair");
+    s.set_player_mana_pool(0, "W");
+    cast(&mut s, "Ethereal Armor");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let c = s.game().characteristics(ogre);
+    assert_eq!(c.pt(), (4, 4), "Armor and the Lair are two enchantments");
+    assert!(c.keywords.has(managym::state::card::Keyword::FirstStrike));
 }

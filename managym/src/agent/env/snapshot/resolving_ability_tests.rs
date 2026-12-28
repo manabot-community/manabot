@@ -165,7 +165,7 @@ fn cr_608_activated_ability_stays_visible_through_scry_and_exact_restore() {
 #[test]
 fn cr_608_emperor_crocodile_state_trigger_waits_until_its_ability_finishes() {
     use crate::state::{
-        ability::{Ability, Effect},
+        ability::{Effect, TriggeredAbility},
         stack_object::StackObject,
     };
 
@@ -176,7 +176,7 @@ fn cr_608_emperor_crocodile_state_trigger_waits_until_its_ability_finishes() {
         .scenario_force_battlefield(player, "Emperor Crocodile", true)
         .unwrap();
     let source = game.permanent_object(crocodile).unwrap();
-    let Ability::Triggered { program, .. } = &mut game.state[source].abilities[0];
+    let TriggeredAbility { program, .. } = &mut game.state[source].abilities[0];
     // Keep the printed condition and identity. Scry lets the resolution
     // suspend, and leaves the condition true after the ability finishes.
     *program = vec![Effect::scry(1)].into();
@@ -255,7 +255,7 @@ fn cr_608_nested_cast_targets_the_resolving_trigger_before_its_final_step() {
             }),
             known_to,
         }];
-        pending.inline = Some(Box::new(InlineTrigger::new(
+        pending.inline = Some(std::sync::Arc::new(InlineTrigger::new(
             TriggerCarrier::Delayed,
             vec![
                 Effect::MayCast(Box::new(CastWindow::new(CastFrom::Hand).free())),

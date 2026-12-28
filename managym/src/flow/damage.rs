@@ -1,7 +1,7 @@
 // damage.rs
 // Damage application, life changes, and cleanup.
 
-use super::history_reads::{HistoryReads, PlayerHistoryFact};
+use super::history_reads::{HistoryMask, PlayerHistoryFact};
 use crate::{
     flow::{
         event::{CombatPlayerHit, DamageTarget, EventSubject, GameEvent},
@@ -306,11 +306,17 @@ impl Game {
                     source_has_deathtouch,
                 ));
                 let event_target = self.object_event_ref(object_ref);
+                if self
+                    .pool_history_reads
+                    .reads(HistoryMask::DAMAGE_RECEIVED_AMOUNT)
+                {
+                    self.state.record_damage_received(object_ref, amount as u32);
+                }
                 if let Some(source) = source {
                     self.state.damage_history_mut().record(source, object_ref);
                     if self
                         .pool_history_reads
-                        .reads(HistoryReads::DAMAGE_CONTROLLERS)
+                        .reads(HistoryMask::DAMAGE_CONTROLLERS)
                     {
                         if let Some(controller) = self.source_controller(source) {
                             self.state.record_damage_controller(controller, object_ref);
@@ -359,16 +365,15 @@ impl Game {
             }
         }
 
-        if let Some(source) = source.filter(|_| {
-            self.pool_history_reads
-                .reads(HistoryReads::DAMAGE_DEALT_LOG)
-        }) {
+        if let Some(source) =
+            source.filter(|_| self.pool_history_reads.reads(HistoryMask::DAMAGE_DEALT_LOG))
+        {
             self.record_damage_dealt_by(source, combat, amount as u32);
         }
         if let Some(source) = source {
             if let Ok(permanent) = self.lookup_current_permanent(source) {
                 self.state.record_damage_dealt(permanent);
-                if self.pool_history_reads.reads(HistoryReads::SOURCE_DAMAGE) {
+                if self.pool_history_reads.reads(HistoryMask::SOURCE_DAMAGE) {
                     self.state.record_damage_ever_dealt(permanent);
                 }
             }
@@ -536,8 +541,8 @@ impl Game {
                     let current = self.state.object_of(card);
                     match self.state.zones.zone_of(current) {
                         Some(ZoneType::Graveyard | ZoneType::Exile | ZoneType::Command)
-                            if !self.hides_face_down_exile(current, PlayerId(0))
-                                && !self.hides_face_down_exile(current, PlayerId(1)) =>
+                            if !self.view_for_seat(PlayerId(0)).hides_exiled_card(current)
+                                && !self.view_for_seat(PlayerId(1)).hides_exiled_card(current) =>
                         {
                             current
                         }

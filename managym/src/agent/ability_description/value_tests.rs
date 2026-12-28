@@ -70,6 +70,10 @@ pub(crate) fn effect_value_witnesses(
             predicate: Box::new(CardPredicate::creature()),
             who: Actor::AnyPlayer,
         }, "the number of creatures that attacked this turn";
+        CreaturesDiedThisTurn { .. } => CreaturesDiedThisTurn {
+            predicate: Box::new(CardPredicate::creature()),
+            who: Actor::AnyPlayer,
+        }, "the number of creatures that died this turn";
         SharedCardTypesWithExiledWithSource => SharedCardTypesWithExiledWithSource,
             "the number of card types it shares with cards exiled with this";
         DamageDealtThisTurn { .. } => DamageDealtThisTurn {
@@ -177,6 +181,7 @@ fn every_object_property_reaches_tokens_and_description() {
         Counters(..) => Counters(CounterKind::PlusOnePlusOne), "number of +1/+1 counters";
         TotalCounters => TotalCounters, "number of counters";
         CounterKinds => CounterKinds, "number of kinds of counters";
+        DamageDealtThisTurn => DamageDealtThisTurn, "damage dealt to it this turn";
     }) {
         let value = ObjectSelector::This.property(property, Aggregate::Sum);
         let expected = if matches!(property, ManaSpent | ColorsSpent) {

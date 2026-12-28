@@ -266,7 +266,7 @@ fn two_modal_triggers_in_one_batch_each_face_a_dilemma() {
         .stack_objects
         .iter()
         .map(|object| match object {
-            StackObject::TriggeredAbility(trigger) => !trigger.chosen_modes.is_empty(),
+            StackObject::TriggeredAbility(trigger) => trigger.bound.mode_count() != 0,
             other => panic!("unexpected {other:?}"),
         })
         .collect();
@@ -3329,7 +3329,7 @@ fn vger_looks_without_revealing_and_draws_even_from_an_empty_hand() {
         s.assert_zone_size(0, ZoneType::Hand, drawn + 1);
         s.assert_zone_size(1, ZoneType::Hand, secret.iter().len());
         // Only the looker learns the hand; the card stays where it was.
-        let known = |p: usize| s.game().state.players[p].known_hand.values().sum::<u32>();
+        let known = |p: usize| s.game().state.fixture_hand(p).values().sum::<u32>();
         assert_eq!(known(1), cards);
         assert_eq!(known(0), 0);
     }
@@ -6856,7 +6856,7 @@ fn equipment_named(s: &Scenario, equipment: &[PermanentId], name: &str) -> usize
 }
 
 fn name_of(s: &Scenario, id: PermanentId) -> String {
-    s.game().characteristics(id).name.clone()
+    s.game().characteristics(id).name.to_string()
 }
 
 fn gwyndala_copies(s: &mut Scenario, gwyndala: PermanentId, equipment: PermanentId) {
@@ -10107,7 +10107,12 @@ fn nog_level(s: &mut Scenario, nog: PermanentId, index: usize) {
 }
 
 fn nog_types(s: &Scenario, nog: PermanentId) -> Vec<String> {
-    s.game().characteristics(nog).subtypes.to_vec()
+    s.game()
+        .characteristics(nog)
+        .subtypes
+        .iter()
+        .map(ToString::to_string)
+        .collect()
 }
 
 /// Each ability checks Nog's creature type as it resolves: the Officer
