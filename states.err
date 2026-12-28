@@ -1,0 +1,3 @@
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/9399de-mkm-3-murders/managym)
+    Finished `release` profile [optimized] target(s) in 20.01s
+     Running `managym/target/release/examples/bench_states mkm-expose mkm-officious mkm-robbery mkm-reenact mkm-eliminate --sizes 4,8,16 --layers actions,step,observe,characteristics`

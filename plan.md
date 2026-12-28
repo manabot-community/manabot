@@ -329,3 +329,31 @@ All Pass 1 and Pass 2 review targets are met at HEAD (`801123e26`):
 - Consolidated MKM test scenarios and corrected the Charm damage-mode ruling witness. No runtime or catalog changes. Reused the extension rebuilt after 6ea15cd18 and prior fixture refresh, observability, Scryfall and text checks. Two native locks in Task order, sccache and one build job.
 - Passed 17 focused m tests (Archdruid's Charm, Expose, Eliminate and phasing), 7 rules_tests (oracle_rulings, mechanic_rulings, judge_qa and cr_citations), 6 conformance_tests, 4 printings::, 60 engine tests (state_edit, record_vocabulary, effect_execution), 10 Python input readings/admission/pinned pilot tests and both live catalog admitted-card coverage tests. The extra test_effect_vocabulary.py path in the draft plan is absent.
 - Batch report 27/27 with no problems. Full rulings census snapshot 2026-12-28T10:00:34.264+00:00, 17149 tested, 1 ignored, 286 needs, 918 out-of-scope, zero missing or stale. Judge Q&A zero missing or stale. Rustfmt on mkm.rs and git diff --check passed.
+
+## Card performance — optimize
+
+mini-heart, 16 GiB, 247 GiB free, both locks in plan order, sccache and one build job per host rule. Uninstrumented release examples built with the same managym/Cargo.toml selection at synced merge base 36bb6fa6e (temporary archive) and 629ad309f. Commit 3dadb4f1d adds only benchmark recipes. No engine edits. Rustfmt check on mkm.rs and git diff --check passed.
+
+| /usr/bin/time -l | base instructions | branch instructions | delta | internal seconds base / branch |
+|---|---:|---:|---:|---:|
+| bench_steps | 26,325,684,158 | 26,302,907,333 | −0.087% | 3.120 / 2.870 |
+| bench_search | 286,572,666,057 | 286,821,444,085 | +0.087% | 36.515 / 36.576 |
+
+512 games, 119452 steps, digest 143573614047661880. Search seeds 1/2/3 digests 315857608085864485, 4742163620004439216, 17561986124750677614. Exact score hashes, action counts, simulations and zero cap hits matched. No convincing broad regression or new unconditional scans found. Disguise lookup, extra target pricing and shuffle run only on relevant branches. Leave paired Linux timing to CI Engine Budget.
+
+Ran cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- mkm-expose mkm-officious mkm-robbery mkm-reenact mkm-eliminate --sizes 4,8,16 --layers actions,step,observe,characteristics. Digest 6414c88be95feec30a789dde65d0b841f78f47174d5f85c8b24627900f1bcff9. Median microseconds from states.jsonl, N = 4 / 8 / 16.
+
+| Spell | Resolve | Additional operation |
+|---|---|---|
+| Expose | 17 / 17 / 22 | last cloak selection 50 / 73 / 154 |
+| Officious | 34 / 55 / 70 | priority enumeration 3 / 5 / 11 |
+| Robbery | 31 / 43 / 64 | priority enumeration 3 / 5 / 11 |
+| Reenact | 25 / 23 / 25 | cast 12 / 14 / 17, copy choice 30 / 28 / 33 |
+| Eliminate | 35 / 41 / 60 | priority enumeration 1 / 1 / 1 |
+
+Setup corrections included the automatically chosen cloak mode, distinct graveyard targets for Demand Answers and counting actual Clues. Raw Officious enumeration has N+1 actions, observation groups interchangeable Clues to two actions including pass. Robbery offers N+1. Expose uses the directed witness's granted disguise and distinct counters.
+
+Scope engine-measure to two operations. Follow-up large.rows at 4/8/16/32/64 with step:resolve,step:choice confirms curvature.
+
+- Eliminate resolution 34/38/55/97/208 µs with 3 board builds throughout. Separate --allocations bytes 58482/93470/166486/319534/648078. In flow/resolution.rs Unsuspect calls zones.rs unsuspect once per permanent. Each end_effects in flow/effects.rs retains and remaps the shrinking list in state/src/effect.rs. Starting with 3N records, the N passes process 2N²+N record slots (528 at 16, 8256 at 64). Batch selected objects and remove their matching records in one pass. Keep the designation and CR 611.2b duration distinct. No compact encoding trade required.
+- Expose final pick 43/64/126/295/822 µs and 8/16/32/64/128 board builds. This single step includes the shuffled cloaked move, independent of the unavoidable growing total of sequential pick offers. Isolate repeated layer work on the cloaked move against ordinary bulk entry before attributing shared costs. Keep any confirmed pre-existing global layer issue under engine-performance. Preserve shuffle, hidden identities and simultaneous entry.
