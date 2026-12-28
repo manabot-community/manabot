@@ -450,6 +450,9 @@ impl Game {
             || clause.relation().is_none()
             || (matches!(context.producer, TargetProducer::Activation { .. })
                 && clause.relation() == Some(TargetRelation::OtherThanHost));
+        let mut spell_payable = spell.filter(|_| !availability).and_then(|(object, cast)| {
+            self.spell_target_filter(player, object, cast, &targets.answers.chosen)
+        });
         let mut eligible = raw(clause).filter(|&target| {
             if !host_funded(target) {
                 return false;
@@ -471,16 +474,7 @@ impl Game {
                         raw,
                         |later| context.minimum(later),
                     ))
-                && (availability
-                    || spell.is_none_or(|(object, cast)| {
-                        self.target_leaves_cost_payable(
-                            player,
-                            object,
-                            cast,
-                            &targets.answers.chosen,
-                            target,
-                        )
-                    }))
+                && spell_payable.as_mut().is_none_or(|payable| payable(target))
                 && pricing.as_ref().is_none_or(|(operation, ability, mana)| {
                     let mut priced = || {
                         let cost = self.price_activation_targets(

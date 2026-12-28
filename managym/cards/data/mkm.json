@@ -121,6 +121,58 @@
     "text_box": "As an additional cost to cast this spell, you may collect evidence 8. (Exile cards with total mana value 8 or greater from your graveyard.)\nSearch your library for a basic land card. If evidence was collected, instead search your library for a creature or land card. Reveal that card, put it into your hand, then shuffle."
   },
   {
+    "key": "mkm.anzrags_rampage",
+    "scryfall_id": "14ba0604-3d9d-4f68-9086-6c7bf85a1354",
+    "name": "Anzrag's Rampage",
+    "mana_cost": "{3}{R}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "card_type": "Artifact"
+          }
+        }
+      },
+      {
+        "effect": "Move",
+        "what": {
+          "LibraryTop": {"value": "TurnHistory", "who": "EachPlayer", "count": "ArtifactsDied"}
+        },
+        "to": "Exile"
+      },
+      {
+        "effect": "SelectCards",
+        "from": "Moved",
+        "predicate": {"card_type": "Creature"},
+        "max": 1,
+        "may": true,
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Moved",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "remember": "Moved",
+            "program": [{"effect": "Move", "what": "Remembered", "to": "Hand"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Destroy all artifacts you don't control, then exile the top X cards of your library, where X is the number of artifacts that were put into graveyards from the battlefield this turn. You may put a creature card exiled this way onto the battlefield. It gains haste. Return it to your hand at the beginning of the next end step."
+  },
+  {
     "key": "mkm.archdruids_charm",
     "scryfall_id": "00c2c17b-889b-416b-af58-c4039efec2bb",
     "name": "Archdruid's Charm",
@@ -234,6 +286,21 @@
     "text_box": "You may look at the top card of your library any time.\nOnce each turn, you may cast a creature spell with power 2 or less from the top of your library."
   },
   {
+    "key": "mkm.audience_with_trostani",
+    "scryfall_id": "8b4b7b29-b1c1-4413-80d9-3c8585ed8eb4",
+    "name": "Audience with Trostani",
+    "mana_cost": "{2}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "CreateToken", "token": "token.plant_0_1_g", "count": 1},
+      {
+        "effect": "DrawCards",
+        "count": {"value": "DistinctPermanentNames", "token": true, "card_type": "Creature"}
+      }
+    ],
+    "text_box": "Create a 0/1 green Plant creature token, then draw cards equal to the number of differently named creature tokens you control."
+  },
+  {
     "key": "mkm.auspicious_arrival",
     "scryfall_id": "49598c0a-3b3c-42a2-9358-ff072de9d9f2",
     "name": "Auspicious Arrival",
@@ -319,6 +386,61 @@
       }
     ],
     "text_box": "As an additional cost to cast this spell, you may collect evidence 6. (Exile cards with total mana value 6 or greater from your graveyard.)\nUntil end of turn, target artifact or creature becomes an artifact creature with base power and toughness 4/3. If evidence was collected, it has base power and toughness 1/1 until end of turn instead."
+  },
+  {
+    "key": "mkm.bite_down_on_crime",
+    "scryfall_id": "29bbfe93-8225-444c-835b-33ffa006ef66",
+    "name": "Bite Down on Crime",
+    "mana_cost": "{3}{G}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"CollectEvidence": 6}],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"ClauseTarget": 0},
+        "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "DealDamage",
+        "amount": {"value": "Property", "of": {"ClauseTarget": 0}, "property": "Power"},
+        "what": {"ClauseTarget": 1},
+        "by": {"ClauseTarget": 0}
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "condition": {"AdditionalCostPaid": "CollectEvidence"},
+        "change": {"Reduce": {"amount": {"Generic": 2}}}
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, you may collect evidence 6. This spell costs {2} less to cast if evidence was collected. (To collect evidence 6, exile cards with total mana value 6 or greater from your graveyard.)\nTarget creature you control gets +2/+0 until end of turn. It deals damage equal to its power to target creature you don't control."
   },
   {
     "key": "mkm.blood_spatter_analysis",
@@ -423,6 +545,57 @@
     "text_box": "{T}: Add {C}.\nDisguise {3} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)\nWhen this land is turned face up, add two mana of any one color. Until end of turn, you don't lose this mana as steps and phases end."
   },
   {
+    "key": "mkm.break_out",
+    "scryfall_id": "8c628476-0987-47d4-8d2a-cfc3977b2357",
+    "name": "Break Out",
+    "mana_cost": "{R}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": 6},
+        "predicate": {"card_type": "Creature"},
+        "max": 1,
+        "effects": [
+          {"effect": "Reveal", "what": "Selected"},
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "Property", "of": "Selected", "property": "ManaValue"},
+              "op": "Le",
+              "right": 2
+            },
+            "then": [
+              {
+                "effect": "May",
+                "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}]
+              }
+            ]
+          },
+          {
+            "effect": "If",
+            "condition": "Moved",
+            "then": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Moved",
+                "modification": {"AddKeywords": ["haste"]},
+                "duration": "EndOfTurn"
+              }
+            ],
+            "otherwise": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+          },
+          {"effect": "Move", "library_end": "BottomRandom", "what": "Unselected", "to": "Library"}
+        ],
+        "if_declined": [
+          {"effect": "Move", "library_end": "BottomRandom", "what": "Unselected", "to": "Library"}
+        ]
+      }
+    ],
+    "text_box": "Look at the top six cards of your library. You may reveal a creature card from among them. If that card has mana value 2 or less, you may put it onto the battlefield and it gains haste until end of turn. If you didn't put the revealed card onto the battlefield this way, put it into your hand. Put the rest on the bottom of your library in a random order."
+  },
+  {
     "key": "mkm.burden_of_proof",
     "scryfall_id": "4ea29c34-4b55-4170-9120-0a8dda61f2eb",
     "name": "Burden of Proof",
@@ -508,6 +681,34 @@
     ],
     "triggered_mana_abilities": [{"enchanted": true, "output": "AnyColor"}],
     "text_box": "Enchant land\nWhen this Aura enters, exile target nonland permanent you don't control until this Aura leaves the battlefield.\nWhenever enchanted land is tapped for mana, its controller adds an additional one mana of any color."
+  },
+  {
+    "key": "mkm.call_a_surprise_witness",
+    "scryfall_id": "e9e844d2-80de-4473-acd3-c39c1b11246f",
+    "name": "Call a Surprise Witness",
+    "mana_cost": "{1}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Graveyard"],
+          "whose": {"owned_by": "You"},
+          "card_type": "Creature",
+          "max_mana_value": 3
+        },
+        "to": "Battlefield"
+      },
+      {"effect": "PutCounters", "on": "Moved", "kind": "flying", "amount": 1},
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Moved",
+        "modification": {"AddSubtypes": ["Spirit"]},
+        "duration": "Indefinite"
+      }
+    ],
+    "text_box": "Return target creature card with mana value 3 or less from your graveyard to the battlefield. Put a flying counter on it. It's a Spirit in addition to its other types."
   },
   {
     "key": "mkm.candlestick",
@@ -1465,6 +1666,92 @@
     "text_box": "This spell can't be countered. (This includes by the ward ability.)\nGain control of target creature until end of turn. Untap that creature. It gains haste until end of turn. Suspect it. (It has menace and can't block.)"
   },
   {
+    "key": "mkm.cease_desist",
+    "scryfall_id": "cb59130a-a134-4383-b983-e4b526d11fb4",
+    "name": "Cease // Desist",
+    "types": ["Instant", "Sorcery"],
+    "inset": {
+      "Split": {
+        "left": {
+          "name": "Cease",
+          "mana_cost": "{1}{B/G}",
+          "types": ["Instant"],
+          "spell_effects": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "together": "SameGraveyard",
+                "spec": {"zones": ["Graveyard"]},
+                "max": 2
+              },
+              "effects": [{"effect": "Move", "what": "Targets", "to": "Exile"}]
+            },
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [
+                {"effect": "GainLife", "who": "Target", "amount": 2},
+                {"effect": "DrawCards", "who": "Target", "count": 1}
+              ]
+            }
+          ],
+          "text_box": "Exile up to two target cards from a single graveyard. Target player gains 2 life and draws a card."
+        },
+        "right": {
+          "name": "Desist",
+          "mana_cost": "{4}{G/W}{G/W}",
+          "types": ["Sorcery"],
+          "spell_effects": [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Enchantment"]}
+              }
+            }
+          ],
+          "text_box": "Destroy all artifacts and enchantments."
+        }
+      }
+    }
+  },
+  {
+    "key": "mkm.cerebral_confiscation",
+    "scryfall_id": "3c3c3d15-b775-44a2-91ea-4abcc3cf2dba",
+    "name": "Cerebral Confiscation",
+    "mana_cost": "{2}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [{"effect": "Discard", "who": "Target", "count": 2}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "RevealHandDiscardChosen",
+                  "player": "Target",
+                  "predicate": {"none_of": [{"card_type": "Land"}]}
+                }
+              ]
+            }
+          ]
+        ],
+        "min": 1,
+        "up_to": 1
+      }
+    },
+    "text_box": "Choose one —\n• Target opponent discards two cards.\n• Target opponent reveals their hand. You choose a nonland card from it. That player discards that card."
+  },
+  {
     "key": "mkm.chalk_outline",
     "scryfall_id": "b3ff56c1-4153-4e15-9ac6-06d93fa2ae50",
     "name": "Chalk Outline",
@@ -1752,6 +2039,52 @@
     "text_box": "Enchant creature\nEnchanted creature gets +1/+1 and has \"Whenever this creature deals combat damage to a player, investigate.\" (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
   },
   {
+    "key": "mkm.deadly_complication",
+    "scryfall_id": "7c68981c-037c-42e7-9b7f-6f07edab5f2e",
+    "name": "Deadly Complication",
+    "mana_cost": "{1}{B}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": "Target"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature",
+                  "designation": "suspected"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1},
+                {"effect": "May", "effects": [{"effect": "Unsuspect", "what": "Target"}]}
+              ]
+            }
+          ]
+        ],
+        "min": 1,
+        "up_to": 2
+      }
+    },
+    "text_box": "Choose one or both —\n• Destroy target creature.\n• Put a +1/+1 counter on target suspected creature you control. You may have it become no longer suspected."
+  },
+  {
     "key": "mkm.deadly_cover_up",
     "scryfall_id": "3876aa0f-b199-43f5-8a91-c2d620b8ef84",
     "name": "Deadly Cover-Up",
@@ -1897,6 +2230,21 @@
     "keywords": ["flying", "flash"],
     "statics": [{"static": "SuppressEntersTriggers", "card_types_any": ["Artifact", "Creature"]}],
     "text_box": "Flash\nFlying\nArtifacts and creatures entering don't cause abilities to trigger."
+  },
+  {
+    "key": "mkm.doppelgang",
+    "scryfall_id": "a2daec58-78ed-4da5-b3b0-b04f12b0acbd",
+    "name": "Doppelgang",
+    "mana_cost": "{X}{X}{X}{U}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"zones": ["Battlefield"]}, "min": 1, "max": 1, "max_x": true},
+        "effects": [{"effect": "CreateTokenCopy", "count": "X", "of": "Targets"}]
+      }
+    ],
+    "text_box": "For each of X target permanents, create X tokens that are copies of that permanent."
   },
   {
     "key": "mkm.drag_the_canal",
@@ -2243,6 +2591,50 @@
     "text_box": "Choose one or both —\n• Turn target face-down creature face up.\n• Exile any number of face-up creatures you control with disguise in a face-down pile, shuffle that pile, then cloak them. (To cloak a card, put it onto the battlefield face down as a 2/2 creature with ward {2}. Turn it face up any time for its mana cost if it's a creature card.)"
   },
   {
+    "key": "mkm.extract_a_confession",
+    "scryfall_id": "256c8b6e-4031-458b-8eb9-bbfe58405a0c",
+    "name": "Extract a Confession",
+    "mana_cost": "{1}{B}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"CollectEvidence": 6}],
+    "spell_effects": [
+      {
+        "effect": "If",
+        "condition": {"AdditionalCostPaid": "CollectEvidence"},
+        "then": [
+          {
+            "effect": "EachPlayerChooses",
+            "from": {
+              "select": "Each",
+              "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+            },
+            "own": true,
+            "chooser": "EachOpponent",
+            "min": 1,
+            "max": 1,
+            "greatest": "Power",
+            "effects": [{"effect": "Sacrifice", "who": "EachOpponent", "what": "Selected"}]
+          }
+        ],
+        "otherwise": [
+          {
+            "effect": "EachPlayerChooses",
+            "from": {
+              "select": "Each",
+              "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+            },
+            "own": true,
+            "chooser": "EachOpponent",
+            "min": 1,
+            "max": 1,
+            "effects": [{"effect": "Sacrifice", "who": "EachOpponent", "what": "Selected"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, you may collect evidence 6. (Exile cards with total mana value 6 or greater from your graveyard.)\nEach opponent sacrifices a creature of their choice. If evidence was collected, instead each opponent sacrifices a creature with the greatest power among creatures they control."
+  },
+  {
     "key": "mkm.fae_flight",
     "scryfall_id": "51724cc6-edf7-490d-8039-b11b91ae1eb4",
     "name": "Fae Flight",
@@ -2349,6 +2741,46 @@
     "text_box": "Target creature you control gets +2/+0 and gains haste until end of turn. When that creature dies this turn, create a 2/2 white and blue Detective creature token."
   },
   {
+    "key": "mkm.flotsam_jetsam",
+    "scryfall_id": "c1500cbf-5619-465e-a97b-75e676ce789b",
+    "name": "Flotsam // Jetsam",
+    "types": ["Instant", "Sorcery"],
+    "inset": {
+      "Split": {
+        "left": {
+          "name": "Flotsam",
+          "mana_cost": "{1}{G/U}",
+          "types": ["Instant"],
+          "spell_effects": [
+            {"effect": "MillCards", "count": 3},
+            {"effect": "Investigate", "token": "token.clue"}
+          ],
+          "text_box": "Mill three cards. Investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
+        },
+        "right": {
+          "name": "Jetsam",
+          "mana_cost": "{4}{U/B}{U/B}",
+          "types": ["Sorcery"],
+          "spell_effects": [
+            {"effect": "MillCards", "player": "EachOpponent", "count": 3},
+            {
+              "effect": "MayCast",
+              "from": {
+                "Objects": {
+                  "select": "Each",
+                  "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "Opponent"}}
+                }
+              },
+              "cost": "WithoutPayingManaCost",
+              "leave_stack": "ExileInsteadOfGraveyard"
+            }
+          ],
+          "text_box": "Each opponent mills three cards, then you may cast a spell from each opponent's graveyard without paying its mana cost. If a spell cast this way would be put into a graveyard, exile it instead."
+        }
+      }
+    }
+  },
+  {
     "key": "mkm.forensic_gadgeteer",
     "scryfall_id": "97d08a15-e61c-4421-a541-c68a4f87cb74",
     "name": "Forensic Gadgeteer",
@@ -2373,6 +2805,48 @@
       }
     ],
     "text_box": "Whenever you cast an artifact spell, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")\nActivated abilities of artifacts you control cost {1} less to activate. This effect can't reduce the mana in that cost to less than one mana."
+  },
+  {
+    "key": "mkm.fuss_bother",
+    "scryfall_id": "269a031e-0b89-40e1-b11b-ae870d72161c",
+    "name": "Fuss // Bother",
+    "types": ["Instant", "Sorcery"],
+    "inset": {
+      "Split": {
+        "left": {
+          "name": "Fuss",
+          "mana_cost": "{2}{R/W}",
+          "types": ["Instant"],
+          "spell_effects": [
+            {
+              "effect": "PutCounters",
+              "on": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "attacking": true,
+                  "card_type": "Creature"
+                }
+              },
+              "kind": "plus_one_plus_one",
+              "amount": 1
+            }
+          ],
+          "text_box": "Put a +1/+1 counter on each attacking creature you control."
+        },
+        "right": {
+          "name": "Bother",
+          "mana_cost": "{4}{W/U}{W/U}",
+          "types": ["Sorcery"],
+          "spell_effects": [
+            {"effect": "CreateToken", "token": "token.thopter_1_1_c_flying", "count": 3},
+            {"effect": "Surveil", "count": 2}
+          ],
+          "text_box": "Create three 1/1 colorless Thopter artifact creature tokens with flying. Surveil 2."
+        }
+      }
+    }
   },
   {
     "key": "mkm.galvanize",
@@ -2533,6 +3007,114 @@
     ],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
     "text_box": "({T}: Add {G} or {U}.)\nThis land enters tapped.\nWhen this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
+  },
+  {
+    "key": "mkm.hide_in_plain_sight",
+    "scryfall_id": "1d2c69f3-3c83-41e9-b389-21235a2dc5cd",
+    "name": "Hide in Plain Sight",
+    "mana_cost": "{3}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": 5},
+        "min": 2,
+        "max": 2,
+        "effects": [
+          {"effect": "Move", "cloaked": true, "what": "Selected", "to": "Battlefield"},
+          {"effect": "Move", "library_end": "BottomRandom", "what": "Unselected", "to": "Library"}
+        ]
+      }
+    ],
+    "text_box": "Look at the top five cards of your library, cloak two of them, and put the rest on the bottom of your library in a random order. (To cloak a card, put it onto the battlefield face down as a 2/2 creature with ward {2}. Turn it face up any time for its mana cost if it's a creature card.)"
+  },
+  {
+    "key": "mkm.hustle_bustle",
+    "scryfall_id": "5f664827-e22e-43af-82f1-861b3c7607f1",
+    "name": "Hustle // Bustle",
+    "types": ["Instant", "Sorcery"],
+    "inset": {
+      "Split": {
+        "left": {
+          "name": "Hustle",
+          "mana_cost": "{U/R}",
+          "types": ["Instant"],
+          "spell_effects": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"Restriction": "AttacksEachCombat"},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"Restriction": "BlocksEachCombat"},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ],
+          "text_box": "Target creature attacks or blocks this turn if able."
+        },
+        "right": {
+          "name": "Bustle",
+          "mana_cost": "{4}{R/G}{R/G}",
+          "types": ["Sorcery"],
+          "spell_effects": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"AddKeywords": ["trample"]},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "SelectCards",
+              "from": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "face_down": true,
+                  "card_type": "Creature"
+                }
+              },
+              "max": 1,
+              "effects": [{"effect": "TurnFaceUp", "what": "Selected"}]
+            }
+          ],
+          "text_box": "Creatures you control get +2/+2 and gain trample until end of turn. You may turn a creature you control face up."
+        }
+      }
+    }
   },
   {
     "key": "mkm.ill_timed_explosion",
@@ -3351,6 +3933,37 @@
     "text_box": "({T}: Add {G} or {W}.)\nThis land enters tapped.\nWhen this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
   },
   {
+    "key": "mkm.macabre_reconstruction",
+    "scryfall_id": "abb6184c-e3d0-4275-b25b-95e4a64b26f3",
+    "name": "Macabre Reconstruction",
+    "mana_cost": "{3}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Creature"},
+          "max": 2
+        }
+      },
+      {"effect": "Move", "what": "Targets", "to": "Hand"}
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "TurnHistory", "who": "You", "count": "CreatureCardsPutIntoGraveyard"},
+          "op": "Ge",
+          "right": 1
+        },
+        "change": {"Reduce": {"amount": {"Generic": 2}}}
+      }
+    ],
+    "text_box": "This spell costs {2} less to cast if a creature card was put into your graveyard from anywhere this turn.\nReturn up to two target creature cards from your graveyard to your hand."
+  },
+  {
     "key": "mkm.make_your_move",
     "scryfall_id": "73475d29-2673-4614-86d3-404232426aa8",
     "name": "Make Your Move",
@@ -3451,6 +4064,25 @@
       }
     ],
     "text_box": "Counter target spell unless its controller pays {3}. If that spell is countered this way, exile it instead of putting it into its owner's graveyard."
+  },
+  {
+    "key": "mkm.no_witnesses",
+    "scryfall_id": "f98db67a-c39c-45a8-ae21-85133be46ed5",
+    "name": "No Witnesses",
+    "mana_cost": "{2}{W}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ForPlayer",
+        "player": {"ControlsMost": {"card_type": "Creature"}},
+        "effects": [{"effect": "Investigate", "token": "token.clue"}]
+      },
+      {
+        "effect": "Destroy",
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}}
+      }
+    ],
+    "text_box": "Each player who controls the most creatures investigates. Then destroy all creatures. (To investigate, create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
   },
   {
     "key": "mkm.not_on_my_watch",
@@ -3843,6 +4475,66 @@
     "text_box": "This land enters tapped.\nWhen this land enters, sacrifice it unless you tap an untapped artifact or land you control.\n{T}: Add one mana of any color."
   },
   {
+    "key": "mkm.push_pull",
+    "scryfall_id": "85835473-b9b6-4f4a-bb93-fef93d5ec57b",
+    "name": "Push // Pull",
+    "types": ["Sorcery"],
+    "inset": {
+      "Split": {
+        "left": {
+          "name": "Push",
+          "mana_cost": "{1}{W/B}",
+          "types": ["Sorcery"],
+          "spell_effects": [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "tapped": true,
+                "card_type": "Creature"
+              }
+            }
+          ],
+          "text_box": "Destroy target tapped creature."
+        },
+        "right": {
+          "name": "Pull",
+          "mana_cost": "{4}{B/R}{B/R}",
+          "types": ["Sorcery"],
+          "spell_effects": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "together": "SameGraveyard",
+                "spec": {"zones": ["Graveyard"], "card_type": "Creature"},
+                "max": 2
+              },
+              "effects": [
+                {"effect": "Move", "what": "Targets", "to": "Battlefield"},
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Moved",
+                  "modification": {"AddKeywords": ["haste"]},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "CreateDelayedTrigger",
+                  "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+                  "frequency": "Once",
+                  "expiry": "Never",
+                  "remember": "Moved",
+                  "program": [{"effect": "Sacrifice", "what": "Remembered"}]
+                }
+              ]
+            }
+          ],
+          "text_box": "Put up to two target creature cards from a single graveyard onto the battlefield under your control. They gain haste until end of turn. Sacrifice them at the beginning of the next end step."
+        }
+      }
+    }
+  },
+  {
     "key": "mkm.raucous_theater",
     "scryfall_id": "b598c93e-dae1-4d71-a9e4-917abf76d2d0",
     "name": "Raucous Theater",
@@ -3916,6 +4608,65 @@
       }
     ],
     "text_box": "Exile target nonland card in a graveyard that was put there from anywhere this turn. Copy it. You may cast the copy without paying its mana cost."
+  },
+  {
+    "key": "mkm.relive_the_past",
+    "scryfall_id": "20948cd2-e40c-4648-832f-ab0f1cc21610",
+    "name": "Relive the Past",
+    "mana_cost": "{5}{W}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Artifact"},
+          "max": 1
+        }
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Land"},
+          "max": 1
+        }
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Graveyard"],
+            "whose": {"owned_by": "You"},
+            "none_of": [{"subtype": "Aura"}],
+            "card_type": "Enchantment"
+          },
+          "max": 1
+        }
+      },
+      {
+        "effect": "Move",
+        "what": {"Union": [{"ClauseTarget": 0}, {"ClauseTarget": 1}, {"ClauseTarget": 2}]},
+        "to": "Battlefield"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Moved",
+        "modification": {"AddTypes": ["Creature"]},
+        "duration": "Indefinite"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Moved",
+        "modification": {"AddSubtypes": ["Elemental"]},
+        "duration": "Indefinite"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Moved",
+        "modification": {"SetBasePt": {"power": 5, "toughness": 5}},
+        "duration": "Indefinite"
+      }
+    ],
+    "text_box": "Return up to one target artifact card, up to one target land card, and up to one target non-Aura enchantment card from your graveyard to the battlefield. They are 5/5 Elemental creatures in addition to their other types."
   },
   {
     "key": "mkm.repulsive_mutation",
@@ -4112,6 +4863,39 @@
     "text_box": "This spell can't be countered. (This includes by the ward ability.)\nTarget creature gets -X/-X until end of turn."
   },
   {
+    "key": "mkm.slime_against_humanity",
+    "scryfall_id": "1eb21318-d32e-4724-8908-c0d7613de2f4",
+    "name": "Slime Against Humanity",
+    "mana_cost": "{2}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "CreateToken", "token": "token.ooze_0_0_g_trample", "count": 1},
+      {
+        "effect": "PutCounters",
+        "on": "CreatedThisWay",
+        "kind": "plus_one_plus_one",
+        "amount": {
+          "value": "Arithmetic",
+          "op": "Add",
+          "left": 2,
+          "right": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Graveyard", "Exile"],
+                "whose": {"owned_by": "You"},
+                "any_of": [{"subtype": "Ooze"}, {"named": "Slime Against Humanity"}]
+              }
+            }
+          }
+        }
+      }
+    ],
+    "statics": ["AnyNumberInDeck"],
+    "text_box": "Create a 0/0 green Ooze creature token with trample. Put X +1/+1 counters on it, where X is two plus the total number of cards you own in exile and in your graveyard that are Oozes or are named Slime Against Humanity.\nA deck can have any number of cards named Slime Against Humanity."
+  },
+  {
     "key": "mkm.soul_enervation",
     "scryfall_id": "6f22ac67-06ce-47cc-a515-d216d30b9cae",
     "name": "Soul Enervation",
@@ -4160,6 +4944,48 @@
     "text_box": "Flash\nWhen this enchantment enters, target creature gets -4/-4 until end of turn.\nWhenever one or more creature cards leave your graveyard, each opponent loses 1 life and you gain 1 life."
   },
   {
+    "key": "mkm.soul_search",
+    "scryfall_id": "0f852937-381d-4445-99d3-2ecb8af6bb6a",
+    "name": "Soul Search",
+    "mana_cost": "{W}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+        "effects": [
+          {
+            "effect": "Reveal",
+            "what": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"}
+          },
+          {
+            "effect": "SelectCards",
+            "from": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"},
+            "predicate": {"none_of": [{"card_type": "Land"}]},
+            "min": 1,
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Exile"},
+              {
+                "effect": "If",
+                "condition": {
+                  "if": "Compare",
+                  "left": {"value": "Property", "of": "Moved", "property": "ManaValue"},
+                  "op": "Le",
+                  "right": 1
+                },
+                "then": [
+                  {"effect": "CreateToken", "token": "token.spirit_1_1_wb_flying", "count": 1}
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Target opponent reveals their hand. You choose a nonland card from it. Exile that card. If the card's mana value is 1 or less, create a 1/1 white and black Spirit creature token with flying."
+  },
+  {
     "key": "mkm.steamcore_scholar",
     "scryfall_id": "6bbf7394-9b17-45f8-a25b-d865e8452b2c",
     "name": "Steamcore Scholar",
@@ -4206,6 +5032,35 @@
       }
     ],
     "text_box": "The owner of target spell or nonland permanent puts it on their choice of the top or bottom of their library."
+  },
+  {
+    "key": "mkm.suspicious_detonation",
+    "scryfall_id": "6e280482-ed7e-4011-899e-096ff7bd4c41",
+    "name": "Suspicious Detonation",
+    "mana_cost": "{4}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 4,
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "TurnHistory", "who": "You", "count": "ArtifactsSacrificed"},
+          "op": "Ge",
+          "right": 1
+        },
+        "change": {"Reduce": {"amount": {"Generic": 3}}}
+      },
+      "CantBeCountered"
+    ],
+    "text_box": "This spell costs {3} less to cast if you've sacrificed an artifact this turn.\nThis spell can't be countered. (This includes by the ward ability.)\nSuspicious Detonation deals 4 damage to target creature."
   },
   {
     "key": "mkm.teysa_opulent_oligarch",
@@ -4285,6 +5140,28 @@
       {"effect": "Investigate", "token": "token.clue"}
     ],
     "text_box": "Target creature gets +3/+0 and gains first strike until end of turn. Investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
+  },
+  {
+    "key": "mkm.they_went_this_way",
+    "scryfall_id": "f4a31d4a-34bc-46b4-b20f-a5460191b35d",
+    "name": "They Went This Way",
+    "mana_cost": "{2}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"supertype": "basic", "card_type": "Land"},
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+          "ShuffleLibrary"
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      },
+      {"effect": "Investigate", "token": "token.clue"}
+    ],
+    "text_box": "Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. Investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
   },
   {
     "key": "mkm.thinking_cap",
@@ -4372,6 +5249,26 @@
     "text_box": "({T}: Add {U} or {R}.)\nThis land enters tapped.\nWhen this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
   },
   {
+    "key": "mkm.torch_the_witness",
+    "scryfall_id": "22bbf709-d8e9-4e3b-8ec8-206f1b2162b3",
+    "name": "Torch the Witness",
+    "mana_cost": "{X}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": {"value": "Arithmetic", "op": "Mul", "left": 2, "right": "X"},
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      },
+      {
+        "effect": "If",
+        "condition": {"if": "Compare", "left": "ExcessDamage", "op": "Gt", "right": 0},
+        "then": [{"effect": "Investigate", "token": "token.clue"}]
+      }
+    ],
+    "text_box": "Torch the Witness deals twice X damage to target creature. If excess damage was dealt to that creature this way, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
+  },
+  {
     "key": "mkm.toxin_analysis",
     "scryfall_id": "0eda1aff-c1f4-4171-a800-605396cc8168",
     "name": "Toxin Analysis",
@@ -4397,6 +5294,43 @@
       {"effect": "Investigate", "token": "token.clue"}
     ],
     "text_box": "Target creature gains deathtouch and lifelink until end of turn. Investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
+  },
+  {
+    "key": "mkm.treacherous_greed",
+    "scryfall_id": "7c0ee59f-439a-47ab-b543-e0e013419f12",
+    "name": "Treacherous Greed",
+    "mana_cost": "{1}{W}{B}",
+    "types": ["Instant"],
+    "additional_costs": [
+      {
+        "Pay": {
+          "cost": "Sacrifice",
+          "predicate": {"card_type": "Creature", "has_dealt_damage_this_turn": true}
+        }
+      }
+    ],
+    "spell_effects": [
+      {"effect": "DrawCards", "count": 3},
+      {"effect": "LoseLife", "player": "EachOpponent", "amount": 3},
+      {"effect": "GainLife", "amount": 3}
+    ],
+    "text_box": "As an additional cost to cast this spell, sacrifice a creature that dealt damage this turn.\nDraw three cards. Each opponent loses 3 life and you gain 3 life."
+  },
+  {
+    "key": "mkm.unauthorized_exit",
+    "scryfall_id": "7695437c-1b7e-4163-aade-ca79b9c70e15",
+    "name": "Unauthorized Exit",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Target", "zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+        "to": "Hand"
+      },
+      {"effect": "Surveil", "count": 1}
+    ],
+    "text_box": "Return target nonland permanent to its owner's hand. Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
   },
   {
     "key": "mkm.undercity_sewers",
@@ -4489,6 +5423,44 @@
       }
     ],
     "text_box": "At the beginning of your upkeep, return target land card from your graveyard to the battlefield tapped."
+  },
+  {
+    "key": "mkm.urgent_necropsy",
+    "scryfall_id": "d2ac346a-fc46-4023-aa60-4d55170697dc",
+    "name": "Urgent Necropsy",
+    "mana_cost": "{2}{B}{G}",
+    "types": ["Instant"],
+    "additional_costs": [
+      {
+        "Pay": {
+          "CollectEvidenceValue": {
+            "value": "Property",
+            "of": "AllTargets",
+            "property": "ManaValue"
+          }
+        }
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Artifact"}, "max": 1}
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "max": 1}
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Enchantment"}, "max": 1}
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Planeswalker"}, "max": 1}
+      },
+      {"effect": "Destroy", "what": "AllTargets"}
+    ],
+    "text_box": "As an additional cost to cast this spell, collect evidence X, where X is the total mana value of the permanents this spell targets.\nDestroy up to one target artifact, up to one target creature, up to one target enchantment, and up to one target planeswalker."
   },
   {
     "key": "mkm.vein_ripper",

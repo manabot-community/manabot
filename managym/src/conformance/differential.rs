@@ -260,6 +260,8 @@ impl HistoryFold {
                             && game.state.objects[object_id.slot()].is_card()
                             && to == ZoneType::Graveyard,
                     );
+                    history.artifacts_died +=
+                        u16::from(lki.was_artifact() && to == ZoneType::Graveyard);
                     partner = lki.meld_partner;
                 }
                 self.turn.entry_seen[controller.0] |= to == ZoneType::Battlefield;
@@ -641,6 +643,7 @@ impl TurnHistory {
                 foods_sacrificed: actual.foods_sacrificed,
                 artifacts_sacrificed: actual.artifacts_sacrificed,
                 descended: actual.descended,
+                artifacts_died: actual.artifacts_died,
                 creature_cards_put_into_graveyard: actual.creature_cards_put_into_graveyard,
                 // Face-down entry and turn-face-up are not in the ledger.
                 face_down_permanents_entered: 0,

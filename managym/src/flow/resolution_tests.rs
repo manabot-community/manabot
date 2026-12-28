@@ -10131,6 +10131,7 @@ fn effect_value_keeps_target_lki_and_filters_aggregates_by_source_name() {
 
     // The departed slot still supplies LKI to its own clause, and an
     // occupied but illegal slot cannot contribute even when it is live.
+    // The permanent selected in both clauses contributes once to AllTargets.
     let illegal = game
         .scenario_force_battlefield(player, "Gray Ogre", true)
         .unwrap();
@@ -10158,7 +10159,7 @@ fn effect_value_keeps_target_lki_and_filters_aggregates_by_source_name() {
         (ObjectSelector::target(TargetSpec::creature()), 4),
         (ObjectSelector::Targets, 6),
         (ObjectSelector::ClauseTarget(1), 2),
-        (ObjectSelector::AllTargets, 8),
+        (ObjectSelector::AllTargets, 6),
     ] {
         assert_eq!(
             game.effect_value(

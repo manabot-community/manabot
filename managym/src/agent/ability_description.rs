@@ -1512,20 +1512,20 @@ fn turn_history_at_least_text(
             "{subject} turned {} face up",
             amount("a permanent", "permanents")
         ),
-        TurnCount::Descended => format!(
-            "{} put into {} graveyard from anywhere",
-            amount("a permanent card was", "permanent cards were"),
+        TurnCount::ArtifactsDied => format!(
+            "{} put into {} graveyard from the battlefield",
+            amount("an artifact was", "artifacts were"),
             possessive
         ),
         TurnCount::CreatureCardsPutIntoGraveyard => format!(
             "{} put into {} graveyard from anywhere",
             amount("a creature card was", "creature cards were"),
-            match who {
-                PlayerSelector::You => "your",
-                PlayerSelector::EachPlayer => "a",
-                PlayerSelector::EachOpponent => "an opponent's",
-                _ => "that player's",
-            }
+            possessive
+        ),
+        TurnCount::Descended => format!(
+            "{} put into {} graveyard from anywhere",
+            amount("a permanent card was", "permanent cards were"),
+            possessive
         ),
         TurnCount::PermanentsReturnedToHand => format!(
             "{} returned to {} hand from the battlefield",
@@ -2914,6 +2914,10 @@ fn player_description(triggering: TriggerText, player: &PlayerSelector) -> Strin
         PlayerSelector::ChosenPlayer => "the chosen player".into(),
         PlayerSelector::SourceOwner => "this object's owner".into(),
         PlayerSelector::ResolvingController => "the controller of this ability".into(),
+        PlayerSelector::ControlsMost(predicate) => format!(
+            "each player who controls the most {}",
+            predicate_description(predicate, "permanents")
+        ),
         PlayerSelector::OwnerOf(what) => {
             format!(
                 "{} owner",
@@ -3777,11 +3781,14 @@ fn turn_history_description(
             by_player("the number of permanents that entered the battlefield face down")
         }
         TurnCount::PermanentsTurnedFaceUp => by_player("the number of permanents turned face up"),
-        TurnCount::Descended => {
-            by_player("the number of permanent cards put into a graveyard from anywhere")
+        TurnCount::ArtifactsDied => {
+            by_player("the number of artifacts put into a graveyard from the battlefield")
         }
         TurnCount::CreatureCardsPutIntoGraveyard => {
             by_player("the number of creature cards put into a graveyard from anywhere")
+        }
+        TurnCount::Descended => {
+            by_player("the number of permanent cards put into a graveyard from anywhere")
         }
         TurnCount::PermanentsReturnedToHand => {
             by_player("the number of permanents returned to hand from the battlefield")
@@ -3990,6 +3997,9 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
         ),
         PaymentCost::CollectEvidence(n) | PaymentCost::CollectEvidenceLinked(n) => {
             format!("collect evidence {n}")
+        }
+        PaymentCost::CollectEvidenceValue(value) => {
+            format!("collect evidence equal to {}", describe_value(value))
         }
         PaymentCost::ExileFromGraveyardCardTypes {
             predicate,
@@ -4272,6 +4282,9 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
         ),
         PaymentCost::CollectEvidence(n) | PaymentCost::CollectEvidenceLinked(n) => {
             format!("collect evidence {n}")
+        }
+        PaymentCost::CollectEvidenceValue(value) => {
+            format!("collect evidence equal to {}", describe_value(value))
         }
         PaymentCost::ExileFromGraveyardCardTypes {
             predicate,

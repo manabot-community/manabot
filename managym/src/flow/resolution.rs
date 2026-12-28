@@ -970,9 +970,17 @@ impl ValueEnv for GameValueEnv<'_> {
                 ) {
                     return Some(aggregate.properties(target(slot.target).into_iter()));
                 }
+                let mut seen = Vec::new();
                 Some(
-                    aggregate
-                        .properties(frame.slots(targets)?.filter_map(|slot| target(slot.target))),
+                    aggregate.properties(frame.slots(targets)?.filter_map(|slot| {
+                        if !Game::target_contributes(targets, &seen, slot.target) {
+                            return None;
+                        }
+                        if matches!(targets, ObjectSelector::AllTargets) {
+                            seen.push(slot.target);
+                        }
+                        target(slot.target)
+                    })),
                 )
             }
             ObjectSelector::Paid(how) => Some(
@@ -1665,6 +1673,16 @@ impl Game {
                 self.object_lki(object)
                     .map(|lki| self.departed_property(lki, property))
             })
+    }
+
+    // CR 115.3: an object targeted by several clauses contributes only
+    // once to a property read over the whole group.
+    pub(super) fn target_contributes(
+        selector: &ObjectSelector,
+        previous: &[Target],
+        target: Target,
+    ) -> bool {
+        !matches!(selector, ObjectSelector::AllTargets) || !previous.contains(&target)
     }
 
     /// A target permanent's or spell's property as it is, or as it last
@@ -3418,6 +3436,22 @@ impl Game {
                         .then_some(seat)
                 });
                 return Some(seats.into_iter().flatten());
+            }
+            PlayerSelector::ControlsMost(predicate) => {
+                let frame = frame?;
+                let counts = both().map(|seat| {
+                    (
+                        seat,
+                        self.count_battlefield_matching(seat, predicate, Asker::Frame(frame)),
+                    )
+                });
+                let most = counts.iter().map(|&(_, n)| n).max()?;
+                return Some(
+                    counts
+                        .map(|(seat, n)| (n == most).then_some(seat))
+                        .into_iter()
+                        .flatten(),
+                );
             }
             PlayerSelector::TargetController => {
                 self.controller_of_target(frame?.primary_target(), frame?)

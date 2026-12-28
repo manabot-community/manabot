@@ -997,7 +997,6 @@ class PlayerTurnHistory:
     foods_sacrificed: int
     artifacts_sacrificed: int
     descended: int
-    creature_cards_put_into_graveyard: int
     nontoken_creatures_died: int
     permanents_left: int
     nonland_permanents_left: int
@@ -1018,6 +1017,8 @@ class PlayerTurnHistory:
     dilemmas_faced: int
     face_down_permanents_entered: int
     permanents_turned_face_up: int
+    artifacts_died: int
+    creature_cards_put_into_graveyard: int
     permanents_returned_to_hand: int
     plus_one_counters_put_on_creatures: int
     counters_put_on_creatures: int
