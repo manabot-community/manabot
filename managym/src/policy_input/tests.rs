@@ -4504,6 +4504,66 @@ fn nested_library_selections_show_their_looked_at_pool() {
     assert_eq!(looked(&game), 3, "the land pick");
 }
 
+/// "Different powers" picks ask with the `distinct_powers` word, not the
+/// plain card-selection one.
+#[test]
+fn distinct_powers_selection_asks_with_its_own_word() {
+    use crate::state::{ability::EffectValue, player::PlayerConfig, predicate::CardPredicate};
+    use std::collections::BTreeMap;
+
+    let deck = BTreeMap::from([
+        ("Gray Ogre".into(), 10),
+        ("Lightning Bolt".into(), 10),
+        ("Mountain".into(), 20),
+    ]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("p0", deck.clone()),
+            PlayerConfig::new("p1", deck),
+        ],
+        401_3,
+        false,
+    );
+    game.keep_opening_hands();
+    game.scenario_force_card_in_hand(PlayerId(0), "Lightning Bolt")
+        .unwrap();
+    let vessel = game
+        .state
+        .latest_objects()
+        .find(|(id, object)| {
+            object.owner == PlayerId(0)
+                && object.name == "Lightning Bolt"
+                && game.state.zones.zone_of(*id) == Some(ZoneType::Hand)
+        })
+        .map(|(id, _)| id)
+        .unwrap();
+    game.state[vessel].spell_effects = vec![Effect::SelectObjects {
+        may: false,
+        distinct_names: false,
+        distinct_powers: true,
+        random: false,
+        from: ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(3))),
+        predicate: Box::new(CardPredicate::default()),
+        max_total_mana_value: None,
+        exact_mana_value: None,
+        slots: Vec::new(),
+        max_mana_value: None,
+        min: 0,
+        max: EffectValue::Fixed(2),
+        effects: Vec::new(),
+        if_declined: Vec::new(),
+        slot_per_color: false,
+    }]
+    .into();
+    game.announce_spell_on_stack(PlayerId(0), vessel, Default::default())
+        .unwrap();
+    game.resolve_top_of_stack().unwrap();
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    let input = project(&game).unwrap().admit().unwrap();
+    assert!(ask_text(&input).contains(&AskTerm::DistinctPowers.word()));
+    assert!(!ask_text(&input).contains(&AskTerm::SelectCards.word()));
+}
+
 #[test]
 fn zenos_input_links_chosen_permanent() {
     use crate::state::permanent::ValueChoice;
