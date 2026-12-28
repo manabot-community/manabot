@@ -287,7 +287,7 @@ impl ExileLink {
 }
 
 impl PendingTrigger {
-    #[cfg(test)]
+    #[cfg(any(feature = "python", test))]
     pub(crate) fn shown(&self, rule: crate::state::ability::TriggerRule<'_>) -> TriggerRuleBody {
         rule.shown(self.modes_chosen.then_some(&self.bound))
     }

@@ -341,8 +341,9 @@ fn is_constructed_minimum(size: &u16) -> bool {
     usize::from(*size) == crate::format::constructed::CONSTRUCTED_MIN_CARDS
 }
 
-// compatibility: flatten into KnowledgeState at MATCH_STATE_HASH_VERSION 62.
-// Field order and omitted defaults are part of the v61 byte stream.
+// compatibility: remove in 0.5.0 (engine-refactor)
+// Flatten into KnowledgeState at MATCH_STATE_HASH_VERSION 62. Field order and
+// omitted defaults are part of the v61 byte stream.
 #[derive(Serialize)]
 struct CanonicalPlayer<'a> {
     id: PublicId,
