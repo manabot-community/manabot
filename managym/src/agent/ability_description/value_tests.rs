@@ -70,6 +70,10 @@ pub(crate) fn effect_value_witnesses(
             predicate: Box::new(CardPredicate::creature()),
             who: Actor::AnyPlayer,
         }, "the number of creatures that attacked this turn";
+        CreaturesDiedThisTurn { .. } => CreaturesDiedThisTurn {
+            predicate: Box::new(CardPredicate::creature()),
+            who: Actor::AnyPlayer,
+        }, "the number of creatures that died this turn";
         SharedCardTypesWithExiledWithSource => SharedCardTypesWithExiledWithSource,
             "the number of card types it shares with cards exiled with this";
         DamageDealtThisTurn { .. } => DamageDealtThisTurn {

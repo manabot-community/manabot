@@ -1246,7 +1246,7 @@ fn printed_and_granted_miracle_are_independent() {
                 usize::from(printed) + usize::from(granted)
             );
             if !printed && !granted {
-                assert!(s.game().state.players[0].known_hand.is_empty());
+                assert!(s.game().state.fixture_hand(0).is_empty());
                 continue;
             }
             if printed && granted {

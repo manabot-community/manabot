@@ -5953,6 +5953,8 @@ fn gogo_copies_the_announced_mode_but_each_trigger_decides_whether_to_pay() {
                     when_kicked: None,
                     costs: Vec::new(),
                     escalate: None,
+                    pawprint_budget: None,
+                    pawprints: Vec::new(),
                     modes: [1, 2]
                         .map(|count| {
                             vec![Effect::TargetClause {

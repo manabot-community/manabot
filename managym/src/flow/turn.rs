@@ -11,7 +11,7 @@ use crate::state::{
         PlayerControlDuration, TurnCount, TurnOccurrence,
     },
     card::{ReplacementEffect, Skipped},
-    game_object::{AbilitySource, ObjectId, PlayerId},
+    game_object::{AbilitySource, ObjectId, PermanentLki, PlayerId},
     predicate::{CardPredicate, GraveyardArrival},
 };
 
@@ -340,6 +340,11 @@ pub struct PlayerTurnHistory {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub creatures_left: u16,
+    /// Creatures that left the battlefield for exile under this player's
+    /// control (CR 406.1).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub creatures_exiled: u16,
     /// Food permanents this player sacrificed (CR 701.21a, 111.10b), by
     /// last known information (CR 608.2h).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
@@ -380,6 +385,7 @@ impl PlayerTurnHistory {
             TurnCount::DilemmasFaced => u32::from(self.dilemmas_faced),
             TurnCount::PermanentsReturnedToHand => u32::from(self.permanents_returned_to_hand),
             TurnCount::CreaturesLeft => u32::from(self.creatures_left),
+            TurnCount::CreaturesExiled => u32::from(self.creatures_exiled),
             TurnCount::FoodsSacrificed => u32::from(self.foods_sacrificed),
             TurnCount::Descended => u32::from(self.descended),
         })
@@ -590,7 +596,7 @@ impl DamageHistory {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct CombatHitSource {
     pub player: PlayerId,
-    pub source: crate::state::game_object::PermanentLki,
+    pub source: PermanentLki,
 }
 
 /// A source's damage as it was dealt (CR 120.2). "Red sources you controlled
@@ -766,6 +772,15 @@ pub struct TurnState {
         serialize_with = "crate::state::game_object::exact::<[_], _>"
     )]
     pub entered_this_turn: EcoVec<(ObjectId, PlayerId)>,
+    /// Characteristics at entry (CR 603.6a, 400.7), captured only for
+    /// pools that read HistoryMask::ENTERED_PERMANENTS.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub entered_characteristics: Option<Arc<Vec<PermanentLki>>>,
+    /// Each creature that died this turn (CR 700.4), as it last existed on
+    /// the battlefield (CR 603.10a), captured only for pools that read
+    /// HistoryMask::DIED_THIS_TURN.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub died_this_turn: Option<Arc<Vec<PermanentLki>>>,
 
     /// Positive damage one permanent dealt another this turn; combat damage
     /// to players is `combat_hit_sources`.
@@ -1178,6 +1193,8 @@ impl TurnState {
             graveyard_arrivals: EcoVec::new(),
             drawn_this_turn: EcoVec::new(),
             entered_this_turn: EcoVec::new(),
+            entered_characteristics: None,
+            died_this_turn: None,
             ability_resolutions_this_turn: TurnAbilityCounts::default(),
             ability_uses_this_turn: TurnAbilityCounts::default(),
             extra_turns: EcoVec::new(),
@@ -1269,6 +1286,17 @@ impl TurnState {
         self.damage_controllers
             .as_deref()
             .map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn died_this_turn(&self) -> &[PermanentLki] {
+        self.died_this_turn.as_deref().map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn entered_as(&self, object: ObjectId) -> Option<&PermanentLki> {
+        self.entered_characteristics
+            .as_ref()?
+            .iter()
+            .find(|lki| lki.object == object)
     }
 
     pub(crate) fn damage_dealt_this_turn(&self) -> &[RecordedDamageDealt] {
@@ -1590,6 +1618,8 @@ impl TurnState {
         self.graveyard_arrivals.clear();
         self.drawn_this_turn.clear();
         self.entered_this_turn.clear();
+        self.entered_characteristics = None;
+        self.died_this_turn = None;
         let active_player = self.active_player;
         let casts = self.casts_mut();
         for seat in 0..2 {

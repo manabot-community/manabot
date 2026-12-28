@@ -1611,6 +1611,9 @@
           "triggering_amount": {
             "kind": "attribute"
           },
+          "until_end_of_next_turn": {
+            "kind": "attribute"
+          },
           "until_next_turn": {
             "kind": "attribute"
           },
@@ -3252,6 +3255,9 @@
             "kind": "attribute"
           },
           "creatures_died": {
+            "kind": "attribute"
+          },
+          "creatures_exiled": {
             "kind": "attribute"
           },
           "creatures_left": {

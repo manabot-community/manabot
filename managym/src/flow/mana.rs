@@ -9,6 +9,7 @@
 
 mod autotapper;
 mod coupled;
+mod hand;
 mod help;
 mod interchangeable;
 mod matcher;
@@ -22,6 +23,7 @@ use crate::compiler::{FactMask, StateReads};
 use crate::fast_hash::{FastHashMap, FastHashSet, FastHasher};
 pub(crate) use autotapper::{choose_fixed_taps, PaymentProbe, Reluctance, FOLLOWUPS};
 use coupled::{CoupledPayment, HelpedCost, PaymentCandidate};
+use hand::HandMana;
 use matcher::{CountedTaps, Demand, SupplyIndex};
 pub use preview::PaymentPreview;
 #[cfg(test)]
@@ -1301,6 +1303,7 @@ impl SourceReservation {
 enum PaymentStep {
     Fixed(PermanentId),
     Activate(PermanentId, usize),
+    ActivateCard(ObjectId, usize),
     Spend,
     Output(usize),
     Waterbend(PermanentId),
@@ -1318,6 +1321,11 @@ impl PaymentStep {
             Self::Fixed(permanent) => Some(Action::TapForMana {
                 player,
                 permanent: *permanent,
+            }),
+            Self::ActivateCard(object, ability_index) => Some(Action::ActivateCardAbility {
+                player,
+                object: *object,
+                ability_index: *ability_index,
             }),
             Self::Activate(permanent, ability_index) => Some(Action::ActivateAbility {
                 player,
@@ -4064,7 +4072,8 @@ impl PaymentModel<'_> {
                         | PaymentStep::Waterbend(id)
                         | PaymentStep::Convoke(id) => *id == owed.permanent,
                         PaymentStep::Choose(object) => *object == owed.object,
-                        PaymentStep::Spend
+                        PaymentStep::ActivateCard(..)
+                        | PaymentStep::Spend
                         | PaymentStep::Output(_)
                         | PaymentStep::PayLife(_)
                         | PaymentStep::PayLifeToAddMana => false,
@@ -4504,7 +4513,7 @@ impl Game {
     pub(crate) fn pooled_mana_sources(
         &self,
         player: PlayerId,
-        visible: &crate::flow::selection_sampling::VisibleObjects<'_>,
+        visible: &crate::flow::view::View<'_>,
     ) -> Vec<(ManaOrigin, PooledManaSource)> {
         let pool = &self.state.players[player.0].mana_pool;
         if pool.total() == 0 || !self.history_reads().reads(HistoryMask::MANA_SOURCES) {
@@ -4872,6 +4881,27 @@ impl Game {
         tapped_return: Option<TappedReturn>,
         choosing_sacrifice: bool,
     ) -> PaymentModel<'a> {
+        self.payment_model_for_cost(
+            player,
+            sacrifice,
+            help,
+            self.current_hand_mana(player),
+            graveyard,
+            tapped_return,
+            choosing_sacrifice,
+        )
+    }
+
+    fn payment_model_for_cost<'a>(
+        &'a self,
+        player: PlayerId,
+        sacrifice: Option<PermanentId>,
+        help: HelpSource<'a>,
+        hand: Option<HandMana>,
+        graveyard: Option<GraveyardExile>,
+        tapped_return: Option<TappedReturn>,
+        choosing_sacrifice: bool,
+    ) -> PaymentModel<'a> {
         let mut model = self.pure_payment_model(player);
         let profile = self.with_layer_board(|board| board.arithmetic);
         // Reservations and closure use the same retained caller chain.
@@ -4890,6 +4920,7 @@ impl Game {
             profile,
             help,
             self.shared_payment_sources(player),
+            hand,
             graveyard,
             tapped_return,
             self.closed_mana_callers(player, decisions.clone())
@@ -4949,7 +4980,7 @@ impl Game {
         let answer = scan.fixed_payable(pool, cost, SourcePolicy::All)?;
         debug_assert_eq!(
             answer,
-            self.payment_model(player, None).payable(PaymentQuery::new(
+            self.pure_payment_model(player).payable(PaymentQuery::new(
                 pool,
                 &Obligation::mana_and_life(cost, LifeCost::default()),
             ))
@@ -5628,7 +5659,7 @@ impl Game {
                         && characteristics
                             .activated_abilities
                             .iter()
-                            .all(|a| !a.pays_inline() || a.taps_source())
+                            .all(|a| a.mana_parts().is_none() || a.taps_source())
                 });
                 let source_departure = source_departure.or_else(|| {
                     let (kind, amount) = counter_tap?;
@@ -5936,8 +5967,15 @@ impl Game {
         };
         let graveyard = self.graveyard_shortfall(player, operation, None, &[]);
         let tapped_return = self.operation_tapped_return(operation);
-        let mut model =
-            self.payment_model_with_help(player, None, help, graveyard, tapped_return, false);
+        let mut model = self.payment_model_for_cost(
+            player,
+            None,
+            help,
+            self.activation_hand_mana(player, operation),
+            graveyard,
+            tapped_return,
+            false,
+        );
         if let ActivationSource::Permanent(permanent) = source {
             for (kind, amount) in ability.remove_source_counters().filter(|(kind, _)| {
                 *kind != CounterKind::Loyalty || ability.loyalty_cost().is_none()
@@ -6364,26 +6402,34 @@ impl Game {
         Ok(())
     }
 
-    fn append_life_to_mana_payment(
+    fn payment_mana_actions(
         &self,
-        player: PlayerId,
         model: &PaymentModel<'_>,
-        actions: &mut Vec<Action>,
-    ) {
-        if self.life_to_mana_permission(player).is_some()
-            && self.life_budget(player).can_pay(1)
-            && model.coupled.as_ref().is_some_and(|coupled| {
-                let owed = self.payment_obligations_for(player, model);
-                coupled.can_pay_life_to_add_mana(&owed)
-                    && coupled.payable_after(
-                        self.pooled_mana(player),
-                        owed,
-                        PaymentCandidate::PayLifeToAddMana,
-                    )
-            })
-        {
+        player: PlayerId,
+        include_simple_taps: bool,
+    ) -> Vec<Action> {
+        let mut actions = self.mana_ability_actions_with(model, player, include_simple_taps);
+        let Some(coupled) = &model.coupled else {
+            return actions;
+        };
+        let life =
+            self.life_to_mana_permission(player).is_some() && self.life_budget(player).can_pay(1);
+        if !life && coupled.hand.is_none() {
+            return actions;
+        }
+        let owed = self.payment_obligations_for(player, model);
+        if !coupled.mana_abilities_open(&owed) {
+            return actions;
+        }
+        let payable =
+            |candidate| coupled.payable_after(self.pooled_mana(player), owed.clone(), candidate);
+        if life && payable(PaymentCandidate::PayLifeToAddMana) {
             actions.push(Action::PayLifeToAddMana { player });
         }
+        if let Some(hand) = &coupled.hand {
+            hand.append_actions(self, player, payable, &mut actions);
+        }
+        actions
     }
 
     /// Append fixed sources after the ordinary offers. A committed payment
@@ -6452,10 +6498,9 @@ impl Game {
     }
 
     /// Follow one step of the live payment witness. The automatic payer pays
-    /// mana with mana and never picks an object: units of one mana class are
-    /// interchangeable, creatures and cards are not. Every other component is
-    /// the player's, and so is a convoke or improvise tap or a delve exile
-    /// when mana alone cannot pay; the payer resumes once it can. Waterbend
+    /// mandatory mana costs using permanent sources before hand exiles.
+    /// When mana alone falls short, the player chooses convoke or improvise
+    /// taps and delve exiles. Automatic payment then resumes. Waterbend
     /// taps are the one exception and are still made for the player. Optional
     /// costs still offer Pay/Decline, and a deliberate priority float still
     /// chooses its output.
@@ -6634,6 +6679,7 @@ impl Game {
                         step,
                         PaymentStep::Fixed(_)
                             | PaymentStep::Activate(..)
+                            | PaymentStep::ActivateCard(..)
                             | PaymentStep::Output(_)
                             | PaymentStep::PayLifeToAddMana
                     )
@@ -6770,8 +6816,7 @@ impl Game {
         let model = self.payment_model(player, None);
         let explicit = extra || payment.waterbends() || model.coupled.is_some();
         let pool = self.pooled_mana(player);
-        let mut actions = self.mana_ability_actions_with(&model, player, explicit);
-        self.append_life_to_mana_payment(player, &model, &mut actions);
+        let mut actions = self.payment_mana_actions(&model, player, explicit);
         actions.extend(
             self.life_payments_for_announced(player, payment, &model, &pool)
                 .into_iter()
@@ -6883,8 +6928,7 @@ impl Game {
         let can_pay = tail_payable && auto_can_pay;
         let extra = self.offers_extra_payment_taps(player);
         let explicit = !can_pay || payment.waterbends() || extra || model.coupled.is_some();
-        let mut actions = self.mana_ability_actions_with(&model, player, explicit);
-        self.append_life_to_mana_payment(player, &model, &mut actions);
+        let mut actions = self.payment_mana_actions(&model, player, explicit);
         if tail_payable {
             actions.extend(
                 self.resolution_life_payments(payment, &model, &pool, cost, permissions)
@@ -7602,11 +7646,21 @@ impl Game {
         selected_tap: Option<PermanentId>,
     ) -> bool {
         let help = payment.help_source().for_remaining_cost(payment.mana().0);
-        let Some((mut model, reservations, _)) =
-            self.announced_model(player, &payment.operation, help)
+        let Some((model, reservations, _)) = self.announced_model(player, &payment.operation, help)
         else {
             return false;
         };
+        self.model_covers_payment(player, payment, model, reservations, selected_tap)
+    }
+
+    fn model_covers_payment(
+        &self,
+        player: PlayerId,
+        payment: &Payment<impl Borrow<EffectiveActivation> + Clone>,
+        mut model: PaymentModel<'_>,
+        reservations: [Option<SourceReservation>; 2],
+        selected_tap: Option<PermanentId>,
+    ) -> bool {
         let Some((how, cost, toward)) = payment.owed.iter().find_map(|component| match component {
             CostComponent::Sacrifice(cost, toward) => Some((How::Sacrificed, cost, *toward)),
             CostComponent::ReturnToHand(cost, toward) if !cost.predicate.requires_tapped() => {
@@ -8242,7 +8296,10 @@ impl Game {
         let pool = self.state.players[player.0].mana_pool.mana();
         if let Operation::Activation { ability, .. } = operation {
             let ability = ability.borrow();
-            if ability.costs.is_empty() && !ability.waterbend {
+            if ability.costs.is_empty()
+                && !ability.waterbend
+                && self.current_hand_mana(player).is_none()
+            {
                 if let Some(answer) = self.fixed_mana_payable(player, pool, cost) {
                     return answer;
                 }
@@ -8955,7 +9012,15 @@ impl Game {
         } else {
             0
         };
-        let supply = gross + u64::from(self.pooled_mana(player).total()) + u64::from(life);
+        let hand: u64 = model
+            .coupled
+            .iter()
+            .filter_map(|c| c.hand.as_ref())
+            .flat_map(|hand| &hand.sources)
+            .filter_map(|&(id, index)| self.hand_mana_output(player, id, index))
+            .map(|output| u64::from(output.total()))
+            .sum();
+        let supply = gross + hand + u64::from(self.pooled_mana(player).total()) + u64::from(life);
         let max = (0..=255)
             .take_while(|&mode| {
                 self.mana_x_cost(mode)
@@ -8999,7 +9064,8 @@ impl Game {
         else {
             return None;
         };
-        if caller.decisions().nth(1).is_some()
+        if model.coupled.as_ref().is_some_and(|c| c.hand.is_some())
+            || caller.decisions().nth(1).is_some()
             || self.pending_choice.is_some()
             || self.is_game_over()
             || activation.mana_cost.mana_value != 0
@@ -9123,8 +9189,7 @@ impl Game {
 
     pub(super) fn mana_upfront_actions(&self, player: PlayerId) -> Vec<Action> {
         let model = self.payment_model(player, None);
-        let mut actions = self.mana_ability_actions_with(&model, player, true);
-        self.append_life_to_mana_payment(player, &model, &mut actions);
+        let mut actions = self.payment_mana_actions(&model, player, true);
         let life = self.upfront_life_payments(player, &model);
         actions.extend(life.iter().map(|payment| payment.action(player)));
         let coupled = model.coupled.is_some();
@@ -9223,6 +9288,7 @@ impl Game {
         // or PayCost instead of committing the automatic prefix.
         if activation.mana_cost.mana_value > 0 {
             if self.has_mana_floats(player)
+                || self.current_hand_mana(player).is_some()
                 || self.life_to_mana_permission(player).is_some()
                     && !self.can_pay_mana_upfront(player)
                 || self.offers_life_for_mana(player, &activation.mana_cost)

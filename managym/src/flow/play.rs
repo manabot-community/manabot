@@ -73,7 +73,10 @@ use crate::{
 };
 
 fn single_mode_pending(rule: &Modes, chosen: &[usize]) -> bool {
-    chosen.is_empty() && rule.up_to.is_none() && rule.when_kicked.is_none()
+    chosen.is_empty()
+        && rule.up_to.is_none()
+        && rule.when_kicked.is_none()
+        && rule.pawprint_budget.is_none()
 }
 
 /// A mode's place in [`CastChoices::priced_modes`].
@@ -436,6 +439,7 @@ impl CastOffer {
             PlayCost::PayCountersManaValue(kind) => {
                 cast.choose_alternative(CastAlternative::PayCountersManaValue(*kind))?
             }
+            PlayCost::Discard => cast.choose_alternative(CastAlternative::Discard)?,
             // These price a play permission; no resolving instruction states them.
             PlayCost::Sneak(_)
             | PlayCost::BeamMeUp(_)
@@ -762,7 +766,7 @@ impl Game {
                 || turn.cleanup_priority)
             && self.state.suspended_decision.is_none()
             && self.pending_choice.is_none()
-            && self.state.library_top_announcement.is_none()
+            && self.state.knowledge.library_top_announcement.is_none()
             && !self.state.priority.resolution_owed
     }
 
@@ -1464,9 +1468,11 @@ impl Game {
     ) -> Option<ManaCost> {
         let spell = cast.spell(&self.state[object]);
         match cast.alternative {
-            Some(CastAlternative::Free | CastAlternative::PayCountersManaValue(_)) => {
-                Some(ManaCost::default())
-            }
+            Some(
+                CastAlternative::Free
+                | CastAlternative::PayCountersManaValue(_)
+                | CastAlternative::Discard,
+            ) => Some(ManaCost::default()),
             Some(CastAlternative::Mana(mana)) => Some(mana.cost()),
             // CR 702.96a, 702.148a: the keyword's cost replaces the mana cost
             // wherever the card is cast from; face admission refuses other
@@ -2793,6 +2799,12 @@ impl Game {
                     .with_reserved_tap(harmonizer)
                     .with_reserved_departure(emerged.or(reserved_food)),
                 life.into(),
+                game.spell_hand_mana(
+                    player,
+                    object,
+                    Asker::PendingSpell(cast.spell(&game.state[object])),
+                    extra,
+                ),
                 sacrifice,
                 graveyard.clone().and_then(|mut cost| {
                     // Each discarded card is one more the cost may exile.
@@ -4192,6 +4204,9 @@ impl Game {
             let card = &self.state[object];
             return PlayCost::PayCountersManaValue(kind)
                 .mana_value_payment(cast.mana_value(card, cast.spell(card)));
+        }
+        if cast.alternative == Some(CastAlternative::Discard) {
+            return PlayCost::Discard.nonmana();
         }
         match self.chosen_alternative(object, cast) {
             Some(cost) => cost.nonmana(),
@@ -6022,6 +6037,9 @@ impl Game {
             return Err(AgentError("cannot pay activation costs".into()));
         }
         if let Some(mana) = ability.hand_exile_mana().cloned() {
+            if self.mana_float_mode(player).is_off() {
+                return Err(AgentError("mana floats are disabled".into()));
+            }
             self.exile_for_hand_mana(player, object, &mana)?;
             return self.resume_after_mana_production(player);
         }
@@ -6084,7 +6102,7 @@ impl Game {
     /// CR 605.3b: "Exile this card from your hand: Add {R}" is paid and
     /// resolved on activation. No stack object exists, so no player can
     /// respond, and the activating player keeps priority.
-    fn exile_for_hand_mana(
+    pub(super) fn exile_for_hand_mana(
         &mut self,
         player: PlayerId,
         object: ObjectId,
@@ -6696,7 +6714,8 @@ mod alternative_cost_tests {
     use super::*;
     use crate::state::card::TextSwap;
 
-    const ALL: [CastAlternative; 7] = [
+    const ALL: [CastAlternative; 8] = [
+        CastAlternative::Discard,
         CastAlternative::PayCountersManaValue(CounterKind::Energy),
         CastAlternative::Free,
         CastAlternative::Permission,

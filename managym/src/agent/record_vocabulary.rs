@@ -322,6 +322,7 @@ pub(crate) const PLAYER_HISTORY_WITNESS: PlayerTurnHistory = PlayerTurnHistory {
     dilemmas_faced: 1,
     permanents_returned_to_hand: 1,
     creatures_left: 1,
+    creatures_exiled: 1,
     foods_sacrificed: 1,
     descended: 1,
 };
@@ -547,7 +548,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         EndOfCombat, WhileYouControlAffected, WhileAttached,
     );
     let two = OfferedMana::new(&ManaCost::parse("{2}")).expect("plain cost");
-    witnesses!(out, CastAlternative; PayCountersManaValue(counter), Free, Permission, Warp, FaceDown, Cost(0), Mana(two), TextSwap(TextSwap::Cleave));
+    witnesses!(out, CastAlternative; PayCountersManaValue(counter), Discard, Free, Permission, Warp, FaceDown, Cost(0), Mana(two), TextSwap(TextSwap::Cleave));
     register_rules::<CastAlternative>(out, &CastAlternative::TextSwap(TextSwap::Overload));
     witnesses!(out, CastChoiceStep; Alternative(0), Additional(0), Casualty(0), Conspire(0));
     witnesses!(out, SpellProfile; Front, Adventure, Omen, BackFace, FaceDown, SplitLeft, SplitRight, Prototype, Swapped(TextSwap::Cleave));
@@ -590,7 +591,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         SpellsCast, PlusOneCountersPutOnCreatures, CountersPutOnCreatures, DamageTaken, CombatDamageTaken,
         NoncombatDamageTaken, PlaysOutsideHand,
         CardsLeftGraveyard, CardsPutIntoExile, TokensCreated, DilemmasFaced,
-        PermanentsReturnedToHand, CreaturesLeft, FoodsSacrificed, Descended,
+        PermanentsReturnedToHand, CreaturesLeft, CreaturesExiled, FoodsSacrificed, Descended,
     );
     witnesses!(out, HistoryTurn; ThisTurn, LastTurn);
     register_rules(
@@ -743,6 +744,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         PreventNext { then: vec![] },
         PreventNextAmount(1),
         PreventAndRetaliate,
+        PreventAndMill { who: Actor::Opponent },
         ReplaceWithCounters(counter),
         RedirectNext { amount: 1, to: RedirectTarget::Selected },
     );
@@ -754,7 +756,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, PlayFace; Any, FrontOnly, TransformedBack, AdventureOnly, BestowOnly);
     witnesses!(out, PlayCost;
         Normal, OwnManaCost, WithoutPayingManaCost, Mana(ManaCost::parse("{1}")),
-        Sneak(Some(ManaCost::parse("{1}"))), WaterbendManaValue, Foretell, PayLifeManaValue, PayCountersManaValue(counter),
+        Sneak(Some(ManaCost::parse("{1}"))), WaterbendManaValue, Foretell, PayLifeManaValue, PayCountersManaValue(counter), Discard,
         BeamMeUp(ManaCost::parse("{1}")), GrantedBeamMeUp,
         Miracle(ManaCost::parse("{1}")),
     );

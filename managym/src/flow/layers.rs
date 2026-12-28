@@ -6,6 +6,7 @@ use crate::compiler::facts::{
     mana_ability_reads, FactMask, StateReads, ABILITIES, CARD_TYPES, COLORS, CONTROL, KEYWORDS,
     NAME, POWER, SUBTYPES, SUPERTYPES,
 };
+use crate::state::ability::is_prime;
 use crate::state::permission::PlayKeyword;
 use crate::{
     cards::content_pack::default_content_pack,
@@ -2779,27 +2780,45 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
     }
 
     fn objects(&self, of: &ObjectSelector, zone: Option<ZoneType>) -> Option<i32> {
-        if let (None, Some(predicate)) = (zone, of.as_each_you_control()) {
-            let scan = || {
-                let eval = self.eval;
+        if zone.is_none() {
+            let eval = self.eval;
+            let scan = |predicate: &CardPredicate| {
                 let query = eval.layer_predicate(predicate, self.source);
                 eval.controlled(self.controller)
                     .filter(|&id| eval.matches_in_layer(id, &query))
                     .count() as i32
             };
-            if let Some(counts) = self
-                .counts
-                .filter(|_| !predicate.reads(PredicateDomain::SOURCE))
-            {
+            let inclusive = of.as_each_you_control();
+            if let Some((counts, predicate)) = self.counts.and_then(|counts| {
+                inclusive
+                    .or_else(|| of.as_each_you_control_except(Some(&Except::This)))
+                    .filter(|predicate| !predicate.reads(PredicateDomain::SOURCE))
+                    .map(|predicate| (counts, predicate))
+            }) {
+                // Only the inclusive total is shared. Layer 2 or 4 can change
+                // whether this particular source contributes to that total.
                 let mut counts = counts[self.controller.0].borrow_mut();
-                if let Some(&count) = counts.get(predicate) {
-                    return Some(count);
-                }
-                let count = scan();
-                counts.insert(Box::new(predicate.clone()), count);
-                return Some(count);
+                let total = if let Some(&count) = counts.get(predicate) {
+                    count
+                } else {
+                    let count = scan(predicate);
+                    counts.insert(Box::new(predicate.clone()), count);
+                    count
+                };
+                let exclude = inclusive.is_none()
+                    && self
+                        .source
+                        .and_then(|source| self.permanent_of(source.object))
+                        .is_some_and(|id| {
+                            eval.input.phased_in(id)
+                                && eval.controller(id) == self.controller
+                                && eval.matches(id, predicate, self.source)
+                        });
+                return Some(total - i32::from(exclude));
             }
-            return Some(scan());
+            if let Some(predicate) = inclusive {
+                return Some(scan(predicate));
+            }
         }
         let mut count = 0;
         self.for_each_object(of, |object, permanent| {
@@ -2852,9 +2871,16 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
             source,
             another,
             predicate,
-            |object| {
-                self.eval
-                    .matches_history_object(object, predicate, self.source)
+            |object, entered_as| match entered_as {
+                Some(lki) => matches_departure(
+                    lki,
+                    predicate,
+                    self.eval.predicate_source(predicate, self.source),
+                    self.eval.input.game().state.turn.turn_number,
+                ),
+                None => self
+                    .eval
+                    .matches_history_object(object, predicate, self.source),
             },
         );
         let arriving = self.eval.input.arrival().is_some_and(|entry| {
@@ -2867,6 +2893,24 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
                 }
         });
         history + usize::from(arriving)
+    }
+
+    fn creatures_died(&self, predicate: &CardPredicate, who: Actor) -> usize {
+        let game = self.eval.input.game();
+        game.state
+            .turn
+            .died_this_turn()
+            .iter()
+            .filter(|lki| {
+                who.includes(self.controller, lki.controller)
+                    && matches_departure(
+                        lki,
+                        predicate,
+                        self.eval.predicate_source(predicate, self.source),
+                        game.state.turn.turn_number,
+                    )
+            })
+            .count()
     }
 
     fn attacked_creatures(&self, predicate: &CardPredicate, who: Actor) -> usize {
@@ -3660,6 +3704,10 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             }
         }
         match condition {
+            Condition::IsPrime(value) => {
+                let controller = self.controller_of(source);
+                is_prime(self.layer_value(value, controller, Some(source), None))
+            }
             Condition::Compare { left, op, right } => {
                 let controller = self.controller_of(source);
                 if condition.is_default_attacked_this_turn() {
@@ -5790,6 +5838,59 @@ fn damage_dealt_log_invalidates_the_layer_board() {
             colors: Color::Red.bit(),
         });
     assert_eq!(game.characteristics(ogre).pt(), (5, 2));
+}
+
+#[cfg(test)]
+#[test]
+fn other_counts_exclude_only_sources_in_the_layer_selection() {
+    use crate::state::player::PlayerConfig;
+
+    let us = PlayerId(0);
+    let them = PlayerId(1);
+    let deck = BTreeMap::from([("Typhoid Rats".into(), 40)]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("p0", deck.clone()),
+            PlayerConfig::new("p1", deck),
+        ],
+        711,
+        true,
+    );
+    game.keep_opening_hands();
+    let [rat, changed, phased, stolen, opposing] = [us, us, us, them, them].map(|seat| {
+        game.scenario_force_battlefield(seat, "Typhoid Rats", true)
+            .unwrap()
+    });
+    game.phase_out([phased]);
+    game.push_object_effect(
+        game.live_permanent(changed).object,
+        us,
+        Modification::SetCreatureTypes(vec![]),
+    );
+    game.push_object_effect(
+        game.live_permanent(stolen).object,
+        us,
+        Modification::Control,
+    );
+    let rats = CardPredicate::subtype("Rat");
+    let others = ObjectSelector::each_other_you_control(rats.clone());
+    assert!(others.as_each_you_control().is_none());
+    for id in [rat, changed, stolen, opposing] {
+        let object = game.live_permanent(id).object;
+        game.state[object].statics.push(StaticAbility::continuous(
+            StaticScope::This,
+            None,
+            vec![Modification::ModifyPt {
+                power: others.clone().count(),
+                toughness: ObjectSelector::each_you_control(rats.clone()).count(),
+            }],
+        ));
+    }
+    // Two Rats on our side, one on theirs. The former Rat counts both of ours.
+    assert_eq!(game.characteristics(rat).pt(), (2, 3));
+    assert_eq!(game.characteristics(changed).pt(), (3, 3));
+    assert_eq!(game.characteristics(stolen).pt(), (2, 3));
+    assert_eq!(game.characteristics(opposing).pt(), (1, 2));
 }
 
 #[cfg(test)]

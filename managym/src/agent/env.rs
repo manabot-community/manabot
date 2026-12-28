@@ -374,7 +374,7 @@ impl Env {
         viewer: PlayerId,
     ) -> Result<PossibleWorldSpace, AgentError> {
         game.require_sampling_authority(viewer)?;
-        game.require_sampleable_prompt(viewer)?;
+        game.view_for_seat(viewer).require_sampleable_prompt()?;
         self.possible_world_space_constructions
             .fetch_add(1, Ordering::Relaxed);
         Ok(PossibleWorldSpace::for_viewer(game, viewer))
@@ -1008,7 +1008,7 @@ impl Env {
                 "player index {viewer} is out of bounds"
             )));
         }
-        Observation::try_board(game, PlayerId(viewer))
+        Observation::try_board(&game.view(PlayerId(viewer))?)
     }
 
     /// Catalog keys indexed by the viewer-visible board row IDs.
@@ -1027,7 +1027,7 @@ impl Env {
                 "player index {viewer} is out of bounds"
             )));
         }
-        Ok(game.board_definition_keys(PlayerId(viewer)))
+        Ok(game.view(PlayerId(viewer))?.board_definition_keys())
     }
 
     /// Current chooser view preserving the last step's emitted events, matching
@@ -1237,10 +1237,11 @@ impl Env {
         if viewer >= 2 {
             return Err(AgentError("viewer out of bounds".into()));
         }
-        self.game
+        let game = self
+            .game
             .as_ref()
-            .ok_or_else(|| AgentError("no active game".into()))?
-            .try_decision_offer_subjects(PlayerId(viewer))
+            .ok_or_else(|| AgentError("no active game".into()))?;
+        game.try_decision_offer_subjects(&game.view(PlayerId(viewer))?)
     }
 
     pub fn player_controls(&self) -> Result<Vec<crate::experience::PlayerControlView>, AgentError> {
@@ -1333,7 +1334,8 @@ impl Env {
             ));
         }
         game.require_sampling_authority(PlayerId(viewer))?;
-        game.require_sampleable_prompt(PlayerId(viewer))?;
+        game.view_for_seat(PlayerId(viewer))
+            .require_sampleable_prompt()?;
         Ok(crate::possible_worlds::HiddenHandConstraints::for_viewer(
             game,
             PlayerId(viewer),
@@ -1458,7 +1460,10 @@ impl Env {
         }
         // Reading offers for search must not issue object candidate addresses
         // on the live game. Only the detached worlds need semantic frames.
-        let live = game.decision_projection(game.action_space()?).ok()?;
+        let space = game.action_space()?;
+        let live = game
+            .decision_projection(space, &game.chooser_view(space).ok()?)
+            .ok()?;
         let viewer = usize::from(live.actor);
         let hidden = self
             .hypothesize_decklist(&self.known_decklist(viewer).ok()?, deck, hypothesis_seed)
@@ -2303,7 +2308,7 @@ impl Env {
             )));
         }
         game.require_sampling_authority(actor)?;
-        game.require_sampleable_prompt(actor)?;
+        game.view_for_seat(actor).require_sampleable_prompt()?;
         let space = PossibleWorldSpace::for_viewer(game, actor);
         if space.identity() != space_identity {
             return Err(AgentError(

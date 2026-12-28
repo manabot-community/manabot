@@ -214,8 +214,6 @@ fn player_fields(player: &Player) -> Vec<(&'static str, Seen)> {
         deck: _,
         sideboard: _,
         companion: _,
-        known_hand: _,
-        known_library: _,
         name: _,
         life: _,
         starting_life: _,
@@ -237,8 +235,6 @@ fn player_fields(player: &Player) -> Vec<(&'static str, Seen)> {
         ),
         ("deck", Seen::Via("decklists (main and unseen counts)")),
         ("sideboard", Seen::Via("decklists (sideboard counts)")),
-        ("known_hand", Seen::Via("known_hand")),
-        ("known_library", Seen::Via("known_library")),
         ("name", Seen::Identity),
         ("life", Seen::Via("PlayerData.life")),
         (
@@ -701,6 +697,8 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         graveyard_arrivals: _,
         drawn_this_turn: _,
         entered_this_turn: _,
+        entered_characteristics: _,
+        died_this_turn: _,
         ability_uses_this_turn: _,
         attacks_this_turn: _,
         crewed_this_turn: _,
@@ -777,6 +775,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         dilemmas_faced: _,
         permanents_returned_to_hand: _,
         creatures_left: _,
+        creatures_exiled: _,
         foods_sacrificed: _,
         descended: _,
         plus_one_counters_put_on_creatures: _,
@@ -834,6 +833,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ("history.dilemmas_faced", Seen::Via("player turn history")),
         ("history.permanents_returned_to_hand", Seen::Via("player turn history")),
         ("history.creatures_left", Seen::Via("player turn history")),
+        ("history.creatures_exiled", Seen::Via("player turn history")),
         ("history.foods_sacrificed", Seen::Via("player turn history")),
         ("history.descended", Seen::Via("player turn history")),
         ("casts.previous.casts", Seen::Via("PlayerData.spells_cast_last_turn")),
@@ -2316,6 +2316,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::CastAnotherNamedThisGame { .. } => "Condition::CastAnotherNamedThisGame",
         Condition::AllOf(_) => "Condition::AllOf",
         Condition::Compare { .. } => "Condition::Compare",
+        Condition::IsPrime(_) => "Condition::IsPrime",
         Condition::PerformedThisTurn { .. } => "Condition::PerformedThisTurn",
         Condition::SourceDealtCombatDamage => "Condition::SourceDealtCombatDamage",
         Condition::SourceDealtDamage => "Condition::SourceDealtDamage",
@@ -2423,6 +2424,7 @@ fn condition_witnesses() -> Vec<Condition> {
             op: managym::state::ability::CompareOp::Ge,
             right: Box::new(1.into()),
         },
+        Condition::IsPrime(Box::new(3.into())),
         Condition::PerformedThisTurn {
             who: Actor::You,
             any_of: vec![KeywordAction::Scry, KeywordAction::Surveil],
@@ -5790,6 +5792,7 @@ fn a_waiting_delayed_trigger_is_observed_until_it_fires_or_expires() {
         assert_eq!((frame.controller, frame.decision), (0, 1));
         assert!(frame.this_turn);
         assert!(!frame.until_next_turn);
+        assert!(!frame.until_end_of_next_turn);
         let watched = s.game().state.permanents[ogre].as_ref().unwrap().id.0 as i32;
         assert_eq!(frame.context.unwrap().object, Some(watched));
         assert!(frame
@@ -6871,6 +6874,12 @@ fn maximum_hand_size_effect_program_distinguishes_setting_and_adjustment() {
             "maximum hand size is increased by 5",
         ),
         (
+            MaxHandSize::SetTo(5),
+            "SetTo",
+            Some(5),
+            "maximum hand size is 5",
+        ),
+        (
             MaxHandSize::Unlimited,
             "Unlimited",
             None,
@@ -7179,6 +7188,7 @@ fn delayed_lifetime_reaches_tokens_independently() {
         for expiry in [
             DelayedExpiry::ThisTurn,
             DelayedExpiry::UntilYourNextTurn,
+            DelayedExpiry::UntilEndOfYourNextTurn,
             DelayedExpiry::Never,
         ] {
             let tokens = tokens_of(&spell(vec![Effect::CreateDelayedTrigger {
@@ -7205,6 +7215,8 @@ fn delayed_lifetime_reaches_tokens_independently() {
                 name_value(match expiry {
                     DelayedExpiry::ThisTurn => "DelayedExpiry::ThisTurn",
                     DelayedExpiry::UntilYourNextTurn => "DelayedExpiry::UntilYourNextTurn",
+                    DelayedExpiry::UntilEndOfYourNextTurn =>
+                        "DelayedExpiry::UntilEndOfYourNextTurn",
                     DelayedExpiry::Never => "DelayedExpiry::Never",
                 })
             )));
@@ -8181,4 +8193,60 @@ fn woe_selector_target_and_attack_shapes_reach_the_learning_tokens() {
     assert!(!rules_tokens(&you, default_content_pack())
         .unwrap()
         .contains(&(TokenKind::Field as u16, name_value("who"))));
+}
+
+/// CR 700.2i: while a pawprint spell is still choosing modes, the announced
+/// spell binds nothing yet, so the live chosen modes and remaining {P} must
+/// reach every consumer or two different histories look identical.
+#[test]
+fn pawprint_choice_in_progress_shows_chosen_modes_and_remaining_budget() {
+    let seen = |modes: usize| {
+        let mut s = five_color_setup(&["Season of the Burrow"]);
+        cast(&mut s, "Season of the Burrow");
+        for _ in 0..modes {
+            choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+        }
+        let observation = Observation::for_player(s.game(), PlayerId(0));
+        let context = s.game().decision_context(PlayerId(0)).expect("context");
+        (observation.continuation, context.pending)
+    };
+    let (one_frames, one_pending) = seen(1);
+    let (two_frames, two_pending) = seen(2);
+    assert_ne!(one_frames, two_frames, "continuation must differ");
+    assert!(one_pending.iter().any(|p| p == "4 {P} remaining"));
+    assert!(two_pending.iter().any(|p| p == "3 {P} remaining"));
+}
+
+/// CR 603.7b + 514.2: Season of the Bold's waiting trigger is observed as
+/// "until the end of your next turn" through the opponent's turn, and becomes
+/// an ordinary "this turn" frame once its controller's next turn begins.
+#[test]
+fn season_of_the_bold_waiting_trigger_frame_moves_from_next_turn_to_this_turn() {
+    let waiting = |s: &Scenario, viewer: usize| {
+        observe(s, viewer)
+            .continuation
+            .into_iter()
+            .find(|frame| frame.kind == 10)
+            .expect("waiting trigger visible")
+    };
+    let mut s = five_color_setup(&["Season of the Bold"]);
+    cast(&mut s, "Season of the Bold");
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 2, .. }));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    for viewer in [0, 1] {
+        let frame = waiting(&s, viewer);
+        assert!(frame.until_end_of_next_turn);
+        assert!(!frame.this_turn);
+        assert!(!frame.until_next_turn);
+    }
+    crate::support::play::next_precombat_main_of(&mut s, 1);
+    assert!(waiting(&s, 1).until_end_of_next_turn, "opponent's turn");
+    crate::support::play::next_precombat_main_of(&mut s, 0);
+    for viewer in [0, 1] {
+        let frame = waiting(&s, viewer);
+        assert!(frame.this_turn);
+        assert!(!frame.until_end_of_next_turn);
+    }
 }

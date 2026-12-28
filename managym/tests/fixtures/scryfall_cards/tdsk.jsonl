@@ -10,3 +10,5 @@
 {"id":"5e6d479d-c30d-4048-b250-5233358a174c","set":"tdsk","layout":"token","name":"Toy","type_line":"Token Artifact Creature — Toy","mana_cost":"","colors":["W"],"power":"1","toughness":"1","oracle_text":"","keywords":[]}
 {"id":"90f6d606-55ca-4431-ae61-5d4f05259403","set":"tdsk","layout":"token","name":"Spirit","type_line":"Token Creature — Spirit","mana_cost":"","colors":["U"],"power":"*","toughness":"*","oracle_text":"Flying","keywords":["Flying"]}
 {"id":"d948b503-890a-49d5-a3cf-cb6e604851b8","set":"tdsk","layout":"token","name":"Gremlin","type_line":"Token Creature — Gremlin","mana_cost":"","colors":["R"],"power":"1","toughness":"1","oracle_text":"","keywords":[]}
+{"id":"90f6d606-55ca-4431-ae61-5d4f05259403","set":"tdsk","layout":"token","name":"Spirit","type_line":"Token Creature — Spirit","mana_cost":"","colors":["U"],"power":"*","toughness":"*","oracle_text":"Flying","keywords":["Flying"]}
+{"id":"ca9de169-fb85-43cc-8527-9829d7cb5bc5","set":"tdsk","layout":"token","name":"Primo, the Indivisible","type_line":"Token Legendary Creature — Fractal","mana_cost":"","colors":["G","U"],"power":"0","toughness":"0","oracle_text":"","keywords":[]}

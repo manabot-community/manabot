@@ -1244,6 +1244,13 @@ pub enum DamageTransform {
     /// prevention, once per prevented event, by the replacement's source.
     /// Nothing is dealt when the damage can't be prevented (CR 615.12).
     PreventAndRetaliate,
+    /// "Prevent that damage and each opponent mills that many cards" (CR
+    /// 615.1, 615.5): `who` is relative to the replacement's controller. The
+    /// mill is the damage that would have been dealt, so it still happens
+    /// when damage can't be prevented (CR 615.12) and the damage is dealt.
+    PreventAndMill {
+        who: Actor,
+    },
     /// Put that many counters on the recipient instead of dealing damage
     /// (CR 614.6). This applies even when damage can't be prevented.
     ReplaceWithCounters(CounterKind),
@@ -1298,6 +1305,7 @@ impl DamageTransform {
             | Self::PreventAndRemoveCounters { .. }
             | Self::PreventAndAddCounters { .. }
             | Self::PreventAndRetaliate
+            | Self::PreventAndMill { .. }
             | Self::PreventNext { .. }
             | Self::PreventNextAmount(_) => true,
             Self::Double
@@ -1322,6 +1330,7 @@ impl DamageTransform {
         matches!(
             self,
             Self::PreventAndRemoveCounters { .. }
+                | Self::PreventAndMill { .. }
                 | Self::PreventAndAddCounters {
                     amount: PreventionCounterAmount::Fixed(_),
                     ..
@@ -2394,6 +2403,12 @@ fn mana_ability_follows_cr_605_1a_not_what_the_payment_engine_runs() {
         vec![mana.clone()],
     );
     assert!(hand_and_tap.is_mana_ability() && hand_and_tap.pays_inline());
+    // Forage requires a choice the inline payment engine cannot make (CR 701.61a).
+    let forage = with(
+        vec![PaymentCost::source(How::Tapped), PaymentCost::Forage],
+        vec![mana.clone()],
+    );
+    assert!(forage.is_mana_ability() && !forage.pays_inline());
     // Mana added by a nested instruction counts.
     let nested = with(
         tap(),
@@ -3010,6 +3025,7 @@ impl ActivatedAbilityDefinition {
             || self.pays_with(&ObjectSelector::This, How::Returned)
             || self.discards_source()
             || self.discards_single_card()
+            || self.costs.contains(&PaymentCost::Forage)
             || self.has_grantor_cost()
             || self.tap_power().is_some()
             || self.stations()
@@ -3075,7 +3091,7 @@ impl ActivatedAbilityDefinition {
     /// Whether the payment engine runs this activation inline, adding its
     /// mana without using the stack ([`Self::mana_parts`]).
     pub fn pays_inline(&self) -> bool {
-        self.mana_parts().is_some()
+        self.mana_parts().is_some() || self.hand_exile_mana().is_some()
     }
 
     /// CR 605.1a: not a loyalty ability, no target, could add mana as it
@@ -3141,14 +3157,16 @@ impl ActivatedAbilityDefinition {
     /// cost is exiling its own card ("Exile this card from your hand: Add
     /// {R}"). It is paid and resolved in the activation, with no stack object.
     pub fn hand_exile_mana(&self) -> Option<&Mana> {
+        if self.zone != ActivationZone::Hand {
+            return None;
+        }
         let Program::Effects(effects) = &self.effects else {
             return None;
         };
         let [effect] = effects.as_slice() else {
             return None;
         };
-        (self.zone == ActivationZone::Hand
-            && self.is_mana_ability()
+        (self.is_mana_ability()
             && self.mana_cost.mana_value == 0
             && self.mana_cost.x == 0
             && matches!(
@@ -4311,7 +4329,7 @@ pub enum StaticAbility {
         #[author(default = Actor::You)]
         #[serde(skip_serializing_if = "Actor::is_you")]
         who: Actor,
-        modification: Box<crate::effect::Modification>,
+        modification: Box<crate::effect::Modification<crate::ability::EffectValue>>,
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,
         /// CR 303.4: an Aura attached to a player gives the rule to the
@@ -4829,7 +4847,9 @@ impl StaticAbility {
     }
 
     /// "You have [modification]", unconditionally.
-    pub fn controller_has(modification: crate::effect::Modification) -> Self {
+    pub fn controller_has(
+        modification: crate::effect::Modification<crate::ability::EffectValue>,
+    ) -> Self {
         Self::PlayerHas {
             who: Actor::You,
             modification: Box::new(modification),

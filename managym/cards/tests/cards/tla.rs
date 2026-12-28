@@ -1533,10 +1533,7 @@ fn landcyclers_discard_for_two_and_find_their_basic_type() {
         assert_eq!(zone_of(&s, offered[0]), Some(ZoneType::Hand));
         assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
         let definition = current_object(&s, offered[0]).definition_id;
-        assert_eq!(
-            s.game().state.players[0].known_hand.get(&definition),
-            Some(&1)
-        );
+        assert_eq!(s.game().state.fixture_hand(0).get(&definition), Some(&1));
         settle(&mut s);
 
         // On the battlefield the cycling ability does not function.
@@ -1590,10 +1587,7 @@ fn dai_li_indoctrination_reveals_a_hand_and_discards_your_pick_or_earthbends_two
     let offered = offered_cards(&s);
     assert_eq!(offered.len(), 2);
     assert!(offered.contains(&ogre) && offered.contains(&iceberg));
-    assert_eq!(
-        s.game().state.players[1].known_hand.values().sum::<u32>(),
-        4
-    );
+    assert_eq!(s.game().state.fixture_hand(1).values().sum::<u32>(), 4);
     // The chooser observes the offered cards in the opponent's hand.
     let view = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
     let seen: Vec<i32> = view.opponent_cards.iter().map(|c| c.id).collect();
@@ -1607,10 +1601,7 @@ fn dai_li_indoctrination_reveals_a_hand_and_discards_your_pick_or_earthbends_two
     settle(&mut s);
     assert_eq!(zone_of(&s, iceberg), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, strike), Some(ZoneType::Hand));
-    assert_eq!(
-        s.game().state.players[1].known_hand.values().sum::<u32>(),
-        3
-    );
+    assert_eq!(s.game().state.fixture_hand(1).values().sum::<u32>(), 3);
 
     let forest = s.force_permanent_on_battlefield(0, "Forest");
     cast(&mut s, "Dai Li Indoctrination");
@@ -2578,10 +2569,7 @@ fn merchant_of_many_hats_returns_itself_from_the_graveyard() {
     settle(&mut s);
     assert_eq!(zone_of(&s, merchant), Some(ZoneType::Hand));
     let definition = current_object(&s, merchant).definition_id;
-    assert_eq!(
-        s.game().state.players[0].known_hand.get(&definition),
-        Some(&1)
-    );
+    assert_eq!(s.game().state.fixture_hand(0).get(&definition), Some(&1));
 
     // Leaving the graveyard in response makes the ability's object stale.
     let merchant = move_card(&mut s, merchant, ZoneType::Graveyard);

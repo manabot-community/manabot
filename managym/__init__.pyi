@@ -990,6 +990,7 @@ class PlayerTurnHistory:
     life_gained: int
     creatures_died: int
     creatures_left: int
+    creatures_exiled: int
     foods_sacrificed: int
     descended: int
     nontoken_creatures_died: int
@@ -1535,6 +1536,7 @@ class ContinuationFrame:
     delayed_frequency: int | None
     this_turn: bool
     until_next_turn: bool
+    until_end_of_next_turn: bool
 
 def validate_observation_json(text: str, *, schema_version: int = 8) -> None: ...
 def parse_continuation_frames_json(text: str) -> list[ContinuationFrame]: ...

@@ -65,6 +65,7 @@ player_history_facts! {
     DilemmasFaced,
     PermanentsReturnedToHand,
     CreaturesLeft,
+    CreaturesExiled,
     FoodsSacrificed,
     Descended,
 }
@@ -122,6 +123,7 @@ impl PlayerHistoryFact {
             TurnCount::DilemmasFaced => Self::DilemmasFaced,
             TurnCount::PermanentsReturnedToHand => Self::PermanentsReturnedToHand,
             TurnCount::CreaturesLeft => Self::CreaturesLeft,
+            TurnCount::CreaturesExiled => Self::CreaturesExiled,
             TurnCount::FoodsSacrificed => Self::FoodsSacrificed,
             TurnCount::Descended => Self::Descended,
             TurnCount::DamageTaken => {
@@ -250,6 +252,7 @@ object_history_bits! {
     DAMAGE_CONTROLLERS = 20,
     DAMAGE_DEALT_LOG = 21,
     DAMAGE_RECEIVED_AMOUNT = 22,
+    DIED_THIS_TURN = 23,
 }
 
 impl HistoryMask {
@@ -479,6 +482,7 @@ mod tests {
                 HistoryMask::ENTERED_PERMANENTS,
                 "msh.iron_man_master_of_machines",
             ),
+            (HistoryMask::DIED_THIS_TURN, "dsk.undead_sprinter"),
             (HistoryMask::DISCARDED, "spm.spider_islanders"),
             (HistoryMask::DISCARDED, "spm.norman_osborn"),
             (HistoryMask::MANA_SPENT, "tle.toph_greatest_earthbender"),

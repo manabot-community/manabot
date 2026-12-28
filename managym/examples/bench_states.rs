@@ -3328,6 +3328,7 @@ fn run(
         );
         let split = recipe.state == "relic-charges" && matches!(checkpoint, "colors" | "last");
         let both_layouts = split
+            || blb_sorceries::STATES.iter().any(|s| s.name == recipe.state)
             || selection
             || matches!(
                 recipe.state.as_str(),
@@ -3537,6 +3538,11 @@ fn run(
         let batch = (checkpoint == "resolve-batch" && layer == "step:resolve").then(|| {
             if recipe.state == "woe-hylda" {
                 woe_creatures::hylda_path(&mut root.fork().unwrap(), recipe.size)
+            } else if recipe.state == "mindskinner-order" {
+                // Choose the first replacement for each attacking source.
+                let mut path = vec![index.unwrap() as i64];
+                path.extend(std::iter::repeat_n(0, recipe.size));
+                path
             } else if recipe.state == "pact-singletons" {
                 let mut path = vec![index.unwrap() as i64];
                 path.extend(std::iter::repeat_n(1, recipe.size));

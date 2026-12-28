@@ -522,6 +522,8 @@ def _turn_history(player: managym.Player) -> str:
         )
     if count := history.creatures_left:
         parts.append(f"had {count} creature{'' if count == 1 else 's'} leave the battlefield")
+    if count := history.creatures_exiled:
+        parts.append(f"had {count} creature{'' if count == 1 else 's'} exiled from the battlefield")
     if count := history.foods_sacrificed:
         parts.append(f"sacrificed {count} Food{'' if count == 1 else 's'}")
     if count := history.descended:
@@ -1142,6 +1144,8 @@ class _Renderer:
                 if relation.this_turn
                 else "waiting ends at your next turn"
                 if getattr(relation, "until_next_turn", False)
+                else "waiting ends at the end of your next turn"
+                if getattr(relation, "until_end_of_next_turn", False)
                 else "no stated expiry"
             )
         if relation.cost is not None:

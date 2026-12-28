@@ -199,7 +199,8 @@ impl PlayPermission<'_> {
             }
             PlayCost::WithoutPayingManaCost
             | PlayCost::PayLifeManaValue
-            | PlayCost::PayCountersManaValue(_) => Some(ManaCost::default()),
+            | PlayCost::PayCountersManaValue(_)
+            | PlayCost::Discard => Some(ManaCost::default()),
             PlayCost::Mana(cost)
             | PlayCost::Miracle(cost)
             | PlayCost::Sneak(Some(cost))
@@ -290,21 +291,6 @@ pub enum FaceDownViewer {
 }
 
 impl FaceDownExile {
-    pub(crate) fn hidden_from(&self, game: &Game, viewer: PlayerId) -> bool {
-        let permitted = |player| {
-            game.shares_information(viewer, player)
-                && self
-                    .condition
-                    .as_ref()
-                    .is_none_or(|condition| game.check_static_condition(condition, player))
-        };
-        !match &self.viewer {
-            None => false,
-            Some(FaceDownViewer::Player(player)) => permitted(*player),
-            Some(FaceDownViewer::Source { viewers, .. }) => viewers.iter().copied().any(permitted),
-        }
-    }
-
     pub fn new(object: ObjectId) -> Self {
         Self {
             object,
@@ -322,10 +308,6 @@ pub struct CastPermissions {
     pub grants: Vec<PlayGrant>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub spent_types: Vec<(PlayerId, PlayRoute)>,
-    /// Face-down exiled appearances; an entry for a card that has left
-    /// exile is stale and pruned at cleanup.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub face_down: Vec<FaceDownExile>,
 }
 
 impl CastPermissions {
@@ -379,7 +361,7 @@ impl CastPermissions {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.grants.is_empty() && self.spent_types.is_empty() && self.face_down.is_empty()
+        self.grants.is_empty() && self.spent_types.is_empty()
     }
 }
 
@@ -600,13 +582,13 @@ impl Game {
             && self.grants_naming(object).any(|grant| grant.terms.warped)
     }
 
-    fn face_down_record(&self, object: ObjectId) -> Option<&FaceDownExile> {
+    pub(super) fn face_down_record(&self, object: ObjectId) -> Option<&FaceDownExile> {
         if self.state.zones.zone_of(object) != Some(ZoneType::Exile) {
             return None;
         }
         self.state
-            .cast_permissions
-            .face_down
+            .knowledge
+            .face_down_exile
             .iter()
             .find(|record| record.object == object)
     }
@@ -614,54 +596,6 @@ impl Game {
     /// Whether `object` lies face down in exile (CR 406.3).
     pub(crate) fn is_face_down_in_exile(&self, object: ObjectId) -> bool {
         self.face_down_record(object).is_some()
-    }
-
-    /// Grant permission to look at this exact exiled appearance, subject to
-    /// `condition` when present.
-    pub(crate) fn let_look_at_face_down(
-        &mut self,
-        object: ObjectId,
-        viewer: FaceDownViewer,
-        condition: Option<crate::state::ability::Condition>,
-        until: LookDuration,
-    ) {
-        if self.state.zones.zone_of(object) != Some(ZoneType::Exile) {
-            return;
-        }
-        if let Some(record) = self
-            .state
-            .cast_permissions_mut()
-            .face_down
-            .iter_mut()
-            .find(|record| record.object == object)
-        {
-            record.viewer = Some(viewer);
-            record.condition = condition;
-            record.ends_this_turn = until == LookDuration::ThisTurn;
-        }
-    }
-
-    /// A face-down card is hidden unless the viewer shares a permitted
-    /// player's information and that player's permission condition holds.
-    pub(crate) fn hides_face_down_exile(&self, object: ObjectId, viewer: PlayerId) -> bool {
-        self.face_down_record(object)
-            .is_some_and(|record| record.hidden_from(self, viewer))
-    }
-
-    /// `owner`'s face-down exiled cards hidden from `viewer`, in exile
-    /// order. The sampler further excludes exact captured subjects.
-    pub(crate) fn hidden_face_down_exile(
-        &self,
-        owner: PlayerId,
-        viewer: PlayerId,
-    ) -> Vec<ObjectId> {
-        self.state
-            .zones
-            .zone_objects(ZoneType::Exile, owner)
-            .iter()
-            .copied()
-            .filter(|object| self.hides_face_down_exile(*object, viewer))
-            .collect()
     }
 
     /// Bind any cost and duration that are measured when the grant is created.
@@ -726,35 +660,13 @@ impl Game {
                 .is_some_and(|granted| grant.player == active && turn > granted),
             _ => true,
         };
-        let stale = |game: &Self, record: &FaceDownExile| {
-            game.state.zones.zone_of(record.object) != Some(ZoneType::Exile)
-        };
+        self.expire_face_down_permissions();
         let permissions = &self.state.cast_permissions;
-        // Cleanup with nothing to expire writes nothing, so warmed caches
-        // survive every ordinary turn boundary.
-        if permissions.spent_types.is_empty()
-            && permissions.grants.iter().all(keeps)
-            && !permissions
-                .face_down
-                .iter()
-                .any(|record| record.ends_this_turn || stale(self, record))
-        {
+        if permissions.spent_types.is_empty() && permissions.grants.iter().all(keeps) {
             return;
         }
-        let live: Vec<bool> = permissions
-            .face_down
-            .iter()
-            .map(|record| !stale(self, record))
-            .collect();
         let permissions = self.state.cast_permissions_mut();
         permissions.spent_types.clear();
-        let mut live = live.into_iter();
-        permissions.face_down.retain_mut(|record| {
-            if record.ends_this_turn {
-                *record = FaceDownExile::new(record.object);
-            }
-            live.next().unwrap_or(true)
-        });
         permissions.grants.retain(keeps);
     }
 

@@ -74,6 +74,37 @@
     "text_box": "{T}: Add {C}.\n{3}, {T}: Draw a card. Activate only if you control a creature with power 4 or greater."
   },
   {
+    "key": "iko.colossification",
+    "scryfall_id": "7b6e6f2a-5015-44c6-aa8d-85188494d1a6",
+    "name": "Colossification",
+    "mana_cost": "{5}{G}{G}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Tap", "what": "Attached"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 20, "toughness": 20}}]
+      }
+    ],
+    "text_box": "Enchant creature\nWhen this Aura enters, tap enchanted creature.\nEnchanted creature gets +20/+20."
+  },
+  {
     "key": "iko.drannith_magistrate",
     "scryfall_id": "98b0a4a8-9319-451b-9b79-b0bca7a41e91",
     "name": "Drannith Magistrate",
@@ -857,6 +888,25 @@
       }
     ],
     "text_box": "Flying, haste\nWhenever you cast a noncreature spell, put a +1/+1 counter on this creature."
+  },
+  {
+    "key": "iko.thieving_otter",
+    "scryfall_id": "07f84b0a-37d9-4b0f-8d75-1fab45a12d44",
+    "name": "Thieving Otter",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Otter"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "DealsDamage", "source": "This", "to": {"Player": "Opponent"}},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature deals damage to an opponent, draw a card."
   },
   {
     "key": "iko.umori_the_collector",

@@ -96,5 +96,17 @@
       "scryfall": "Token Land",
       "reason": "Creator-defined token (CR 111.3): Overlord of the Hauntwoods creates a colorless Everywhere land token with every basic land type per its 2024-09-20 WotC ruling; tdsk #16 prints only 'Token Land'."
     }
+  },
+  "90f6d606-55ca-4431-ae61-5d4f05259403": {
+    "power": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token: Unwilling Vessel (dsk) creates an 'X/X blue Spirit creature token with flying' and sets its size over the 0/0 definition (CR 111.3, not a CDA); the token prints */* with no CDA text."
+    },
+    "toughness": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token: Unwilling Vessel (dsk) creates an 'X/X blue Spirit creature token with flying' and sets its size over the 0/0 definition (CR 111.3, not a CDA); the token prints */* with no CDA text."
+    }
   }
 }

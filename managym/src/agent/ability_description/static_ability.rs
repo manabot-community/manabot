@@ -137,7 +137,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             };
             let sentence = continuous_description(
                 &ObjectSelector::Players(player),
-                &modification.map_amount(|n| (*n).into()),
+                modification,
                 EffectDuration::Indefinite,
             );
             while_condition(condition.as_ref(), sentence)
@@ -860,6 +860,9 @@ fn push_play_costs(text: &mut String, terms: &PlayTerms) {
             " by paying {} counters equal to its mana value",
             super::counter_description(*kind)
         )),
+        PlayCost::Discard => {
+            text.push_str(" by discarding a card rather than paying its mana cost");
+        }
         PlayCost::PayLifeManaValue => {
             text.push_str(" by paying life equal to its mana value rather than its mana cost");
         }
