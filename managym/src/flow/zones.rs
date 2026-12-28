@@ -1222,7 +1222,10 @@ impl Game {
     /// "can't block" from being suspected, not printed ones. Not suspected
     /// already does nothing.
     pub(super) fn unsuspect(&mut self, id: PermanentId) {
-        if !self.live_permanent(id).has_designation(Designation::Suspected) {
+        if !self
+            .live_permanent(id)
+            .has_designation(Designation::Suspected)
+        {
             return;
         }
         self.state

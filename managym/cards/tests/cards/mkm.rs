@@ -5227,9 +5227,7 @@ fn eliminate_the_impossible_shrinks_opposing_creatures_and_unsuspects_them() {
 
 #[test]
 fn a_suspected_creature_keeps_its_designation_and_abilities_through_phasing() {
-    use crate::support::{
-        play::{cast, pay_rest},
-    };
+    use crate::support::play::{cast, pay_rest};
     use managym::state::permanent::Designation;
     let mut s = five_color_setup(&["J. Jonah Jameson", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
