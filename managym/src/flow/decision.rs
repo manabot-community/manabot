@@ -3309,11 +3309,10 @@ impl Game {
                 }
                 // CR 607.2a: evidence collected for a linked cost is
                 // exiled with the ability's source.
-                let linked: Vec<ObjectId> = ability
+                for exiled in ability
                     .paid
                     .contributed(How::Exiled, Toward::LinkedGraveyardExile)
-                    .collect();
-                for exiled in linked {
+                {
                     let exiled = self.state.zones.successor(exiled).unwrap_or(exiled);
                     if self.state.zones.zone_of(exiled) == Some(ZoneType::Exile) {
                         let set = self

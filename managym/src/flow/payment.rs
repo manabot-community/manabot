@@ -4332,7 +4332,7 @@ impl Game {
         }
         let mut payment = payment.clone();
         let permanent = self.state.permanent_of(object);
-        let reserve_exile = |payment: &mut Payment| {
+        let reserve_exile = |payment: &mut Payment, toward| {
             if !self
                 .graveyard_exile_objects(player, payment)
                 .contains(&object)
@@ -4341,10 +4341,6 @@ impl Game {
                     "not a graveyard card this cost can exile".into(),
                 ));
             }
-            let toward = match payment.owed[0] {
-                CostComponent::CollectEvidence { linked, .. } => evidence_toward(linked),
-                _ => Toward::GraveyardExile,
-            };
             payment.receipt.contribute(object, How::Exiled, toward);
             Ok(())
         };
@@ -4537,7 +4533,7 @@ impl Game {
                 min_symbols,
                 symbols,
             } => {
-                reserve_exile(&mut payment)?;
+                reserve_exile(&mut payment, Toward::GraveyardExile)?;
                 let gained =
                     u16::try_from(self.graveyard_symbols(object, color)).unwrap_or(u16::MAX);
                 payment.owed[0] = CostComponent::ExileFromGraveyardSymbols {
@@ -4552,7 +4548,7 @@ impl Game {
                 min_types,
                 mut types,
             } => {
-                reserve_exile(&mut payment)?;
+                reserve_exile(&mut payment, Toward::GraveyardExile)?;
                 types.extend(self.state[object].types.types);
                 payment.owed[0] = CostComponent::ExileFromGraveyardCardTypes {
                     predicate,
@@ -4565,7 +4561,7 @@ impl Game {
                 value,
                 linked,
             } => {
-                reserve_exile(&mut payment)?;
+                reserve_exile(&mut payment, evidence_toward(linked))?;
                 let gained = u16::from(self.object_mana_value(object));
                 payment.owed[0] = CostComponent::CollectEvidence {
                     min_value,

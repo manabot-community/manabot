@@ -2143,39 +2143,13 @@ impl Game {
         let permanent = self
             .state
             .permanent_of(object)
-            .and_then(|id| self.state.permanents[id].as_ref())
-            .filter(|_| card.is_face_down());
-        permanent.into_iter().flat_map(move |permanent| {
+            .filter(|_| card.is_face_down())
+            .and_then(|id| self.state.permanents[id].as_ref().map(|p| (id, p)));
+        permanent.into_iter().flat_map(move |(id, permanent)| {
             let (_, printing) = card.retained_base();
-            // The morph or disguise ability is lost with all abilities
-            // (CR 702.37e, 702.168e); a manifested creature card still turns
-            // up for its mana cost (CR 701.40b).
-            // Ability loss is judged on the face-up characteristics: a
-            // noncreature turns up under a creature-only effect. Only a
-            // printing with a morph or disguise cost can lose it, so other
-            // face-down permanents never fork.
-            let face_down_cost = printing.face_down_cost().filter(|_| {
-                !self.state.permanent_of(object).is_some_and(|id| {
-                    // Boards with no ability loss in play never fork.
-                    let may_lose = self.characteristics(id).abilities_lost
-                        || self.layer_board().removes_abilities
-                        || self.effects_on(id).any(|effect| {
-                            matches!(
-                                effect.modification,
-                                crate::state::effect::Modification::LoseAllAbilities
-                                    | crate::state::effect::Modification::LoseNonManaAbilities
-                                    | crate::state::effect::Modification::SetBasicLandType(_)
-                                    | crate::state::effect::Modification::SetChosenBasicLandType
-                            )
-                        });
-                    if !may_lose {
-                        return false;
-                    }
-                    let mut face_up = self.fork_observed();
-                    face_up.state[object].turn_face_up();
-                    face_up.characteristics(id).abilities_lost
-                })
-            });
+            let face_down_cost = printing
+                .face_down_cost()
+                .filter(|_| !self.loses_turn_up_ability(id, object));
             // A permanent cast face down was not manifested.
             let manifest = printing
                 .mana_cost
@@ -2189,6 +2163,29 @@ impl Game {
                     ..cost.clone()
                 })
         })
+    }
+
+    // CR 702.37e, 702.168e judge ability loss face up. A creature-only
+    // effect can stop applying as a noncreature turns up.
+    fn loses_turn_up_ability(&self, id: PermanentId, object: ObjectId) -> bool {
+        use crate::state::effect::Modification;
+        let may_lose = self.characteristics(id).abilities_lost
+            || self.layer_board().removes_abilities
+            || self.effects_on(id).any(|effect| {
+                matches!(
+                    effect.modification,
+                    Modification::LoseAllAbilities
+                        | Modification::LoseNonManaAbilities
+                        | Modification::SetBasicLandType(_)
+                        | Modification::SetChosenBasicLandType
+                )
+            });
+        if !may_lose {
+            return false;
+        }
+        let mut face_up = self.fork_observed();
+        face_up.state[object].turn_face_up();
+        face_up.characteristics(id).abilities_lost
     }
 
     /// Only the Room's controller can pay to unlock a door (CR 709.5e).

@@ -88,8 +88,7 @@ impl ZoneEntry {
             }
             // A face-down spell's profile has already turned it face down.
             EntryFace::FaceDown if !object.is_face_down() => {
-                let face = PrintedCharacteristics::face_down().clone();
-                object.turn_face_down(face);
+                object.turn_face_down(PrintedCharacteristics::face_down().clone());
             }
             EntryFace::Cloaked if !object.is_face_down() => {
                 object.turn_face_down(PrintedCharacteristics::cloaked().clone());
