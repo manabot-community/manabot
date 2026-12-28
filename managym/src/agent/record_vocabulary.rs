@@ -26,7 +26,7 @@ use crate::{
     },
     flow::turn::PlayerTurnHistory,
     state::{
-        card::{Keyword, Restriction, Skipped, SourceQuality},
+        card::{CardDefId, Keyword, Restriction, Skipped, SourceQuality},
         mana::Color,
         permanent::CounterKind,
         subtype::subtypes,
@@ -254,14 +254,21 @@ pub(crate) static PROGRAM_VOCABULARY: LazyLock<HashSet<(u16, i32)>> = LazyLock::
         .collect()
 });
 
-/// Distinct missing pairs in diagnostic order. Numeric literals carry their own value.
+/// Distinct missing pairs in diagnostic order. Definition references address
+/// catalog rows directly, including rows never referenced by a printed program.
 #[doc(hidden)]
 pub fn missing_program_tokens(tokens: &[(u16, i32)]) -> BTreeSet<(u16, i32)> {
     let vocabulary = &*PROGRAM_VOCABULARY;
     tokens
         .iter()
         .copied()
-        .filter(|token| !TokenKind::of(token.0).is_numeric() && !vocabulary.contains(token))
+        .filter(|&(kind, value)| match TokenKind::of(kind) {
+            TokenKind::DefinitionRef => default_content_pack()
+                .definition(CardDefId(value as u32))
+                .is_none(),
+            kind if kind.is_numeric() => false,
+            _ => !vocabulary.contains(&(kind, value)),
+        })
         .collect()
 }
 
