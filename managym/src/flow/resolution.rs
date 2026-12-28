@@ -970,16 +970,13 @@ impl ValueEnv for GameValueEnv<'_> {
                 ) {
                     return Some(aggregate.properties(target(slot.target).into_iter()));
                 }
-                // CR 115.3: one object targeted by several clauses is one
-                // member of the group ("the permanents targeted this way").
                 let mut seen = Vec::new();
-                let all = matches!(targets, ObjectSelector::AllTargets);
                 Some(
                     aggregate.properties(frame.slots(targets)?.filter_map(|slot| {
-                        if all {
-                            if seen.contains(&slot.target) {
-                                return None;
-                            }
+                        if !Game::target_contributes(targets, &seen, slot.target) {
+                            return None;
+                        }
+                        if matches!(targets, ObjectSelector::AllTargets) {
                             seen.push(slot.target);
                         }
                         target(slot.target)
@@ -1676,6 +1673,16 @@ impl Game {
                 self.object_lki(object)
                     .map(|lki| self.departed_property(lki, property))
             })
+    }
+
+    // CR 115.3: an object targeted by several clauses contributes only
+    // once to a property read over the whole group.
+    pub(super) fn target_contributes(
+        selector: &ObjectSelector,
+        previous: &[Target],
+        target: Target,
+    ) -> bool {
+        !matches!(selector, ObjectSelector::AllTargets) || !previous.contains(&target)
     }
 
     /// A target permanent's or spell's property as it is, or as it last

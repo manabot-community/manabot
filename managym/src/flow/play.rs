@@ -5211,19 +5211,57 @@ impl Game {
 
     /// With a target-dependent price, a choice that would leave the
     /// spell's total cost unpayable is not offered (CR 601.2f-h).
-    pub(crate) fn target_leaves_cost_payable(
-        &self,
+    pub(super) fn spell_target_filter<'a>(
+        &'a self,
         player: PlayerId,
         object: ObjectId,
-        cast: &CastChoices,
-        chosen: &[Target],
-        target: Target,
-    ) -> bool {
-        if !self.spell_priced_by_targets(object, cast) && cast.additional_cost.is_none() {
-            return true;
+        cast: &'a CastChoices,
+        chosen: &'a [Target],
+    ) -> Option<impl FnMut(Target) -> bool + 'a> {
+        use crate::state::ability::{Aggregate, ObjectProperty, ObjectSelector};
+
+        if cast.additional_cost.is_none() && !self.spell_priced_by_targets(object, cast) {
+            return None;
         }
-        let targets: Vec<Target> = chosen.iter().copied().chain([target]).collect();
-        self.can_pay_cast_with_targets(player, object, cast, Some(&targets))
+
+        // Only the contribution to the distinct-target sum varies within
+        // this clause. Keep the full payment probe for each new price.
+        let spell = cast.spell(&self.state[object]);
+        let share = match spell.additional_costs.as_slice() {
+            [AdditionalCost::Pay(PaymentCost::CollectEvidenceValue(value))]
+                if cast.additional_cost.is_none()
+                    && cast.route.is_none()
+                    && cast.announced_costs.is_empty()
+                    && !self.has_target_price_modifier(object, cast) =>
+            {
+                match value.as_ref() {
+                    EffectValue::Property {
+                        of,
+                        property: ObjectProperty::ManaValue,
+                        aggregate: Aggregate::Sum,
+                    } if matches!(of.as_ref(), ObjectSelector::AllTargets) => Some(of.as_ref()),
+                    _ => None,
+                }
+            }
+            _ => None,
+        };
+        let mut payable = std::collections::BTreeMap::new();
+        Some(move |target| {
+            let probe = || {
+                let targets: Vec<_> = chosen.iter().copied().chain([target]).collect();
+                self.can_pay_cast_with_targets(player, object, cast, Some(&targets))
+            };
+            if let (Some(selector), Target::Permanent(id)) = (share, target) {
+                let added = if Self::target_contributes(selector, chosen, target) {
+                    self.permanent_mana_value(id)
+                } else {
+                    0
+                };
+                *payable.entry(added).or_insert_with(probe)
+            } else {
+                probe()
+            }
+        })
     }
 
     fn spell_targeting(

@@ -8651,6 +8651,37 @@ mod murders_part_two {
     }
 
     #[test]
+    fn urgent_necropsy_prices_equal_mana_values_with_and_without_a_life_tax() {
+        use crate::support::inspect::offered_targets;
+        use managym::state::game_object::PlayerId;
+
+        for other in ["Cloudblazer", "Terror of the Peaks"] {
+            let mut s = five_color_setup(&["Urgent Necropsy", "Serra Angel", other, "Craw Wurm"]);
+            let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+            let second = s.force_permanent_on_battlefield(1, other);
+            s.force_permanent_on_battlefield(1, "Craw Wurm");
+            let evidence = plant_in_graveyard(&mut s, 0, "Serra Angel");
+            s.game_mut().scenario_set_life(PlayerId(0), 2);
+            s.set_player_mana_pool(0, "2BG");
+            let spell = force_new_card_in_hand(&mut s, 0, "Urgent Necropsy");
+            cast_card(&mut s, spell);
+            let mut expected = vec![Target::Permanent(angel)];
+            if other == "Cloudblazer" {
+                expected.push(Target::Permanent(second));
+            }
+            assert_eq!(offered_targets(&s), expected, "{other}");
+            assert!(s.choose_target(Target::Permanent(angel)));
+            crate::support::play::select_card(&mut s, evidence);
+            settle(&mut s);
+            s.assert_life(0, 2);
+            assert_eq!(
+                zone_of(&s, crate::support::inspect::now(&s, evidence)),
+                Some(ZoneType::Exile)
+            );
+        }
+    }
+
+    #[test]
     fn urgent_necropsy_does_not_offer_a_target_the_graveyard_cannot_cover() {
         let mut s = five_color_setup(&["Urgent Necropsy", "Craw Wurm"]);
         let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");

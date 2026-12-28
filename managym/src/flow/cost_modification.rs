@@ -309,8 +309,11 @@ impl Game {
                 cost,
                 crate::state::ability::PaymentCost::CollectEvidenceValue(_)
             )
-        }) || cast
-            .spell(&self.state[object])
+        }) || self.has_target_price_modifier(object, cast)
+    }
+
+    pub(super) fn has_target_price_modifier(&self, object: ObjectId, cast: &CastChoices) -> bool {
+        cast.spell(&self.state[object])
             .statics
             .iter()
             .any(|ability| {
