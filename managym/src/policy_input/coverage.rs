@@ -318,6 +318,7 @@ coverage!(PLAYER, PlayerData {
     spent_graveyard_types => Term(TextTerm::SpentGraveyardType),
     combat_damage_sources => Term(TextTerm::CombatDamageSource),
     damage_dealt_this_turn => Term(TextTerm::DamageDealtThisTurn),
+    damage_sources_this_turn => Term(TextTerm::DamageSourcesThisTurn),
     no_maximum_hand_size => EffectNode,
     enduring_story => Term(TextTerm::EnduringStory),
     citys_blessing => Term(TextTerm::CitysBlessing),

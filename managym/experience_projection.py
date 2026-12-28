@@ -654,6 +654,11 @@ def _serialize_player(
             if (dealt := player.damage_dealt_this_turn)
             else {}
         ),
+        **(
+            {"damage_sources_this_turn": count}
+            if (count := player.damage_sources_this_turn)
+            else {}
+        ),
         **({"hexproof": True} if player.hexproof else {}),
         **({"no_maximum_hand_size": True} if player.no_maximum_hand_size else {}),
         **({"enduring_story": True} if player.enduring_story else {}),

@@ -34,6 +34,7 @@ const DURATIONS: Record<string, string> = {
   YourNextUntapStep: 'through its exerter\'s next untap step',
   WhileYouControlSource: 'while its source is controlled',
   WhileSourceOnBattlefield: 'while its source remains on the battlefield',
+  WhileSuspected: 'for as long as it\'s suspected',
 };
 
 export function effectLabel(effect: ContinuousEffect): string {

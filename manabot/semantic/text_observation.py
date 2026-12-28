@@ -531,7 +531,7 @@ def _turn_history(player: managym.Player) -> str:
     if count := history.descended:
         parts.append(f"descended {count} time{'' if count == 1 else 's'}")
     if count := history.creature_cards_put_into_graveyard:
-        parts.append(f"put {count} creature card{'' if count == 1 else 's'} into graveyards")
+        parts.append(f"had {count} creature card{'' if count == 1 else 's'} put into their graveyard")
     if count := history.face_down_permanents_entered:
         parts.append(
             f"had {count} permanent{'' if count == 1 else 's'} enter the battlefield face down"
@@ -1369,6 +1369,12 @@ class _Renderer:
                     f"Sources dealt {amount} {'combat' if combat else 'noncombat'}"
                     f" damage this turn ({' '.join(names) or 'colorless'} then)."
                 )
+            if player.damage_sources_this_turn:
+                lines.append(
+                    f"{player.damage_sources_this_turn} source"
+                    f"{'' if player.damage_sources_this_turn == 1 else 's'}"
+                    " dealt damage this turn."
+                )
             if player.hand_only_until is not None:
                 lines.append(
                     "Can cast spells only from hand, overriding permissions to cast "
@@ -1867,6 +1873,7 @@ class _Renderer:
             "YourNextUntapStep": "through its record controller's next untap step: ",
             "WhileSourceTapped": "while its source remains tapped: ",
             "WhileSourceOnBattlefield": "while its source remains on the battlefield: ",
+            "WhileSuspected": "for as long as it's suspected: ",
             "EndOfCombat": "until end of combat: ",
             "UntilNextEndStep": "until the next end step: ",
             "WhileYouControlAffected": "until its record controller loses control of it: ",

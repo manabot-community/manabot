@@ -1764,6 +1764,12 @@
             ]
           }
         },
+        "damage_sources_this_turn": {
+          "description": "Distinct sources that dealt damage this turn (CR 120.2, 608.2h);\npresent only while a card in the game reads it.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "effects": {
           "description": "Continuous effects on this player, in timestamp order.",
           "type": "array",
@@ -2294,7 +2300,8 @@
         "cant_be_sacrificed",
         "cant_be_beamed_up",
         "cant_block_alone",
-        "cant_turn_face_up"
+        "cant_turn_face_up",
+        "cant_become_suspected"
       ]
     },
     "PlayerControlView": {
