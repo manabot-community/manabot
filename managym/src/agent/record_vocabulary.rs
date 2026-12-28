@@ -324,6 +324,7 @@ pub(crate) const PLAYER_HISTORY_WITNESS: PlayerTurnHistory = PlayerTurnHistory {
     creatures_left: 1,
     creatures_exiled: 1,
     foods_sacrificed: 1,
+    artifacts_sacrificed: 1,
     descended: 1,
 };
 
@@ -558,7 +559,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, Toward;
         Printed, Waterbend, Crew, Alternative, Convoke, Improvise, Delve, Bargain,
         Forage, Saddle, Station, GraveyardExile, Teamwork, LinkedExile, Casualty, Conspire,
-        Harmonize, BeamMeUp, Ninjutsu, Emerge, HandExile,
+        Harmonize, BeamMeUp, Ninjutsu, Emerge, HandExile, LinkedGraveyardExile,
     );
     register_rules(
         out,
@@ -591,7 +592,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         SpellsCast, PlusOneCountersPutOnCreatures, CountersPutOnCreatures, DamageTaken, CombatDamageTaken,
         NoncombatDamageTaken, PlaysOutsideHand,
         CardsLeftGraveyard, CardsPutIntoExile, TokensCreated, DilemmasFaced,
-        PermanentsReturnedToHand, CreaturesLeft, CreaturesExiled, FoodsSacrificed, Descended,
+        PermanentsReturnedToHand, CreaturesLeft, CreaturesExiled, FoodsSacrificed, ArtifactsSacrificed, Descended,
     );
     witnesses!(out, HistoryTurn; ThisTurn, LastTurn);
     register_rules(
@@ -760,7 +761,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         BeamMeUp(ManaCost::parse("{1}")), GrantedBeamMeUp,
         Miracle(ManaCost::parse("{1}")),
     );
-    witnesses!(out, LeaveStack; Normal, Exile, ExileInsteadOfGraveyard);
+    witnesses!(out, LeaveStack; Normal, Exile, ExileInsteadOfGraveyard, BottomOfLibraryInsteadOfGraveyard);
     register_rules(out, &CandidateEffect::AdventureExile);
     register_rules(out, &CandidateEffect::ReboundExile);
     register_rules(out, &CandidateEffect::BuybackHand);
@@ -855,7 +856,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             min_symbols: 15,
             symbols: 1,
         },
-        CollectEvidence { min_value: 6, value: 2 },
+        CollectEvidence { min_value: 6, value: 2, linked: false },
         ExileFromGraveyardCardTypes { predicate: creature(), min_types: 4, types: Default::default() },
         Mana { cost: ManaCost::parse("{1}"), help },
         RemoveCounters {
@@ -921,6 +922,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ExileFromGraveyard { predicate: creature(), count: 1 },
         ExileFromGraveyardSymbols { predicate: creature(), color: Color::Black, min_symbols: 15 },
         CollectEvidence(6),
+        CollectEvidenceLinked(6),
         ExileFromGraveyardCardTypes { predicate: creature(), min_types: 4 },
         GenericMana(Box::new(EffectValue::Fixed(1))),
     );
@@ -1422,7 +1424,14 @@ fn register_retained_tokens(out: &mut Vec<RuntimeToken>) {
             ][..],
         ),
         ("ManaExpiry", &["Step", "EndOfCombat", "EndOfTurn"][..]),
-        ("LeaveStack", &["Exile", "ExileInsteadOfGraveyard"][..]),
+        (
+            "LeaveStack",
+            &[
+                "Exile",
+                "ExileInsteadOfGraveyard",
+                "BottomOfLibraryInsteadOfGraveyard",
+            ][..],
+        ),
     ] {
         for variant in variants {
             add(TokenKind::Structure, &format!("/{owner}::{variant}"));

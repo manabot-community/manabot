@@ -2132,7 +2132,7 @@ impl Game {
     }
 
     /// The mana costs that turn this face-down permanent face up, cheapest
-    /// rule first: its morph cost (CR 702.37e) and, for a manifested creature
+    /// rule first: its morph or disguise cost (CR 702.37e, 702.168e) and, for a manifested creature
     /// card, its mana cost (CR 701.40b). A manifested morph card has both
     /// (CR 701.40c).
     pub(crate) fn turn_up_mana_costs(
@@ -2143,17 +2143,19 @@ impl Game {
         let permanent = self
             .state
             .permanent_of(object)
-            .and_then(|id| self.state.permanents[id].as_ref())
-            .filter(|_| card.is_face_down());
-        permanent.into_iter().flat_map(move |permanent| {
+            .filter(|_| card.is_face_down())
+            .and_then(|id| self.state.permanents[id].as_ref().map(|p| (id, p)));
+        permanent.into_iter().flat_map(move |(id, permanent)| {
             let (_, printing) = card.retained_base();
+            let face_down_cost = printing
+                .face_down_cost()
+                .filter(|_| !self.loses_turn_up_ability(id, object));
             // A permanent cast face down was not manifested.
             let manifest = printing
                 .mana_cost
                 .as_ref()
                 .filter(|_| permanent.spell_entry.is_none() && printing.types.is_creature());
-            printing
-                .face_down_cost()
+            face_down_cost
                 .into_iter()
                 .chain(manifest)
                 .map(|cost| ManaCost {
@@ -2161,6 +2163,53 @@ impl Game {
                     ..cost.clone()
                 })
         })
+    }
+
+    // CR 702.37e, 702.168e judge ability loss face up. A creature-only
+    // effect can stop applying as a noncreature turns up.
+    fn loses_turn_up_ability(&self, id: PermanentId, object: ObjectId) -> bool {
+        use crate::state::effect::Modification;
+        let may_lose = !self.characteristics(id).keeps_printed_abilities()
+            || self.layer_board().removes_abilities
+            || self.effects_on(id).any(|effect| {
+                matches!(
+                    effect.modification,
+                    Modification::LoseAllAbilities
+                        | Modification::LoseNonManaAbilities
+                        | Modification::SetBasicLandType(_)
+                        | Modification::SetChosenBasicLandType
+                )
+            });
+        if !may_lose {
+            return false;
+        }
+        // With no attachments, an attached-only static has no recipient.
+        // Check the actual face that will appear, including its own statics.
+        if self.layer_board().only_creature_ability_loss
+            && self.state[object].masked_copy().is_none()
+            && !self.is_phased_out(id)
+        {
+            if let Some(face) = self.state[object].face_under_mask().filter(|face| {
+                face.statics.iter().all(|ability| match ability {
+                    StaticAbility::Morph(_) | StaticAbility::Disguise(_) => true,
+                    StaticAbility::Continuous(effect) => {
+                        matches!(effect.scope, crate::state::card::StaticScope::Attached)
+                    }
+                    _ => false,
+                })
+            }) {
+                let loses = face.types.is_creature();
+                debug_assert_eq!(loses, self.face_up_loses_abilities(id, object));
+                return loses;
+            }
+        }
+        self.face_up_loses_abilities(id, object)
+    }
+
+    fn face_up_loses_abilities(&self, id: PermanentId, object: ObjectId) -> bool {
+        let mut face_up = self.fork_observed();
+        face_up.state[object].turn_face_up();
+        !face_up.characteristics(id).keeps_printed_abilities()
     }
 
     /// Only the Room's controller can pay to unlock a door (CR 709.5e).

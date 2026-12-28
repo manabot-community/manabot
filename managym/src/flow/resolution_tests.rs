@@ -9221,6 +9221,56 @@ fn foretold_and_manifest_slots_fill_without_prefix_bias() {
     assert!((share - 0.5).abs() < 0.08, "Ogre manifest share {share}");
 }
 
+#[test]
+fn face_down_spells_are_dealt_only_cards_with_their_own_face_down_keyword() {
+    use crate::{
+        flow::game::CastChoices,
+        state::{card::SpellProfile, card::StaticAbility, mana::ManaCost},
+    };
+    let player = PlayerId(0);
+    let viewer = PlayerId(1);
+    let (mut root, objects) = emptied_root(player);
+    let ogres = named(&root, &objects, "Gray Ogre", 6);
+    let cost = || ManaCost::parse("{1}");
+    for (ogre, ability) in ogres.iter().zip([
+        Some(StaticAbility::Morph(cost())),
+        Some(StaticAbility::Disguise(cost())),
+        Some(StaticAbility::Morph(cost())),
+        Some(StaticAbility::Disguise(cost())),
+        None,
+        None,
+    ]) {
+        root.state[*ogre].statics.extend(ability);
+    }
+    let mut spells = Vec::new();
+    for (i, ogre) in ogres.iter().enumerate() {
+        if i < 2 {
+            let ogre = root.move_object(*ogre, ZoneType::Hand);
+            let cast = CastChoices::default()
+                .with_profile(SpellProfile::FaceDown)
+                .unwrap();
+            spells.push(root.announce_spell_on_stack(player, ogre, cast).unwrap().0);
+        } else {
+            root.move_object(*ogre, ZoneType::Library);
+        }
+    }
+    root.state.knowledge.known_library[player.0].forget_order();
+    root.state.knowledge.known_hand[player.0].clear();
+    assert!(!root.state[spells[0]].is_cloaked());
+    assert!(root.state[spells[1]].is_cloaked());
+
+    for seed in 0..60 {
+        let mut sampled = root.clone();
+        sampled.determinize(viewer, seed).unwrap();
+        let bears = |spell: ObjectId| {
+            let base = sampled.state[spell].retained_base().1;
+            (base.morph().is_some(), base.disguise().is_some())
+        };
+        assert_eq!(bears(spells[0]), (true, false), "seed {seed}");
+        assert_eq!(bears(spells[1]), (false, true), "seed {seed}");
+    }
+}
+
 /// Exhaust the labeled deals in slot order, with the foretold slots first.
 /// Labels below `bearers` can fill them. The library top is the last slot.
 fn foretold_deals(bearers: usize, cards: usize, slots: usize) -> Vec<Vec<usize>> {

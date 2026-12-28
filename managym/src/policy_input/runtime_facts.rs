@@ -391,6 +391,7 @@ fn player_history(
     count!(CreaturesLeft);
     count!(CreaturesExiled);
     count!(FoodsSacrificed);
+    count!(ArtifactsSacrificed);
     count!(Descended);
     count!(SpellsCast);
 

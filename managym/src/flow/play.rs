@@ -2755,7 +2755,9 @@ impl Game {
                 Some(object),
                 Some(object),
             )),
-            CostComponent::CollectEvidence { min_value, value } => Some(GraveyardExile::evidence(
+            CostComponent::CollectEvidence {
+                min_value, value, ..
+            } => Some(GraveyardExile::evidence(
                 min_value.saturating_sub(*value),
                 Some(object),
                 Some(object),

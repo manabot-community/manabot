@@ -2607,6 +2607,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "creatures_left": "had N creatures leave the battlefield",
         "creatures_exiled": "had N creatures exiled from the battlefield",
         "foods_sacrificed": "sacrificed N Foods",
+        "artifacts_sacrificed": "sacrificed N artifacts",
         "descended": "descended N times",
         "plus_one_counters_put_on_creatures": "put N +1/+1 counters on creatures",
         "counters_put_on_creatures": "put N counters on creatures",

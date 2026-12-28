@@ -11389,6 +11389,7 @@ fn detectives_phoenix_projects_bestow_price_and_evidence_progress() {
     let evidence = program(&CostComponent::CollectEvidence {
         min_value: 6,
         value: 0,
+        linked: false,
     })
     .unwrap();
     for (remaining, pick) in [(6, Some(giant)), (2, Some(cub)), (0, None)] {
@@ -11466,6 +11467,7 @@ fn axebane_ferox_ward_projects_collect_evidence_progress() {
     let evidence = program(&CostComponent::CollectEvidence {
         min_value: 4,
         value: 0,
+        linked: false,
     })
     .unwrap();
     for (remaining, pick) in [(4, cubs[0]), (2, cubs[1])] {

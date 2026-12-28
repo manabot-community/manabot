@@ -3098,6 +3098,7 @@ impl ActivatedAbilityDefinition {
                     PaymentCost::ExileFromGraveyardSymbols { .. }
                         | PaymentCost::ExileFromGraveyardCardTypes { .. }
                         | PaymentCost::CollectEvidence(_)
+                        | PaymentCost::CollectEvidenceLinked(_)
                 )
             })
             && *predicate == CardPredicate::default())
@@ -4578,9 +4579,6 @@ pub enum StaticAbility {
     /// Morph [cost] (CR 702.37a): the card may be cast face down for {3},
     /// and its controller may turn the permanent face up for this cost.
     Morph(ManaCost),
-    /// Disguise [cost] (CR 702.168a): like morph, but the face-down 2/2 has
-    /// ward {2}, and the card may be a land (CR 702.168b).
-    Disguise(ManaCost),
     /// CR 117.1a, 603.7a: flash permission that requires sacrifice at the next cleanup.
     FlashWithCleanupSacrifice,
     /// Plot this card from hand for this cost (CR 702.170a).
@@ -4618,6 +4616,10 @@ pub enum StaticAbility {
     /// optional attack cost. A creature enlists at most once per instance of
     /// the ability (CR 702.154d).
     Enlist,
+    /// Disguise [cost] (CR 702.168a): the card may be cast face down for {3}
+    /// as a 2/2 creature with ward {2}, and turned face up for this cost.
+    /// The card may be a land (CR 702.168b).
+    Disguise(ManaCost),
 }
 
 /// CR 702.139a–c: the condition checks only the starting deck.
@@ -6081,13 +6083,7 @@ impl PrintedCharacteristics {
             };
         }
         if profile == SpellProfile::FaceDown {
-            return self.face_down_cost().map(|_| {
-                if self.disguise().is_some() {
-                    Self::cloaked()
-                } else {
-                    Self::face_down()
-                }
-            });
+            return self.face_down_cost().map(|_| self.cast_face_down_face());
         }
         self.inset
             .as_ref()
@@ -6679,8 +6675,8 @@ impl PrintedCharacteristics {
             })
     }
 
-    /// The morph cost (CR 702.37a): the card may be cast face down, and the
-    /// permanent turned face up for this cost.
+    /// The morph cost (CR 702.37a): the card may be cast face down as a plain
+    /// 2/2 and turned face up for this cost.
     pub fn morph(&self) -> Option<&ManaCost> {
         self.statics.iter().find_map(|ability| match ability {
             StaticAbility::Morph(cost) => Some(cost),
@@ -6688,7 +6684,8 @@ impl PrintedCharacteristics {
         })
     }
 
-    /// The disguise cost (CR 702.168a).
+    /// The disguise cost (CR 702.168a): the card may be cast face down as a
+    /// 2/2 with ward {2} and turned face up for this cost.
     pub fn disguise(&self) -> Option<&ManaCost> {
         self.statics.iter().find_map(|ability| match ability {
             StaticAbility::Disguise(cost) => Some(cost),
@@ -6696,10 +6693,19 @@ impl PrintedCharacteristics {
         })
     }
 
-    /// The cost to turn this card's face-down permanent face up: its morph or
-    /// disguise cost. Either lets it be cast face down for {3}.
+    /// The morph or disguise cost (CR 702.37a, 702.168a).
     pub fn face_down_cost(&self) -> Option<&ManaCost> {
         self.morph().or_else(|| self.disguise())
+    }
+
+    /// What this card shows when cast face down: disguise adds ward {2}
+    /// (CR 702.168a). A manifested card never does (CR 701.40a).
+    pub fn cast_face_down_face(&self) -> &'static Arc<Self> {
+        if self.disguise().is_some() {
+            Self::cloaked()
+        } else {
+            Self::face_down()
+        }
     }
 
     /// What a face-down spell or permanent shows: a 2/2 creature with no

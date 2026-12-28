@@ -341,7 +341,7 @@ impl Characteristics {
         }
     }
 
-    fn keeps_printed_abilities(&self) -> bool {
+    pub(super) fn keeps_printed_abilities(&self) -> bool {
         !self.abilities_lost
     }
 
@@ -696,6 +696,7 @@ pub(super) struct LayerBoard {
     pub(super) static_sources: StaticSources,
     /// See [`EvaluatedBoard::removes_abilities`](super::layers::EvaluatedBoard).
     pub(super) removes_abilities: bool,
+    pub(super) only_creature_ability_loss: bool,
     /// See [`EvaluatedBoard::global_added_colors`](super::layers::EvaluatedBoard).
     pub(super) global_added_colors: u8,
     /// See [`EvaluatedBoard::off_battlefield_creature_types`](super::layers::EvaluatedBoard).
@@ -1464,6 +1465,7 @@ impl Game {
                 restriction_bits,
                 static_sources,
                 removes_abilities: evaluated.removes_abilities,
+                only_creature_ability_loss: evaluated.only_creature_ability_loss,
                 global_added_colors: evaluated.global_added_colors,
                 off_battlefield_creature_types: evaluated.off_battlefield_creature_types,
                 global_color_sources: evaluated.global_color_sources,

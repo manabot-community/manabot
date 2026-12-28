@@ -189,6 +189,10 @@ pub enum CounterKind {
     Supply,
     /// CR 122.1: no rules meaning of its own; Unwilling Vessel adds it and counts every counter on it.
     Possession,
+    /// CR 122.1: no rules meaning of its own; Blood Spatter Analysis counts it.
+    Bloodstain,
+    /// CR 122.1: no rules meaning of its own; Illicit Masquerade's death trigger looks for it.
+    Impostor,
 }
 
 impl CounterKind {
@@ -278,6 +282,8 @@ impl CounterKind {
             CounterKind::Flood => "flood",
             CounterKind::Supply => "supply",
             CounterKind::Possession => "possession",
+            CounterKind::Bloodstain => "bloodstain",
+            CounterKind::Impostor => "impostor",
         }
     }
 
@@ -316,7 +322,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 83] = [
+    pub const ALL: [CounterKind; 85] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -400,6 +406,8 @@ impl CounterKind {
         CounterKind::Flood,
         CounterKind::Supply,
         CounterKind::Possession,
+        CounterKind::Bloodstain,
+        CounterKind::Impostor,
     ];
 }
 
