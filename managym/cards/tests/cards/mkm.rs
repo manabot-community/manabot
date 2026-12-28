@@ -7687,3 +7687,242 @@ fn reenact_the_crime_token_in_a_graveyard_is_not_a_card() {
     // CR 111.12: a token is not a card, so Reenact the Crime cannot name it.
     assert!(!s.game().state[object].is_card());
 }
+
+mod karlov_creatures_combat_suspect_clues {
+    use super::board;
+    use crate::support::{
+        game::{clear_summoning_sickness, move_card, Scenario},
+        inspect::{card_of, keywords, permanent, zone_of},
+        play::{attack_with_group, enter_and_settle, enter_until_target, settle},
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::{
+        card::Keyword,
+        game_object::{PermanentId, Target},
+        permanent::Designation,
+        zone::ZoneType,
+    };
+
+    fn clues(s: &Scenario) -> usize {
+        s.battlefield_permanents_named(0, "Clue Token").len()
+    }
+
+    fn suspect(s: &mut Scenario, id: PermanentId) {
+        s.game_mut().state.permanents[id]
+            .as_mut()
+            .unwrap()
+            .set_designation(Designation::Suspected, true);
+    }
+
+    #[test]
+    fn alquist_proft_investigates_when_it_enters() {
+        let mut s = board(&["Alquist Proft, Master Sleuth"]);
+        enter_and_settle(&mut s, "Alquist Proft, Master Sleuth");
+        assert_eq!(clues(&s), 1);
+    }
+
+    #[test]
+    fn ezrim_investigates_twice_when_it_enters() {
+        let mut s = board(&["Ezrim, Agency Chief"]);
+        enter_and_settle(&mut s, "Ezrim, Agency Chief");
+        assert_eq!(clues(&s), 2);
+    }
+
+    #[test]
+    fn cold_case_cracker_investigates_when_it_dies() {
+        let mut s = board(&["Cold Case Cracker", "Lightning Bolt"]);
+        enter_and_settle(&mut s, "Cold Case Cracker");
+        let cracker = s.battlefield_permanents_named(0, "Cold Case Cracker")[0];
+        assert_eq!(clues(&s), 0);
+        crate::support::play::bolt(&mut s, cracker);
+        settle(&mut s);
+        assert_eq!(clues(&s), 1);
+    }
+
+    #[test]
+    fn barbed_servitor_suspects_itself_and_is_indestructible() {
+        let mut s = board(&["Barbed Servitor"]);
+        enter_and_settle(&mut s, "Barbed Servitor");
+        let id = s.battlefield_permanents_named(0, "Barbed Servitor")[0];
+        assert!(permanent(&s, id).has_designation(Designation::Suspected));
+        assert!(keywords(&s, id).has(Keyword::Menace));
+        assert!(keywords(&s, id).has(Keyword::Indestructible));
+    }
+
+    #[test]
+    fn absolving_lammasu_unsuspects_every_suspected_creature_when_it_enters() {
+        let mut s = board(&["Absolving Lammasu", "Hill Giant"]);
+        let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+        suspect(&mut s, mine);
+        suspect(&mut s, theirs);
+        enter_and_settle(&mut s, "Absolving Lammasu");
+        assert!(!permanent(&s, mine).has_designation(Designation::Suspected));
+        assert!(!permanent(&s, theirs).has_designation(Designation::Suspected));
+    }
+
+    #[test]
+    fn agrus_kos_suspects_an_unsuspected_creature_then_exiles_it() {
+        let mut s = board(&["Agrus Kos, Spirit of Justice", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        enter_until_target(&mut s, "Agrus Kos, Spirit of Justice");
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert!(permanent(&s, giant).has_designation(Designation::Suspected));
+        let giant_card = card_of(&s, giant);
+        let agrus = s.battlefield_permanents_named(0, "Agrus Kos, Spirit of Justice")[0];
+        clear_summoning_sickness(&mut s, agrus);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[agrus]);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Exile));
+    }
+
+    #[test]
+    fn aurelia_draws_when_a_player_attacks_with_three_creatures() {
+        let mut s = board(&["Aurelia, the Law Above", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Aurelia, the Law Above");
+        let giants: Vec<_> = (0..3)
+            .map(|_| s.force_permanent_on_battlefield(0, "Hill Giant"))
+            .collect();
+        for &g in &giants {
+            clear_summoning_sickness(&mut s, g);
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        let before = s.zone_size(0, ZoneType::Hand);
+        attack_with_group(&mut s, &giants);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+    }
+
+    fn clue(s: &mut Scenario) -> PermanentId {
+        s.game_mut()
+            .create_token("token.clue", managym::state::game_object::PlayerId(0))
+            .expect("the Clue enters")
+    }
+
+    fn accept_may_and_settle(s: &mut Scenario) {
+        while s.action_space().kind == managym::agent::action::ActionSpaceKind::Modal {
+            crate::support::play::choose_mode(s, 0);
+        }
+    }
+
+    #[test]
+    fn crime_novelist_grows_and_adds_red_when_you_sacrifice_an_artifact() {
+        let mut s = board(&["Crime Novelist"]);
+        let novelist = s.force_permanent_on_battlefield(0, "Crime Novelist");
+        let token = clue(&mut s);
+        s.set_player_mana_pool(0, "2");
+        crate::support::play::activate(&mut s, token, 0);
+        settle(&mut s);
+        assert_eq!(crate::support::inspect::counters(&s, novelist), 1);
+        assert!(s.game().state.players[0].mana_pool.total() >= 1);
+    }
+
+    #[test]
+    fn curious_cadaver_returns_to_hand_when_you_sacrifice_a_clue() {
+        let mut s = board(&["Curious Cadaver"]);
+        let id = crate::support::inspect::library_card(&s, 0, "Curious Cadaver");
+        let id = move_card(&mut s, id, ZoneType::Graveyard);
+        let token = clue(&mut s);
+        s.set_player_mana_pool(0, "2");
+        crate::support::play::activate(&mut s, token, 0);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, id), Some(ZoneType::Hand));
+    }
+
+    #[test]
+    fn benthic_criminologists_may_sacrifice_an_artifact_to_draw() {
+        let mut s = board(&["Benthic Criminologists"]);
+        let token = clue(&mut s);
+        let before = s.zone_size(0, ZoneType::Hand);
+        let id = crate::support::inspect::library_card(&s, 0, "Benthic Criminologists");
+        move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::Modal);
+        accept_may_and_settle(&mut s);
+        let object = card_of(&s, token);
+        crate::support::play::select_card(&mut s, object);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+        assert_eq!(clues(&s), 0);
+    }
+
+    #[test]
+    fn cornered_crook_sacrifices_an_artifact_then_deals_three_damage() {
+        let mut s = board(&["Cornered Crook", "Hill Giant"]);
+        clue(&mut s);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let giant_card = card_of(&s, giant);
+        let id = crate::support::inspect::library_card(&s, 0, "Cornered Crook");
+        move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::LookAndSelect,
+        );
+        crate::support::play::choose(&mut s, |a| {
+            matches!(a, managym::agent::action::Action::SelectCard { .. })
+        });
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::ChooseTarget,
+        );
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(clues(&s), 0);
+        assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn clandestine_meddler_suspects_another_creature_you_control() {
+        let mut s = board(&["Clandestine Meddler", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        enter_until_target(&mut s, "Clandestine Meddler");
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert!(permanent(&s, giant).has_designation(Designation::Suspected));
+    }
+
+    #[test]
+    fn agency_outfitter_puts_magnifying_glass_and_thinking_cap_onto_the_battlefield() {
+        let mut s = board(&["Agency Outfitter", "Magnifying Glass", "Thinking Cap"]);
+        let id = crate::support::inspect::library_card(&s, 0, "Agency Outfitter");
+        move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::Modal);
+        crate::support::play::choose_mode(&mut s, 0); // you may
+        crate::support::play::choose_mode(&mut s, 1); // graveyard, hand and library
+        for name in ["Magnifying Glass", "Thinking Cap"] {
+            let card = crate::support::inspect::library_card(&s, 0, name);
+            if s.action_space().kind == managym::agent::action::ActionSpaceKind::LookAndSelect {
+                crate::support::play::select_card(&mut s, card);
+            }
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Magnifying Glass").len(),
+            1
+        );
+        assert_eq!(s.battlefield_permanents_named(0, "Thinking Cap").len(), 1);
+    }
+
+    #[test]
+    fn anzrag_untaps_your_creatures_and_adds_a_combat_phase_when_blocked() {
+        let mut s = board(&["Anzrag, the Quake-Mole", "Hill Giant"]);
+        let anzrag = s.force_permanent_on_battlefield(0, "Anzrag, the Quake-Mole");
+        s.force_permanent_on_battlefield(1, "Hill Giant");
+        clear_summoning_sickness(&mut s, anzrag);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[anzrag]);
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::DeclareBlocker,
+        );
+        s.declare_block();
+        settle(&mut s);
+        assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+        assert!(!permanent(&s, anzrag).tapped);
+    }
+}

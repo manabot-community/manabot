@@ -1,5 +1,57 @@
 [
   {
+    "key": "mkm.absolving_lammasu",
+    "scryfall_id": "bd6e71a1-713e-4eca-bd65-9f0638c16794",
+    "name": "Absolving Lammasu",
+    "mana_cost": "{4}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Lammasu"],
+    "power": 4,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Unsuspect",
+              "what": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "card_type": "Creature",
+                  "designation": "suspected"
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {"effect": "GainLife", "amount": 3},
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "max": 1
+              },
+              "effects": [{"effect": "Suspect", "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, all suspected creatures are no longer suspected.\nWhen this creature dies, you gain 3 life and suspect up to one target creature an opponent controls. (A suspected creature has menace and can't block.)"
+  },
+  {
     "key": "mkm.aftermath_analyst",
     "scryfall_id": "1c1aa6f8-2d34-4f4b-9184-0eab2e4745f7",
     "name": "Aftermath Analyst",
@@ -34,6 +86,103 @@
       }
     ],
     "text_box": "When this creature enters, mill three cards. (Put the top three cards of your library into your graveyard.)\n{3}{G}, Sacrifice this creature: Return all land cards from your graveyard to the battlefield tapped."
+  },
+  {
+    "key": "mkm.agency_outfitter",
+    "scryfall_id": "8112f133-535e-4264-8357-9cbf97957710",
+    "name": "Agency Outfitter",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Sphinx", "Detective"],
+    "power": 4,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "ChooseOne",
+                  "options": [
+                    [
+                      {
+                        "effect": "SelectCards",
+                        "from": {"Union": [{"Zone": "Graveyard"}, {"Zone": "Hand"}]},
+                        "slots": [{"named": "Magnifying Glass"}, {"named": "Thinking Cap"}],
+                        "max": 2,
+                        "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}]
+                      }
+                    ],
+                    [
+                      {
+                        "effect": "SelectCards",
+                        "from": {
+                          "Union": [{"Zone": "Graveyard"}, {"Zone": "Hand"}, {"Zone": "Library"}]
+                        },
+                        "slots": [{"named": "Magnifying Glass"}, {"named": "Thinking Cap"}],
+                        "max": 2,
+                        "effects": [
+                          {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+                          "ShuffleLibrary"
+                        ],
+                        "if_declined": ["ShuffleLibrary"]
+                      }
+                    ]
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, you may search your graveyard, hand and/or library for a card named Magnifying Glass and/or a card named Thinking Cap and put them onto the battlefield. If you search your library this way, shuffle."
+  },
+  {
+    "key": "mkm.agrus_kos_spirit_of_justice",
+    "scryfall_id": "55fc7b85-a321-4259-9fe6-a107d6d79819",
+    "name": "Agrus Kos, Spirit of Justice",
+    "mana_cost": "{2}{W}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Spirit", "Detective"],
+    "power": 2,
+    "toughness": 4,
+    "keywords": ["vigilance", "double_strike"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "If",
+                  "condition": {"if": "TargetMatches", "predicate": {"designation": "suspected"}},
+                  "then": [{"effect": "Move", "what": "Target", "to": "Exile"}],
+                  "otherwise": [{"effect": "Suspect", "what": "Target"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Double strike, vigilance\nWhenever Agrus Kos enters or attacks, choose up to one target creature. If it's suspected, exile it. Otherwise, suspect it. (A suspected creature has menace and can't block.)"
   },
   {
     "key": "mkm.airtight_alibi",
@@ -78,6 +227,37 @@
     "text_box": "Flash\nEnchant creature\nWhen this Aura enters, untap enchanted creature. It gains hexproof until end of turn. If it's suspected, it's no longer suspected.\nEnchanted creature gets +2/+2 and can't become suspected."
   },
   {
+    "key": "mkm.alquist_proft_master_sleuth",
+    "scryfall_id": "33c4f8d2-1e9c-41e1-9991-8125cd7151a5",
+    "name": "Alquist Proft, Master Sleuth",
+    "mana_cost": "{1}{W}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Detective"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Investigate", "token": "token.clue"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Sacrifice", "predicate": {"subtype": "Clue"}}
+        ],
+        "mana_cost": "{X}{W}{U}{U}",
+        "effects": [{"effect": "DrawCards", "count": "X"}, {"effect": "GainLife", "amount": "X"}]
+      }
+    ],
+    "text_box": "Vigilance\nWhen Alquist Proft enters, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")\n{X}{W}{U}{U}, {T}, Sacrifice a Clue: You draw X cards and gain X life."
+  },
+  {
     "key": "mkm.analyze_the_pollen",
     "scryfall_id": "46e8faf9-4230-4bb5-ad2e-b520ab338c35",
     "name": "Analyze the Pollen",
@@ -119,6 +299,52 @@
       }
     ],
     "text_box": "As an additional cost to cast this spell, you may collect evidence 8. (Exile cards with total mana value 8 or greater from your graveyard.)\nSearch your library for a basic land card. If evidence was collected, instead search your library for a creature or land card. Reveal that card, put it into your hand, then shuffle."
+  },
+  {
+    "key": "mkm.anzrag_the_quake_mole",
+    "scryfall_id": "52c7933b-a65a-4032-a652-1a29b26de2c8",
+    "name": "Anzrag, the Quake-Mole",
+    "mana_cost": "{2}{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Mole", "God"],
+    "power": 8,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BecomesBlocked", "subject": "This"},
+          "program": [
+            {
+              "effect": "Untap",
+              "what": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              }
+            },
+            {"effect": "AdditionalCombatPhase"}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{3}{R}{R}{G}{G}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"Restriction": "MustBeBlocked"},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever Anzrag becomes blocked, untap each creature you control. After this phase, there is an additional combat phase.\n{3}{R}{R}{G}{G}: Anzrag must be blocked each combat this turn if able."
   },
   {
     "key": "mkm.archdruids_charm",
@@ -234,6 +460,46 @@
     "text_box": "You may look at the top card of your library any time.\nOnce each turn, you may cast a creature spell with power 2 or less from the top of your library."
   },
   {
+    "key": "mkm.aurelia_the_law_above",
+    "scryfall_id": "1c5598d3-b66b-42a2-aa43-d2785c1bfe36",
+    "name": "Aurelia, the Law Above",
+    "mana_cost": "{3}{W}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Angel"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying", "haste", "vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {"Matching": {"predicate": {"card_type": "Creature"}}},
+            "per": "Batch",
+            "attackers": {"AtLeast": 3}
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {"Matching": {"predicate": {"card_type": "Creature"}}},
+            "per": "Batch",
+            "attackers": {"AtLeast": 5}
+          },
+          "program": [
+            {"effect": "DealDamage", "amount": 3, "what": {"Players": "EachOpponent"}},
+            {"effect": "GainLife", "amount": 3}
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying, vigilance, haste\nWhenever a player attacks with three or more creatures, you draw a card.\nWhenever a player attacks with five or more creatures, Aurelia deals 3 damage to each of your opponents and you gain 3 life."
+  },
+  {
     "key": "mkm.auspicious_arrival",
     "scryfall_id": "49598c0a-3b3c-42a2-9358-ff072de9d9f2",
     "name": "Auspicious Arrival",
@@ -272,6 +538,52 @@
     "keywords": ["haste", "deathtouch"],
     "statics": [{"Ward": {"CollectEvidence": 4}}],
     "text_box": "Deathtouch, haste\nWard—Collect evidence 4. (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player exiles cards with total mana value 4 or greater from their graveyard.)"
+  },
+  {
+    "key": "mkm.barbed_servitor",
+    "scryfall_id": "1c34e4ae-9bf3-4098-88f1-267e7d6cfa35",
+    "name": "Barbed Servitor",
+    "mana_cost": "{3}{B}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["indestructible"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Suspect", "what": "This"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {"effect": "DrawCards", "count": 1},
+            {"effect": "LoseLife", "player": "You", "amount": 1}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "IsDealtDamage", "subject": "This"},
+          "program": [
+            {
+              "effect": "LoseLife",
+              "player": {"Target": {"players": "Opponent"}},
+              "amount": "TriggeringAmount"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Indestructible\nWhen this creature enters, suspect it. (It has menace and can't block.)\nWhenever this creature deals combat damage to a player, you draw a card and you lose 1 life.\nWhenever this creature is dealt damage, target opponent loses that much life."
   },
   {
     "key": "mkm.behind_the_mask",
@@ -319,6 +631,53 @@
       }
     ],
     "text_box": "As an additional cost to cast this spell, you may collect evidence 6. (Exile cards with total mana value 6 or greater from your graveyard.)\nUntil end of turn, target artifact or creature becomes an artifact creature with base power and toughness 4/3. If evidence was collected, it has base power and toughness 1/1 until end of turn instead."
+  },
+  {
+    "key": "mkm.benthic_criminologists",
+    "scryfall_id": "283b6b5a-acdf-4255-a294-0964d9c62686",
+    "name": "Benthic Criminologists",
+    "mana_cost": "{4}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Wizard"],
+    "power": 4,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "Sacrifice",
+                  "what": {
+                    "select": "Chosen",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Artifact"
+                    }
+                  },
+                  "optional": true
+                },
+                {
+                  "effect": "If",
+                  "condition": "Moved",
+                  "then": [{"effect": "DrawCards", "count": 1}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature enters or attacks, you may sacrifice an artifact. If you do, draw a card."
   },
   {
     "key": "mkm.blood_spatter_analysis",
@@ -1489,6 +1848,55 @@
     "text_box": "Whenever one or more creature cards leave your graveyard, create a 2/2 white and blue Detective creature token, then investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
   },
   {
+    "key": "mkm.clandestine_meddler",
+    "scryfall_id": "2e069de0-3218-456c-b191-93e755634783",
+    "name": "Clandestine Meddler",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Rogue"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "source_relation": "Other",
+                  "card_type": "Creature"
+                },
+                "max": 1
+              },
+              "effects": [{"effect": "Suspect", "what": "Target"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"designation": "suspected"}
+              }
+            },
+            "per": "Batch",
+            "attackers": "Any"
+          },
+          "program": [{"effect": "Surveil", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, suspect up to one other target creature you control. (A suspected creature has menace and can't block.)\nWhenever one or more suspected creatures you control attack, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
+  },
+  {
     "key": "mkm.coerced_to_kill",
     "scryfall_id": "2dc9f352-5076-4b5f-9815-cf47abb63d5b",
     "name": "Coerced to Kill",
@@ -1515,6 +1923,26 @@
       }
     ],
     "text_box": "Enchant creature\nYou control enchanted creature.\nEnchanted creature has base power and toughness 1/1, has deathtouch, and is an Assassin in addition to its other types."
+  },
+  {
+    "key": "mkm.cold_case_cracker",
+    "scryfall_id": "f082111b-9b1c-4a25-8c5d-d6ef77533a9b",
+    "name": "Cold Case Cracker",
+    "mana_cost": "{3}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Spirit", "Detective"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "Investigate", "token": "token.clue"}]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature dies, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
   },
   {
     "key": "mkm.commercial_district",
@@ -1686,6 +2114,89 @@
     "text_box": "Enchant creature\nWhen this Aura enters, suspect enchanted creature. (It has menace and can't block.)\nEnchanted creature gets +1/+1.\n{2}{R}: Return this card from your graveyard to your hand."
   },
   {
+    "key": "mkm.cornered_crook",
+    "scryfall_id": "a3aff1ea-1d25-49c3-a2d9-f435124a5969",
+    "name": "Cornered Crook",
+    "mana_cost": "{4}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Lizard", "Warrior"],
+    "power": 5,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Sacrifice",
+              "what": {
+                "select": "Chosen",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Artifact"
+                }
+              },
+              "optional": true
+            },
+            {
+              "effect": "If",
+              "condition": "Moved",
+              "then": [
+                {
+                  "effect": "WhenYouDo",
+                  "program": [
+                    {
+                      "effect": "DealDamage",
+                      "amount": 3,
+                      "what": {
+                        "select": "Target",
+                        "players": "AnyPlayer",
+                        "zones": ["Battlefield"],
+                        "card_types_any": ["Creature", "Planeswalker", "Battle"]
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, you may sacrifice an artifact. When you do, this creature deals 3 damage to any target."
+  },
+  {
+    "key": "mkm.crime_novelist",
+    "scryfall_id": "14a5cd7c-b0b1-4ffa-a806-bb0e73baffad",
+    "name": "Crime Novelist",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Bard"],
+    "power": 1,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Sacrificed",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Artifact"}
+              }
+            }
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1},
+            {"effect": "AddMana", "mana": "{R}"}
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you sacrifice an artifact, put a +1/+1 counter on this creature and add {R}."
+  },
+  {
     "key": "mkm.cryptic_coat",
     "scryfall_id": "c3faa376-7391-4084-8b57-15d71ab07cbd",
     "name": "Cryptic Coat",
@@ -1712,6 +2223,34 @@
       {"static": "Restriction", "scope": "Attached", "kind": "CantBeBlocked"}
     ],
     "text_box": "When this Equipment enters, cloak the top card of your library, then attach this Equipment to it. (To cloak a card, put it onto the battlefield face down as a 2/2 creature with ward {2}. Turn it face up any time for its mana cost if it's a creature card.)\nEquipped creature gets +1/+0 and can't be blocked.\n{1}{U}: Return this Equipment to its owner's hand."
+  },
+  {
+    "key": "mkm.curious_cadaver",
+    "scryfall_id": "2893aef8-835d-4935-b532-d8670585e489",
+    "name": "Curious Cadaver",
+    "mana_cost": "{2}{U}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie", "Detective"],
+    "power": 3,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "InGraveyard",
+            "condition": {
+              "when": "Sacrificed",
+              "subject": {
+                "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Clue"}}
+              }
+            }
+          },
+          "program": [{"effect": "Move", "what": "This", "to": "Hand"}]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen you sacrifice a Clue, return this card from your graveyard to your hand."
   },
   {
     "key": "mkm.curious_inquiry",
@@ -2241,6 +2780,67 @@
       }
     },
     "text_box": "Choose one or both —\n• Turn target face-down creature face up.\n• Exile any number of face-up creatures you control with disguise in a face-down pile, shuffle that pile, then cloak them. (To cloak a card, put it onto the battlefield face down as a 2/2 creature with ward {2}. Turn it face up any time for its mana cost if it's a creature card.)"
+  },
+  {
+    "key": "mkm.ezrim_agency_chief",
+    "scryfall_id": "4f05677b-ceec-4774-b22f-ff95cc6c5943",
+    "name": "Ezrim, Agency Chief",
+    "mana_cost": "{1}{W}{W}{U}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Archon", "Detective"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "Investigate", "token": "token.clue"},
+            {"effect": "Investigate", "token": "token.clue"}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"card_type": "Artifact"}}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": {"AddKeywords": ["vigilance"]},
+                  "duration": "EndOfTurn"
+                }
+              ],
+              [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": {"AddKeywords": ["lifelink"]},
+                  "duration": "EndOfTurn"
+                }
+              ],
+              [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": {"AddKeywords": ["hexproof"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\nWhen Ezrim enters, investigate twice. (To investigate, create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")\n{1}, Sacrifice an artifact: Ezrim gains your choice of vigilance, lifelink, or hexproof until end of turn."
   },
   {
     "key": "mkm.fae_flight",
