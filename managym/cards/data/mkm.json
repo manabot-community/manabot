@@ -4115,7 +4115,17 @@
     "name": "Urgent Necropsy",
     "mana_cost": "{2}{B}{G}",
     "types": ["Instant"],
-    "additional_costs": [{"Pay": {"CollectEvidenceValue": {"value": "Property", "of": "AllTargets", "property": "ManaValue", "aggregate": "Sum"}}}],
+    "additional_costs": [
+      {
+        "Pay": {
+          "CollectEvidenceValue": {
+            "value": "Property",
+            "of": "AllTargets",
+            "property": "ManaValue"
+          }
+        }
+      }
+    ],
     "spell_effects": [
       {
         "effect": "TargetClause",

@@ -350,6 +350,13 @@ fn walk_values(
                         }
                         continue;
                     }
+                    // CR 601.2c, f: the evidence total reads the announced targets.
+                    "CollectEvidenceValue"
+                        if path.contains("/additional_costs/")
+                            && field["Property"]["of"] == "AllTargets" =>
+                    {
+                        continue;
+                    }
                     "amount" | "count" | "power" | "toughness" | "generic" | "division"
                     | "look" | "min" | "max" | "max_mana_value" | "exact_mana_value" | "x"
                     | "up_to" | "LifeValue" | "LibraryTop" | "Below" | "TotalAtMost" | "Add"
