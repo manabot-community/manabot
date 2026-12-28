@@ -1,5 +1,120 @@
 [
   {
+    "key": "ncc.caldaia_guardian",
+    "scryfall_id": "f20015ad-8fda-498f-ac28-1ffb824ab480",
+    "name": "Caldaia Guardian",
+    "mana_cost": "{3}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 4,
+    "toughness": 3,
+    "alternative_costs": [{"Blitz": "{2}{G}"}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "ThisOr": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"card_type": "Creature", "min_mana_value": 4},
+                  "another": true
+                }
+              }
+            }
+          },
+          "program": [{"effect": "CreateToken", "token": "token.citizen_1_1_gw", "count": 2}]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature or another creature you control with mana value 4 or greater dies, create two 1/1 green and white Citizen creature tokens.\nBlitz {2}{G} (If you cast this spell for its blitz cost, it gains haste and \"When this creature dies, draw a card.\" Sacrifice it at the beginning of the next end step.)"
+  },
+  {
+    "key": "ncc.currency_converter",
+    "scryfall_id": "06ab6802-da97-4ad8-95ee-2362b2c03975",
+    "name": "Currency Converter",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Discards",
+            "who": "You",
+            "per": "Object",
+            "card": {"Matching": {}}
+          },
+          "program": [
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {"value": "Objects", "of": "Triggering", "in_zone": "Graveyard"},
+                "op": "Gt",
+                "right": 0
+              },
+              "then": [
+                {
+                  "effect": "May",
+                  "effects": [
+                    {"effect": "Move", "what": "Triggering", "to": "Exile", "linked": "WithSource"}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{2}",
+        "effects": [{"effect": "DrawCards", "count": 1}, {"effect": "Discard"}]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": "ExiledWithSource",
+            "min": 1,
+            "max": 1,
+            "effects": [
+              {
+                "effect": "If",
+                "condition": {
+                  "if": "Compare",
+                  "left": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Matching",
+                      "of": "Selected",
+                      "predicate": {"card_type": "Land"}
+                    }
+                  },
+                  "op": "Ge",
+                  "right": 1
+                },
+                "then": [
+                  {"effect": "Move", "what": "Selected", "to": "Graveyard"},
+                  {"effect": "CreateToken", "token": "token.treasure", "count": 1}
+                ],
+                "otherwise": [
+                  {"effect": "Move", "what": "Selected", "to": "Graveyard"},
+                  {"effect": "CreateToken", "token": "token.rogue_2_2_b", "count": 1}
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever you discard a card, you may exile that card from your graveyard.\n{2}, {T}: Draw a card, then discard a card.\n{T}: Put a card exiled with this artifact into its owner's graveyard. If it's a land card, create a Treasure token. If it's a nonland card, create a 2/2 black Rogue creature token."
+  },
+  {
     "key": "ncc.extravagant_replication",
     "scryfall_id": "6a6f55d7-d689-43eb-a59a-b8be88269ee6",
     "name": "Extravagant Replication",
@@ -29,5 +144,25 @@
       }
     ],
     "text_box": "At the beginning of your upkeep, create a token that's a copy of another target nonland permanent you control."
+  },
+  {
+    "key": "ncc.lethal_scheme",
+    "scryfall_id": "65864680-9520-4eb3-9774-fa478e54a290",
+    "name": "Lethal Scheme",
+    "mana_cost": "{2}{B}{B}",
+    "types": ["Instant"],
+    "mana_assists": ["Convoke"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker"]
+        }
+      },
+      {"effect": "Connive", "what": {"PaidToward": "Convoke"}}
+    ],
+    "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nDestroy target creature or planeswalker. Each creature that convoked this spell connives. (To have a creature connive, draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)"
   }
 ]

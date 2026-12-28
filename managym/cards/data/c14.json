@@ -136,5 +136,48 @@
       }
     ],
     "text_box": "First strike (This creature deals combat damage before creatures without first strike.)\n{3}{W}{W}: Attacking creatures you control get +X/+X until end of turn, where X is the number of attacking creatures."
+  },
+  {
+    "key": "c14.titania_protector_of_argoth",
+    "scryfall_id": "224d904a-5972-4152-878a-9a922e7a55b6",
+    "name": "Titania, Protector of Argoth",
+    "mana_cost": "{3}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 5,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_type": "Land"
+              },
+              "to": "Battlefield"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "LeavesTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            },
+            "to": "Graveyard"
+          },
+          "program": [{"effect": "CreateToken", "token": "token.elemental_5_3_g", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When Titania enters, return target land card from your graveyard to the battlefield.\nWhenever a land you control is put into a graveyard from the battlefield, create a 5/3 green Elemental creature token."
   }
 ]

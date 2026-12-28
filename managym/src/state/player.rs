@@ -27,6 +27,10 @@ impl DecklistDisclosure {
     }
 }
 
+/// A seat's setup: player name and [`Deck`], and whether the deck is submitted
+/// to the world (`world == WORLD_SETUP`), so game creation admits it.
+/// `decklist`/`sideboard` read the deck's sections under their receipt names.
+#[cfg_attr(feature = "python", pyo3::pyclass)]
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PlayerConfig {
@@ -46,6 +50,8 @@ pub struct PlayerConfig {
         deserialize_with = "deserialize_submission"
     )]
     pub submitted: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub command: Vec<StartingCommandCard>,
 }
 
 fn serialize_submission<S: serde::Serializer>(_: &bool, serializer: S) -> Result<S::Ok, S::Error> {
@@ -67,12 +73,18 @@ impl PlayerConfig {
             name: name.into(),
             deck: Deck::new(decklist, BTreeMap::new()),
             submitted: false,
+            command: Vec::new(),
         }
     }
 
     /// Submit the deck to the world, so game creation admits it.
     pub fn submit_to_world(mut self) -> Self {
         self.submitted = true;
+        self
+    }
+
+    pub fn with_command(mut self, command: Vec<StartingCommandCard>) -> Self {
+        self.command = command;
         self
     }
 
@@ -101,7 +113,7 @@ pub(crate) fn is_zero_speed(speed: &u8) -> bool {
     *speed == 0
 }
 
-fn is_default_starting_life(life: &i32) -> bool {
+pub(crate) fn is_default_starting_life(life: &i32) -> bool {
     *life == DEFAULT_STARTING_LIFE
 }
 
@@ -122,10 +134,6 @@ pub struct Player {
     /// CR 103.2b: physical card revealed as this player's companion.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub companion: Option<Companion>,
-    /// Public minimum counts in hand, without physical-copy or slot identity.
-    pub known_hand: BTreeMap<CardDefId, u32>,
-    #[serde(skip_serializing_if = "super::knowledge::LibraryKnowledge::is_empty")]
-    pub known_library: super::knowledge::LibraryKnowledge,
     pub name: Arc<str>,
     pub life: i32,
     /// The life total this player began the game with (CR 103.4); omitted
@@ -140,9 +148,19 @@ pub struct Player {
     /// and/or Sagas, they have it for the rest of the game.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub enduring_story: bool,
+    /// The city's blessing (CR 702.131b): once its controller controls ten
+    /// or more permanents with ascend on the battlefield, they have it for
+    /// the rest of the game.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub citys_blessing: bool,
     /// Speed (CR 702.179): `0` is no speed, otherwise `1..=4`.
     #[serde(skip_serializing_if = "is_zero_speed")]
     pub speed: u8,
+    #[serde(skip_serializing_if = "managym_state::is_zero")]
+    pub ring_temptations: u32,
+    /// Venture marker and completed dungeons (CR 309, 701.49).
+    #[serde(skip_serializing_if = "crate::state::dungeon::PlayerDungeon::is_empty")]
+    pub dungeon: crate::state::dungeon::PlayerDungeon,
     pub mana_pool: ManaPool,
 }
 
@@ -156,15 +174,16 @@ impl Player {
             deck: Arc::from([]),
             sideboard: Arc::from([]),
             companion: None,
-            known_hand: BTreeMap::new(),
-            known_library: Default::default(),
             name: name.into(),
             life: DEFAULT_STARTING_LIFE,
             starting_life: DEFAULT_STARTING_LIFE,
             counters: Default::default(),
             drew_when_empty: false,
             enduring_story: false,
+            citys_blessing: false,
+            ring_temptations: 0,
             speed: 0,
+            dungeon: Default::default(),
             mana_pool: ManaPool::default(),
         }
     }
@@ -276,14 +295,14 @@ pub struct FormatRules {
     pub starting_life: i32,
     pub max_hand_size: u8,
     pub empty_library_loss: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reveal_command_at_end: bool,
     pub seats: [SeatStart; 2],
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SeatStart {
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub command: Vec<StartingEmblem>,
     /// Submitted slots for assigning physical IDs independently of name order.
     pub hand_order: Vec<String>,
     pub battlefield: Vec<String>,
@@ -293,30 +312,54 @@ pub struct SeatStart {
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct StartingEmblem {
-    pub key: String,
-    pub chosen_name: String,
+pub struct StartingCommandCard {
+    pub name: String,
+    pub chosen_name: Option<String>,
     pub face_down: bool,
+}
+
+/// Host-provided boosters. Literal contents are private until opened.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum SealedPacks {
+    Packs { seats: [Vec<Vec<String>>; 2] },
+    Cube { pool: Vec<String> },
 }
 
 /// Complete root setup; disclosure belongs to the game, never a seat.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GameSetup {
+    pub sealed_packs: Option<Arc<SealedPacks>>,
     pub format: Option<Arc<FormatRules>>,
     pub players: Vec<PlayerConfig>,
     pub decklists: DecklistMode,
     pub mana_floats: [ManaFloats; 2],
     pub mana_payment: [ManaPayment; 2],
+    /// Smallest main deck the event allows: 40 for Limited, 60 for Constructed.
+    /// Companion deck-size conditions (Yorion) read it.
+    pub minimum_deck_size: u16,
+    /// Public deck-independent rule enabling CR 404.3 graveyard ordering in closed matches.
+    pub closed_graveyard_order: bool,
+}
+
+impl GameSetup {
+    pub fn with_sealed_packs(mut self, source: SealedPacks) -> Self {
+        self.sealed_packs = Some(Arc::new(source));
+        self
+    }
 }
 
 impl From<Vec<PlayerConfig>> for GameSetup {
     fn from(players: Vec<PlayerConfig>) -> Self {
         Self {
             players,
+            sealed_packs: None,
             format: None,
             decklists: DecklistMode::Open,
             mana_floats: [ManaFloats::Off; 2],
             mana_payment: [ManaPayment::Manual; 2],
+            closed_graveyard_order: false,
+            minimum_deck_size: crate::format::constructed::CONSTRUCTED_MIN_CARDS as u16,
         }
     }
 }

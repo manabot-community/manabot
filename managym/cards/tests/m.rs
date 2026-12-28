@@ -24,6 +24,10 @@ mod m21;
 mod m3c;
 #[path = "cards/mat.rs"]
 mod mat;
+#[path = "cards/mb2.rs"]
+mod mb2;
+#[path = "cards/mbc.rs"]
+mod mbc;
 #[path = "cards/mbs.rs"]
 mod mbs;
 #[path = "cards/mh1.rs"]
@@ -50,5 +54,7 @@ mod mom;
 mod mor;
 #[path = "cards/mrd.rs"]
 mod mrd;
+#[path = "cards/msc.rs"]
+mod msc;
 #[path = "cards/msh.rs"]
 mod msh;

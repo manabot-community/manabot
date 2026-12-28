@@ -849,6 +849,7 @@ class EventTypeEnum(IntEnum):
     TURN_STARTED = 11
     CARD_REVEALED = 12
     ABILITY_COUNTERED = 13
+    VOTED = 14
 
 class EventEntityKindEnum(IntEnum):
     NONE = 0
@@ -884,6 +885,7 @@ class CardTypes:
     is_artifact: bool
     is_kindred: bool
     is_battle: bool
+    is_conspiracy: bool
 
 class Keywords:
     flying: bool
@@ -930,7 +932,12 @@ class Player:
     hexproof: bool
     no_maximum_hand_size: bool
     enduring_story: bool
+    citys_blessing: bool
+    monarch: bool
     speed: int
+    ring_temptations: int
+    venture_marker: Optional[tuple[int, int]]
+    completed_dungeons: int
     # What this player has done this turn.
     turn_history: PlayerTurnHistory
     noncombat_damage_taken_last_turn: int
@@ -943,6 +950,8 @@ class Player:
     extra_turns_begun: int
     # Whether this player has cast a spell in an earlier turn of the game.
     cast_in_earlier_turn: bool
+    # Spell names this player has cast this game, a name cast twice or more listed twice (CR 601.2i).
+    names_cast: list[str]
     # Additional combat phases still to come this turn (active player only).
     additional_combats: int
     # Additional upkeep steps still to come this turn (active player only).
@@ -959,6 +968,9 @@ class Player:
     # Each source that dealt this player combat damage this turn, as it was
     # then: its shown definition's registry key and whether it was legendary.
     combat_damage_sources: list[tuple[Optional[int], bool]]
+    # Damage this player's sources dealt this turn: (combat, source color
+    # bits, amount), present only while a card in the game reads it.
+    damage_dealt_this_turn: list[tuple[bool, int, int]]
     hand_only_until: Optional[int]
     # Continuous effects on this player, in timestamp order.
     effects: list[ContinuousEffect]
@@ -977,6 +989,10 @@ class PlayerTurnHistory:
     mana_spent_casting: int
     life_gained: int
     creatures_died: int
+    creatures_left: int
+    creatures_exiled: int
+    foods_sacrificed: int
+    descended: int
     nontoken_creatures_died: int
     permanents_left: int
     nonland_permanents_left: int
@@ -1005,6 +1021,7 @@ class PlayerTurnHistory:
     max_attack_batch_power: int
     combat_phases: int
     end_steps: int
+    postcombat_mains: int
     life_lost: int
 
 class RestrictedMana:
@@ -1057,6 +1074,8 @@ class CastPermission:
     put_lore_counter_on_source: bool
     # Ends as the permitted player's next end step begins.
     until_your_next_end_step: bool
+    # Ends as this player's next turn begins.
+    until_next_turn_of: Optional[int]
     # Playing a card through this grant ends the rest of its group.
     one_of: bool
     condition: Optional[str]
@@ -1079,6 +1098,7 @@ class ObservationCharacteristics:
     power: int
     toughness: int
     printed_loyalty: int | None
+    printed_defense: int | None
     is_legendary: bool
     is_ally: bool
     is_lesson: bool
@@ -1103,6 +1123,8 @@ class Card:
     face_down: bool
     cast_permissions: list[CastPermission]
     x: Optional[int]
+    # One-based depth from the top, or zero when order is irrelevant.
+    graveyard_rank: int
     # A graveyard card put there from the battlefield this turn (input v10).
     from_battlefield_this_turn: bool
     # A graveyard card put there from any zone this turn.
@@ -1115,6 +1137,8 @@ class Card:
     # Counters on the card off the battlefield ("with a stash counter on it").
     counters: dict[str, int]
     chosen_creature_type: Optional[str]
+    @property
+    def chosen(self) -> Optional[str]: ...
     # Effective colors when a global effect adds one (Painter's Servant).
     colors: Optional[list[str]]
     color_sources: list[str]
@@ -1211,18 +1235,26 @@ class Permanent:
     exhausted_abilities: int
     power_up_activations: int
     phased_out: bool
-    # Designations held, by lowercase name (harnessed, suspected, prepared).
+    # Designations held, by lowercase name (harnessed, suspected, prepared, monstrous, ring_bearer, solved).
     designations: list[str]
+    # Mana types last noted by the permanent's linked ability, lowercase (e.g. blue, colorless).
+    noted_mana_types: list[str]
     # Class level; 0 is level 1 or not a Class.
     class_level: int
     # Modes a modal trigger already chose on this permanent.
     chosen_modes: list[int]
     attacked_permanent: int | None
     loyalty_activated_this_turn: bool
+    # Loyalty activations beyond the first this turn (CR 606.3).
+    further_loyalty_activations_this_turn: int
     counters_put_this_turn: list[str]
     opponent_counters_put_this_turn: list[str]
+    targeted_this_turn: bool
+    opponent_targeted_this_turn: bool
+    once_triggers_used: int
     once_each_turn_used: int
     granted_firebending: int
+    toxic: int
     chosen: str | None
     temp_subtypes: List[str]
     # Counters other than +1/+1 by kind (stun, fire, double_strike, quest, finality, conqueror, lore, minus_one_minus_one, age, ice, ...).
@@ -1254,6 +1286,7 @@ class Permanent:
     attacked_this_turn: bool
     kicked: bool
     dealt_damage_this_turn: bool
+    damage_received_this_turn: int
     has_dealt_damage: bool
     has_dealt_damage_this_turn: bool
     tapped_this_turn: bool
@@ -1349,11 +1382,25 @@ class StackObject:
     def cast_from_graveyard(self) -> bool: ...
     # Whether a spell's kicker cost was paid.
     kicked: bool
+    @property
+    def additional_cost_count(self) -> int: ...
+    # Printed Phyrexian symbols paid with life for Compleated.
+    @property
+    def phyrexian_paid_with_life(self) -> int: ...
+    # Spliced names in resolution order.
+    @property
+    def spliced_cards(self) -> list[str]: ...
     # The player or permanent id a Sneak spell enters attacking.
     @property
     def sneak_defender(self) -> int | None: ...
     @property
     def gift_recipient(self) -> int | None: ...
+    @property
+    def buyback(self) -> bool: ...
+    @property
+    def evidence_collected(self) -> bool: ...
+    @property
+    def cast_condition_met(self) -> bool: ...
     # A prepare spell, including copies of a prepare spell.
     @property
     def from_prepared(self) -> bool: ...
@@ -1489,6 +1536,7 @@ class ContinuationFrame:
     delayed_frequency: int | None
     this_turn: bool
     until_next_turn: bool
+    until_end_of_next_turn: bool
 
 def validate_observation_json(text: str, *, schema_version: int = 8) -> None: ...
 def parse_continuation_frames_json(text: str) -> list[ContinuationFrame]: ...
@@ -1536,6 +1584,7 @@ class Heuristic:
     def reset(self) -> None: ...
 
 class GameSetup(Sequence[PlayerConfig]):
+    _closed_graveyard_order: bool
     @property
     def players(self) -> tuple[PlayerConfig, ...]: ...
     @property
@@ -1544,6 +1593,8 @@ class GameSetup(Sequence[PlayerConfig]):
     def mana_payment(self) -> tuple[ManaPayment, ManaPayment]: ...
     @property
     def mana_floats(self) -> tuple[ManaFloats, ManaFloats]: ...
+    @property
+    def minimum_deck_size(self) -> int: ...
     def __init__(
         self,
         players: Sequence[PlayerConfig],
@@ -1551,7 +1602,19 @@ class GameSetup(Sequence[PlayerConfig]):
         decklists: DecklistSampling | None = None,
         mana_floats: tuple[ManaFloats, ManaFloats] | None = None,
         mana_payment: tuple[ManaPayment, ManaPayment] | None = None,
+        minimum_deck_size: int | None = None,
     ) -> None: ...
+    @classmethod
+    def _from_recording(
+        cls,
+        players: Sequence[PlayerConfig],
+        *,
+        decklists: DecklistSampling,
+        mana_floats: tuple[ManaFloats, ManaFloats],
+        mana_payment: tuple[ManaPayment, ManaPayment],
+        closed_graveyard_order: bool,
+        minimum_deck_size: int = 60,
+    ) -> GameSetup: ...
     def __len__(self) -> int: ...
     @overload
     def __getitem__(self, index: int) -> PlayerConfig: ...

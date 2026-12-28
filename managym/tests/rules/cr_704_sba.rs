@@ -10,8 +10,8 @@ use managym::{
     },
     state::{
         ability::{
-            Ability, Condition, Effect, EffectValue, ObjectSelector, PlayerQuantity,
-            PlayerSelector, TriggerCondition, TriggerSubject,
+            Condition, Effect, EffectValue, ObjectSelector, PlayerQuantity, PlayerSelector,
+            TriggerCondition, TriggerSubject, TriggeredAbility,
         },
         card::{Keyword, Keywords},
         effect::Modification,
@@ -425,7 +425,7 @@ fn cr_704_3_simultaneous_departures_share_trigger_source_snapshot() {
     let second = s.force_permanent_on_battlefield(0, "Gray Ogre");
     assert_ne!(first, second);
 
-    let ability = Ability::Triggered {
+    let ability = TriggeredAbility {
         intervening_if: None,
         condition: TriggerCondition::dies(TriggerSubject::another_you_control(
             CardPredicate::creature(),
@@ -505,6 +505,7 @@ fn cr_400_7_stale_delayed_trigger_reference_is_rejected() {
             unrevealed: false,
             face_down: false,
             library_end: None,
+            library_depth: None,
             what: ObjectSelector::This,
             to: ZoneType::Battlefield,
             tapped: true,
@@ -731,7 +732,7 @@ fn maro_discard_then_draw() -> (Scenario, ObjectId) {
     inject_ability(
         &mut s,
         watcher_card,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::State(Condition::not(Condition::at_least(
                 EffectValue::player(PlayerSelector::You, PlayerQuantity::CardsInHand),
                 1,

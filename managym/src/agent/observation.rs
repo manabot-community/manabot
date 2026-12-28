@@ -3,7 +3,7 @@ pub use permanent::{CharacteristicsData, PermanentData};
 
 use crate::cards::names::NameOption;
 use crate::fast_hash::FastHashMap;
-use crate::flow::decision::{SelectionDomain, SelectionOrigin};
+use crate::flow::decision::SelectionOrigin;
 use crate::permanent_details::projected_activations;
 use crate::state::card::SpellProfile;
 use crate::state::card::{Keyword, Keywords};
@@ -17,10 +17,10 @@ use crate::{
         decision::Decision,
         event::{EventEntity, EventSubject, GameEvent},
         game::Game,
-        selection_sampling::VisibleObjects,
         statics::{Characteristics, LibraryTopAccess},
         trigger::PendingTrigger,
         turn::{PhaseKind, PlayerTurnHistory, StepKind},
+        view::View,
     },
     state::{
         ability::{AbilityKey, AbilitySet, DayNight, HistoryTurn, PaymentCost, TurnCount},
@@ -134,6 +134,12 @@ pub struct PlayerData {
     /// whether it was legendary (CR 510.2, 608.2h).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub combat_damage_sources: Vec<(Option<i32>, bool)>,
+    /// Damage this player's sources dealt this turn, summed by whether it was
+    /// combat damage and the source's color bits when it dealt it
+    /// (`(combat, colors, amount)`, CR 120.2, 608.2h). Present only while a
+    /// card in the game reads it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub damage_dealt_this_turn: Vec<(bool, u8, u32)>,
     /// No maximum hand size for the rest of the game (Spirit Water Revival).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_maximum_hand_size: bool,
@@ -141,9 +147,25 @@ pub struct PlayerData {
     /// the game.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub enduring_story: bool,
+    /// The city's blessing designation (CR 702.131b), held for the rest of
+    /// the game.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub citys_blessing: bool,
+    /// The monarch designation (CR 726.1).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub monarch: bool,
     /// Speed (CR 702.179): `0` is no speed, otherwise `1..=4`.
     #[serde(default, skip_serializing_if = "is_zero_speed")]
     pub speed: u8,
+    #[serde(default, skip_serializing_if = "managym_state::is_zero")]
+    pub ring_temptations: u32,
+    /// CR 309.7 / 701.49: the dungeon this player's venture marker is in and
+    /// its room index (`DungeonId` ordinal, room index in that dungeon).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub venture_marker: Option<(u8, u8)>,
+    /// CR 309.7: bit per `DungeonId` ordinal this player has completed.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub completed_dungeons: u8,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hexproof: bool,
     pub known_hand: BTreeMap<u32, u32>,
@@ -193,6 +215,9 @@ pub struct PlayerData {
     /// Whether this player has cast a spell in an earlier turn of the game.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cast_in_earlier_turn: bool,
+    /// Spell names this player has cast this game, a name cast twice or more listed twice (CR 601.2i).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub names_cast: Vec<String>,
     /// Additional combat phases still to come this turn, on the active
     /// player's row (CR 500.8).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
@@ -376,6 +401,10 @@ pub struct CastPermissionData {
     /// Ends as the permitted player's next end step begins.
     #[serde(default)]
     pub until_your_next_end_step: bool,
+    /// Ends as this player's next turn begins (CR 502.1): the effect's
+    /// controller, who need not be the permitted player.
+    #[serde(default)]
+    pub until_next_turn_of: Option<i32>,
     /// Playing a card through this grant ends the rest of the group one
     /// instruction issued ("you may play one of them").
     #[serde(default)]
@@ -412,6 +441,8 @@ pub struct CardTypeData {
     pub is_artifact: bool,
     pub is_kindred: bool,
     pub is_battle: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_conspiracy: bool,
 }
 
 impl CardTypeData {
@@ -430,6 +461,7 @@ impl CardTypeData {
             is_artifact: false,
             is_kindred: false,
             is_battle: false,
+            is_conspiracy: false,
         };
         for kind in &types.types {
             match kind {
@@ -441,9 +473,10 @@ impl CardTypeData {
                 CardType::Artifact => data.is_artifact = true,
                 CardType::Kindred => data.is_kindred = true,
                 CardType::Battle => data.is_battle = true,
+                CardType::Conspiracy => data.is_conspiracy = true,
             }
         }
-        data.is_castable = !data.is_land && !types.types.is_empty();
+        data.is_castable = types.is_castable();
         data.is_permanent = data.is_creature
             || data.is_land
             || data.is_planeswalker
@@ -468,13 +501,15 @@ pub struct CardData {
     pub registry_key: i32,
     /// Set for an object that is no card: a token or a copy of a spell.
     pub is_token: bool,
-    /// Face down in exile and listed for a viewer with look-at permission.
+    /// Face down in exile or the command zone and visible to this viewer.
     pub face_down: bool,
     /// The permission to play this card from its current zone, when it has one.
     pub cast_permissions: Vec<CastPermissionData>,
     /// The value of X announced for this spell on the stack (CR 107.3),
     /// when its mana cost has X.
     pub x: Option<i32>,
+    /// One-based depth from the top, or zero when order is irrelevant.
+    pub graveyard_rank: i32,
     /// A graveyard card that was put there from the battlefield this turn
     /// (`TurnState::graveyard_arrivals`); policy input v10.
     pub from_battlefield_this_turn: bool,
@@ -491,6 +526,8 @@ pub struct CardData {
     pub counters: BTreeMap<String, i32>,
     /// The creature type an emblem was created with (CR 114.1).
     pub chosen_creature_type: Option<String>,
+    /// Choice bound to a visible command-zone object (CR 114.1, 702.106a).
+    pub chosen: Option<ValueChoice>,
     /// Effective colors when a global effect adds one (Painter's Servant,
     /// CR 613.1e); the printed colors stand otherwise.
     pub colors: Option<Vec<String>>,
@@ -645,8 +682,12 @@ pub struct StackObjectData {
     pub granted_keywords: Option<KeywordData>,
     /// Whether a spell's kicker cost was paid (CR 702.33).
     pub kicked: bool,
-    /// The keyword whose alternative cost paid for the cast, such as `Sneak`.
+    /// The cast keyword or `AlternativeCost` for a marked printed alternative.
     pub cast_with: Option<String>,
+    /// Printed Phyrexian symbols paid with life for Compleated (CR 702.150a).
+    pub phyrexian_paid_with_life: u8,
+    /// Appended spell text in resolution order, including duplicate names.
+    pub spliced_cards: Vec<String>,
     /// The player or permanent a Sneak spell will enter attacking (CR 702.190b),
     /// in the shared object-reference space; absent for every other spell.
     pub sneak_defender: Option<i32>,
@@ -655,6 +696,14 @@ pub struct StackObjectData {
     pub gift_recipient: Option<i32>,
     /// A prepare spell, including copies of a prepare spell.
     pub from_prepared: bool,
+    #[serde(default)]
+    pub buyback: bool,
+    /// Evidence was collected as an additional cost (CR 701.59a).
+    #[serde(default)]
+    pub evidence_collected: bool,
+    /// The "as you cast this spell" condition held as the spell was cast (CR 601.2i).
+    #[serde(default)]
+    pub cast_condition_met: bool,
     /// This spell used its own flash permission (CR 603.7a).
     #[serde(default)]
     pub flash_cleanup_sacrifice: bool,
@@ -673,6 +722,9 @@ pub struct StackObjectData {
     /// A spell owns identity and characteristics; abilities do not.
     #[serde(default)]
     pub spell: Option<SpellData>,
+    /// Text and Academy read a nonzero count as Multikicker if kicked, Squad otherwise.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub additional_cost_count: u8,
 }
 
 /// The live code of a printed spell profile. Offers and announcement frames
@@ -781,7 +833,7 @@ impl CopyData {
                 |name| ContinuousEffectData::record(name, "Indefinite".into(), source, timestamp);
             let row = match exception {
                 CopyException::AddSubtypes(types) => ContinuousEffectData {
-                    subtypes: types.clone(),
+                    subtypes: types.iter().map(ToString::to_string).collect(),
                     ..record("AddSubtypes")
                 },
                 CopyException::GrantTriggered(ability) => {
@@ -807,6 +859,7 @@ impl CopyData {
                 }
                 _ => ContinuousEffectData::of_modification(
                     &exception.modification(),
+                    &crate::state::ability::ObjectSelector::This,
                     "Indefinite".into(),
                     source,
                     timestamp,
@@ -818,7 +871,7 @@ impl CopyData {
             registry_key: copy.of.0 as i32,
             name: default_content_pack()
                 .definition(copy.of)
-                .map(|definition| definition.name.clone())
+                .map(|definition| definition.name.to_string())
                 .unwrap_or_default(),
             exceptions,
         }
@@ -828,7 +881,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 107] = [
+pub const MODIFICATION_NAMES: [&str; 126] = [
     "SetCreatureTypes",
     "AddTypes",
     "RemoveTypes",
@@ -936,33 +989,46 @@ pub const MODIFICATION_NAMES: [&str; 107] = [
     "ControlledWhileSearchingLibrary",
     "SearchedCardsExiled",
     "PayLifeToAddMana",
+    "SpendAnyColorToCast",
+    "SpendAnyColorToActivate",
+    "CantDrawMoreThan",
+    "SourcesDamageCantBePrevented",
+    "OpponentEffectsCantCauseDiscard",
+    "OpponentEffectsCantCauseSacrifice",
+    "UnlimitedLandPlays",
+    "AttackRequirement",
+    Restriction::CantBlockAlone.name(),
+    Restriction::CantTurnFaceUp.name(),
+    "ExtraBoastActivation",
+    "SetLoyalty",
+    "CreaturesAttackEachCombat",
+    "AttackTax",
+    "ExtraLoyaltyActivations",
+    Restriction::CantAttackYouOrPlaneswalkers.name(),
+    "ExileLibraryInsteadOfPayLife",
+    "CantActivate",
+    "CantPlayFromHand",
 ];
 
 impl ContinuousEffectData {
     pub(super) fn new(effect: &ContinuousEffect) -> Self {
+        use crate::state::ability::ObjectSelector;
+        let subject = match effect.affected {
+            Affected::Player(_) => ObjectSelector::you(),
+            _ => ObjectSelector::This,
+        };
         let mut data = Self::of_modification(
             &effect.modification,
-            format!("{:?}", effect.duration),
+            &subject,
+            match effect.duration {
+                crate::state::effect::EffectDuration::WhileAffectedHasCounter(_) => {
+                    format!("{:?}", effect.duration)
+                }
+                duration => <&'static str>::from(duration).to_owned(),
+            },
             effect.source,
             effect.timestamp.0 as i32,
         );
-        if matches!(
-            effect.modification,
-            Modification::StateBasedActionDoesntApply(_)
-        ) && matches!(effect.affected, Affected::Object(_))
-        {
-            data.describe(
-                &effect.modification,
-                &crate::state::ability::ObjectSelector::This,
-            );
-        }
-        if let (Affected::Player(_), Modification::GrantStatic(ability)) =
-            (&effect.affected, &effect.modification)
-        {
-            data.description = Some(super::ability_description::static_ability_description(
-                ability,
-            ));
-        }
         if let Some(selector) = effect.affected.next_spell_selector() {
             let mut program = crate::cards::tokens::rules_tokens(&selector, default_content_pack())
                 .expect("registered spell selector");
@@ -982,9 +1048,18 @@ impl ContinuousEffectData {
         modification: &Modification,
         affected: &crate::state::ability::ObjectSelector,
     ) {
+        let public = crate::cards::tokens::public_modification(modification);
+        let modification = public.as_ref();
         self.program = crate::cards::tokens::rules_tokens(modification, default_content_pack())
             .expect("registered rules payload");
-        self.describe(modification, affected);
+        match modification {
+            Modification::GrantStatic(ability) if affected.is_you() => {
+                self.description = Some(super::ability_description::static_ability_description(
+                    ability,
+                ));
+            }
+            _ => self.describe(modification, affected),
+        }
     }
 
     /// The sentence alone, for a record whose token program is already set.
@@ -1011,7 +1086,7 @@ impl ContinuousEffectData {
             source_registry_key: source.map(|id| id.0 as i32),
             source_name: source
                 .and_then(|id| default_content_pack().definition(id))
-                .map(|definition| definition.name.clone()),
+                .map(|definition| definition.name.to_string()),
             timestamp,
             ..Default::default()
         }
@@ -1021,6 +1096,7 @@ impl ContinuousEffectData {
     /// exception's (`CopyData`).
     fn of_modification(
         modification: &Modification,
+        subject: &crate::state::ability::ObjectSelector,
         duration: String,
         source: Option<CardDefId>,
         timestamp: i32,
@@ -1033,17 +1109,22 @@ impl ContinuousEffectData {
                 data.description = Some(format!("Copy of {}", values.definition.name));
             }
             Modification::StateBasedActionDoesntApply(action) => {
-                data.describe(modification, &ObjectSelector::you());
+                data.describe(modification, subject);
                 data.program = crate::cards::tokens::rules_tokens(action, default_content_pack())
                     .expect("SBA token program");
             }
             Modification::SetCreatureTypes(subtypes) | Modification::AddSubtypes(subtypes) => {
-                data.subtypes = subtypes.clone();
+                data.subtypes = subtypes.iter().map(ToString::to_string).collect();
             }
             Modification::LoyaltyAtInstantSpeed(_)
             | Modification::CantCast(_)
+            | Modification::CantActivate(_)
             | Modification::CantCastMoreThan { .. }
+            | Modification::CantDrawMoreThan(_)
+            | Modification::SourcesDamageCantBePrevented { .. }
             | Modification::SpendAnyManaToCast(_)
+            | Modification::SpendAnyColorToCast(_)
+            | Modification::SpendAnyColorToActivate(_)
             | Modification::SetName(_)
             | Modification::AddTypes(_)
             | Modification::RemoveTypes(_)
@@ -1057,18 +1138,14 @@ impl ContinuousEffectData {
             | Modification::SetChosenBasicLandType
             | Modification::GrantEmbalm
             | Modification::TriggersAdditionalTime
+            | Modification::AttackRequirement(_)
+            | Modification::SetEnchant(_)
             | Modification::GrantActivated(_)
-            | Modification::GrantTriggered(_)
-            | Modification::GrantStatic(_) => {
+            | Modification::GrantTriggered(_) => {
                 data.describe_program(modification, &ObjectSelector::This);
             }
-            Modification::SetEnchant(_) => {
-                data.describe_program(
-                    &Modification::SetEnchant(Box::new(
-                        crate::state::effect::EnchantCreature::Selected(ObjectSelector::Moved),
-                    )),
-                    &ObjectSelector::This,
-                );
+            Modification::GrantStatic(_) => {
+                data.describe_program(modification, subject);
             }
             Modification::SpellCost(_) | Modification::NextSpellCost(_) => {
                 data.describe_program(modification, &ObjectSelector::you());
@@ -1085,6 +1162,11 @@ impl ContinuousEffectData {
             Modification::ModifyPt { power, toughness } => {
                 (data.power, data.toughness) = (Some(*power), Some(*toughness));
             }
+            Modification::SetLoyalty(loyalty) => data.amount = Some(*loyalty),
+            Modification::ExtraLoyaltyActivations(extra) => data.amount = Some(i32::from(*extra)),
+            Modification::AttackTax(_) => {
+                data.describe_program(modification, &ObjectSelector::you());
+            }
             Modification::Restriction(kind) => {
                 if let Restriction::MinBlockers(count) = kind {
                     data.amount = Some(i32::from(*count));
@@ -1097,30 +1179,12 @@ impl ContinuousEffectData {
                 data.amount = match change {
                     MaxHandSize::Set(size) => Some(i32::from(*size)),
                     MaxHandSize::Adjust(delta) => Some(*delta),
+                    MaxHandSize::SetTo(size) => Some(*size),
                     MaxHandSize::Unlimited => None,
                 };
                 data.describe_program(modification, &ObjectSelector::This);
             }
             Modification::Replacement(effect) => {
-                // The pinned object is no rules token; the program reads as
-                // authored and `name_chosen_source` names the choice.
-                let authored;
-                let modification = if matches!(
-                    effect.as_ref(),
-                    ReplacementEffect::ModifyDamage {
-                        source: DamageSource::Exact(_),
-                        ..
-                    }
-                ) {
-                    let mut effect = effect.clone();
-                    if let ReplacementEffect::ModifyDamage { source, .. } = &mut *effect {
-                        *source = DamageSource::Selected;
-                    }
-                    authored = Modification::Replacement(effect);
-                    &authored
-                } else {
-                    modification
-                };
                 data.amount = match effect.as_ref() {
                     ReplacementEffect::MultiplyTokens { multiplier, .. } => Some(*multiplier),
                     ReplacementEffect::EntersWithCounters {
@@ -1135,17 +1199,21 @@ impl ContinuousEffectData {
                         transform: DamageTransform::Prevent(n),
                         ..
                     } => i32::try_from(*n).ok(),
+                    ReplacementEffect::ModifyDamage {
+                        transform: DamageTransform::RedirectNext { amount, .. },
+                        ..
+                    } => i32::try_from(*amount).ok(),
                     _ => None,
                 };
                 let affected = if matches!(
                     effect.as_ref(),
                     ReplacementEffect::EntersWithCounters { .. }
                 ) {
-                    ObjectSelector::Triggering
+                    &ObjectSelector::Triggering
                 } else {
-                    ObjectSelector::This
+                    &ObjectSelector::This
                 };
-                data.describe_program(modification, &affected);
+                data.describe_program(modification, affected);
             }
             Modification::SwitchPt
             | Modification::LoseNonManaAbilities
@@ -1158,16 +1226,21 @@ impl ContinuousEffectData {
             | Modification::LoseAllAbilities
             | Modification::Saddled
             | Modification::AdditionalLandPlay
+            | Modification::UnlimitedLandPlays
             | Modification::NextCreatureCastFlash
             | Modification::NextSpellFree(_)
             | Modification::NextSpellHasStorm(_)
             | Modification::CreatureRule(_)
             | Modification::BlockRestriction(_)
             | Modification::PayLifeToAddMana
+            | Modification::ExileLibraryInsteadOfPayLife
             | Modification::LifeTotalCantChange
             | Modification::CantGainLife
             | Modification::CantDraw
+            | Modification::OpponentEffectsCantCauseDiscard
+            | Modification::OpponentEffectsCantCauseSacrifice
             | Modification::CastOnlyFromHand
+            | Modification::CantPlayFromHand
             | Modification::CastOnlyAsSorcery
             | Modification::CantCastOrActivateNonmana
             | Modification::CantCastOrActivate
@@ -1175,6 +1248,7 @@ impl ContinuousEffectData {
             | Modification::FirstCoinFlipWins
             | Modification::ReuseExhaustOnceEachTurn
             | Modification::ExtraPowerUpActivation
+            | Modification::ExtraBoastActivation
             | Modification::SeesOpponentsHands
             | Modification::ControlledWhileSearchingLibrary
             | Modification::SearchedCardsExiled
@@ -1186,16 +1260,39 @@ impl ContinuousEffectData {
             | Modification::HasAbilitiesOfSource
             | Modification::DamageCantBePrevented(_)
             | Modification::NothingCanBeCountered
-            | Modification::EachCreatureAttacksAndAvoidsController => {}
+            | Modification::EachCreatureAttacksAndAvoidsController
+            | Modification::CreaturesAttackEachCombat => {}
         }
         data
     }
 
-    /// "A source of your choice" is public once chosen (CR 609.7a): name it.
-    pub(super) fn name_chosen_source(&mut self, game: &Game, effect: &ContinuousEffect) {
+    /// Name the public choice while keeping runtime identities out of the program.
+    pub(super) fn name_public_choice(&mut self, game: &Game, effect: &ContinuousEffect) {
+        if let Some(crate::state::game_object::AttackTarget::Player(player)) =
+            effect.modification.required_defender()
+        {
+            self.description = self
+                .description
+                .take()
+                .map(|text| text.replace("the chosen player", &game.state.players[player.0].name));
+            return;
+        }
         let Modification::Replacement(replacement) = &effect.modification else {
             return;
         };
+        if let Some((dest, _)) = replacement.redirection() {
+            let name = match dest {
+                crate::state::card::RedirectTarget::ExactPlayer(player) => {
+                    game.state.players[player.0].name.to_string()
+                }
+                crate::state::card::RedirectTarget::Exact(dest) => game.observed_object_name(dest),
+                crate::state::card::RedirectTarget::Selected => return,
+            };
+            self.description = self
+                .description
+                .take()
+                .map(|text| text.replace("the chosen target", &name));
+        }
         if let ReplacementEffect::ModifyDamage {
             source: DamageSource::Exact(source),
             ..
@@ -1209,9 +1306,9 @@ impl ContinuousEffectData {
         }
     }
 
-    fn observed(game: &Game, effect: &ContinuousEffect) -> Self {
+    pub(crate) fn observed(game: &Game, effect: &ContinuousEffect) -> Self {
         let mut data = Self::new(effect);
-        data.name_chosen_source(game, effect);
+        data.name_public_choice(game, effect);
         data
     }
 
@@ -1236,7 +1333,9 @@ impl ContinuousEffectData {
 
 impl<'de> serde::Deserialize<'de> for PermanentData {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        super::observation_json::WirePermanentData::deserialize(deserializer).map(Into::into)
+        super::observation_json::WirePermanentData::deserialize(deserializer)?
+            .try_into()
+            .map_err(serde::de::Error::custom)
     }
 }
 
@@ -1257,6 +1356,7 @@ pub enum EventType {
     TurnStarted = 11,
     CardRevealed = 12,
     AbilityCountered = 13,
+    Voted = 14,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1409,9 +1509,12 @@ impl crate::flow::game::PendingChoice {
             Self::SpellMode { object, .. }
             | Self::AnnounceHybrid { object, .. }
             | Self::AdditionalCost { object, .. }
+            | Self::Splice { object, .. }
             | Self::HarmonizeTap { object, .. }
+            | Self::EmergeSacrifice { object, .. }
             | Self::FreeCastChoice { object, .. }
             | Self::CastCostChoice { object, .. }
+            | Self::AnnounceAdditionalCount { object, .. }
             | Self::AnnounceX { object, .. } => Some(*object),
             Self::ChooseTargets { targeting, .. } => Some(targeting.object),
             Self::DivideAmount {
@@ -1454,70 +1557,72 @@ pub(super) enum DecklistColumn {
     Remaining,
 }
 
-/// Visit each positive (column, definition, count). Known empty decklists
-/// remain distinguishable from hidden ones in the scalar projection.
-fn visit_decklist(
-    visible: &VisibleObjects<'_>,
-    data: &PlayerData,
-    mut visit: impl FnMut(DecklistColumn, u32, u32),
-) -> bool {
-    let game = visible.game;
-    let player = PlayerId(data.player_index as usize);
-    if !game.decklist_known(player, visible.viewer) {
-        return false;
-    }
-    let p = &game.state.players[player.0];
-    // V16 roster counts use the current row's face for in-game cards.
-    let roster_definition = |card| {
-        let (face, _) = game.state.source_base(game.state.object_of(card));
-        face.catalog_id()
-            .unwrap_or(game.state.cards[card].definition)
-            .0
-    };
-    count_definitions(p.deck.iter().copied().map(roster_definition), |id, n| {
-        visit(DecklistColumn::Main, id, n)
-    });
-    count_definitions(
-        p.sideboard.iter().copied().map(roster_definition),
-        |id, n| visit(DecklistColumn::Sideboard, id, n),
-    );
-    count_definitions(
-        game.remaining_sideboard(player).map(roster_definition),
-        |id, n| visit(DecklistColumn::Remaining, id, n),
-    );
-
-    let unseen = visible.unseen_objects(player);
-    let mut known_positions = BTreeMap::<u32, u32>::new();
-    for (&position, &definition) in &data.known_library {
-        let object = game
-            .library_from_top(player)
-            .nth(position as usize)
-            .expect("known library position");
-        // An active inspection may already have removed this exact copy.
-        if unseen.contains(&object) {
-            *known_positions.entry(definition).or_default() += 1;
+impl View<'_> {
+    /// Visit each positive (column, definition, count). Known empty decklists
+    /// remain distinguishable from hidden ones in the scalar projection.
+    fn visit_decklist(
+        &self,
+        data: &PlayerData,
+        mut visit: impl FnMut(DecklistColumn, u32, u32),
+    ) -> bool {
+        let game = self.game;
+        let player = PlayerId(data.player_index as usize);
+        if !self.decklist_known(player) {
+            return false;
         }
-    }
-    count_definitions(
-        unseen.iter().filter_map(|object| {
-            let (printing, _) = game.state[*object].retained_base();
-            printing.catalog_id().map(|definition| definition.0)
-        }),
-        |id, n| {
-            let in_hand = if player == visible.viewer {
-                0
-            } else {
-                data.known_hand.get(&id).copied().unwrap_or(0)
-            };
-            let hidden = n
-                .saturating_sub(in_hand)
-                .saturating_sub(known_positions.get(&id).copied().unwrap_or(0));
-            if hidden != 0 {
-                visit(DecklistColumn::Unseen, id, hidden);
+        let p = &game.state.players[player.0];
+        // V16 roster counts use the current row's face for in-game cards.
+        let roster_definition = |card| {
+            let (face, _) = game.state.source_base(game.state.object_of(card));
+            face.catalog_id()
+                .unwrap_or(game.state.cards[card].definition)
+                .0
+        };
+        count_definitions(p.deck.iter().copied().map(roster_definition), |id, n| {
+            visit(DecklistColumn::Main, id, n)
+        });
+        count_definitions(
+            p.sideboard.iter().copied().map(roster_definition),
+            |id, n| visit(DecklistColumn::Sideboard, id, n),
+        );
+        count_definitions(
+            game.remaining_sideboard(player).map(roster_definition),
+            |id, n| visit(DecklistColumn::Remaining, id, n),
+        );
+
+        let unseen = self.unseen_objects(player);
+        let mut known_positions = BTreeMap::<u32, u32>::new();
+        for (&position, &definition) in &data.known_library {
+            let object = game
+                .library_from_top(player)
+                .nth(position as usize)
+                .expect("known library position");
+            // An active inspection may already have removed this exact copy.
+            if unseen.contains(&object) {
+                *known_positions.entry(definition).or_default() += 1;
             }
-        },
-    );
-    true
+        }
+        count_definitions(
+            unseen.iter().filter_map(|object| {
+                let (printing, _) = game.state[*object].retained_base();
+                printing.catalog_id().map(|definition| definition.0)
+            }),
+            |id, n| {
+                let in_hand = if player == self.viewer {
+                    0
+                } else {
+                    data.known_hand.get(&id).copied().unwrap_or(0)
+                };
+                let hidden = n
+                    .saturating_sub(in_hand)
+                    .saturating_sub(known_positions.get(&id).copied().unwrap_or(0));
+                if hidden != 0 {
+                    visit(DecklistColumn::Unseen, id, hidden);
+                }
+            },
+        );
+        true
+    }
 }
 
 /// Visit each definition and its copy count in ascending definition order.
@@ -1600,7 +1705,7 @@ impl Observation {
     where
         I: IntoIterator<Item = &'a GameEvent>,
     {
-        Self::try_build(game, game.agent_player(), recent_events, true)
+        Self::try_build(&game.view(game.agent_player())?, recent_events, true)
     }
 
     /// Build a fixed-player, current-state projection.
@@ -1623,15 +1728,17 @@ impl Observation {
         viewer: PlayerId,
         recent_events: &[GameEvent],
     ) -> Result<Self, AgentError> {
-        assert!(
-            viewer.0 < game.state.players.len(),
-            "viewer must name a player"
-        );
+        Self::for_view(&game.view(viewer)?, recent_events)
+    }
+
+    pub(crate) fn for_view(
+        visible: &View<'_>,
+        recent_events: &[GameEvent],
+    ) -> Result<Self, AgentError> {
         Self::try_build(
-            game,
-            viewer,
+            visible,
             recent_events,
-            Self::viewer_has_actions(game, viewer),
+            Self::viewer_has_actions(visible.game, visible.viewer),
         )
     }
 
@@ -1666,14 +1773,29 @@ impl Observation {
             policy_history: Default::default(),
         };
         let added_colors = game.global_added_colors();
-        for (owner, object) in game.emblems() {
-            observation.push_public_card(game, object, ZoneType::Command, owner, added_colors);
+        let adds_types = game.has_off_battlefield_creature_types();
+        for (owner, object) in game.functioning_command_objects(None) {
+            observation.push_public_card(
+                game,
+                object,
+                ZoneType::Command,
+                owner,
+                added_colors,
+                adds_types,
+            );
         }
         for owner in [first, second] {
             for zone in [ZoneType::Graveyard, ZoneType::Exile] {
                 for &object in game.state.zones.zone_objects(zone, owner).iter() {
                     if Self::public_card_zone(game, object) == Some(zone) {
-                        observation.push_public_card(game, object, zone, owner, added_colors);
+                        observation.push_public_card(
+                            game,
+                            object,
+                            zone,
+                            owner,
+                            added_colors,
+                            adds_types,
+                        );
                     }
                 }
             }
@@ -1682,6 +1804,7 @@ impl Observation {
             observation.agent_permanents,
             observation.opponent_permanents,
         ] = Self::project_permanents(game, first, None);
+        observation.rank_graveyards(game);
         observation.populate_stack_objects(game, None);
         observation
     }
@@ -1728,41 +1851,43 @@ impl Observation {
     }
 
     fn try_build<'a>(
-        game: &Game,
-        agent_player: PlayerId,
+        visible: &View<'_>,
         recent_events: impl IntoIterator<Item = &'a GameEvent>,
         expose_actions: bool,
     ) -> Result<Self, AgentError> {
-        let mut obs = Self::project_full_board(game, agent_player, expose_actions)?;
-        let decision = game.try_decision_holder(agent_player)?;
-        obs.continuation = game.try_build_continuation_frames(agent_player, false, &decision.1)?;
+        let game = visible.game;
+        let mut obs = Self::project_full_board(visible, expose_actions)?;
+        let decision = visible.try_decision_holder()?;
+        obs.continuation = game.try_build_continuation_frames(visible, false, &decision.1)?;
         obs.decision = Some(Box::new(decision));
         obs.policy_history = game.policy_history.clone();
-        obs.decision_memory = game.decision_memory[agent_player.0].clone();
+        obs.decision_memory = game.decision_memory[visible.viewer.0].clone();
         obs.recent_events = recent_events
             .into_iter()
-            .flat_map(|event| Self::event_data(game, event, agent_player))
+            .flat_map(|event| Self::event_data(visible, event))
             .collect();
         Ok(obs)
     }
 
     /// The board and offers `viewer` may read, without continuation frames or
     /// history. [`Game::try_decision_view`] and viewer observations share it.
-    pub(crate) fn try_board(game: &Game, viewer: PlayerId) -> Result<Self, AgentError> {
-        Self::project_full_board(game, viewer, Self::viewer_has_actions(game, viewer))
+    pub(crate) fn try_board(visible: &View<'_>) -> Result<Self, AgentError> {
+        Self::project_full_board(
+            visible,
+            Self::viewer_has_actions(visible.game, visible.viewer),
+        )
     }
 
-    fn project_full_board(
-        game: &Game,
-        agent_player: PlayerId,
-        expose_actions: bool,
-    ) -> Result<Self, AgentError> {
-        let visible = game.visible_objects(agent_player);
-        let mut obs = Self::project_board(&visible, expose_actions)?;
+    fn project_full_board(visible: &View<'_>, expose_actions: bool) -> Result<Self, AgentError> {
+        let game = visible.game;
+        let agent_player = visible.viewer;
+        let mut obs = Self::project_board(visible, expose_actions)?;
         [obs.agent_permanents, obs.opponent_permanents] =
-            Self::project_permanents(game, agent_player, Some(agent_player));
-        [obs.agent_cards, obs.opponent_cards] = obs.project_cards(&visible);
-        obs.agent_sideboard = visible_sideboard(game, agent_player)
+            Self::project_permanents(game, agent_player, Some(visible));
+        [obs.agent_cards, obs.opponent_cards] = obs.project_cards(visible);
+        obs.rank_graveyards(game);
+        obs.agent_sideboard = visible
+            .visible_sideboard()
             .map(|card| {
                 let face = game
                     .state
@@ -1775,14 +1900,14 @@ impl Observation {
                     candidate_id: card.public_id.0 as i32,
                     owner_id: game.state.players[card.owner.0].id.0 as i32,
                     registry_key: card.definition.0 as i32,
-                    name: face.name.clone(),
+                    name: face.name.to_string(),
                     text_box: Arc::clone(&face.text_box),
                 }
             })
             .collect();
         for data in [&mut obs.agent, &mut obs.opponent] {
             let mut counts: [BTreeMap<u32, u32>; 4] = Default::default();
-            if visit_decklist(&visible, data, |column, definition, count| {
+            if visible.visit_decklist(data, |column, definition, count| {
                 counts[column as usize].insert(definition, count);
             }) {
                 let [main, unseen, sideboard, remaining] = counts.map(Some);
@@ -1799,10 +1924,7 @@ impl Observation {
         game.action_space().and_then(|space| space.player) == Some(viewer)
     }
 
-    fn project_board(
-        visible: &VisibleObjects<'_>,
-        expose_actions: bool,
-    ) -> Result<Self, AgentError> {
+    fn project_board(visible: &View<'_>, expose_actions: bool) -> Result<Self, AgentError> {
         let game = visible.game;
         let agent_player = visible.viewer;
         let opponent_player = PlayerId((agent_player.0 + 1) % 2);
@@ -1820,9 +1942,23 @@ impl Observation {
                 action_space_type: space.kind,
                 actions: if expose_actions {
                     let mut descriptions = TriggerDescriptions::default();
+                    let taps = game
+                        .paying()
+                        .filter(|(_, payment, _)| {
+                            payment.paying_mana() && game.state.suspended_decision.is_none()
+                        })
+                        .map(|(player, payment, _)| {
+                            game.published_help_taps(player, payment, &space.actions)
+                        });
                     game.actions_with_trigger_frames(agent_player, &space.actions)
                         .map(|(action, trigger)| {
-                            Self::action_option(visible, action, trigger, &mut descriptions)
+                            Self::action_option(
+                                visible,
+                                action,
+                                trigger,
+                                &mut descriptions,
+                                taps.as_ref(),
+                            )
                         })
                         .collect()
                 } else {
@@ -1864,7 +2000,7 @@ impl Observation {
             recent_events: Vec::new(),
         };
 
-        obs.populate_stack_objects(game, Some(agent_player));
+        obs.populate_stack_objects(game, Some(visible));
         Ok(obs)
     }
 
@@ -1872,7 +2008,7 @@ impl Observation {
         game: &Game,
         player: PlayerId,
         agent: PlayerId,
-        visible: Option<&VisibleObjects<'_>>,
+        visible: Option<&View<'_>>,
     ) -> PlayerData {
         let viewer = visible.map(|objects| objects.viewer);
         let p = &game.state.players[player.0];
@@ -2014,6 +2150,11 @@ impl Observation {
                     (definition, facts.is_legendary)
                 })
                 .collect(),
+            damage_dealt_this_turn: if game.state.turn.damage_dealt_this_turn().is_empty() {
+                Vec::new()
+            } else {
+                game.state.turn.damage_totals(player).collect()
+            },
             hand_only_until: game
                 .hand_only_until(player)
                 .map(|until| game.state.players[until.0].id.0 as i32),
@@ -2023,17 +2164,25 @@ impl Observation {
             no_maximum_hand_size: game.has_no_maximum_hand_size_effect(player)
                 && game.maximum_hand_size(player).is_none(),
             enduring_story: game.state.players[player.0].enduring_story,
+            monarch: game.state.monarch == Some(player),
+            citys_blessing: game.state.players[player.0].citys_blessing,
             speed: game.state.players[player.0].speed,
-            known_library: viewer
+            ring_temptations: game.state.players[player.0].ring_temptations,
+            venture_marker: game.state.players[player.0]
+                .dungeon
+                .current
+                .map(|(dungeon, room)| (dungeon as u8, room)),
+            completed_dungeons: game.state.players[player.0].dungeon.completed,
+            known_library: visible
                 .into_iter()
-                .flat_map(|viewer| game.library_facts(player, viewer))
+                .flat_map(|view| view.library_facts(player))
                 .filter_map(|(position, definition)| {
                     Some((position as u32, definition.catalog_id()?.0))
                 })
                 .collect(),
-            known_hand: viewer
+            known_hand: visible
                 .into_iter()
-                .flat_map(|_| p.known_hand.iter())
+                .flat_map(|view| view.known_hand(player).iter())
                 .filter_map(|(definition, count)| Some((definition.catalog_id()?.0, *count)))
                 .collect(),
             keeps_red_mana: game.keeps_unspent_mana(player, crate::state::mana::Color::Red),
@@ -2061,6 +2210,12 @@ impl Observation {
                 .count() as u32,
             extra_turns_begun: u32::from(game.state.turn.extra_turns_begun[player.0]),
             cast_in_earlier_turn: game.state.turn.casts.cast_in_earlier_turn[player.0],
+            names_cast: game.state.turn.casts.names_cast[player.0]
+                .iter()
+                .flat_map(|(name, times)| {
+                    std::iter::repeat_n(name.to_string(), usize::from(*times))
+                })
+                .collect(),
             additional_combats: if game.active_player() == player {
                 game.state.turn.additional_combats.len() as u32
             } else {
@@ -2080,20 +2235,46 @@ impl Observation {
         }
     }
 
-    fn project_cards(&mut self, visible: &VisibleObjects<'_>) -> [Vec<CardData>; 2] {
+    fn rank_graveyards(&mut self, game: &Game) {
+        if !game
+            .history_reads()
+            .reads(crate::flow::history_reads::HistoryMask::GRAVEYARD_ORDER)
+        {
+            return;
+        }
+        // A decision can expose a card before its normal turn in the zone walk.
+        for (player, cards) in [
+            (&self.agent, &mut self.agent_cards),
+            (&self.opponent, &mut self.opponent_cards),
+        ] {
+            let ranks: FastHashMap<_, _> = game
+                .graveyard_ranks(PlayerId(player.player_index as usize))
+                .map(|(object, rank)| (game.state[object].id.0 as i32, rank))
+                .collect();
+            for card in cards
+                .iter_mut()
+                .filter(|card| card.zone == ZoneType::Graveyard)
+            {
+                card.graveyard_rank = ranks[&card.id];
+            }
+        }
+    }
+
+    fn project_cards(&mut self, visible: &View<'_>) -> [Vec<CardData>; 2] {
         let game = visible.game;
         let agent_player = visible.viewer;
         let other = PlayerId(1 - agent_player.0);
         let agent_cap = game.state.zones.size(ZoneType::Hand, agent_player)
             + game.state.zones.size(ZoneType::Graveyard, agent_player)
             + game.state.zones.size(ZoneType::Exile, agent_player)
-            + game.emblems().count();
+            + game.functioning_command_objects(None).count();
         let opp_cap = game.state.zones.size(ZoneType::Graveyard, other)
             + game.state.zones.size(ZoneType::Exile, other)
             + visible.opponent_hand().len();
         let mut cards = [Vec::with_capacity(agent_cap), Vec::with_capacity(opp_cap)];
         let added_colors = game.global_added_colors();
-        visit_visible_cards(game, visible, |id, zone| {
+        let adds_types = game.has_off_battlefield_creature_types();
+        visible.visit_visible_cards(|id, zone| {
             let seat = usize::from(game.state[id].owner != agent_player);
             let player = if seat == 0 {
                 &mut self.agent
@@ -2102,8 +2283,8 @@ impl Observation {
             };
             let card = VisibleCard::new(game, id, zone, added_colors);
             player.graveyard_lessons += i32::from(card.graveyard_lesson(zone));
-            let drawn = zone == ZoneType::Hand && game.drawn_this_turn(agent_player, id);
-            cards[seat].push(Self::card_data(game, id, zone, card, drawn));
+            let drawn = zone == ZoneType::Hand && visible.drawn_this_turn(id);
+            cards[seat].push(Self::card_data(game, id, zone, card, drawn, adds_types));
         });
         cards
     }
@@ -2112,29 +2293,34 @@ impl Observation {
     fn spell_data(
         game: &Game,
         spell: &crate::state::stack_object::SpellOnStack,
-        viewer: Option<PlayerId>,
+        viewer: Option<&View<'_>>,
+        adds_types: bool,
     ) -> SpellData {
         let object = &game.state[spell.object];
         // CR 708.5: only its controller may look at a face-down spell.
         let looked_at = viewer
-            .filter(|&viewer| game.shares_information(viewer, spell.controller))
+            .filter(|&viewer| viewer.shares(spell.controller))
             .filter(|_| object.is_face_down())
             .and_then(|_| object.retained_base().0.catalog_id());
-        let has_x = object.mana_cost.as_ref().is_some_and(|cost| cost.x > 0)
-            || object.replicate().is_some();
+        let has_x = spell.announced_costs.has_announced_x(object);
         SpellData {
             object_id: game.observed_object_id(spell.object).0 as i32,
             owner_id: game.state.players[object.owner.0].id.0 as i32,
-            registry_key: looked_at.map_or(object.registry_key.0, |id| id.0) as i32,
+            registry_key: looked_at.map_or(object.registry_key().0, |id| id.0) as i32,
             is_copy: !object.is_card(),
             has_announced_x: has_x,
-            cast_from_graveyard: object.is_card() && spell.cast_from == Some(ZoneType::Graveyard),
+            cast_from_graveyard: spell.cast_from == Some(ZoneType::Graveyard),
             effective_mana_value: game.object_mana_value(spell.object),
             characteristics: {
                 let (power, toughness) = game.object_pt(spell.object);
                 CharacteristicsData {
                     power,
                     toughness,
+                    is_ally: object.has_subtype("Ally")
+                        || adds_types
+                            && game
+                                .effective_off_battlefield_subtypes(spell.object)
+                                .is_some_and(|all| all.iter().any(|t| t == "Ally")),
                     ..Self::printed_characteristics_data(
                         game,
                         spell.object,
@@ -2148,7 +2334,7 @@ impl Observation {
     fn project_permanents(
         game: &Game,
         agent_player: PlayerId,
-        viewer: Option<PlayerId>,
+        viewer: Option<&View<'_>>,
     ) -> [Vec<PermanentData>; 2] {
         let sides = [agent_player, PlayerId((agent_player.0 + 1) % 2)];
         let mut rows = sides
@@ -2162,25 +2348,31 @@ impl Observation {
         for (perm_id, characteristics) in game.characteristics_many(ids) {
             let permanent = game.state.permanents[perm_id].as_ref().unwrap();
             let side = usize::from(permanent.controller != agent_player);
-            rows[side].push(Self::permanent_data(
-                game,
-                permanent,
-                &characteristics,
-                viewer,
-                if combat.is_empty() {
-                    CombatRow::default()
-                } else {
-                    combat.get(&perm_id).copied().unwrap_or_default()
-                },
-                cant_be_blocked(perm_id),
-                &mut limits[permanent.controller.0],
-            ));
+            // Check capacity before constructing the large row on this hot path.
+            let output = &mut rows[side];
+            output.resize_with(output.len() + 1, || {
+                Self::permanent_data(
+                    game,
+                    permanent,
+                    &characteristics,
+                    viewer,
+                    if combat.is_empty() {
+                        CombatRow::default()
+                    } else {
+                        combat.get(&perm_id).copied().unwrap_or_default()
+                    },
+                    cant_be_blocked(perm_id),
+                    &mut limits[permanent.controller.0],
+                )
+            });
         }
         rows
     }
 
-    fn populate_stack_objects(&mut self, game: &Game, viewer: Option<PlayerId>) {
+    fn populate_stack_objects(&mut self, game: &Game, viewer: Option<&View<'_>>) {
         let mut descriptions = TriggerDescriptions::default();
+        let adds_types =
+            !game.state.stack_objects.is_empty() && game.has_off_battlefield_creature_types();
         self.stack_objects.reserve(game.state.stack_objects.len());
         for object in game.state.stack_objects.iter().rev() {
             self.stack_objects.push(Self::stack_object_data(
@@ -2188,6 +2380,7 @@ impl Observation {
                 object,
                 viewer,
                 &mut descriptions,
+                adds_types,
             ));
         }
     }
@@ -2200,6 +2393,7 @@ impl Observation {
         zone: ZoneType,
         side: PlayerId,
         added_colors: u8,
+        adds_types: bool,
     ) {
         let (player, cards) = if side.0 == self.agent.player_index as usize {
             (&mut self.agent, &mut self.agent_cards)
@@ -2208,14 +2402,14 @@ impl Observation {
         };
         let card = VisibleCard::new(game, id, zone, added_colors);
         player.graveyard_lessons += i32::from(card.graveyard_lesson(zone));
-        cards.push(Self::card_data(game, id, zone, card, false));
+        cards.push(Self::card_data(game, id, zone, card, false, adds_types));
     }
 
     fn permanent_data(
         game: &Game,
         permanent: &Permanent,
         characteristics: &Characteristics,
-        viewer: Option<PlayerId>,
+        viewer: Option<&View<'_>>,
         combat: CombatRow,
         cant_be_blocked_this_turn: bool,
         limits: &mut Option<ActivationLimits>,
@@ -2347,6 +2541,14 @@ impl Observation {
                 kinds.push(kind.name().to_string());
             }
         }
+        let (targeted_by_controller, targeted_by_opponent) = if turn.targeted_this_turn.is_empty() {
+            (false, false)
+        } else {
+            (
+                turn.targeted_by(permanent.object, permanent.controller),
+                turn.targeted_by(permanent.object, PlayerId(1 - permanent.controller.0)),
+            )
+        };
         permanent::PermanentData {
             chosen: match permanent.chosen.as_deref() {
                 Some(crate::state::permanent::ValueChoice::Objects(_)) => None,
@@ -2385,7 +2587,7 @@ impl Observation {
             registry_key: if !face_down && copy_timestamp.is_none() {
                 face.catalog_id()
             } else if let Some(viewer) = viewer {
-                game.observed_permanent_definition(viewer, permanent)
+                viewer.observed_permanent_definition(permanent)
             } else {
                 game.observed_source_definition(permanent.object)
             }
@@ -2416,9 +2618,12 @@ impl Observation {
                     .map(|d| d.name().to_string())
                     .collect()
             },
+            noted_mana_types: permanent.noted_mana_types,
             class_level: permanent.class_level,
             chosen_modes: permanent.chosen_mode_indices().collect(),
             loyalty_activated_this_turn: permanent.loyalty_activated_this_turn,
+            further_loyalty_activations_this_turn: permanent.further_loyalty_activations_this_turn,
+            once_triggers_used: permanent.spent_triggers().len() as i32,
             once_each_turn_used: if turn.ability_uses_this_turn.is_empty() {
                 0
             } else {
@@ -2432,11 +2637,17 @@ impl Observation {
                     .count() as i32
             },
             granted_firebending: i32::from(characteristics.firebending),
-            temp_subtypes: characteristics.added_subtypes.clone(),
+            toxic: characteristics.toxic_value() as u32,
+            temp_subtypes: characteristics
+                .added_subtypes
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
             cant_be_blocked_this_turn,
             is_animated: characteristics.is_animated,
             has_exile_link: game.state.exile_links.iter().any(|link| {
-                link.source == permanent.object
+                link.held_by_source()
+                    && link.source == permanent.object
                     && game.state.zones.zone_of(link.exiled_object) == Some(ZoneType::Exile)
             }),
             counters: if permanent.counters.is_empty() {
@@ -2451,6 +2662,8 @@ impl Observation {
             },
             counters_put_this_turn,
             opponent_counters_put_this_turn,
+            targeted_this_turn: targeted_by_controller,
+            opponent_targeted_this_turn: targeted_by_opponent,
             // An enchanted player is named by its player id, which shares
             // the object reference space (CR 303.4, 702.5d).
             attached_to: permanent
@@ -2477,9 +2690,14 @@ impl Observation {
                 .name_set
                 .then(|| characteristics.name.to_string()),
             // All creature types is projected by its shared-effect row.
-            creature_types: characteristics
-                .creature_types_set
-                .then(|| characteristics.creature_types.listed().to_vec()),
+            creature_types: characteristics.creature_types_set.then(|| {
+                characteristics
+                    .creature_types
+                    .listed()
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect()
+            }),
             is_granted_land: characteristics.is_land() && !object.types.is_land(),
             attacked_permanent: combat.attacked_permanent,
             blocking: if permanent.attacking {
@@ -2498,6 +2716,7 @@ impl Observation {
             granted_mana_activations,
             face_down,
             dealt_damage_this_turn: permanent.history.taken_this_turn(),
+            damage_received_this_turn: turn.damage_received_by(permanent.object),
             has_dealt_damage: permanent.history.dealt_damage(),
             has_dealt_damage_this_turn: permanent.history.dealt_this_turn(),
             tapped_this_turn: permanent.history.tapped_this_turn(),
@@ -2571,11 +2790,12 @@ impl Observation {
             owner_id: game.state.players[live.owner.0].id.0 as i32,
             is_token: !live.is_card(),
             characteristics: permanent::CharacteristicsData {
-                name: characteristics.name.clone(),
+                name: characteristics.name.to_string(),
                 text_box: Arc::clone(&object.text_box),
                 power: characteristics.power,
                 toughness: characteristics.toughness,
                 printed_loyalty: object.loyalty,
+                printed_defense: object.defense,
                 is_legendary: characteristics.is_legendary,
                 is_ally,
                 is_lesson,
@@ -2611,15 +2831,30 @@ impl Observation {
         zone: ZoneType,
         card: VisibleCard,
         drawn_this_turn: bool,
+        adds_types: bool,
     ) -> CardData {
         let (colors, color_sources) = Self::off_board_colors(game, id, card.color_override);
         let mut characteristics = Self::printed_characteristics_data(game, id, card.is_lesson);
         (characteristics.power, characteristics.toughness) = card.power_toughness;
+        characteristics.is_ally |= adds_types
+            && game
+                .effective_off_battlefield_subtypes(id)
+                .is_some_and(|subtypes| subtypes.iter().any(|t| t == "Ally"));
         if game.state[id].kind() == crate::state::game_object::ObjectKind::Emblem {
-            characteristics.name = game
-                .agenda_label(id)
-                .unwrap_or_else(|| game.unnamed_label(id).into());
-            characteristics.text_box = Arc::clone(&game.state[id].retained_base().1.text_box);
+            characteristics.name = game.unnamed_label(id).into();
+            let (definition, face) = game.state[id].retained_base();
+            characteristics.text_box = Arc::clone(&face.text_box);
+            if default_content_pack().stable_key(definition) == Some("emblem.the_ring") {
+                // CR 701.54c. Each printed line is one successive ability.
+                let count = game.state.players[game.state[id].owner.0].ring_temptations;
+                if let Some((end, _)) = face
+                    .text_box
+                    .match_indices('\n')
+                    .nth(count.saturating_sub(1) as usize)
+                {
+                    characteristics.text_box = face.text_box[..end].into();
+                }
+            }
         }
         CardData {
             characteristics,
@@ -2636,12 +2871,17 @@ impl Observation {
                 || (zone == ZoneType::Command && game.state[id].is_face_down()),
             cast_permissions: card.cast_permissions,
             x: None,
+            graveyard_rank: 0,
             from_battlefield_this_turn: card.arrival == Some(GraveyardArrival::Battlefield),
             put_into_graveyard_this_turn: card.arrival.is_some(),
             discarded_this_turn: card.arrival == Some(GraveyardArrival::Discarded),
             drawn_this_turn,
             counters: card.counters,
-            chosen_creature_type: card.chosen_creature_type,
+            chosen_creature_type: match &card.chosen {
+                Some(ValueChoice::CreatureType(name)) => Some(name.clone()),
+                _ => None,
+            },
+            chosen: card.chosen,
             colors,
             color_sources,
         }
@@ -2652,13 +2892,28 @@ impl Observation {
         object_id: ObjectId,
         is_lesson: bool,
     ) -> CharacteristicsData {
-        let object = &game.state[object_id];
+        let record = &game.state[object_id];
+        let object: &crate::state::card::PrintedCharacteristics = if record.is_face_down()
+            && game.state.zones.zone_of(object_id) == Some(ZoneType::Command)
+        {
+            record.retained_base().1
+        } else {
+            record
+        };
+        Self::printed_face_data(object, is_lesson)
+    }
+
+    pub(super) fn printed_face_data(
+        object: &crate::state::card::PrintedCharacteristics,
+        is_lesson: bool,
+    ) -> CharacteristicsData {
         CharacteristicsData {
-            name: object.name.clone(),
+            name: object.name.to_string(),
             text_box: Arc::clone(&object.text_box),
             power: object.power.unwrap_or(0),
             toughness: object.toughness.unwrap_or(0),
             printed_loyalty: object.loyalty,
+            printed_defense: object.defense,
             is_legendary: object.is_legendary(),
             is_ally: object.has_subtype("Ally"),
             is_lesson,
@@ -2678,8 +2933,9 @@ impl Observation {
     fn stack_object_data<'a>(
         game: &Game,
         stack_object: &'a StackObject,
-        viewer: Option<PlayerId>,
+        viewer: Option<&View<'_>>,
         descriptions: &mut TriggerDescriptions<'a>,
+        adds_types: bool,
     ) -> StackObjectData {
         let source = stack_object.source_object();
         let shown_source = source.is_some()
@@ -2691,17 +2947,16 @@ impl Observation {
         let source_power = game.stack_source_power(stack_object);
         let paid_amount = game.stack_paid_amount(stack_object).map(|(_, value)| value);
         // A cast still being announced has no receipt yet, but its route
-        // already says whether it is harmonize or flashback.
-        let harmonizing = match stack_object {
-            StackObject::Spell(spell) => {
-                spell.spent.was_cast_with(PlayKeyword::Harmonize)
-                    || game.pending_spell_cast().is_some_and(|(object, cast)| {
-                        object == spell.object
-                            && game.cast_keyword(object, cast) == Some(PlayKeyword::Harmonize)
-                    })
-            }
-            _ => false,
+        // already names the keyword it is cast with.
+        let cast_with = match stack_object {
+            StackObject::Spell(spell) => spell.spent.cast_keyword().or_else(|| {
+                game.pending_spell_cast()
+                    .filter(|(object, _)| *object == spell.object)
+                    .and_then(|(object, cast)| game.cast_keyword(object, cast))
+            }),
+            _ => None,
         };
+        let harmonizing = cast_with == Some(PlayKeyword::Harmonize);
         let (colors, color_sources) = match stack_object {
             StackObject::Spell(spell) => {
                 let mut bits = game.color_override_bits(spell.object, game.global_added_colors());
@@ -2741,21 +2996,30 @@ impl Observation {
                     StackObject::Spell(spell) => {
                         let card = &game.state[spell.object];
                         let mut details = Vec::new();
-                        if spell.chosen_modes.len() > 1 {
-                            details.push(super::ability_description::effects_description(
-                                &card.spell_effects_for_modes(&spell.chosen_modes),
-                            ));
+                        if spell.bound.mode_count() > 1 {
+                            use super::ability_description::effects_description;
+                            details.push(if spell.bound.has_splice() {
+                                effects_description(&spell.bound.displayed())
+                            } else {
+                                spell
+                                    .bound
+                                    .segments()
+                                    .iter()
+                                    .map(|segment| effects_description(segment.effects()))
+                                    .collect::<Vec<_>>()
+                                    .join(". ")
+                            });
                         }
                         if spell.answers.divisions.iter().any(|&amount| amount > 0) {
                             details.push(super::effect_execution::division_description(
-                                &game.visible_objects(viewer),
+                                viewer,
                                 &spell.answers.chosen,
                                 &spell.answers.divisions,
                             ));
                         }
                         // A face-down spell shows no name to label it by.
                         if card.is_face_down() {
-                            return Some(if game.shares_information(viewer, spell.controller) {
+                            return Some(if viewer.shares(spell.controller) {
                                 format!("{} (face down)", card.retained_base().1.name)
                             } else {
                                 "Face-down spell".to_string()
@@ -2764,11 +3028,11 @@ impl Observation {
                         (!details.is_empty())
                             .then(|| format!("{} — {}", card.name, details.join("; ")))
                     }
-                    StackObject::ActivatedAbility(a) => {
-                        Some(super::ability_description::effects_description(&a.effects))
-                    }
+                    StackObject::ActivatedAbility(a) => Some(
+                        super::ability_description::effects_description(&a.bound.displayed()),
+                    ),
                     StackObject::TriggeredAbility(a) => {
-                        let mut text = descriptions.stacked(game, a);
+                        let mut text = descriptions.stacked(viewer, a);
                         if let Some(event) = a
                             .context
                             .and_then(|target| game.trigger_event_label(target, viewer))
@@ -2811,17 +3075,7 @@ impl Observation {
                     .map(|lki| lki.presentation_id.0 as i32),
                 _ => None,
             },
-            chosen_mode: match stack_object {
-                StackObject::Spell(spell) => {
-                    crate::state::ability::single_mode(&spell.chosen_modes)
-                }
-                StackObject::TriggeredAbility(trigger) => {
-                    crate::state::ability::single_mode(&trigger.chosen_modes)
-                }
-                StackObject::ActivatedAbility(a) => {
-                    crate::state::ability::single_mode(&a.chosen_modes)
-                }
-            },
+            chosen_mode: crate::state::ability::single_mode(&stack_object.bound().chosen_modes()),
             ability_index: shown_source
                 .then(|| stack_object.ability_index())
                 .flatten()
@@ -2835,20 +3089,29 @@ impl Observation {
                 }
                 _ => None,
             },
-            cast_with: match stack_object {
-                StackObject::Spell(spell) => spell
-                    .spent
-                    .cast_keyword()
-                    .or(harmonizing.then_some(PlayKeyword::Harmonize))
-                    .map(|keyword| format!("{keyword:?}")),
-                _ => None,
-            },
+            cast_with: cast_with.map(|keyword| format!("{keyword:?}")),
             kicked: stack_object.kicked(),
+            buyback: matches!(stack_object, StackObject::Spell(spell) if spell.announced_costs.was_buyback_paid()),
+            evidence_collected: matches!(stack_object, StackObject::Spell(spell) if spell.announced_costs.was_evidence_collected()),
+            cast_condition_met: matches!(stack_object, StackObject::Spell(spell) if spell.cast_condition_met()),
+            additional_cost_count: game
+                .stack_additional_count(stack_object)
+                .map_or(0, |(_, n)| n),
             gift_recipient: match stack_object {
                 StackObject::Spell(spell) => spell
                     .gift_recipient
                     .map(|player| game.state.players[player.0].id.0 as i32),
                 _ => None,
+            },
+            phyrexian_paid_with_life: game.stack_compleated_payment(stack_object),
+            spliced_cards: match stack_object {
+                StackObject::Spell(spell) => spell
+                    .announced_costs
+                    .spliced()
+                    .filter_map(|(id, _)| default_content_pack().definition(id))
+                    .map(|definition| definition.printed.name.to_string())
+                    .collect(),
+                _ => Vec::new(),
             },
             sneak_defender: match stack_object {
                 StackObject::Spell(spell) => match spell.sneak_defender {
@@ -2889,7 +3152,9 @@ impl Observation {
             colors,
             color_sources,
             spell: match stack_object {
-                StackObject::Spell(spell) => Some(Self::spell_data(game, spell, viewer)),
+                StackObject::Spell(spell) => {
+                    Some(Self::spell_data(game, spell, viewer, adds_types))
+                }
                 _ => None,
             },
             targets: stack_object
@@ -2956,7 +3221,8 @@ impl Observation {
     /// controller but omit the card slot for viewers who cannot see it.
     /// A face-down battlefield source is named by its permanent (CR 708.2)
     /// and names no object when it moves to a hidden zone.
-    pub(crate) fn event_data(game: &Game, event: &GameEvent, viewer: PlayerId) -> Vec<EventData> {
+    pub(crate) fn event_data(viewer: &View<'_>, event: &GameEvent) -> Vec<EventData> {
+        let game = viewer.game;
         use crate::flow::event::DamageTarget;
         use EventEntity::{Card, Object, Player};
 
@@ -2985,7 +3251,7 @@ impl Observation {
                 let hidden = *face_down
                     || (from.is_none() && *to == ZoneType::Hand)
                     || (!to.is_public()
-                        && ((!*public_source && !game.shares_information(viewer, *controller))
+                        && ((!*public_source && !viewer.shares(*controller))
                             || departed
                                 .and_then(|object| game.hidden_card_alias(object))
                                 .is_some()));
@@ -3140,6 +3406,13 @@ impl Observation {
                 *turn_number as i32,
                 Some(*player),
             )],
+            GameEvent::Voted { player, object } => vec![Self::build_event_data(
+                EventType::Voted,
+                Some(EventEntity::Player(*player)),
+                game.object_event_ref(*object).map(Object),
+                0,
+                Some(*player),
+            )],
             // Internal trigger-plumbing events; the underlying state changes
             // are already visible via CardMoved / permanent state. A loyalty
             // activation is its stack row and the player's turn-state count.
@@ -3154,13 +3427,17 @@ impl Observation {
             | GameEvent::PermanentUntapped { .. }
             | GameEvent::PermanentTransformed { .. }
             | GameEvent::PermanentTurnedFaceUp { .. }
+            | GameEvent::DoorUnlocked { .. }
+            | GameEvent::PermanentAttached { .. }
             | GameEvent::ControlChanged { .. }
+            | GameEvent::MonarchChanged { .. }
             | GameEvent::DayNightChanged { .. }
             | GameEvent::PermanentTargeted { .. }
             | GameEvent::PlayerTargeted { .. }
             | GameEvent::SpellTargeted { .. }
             | GameEvent::CardsLeftGraveyard { .. }
             | GameEvent::CardsExiled { .. }
+            | GameEvent::CardsPutIntoLibrary { .. }
             | GameEvent::CardsDiscarded { .. }
             | GameEvent::PermanentDealtDamage { .. }
             | GameEvent::ExiledCardPlayed { .. }
@@ -3173,6 +3450,8 @@ impl Observation {
             | GameEvent::PlayerCountersPut { .. }
             | GameEvent::LastCounterRemoved { .. }
             | GameEvent::ClassLevelGained { .. }
+            | GameEvent::BecameMonstrous { .. }
+            | GameEvent::CreatureEnlisted { .. }
             | GameEvent::Scried { .. }
             | GameEvent::Proliferated { .. }
             | GameEvent::FacedDilemma { .. }
@@ -3180,7 +3459,12 @@ impl Observation {
             | GameEvent::DieRolled { .. }
             | GameEvent::Surveilled { .. }
             | GameEvent::Connived { .. }
+            | GameEvent::RingTempted { .. }
+            | GameEvent::Investigated { .. }
+            | GameEvent::Foraged { .. }
+            | GameEvent::GaveGift { .. }
             | GameEvent::AttackersDeclared { .. }
+            | GameEvent::AttackersUnblocked { .. }
             | GameEvent::BlocksAssigned(_)
             | GameEvent::CardCycled { .. }
             | GameEvent::CrewsOrSaddles { .. }
@@ -3247,10 +3531,11 @@ impl Observation {
     }
 
     fn action_option<'a>(
-        visible: &VisibleObjects<'a>,
+        visible: &View<'a>,
         action: &Action,
         trigger: Option<(&'a PendingTrigger, usize)>,
         descriptions: &mut TriggerDescriptions<'a>,
+        taps: Option<&crate::flow::payment::HelpTapChoices<'_>>,
     ) -> ActionOption {
         let (trigger, frame) = trigger.unzip();
         let game = visible.game;
@@ -3310,7 +3595,13 @@ impl Observation {
             route_mana_value,
             quota_type,
             play_route,
-            description: game.action_description_with_trigger(action, trigger, descriptions),
+            description: game.action_description_with_trigger(
+                visible,
+                action,
+                trigger,
+                descriptions,
+                taps,
+            ),
             continuation_index: frame.filter(|_| action.player() == visible.viewer),
             action_type: action.action_type(),
             pays_directly: matches!(action, Action::WaterbendTap { .. }),
@@ -3325,6 +3616,15 @@ impl Observation {
                     .activated_abilities
                     .get(*ability_index)
                     .is_some_and(|ability| ability.pays_inline()),
+                // CR 605.1a: a hand ability that adds mana and doesn't use the stack.
+                Action::ActivateCardAbility {
+                    object,
+                    player,
+                    ability_index,
+                } => game.state.card_id(*object).is_some_and(|card| {
+                    game.card_ability_in_zone(*player, card, *ability_index)
+                        .is_some_and(|ability| ability.is_mana_ability())
+                }),
                 _ => false,
             },
             announces_x: mode_index.is_some() && game.announces_x(),
@@ -3352,10 +3652,7 @@ impl Observation {
         }
     }
 
-    pub(crate) fn action_focus(
-        visible: &VisibleObjects<'_>,
-        action: &Action,
-    ) -> SmallVec<[PublicId; 2]> {
+    pub(crate) fn action_focus(visible: &View<'_>, action: &Action) -> SmallVec<[PublicId; 2]> {
         Self::routed_focus(
             visible,
             action,
@@ -3366,7 +3663,7 @@ impl Observation {
 
     /// [`Self::action_focus`] with `route`, the action's resolved play route.
     fn routed_focus(
-        visible: &VisibleObjects<'_>,
+        visible: &View<'_>,
         action: &Action,
         route: Option<PlayRoute>,
         trigger: Option<&PendingTrigger>,
@@ -3405,6 +3702,11 @@ impl Observation {
             | Action::ScryCard { object, .. }
             | Action::SelectCard { object, .. }
             | Action::LearnDiscard { object, .. } => smallvec![game.observed_object_id(*object)],
+            Action::UnlockDoor { object, .. } | Action::LockDoor { object, .. } => smallvec![game
+                .state
+                .permanent_of(*object)
+                .and_then(|id| game.state.permanents[id].as_ref())
+                .map_or_else(|| game.observed_object_id(*object), |room| room.id)],
             Action::LearnTakeLesson { object, .. } => game
                 .state
                 .card_id(*object)
@@ -3500,8 +3802,17 @@ impl Observation {
                     ) => {
                         return candidates
                             .get(*mode)
-                            .and_then(|candidate| visible.reference(candidate.source()).object)
-                            .map(|id| PublicId(id as u32))
+                            .and_then(|candidate| match candidate.focus() {
+                                crate::flow::proposed_event::ReplacementFocus::Object(object) => {
+                                    visible
+                                        .reference(object)
+                                        .object
+                                        .map(|id| PublicId(id as u32))
+                                }
+                                crate::flow::proposed_event::ReplacementFocus::Player(player) => {
+                                    Some(game.state.players[player.0].id)
+                                }
+                            })
                             .into_iter()
                             .collect();
                     }
@@ -3528,6 +3839,27 @@ impl Observation {
                         Action::ChooseMode { .. },
                         Some(Decision::PartitionPiles { looked, next, .. }),
                     ) => return smallvec![game.observed_object_id(looked[*next])],
+                    // A redirected amount is about the recipient losing it
+                    // and the destination taking it.
+                    (
+                        Action::ChooseMode { .. },
+                        Some(Decision::AllocateRedirection(allocation)),
+                    ) => {
+                        return allocation
+                            .current()
+                            .map(|recipient| recipient.target)
+                            .into_iter()
+                            .chain([allocation.destination])
+                            .filter_map(|target| match target {
+                                crate::flow::proposed_event::ProposedDamageTarget::Object(
+                                    object,
+                                ) => game.state.permanent_of(object),
+                                _ => None,
+                            })
+                            .filter_map(|permanent| game.state.permanents[permanent].as_ref())
+                            .map(|permanent| permanent.id)
+                            .collect();
+                    }
                     // An amount of combat damage is about the attacker
                     // assigning it and the blocker receiving it.
                     (
@@ -3536,8 +3868,8 @@ impl Observation {
                             attacker, blocker, ..
                         }),
                     ) => {
-                        return [attacker, blocker]
-                            .into_iter()
+                        return std::iter::once(attacker)
+                            .chain(blocker)
                             .filter_map(|object| game.state.permanent_of(*object))
                             .filter_map(|permanent| game.state.permanents[permanent].as_ref())
                             .map(|permanent| permanent.id)
@@ -3706,6 +4038,7 @@ mod card_type_tests {
             CardType::Artifact,
             CardType::Kindred,
             CardType::Battle,
+            CardType::Conspiracy,
         ];
         for mask in 0..(1 << vocabulary.len()) {
             let types = CardTypes::new(
@@ -3730,6 +4063,7 @@ mod card_type_tests {
                     is_artifact: types.is_artifact(),
                     is_kindred: types.is_kindred(),
                     is_battle: types.is_battle(),
+                    is_conspiracy: types.is_conspiracy(),
                 },
                 "type subset {mask}"
             );
@@ -3984,6 +4318,7 @@ mod focus_tests {
             controller: owner,
             duration: PlayerControlDuration::NextTurn,
             active: true,
+            extra_turn_after: false,
         });
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
         assert_eq!(game.action_space().unwrap().player, Some(owner));
@@ -4066,6 +4401,58 @@ mod characteristics_tests {
             111,
             false,
         )
+    }
+
+    #[test]
+    fn permanent_rows_match_individual_views_in_battlefield_order() {
+        use crate::state::effect::EffectDuration;
+
+        let (a, b) = (PlayerId(0), PlayerId(1));
+        let mut game = game();
+        let check = |game: &Game| {
+            for (first, second, viewer) in [(a, b, Some(a)), (b, a, Some(b)), (a, b, None)] {
+                let seat = viewer.map(|id| game.view(id).unwrap());
+                let viewer = seat.as_ref();
+                let mut expected = [Vec::new(), Vec::new()];
+                let mut limits = [None; 2];
+                for player in [first, second] {
+                    for id in game.iter_battlefield_including_phased_out(player) {
+                        let permanent = game.state.permanents[id].as_ref().unwrap();
+                        let side = usize::from(permanent.controller != first);
+                        expected[side].push(Observation::permanent_data(
+                            game,
+                            permanent,
+                            &game.characteristics(id),
+                            viewer,
+                            CombatRow::default(),
+                            false,
+                            &mut limits[permanent.controller.0],
+                        ));
+                    }
+                }
+                assert_eq!(
+                    Observation::project_permanents(game, first, viewer),
+                    expected
+                );
+            }
+        };
+        check(&game);
+        let spirit = game.create_token("token.spirit", a).unwrap();
+        let forest = game.scenario_force_battlefield(b, "Forest", true).unwrap();
+        check(&game);
+        let hidden = game.state.zones.zone_objects(ZoneType::Library, a)[0];
+        game.manifest(hidden, a);
+        game.apply_continuous(
+            None,
+            a,
+            [game.affected_permanent(forest).unwrap()],
+            Modification::Control,
+            EffectDuration::Indefinite,
+        );
+        game.refresh_control();
+        check(&game);
+        game.phase_out([spirit]);
+        check(&game);
     }
 
     #[test]
@@ -4398,16 +4785,21 @@ mod characteristics_tests {
     }
 }
 
-/// The viewer's remaining sideboard and revealed opposing candidates.
-fn visible_sideboard(
-    game: &Game,
-    viewer: PlayerId,
-) -> impl Iterator<Item = crate::state::game_object::CardId> + '_ {
-    let revealed = game
-        .revealed_outside_game()
-        .into_iter()
-        .filter_map(move |object| game.outside_game_card(game.next_player(viewer), object));
-    game.remaining_sideboard(viewer).chain(revealed)
+impl View<'_> {
+    /// The viewer's remaining sideboard and revealed opposing candidates.
+    pub(crate) fn visible_sideboard(
+        &self,
+    ) -> impl Iterator<Item = crate::state::game_object::CardId> + '_ {
+        let game = self.game;
+        let viewer = self.viewer;
+        let revealed = game
+            .revealed_outside_game()
+            .into_iter()
+            .filter(|&object| game.state.is_outside_game(object))
+            .filter_map(|object| game.state.card_id(object))
+            .filter(move |card| !game.state.players[viewer.0].sideboard.contains(card));
+        game.remaining_sideboard(viewer).chain(revealed)
+    }
 }
 
 /// Per-appearance fields of a visible card.
@@ -4420,7 +4812,7 @@ struct VisibleCard {
     cast_permissions: Vec<CastPermissionData>,
     arrival: Option<GraveyardArrival>,
     counters: BTreeMap<String, i32>,
-    chosen_creature_type: Option<String>,
+    chosen: Option<ValueChoice>,
     color_override: u8,
 }
 
@@ -4429,16 +4821,15 @@ impl VisibleCard {
         let object = &game.state[object_id];
         Self {
             color_override: game.color_override_bits(object_id, added_colors),
-            chosen_creature_type: match object.emblem_choice() {
-                Some(crate::state::permanent::ValueChoice::CreatureType(name)) => {
-                    Some(name.clone())
-                }
-                _ => None,
-            },
+            // Exact objects reach observers as policy-input edges, never as this answer.
+            chosen: object
+                .chosen_value()
+                .filter(|choice| !matches!(choice, ValueChoice::Objects(_)))
+                .cloned(),
             is_lesson: object.has_subtype("Lesson"),
             power_toughness: game.object_pt(object_id),
             id: object.id.0 as i32,
-            registry_key: object.registry_key.0 as i32,
+            registry_key: object.registry_key().0 as i32,
             is_token: matches!(
                 object.kind(),
                 crate::state::game_object::ObjectKind::Token
@@ -4471,171 +4862,177 @@ impl VisibleCard {
     }
 }
 
-/// Walk the viewer's face-up card objects in observation order. Kept separate
-/// from card data so other policy views can use the same reveal permissions.
-pub(crate) fn visit_visible_cards(
-    game: &Game,
-    visible: &VisibleObjects<'_>,
-    mut visit: impl FnMut(ObjectId, ZoneType),
-) {
-    let agent_player = visible.viewer;
-    let other = PlayerId(1 - agent_player.0);
-    let perspectives = [agent_player, other];
-    let top_access = game.library_top_access();
-    let needs_dedup = !visible.public().is_empty() || game.state.suspended_decision.is_some();
+impl View<'_> {
+    /// Walk the viewer's face-up card objects in observation order. Kept separate
+    /// from card data so other policy views can use the same reveal permissions.
+    pub(crate) fn visit_visible_cards(&self, mut visit: impl FnMut(ObjectId, ZoneType)) {
+        let game = self.game;
+        let agent_player = self.viewer;
+        let other = PlayerId(1 - agent_player.0);
+        let perspectives = [agent_player, other];
+        let top_access = game.library_top_access();
+        let needs_dedup = !self.public().is_empty() || game.state.suspended_decision.is_some();
 
-    // Only pending entries and decisions can repeat an object from a visible zone.
-    let mut seen = needs_dedup.then(HashSet::new);
-    let mut add_object = |object_id: ObjectId, zone: ZoneType| {
-        if seen.as_mut().is_none_or(|set| set.insert(object_id)) {
-            visit(object_id, zone);
-        }
-    };
-
-    // Public entrants and cards revealed to all precede retained zone moves.
-    for &object in visible.public() {
-        if let Some(zone) = game.state.zones.zone_of(object) {
-            add_object(object, zone);
-        }
-    }
-
-    for perspective in perspectives {
-        let access = top_access[perspective.0];
-        let top = || game.state.zones.top(ZoneType::Library, perspective);
-        // Public reveals precede hand cards. Private looks follow them.
-        if access == LibraryTopAccess::Public {
-            if let Some(object) = top() {
-                add_object(object, ZoneType::Library);
+        // Only pending entries and decisions can repeat an object from a visible zone.
+        let mut seen = needs_dedup.then(HashSet::new);
+        let mut add_object = |object_id: ObjectId, zone: ZoneType| {
+            if seen.as_mut().is_none_or(|set| set.insert(object_id)) {
+                visit(object_id, zone);
             }
-        }
-        if perspective == agent_player {
-            for &object in game
-                .state
-                .zones
-                .zone_objects(ZoneType::Hand, perspective)
-                .iter()
-            {
-                add_object(object, ZoneType::Hand);
-            }
-        } else {
-            for &object in visible.opponent_hand() {
-                add_object(object, ZoneType::Hand);
-            }
-        }
-        if let Some(suspended) = &game.state.suspended_decision {
-            for &object in suspended
-                .decisions()
-                .flat_map(Decision::public_pile_objects)
-                .filter(|&&object| game.state[object].owner == perspective)
-            {
-                add_object(object, ZoneType::Library);
-            }
-        }
-        for object in game.inspected_library_movers(agent_player) {
-            if game
-                .state
-                .zones
-                .contains(object, ZoneType::Library, perspective)
-            {
-                add_object(object, ZoneType::Library);
-            }
-        }
-        if !game.shares_information(agent_player, perspective) {
-            continue;
-        }
-        if access == LibraryTopAccess::Controller {
-            if let Some(object) = top() {
-                add_object(object, ZoneType::Library);
-            }
-        }
-
-        // Library objects revealed to the agent by a pending mid-resolution
-        // decision. Search candidates are derived from the current library;
-        // scry/look choices retain their exact objects. Native information
-        // sharing admits the deciding player and their controller.
-        let Some(suspended) = game.state.suspended_decision.as_ref() else {
-            continue;
         };
-        for decision in suspended.decisions() {
-            if let Decision::ChoosePile { owner, looked, .. } = decision {
-                if *owner == perspective {
-                    for object in looked {
-                        add_object(*object, ZoneType::Library);
+
+        // Public entrants and cards revealed to all precede retained zone moves.
+        for &object in self.public() {
+            if let Some(zone) = game.state.zones.zone_of(object) {
+                add_object(object, zone);
+            }
+        }
+
+        for perspective in perspectives {
+            let access = top_access[perspective.0];
+            let top = || game.state.zones.top(ZoneType::Library, perspective);
+            // Public reveals precede hand cards. Private looks follow them.
+            if access == LibraryTopAccess::Public {
+                if let Some(object) = top() {
+                    add_object(object, ZoneType::Library);
+                }
+            }
+            if perspective == agent_player {
+                for &object in game
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Hand, perspective)
+                    .iter()
+                {
+                    add_object(object, ZoneType::Hand);
+                }
+            } else {
+                for &object in self.opponent_hand() {
+                    add_object(object, ZoneType::Hand);
+                }
+            }
+            if let Some(suspended) = &game.state.suspended_decision {
+                for &object in suspended
+                    .decisions()
+                    .flat_map(Decision::public_pile_objects)
+                    .filter(|&&object| game.state[object].owner == perspective)
+                {
+                    add_object(object, ZoneType::Library);
+                }
+            }
+            for object in self.inspected_library_movers() {
+                if game
+                    .state
+                    .zones
+                    .contains(object, ZoneType::Library, perspective)
+                {
+                    add_object(object, ZoneType::Library);
+                }
+            }
+            if !self.shares(perspective) {
+                continue;
+            }
+            if access == LibraryTopAccess::Controller {
+                if let Some(object) = top() {
+                    add_object(object, ZoneType::Library);
+                }
+            }
+
+            // Library objects revealed to the agent by a pending mid-resolution
+            // decision. Search candidates are derived from the current library;
+            // scry/look choices retain their exact objects. Native information
+            // sharing admits the deciding player and their controller.
+            let Some(suspended) = game.state.suspended_decision.as_ref() else {
+                continue;
+            };
+            for decision in suspended.decisions() {
+                if let Decision::ChoosePile {
+                    owner,
+                    looked,
+                    outcome: crate::flow::decision::PileOutcome::HandOrGraveyard,
+                    ..
+                } = decision
+                {
+                    if *owner == perspective {
+                        for object in looked {
+                            add_object(*object, ZoneType::Library);
+                        }
+                    }
+                }
+            }
+            for decision in suspended
+                .decisions()
+                .filter(|d| d.player() == perspective && self.can_inspect_selection(d))
+            {
+                let objects = match decision {
+                    Decision::SearchNamed { owner, .. } => game
+                        .named_search_objects(*owner)
+                        .filter(|object_id| {
+                            game.state.zones.zone_of(*object_id) == Some(ZoneType::Library)
+                        })
+                        .collect(),
+                    Decision::SelectObjects {
+                        from: Some(domain), ..
+                    } if !domain.whole_zones().is_empty() => {
+                        domain.whole_zone_objects(game).collect()
+                    }
+                    // A search of the library and outside the game (CR 400.11)
+                    // pools both; the library cards in it are as visible to the
+                    // chooser as in a library-only search.
+                    Decision::SelectObjects {
+                        origin: SelectionOrigin::OutsideGame,
+                        from: None,
+                        pool,
+                        ..
+                    } => pool.clone(),
+                    decision @ Decision::DiscardFromRevealedHand { .. } => {
+                        game.revealed_hand_objects(decision)
+                    }
+                    decision => decision.revealed_objects().to_vec(),
+                };
+                for object_id in objects {
+                    let Some(zone) = game.state.zones.zone_of(object_id) else {
+                        continue; // Outside-game choices are projected with their owner.
+                    };
+                    if zone != ZoneType::Hand {
+                        add_object(object_id, zone);
                     }
                 }
             }
         }
-        for decision in suspended
-            .decisions()
-            .filter(|d| d.player() == perspective && game.can_inspect_selection(agent_player, d))
-        {
-            let objects = match decision {
-                Decision::SearchNamed { owner, .. } => game
-                    .named_search_objects(*owner)
-                    .filter(|object_id| {
-                        game.state.zones.zone_of(*object_id) == Some(ZoneType::Library)
-                    })
-                    .collect(),
-                Decision::SelectObjects {
-                    from: Some(SelectionDomain::Zone(source)),
-                    ..
-                } => game.selection_zone_objects(source.owner, source.zone),
-                // A search of the library and outside the game (CR 400.11)
-                // pools both; the library cards in it are as visible to the
-                // chooser as in a library-only search.
-                Decision::SelectObjects {
-                    origin: SelectionOrigin::OutsideGame,
-                    from: None,
-                    pool,
-                    ..
-                } => pool.clone(),
-                decision @ Decision::DiscardFromRevealedHand { .. } => {
-                    game.revealed_hand_objects(decision)
-                }
-                decision => decision.revealed_objects().to_vec(),
-            };
-            for object_id in objects {
-                let Some(zone) = game.state.zones.zone_of(object_id) else {
-                    continue; // Outside-game choices are projected with their owner.
-                };
-                if zone != ZoneType::Hand {
-                    add_object(object_id, zone);
+
+        for seat in [PlayerId(0), PlayerId(1)] {
+            for &object in game
+                .state
+                .zones
+                .zone_objects(ZoneType::Command, seat)
+                .iter()
+            {
+                if self.command_visible(object) {
+                    add_object(object, ZoneType::Command);
                 }
             }
         }
-    }
 
-    for seat in [PlayerId(0), PlayerId(1)] {
-        for &object in game
-            .state
-            .zones
-            .zone_objects(ZoneType::Command, seat)
-            .iter()
-        {
-            if game.command_visible(object, agent_player) {
-                add_object(object, ZoneType::Command);
+        for player in perspectives {
+            for object_id in game
+                .state
+                .zones
+                .zone_objects(ZoneType::Graveyard, player)
+                .iter()
+            {
+                add_object(*object_id, ZoneType::Graveyard);
             }
-        }
-    }
-
-    for player in perspectives {
-        for object_id in game
-            .state
-            .zones
-            .zone_objects(ZoneType::Graveyard, player)
-            .iter()
-        {
-            add_object(*object_id, ZoneType::Graveyard);
-        }
-        for object_id in game
-            .state
-            .zones
-            .zone_objects(ZoneType::Exile, player)
-            .iter()
-        {
-            // A face-down card shows only to whoever may look at it.
-            if !game.hides_face_down_exile(*object_id, agent_player) {
-                add_object(*object_id, ZoneType::Exile);
+            for object_id in game
+                .state
+                .zones
+                .zone_objects(ZoneType::Exile, player)
+                .iter()
+            {
+                // A face-down card shows only to whoever may look at it.
+                if !self.hides_exiled_card(*object_id) {
+                    add_object(*object_id, ZoneType::Exile);
+                }
             }
         }
     }
@@ -4863,6 +5260,7 @@ mod tests {
                     controller: viewer,
                     duration: PlayerControlDuration::NextTurn,
                     active: true,
+                    extra_turn_after: false,
                 });
             }
             let hidden = if controlled { card } else { absent };
@@ -4879,11 +5277,12 @@ mod tests {
                     to,
                     controller: owner,
                     discarded: false,
+                    madness_fallback: false,
                     face_down,
                     public_source: false,
                     visible: false,
                 };
-                let rows = Observation::event_data(&game, &event, viewer);
+                let rows = Observation::event_data(&game.view(viewer).unwrap(), &event);
                 let [row] = rows.as_slice() else {
                     panic!("expected one row for {event:?}");
                 };
@@ -4933,11 +5332,11 @@ mod tests {
                     card
                 };
                 assert_eq!(
-                    source(&Observation::event_data(&game, event, viewer)[0]),
+                    source(&Observation::event_data(&game.view(viewer).unwrap(), event)[0]),
                     expected
                 );
                 assert_eq!(
-                    source(&Observation::event_data(&game, event, owner)[0]),
+                    source(&Observation::event_data(&game.view(owner).unwrap(), event)[0]),
                     card
                 );
             }

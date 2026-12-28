@@ -464,3 +464,57 @@ fn recoil_on_a_stolen_permanent_makes_its_owner_discard() {
     s.assert_zone_size(1, ZoneType::Graveyard, 1);
     s.assert_zone_size(0, ZoneType::Hand, 0);
 }
+
+/// Chromatic Sphere's ability sacrifices itself and draws, so it is not a
+/// mana ability (CR 605.1a): it uses the stack and resolves into mana and a
+/// card (CR 602.2).
+#[test]
+fn chromatic_sphere_uses_the_stack() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, put_onto_battlefield},
+        inspect::permanent_named,
+        play::pay_rest,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Chromatic Sphere", "Sol Ring", "Gray Ogre"]);
+    for name in ["Chromatic Sphere", "Sol Ring"] {
+        put_onto_battlefield(&mut s, 0, name);
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let sphere = permanent_named(&s, "Chromatic Sphere");
+    activate(&mut s, sphere, 0);
+    pay_rest(&mut s);
+    assert!(
+        !s.game().state.stack_objects.is_empty(),
+        "the activation waits on the stack"
+    );
+}
+
+/// Chromatic Sphere's ability is offered at priority, but not while another
+/// spell's cost is being paid: it is not a mana ability (CR 605.1a, CR 601.2g).
+#[test]
+fn chromatic_sphere_cannot_be_activated_while_paying_a_cost() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand, put_onto_battlefield},
+        inspect::{has_action, permanent_named},
+        play::cast_card,
+    };
+    use managym::agent::action::Action;
+
+    let mut s = five_color_unfunded_setup(&["Chromatic Sphere", "Sol Ring"]);
+    for name in ["Chromatic Sphere", "Sol Ring"] {
+        put_onto_battlefield(&mut s, 0, name);
+    }
+    let ring = move_to_hand(&mut s, "Sol Ring");
+    let sphere = permanent_named(&s, "Chromatic Sphere");
+    let offers_sphere = |s: &mut crate::support::game::Scenario| {
+        has_action(
+            s,
+            |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == sphere),
+        )
+    };
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(offers_sphere(&mut s), "offered at priority");
+    cast_card(&mut s, ring);
+    assert!(!offers_sphere(&mut s), "not offered mid-payment");
+}

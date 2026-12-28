@@ -13,9 +13,11 @@ and covers both authored cards and reprints. It cannot detect upstream
 edits by itself.
 
 Use `--dump-missing` to write JSONL stubs to stdout. Verify any prefilled
-witness against the ruling text and the CR before retaining it, paraphrase the
-ruling, and drop the authoring-only `comment`. The missing zero-ruling keys
-and census report are on stderr. The existing ledger stays unchanged.
+witness (or `existing_tests` hint when multiple witnesses exist for the hash)
+against the ruling text and the CR before retaining it, paraphrase the ruling,
+and drop the authoring-only `comment` and `existing_tests` fields. The missing
+zero-ruling keys and census report are on stderr. The existing ledger stays
+unchanged.
 
 The synthetic census tests exercise reprints, deduplication, date changes,
 shared classification, stale needs, and malformed input without the network:

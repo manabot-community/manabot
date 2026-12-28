@@ -74,7 +74,7 @@ fn external_scenarios_ledger_is_valid() {
             tested_engines.insert(engine);
         }
         status
-            .validate(&modules)
+            .validate_scenario(&modules)
             .unwrap_or_else(|error| panic!("{label}: {error}"));
     }
 

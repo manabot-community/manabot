@@ -39,6 +39,21 @@ fn bloom_tender_taps_for_its_own_color_when_ready() {
     assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("G"));
 }
 
+/// Cranial Insertion 4324 Q6: Bloom Tender reads permanent colors, not what the
+/// lands and the colorless Talisman could produce, so it adds only green.
+#[test]
+fn bloom_tender_ignores_what_other_permanents_could_produce() {
+    let mut s = five_color_unfunded_setup(&["Bloom Tender", "Talisman of Curiosity"]);
+    let tender = s.force_permanent_on_battlefield(0, "Bloom Tender");
+    s.force_permanent_on_battlefield(0, "Talisman of Curiosity");
+    s.force_permanent_on_battlefield(0, "Island");
+    s.force_permanent_on_battlefield(0, "Forest");
+    clear_summoning_sickness(&mut s, tender);
+    s.allow_priority_floats();
+    tap_bloom_tender(&mut s, tender);
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("G"));
+}
+
 #[test]
 fn bloom_tender_counts_distinct_effective_colors_of_controlled_permanents() {
     let mut s = five_color_unfunded_setup(&["Bloom Tender", "Gray Ogre", "Progenitus"]);

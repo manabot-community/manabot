@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pitfight · Local table</title>
+<style>
+  body { max-width: 58rem; margin: auto; padding: 4vw; background: #10191b; color: #faf4e2; font: 1rem/1.6 system-ui }
+  h1 { font: bold 3.6rem Georgia; margin: 0 }
+  h2, summary { color: #f5be73 }
+  section, details { padding: 1rem 0; border-top: 1px solid #40585a; margin-top: 1rem }
+  input, select, button, textarea { color: inherit; background: #213437; border: 1px solid #638687; padding: .5rem; border-radius: .35rem; font: inherit }
+  button, summary { cursor: pointer }
+  button:hover { background: #385658 }
+  button.primary { background: #f5be73; color: #10191b; font-weight: bold }
+  .row { display: flex; flex-wrap: wrap; gap: .7rem; align-items: center }
+  textarea, pre { width: 100%; box-sizing: border-box; max-height: 24rem; overflow: auto }
+  #error { color: #ffad98 }
+</style>
+<h1>Pitfight</h1>
+<p>Trusted local demo · Both seats share this browser. Replays contain private cards.</p>
+<div class="row">
+  <select id="sample" aria-label="Match"><option value="round1">Round 1</option><option value="carryover">Carryover</option></select>
+  <label>Seed <input id="seed" inputmode="numeric" size="21" value="7"></label>
+  <button class="primary" id="start">New match</button>
+</div>
+<p id="error" role="alert">Loading Pitfight…</p>
+<section>
+  <div class="row">
+    <label>Viewing <select id="seat"><option value="0">Seat 0</option><option value="1">Seat 1</option></select></label>
+    <strong id="status" aria-live="polite"></strong>
+  </div>
+  <p id="hand"></p>
+  <p id="field"></p>
+  <h2 id="heading">Legal choices</h2>
+  <div id="choices" class="row"></div>
+  <pre id="result"></pre>
+</section>
+<details><summary>Viewer state</summary><pre id="view"></pre></details>
+<details><summary>Private replay</summary>
+  <p>Choose the matching preset before restoring.</p>
+  <textarea id="replay" aria-label="Replay JSON" rows="4"></textarea>
+  <button id="save">Export replay</button> <button id="restore">Restore replay</button>
+</details>
+<script type="module" src="./app.mjs"></script>
+</html>

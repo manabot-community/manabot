@@ -161,6 +161,20 @@
     "text_box": "{T}: Create X 1/1 red Goblin creature tokens, where X is the number of Goblins you control."
   },
   {
+    "key": "m13.murder",
+    "scryfall_id": "c8676f02-cf1e-4d40-a0c5-6e5a97417898",
+    "name": "Murder",
+    "mana_cost": "{1}{B}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "text_box": "Destroy target creature."
+  },
+  {
     "key": "m13.omniscience",
     "scryfall_id": "1088f33e-cb5f-4248-ae8e-280c4e41f291",
     "name": "Omniscience",
@@ -175,5 +189,30 @@
       }
     ],
     "text_box": "You may cast spells from your hand without paying their mana costs."
+  },
+  {
+    "key": "m13.thragtusk",
+    "scryfall_id": "28667c8b-d02c-4e57-a050-1549207b65d1",
+    "name": "Thragtusk",
+    "mana_cost": "{4}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Beast"],
+    "power": 5,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "GainLife", "amount": 5}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "LeavesTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.beast_3_3_g", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, you gain 5 life.\nWhen this creature leaves the battlefield, create a 3/3 green Beast creature token."
   }
 ]

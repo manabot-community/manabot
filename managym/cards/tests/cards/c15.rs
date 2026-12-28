@@ -1,11 +1,21 @@
 //! Tests for cards filed in `src/c15.rs`, in card order.
 
 use crate::support::{
-    game::{five_color_setup, pin_top, until_end_of_turn},
+    game::{five_color_setup, pin_top, until_end_of_turn, Scenario},
     inspect::tapped,
     play::{cast, choose_mode, settle},
 };
-use managym::state::{effect::Modification, game_object::PlayerId, zone::ZoneType};
+use managym::{
+    agent::{
+        action::{Action, ActionSpaceKind},
+        observation::Observation,
+    },
+    state::{
+        effect::Modification,
+        game_object::{ObjectId, PlayerId, Target},
+        zone::ZoneType,
+    },
+};
 
 /// Dread Summons has each player mill X cards as one move, and its caster
 /// creates a tapped Zombie for each creature card among them, whoever's
@@ -86,34 +96,37 @@ fn command_beacon_sacrifice_ability_does_nothing_without_a_commander() {
     s.assert_zone_size(0, ZoneType::Battlefield, 0);
 }
 
-fn cast_bolt_with_mastery(s: &mut crate::support::game::Scenario) {
+fn mastery_offer(s: &mut Scenario, name: &str) -> (ObjectId, ObjectId, ObjectId) {
     use crate::support::game::{force_new_card_in_hand, plant_in_graveyard};
-    use crate::support::inspect::{now, offered_cards, zone_of};
-    use crate::support::play::{cast_card, select_card};
-    use managym::state::game_object::Target;
+    use crate::support::play::{cast_card, pass_until};
 
-    let bolt = plant_in_graveyard(s, 0, "Lightning Bolt");
+    let original = plant_in_graveyard(s, 0, name);
     let mastery = force_new_card_in_hand(s, 0, "Mizzix's Mastery");
-    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
     s.set_player_mana_pool(0, "3R");
     cast_card(s, mastery);
-    assert!(s.choose_target(Target::GraveyardCard(bolt)));
-    for _ in 0..4 {
-        if !offered_cards(s).is_empty() {
-            break;
-        }
-        s.pass_priority();
-    }
-    let offered = offered_cards(s);
-    assert_eq!(offered.len(), 1, "one copy of Lightning Bolt is offered");
-    s.assert_exact_restore(|s| {
-        assert_eq!(offered_cards(s), offered);
-        select_card(s, offered[0]);
-        assert!(s.choose_target(Target::Player(PlayerId(1))));
-        settle(s);
-    });
-    assert_eq!(zone_of(s, now(s, bolt)), Some(ZoneType::Exile));
-    assert_eq!(zone_of(s, now(s, mastery)), Some(ZoneType::Exile));
+    assert!(s.choose_target(Target::GraveyardCard(original)));
+    pass_until(s, ActionSpaceKind::LookAndSelect);
+    let space = s.action_space();
+    assert_eq!(space.player, Some(PlayerId(0)));
+    let [Action::SelectCard { object, .. }, Action::Decline { .. }] = space.actions.as_slice()
+    else {
+        panic!("expected a free {name} cast and decline");
+    };
+    assert_eq!(s.game().state[*object].name, name);
+    assert!(!s.game().state[*object].is_card());
+    assert_eq!(s.game().state.zones.zone_of(*object), Some(ZoneType::Exile));
+    (original, mastery, *object)
+}
+
+fn cast_bolt_copy(s: &mut Scenario, copy: ObjectId) {
+    use crate::support::{
+        inspect::top_spell,
+        play::{pass_until, select_card},
+    };
+    select_card(s, copy);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    pass_until(s, ActionSpaceKind::Priority);
+    assert_eq!(top_spell(s).cast_from, Some(ZoneType::Exile));
 }
 
 /// Mizzix's Mastery exiles an instant or sorcery from the graveyard, offers
@@ -122,12 +135,29 @@ fn cast_bolt_with_mastery(s: &mut crate::support::game::Scenario) {
 #[test]
 fn mizzixs_mastery_casts_a_copy_of_the_exiled_card_and_exiles_itself() {
     let mut s = five_color_setup(&["Mizzix's Mastery", "Lightning Bolt"]);
-    cast_bolt_with_mastery(&mut s);
+    let (bolt, mastery, copy) = mastery_offer(&mut s, "Lightning Bolt");
+    s.assert_exact_restore(|s| {
+        cast_bolt_copy(s, copy);
+        settle(s);
+    });
+    for card in [bolt, mastery] {
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, card),
+            Some(ZoneType::Exile)
+        );
+    }
     assert_eq!(s.life(1), 17);
 }
 
 #[test]
 fn prosper_ignores_the_copy_cast_by_mizzixs_mastery() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{counters_of, keywords, now, visible_permanent, zone_of},
+        play::{activate_first, cast_card, choose, enter_and_settle},
+    };
+    use managym::state::{card::Keyword, permanent::CounterKind};
+
     let mut s = five_color_setup(&[
         "Mizzix's Mastery",
         "Lightning Bolt",
@@ -135,21 +165,108 @@ fn prosper_ignores_the_copy_cast_by_mizzixs_mastery() {
         "Gwen Stacy",
         "Shadow of the Goblin",
         "Appa, Steadfast Guardian",
+        "Gray Ogre",
     ]);
-    s.force_permanent_on_battlefield(0, "Prosper, Tome-Bound");
+    let top = pin_top(&mut s, &["Gray Ogre", "Forest"]);
+    enter_and_settle(&mut s, "Gwen Stacy");
+    let ghost = s.battlefield_permanents_named(0, "Gwen Stacy")[0];
+    s.set_player_mana_pool(0, "2URW");
+    activate_first(&mut s, ghost);
+    settle(&mut s);
+    let face = s.game().characteristics(ghost);
+    assert_eq!((face.power, face.toughness), (4, 4));
+    for keyword in [Keyword::Flying, Keyword::Vigilance, Keyword::Haste] {
+        assert!(keywords(&s, ghost).has(keyword));
+    }
+
+    let prosper = s.force_permanent_on_battlefield(0, "Prosper, Tome-Bound");
     s.force_permanent_on_battlefield(0, "Appa, Steadfast Guardian");
     s.force_permanent_on_battlefield(0, "Shadow of the Goblin");
-    let ghost = s.force_permanent_on_battlefield(0, "Gwen Stacy");
-    s.game_mut()
-        .transform_permanent(ghost, managym::flow::zones::TransformCause::Instruction);
+    let hand = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let (bolt, mastery, copy) = mastery_offer(&mut s, "Lightning Bolt");
+    let chooser = Observation::for_player(s.game(), PlayerId(0));
+    assert!(chooser
+        .action_space
+        .actions
+        .iter()
+        .map(|a| a.action_type)
+        .eq(s.action_space().actions.iter().map(Action::action_type)));
+    let opponent = Observation::for_player(s.game(), PlayerId(1));
+    assert!(opponent.action_space.actions.is_empty());
+    assert!(opponent
+        .opponent_cards
+        .iter()
+        .all(|card| !matches!(card.zone, ZoneType::Hand | ZoneType::Library)));
 
-    cast_bolt_with_mastery(&mut s);
-    assert_eq!(s.life(1), 16, "Lightning Bolt plus Shadow of the Goblin");
-    assert_eq!(s.battlefield_permanents_named(0, "Ally Token").len(), 1);
-    assert_eq!(crate::support::inspect::counters(&s, ghost), 1);
-    assert!(s
-        .battlefield_permanents_named(0, "Treasure Token")
-        .is_empty());
+    let check_rewards = |s: &Scenario, counters, treasures| {
+        assert_eq!(counters_of(s, ghost, CounterKind::PlusOnePlusOne), counters);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Treasure Token").len(),
+            treasures
+        );
+    };
+    let check_exile = |s: &Scenario| {
+        s.assert_zone_size(0, ZoneType::Exile, 3);
+        for card in [bolt, mastery, top[0]] {
+            assert_eq!(zone_of(s, card), Some(ZoneType::Exile));
+        }
+    };
+
+    let offer = s.snapshot();
+    s.assert_exact_restore(|s| {
+        choose(s, |a| matches!(a, Action::Decline { .. }));
+        settle(s);
+        check_exile(s);
+        check_rewards(s, 0, 0);
+        assert_eq!(s.life(1), 20);
+        assert!(s.battlefield_permanents_named(0, "Ally Token").is_empty());
+    });
+
+    // CR 707.12 and 108.2: the copy is cast from exile but isn't a card.
+    s.restore(&offer);
+    s.assert_exact_restore(|s| {
+        cast_bolt_copy(s, copy);
+        let view = Observation::for_player(s.game(), PlayerId(0));
+        assert!(view
+            .stack_objects
+            .iter()
+            .any(|o| o.spell.as_ref().is_some_and(|spell| spell.is_copy)));
+        let triggered = |id| {
+            view.stack_objects
+                .iter()
+                .any(|o| o.source_permanent_id == Some(visible_permanent(s.game(), &view, id).id))
+        };
+        assert!(triggered(ghost));
+        assert!(!triggered(prosper));
+        settle(s);
+        check_exile(s);
+        check_rewards(s, 1, 0);
+        let face = s.game().characteristics(ghost);
+        assert_eq!((face.power, face.toughness), (5, 5));
+        assert_eq!(s.life(1), 16, "Lightning Bolt plus Shadow of the Goblin");
+        assert_eq!(s.battlefield_permanents_named(0, "Ally Token").len(), 1);
+    });
+
+    // Gwen's play permission survives transformation. Compare identical spells.
+    for (ogre, counters, treasures) in [(hand, 1, 0), (top[0], 2, 1)] {
+        s.set_player_mana_pool(0, "2R");
+        cast_card(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
+        check_rewards(&s, counters, treasures);
+    }
+
+    activate_first(&mut s, ghost);
+    settle(&mut s);
+    check_rewards(&s, 0, 1);
+    let forest = now(&s, top[1]);
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Exile));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == forest),
+    );
+    settle(&mut s);
+    check_rewards(&s, 1, 2);
 }
 
 /// Mizzix's Mastery overloaded exiles every instant and sorcery in the
@@ -229,25 +346,8 @@ fn pathbreaker_ibex_with_negative_greatest_power_adds_nothing() {
 /// exiled original and Mizzix's Mastery as the only cards in exile.
 #[test]
 fn mizzixs_mastery_copy_that_is_not_cast_ceases_to_exist() {
-    use crate::support::game::{force_new_card_in_hand, plant_in_graveyard};
-    use crate::support::inspect::offered_cards;
-    use crate::support::play::cast_card;
-    use managym::state::game_object::Target;
-
     let mut s = five_color_setup(&["Mizzix's Mastery", "Lightning Bolt"]);
-    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
-    let mastery = force_new_card_in_hand(&mut s, 0, "Mizzix's Mastery");
-    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
-    s.set_player_mana_pool(0, "3R");
-    cast_card(&mut s, mastery);
-    assert!(s.choose_target(Target::GraveyardCard(bolt)));
-    for _ in 0..4 {
-        if !offered_cards(&s).is_empty() {
-            break;
-        }
-        s.pass_priority();
-    }
-    assert_eq!(offered_cards(&s).len(), 1);
+    mastery_offer(&mut s, "Lightning Bolt");
     settle(&mut s); // declines the offered cast
     assert_eq!(s.life(1), 20, "no copy was cast");
     s.assert_zone_size(0, ZoneType::Exile, 2);
@@ -434,7 +534,7 @@ fn mystic_confluence_copy_keeps_modes_and_resolves_targets_before_drawing() {
     for target in [first, second] {
         assert!(s.choose_target(Target::Permanent(target)));
     }
-    assert_eq!(top_spell(&s).chosen_modes, [1, 1, 2]);
+    assert_eq!(top_spell(&s).bound.chosen_modes().as_slice(), [1, 1, 2]);
     s.drain_events();
     resolve_top(&mut s);
     let hand_moves: Vec<_> = s
@@ -460,4 +560,162 @@ fn mystic_confluence_copy_keeps_modes_and_resolves_targets_before_drawing() {
     );
     assert_eq!(hand_moves[2].0, Some(ZoneType::Library));
     assert_eq!(s.game().state.stack_objects.len(), 1);
+}
+
+/// Fiery Confluence ruling: a copy keeps the chosen modes and only offers new targets.
+#[test]
+fn fiery_confluence_copy_keeps_modes_and_chooses_new_targets() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::top_spell,
+        play::{cast, choose_mode, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Fiery Confluence", "Fork", "Sol Ring"]);
+    let a = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let b = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let c = s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.set_player_mana_pool(0, "2RR");
+    cast(&mut s, "Fiery Confluence");
+    for mode in [1, 2, 2] {
+        choose_mode(&mut s, mode);
+    }
+    for target in [a, b] {
+        assert!(s.choose_target(Target::Permanent(target)));
+    }
+    let confluence = s.game().state.stack_objects.last().unwrap().as_target();
+    s.set_player_mana_pool(0, "RR");
+    cast(&mut s, "Fork");
+    assert!(s.choose_target(confluence));
+    resolve_top(&mut s);
+    for target in [b, c] {
+        assert!(s.choose_target(Target::Permanent(target)));
+    }
+    assert_eq!(top_spell(&s).bound.chosen_modes().as_slice(), [1, 2, 2]);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+    s.assert_life(1, 16);
+}
+
+/// Fiery Confluence repeats modes: two 1-damage sweeps and one 2-damage hit
+/// resolve in sequence, and a repeated artifact mode takes a target each time.
+#[test]
+fn fiery_confluence_repeats_modes_and_targets_each_artifact_mode() {
+    use crate::support::game::five_color_unfunded_setup;
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Fiery Confluence", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "2RR");
+    cast(&mut s, "Fiery Confluence");
+    for mode in [0, 0, 1] {
+        choose_mode(&mut s, mode);
+    }
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    s.assert_life(1, 18);
+
+    let mut s = five_color_unfunded_setup(&["Fiery Confluence", "Sol Ring"]);
+    let first = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let second = s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.set_player_mana_pool(0, "2RR");
+    cast(&mut s, "Fiery Confluence");
+    for mode in [1, 2, 2] {
+        choose_mode(&mut s, mode);
+    }
+    assert!(s.choose_target(Target::Permanent(first)));
+    assert!(s.choose_target(Target::Permanent(second)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+    s.assert_life(1, 18);
+}
+
+/// CR 700.2d / Fiery Confluence ruling: modes resolve in printed order (the offer
+/// only advances through them), and a repeated mode is a separate damage event each time.
+#[test]
+fn fiery_confluence_follows_printed_order_with_one_damage_event_per_repeat() {
+    use crate::support::game::five_color_unfunded_setup;
+    use managym::flow::event::{DamageTarget, GameEvent};
+    let mut s = five_color_unfunded_setup(&["Fiery Confluence", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "2RR");
+    cast(&mut s, "Fiery Confluence");
+    choose_mode(&mut s, 1);
+    assert!(
+        !s.action_space().actions.iter().any(|a| matches!(
+            a,
+            managym::agent::action::Action::ChooseMode { mode: 0, .. }
+        )),
+        "a repeated or later mode may follow, but an earlier printed mode may not"
+    );
+    for mode in [1, 1] {
+        choose_mode(&mut s, mode);
+    }
+    settle(&mut s);
+    let hits: Vec<_> = s
+        .game()
+        .state
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            GameEvent::DamageDealt { target, amount, .. } => Some((target.clone(), *amount)),
+            _ => None,
+        })
+        .collect();
+    let player_hits: Vec<_> = hits
+        .iter()
+        .filter(|hit| matches!(hit.0, DamageTarget::Player(_)))
+        .collect();
+    assert_eq!(player_hits.len(), 3);
+    assert!(player_hits.iter().all(|hit| hit.1 == 2));
+    s.assert_life(1, 14);
+}
+
+/// Fiery Confluence resolves against its remaining legal targets, and with
+/// none left it does nothing at all, including its untargeted modes.
+#[test]
+fn fiery_confluence_with_every_target_illegal_does_not_resolve() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_card},
+        inspect::card_of,
+    };
+    use managym::state::game_object::Target;
+    for gone in [1, 2] {
+        let mut s = five_color_unfunded_setup(&["Fiery Confluence", "Sol Ring"]);
+        let rings = [
+            s.force_permanent_on_battlefield(1, "Sol Ring"),
+            s.force_permanent_on_battlefield(1, "Sol Ring"),
+        ];
+        s.set_player_mana_pool(0, "2RR");
+        cast(&mut s, "Fiery Confluence");
+        for mode in [1, 2, 2] {
+            choose_mode(&mut s, mode);
+        }
+        for ring in rings {
+            assert!(s.choose_target(Target::Permanent(ring)));
+        }
+        for ring in &rings[..gone] {
+            let card = card_of(&s, *ring);
+            move_card(&mut s, card, ZoneType::Graveyard);
+        }
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+        s.assert_life(1, if gone == 2 { 20 } else { 18 });
+    }
+}
+
+#[test]
+fn mastery_fireball_copy_is_cast_from_exile_for_five_damage() {
+    let name = "Delayed Blast Fireball";
+    let mut s = five_color_setup(&["Mizzix's Mastery", name]);
+    let (original, mastery, copy) = mastery_offer(&mut s, name);
+    crate::support::play::select_card(&mut s, copy);
+    settle(&mut s);
+    assert_eq!(s.life(1), 15);
+    for card in [original, mastery] {
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, card),
+            Some(ZoneType::Exile)
+        );
+    }
 }

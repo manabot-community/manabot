@@ -30,6 +30,52 @@
     "text_box": "{3}, Sacrifice this creature: Search your library for up to two basic land cards, put them onto the battlefield tapped, then shuffle."
   },
   {
+    "key": "ths.chained_to_the_rocks",
+    "scryfall_id": "a5af083f-5820-4185-ac04-4c4368f7703c",
+    "name": "Chained to the Rocks",
+    "mana_cost": "{W}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "You"},
+          "card_type": "Land",
+          "subtype": "Mountain"
+        }
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "UntilSourceLeaves"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Enchant Mountain you control\nWhen this Aura enters, exile target creature an opponent controls until this Aura leaves the battlefield."
+  },
+  {
     "key": "ths.dragon_mantle",
     "scryfall_id": "d97b1080-9001-4751-b2f5-7f56d9f58dff",
     "name": "Dragon Mantle",
@@ -237,6 +283,36 @@
       }
     ],
     "text_box": "Indestructible\nAs long as your devotion to red is less than five, Purphoros isn't a creature.\nWhenever another creature you control enters, Purphoros deals 2 damage to each opponent.\n{2}{R}: Creatures you control get +1/+0 until end of turn."
+  },
+  {
+    "key": "ths.sylvan_caryatid",
+    "scryfall_id": "d40b65c1-b24d-492d-81b9-d8474ebdc08c",
+    "name": "Sylvan Caryatid",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Plant"],
+    "power": 0,
+    "toughness": 3,
+    "keywords": ["defender", "hexproof"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Defender, hexproof\n{T}: Add one mana of any color."
   },
   {
     "key": "ths.temple_of_abandon",

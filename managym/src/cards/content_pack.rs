@@ -20,19 +20,21 @@ use managym_cards as _;
 
 use super::fixtures;
 use super::names::{NameCandidate, NameVocabulary};
-#[cfg(any(feature = "python", test))]
-use super::tokens::{definition_tokens_unchecked, name_value, TokenKind};
 use crate::agent::observation::KeywordData;
 use crate::allocator::immortal;
+use crate::compiler::{self, CompiledFace};
+use crate::flow::history_reads::HistoryMask;
 use crate::state::{
-    ability::{Ability, PaymentCost},
+    ability::{ContextMask, PaymentCost},
     card::{
         AdditionalCost, CardDefId, CardDefinition, CardSets, EmblemDefinition, InsetSpell,
         MeldResultDefinition, ObjectDefinition, PrintedCharacteristics, SpellProfile,
-        StaticAbility, TokenDefinition,
+        TokenDefinition,
     },
+    dungeon::{DungeonDefinition, DungeonId, DungeonRoomDefinition},
     game_object::{
-        CopiableValues, Object, ObjectKind, PermanentLki, PlayerId, PublicId, TransformingFaces,
+        CopiableValues, Object, ObjectKind, Orientation, PermanentLki, PlayerId, PublicId,
+        TransformingFaces,
     },
 };
 
@@ -59,9 +61,30 @@ pub struct ContentPackManifest {
 pub enum DefinitionKind {
     Card,
     BackFace,
+    /// The back face of a transforming token (CR 111.10i).
+    TokenBackFace,
     MeldResult,
     Token,
     Emblem,
+}
+
+/// Printed geometry. Only a double-faced front points to a second row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CardLayout {
+    Single,
+    Transforming(CardDefId),
+    Modal(CardDefId),
+    Split,
+    Adventure,
+}
+
+impl CardLayout {
+    fn back(self) -> Option<CardDefId> {
+        match self {
+            Self::Transforming(back) | Self::Modal(back) => Some(back),
+            Self::Single | Self::Split | Self::Adventure => None,
+        }
+    }
 }
 
 /// A registered definition and the catalog metadata excluded from its digest.
@@ -69,14 +92,20 @@ pub enum DefinitionKind {
 pub struct CatalogRow {
     pub definition: ObjectDefinition,
     pub kind: DefinitionKind,
+    pub layout: CardLayout,
+    pub front_of_back: Option<CardDefId>,
     /// A made-up card for rules tests, in no set file.
     pub fixture: bool,
+    compiled: CompiledFace,
+    inset: Option<Box<CompiledFace>>,
+    split_left: Option<Box<CompiledFace>>,
 }
 
 #[derive(Clone)]
 pub struct ContentPack {
     pub schema_version: u32,
     sets: CardSets,
+    dungeons: Arc<[DungeonDefinition]>,
     cards_by_name: BTreeMap<String, CardDefId>,
     emblems_by_key: BTreeMap<&'static str, CardDefId>,
     tokens_by_key: BTreeMap<&'static str, CardDefId>,
@@ -85,6 +114,8 @@ pub struct ContentPack {
     names: OnceLock<Arc<NameVocabulary>>,
     digest: OnceLock<String>,
     public_definitions: OnceLock<Vec<serde_json::Value>>,
+    pub(crate) queries: compiler::CatalogQueries,
+    history: OnceLock<Vec<HistoryMask>>,
 }
 
 static DEFAULT_CONTENT_PACK: OnceLock<ContentPack> = OnceLock::new();
@@ -134,46 +165,114 @@ fn state_digest_binds_a_token_when_it_enters_the_game() {
 /// A catalog program that can request cards from outside the game.
 #[cfg(any(feature = "python", test))]
 pub(crate) fn accesses_outside_game(id: CardDefId) -> bool {
-    static ACCESS: OnceLock<Vec<bool>> = OnceLock::new();
-    ACCESS
-        .get_or_init(|| {
-            let pack = default_content_pack();
-            let variant = TokenKind::Variant as u16;
-            let learn = (variant, name_value("Effect::Learn"));
-            let outside = (variant, name_value("ObjectSelector::OutsideGame"));
-            pack.definitions()
-                .map(|definition| {
-                    definition_tokens_unchecked(definition, pack)
-                        .expect("serializable definition")
-                        .into_iter()
-                        .any(|token| token == learn || token == outside)
-                })
-                .collect()
-        })
-        .get(id.0 as usize)
-        .copied()
-        .unwrap_or(false)
+    default_content_pack()
+        .row(id)
+        .is_some_and(|row| row.compiled.accesses_outside_game)
 }
 
-/// What the definition can read from the mana on its payment receipt.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct SpentManaRead {
-    pub(crate) colors: bool,
-    pub(crate) sources: bool,
+#[test]
+fn outside_game_access_matches_the_catalog_programs() {
+    use super::tokens::{definition_tokens_unchecked, name_value, TokenKind};
+
+    let pack = default_content_pack();
+    let access = ["Effect::Learn", "ObjectSelector::OutsideGame"]
+        .map(|name| (TokenKind::Variant as u16, name_value(name)));
+    for (id, row) in pack.definition_entries() {
+        let tokens = definition_tokens_unchecked(row, pack).unwrap();
+        assert_eq!(
+            accesses_outside_game(id),
+            tokens.iter().any(|token| access.contains(token)),
+            "{}",
+            row.name
+        );
+    }
 }
 
-pub(crate) fn spent_mana_read(id: CardDefId) -> Option<SpentManaRead> {
-    static READS: OnceLock<Vec<Option<SpentManaRead>>> = OnceLock::new();
-    READS
-        .get_or_init(|| {
-            default_content_pack()
-                .definitions()
-                .map(crate::flow::history_reads::spent_mana_read)
-                .collect()
-        })
-        .get(id.0 as usize)
-        .copied()
-        .flatten()
+#[test]
+fn catalog_layout_links_both_faces_of_cards_and_tokens() {
+    let pack = default_content_pack();
+    for (id, row) in pack.rows() {
+        let back = pack.back_face_row(id);
+        assert_eq!(
+            back.map(|(_, face)| face.name.as_str()),
+            row.definition.back_face.as_deref()
+        );
+        if let Some((back, _)) = back {
+            assert_eq!(pack.card_of_face(back), id);
+            assert_eq!(
+                matches!(row.layout, CardLayout::Modal(_)),
+                row.definition.modal_back
+            );
+        }
+        if matches!(
+            row.kind,
+            DefinitionKind::BackFace | DefinitionKind::TokenBackFace
+        ) {
+            assert_eq!(pack.back_face_row(pack.card_of_face(id)).unwrap().0, id);
+        } else {
+            assert_eq!(pack.card_of_face(id), id);
+        }
+    }
+}
+
+#[test]
+fn copied_room_keeps_its_doors_separate_from_its_physical_faces() {
+    let pack = default_content_pack();
+    let player = PlayerId(0);
+    let room = pack
+        .instantiate("Unholy Annex // Ritual Chamber", player, PublicId(1))
+        .unwrap();
+    let mut card = pack
+        .instantiate("Cecil, Dark Knight", player, PublicId(2))
+        .unwrap();
+    let original = card.clone();
+    let faces = pack.transforming_faces(&card).unwrap();
+    let wire = serde_json::to_value(&faces).unwrap();
+    assert_eq!(wire["back_up"], false);
+    assert!(wire.get("orientation").is_none());
+    card.become_copy_of_values(pack.copiable_values(&room), Some(faces.clone()), &[]);
+    card.show_room_doors(true, false);
+    assert_eq!(card.name, "Unholy Annex");
+    card.show_transforming_face(faces.turned_over());
+    assert!(card.is_transformed());
+    assert_eq!(card.name, "Unholy Annex");
+    assert_eq!(card.copiable_face().name, room.name);
+
+    let revealed = card.clone();
+    card.turn_face_down(Arc::clone(PrintedCharacteristics::cloaked()));
+    assert!(card.copy().is_none());
+    assert_eq!(card.masked_copy().unwrap().0, room.definition_id);
+    assert_eq!(card.retained_base().0, original.definition_id);
+    assert!(card.copiable_face().name.is_empty());
+    assert!(card.turn_face_up());
+    assert_eq!(card, revealed);
+    card.show_room_doors(true, true);
+    assert_eq!(card.name, room.name);
+    card.mint_appearance(
+        Some(crate::state::zone::ZoneType::Battlefield),
+        crate::state::zone::ZoneType::Graveyard,
+        false,
+    );
+    assert_eq!(card, original);
+}
+
+#[test]
+fn late_registration_compiles_the_new_face_and_its_keyword_trigger() {
+    use crate::state::{ability::Effect, card::StaticAbility};
+    let mut pack = default_content_pack().clone();
+    let mut card = fixtures::thornwood_arbor();
+    card.printed.name = "Warded Student".into();
+    card.printed
+        .statics
+        .push(StaticAbility::Ward(PaymentCost::Life(1)));
+    card.printed.spell_effects = vec![Effect::Learn].into();
+    pack.register_card(card);
+
+    let id = pack.definition_id("Warded Student").unwrap();
+    let face = &pack.definition(id).unwrap().printed;
+    assert!(matches!(face.abilities.as_slice(), [trigger] if trigger.is_ward()));
+    assert!(pack.compiled(id, face).unwrap().accesses_outside_game);
+    assert!(pack.compiled(id, &Arc::new((**face).clone())).is_none());
 }
 
 /// Whether the visible face has a prototype card's alternative mana cost.
@@ -236,15 +335,19 @@ impl ContentPack {
                     // Retain fixture back faces to preserve recorded name-choice indices.
                     DefinitionKind::BackFace => true,
                     DefinitionKind::Card | DefinitionKind::MeldResult => !row.fixture,
-                    DefinitionKind::Token | DefinitionKind::Emblem => false,
+                    DefinitionKind::Token
+                    | DefinitionKind::TokenBackFace
+                    | DefinitionKind::Emblem => false,
                 };
-                if !nameable {
+                // Preserve name indices. CR 315.3 keeps conspiracies out of
+                // every zone where the chosen name can match.
+                if !nameable || row.definition.types.is_conspiracy() {
                     continue;
                 }
                 let card = &row.definition;
                 if let Some((left, right)) = card.split_halves() {
                     for half in [left, right] {
-                        names.insert(half.name.clone(), Some(id));
+                        names.insert(half.name.to_string(), Some(id));
                         if half.types.is_artifact() {
                             artifacts.insert(half.name.as_str());
                         }
@@ -252,10 +355,10 @@ impl ContentPack {
                     }
                     continue;
                 }
-                names.insert(card.name.clone(), Some(id));
+                names.insert(card.name.to_string(), Some(id));
                 let inset = card.inset.as_ref().map(|inset| inset.characteristics());
                 if let Some(face) = inset {
-                    names.entry(face.name.clone()).or_insert(None);
+                    names.entry(face.name.to_string()).or_insert(None);
                 }
                 if row.fixture {
                     continue;
@@ -423,12 +526,15 @@ impl Default for ContentPack {
         let mut out = Self {
             schema_version: CONTENT_PACK_SCHEMA_VERSION,
             sets,
+            dungeons: (sets.dungeons)().into(),
             cards_by_name: BTreeMap::new(),
             tokens_by_key: BTreeMap::new(),
             emblems_by_key: BTreeMap::new(),
             names: OnceLock::new(),
             digest: OnceLock::new(),
             public_definitions: OnceLock::new(),
+            queries: Default::default(),
+            history: OnceLock::new(),
             rows: Vec::with_capacity(rows.len()),
             definition_digests: Vec::with_capacity(rows.len()),
         };
@@ -443,6 +549,7 @@ impl Default for ContentPack {
         for result in (sets.meld_results)() {
             out.register_meld_result(result);
         }
+        crate::state::symbol::NameId::freeze_catalog();
         out
     }
 }
@@ -466,6 +573,11 @@ impl<'a> Authored<'a> {
 }
 
 impl ContentPack {
+    /// CR 309.2. The catalog writer emits one graph per DungeonId in enum order.
+    pub fn dungeon_room(&self, id: DungeonId, room: u8) -> Option<&DungeonRoomDefinition> {
+        self.dungeons[id as usize].rooms.get(usize::from(room))
+    }
+
     /// Append `definition`, and then its back face, as the next rows.
     ///
     /// Registration is the catalog's one normalization of a definition: ward
@@ -479,15 +591,16 @@ impl ContentPack {
     }
 
     pub(super) fn register_card_faces(&mut self, card: &CardDefinition, fixture: bool) {
-        self.register(ObjectDefinition::card(card), DefinitionKind::Card, fixture);
+        let front = self.register(ObjectDefinition::card(card), DefinitionKind::Card, fixture);
         // A double-faced card's back face is its own row, right after its
         // front, so a transformed permanent observes and tokenizes as it.
         if let Some(back_face) = card.back_face.as_deref() {
-            self.register(
+            let back = self.register(
                 ObjectDefinition::face(back_face.clone()),
                 DefinitionKind::BackFace,
                 fixture,
             );
+            self.link_faces(front, back);
         }
     }
 
@@ -505,7 +618,15 @@ impl ContentPack {
 
     /// Append `token`'s object definition as the next row, found by its key.
     pub fn register_token(&mut self, token: &TokenDefinition) {
-        self.register(ObjectDefinition::token(token), DefinitionKind::Token, false);
+        let front = self.register(ObjectDefinition::token(token), DefinitionKind::Token, false);
+        if let Some(back_face) = token.back_face.as_deref() {
+            let back = self.register(
+                ObjectDefinition::token_face(back_face.clone()),
+                DefinitionKind::TokenBackFace,
+                false,
+            );
+            self.link_faces(front, back);
+        }
     }
 
     fn register_emblem(&mut self, emblem: &EmblemDefinition) {
@@ -523,21 +644,38 @@ impl ContentPack {
         );
     }
 
+    fn link_faces(&mut self, front: CardDefId, back: CardDefId) {
+        let row = &mut self.rows[front.0 as usize];
+        row.layout = if row.definition.modal_back {
+            CardLayout::Modal(back)
+        } else {
+            CardLayout::Transforming(back)
+        };
+        self.rows[back.0 as usize].front_of_back = Some(front);
+    }
+
     /// Index card faces by name and tokens and emblems by key.
-    fn register(&mut self, mut definition: ObjectDefinition, kind: DefinitionKind, fixture: bool) {
+    fn register(
+        &mut self,
+        mut definition: ObjectDefinition,
+        kind: DefinitionKind,
+        fixture: bool,
+    ) -> CardDefId {
+        let compiled =
+            compiler::lower(&mut definition, &mut self.queries).expect("valid card definition");
+        let compile_inset =
+            |face| Box::new(compiler::analyze_face(face, None).expect("valid inset"));
+        let inset = definition
+            .inset
+            .as_ref()
+            .map(|spell| compile_inset(spell.characteristics()));
+        let split_left = definition
+            .split_halves()
+            .map(|(left, _)| compile_inset(left));
         self.names.take();
         self.digest.take();
         self.public_definitions.take();
-        let keyword_triggers: Vec<Ability> = definition
-            .statics
-            .iter()
-            .flat_map(StaticAbility::keyword_triggers)
-            .collect();
-        if !keyword_triggers.is_empty() {
-            Arc::make_mut(&mut definition.printed)
-                .abilities
-                .extend(keyword_triggers);
-        }
+        self.history.take();
         let definition_id = CardDefId(
             self.rows
                 .len()
@@ -546,6 +684,7 @@ impl ContentPack {
         );
         let (object_kind, keys) = match kind {
             DefinitionKind::Token => (ObjectKind::Token, Some(&mut self.tokens_by_key)),
+            DefinitionKind::TokenBackFace => (ObjectKind::Token, None),
             DefinitionKind::Emblem => (ObjectKind::Emblem, Some(&mut self.emblems_by_key)),
             DefinitionKind::Card | DefinitionKind::BackFace | DefinitionKind::MeldResult => {
                 (ObjectKind::Card, None)
@@ -561,24 +700,34 @@ impl ContentPack {
         } else {
             assert!(
                 self.cards_by_name
-                    .insert(definition.name.clone(), definition_id)
+                    .insert(definition.name.to_string(), definition_id)
                     .is_none(),
                 "duplicate card definition {}",
                 definition.name
             );
         }
+        let layout = match definition.inset {
+            Some(InsetSpell::Split { .. }) => CardLayout::Split,
+            Some(InsetSpell::Adventure(_)) => CardLayout::Adventure,
+            _ => CardLayout::Single,
+        };
         self.rows.push(CatalogRow {
+            layout,
+            front_of_back: None,
+            compiled,
+            inset,
+            split_left,
             definition,
             kind,
             fixture,
         });
         self.definition_digests.push(OnceLock::new());
+        definition_id
     }
 
     pub(crate) fn back_face_row(&self, front: CardDefId) -> Option<(CardDefId, &ObjectDefinition)> {
-        self.definition(front)?.back_face.as_ref()?;
-        let back = CardDefId(front.0 + 1);
-        Some((back, &self.rows[back.0 as usize].definition))
+        let back = self.row(front)?.layout.back()?;
+        Some((back, self.definition(back)?))
     }
 
     /// Both faces of a double-faced card use their registered face rows. A
@@ -603,10 +752,8 @@ impl ContentPack {
             if object.is_transformed() {
                 return Some((object.definition_id, object.copiable_face()));
             }
-            return object
-                .casts_back_face()
-                .then(|| self.back_face_row(object.definition_id))
-                .flatten()
+            return self
+                .back_face_row(object.definition_id)
                 .map(|(id, row)| (id, &row.printed));
         }
         object
@@ -638,6 +785,52 @@ impl ContentPack {
             SpellProfile::BackFace => self
                 .back_face_row(definition)
                 .map_or(printing, |(_, back)| &back.printed),
+        }
+    }
+
+    /// Whether some card asks if a spell with this name was cast earlier
+    /// (CR 601.2i). Only these names are kept in the cast history, so games
+    /// without such a card record and project nothing extra.
+    pub fn watches_cast_name(&self, name: &str) -> bool {
+        self.queries.cast_names.contains(name)
+    }
+
+    /// A match pool can reach a row through tokens, emblems, melds or
+    /// back faces. Resolve forward references only after registration.
+    pub(crate) fn transitive_history(&self, id: CardDefId) -> HistoryMask {
+        self.history
+            .get_or_init(|| self.catalog_history())
+            .get(id.0 as usize)
+            .copied()
+            .unwrap_or(HistoryMask::ALL)
+    }
+
+    fn catalog_history(&self) -> Vec<HistoryMask> {
+        let mut masks = Vec::with_capacity(self.len());
+        let mut edges = Vec::new();
+        for (id, row) in self.rows() {
+            masks.push(row.compiled.history);
+            let children = compiler::history_children(
+                self,
+                &row.compiled.references,
+                row.definition.back_face.as_deref(),
+            );
+            for child in children {
+                edges.push((id.0 as usize, child.map(|id| id.0 as usize)));
+            }
+        }
+
+        // A cycle stabilizes once no row gains another bit.
+        loop {
+            let mut changed = false;
+            for &(parent, child) in &edges {
+                let reads = masks[parent].union(child.map_or(HistoryMask::ALL, |i| masks[i]));
+                changed |= reads != masks[parent];
+                masks[parent] = reads;
+            }
+            if !changed {
+                return masks;
+            }
         }
     }
 
@@ -679,6 +872,40 @@ impl ContentPack {
         self.tokens_by_key.get(key).copied()
     }
 
+    /// Copy exceptions and scenario edits can retain an id while changing the face.
+    pub(crate) fn compiled(
+        &self,
+        id: CardDefId,
+        face: &PrintedCharacteristics,
+    ) -> Option<&CompiledFace> {
+        let row = self.row(id)?;
+        if std::ptr::eq(&*row.definition.printed, face) {
+            return Some(&row.compiled);
+        }
+        let inset = row.definition.inset.as_ref()?;
+        if std::ptr::eq(&**inset.characteristics(), face) {
+            return row.inset.as_deref();
+        }
+        match inset {
+            InsetSpell::Split { left, .. } if std::ptr::eq(&**left, face) => {
+                row.split_left.as_deref()
+            }
+            _ => None,
+        }
+    }
+
+    pub(crate) fn trigger_reads(
+        &self,
+        id: CardDefId,
+        face: &PrintedCharacteristics,
+        slot: usize,
+    ) -> ContextMask {
+        self.compiled(id, face).map_or_else(
+            || face.abilities[slot].trigger_rule().context_reads(),
+            |compiled| compiled.triggers[slot].reads,
+        )
+    }
+
     pub fn definition(&self, id: CardDefId) -> Option<&ObjectDefinition> {
         self.row(id).map(|row| &row.definition)
     }
@@ -687,13 +914,9 @@ impl ContentPack {
         self.rows.get(id.0 as usize)
     }
 
-    /// The card whose face `id` is: a back face's front, registered just
-    /// before it; any other row is its own card.
+    /// Back faces belong to their front. Every other row is its own card.
     pub fn card_of_face(&self, id: CardDefId) -> CardDefId {
-        match self.row(id) {
-            Some(row) if row.kind == DefinitionKind::BackFace => CardDefId(id.0 - 1),
-            _ => id,
-        }
+        self.row(id).and_then(|row| row.front_of_back).unwrap_or(id)
     }
 
     /// Immutable public characteristics reused by every capture of this content
@@ -716,10 +939,13 @@ impl ContentPack {
                             "power": card.power,
                             "toughness": card.toughness, "kicker": card.optional_cost(),
                             "ward": card.ward().and_then(PaymentCost::mana),
-                            "is_token": row.kind == DefinitionKind::Token,
+                            "is_token": matches!(row.kind, DefinitionKind::Token | DefinitionKind::TokenBackFace),
                         });
                         if let Some(loyalty) = card.loyalty {
                             public["printed_loyalty"] = loyalty.into();
+                        }
+                        if let Some(defense) = card.defense {
+                            public["printed_defense"] = defense.into();
                         }
                         // A ward with a life component states it here; the key
                         // is absent when the ward costs no life.
@@ -760,7 +986,9 @@ impl ContentPack {
             return None;
         }
         match object.form {
-            Some(_) => object.form_faces().map(|faces| faces.back_up),
+            Some(_) => object
+                .form_faces()
+                .map(|faces| faces.orientation == Orientation::Back),
             None => self.back_face_row(object.definition_id).map(|_| false),
         }
     }
@@ -791,29 +1019,19 @@ impl ContentPack {
         Some(TransformingFaces {
             front: (front, Arc::clone(printed)),
             back: (back, Arc::clone(&row.printed)),
-            back_up: false,
+            orientation: Orientation::Front,
         })
     }
 
-    /// The object's copiable characteristics and kind, as serialized in copy
-    /// records and canonical state. A copy covering both faces hides the back.
+    /// Runtime rows carry the shown characteristics. Transforming faces live separately.
     pub fn object_row(&self, object: &Object) -> ObjectDefinition {
-        Self::object_row_with_faces(object, self.transforming_faces(object).as_ref())
-    }
-
-    fn object_row_with_faces(
-        object: &Object,
-        faces: Option<&TransformingFaces>,
-    ) -> ObjectDefinition {
         ObjectDefinition {
             key: "",
             label: None,
             scryfall_id: None,
             printed: object.copiable_definition(),
             kind: object.kind(),
-            back_face: faces
-                .filter(|faces| !faces.back_up && !object.copy_overrides_faces())
-                .map(|faces| faces.back.1.name.clone()),
+            back_face: None,
         }
     }
 
@@ -824,14 +1042,14 @@ impl ContentPack {
             // physical printing behind (CR 707.8a, 707.2).
             Some(TransformingFaces::both(
                 (object.definition_id, object.copiable_definition()),
-                object.is_transformed(),
+                object.orientation(),
             ))
         } else {
             self.transforming_faces(object)
         };
         CopiableValues {
             definition_id: object.definition_id.catalog_id(),
-            definition: Self::object_row_with_faces(object, faces.as_ref()),
+            definition: self.object_row(object),
             faces,
             copy_overrides_faces,
             copy: object.copy().cloned(),
@@ -850,10 +1068,14 @@ impl ContentPack {
                 let Some(row) = self.row(id) else {
                     return false;
                 };
-                // A catalog back face and a single-faced copy of it both
-                // lack a back_face field, but only the former has another face.
-                if row.definition.back_face != values.definition.back_face
-                    || (values.faces.is_none() && row.kind == DefinitionKind::BackFace)
+                // A single-faced copy of either face cannot transform (CR 712.7).
+                if values.faces.is_none()
+                    && (row.layout.back().is_some() || row.front_of_back.is_some())
+                {
+                    return false;
+                }
+                if !values.copy_overrides_faces
+                    && values.exposed_back_face() != self.back_face_row(id).map(|(back, _)| back)
                 {
                     return false;
                 }
@@ -888,10 +1110,11 @@ impl ContentPack {
         if let Some(values) = lki.copiable.as_deref() {
             return values.clone();
         }
-        let definition = self
+        let mut definition = self
             .definition(lki.definition_id)
             .expect("catalog copy source")
             .clone();
+        definition.back_face = None;
         CopiableValues {
             definition_id: Some(lki.definition_id),
             faces: self.catalog_faces(lki.definition_id, &definition.printed),
@@ -931,13 +1154,16 @@ impl ContentPack {
         object_id: PublicId,
     ) -> Option<Object> {
         let row = self.definition(definition_id)?;
-        Some(Object::from_definition(
+        let mut object = Object::from_definition(
             object_id,
             owner,
             definition_id,
             Arc::clone(&row.printed),
             row.kind,
-        ))
+        );
+        // A new card starts in a deck, outside the battlefield (CR 113.6b).
+        object.show_zone_face(crate::state::zone::ZoneType::Library);
+        Some(object)
     }
 }
 
@@ -962,4 +1188,79 @@ mod token_noun_tests {
         assert_eq!(token_noun("Boo"), "Boo token");
         assert_eq!(token_noun("Marit Lage"), "Marit Lage token");
     }
+}
+
+#[test]
+fn late_registration_resolves_history_through_created_tokens() {
+    use crate::state::ability::{Effect, EffectValue};
+    let mut pack = default_content_pack().clone();
+    pack.register_card(CardDefinition {
+        key: "test.investigator",
+        scryfall_id: "",
+        printed: PrintedCharacteristics {
+            name: "Late Investigator".into(),
+            spell_effects: vec![Effect::Investigate {
+                token: "token.late".into(),
+            }]
+            .into(),
+            ..Default::default()
+        },
+        back_face: None,
+    });
+    let parent = pack.definition_id("Late Investigator").unwrap();
+    assert_eq!(pack.transitive_history(parent), HistoryMask::ALL);
+    pack.register_token(&TokenDefinition {
+        key: "token.late",
+        scryfall_id: None,
+        printed: PrintedCharacteristics {
+            name: "Late Token".into(),
+            spell_effects: vec![
+                Effect::draw_cards(EffectValue::ManaSpentToCast { color: None }),
+                Effect::Investigate {
+                    token: "token.late".into(),
+                },
+            ]
+            .into(),
+            ..Default::default()
+        },
+        back_face: None,
+    });
+    let child = pack.token_id("token.late").unwrap();
+    assert_eq!(pack.row(parent).unwrap().compiled.spent, None);
+    assert_eq!(
+        pack.row(child).unwrap().compiled.spent,
+        Some(Default::default())
+    );
+    for id in [parent, child] {
+        assert_eq!(pack.transitive_history(id), HistoryMask::MANA_SPENT);
+    }
+}
+
+#[test]
+fn edited_face_has_its_own_board_and_history_reads() {
+    use crate::state::ability::{Effect, TriggeredAbility};
+    let pack = default_content_pack();
+    let id = pack.definition_id("Forest").unwrap();
+    let printed = &pack.definition(id).unwrap().printed;
+    let original = pack.compiled(id, printed).unwrap();
+    let mut edited = printed.clone();
+    Arc::make_mut(&mut edited)
+        .abilities
+        .push(TriggeredAbility::enters(vec![Effect::NoteManaTypeSpent]));
+    assert!(pack.compiled(id, &edited).is_none());
+    Arc::make_mut(&mut edited)
+        .abilities
+        .push(TriggeredAbility::enters(vec![Effect::CopyTriggeringObject]));
+    assert_eq!(
+        pack.trigger_reads(id, &edited, 1),
+        ContextMask::TRIGGERING_OBJECT
+    );
+    let changed = compiler::analyze_face(&edited, None).unwrap();
+    assert_ne!(original.board, changed.board);
+    assert_eq!(original.history, HistoryMask::EMPTY);
+    assert_eq!(
+        compiler::face_history(pack, id, &edited),
+        HistoryMask::MANA_SPENT
+    );
+    assert!(crate::compiler::spent_mana_read(&edited).unwrap().colors);
 }

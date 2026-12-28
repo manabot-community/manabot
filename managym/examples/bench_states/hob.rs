@@ -48,7 +48,7 @@ pub(super) fn distinct_cards(
             row.kind == DefinitionKind::Card && !row.fixture && matches(&row.definition.printed)
         })
         .take(size)
-        .map(|row| row.definition.name.clone())
+        .map(|row| row.definition.name.to_string())
         .collect();
     assert_eq!(cards.len(), size);
     cards

@@ -1,7 +1,7 @@
 // damage.rs
 // Damage application, life changes, and cleanup.
 
-use super::history_reads::{HistoryReads, PlayerHistoryFact};
+use super::history_reads::{HistoryMask, PlayerHistoryFact};
 use crate::{
     flow::{
         event::{CombatPlayerHit, DamageTarget, EventSubject, GameEvent},
@@ -13,8 +13,8 @@ use crate::{
     state::{
         ability::{DelayedExpiry, Whose},
         card::{Keyword, Keywords, StaticAbility},
-        effect::{Affected, Modification},
-        game_object::{AbilitySource, ObjectId, PermanentId, PlayerId},
+        effect::Modification,
+        game_object::{AbilitySource, ObjectId, PermanentId, PlayerId, Target},
         permanent::CounterKind,
         predicate::CardPredicate,
         stack_object::StackObject,
@@ -64,24 +64,31 @@ impl Game {
                             .lookup_current_permanent(target)
                             .is_ok_and(|id| self.layer_view(id).is_creature()) =>
                 {
-                    Some((Affected::Object(target), CounterKind::MinusOneMinusOne))
+                    Some(CounterKind::MinusOneMinusOne)
                 }
-                ProposedDamageTarget::Player(player) if keywords.has(Keyword::Infect) => {
-                    Some((Affected::Player(player), CounterKind::Poison))
+                ProposedDamageTarget::Player(_) if keywords.has(Keyword::Infect) => {
+                    Some(CounterKind::Poison)
                 }
                 _ => None,
             };
-            if let Some((recipient, kind)) = placed {
-                // CR 120.3: the source's controller places them.
-                if let Some(mut placement) = self
-                    .source_controller(source)
-                    .and_then(|by| ProposedEvent::put_counters(recipient, kind, amount, by))
-                {
-                    if let (true, ProposedEvent::CounterChange { provenance, .. }) =
-                        (combat, &mut placement)
-                    {
-                        provenance.cause = super::proposed_event::EventCause::TurnAction;
+            // CR 120.3g / 702.164c: combat damage to a player also gives
+            // poison counters equal to the source's total toxic value.
+            if combat && matches!(target, ProposedDamageTarget::Player(_)) {
+                let toxic = self.source_toxic_value(source);
+                if toxic > 0 {
+                    if let Some(placement) = self.source_controller(source).and_then(|by| {
+                        ProposedEvent::damage_counters(target, CounterKind::Poison, toxic, by, true)
+                    }) {
+                        counters.push(placement);
                     }
+                }
+            }
+            if let Some(kind) = placed {
+                // CR 120.3: the source's controller places them.
+                if let Some(placement) = self
+                    .source_controller(source)
+                    .and_then(|by| ProposedEvent::damage_counters(target, kind, amount, by, combat))
+                {
                     counters.push(placement);
                 }
             }
@@ -267,6 +274,7 @@ impl Game {
                     target: DamageTarget::Player(player),
                     amount: amount as u32,
                     combat,
+                    only_target: false,
                 });
                 if let Some(source) = combat_source {
                     self.emit_observation_event(GameEvent::CombatDamageDealt {
@@ -298,8 +306,22 @@ impl Game {
                     source_has_deathtouch,
                 ));
                 let event_target = self.object_event_ref(object_ref);
+                if self
+                    .pool_history_reads
+                    .reads(HistoryMask::DAMAGE_RECEIVED_AMOUNT)
+                {
+                    self.state.record_damage_received(object_ref, amount as u32);
+                }
                 if let Some(source) = source {
                     self.state.damage_history_mut().record(source, object_ref);
+                    if self
+                        .pool_history_reads
+                        .reads(HistoryMask::DAMAGE_CONTROLLERS)
+                    {
+                        if let Some(controller) = self.source_controller(source) {
+                            self.state.record_damage_controller(controller, object_ref);
+                        }
+                    }
                 }
                 if view.is_creature() && deals_damage_as_counters(keywords) {
                     self.state
@@ -316,11 +338,22 @@ impl Game {
                 if view.types.is_battle() {
                     self.change_counter_total(permanent_id, CounterKind::Defense, -amount);
                 }
+                let only_target = !combat
+                    && source
+                        .and_then(|source| self.spell_on_stack(source))
+                        .is_some_and(|spell| {
+                            let chosen = spell.answers.chosen.as_slice();
+                            !chosen.is_empty()
+                                && chosen
+                                    .iter()
+                                    .all(|target| *target == Target::Permanent(permanent_id))
+                        });
                 self.emit(GameEvent::DamageDealt {
                     source,
                     target: DamageTarget::Permanent(permanent_id),
                     amount: amount as u32,
                     combat,
+                    only_target,
                 });
                 if let (Some(source), Some(target)) = (combat_source, event_target) {
                     self.emit_observation_event(GameEvent::CombatDamageDealt {
@@ -332,10 +365,15 @@ impl Game {
             }
         }
 
+        if let Some(source) =
+            source.filter(|_| self.pool_history_reads.reads(HistoryMask::DAMAGE_DEALT_LOG))
+        {
+            self.record_damage_dealt_by(source, combat, amount as u32);
+        }
         if let Some(source) = source {
             if let Ok(permanent) = self.lookup_current_permanent(source) {
                 self.state.record_damage_dealt(permanent);
-                if self.pool_history_reads.reads(HistoryReads::SOURCE_DAMAGE) {
+                if self.pool_history_reads.reads(HistoryMask::SOURCE_DAMAGE) {
                     self.state.record_damage_ever_dealt(permanent);
                 }
             }
@@ -348,6 +386,21 @@ impl Game {
         }
         result.committed = true;
         result
+    }
+
+    /// Log one damage event with its source's controller and colors as dealt.
+    fn record_damage_dealt_by(&mut self, source: ObjectId, combat: bool, amount: u32) {
+        let Some(controller) = self.source_controller(source) else {
+            return;
+        };
+        let colors = self.source_color_bits(source);
+        self.state
+            .record_damage_dealt_log(super::turn::RecordedDamageDealt {
+                controller,
+                combat,
+                amount,
+                colors,
+            });
     }
 
     pub(crate) fn change_life(&mut self, player: PlayerId, delta: i32) -> bool {
@@ -406,6 +459,17 @@ impl Game {
         }
     }
 
+    /// Effective total toxic value (CR 702.164b), falling back to LKI if the
+    /// source left the battlefield.
+    fn source_toxic_value(&self, source: ObjectId) -> i32 {
+        match self.lookup_current_permanent(source) {
+            Ok(id) => self.with_layer_view(id, |v| v.toxic_value()),
+            Err(_) => self
+                .object_lki(source)
+                .map_or(0, |lki| i32::from(lki.battlefield.toxic)),
+        }
+    }
+
     /// Damage-source keywords include until-EOT grants while the source is
     /// on the battlefield (Enter the Avatar State's lifelink), and static
     /// grants to a resolving spell (Lo and Li's Lesson spells).
@@ -444,7 +508,9 @@ impl Game {
                     ability.source_identity.map(AbilitySource::object)
                 }
             });
-        let emblems = self.emblems().map(|(_, object)| object);
+        let command = self
+            .functioning_command_objects(None)
+            .map(|(_, object)| object);
         let waiting = self
             .state
             .pending_triggers
@@ -465,7 +531,7 @@ impl Game {
                     .filter_map(|record| record.source_object),
             );
         let mut choices: Vec<(ObjectId, ObjectId)> = Vec::new();
-        for source in permanents.chain(stacked).chain(emblems).chain(waiting) {
+        for source in permanents.chain(stacked).chain(command).chain(waiting) {
             let offered = match self.state.live(source) {
                 Some(live) => live,
                 None => {
@@ -475,8 +541,8 @@ impl Game {
                     let current = self.state.object_of(card);
                     match self.state.zones.zone_of(current) {
                         Some(ZoneType::Graveyard | ZoneType::Exile | ZoneType::Command)
-                            if !self.hides_face_down_exile(current, PlayerId(0))
-                                && !self.hides_face_down_exile(current, PlayerId(1)) =>
+                            if !self.view_for_seat(PlayerId(0)).hides_exiled_card(current)
+                                && !self.view_for_seat(PlayerId(1)).hides_exiled_card(current) =>
                         {
                             current
                         }
@@ -562,13 +628,20 @@ impl Game {
         let round = self.state.turn.own_turn_round(active.0);
         // CR 603.7b: a wait for "your next turn" ends with that turn, even
         // one that ended before its end step (CR 725.1).
+        let turn_number = self.state.turn.turn_number;
         let ends = |trigger: &DelayedTrigger| {
             trigger.expiry == DelayedExpiry::ThisTurn
-                || trigger.controller == active
-                    && matches!(
-                        trigger.event,
-                        DelayedTriggerEvent::OnTurn { turn, .. } if turn <= round
-                    )
+                || match trigger.event {
+                    DelayedTriggerEvent::OnTurn {
+                        turn,
+                        any_player: true,
+                        ..
+                    } => turn <= turn_number,
+                    DelayedTriggerEvent::OnTurn { turn, .. } => {
+                        trigger.controller == active && turn <= round
+                    }
+                    _ => false,
+                }
         };
         if self.state.delayed_triggers.iter().any(ends) {
             self.state

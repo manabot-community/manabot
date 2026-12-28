@@ -23,7 +23,6 @@ use crate::{
         binding::ObjectBinding,
         card::CardDefId,
         game_object::{AttachmentTarget, ObjectId, PermanentId, PlayerId},
-        knowledge::LibraryKnowledge,
         permanent::CounterKind,
         stack_object::StackObject,
         zone::ZoneType,
@@ -170,6 +169,9 @@ pub fn validate_edit_card_name(pack: &ContentPack, name: &str) -> Result<CardDef
         .definition_id(name)
         .ok_or_else(|| AgentError(format!("game state edits: unknown card {name:?}")))?;
     let row = pack.row(definition).expect("registered card");
+    if row.definition.types.is_conspiracy() {
+        return Err(AgentError(format!("{name} cannot leave the command zone")));
+    }
     if row.kind != DefinitionKind::Card {
         return Err(AgentError(format!(
             "game state edits: {name:?} is not a front-face card"
@@ -481,7 +483,7 @@ impl Game {
                         player,
                     );
                 }
-                self.state.known_hand_mut(player).clear();
+                self.forget_hand(player);
             }
             GameStateEdit::MoveCard {
                 player,
@@ -535,11 +537,7 @@ impl Game {
                 } else if to == CardDestination::Hand {
                     let entered_definition = self.state[arrival].definition_id;
                     if known == Some(entered_definition) {
-                        *self
-                            .state
-                            .known_hand_mut(player)
-                            .entry(entered_definition)
-                            .or_default() += 1;
+                        self.remember_hand_arrival(player, entered_definition);
                     }
                 }
                 self.capture_object_move(arrival, Some(from), Some(to_zone), player);
@@ -654,8 +652,7 @@ impl Game {
                     return Some(card);
                 }
                 Hand if requested.is_none() => {
-                    let known = self.state.players[player.0]
-                        .known_hand
+                    let known = self.state.knowledge.known_hand[player.0]
                         .get(&definition)
                         .copied()
                         .unwrap_or(0);
@@ -708,8 +705,8 @@ impl Game {
     }
 
     fn unmarked_library_card(&self, player: PlayerId, object: ObjectId, position: usize) -> bool {
-        let known = &self.state.players[player.0].known_library;
-        !self.state.library_order_pins[player.0].contains(&object)
+        let known = &self.state.knowledge.known_library[player.0];
+        !self.state.knowledge.library_order_pins[player.0].contains(&object)
             && !known.public.contains_key(&position)
             && !known.own.contains_key(&position)
             && !known
@@ -749,11 +746,7 @@ impl Game {
             .arrival
             .into_id();
         if let Some(definition) = known {
-            *self
-                .state
-                .known_hand_mut(player)
-                .entry(definition)
-                .or_default() += 1;
+            self.remember_hand_arrival(player, definition);
         }
         self.capture_object_move(
             arrival,
@@ -780,7 +773,7 @@ impl Game {
                 },
                 ..Default::default()
             };
-            self.forget_zone_departure(object, Some(from), to, &entry)
+            self.forget_zone_departure(object, Some(from), to, &entry, false)
         };
         if from == ZoneType::Exile {
             self.state
@@ -813,6 +806,9 @@ impl Game {
         {
             entry.counters.change(CounterKind::Loyalty, loyalty);
         }
+        if let Some(defense) = face.defense.filter(|&n| n > 0 && face.types.is_battle()) {
+            entry.counters.change(CounterKind::Defense, defense);
+        }
         if face.is_saga() {
             entry.counters.change(CounterKind::Lore, 1);
         }
@@ -826,7 +822,12 @@ impl Game {
         } else {
             self.state.turn.turn_number
         };
-        self.install_permanent(arrival, controller, entry, entry_turn, !ready);
+        let permanent =
+            self.install_permanent(arrival, controller, entry, entry_turn, !ready, false);
+        // CR 709.5a. Moving a Room directly onto the battlefield locks both doors.
+        if self.state[arrival].copiable_face().is_room_card() {
+            self.show_room_doors(permanent);
+        }
         self.capture_object_move(arrival, from, Some(ZoneType::Battlefield), controller);
     }
 
@@ -855,7 +856,17 @@ impl Game {
         self.state.delayed_triggers_mut().retain(|trigger| {
             !matches!(trigger.event, DelayedTriggerEvent::Leaves { watched, .. } if watched == object)
         });
-        self.state.exile_links.retain(|link| link.source != object);
+        // CR 114.4: an emblem naming the source keeps reading what it exiled.
+        if !self.state.exile_links.is_empty()
+            && !self
+                .state
+                .emblem_named_objects()
+                .any(|named| named == object)
+        {
+            self.state
+                .exile_links
+                .retain(|link| !link.held_by_source() || link.source != object);
+        }
         policy_history::expire_links(self, id, Some(alias));
 
         if physical_card {
@@ -889,22 +900,8 @@ impl Game {
             .into_id();
         self.capture_object_move(arrival, Some(ZoneType::Battlefield), Some(zone), controller);
         if to == PermanentDestination::LibraryBottom {
-            self.state.library_order_pins_mut(owner).insert(arrival);
-            let bottom = self.state.zones.size(zone, owner) - 1;
             self.state.zones.reposition(zone, owner, arrival, 0);
-            let definition = self.state[arrival].definition_id;
-            let knowledge = self.state.known_library_mut(owner);
-            // A hidden or changed face supplies no public fact about the
-            // printing in the library. Only the controller may look at the
-            // card represented by a face-down permanent.
-            if shown == Some(definition) {
-                knowledge.public.insert(bottom, definition);
-                LibraryKnowledge::bound(&mut knowledge.public);
-            }
-            if owner_knows_card {
-                knowledge.own.insert(bottom, definition);
-                LibraryKnowledge::bound(&mut knowledge.own);
-            }
+            self.remember_edited_bottom(owner, arrival, shown, owner_knows_card);
         }
     }
 }

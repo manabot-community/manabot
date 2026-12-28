@@ -10,6 +10,7 @@ import type {
   ClientMessage,
   Command,
   ExperienceFrame,
+  PitfightResult,
   RecoveryEnvelope,
   ServerMessage,
 } from './types';
@@ -291,6 +292,23 @@ describe('GameSocketController presentation seam', () => {
     expect(presentationPlayer.events.at(-1)?.to_revision).toBe(
       gameStore.protocolFrame?.revision,
     );
+  });
+
+  it('takes a Pitfight battle\'s result from the move that ends it', () => {
+    gameStore.prepareForNewGame();
+    presentationPlayer.clear();
+    gameStore.applyFrame(frameAt(42));
+    const controller = new GameSocketController();
+    const result: PitfightResult = { outcome: { winner: 1 }, loss_reasons: ['life_total', null], surviving_treasures: [0, 1], revealed_upgrades: [[], []], final_poison: [0, 0] };
+
+    deliver(controller, {
+      type: 'command_outcome',
+      status: 'accepted',
+      update: { base_revision: 42, frame: frameAt(43), presentation: [], receipt: null },
+      pitfight_result: result,
+    });
+
+    expect(gameStore.pitfightResult).toEqual(result);
   });
 
   it('does not narrate protocol updates by diffing their snapshots', () => {

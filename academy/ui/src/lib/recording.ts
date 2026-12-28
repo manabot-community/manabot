@@ -1,5 +1,5 @@
 import type { SearchConfig, PendingSearch } from './search';
-import type { ExperienceFrame, Observation, PresentationEvent, PresentationLabels, RecordedPlayer, StepBoardPatch, TraceConfig } from './types';
+import type { ExperienceFrame, Observation, PresentationEvent, PitfightChoice, PitfightResult, PresentationLabels, RecordedPlayer, StepBoardPatch, TraceConfig } from './types';
 
 export interface BotDecision {
   action: number;
@@ -105,6 +105,9 @@ export interface RecordingIndex {
   track_history?: boolean;
   /** Full person-seat presentation track for recorded Play review (omitted for Watch). */
   history?: PresentationEvent[];
+  /** A Pitfight battle: the person's side, and the engine's result once it is over. */
+  pitfight?: Pick<PitfightChoice, 'scenario' | 'build'> | null;
+  pitfight_result?: PitfightResult | null;
   /** Present on imported 17Lands / Arena logs that support Ask-a-Bot evaluation. */
   arena_ask?: ArenaAskMeta;
 }

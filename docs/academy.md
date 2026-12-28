@@ -10,7 +10,8 @@ the wire contract is
 [experience protocol v1](../protocol/experience-protocol-v1.md), with state
 digests defined by [the state hash](engine.md#forks-replay-and-determinization).
 
-- [Running Academy](#running-academy): install, launch, chosen games and replays, Python, training games, card art, trained bots, troubleshooting
+- [Running Academy](#running-academy): install, launch, chosen games and replays, Pitfight, Python, training games, card art, trained bots, troubleshooting
+- [Play a Pitfight battle](#play-a-pitfight-battle)
 - [Shared decision surface](#shared-decision-surface)
 - [Playing on the board](#playing-on-the-board)
 - [Grouped decisions](#grouped-decisions)
@@ -34,8 +35,8 @@ three views:
 
 - **`/` (Play).** If you have an unfinished played game in progress, `/` opens
   straight onto its board at the pending decision. Otherwise it shows one setup
-  screen: **Play vs Bot** or **Watch Bot vs Bot**, decks, opponent, **Start**,
-  and **Play again** for the last matchup.
+  screen: **Play vs Bot**, **Watch Bot vs Bot**, or **Pitfight**, with decks or
+  presets, opponent, **Start**, and **Play again** for the last ordinary matchup.
 - **`/games` (History).** Every game in `traces_dir`, newest first, with search,
   filters, and **Open a recorded game file**. Every row has **Replay**
   (`/replay?trace=<id>`), and every unfinished played game has **Resume**
@@ -517,6 +518,90 @@ single action commits it ([controls below](#playing-on-the-board)). Decisions wi
 legal action are taken for you and never shown. Reloading the page restores the
 pending decision.
 
+### Play a Pitfight battle
+
+Start Academy and open the Round 1 deep link (or switch to **Pitfight** on the
+setup screen):
+
+```bash
+uv run --no-project managym academy
+# open http://127.0.0.1:8000/?pitfight=round1
+# (from a checkout: ./scripts/play -> http://127.0.0.1:5173/?pitfight=round1)
+```
+
+Click **Start battle** to play Round 1 with Build A, acting first against
+**Heuristic**. Each player starts at 10 life with an empty library. Drawing
+from it does nothing. There are no mulligans, decklists are closed, and the
+stage sets the maximum hand size.
+
+The result shows who won or why the battle ended in a draw, the loss reason,
+life totals, poison counters, surviving Treasures and revealed Upgrades with
+their chosen names. It counts the bot's face-down Upgrades without naming them.
+
+#### Presets and deep links
+
+| Address | Stage | What starts on the board and in hand |
+|---|---|---|
+| `/?pitfight=round1` | Stage 3 | 3-card hands, 3 basic lands, 10 life, 0 poison, 0 Treasures, no Upgrades. **Build A** is Mono-Red (`Bonecrusher Giant`, `Lightning Bolt`, `Captain Lannery Storm`); **Build B** is Jeskai (`Mantis Rider`, `Mother of Runes`, `Voice of Victory`). |
+| `/?pitfight=carryover` | Stage 4 | 4-card hands, 3 basic lands, carried Treasures and poison, and Upgrades. **Build A** adds `Goldspan Dragon`, 2 Treasures, 3 poison, and a revealed `Muzzio's Preparations (Goldspan Dragon)`. **Build B** is Mono-Green (`Great Sable Stag`, `Kitchen Finks`, `Pugnacious Hammerskull`, `Prosperous Innkeeper`), 1 Treasure, 1 poison, and a face-down `Immediate Action (Great Sable Stag)`. |
+
+Add `&build=a` or `&build=b` to choose which preset build you pilot (the bot
+pilots the other), and `&start=play` or `&start=draw` to act first or second
+(for example, `/?pitfight=carryover&build=b&start=draw`). A `/?pitfight=`
+address preselects the setup screen and waits for **Start battle**; like other
+explicit addresses, it takes precedence over an unfinished game remembered in
+`academy.game` while leaving that earlier game resumable in **History**.
+
+#### Editing your build and choosing an opponent
+
+Expand the build editor on Pitfight setup to replace cards in your opening hand
+(from the pinned 250-card Crucible pool) and change your 3 starting basic lands
+(repeats allowed). Edits validate live against the native Pitfight rules: exact
+stage hand size, pool membership, and per-seat singleton. Invalid drafts report
+the native error with a next step; cross-seat uniqueness is never checked so
+validation cannot leak the bot's build.
+
+The opponent defaults to the built-in native **Heuristic**, which runs directly
+from the standalone `managym[academy]` wheel with no `manabot` or Torch install.
+**Random** and **Passive** are also selectable; Search and trained checkpoints
+are not offered for Pitfight.
+
+#### Upgrades, privacy and after the battle
+
+Your Upgrades sit in the Command pill on your player plate. Face-down Upgrades
+show their kind and chosen card name only to you and stay inactive until you
+turn them face up through a normal priority offer (a zero-cost special action
+that does not use the stack and keeps priority). Once revealed, an Upgrade is
+visible to both players and listed in the battle result.
+
+Both preset builds are public. Setup shows both opening hands, and the
+catalog includes both sideboards and Upgrade names. You can know what the
+bot starts with because it takes the other preset build. During play and
+Replay, you see only what your seat can see. The bot's face-down Upgrades
+appear as card backs and stay hidden after the result.
+
+| Action on the result card | What carries forward |
+|---|---|
+| **Rematch** | Same scenario, both builds (including custom edits), opponent, and play/draw seat |
+| **Swap play/draw** | Keeps your build (including custom hand and basics) and reverses who acts first |
+| **Edit setup** | Returns to Pitfight setup with your current choices ready to edit |
+| **Review this battle** | Opens `/replay?trace=<id>` from the first position |
+
+- **Bot decision limit:** If a bot takes `1024` consecutive decisions without
+  handing priority back, the battle ends as **Stopped — no result**
+  (`decision_limit`, no winner or draw invented). The notice links **Open its
+  Replay** and **Edit setup**.
+  There is no total-decision cap while you are playing.
+- **History, Resume and Replay:** Pitfight battles appear in **History**
+  (`/games`) labelled **Pitfight · Round 1** or **Pitfight · Carryover** with
+  opponent deck **closed** until completion and **Pitfight · Hidden build** afterward. Unfinished battles resume across
+  tab closes and server restarts, and Replay shows **This game** numbers and the
+  full decision timeline from your seat.
+- **Unavailable on Pitfight:** **Open hands**, mid-game **Swap sides**, **Show
+  analysis** (live and in Replay), Replay **Show both hands**, and Replay **Play
+  on from here** are disabled on Pitfight battles. Pitfight battles do not
+  overwrite your ordinary **Play again** matchup.
+
 ### Rematch, swap sides and resuming
 
 Start a game against a registered policy or built-in opponent. When the game
@@ -579,10 +664,11 @@ same `--traces-dir`:
 Every unfinished played game in **History** is resumable, not only the latest
 one. Starting another game, closing the tab, 15 minutes of idle eviction from
 server memory, and stopping/restarting the server never end a game; only rules
-completion (`game_over`) or a replay error (`record_diverged`) does.
+completion (`game_over`), hitting the consecutive bot-decision limit
+(`decision_limit`), or a replay error (`record_diverged`) does.
 
 - **Explicit addresses take precedence.** Opening `/` with `?launch=`, `?demo=`,
-  `?played_from=`, a Watch launch address (`managym academy watch`), or
+  `?pitfight=`, `?played_from=`, a Watch launch address (`managym academy watch`), or
   `?hero`/`?villain`/`?opponent` opens what the address asked for; any
   unfinished game remembered in `academy.game` stays resumable in **History**.
 - **A game with nothing to resume.** The server refuses a resume with a code:
@@ -659,7 +745,13 @@ cards down face-up over their back row without shifting the battlefield. A
 plate at the left of each half shows the player, life, any publicly declared
 companion, zone counts (**Hand** is
 a count only, or **Show hand / Tuck hand** on the opponent's plate while Open
-hands is on), active player-level effects (flag statuses such as `Next creature
+hands is on), player designations (`Monarch`, `City’s blessing`, `Speed N`,
+`Ring tempted N`,
+and dungeon progress), scheduled or active player control and queued extra turns
+(for example, after **Emrakul, the Promised End**'s cast trigger resolves, the
+target's plate shows the scheduled control with its compensating extra turn,
+then hands off at untap to the active control line beside the queued extra turn),
+active player-level effects (flag statuses such as `Next creature
 has flash`, `Can't power up`, or `Can't gain life`; counts for stacked spell-cost
 reductions, damage modifiers, and extra land plays; and described player rules such as `Protection from each opponent`
 from Absolute Virtue, `Protection from everything`, or granted permissions from
@@ -667,8 +759,9 @@ Gwenom, Remorseless, all also read in the plate's accessible label), and floatin
 mana as mana symbols, with any restriction or expiry written under them and
 wrapped within
 the plate ("Floating {R}{R} normally expires at step end" shows its pips, not
-braces, and is never cut off); open a graveyard or
-exile count to list its cards. Graveyard rows distinguish same-named copies
+braces, and is never cut off); open a graveyard, command, or exile count to list its cards (inspecting **The
+Ring** in the command zone shows temptation progress and only the abilities the
+emblem has gained so far). Graveyard rows distinguish same-named copies
 with captions such as `Spider-Islanders · discarded this turn`. A player who can be targeted has an
 outlined plate. Identical permanents with the same effective abilities, status
 and choices share a pile, its count after the top copy's name ("Forest ×4"; the
@@ -698,7 +791,7 @@ sick, active restrictions, statuses, and designations (`Can't be blocked`,
 `Can't be blocked except by N or more creatures` — shortened to `N+ blockers` on
 narrow cards — `Can't block`, `Can't attack or block`, `Doesn't untap`,
 `Must attack`, `Phased out`, `Level N`, `Harnessed`, `Suspected`, `Prepared`,
-`Powered up` / `Powered up ×N`, `Struck first`, or
+`Monstrous`, `Ring-bearer`, `Left door unlocked`, `Right door unlocked`, `Powered up` / `Powered up ×N`, `Struck first`, or
 `No abilities` / `Lost base abilities`), counters (`+1/+1`, `Charge ×2`), and
 the effective battlefield abilities it has now (evergreen keywords, `Prowess`,
 `Ward`, active `Firebending N`, and — on a permanent that has lost its base
@@ -762,7 +855,9 @@ rail's moves and legal choices are set in Spectral; everything else is in Work
 Sans. The top bar shows the connection only when it has a problem.
 
 Rest the pointer on a card for a moment, or focus it with the keyboard, to
-inspect it: its rules text, type line and cost, effective keywords, keyword
+inspect it: its rules text, type line and cost, starting loyalty for
+planeswalkers (`Starting loyalty N`) and starting defense for Battles
+(`Starting defense N`, on the battlefield and in visible zones), effective keywords, keyword
 abilities (including `Flash`, and `Defender · can attack anyway` when Defender
 is overridden), surviving activated abilities after ability loss, and granted
 mana abilities while base abilities are intact (such as `{T}: Add one mana of
@@ -778,7 +873,8 @@ explain as "other effects"), and its full battlefield state (summoning sickness
 in words, attacking or blocking, active restrictions from static abilities or
 effects with their provenance — deduplicating static and continuous `MinBlockers`
 rules with the same threshold — permanent status and designations such as
-`Phased out`, `Level N`, `Harnessed`, `Suspected`, and `Prepared`, changes to
+`Phased out`, `Level N`, `Harnessed`, `Suspected`, `Prepared`, `Monstrous`,
+`Ring-bearer`, `Left door unlocked`, and `Right door unlocked`, changes to
 effective colours, power-up activations, ability loss, and permanent history
 such as `has dealt damage`, `has dealt damage this turn`, `tapped this turn`,
 and counters put on it this turn by its controller or an opponent). For example,
@@ -847,20 +943,26 @@ The rail flows from the past into the present:
 - **On the stack**: when spells or abilities are on the stack, they appear
   inline at the live tip of History (top first, pushing older history upward so
   the latest moves stay visible), each entry with its card, who controls it, and
-  any cast-provenance badge when a spell was cast via a keyword alternative or
-  special permission (such as `flashback`, `foretold`, `escape`, `warp`,
-  `evoke`, `harmonize`, `beam me up`, `disturb`, `adventure`, `mayhem`, `dash`,
-  `suspend`, `sneak`, or `prepare spell`);
-  an ability quotes its whole recorded text ("“Dragon Token — Whenever this
+  any cast-provenance badge for a keyword alternative (`evoke`), a marked
+  printed alternative (`alternative cost`), or a permission (`flashback`),
+  a `buyback paid` badge when the buyback cost was paid, and any spliced card names in
+  resolution order (for example, `spliced Through the Breach → Goryo's Vengeance`),
+  and, for a Compleated spell with printed Phyrexian symbols paid with life, the
+  life-paid count (for example, `1 Phyrexian paid with life` or `2 Phyrexian paid with life`).
+  An ability quotes its whole recorded text ("“Dragon Token — Whenever this
   attacks: add one {R}”", in its controller's words, with that controller
   beneath it; hover a cut-off row for all of it) and shows its source while
   that exact object is still visible: on the battlefield, a spell still on the
   stack (a cast trigger or cascade), a card in a graveyard, exile or the
   command zone, or a card publicly revealed in a hand to put the trigger on the
   stack (such as a miracle trigger), which stays there with its own choices. For
-  a revealed miracle, both seats see the same card’s thumbnail and printed
-  face until the card leaves hand or the trigger leaves the stack. An open
-  or declined reveal creates no trigger and reveals nothing to the opponent.
+  a revealed miracle or a card revealed in hand to splice onto a spell on the
+  stack, both seats see the same card’s thumbnail and printed face until the
+  card leaves hand or the original spell or trigger leaves the stack. A spell
+  copy keeps the names without extending the hand reveal. Splice picks stay
+  private until the caster finishes choosing. Declining after a pick reveals
+  the cards already chosen. An open or declined miracle reveal creates no
+  trigger and reveals nothing to the opponent.
   An ability whose source is gone inspects as its kind and text. The recorded
   stack entries alone set the rows and their order. A stack entry an action applies to
   is outlined. A line joins every spell or
@@ -1105,7 +1207,7 @@ items in the group.
 | Multi-card subset picks (SelectCards max > 1, Discard 2+, OpponentSplitsRevealed, KeepCreatures) | subset within engine limits | selection finishes | Planned follow-up |
 | Amount distributions (DistributeCounters, DivideAmount, AssignCombatDamage) | amount per recipient | amounts exhausted | Planned follow-up |
 | OrderTriggers | trigger order | only while no trigger asks a mode or target between picks | Planned follow-up |
-| Retarget, ManaUpfront, ManaSpend, OrderEntryChoices, OrderReplacement | — | — | Stays sequential (later options depend on earlier picks) |
+| Retarget, ManaUpfront, ManaSpend, OrderEntryChoices, OrderReplacement, OrderGraveyard | — | — | Stays sequential (later options depend on earlier picks, or raw single-step card order) |
 | ManifestDread, ChooseToExile, DiscardFromRevealedHand, OrderMeldedCards, ExileLinked, LegendRule, ChoosePile | — | — | Single step |
 
 ### Swapping sides mid-game
@@ -1202,11 +1304,16 @@ Plains for `{1}{W}` — **All legal choices** lists three rows:
 any of the three Plains on the board taps a Plains and finishes the payment.
 Selecting a choice-of-color source asks you to pick a color only when its colors lead to
 different remaining options, spent colors or floating mana; if every color
-finishes the same way, the color prompt is skipped. Non-simple mana abilities (sacrificing a
-Treasure, paying life, or paying a filter fee) keep `Activate ability: <Name>`
-and always stop.
+finishes the same way, the color prompt is skipped. Under **Manual** payment, sacrificing a
+Treasure, paying life or a filter fee, and exiling Simian Spirit Guide from
+hand prompt you when there’s a choice. Look for `Activate ability: <Name>` on
+permanents and `Activate <Name>` on cards in hand.
 
-**Mana payment** defaults to **Manual**. Choose **Automatic** to have the engine select sources, colors and spending after you accept a cost. You still choose whether to pay optional costs, which spells to cast, and which abilities to activate.
+**Mana payment** defaults to **Manual**. With **Automatic**, the engine
+selects sources, colors and spending after you accept a cost. For mandatory
+costs it tries permanents before exiling a card from hand. You still choose
+whether to pay optional costs, which spells to cast, and which abilities to
+activate.
 
 When you tap a Mountain toward a spell that costs {1}{R}, the payment prompt
 reads “{1} left · {R} floating”. The red mana stays in your pool until you
@@ -1439,7 +1546,10 @@ scheduled to be skipped and skipped turns executed at turn boundaries, cards
 drawn, discarded, milled ("You milled Grizzly Bears and Forest"), revealed or
 sacrificed, a library searched, a scry or surveil, an optional mill skipped for
 a short library ("You couldn't mill 2 cards · not enough cards in library"),
-life gained or lost other than by damage, a player losing. For example,
+life gained or lost other than by damage, becoming the monarch (`You became the
+monarch` / `Heuristic became the monarch`), voting for a permanent (`You voted
+for True-Name Nemesis` / `Heuristic voted for Grizzly Bears`, appearing as each
+vote commits before the next player votes), a player losing. For example,
 activating **Ral Zarek, Guest Lecturer**'s −7 and winning three of five flips
 records:
 
@@ -1450,8 +1560,17 @@ Activate Ral Zarek, Guest Lecturer, targeting Heuristic
 ```
 
 When your turn ends, the rail notes `Heuristic skipped a turn` before your next
-turn starts. An
-ability names its targets as a spell does. A fact about a card you may not
+turn starts. Resolving **Council's Judgment** on a split vote records each vote
+as it happens and the simultaneous exile once voting finishes:
+
+```
+Cast Council's Judgment
+  You voted for True-Name Nemesis
+  Heuristic voted for Grizzly Bears
+  True-Name Nemesis and Grizzly Bears were exiled
+```
+
+An ability names its targets as a spell does. A fact about a card you may not
 see names it by role ("a card", "a permanent"). Tapping for mana is never a line.
 
 **In what order.** The list is strictly the order things happened and is never
@@ -1748,8 +1867,8 @@ Seat 1 at the bottom and shows the toggle. Older
 Watch recordings saved before final opponent hands were captured fall back to
 the acting view at the last position and hide the checkbox there. For a game
 you played, **Show both hands** appears only once the game finishes
-(`game_over`) and is never offered on an unfinished played game, even if it was
-played with open hands. Showing both hands never enriches the bot's recorded
+(`game_over`) and is never offered on an unfinished played game (even if it was
+played with open hands) or on a closed-decklist Pitfight battle. Showing both hands never enriches the bot's recorded
 evidence or acting-view history.
 
 **Settings** holds the recording's kind and status, each seat's identity
@@ -2530,7 +2649,7 @@ omitted when empty.)
 | Field | Meaning |
 |---|---|
 | `seq` | Position on this viewer's track. |
-| `kind` | `cast`, `targeted`, `resolved`, `activated`, `triggered`, `ability_resolved`, `countered`, `passed`, `damage`, `destroyed`, `died`, `exiled`, `token_created`, `pt_changed`, `control_changed`, `counters`, `coin_flipped` (`player`, `results: bool[]`; coalesced across multi-flip effects), `turns_skipped` (`player`, `count`, `scheduled`: `true` when scheduled by a replacement, coalesced across repeat loops, and `false` when executed at a turn boundary), `searched`, `looked` (scry, surveil), `sacrificed`, `drew`, `discarded`, `milled` (cards that reached the graveyard during a keyword mill, grouped by player; reveal-and-put effects narrate as `revealed` with no `milled` line), `revealed`, `mill_skipped` (optional mill dropped under CR 701.17b when the library has fewer cards than the mill count; carries no `rule`), `land_played`, `attack_group`, `blocked`, `turn_started`, `lost`, `life` (gained or lost other than by damage; damage to a player is told only as `damage`), `day_night`. State-based deaths are told as `died` (with `rule`); spell/ability destruction is told as `destroyed`. |
+| `kind` | `cast`, `targeted`, `resolved`, `activated`, `triggered`, `ability_resolved`, `countered`, `passed`, `damage`, `destroyed`, `died`, `exiled`, `token_created`, `pt_changed`, `control_changed`, `counters`, `coin_flipped` (`player`, `results: bool[]`; coalesced across multi-flip effects), `turns_skipped` (`player`, `count`, `scheduled`: `true` when scheduled by a replacement, coalesced across repeat loops, and `false` when executed at a turn boundary), `searched`, `looked` (scry, surveil), `sacrificed`, `drew`, `discarded`, `milled` (cards that reached the graveyard during a keyword mill, grouped by player; reveal-and-put effects narrate as `revealed` with no `milled` line), `revealed`, `mill_skipped` (optional mill dropped under CR 701.17b when the library has fewer cards than the mill count; carries no `rule`), `land_played`, `attack_group`, `blocked`, `turn_started`, `lost`, `life` (gained or lost other than by damage; damage to a player is told only as `damage`), `day_night`, `monarch` (`player`), `voted` (`player`, `object`). State-based deaths are told as `died` (with `rule`); spell/ability destruction is told as `destroyed`. |
 | `cause` | Optional; omitted when root. The `seq` of the earlier event this one follows from. A move is one of the player-choice kinds (`cast`, `activated`, `land_played`, `attack_group`, `blocked`, `passed`) with no `cause` and no `rule`. |
 | `rule` | Optional; omitted when chosen by a player. The state-based, turn-based, or resolution rule (`illegal_targets`) that did it. |
 | `labels` | Viewer-safe names and definition keys for the exact objects and stack entries cited by this event. Older recordings may omit them. See **Names and definition keys** below. |
@@ -2726,7 +2845,8 @@ attempt metadata commit in one transaction, and legacy JSON traces remain
 read-only. Each game is keyed by its id (`attempts.id`) and saved at start and
 at each surfaced revision. Disconnecting, starting another game, 15-minute idle
 eviction and server restart do not end a game — only authoritative rules
-completion (`game_over`) or a runtime/divergence error (`record_diverged`) does.
+completion (`game_over`), hitting the consecutive bot-decision limit
+(`decision_limit`), or a runtime/divergence error (`record_diverged`) does.
 History and Replay name three statuses: `active` (in progress), `completed`
 and `stopped`. Existing databases keep legacy `interrupted` rows and legacy
 `stopped` rows (`server_restart`, `server_shutdown`, `session_expired`,

@@ -3,19 +3,20 @@ use super::{
     answer, fact, field, number, program, variant, AnswerLabel, PolicyInputError, Program,
     Projection, TextTerm, TokenKind,
 };
+use crate::state::stack_object::AdditionalCostKind;
 use crate::{
     agent::effect_execution::ManaSpent,
     cards::tokens::public_activation,
     flow::{
         cast_permission::PlayRoute,
-        history_reads::{HistoryReads, PlayerHistoryFact},
+        history_reads::{HistoryMask, PlayerHistoryFact},
         statics::Characteristics,
         turn::{Bending, TurnState},
     },
     state::{
         ability::{
-            AbilitySet, AbilitySlot, Aggregate, EffectValue, HistoryTurn, ObjectProperty,
-            ObjectSelector, TurnCount,
+            AbilitySet, AbilitySlot, Aggregate, ContextMask, DamageKind, EffectValue, HistoryTurn,
+            ObjectProperty, ObjectSelector, TurnCount,
         },
         card::{CardDefId, CardType},
         game_object::{ObjectId, PermanentId, PlayerId, PublicId, Target},
@@ -39,7 +40,7 @@ fn flag(programs: &mut Vec<Program>, enabled: bool, term: TextTerm) {
 pub(super) fn graveyard_card_programs(
     turn: &TurnState,
     object: ObjectId,
-    reads: HistoryReads,
+    reads: HistoryMask,
     programs: &mut Vec<Program>,
 ) {
     let (arrived, from_battlefield, discarded) = reads.visible_arrival(turn, object);
@@ -62,23 +63,28 @@ pub(super) fn source_power_program(
 pub(super) fn stack_object_programs(
     game: &Game,
     item: &StackObject,
-    reads: HistoryReads,
+    reads: HistoryMask,
     programs: &mut Vec<Program>,
 ) -> Result<(), PolicyInputError> {
     match item {
         StackObject::Spell(spell) => {
             if let Some(zone) = spell.cast_from.filter(|&zone| zone != ZoneType::Hand) {
-                if game.state[spell.object].is_card() {
-                    programs.push(fact(TextTerm::CastFrom, program(&zone)?));
-                }
+                programs.push(fact(TextTerm::CastFrom, program(&zone)?));
             }
             let spent = &spell.spent;
             if let Some(keyword) = spent.cast_keyword() {
                 programs.push(fact(TextTerm::CastWith, program(&keyword)?));
             }
+            let paid = game.stack_compleated_payment(item);
+            if paid > 0 {
+                programs.push(fact(
+                    TextTerm::PhyrexianPaidWithLife,
+                    number(i32::from(paid)),
+                ));
+            }
             let units = spent.mana();
             if !units.is_empty()
-                && (reads.reads(HistoryReads::MANA_SPENT)
+                && (reads.reads(HistoryMask::MANA_SPENT)
                     || units.iter().any(|unit| unit.effect.is_some()))
             {
                 programs.push(program(&ManaSpent::of(spent))?);
@@ -88,17 +94,23 @@ pub(super) fn stack_object_programs(
             if let Some(paid) = game.stack_paid_amount(item) {
                 programs.push(program(&paid)?);
             }
-            if game.state.permanent_of(ability.source_object()).is_none() {
-                push_resolved(game, ability.ability_key(), programs);
-            }
+            departed_source_programs(
+                game,
+                item,
+                ability.source_object(),
+                ability.ability_key(),
+                programs,
+            )?;
         }
         StackObject::TriggeredAbility(trigger) => {
-            if trigger
-                .source_object()
-                .is_some_and(|source| game.state.permanent_of(source).is_none())
-            {
-                push_resolved(game, trigger.ability_key(), programs);
+            if let Some(source) = trigger.source_object() {
+                departed_source_programs(game, item, source, trigger.ability_key(), programs)?;
             }
+        }
+    }
+    if let Some((value, count)) = game.stack_additional_count(item) {
+        if count > 1 || value == EffectValue::TimesAdditionalCostPaid(AdditionalCostKind::Squad) {
+            programs.push(program(&(value, count))?);
         }
     }
     if let Some(power) = game.stack_source_power(item) {
@@ -110,7 +122,7 @@ pub(super) fn stack_object_programs(
 pub(super) fn player_programs(
     game: &Game,
     seat: PlayerId,
-    reads: HistoryReads,
+    reads: HistoryMask,
     programs: &mut Vec<Program>,
 ) -> Result<(), PolicyInputError> {
     let turn = &game.state.turn;
@@ -128,8 +140,31 @@ pub(super) fn player_programs(
         ]);
     }
     flag(programs, player.enduring_story, TextTerm::EnduringStory);
+    flag(programs, player.citys_blessing, TextTerm::CitysBlessing);
+    flag(
+        programs,
+        game.state.monarch == Some(seat),
+        TextTerm::Monarch,
+    );
+    if player.ring_temptations > 0 {
+        programs.push(fact(
+            TextTerm::RingTemptations,
+            number(player.ring_temptations as i32),
+        ));
+    }
     if player.speed > 0 {
         programs.push(fact(TextTerm::Speed, number(i32::from(player.speed))));
+    }
+    if let Some((dungeon, room)) = player.dungeon.current {
+        let mut marker = number(dungeon as i32);
+        marker.extend(number(i32::from(room)));
+        programs.push(fact(TextTerm::VentureMarker, marker));
+    }
+    if player.dungeon.completed != 0 {
+        programs.push(fact(
+            TextTerm::CompletedDungeons,
+            number(i32::from(player.dungeon.completed)),
+        ));
     }
     flag(
         programs,
@@ -147,7 +182,7 @@ pub(super) fn player_programs(
         }
         player_history(programs, reads, turn, which_turn, seat)?;
     }
-    if reads.reads(HistoryReads::COMBAT_HITS) {
+    if reads.reads(HistoryMask::COMBAT_HITS) {
         let mut hits = BTreeSet::new();
         for hit in turn
             .combat_hit_sources
@@ -165,6 +200,37 @@ pub(super) fn player_programs(
         }
         programs.extend(hits);
     }
+    if reads.reads(HistoryMask::DIED_THIS_TURN) {
+        // Each death contributes once, including tokens. Use the creature
+        // types it showed on the battlefield, without exposing its identity.
+        for death in turn
+            .died_this_turn()
+            .iter()
+            .filter(|death| death.controller == seat)
+        {
+            programs.push(fact(
+                TextTerm::CreaturesDiedThisTurn,
+                program(&death.creature_types)?,
+            ));
+        }
+    }
+    if reads.reads(HistoryMask::DAMAGE_DEALT_LOG) {
+        for (combat, colors, amount) in turn.damage_totals(seat) {
+            let colors: crate::state::mana::Colors = crate::state::mana::Color::COLORS
+                .iter()
+                .copied()
+                .filter(|color| colors & color.bit() != 0)
+                .collect();
+            let kind = if combat {
+                DamageKind::Combat
+            } else {
+                DamageKind::Noncombat
+            };
+            let mut text = fact(TextTerm::DamageDealtThisTurn, number(amount as i32));
+            text.extend(program(&(kind, &colors))?);
+            programs.push(text);
+        }
+    }
     if turn.extra_turns_begun[seat.0] > 0 {
         programs.push(fact(
             TextTerm::ExtraTurnsBegun,
@@ -176,6 +242,21 @@ pub(super) fn player_programs(
         turn.casts.cast_in_earlier_turn[seat.0],
         TextTerm::CastInEarlierTurn,
     );
+    // CR 601.2i: "another spell named X" asks the whole game's casts. A name
+    // with no catalog row (an inset Adventure half) has no token to show.
+    let pack = crate::cards::content_pack::default_content_pack();
+    // A name cast twice appears twice (as in `Observation`), so a second
+    // cast of the same name differs from the first.
+    for (name, times) in &turn.casts.names_cast[seat.0] {
+        if let Some(definition) = pack.definition_id(name) {
+            for _ in 0..*times {
+                programs.push(vec![
+                    TextTerm::CastNamed.word(),
+                    (TokenKind::DefinitionRef as u16, definition.0 as i32),
+                ]);
+            }
+        }
+    }
     let extra_turns = turn
         .extra_turns
         .iter()
@@ -239,7 +320,7 @@ fn scheduled_programs<T: serde::Serialize>(
 
 fn player_history(
     programs: &mut Vec<Program>,
-    reads: HistoryReads,
+    reads: HistoryMask,
     turn: &TurnState,
     when: HistoryTurn,
     seat: PlayerId,
@@ -300,12 +381,17 @@ fn player_history(
     count!(MaxAttackBatchPower, max_attack_batch_power);
     count!(CombatPhases, combat_phases);
     count!(EndSteps, end_steps);
+    count!(PostcombatMains, postcombat_mains);
     count!(PlaysOutsideHand);
     count!(CardsLeftGraveyard);
     count!(CardsPutIntoExile);
     count!(TokensCreated);
     count!(DilemmasFaced);
     count!(PermanentsReturnedToHand);
+    count!(CreaturesLeft);
+    count!(CreaturesExiled);
+    count!(FoodsSacrificed);
+    count!(Descended);
     count!(SpellsCast);
 
     for (fact, enabled, spelling) in [
@@ -363,13 +449,20 @@ pub(super) fn permanent_programs(
     game: &Game,
     id: PermanentId,
     view: &Characteristics,
-    reads: HistoryReads,
+    reads: HistoryMask,
     spent_types: &[(PlayerId, CardType)],
     activation_limits: &[OnceCell<ActivationLimits>; 2],
     programs: &mut Vec<Program>,
 ) -> Result<(), PolicyInputError> {
     let turn = &game.state.turn;
     let permanent = game.state.permanents[id].as_ref().unwrap();
+    for (index, action) in turn.skipped_turn_actions().iter().enumerate() {
+        if action.source == permanent.object {
+            let mut entry = fact(TextTerm::SkippedTurnAction, number(index as i32));
+            entry.extend(program(&action.effects)?);
+            programs.push(entry);
+        }
+    }
     if permanent.transforms > 0 {
         programs.push(fact(
             TextTerm::Transforms,
@@ -389,6 +482,12 @@ pub(super) fn permanent_programs(
         permanent.loyalty_activated_this_turn,
         TextTerm::LoyaltyActivatedThisTurn,
     );
+    if permanent.further_loyalty_activations_this_turn > 0 {
+        programs.push(fact(
+            TextTerm::FurtherLoyaltyActivations,
+            number(permanent.further_loyalty_activations_this_turn.into()),
+        ));
+    }
     let damage_history = permanent.history;
     if damage_history != Default::default() {
         for history in damage_history.differences(Default::default()) {
@@ -405,9 +504,18 @@ pub(super) fn permanent_programs(
             }
         }
     }
+    if reads.reads(HistoryMask::DAMAGE_RECEIVED_AMOUNT) {
+        let received = turn.damage_received_by(permanent.object);
+        if received > 0 {
+            programs.push(fact(
+                TextTerm::DamageReceivedThisTurn,
+                number(i32::try_from(received).unwrap_or(i32::MAX)),
+            ));
+        }
+    }
     flag(
         programs,
-        reads.reads(HistoryReads::ATTACKS) && turn.attack_count(permanent.object) > 0,
+        reads.reads(HistoryMask::ATTACKS) && turn.attack_count(permanent.object) > 0,
         TextTerm::AttackedThisTurn,
     );
     for &(spender, kind) in spent_types {
@@ -447,6 +555,11 @@ pub(super) fn permanent_programs(
             }
         }
     }
+    for &(set, slot) in permanent.spent_triggers() {
+        if let Some(ability) = triggered_ability(game, permanent, view, set, slot.index()) {
+            ability_use(programs, TextTerm::SpentTrigger, 1, ability)?;
+        }
+    }
     for (term, counts) in [
         (
             TextTerm::AbilityResolved,
@@ -476,21 +589,17 @@ pub(super) fn permanent_programs(
                 }
                 continue;
             }
+            if let AbilitySlot::Static(index) = key.slot {
+                let current = key.set
+                    == AbilitySet::Printed(game.state[permanent.object].definition_id)
+                    && !game.state[permanent.object].is_face_down();
+                if let Some(ability) = view.static_abilities.get(index).filter(|_| current) {
+                    ability_use(programs, term, count as i32, ability)?;
+                }
+                continue;
+            }
             let index = key.slot.index();
-            let ability = match key.set {
-                AbilitySet::Printed(face) if !game.state[permanent.object].is_face_down() => game
-                    .source_face(permanent.object, face)
-                    .and_then(|printed| printed.abilities.get(index)),
-                AbilitySet::Printed(_) => None,
-                AbilitySet::Acquired(grant) => view
-                    .triggered_abilities
-                    .iter()
-                    .find(|trigger| {
-                        trigger.acquired.is_some_and(|held| held.key == grant)
-                            && trigger.slot == index
-                    })
-                    .map(|trigger| &trigger.ability),
-            };
+            let ability = triggered_ability(game, permanent, view, key.set, index);
             if let Some(ability) = ability {
                 ability_use(programs, term, count as i32, ability)?;
             }
@@ -499,16 +608,54 @@ pub(super) fn permanent_programs(
     Ok(())
 }
 
-fn push_resolved(
+fn departed_source_programs(
     game: &Game,
+    item: &StackObject,
+    source: ObjectId,
     key: Option<crate::state::ability::AbilityKey>,
     programs: &mut Vec<Program>,
-) {
+) -> Result<(), PolicyInputError> {
+    if game.state.permanent_of(source).is_some() {
+        return Ok(());
+    }
     let count = key
         .and_then(|key| game.state.turn.ability_resolutions_this_turn.get(&key))
         .unwrap_or(0);
     if count > 0 {
         programs.push(fact(TextTerm::AbilityResolved, number(count as i32)));
+    }
+    // CR 608.2h. Without a live source edge, the effect carries the
+    // counters from the appearance it will consult on resolution.
+    if let Some(lki) = game.object_lki(source) {
+        if !lki.counters.is_empty() && game.stack_object_reads(item).reads(ContextMask::SOURCE_LKI)
+        {
+            for counter in lki.counters.iter() {
+                programs.push(program(&counter)?);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn triggered_ability<'a>(
+    game: &'a Game,
+    permanent: &crate::state::permanent::Permanent,
+    view: &'a Characteristics,
+    set: AbilitySet,
+    index: usize,
+) -> Option<&'a impl serde::Serialize> {
+    match set {
+        AbilitySet::Printed(face) if !game.state[permanent.object].is_face_down() => game
+            .source_face(permanent.object, face)
+            .and_then(|printed| printed.abilities.get(index)),
+        AbilitySet::Printed(_) => None,
+        AbilitySet::Acquired(grant) => view
+            .triggered_abilities
+            .iter()
+            .find(|trigger| {
+                trigger.acquired.is_some_and(|held| held.key == grant) && trigger.slot == index
+            })
+            .map(|trigger| &trigger.ability),
     }
 }
 
@@ -526,10 +673,10 @@ fn ability_use(
 
 impl Projection<'_> {
     pub(super) fn combat_history_edges(&mut self) {
-        let game = self.game;
+        let game = self.view.game;
         let turn = &game.state.turn;
         let mut hits = BTreeSet::new();
-        if self.reads.reads(HistoryReads::COMBAT_HITS) {
+        if self.reads.reads(HistoryMask::COMBAT_HITS) {
             for hit in &turn.combat_hit_sources {
                 if let Some(&node) = self.cards.get(&hit.source.object) {
                     hits.insert((node, hit.player));
@@ -553,8 +700,8 @@ impl Projection<'_> {
     ) {
         let mut targets: Vec<_> = objects
             .filter_map(|object| {
-                let id = self.game.state.permanent_of(object)?;
-                let permanent = self.game.state.permanents[id].as_ref()?;
+                let id = self.view.game.state.permanent_of(object)?;
+                let permanent = self.view.game.state.permanents[id].as_ref()?;
                 let &node = self.cards.get(&object)?;
                 Some((permanent.id, node))
             })

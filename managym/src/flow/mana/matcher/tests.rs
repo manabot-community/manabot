@@ -654,3 +654,44 @@ fn pinned_graveyard_output_cannot_spend_the_same_card_again() {
         }
     }
 }
+
+#[test]
+fn cant_spend_mana_requires_both_convoke_and_delve() {
+    let mut cost = ManaCost::parse("{B/G}{B/G}");
+    cost.purpose = SpendingContext::cast(["Avatar"], []);
+    let SpendingContext::Cast { no_mana, .. } = &mut cost.purpose else {
+        unreachable!()
+    };
+    *no_mana = true;
+    let costs = [
+        Obligation::Exile(5),
+        Obligation::Pay {
+            cost,
+            taps: Taps::Convoke,
+        },
+    ];
+    let mut board = [source(0, Some("G"), vec![]), source(1, None, vec![])];
+    board[0].convoke_colors = ManaTypeSet::of(Color::Green);
+    board[1].convoke_colors = ManaTypeSet::of(Color::Black);
+    let index = SupplyIndex::all(&board);
+    let mut pool = Mana::parse("GGGGGGG");
+    pool.add(&Mana::restricted_to(
+        ManaRestriction::spell(["Avatar"]),
+        [0, 0, 2, 0, 0, 0],
+    ));
+    for (graveyard, excluded, expected) in [
+        (5, None, true),
+        (4, None, false),
+        (5, Some(PermanentId(1)), false),
+    ] {
+        let budget = CostBudget {
+            graveyard,
+            ..life_budget(20)
+        };
+        let demand = Demand::new(budget, &costs, SourcePolicy::All, 0).unwrap();
+        assert_eq!(
+            index.payable(&pool, &demand, [excluded, None, None], None),
+            Some(expected)
+        );
+    }
+}

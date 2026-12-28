@@ -67,6 +67,7 @@ fn suspended(kind: DecisionKind) -> SuspendedDecision {
         kind,
         chosen_object_action: None,
         kept_on_top: Vec::new(),
+        voted_for: Vec::new(),
         pending_counters: Vec::new(),
         each_player: false,
         ordered_end: None,
@@ -897,6 +898,19 @@ fn spell_prompt(space: Space, name: &str) -> Observation {
 }
 
 #[test]
+fn heuristic_maximizes_multikicker_and_squad_but_preserves_cards_for_march() {
+    for (name, expected) in [
+        ("Everflowing Chalice", 2),
+        ("Securitron Squadron", 2),
+        ("March of Otherworldly Light", 0),
+    ] {
+        let mut obs = spell_prompt(Space::Modal, name);
+        obs.action_space.actions = modes(2, &[], false);
+        assert_eq!(choose(&obs), expected, "{name}");
+    }
+}
+
+#[test]
 fn heuristic_target_clauses_value_both_azula_modes_together() {
     let mut obs = spell_prompt(Space::Modal, "Azula Always Lies");
     obs.agent_permanents.push(creature(101, 10, 3, 3));
@@ -1058,7 +1072,9 @@ fn heuristic_untaps_the_best_tapped_creature_and_sacrifices_the_cheapest() {
             optional: false,
             effect: Box::new(effect),
         });
-        obs.decision = Some(Box::new(game.try_decision_holder(player).unwrap()));
+        obs.decision = Some(Box::new(
+            game.view(player).unwrap().try_decision_holder().unwrap(),
+        ));
         assert_eq!(choose(&obs), expected);
     }
 }
@@ -1309,6 +1325,8 @@ fn heuristic_surviving_mana_pays_with_imprisoned_land_and_saves_red() {
         player,
         vec![Effect::OptionalPayment {
             cost: Box::new(PaymentCost::Mana(ManaCost::parse("{1}"))),
+            repeat: false,
+            max_times: None,
             if_paid: vec![Effect::draw_cards(EffectValue::Fixed(1))],
             if_declined: Vec::new(),
         }],
@@ -1406,6 +1424,8 @@ fn heuristic_source_reluctance_excludes_plain_intrinsic_mana() {
             player,
             vec![Effect::OptionalPayment {
                 cost: Box::new(PaymentCost::Mana(ManaCost::parse("1"))),
+                repeat: false,
+                max_times: None,
                 if_paid: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 if_declined: Vec::new(),
             }],

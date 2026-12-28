@@ -11,7 +11,7 @@ them and nothing drops them, so an earlier build can still open the file.
 
 import base64
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -21,6 +21,8 @@ import secrets
 import sqlite3
 import threading
 from typing import Any
+
+from managym.academy.pitfight import PITFIGHT_HIDDEN_BUILD, pitfight_label
 
 PROCESS_ID = secrets.token_hex(16)
 RECORD_VERSION = 2
@@ -271,16 +273,22 @@ class AttemptStore:
 
     @staticmethod
     def players_for_game(config: dict[str, Any]) -> list[RecordedPlayer]:
-        """The person and the configured bot, each at its native seat."""
+        """The person and the configured bot, each at its native seat. A
+        Pitfight battle's decks read as the battle, the bot's as hidden."""
+        bot = bot_player(config)
+        hero_deck = config.get("hero_deck_name", "custom")
+        if (fight := config.get("pitfight")) is not None:
+            hero_deck = pitfight_label(fight["scenario"])
+            bot = replace(bot, deck=PITFIGHT_HIDDEN_BUILD)
         return [
             RecordedPlayer(
                 config.get("human_seat", 0),
                 HUMAN_PLAYER_ID,
                 "human",
                 HUMAN_PLAYER_NAME,
-                config.get("hero_deck_name", "custom"),
+                hero_deck,
             ),
-            bot_player(config),
+            bot,
         ]
 
     @staticmethod

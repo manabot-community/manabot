@@ -223,7 +223,7 @@ pub(super) fn prepare(r: &Recipe, env: &mut Env) {
                     ability_set,
                     exiled_object,
                     turn,
-                    return_to: None,
+                    returns: managym::flow::trigger::ExileReturn::Never,
                 });
             }
         }

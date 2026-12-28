@@ -1,16 +1,19 @@
-//! The four top-level rows of a data file and what each must satisfy.
+//! The top-level rows of a data file and what each must satisfy.
 
 use std::any::Any;
 
 use super::{Authoring, AuthoringError, Fields, Json, Object, Path};
 use crate::{
-    ability::{CastWindow, Effect},
+    ability::{CastWindow, Effect, ObjectSelector, PaymentCost},
     card::{
         CardDefinition, EmblemDefinition, MeldResultDefinition, PrintedCharacteristics,
         StaticAbility, StaticContinuous, StaticScope, TokenDefinition,
     },
+    dungeon::DungeonDefinition,
     mana::{Mana, ManaClass, ManaRestriction, SpendPredicate},
+    permission::{PlayCost, PlayTerms},
     walk::{Visitor, Walk},
+    zone::ZoneType,
 };
 
 /// A row of a data file: a definition and the authoring notes beside it.
@@ -62,9 +65,9 @@ impl Definition for CardDefinition {
         if self.printed.modal_back && self.back_face.is_none() {
             return Err("modal_back needs a back_face".into());
         }
-        faces(&self.printed)?;
+        validate_rules(&self.printed)?;
         match &self.back_face {
-            Some(back) => named(back).and_then(|()| faces(back)),
+            Some(back) => named(back).and_then(|()| validate_rules(back)),
             None => Ok(()),
         }
     }
@@ -75,7 +78,7 @@ impl Definition for TokenDefinition {
         prefixed(self.key, "token.")?;
         self.scryfall_id.map_or(Ok(()), uuid)?;
         named(&self.printed)?;
-        faces(&self.printed)
+        validate_rules(&self.printed)
     }
 }
 
@@ -85,7 +88,7 @@ impl Definition for EmblemDefinition {
         if self.label.is_empty() {
             return Err("an emblem needs a label".into());
         }
-        faces(&self.printed)
+        validate_rules(&self.printed)
     }
 }
 
@@ -96,7 +99,7 @@ impl Definition for MeldResultDefinition {
         }
         uuid(self.scryfall_id)?;
         named(&self.printed)?;
-        faces(&self.printed)
+        validate_rules(&self.printed)
     }
 }
 
@@ -138,23 +141,104 @@ fn named(face: &PrintedCharacteristics) -> Result<(), String> {
         .ok_or_else(|| "a face needs a name".into())
 }
 
-/// The rules every face and value inside it must satisfy.
-fn faces(face: &PrintedCharacteristics) -> Result<(), String> {
+impl Definition for DungeonDefinition {
+    fn validate(&self) -> Result<(), String> {
+        if self.rooms.len() > 256 {
+            return Err("room indices must fit in a byte".into());
+        }
+        if self
+            .rooms
+            .iter()
+            .filter(|room| room.next.is_empty())
+            .count()
+            != 1
+        {
+            return Err("a dungeon needs exactly one bottommost room".into());
+        }
+        let mut reached = vec![false; self.rooms.len()];
+        reached[0] = true;
+        for (index, room) in self.rooms.iter().enumerate() {
+            if !reached[index] {
+                return Err(format!("room {index} is unreachable"));
+            }
+            if room.name.is_empty() || room.effects.is_empty() {
+                return Err(format!("room {index} needs a name and effects"));
+            }
+            for (arrow, &next) in room.next.iter().enumerate() {
+                let to = usize::from(next);
+                if to <= index || to >= self.rooms.len() || room.next[..arrow].contains(&next) {
+                    return Err(format!("invalid arrow from room {index} to {next}"));
+                }
+                reached[to] = true;
+            }
+            if crate::bound_program::SegmentFacts::of(&room.effects).is_none() {
+                return Err(format!("room {index} has too many target clauses"));
+            }
+            validate_rules(room).map_err(|error| format!("room {index}: {error}"))?;
+        }
+        Ok(())
+    }
+}
+
+/// Rules shared by printed faces and room abilities.
+fn validate_rules(root: &impl Walk) -> Result<(), String> {
     #[derive(Default)]
     struct Rules(Option<&'static str>);
 
     impl Visitor for Rules {
         fn node(&mut self, node: &dyn Any) {
             let broken = if let Some(face) = node.downcast_ref::<PrintedCharacteristics>() {
+                if face.x_min > 0
+                    && (face.replicate().is_some()
+                        || !(face.mana_cost.as_ref().is_some_and(|cost| cost.x > 0)
+                            || face
+                                .additional_costs
+                                .iter()
+                                .any(|cost| cost.payment().is_some_and(|p| p.announces_x()))
+                            || face.alternative_costs.iter().any(|cost| cost.mana().x > 0)))
+                {
+                    self.0 = Some("x_min requires an X cost and cannot accompany replicate");
+                    return;
+                }
                 face.statics
                     .iter()
                     .flat_map(StaticAbility::keyword_triggers)
                     .any(|trigger| face.abilities.contains(&trigger))
                     .then_some("a keyword static adds its own triggers; remove them from abilities")
             } else if let Some(effect) = node.downcast_ref::<StaticContinuous>() {
-                (effect.characteristic_defining
-                    && (effect.scope != StaticScope::This || effect.condition.is_some()))
-                .then_some("a characteristic-defining ability applies to This, without a condition")
+                if effect
+                    .in_zone
+                    .is_some_and(|zone| zone != ZoneType::Graveyard)
+                {
+                    Some("a static ability that works outside the battlefield names the graveyard")
+                } else {
+                    (effect.characteristic_defining
+                        && (effect.scope != StaticScope::This || effect.condition.is_some()))
+                    .then_some(
+                        "a characteristic-defining ability applies to This, without a condition",
+                    )
+                }
+            } else if let Some(terms) = node.downcast_ref::<PlayTerms>() {
+                match terms.cost {
+                    PlayCost::PayCountersManaValue(_) => {
+                        Some("counter pricing requires a CastWindow")
+                    }
+                    PlayCost::Discard => Some("discard pricing requires a CastWindow"),
+                    _ => None,
+                }
+            } else if let Some(PaymentCost::RemoveCountersX { from, .. }) =
+                node.downcast_ref::<PaymentCost>()
+            {
+                (!from.is_this() && !from.is_you())
+                    .then_some("variable counter costs require This or You")
+            } else if let Some(PaymentCost::RemoveCounters {
+                from: from @ ObjectSelector::Players(_),
+                kind,
+                ..
+            }) = node.downcast_ref::<PaymentCost>()
+            {
+                (!from.is_you() || kind.is_none())
+                    .then_some("player counter costs require You and a counter kind")
             } else if let Some(window) = node.downcast_ref::<CastWindow>() {
                 (!window.cost.supported_in_cast_window()).then_some("unsupported CastWindow cost")
             } else if let Some(mana) = node.downcast_ref::<Mana>() {
@@ -193,22 +277,19 @@ fn faces(face: &PrintedCharacteristics) -> Result<(), String> {
     }
 
     let mut rules = Rules::default();
-    face.walk(&mut rules);
+    root.walk(&mut rules);
     rules.0.map_or(Ok(()), |message| Err(message.into()))
 }
 
 fn spending_error(purpose: &SpendPredicate) -> Option<&'static str> {
     let chosen = purpose.chosen_subtype_predicate();
-    if chosen.is_some_and(|predicate| predicate.subtype.is_some()) {
+    if chosen.is_some_and(|predicate| predicate.fast().subtype.is_some()) {
         return Some("ChosenSubtype spending cannot specify subtype");
     }
     let SpendPredicate::Activated { source, .. } = purpose else {
         return None;
     };
-    let fixed = chosen.map(|predicate| crate::predicate::CardPredicate {
-        source_relation: None,
-        ..predicate.clone()
-    });
+    let fixed = chosen.map(|predicate| predicate.with(|fields| fields.source_relation = None));
     let source = fixed.as_ref().unwrap_or(source);
     (!source.only_types_subtypes_and_colors())
         .then_some("activation spending reads only card types, subtypes and colors")

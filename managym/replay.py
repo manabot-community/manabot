@@ -121,6 +121,7 @@ class RecordWalker:
         *,
         capture_cards: bool = False,
         capture_choices: bool = False,
+        _setup: managym.GameSetup | None = None,
     ) -> None:
         if len(record.games) != 1 or record.mode == "search":
             raise ValueError("walk requires one game, not a batch or a search")
@@ -150,6 +151,8 @@ class RecordWalker:
             raise ValueError("record setup unavailable")
         self._capture_cards = capture_cards
         self._capture_choices = capture_choices
+        # A host-owned setup the record's seats cannot spell (Academy's Fight).
+        self._setup = _setup
         self.env, self.observation = self._open()
         self.stop: ReplayStop | None = None
         self._used = False
@@ -174,7 +177,7 @@ class RecordWalker:
             env.enable_exposure_capture()
         if self._capture_choices:
             env.enable_choice_capture()
-        setup = self.game.setup()
+        setup = self._setup if self._setup is not None else self.game.setup()
         try:
             return env, env.reset(setup)[0]
         except managym.AgentError as error:

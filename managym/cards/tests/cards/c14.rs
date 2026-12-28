@@ -178,6 +178,7 @@ fn comeuppance_deals_noncombat_damage_with_its_own_source() {
             target: DamageTarget::Player(PlayerId(1)),
             amount: 3,
             combat: false,
+            ..
         } if *source == comeuppance
     )));
 }
@@ -590,6 +591,25 @@ fn containment_priest_rechecks_the_animated_type_after_copying() {
 }
 
 #[test]
+fn containment_priest_exiles_both_players_exhume_choices() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::zone_of,
+        play::{cast, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Containment Priest", "Exhume", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Containment Priest");
+    let creatures = [0, 1].map(|owner| plant_in_graveyard(&mut s, owner, "Gray Ogre"));
+    s.set_player_mana_pool(0, "1B");
+    cast(&mut s, "Exhume");
+    settle(&mut s);
+    for card in creatures {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+}
+
+#[test]
 fn containment_priest_exiles_an_uncast_nontoken_creature_but_not_a_cast_one() {
     use crate::support::{
         game::{five_color_setup, force_new_card_in_hand},
@@ -717,4 +737,41 @@ fn containment_priest_exiling_an_uncast_phylactery_lich_places_no_counter() {
     settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, lich)), Some(ZoneType::Exile));
     assert_eq!(counters_of(&s, ring, CounterKind::Phylactery), 0);
+}
+
+/// Titania, Protector of Argoth: land recursion and Elementals.
+mod titania_protector_of_argoth {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{card_of, offered_targets},
+        play::{enter_and_settle, enter_until_target, move_and_settle, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    #[test]
+    fn returns_the_targeted_land_card_and_makes_an_elemental() {
+        let mut s = five_color_setup(&["Titania, Protector of Argoth", "Forest"]);
+        let forest = plant_in_graveyard(&mut s, 0, "Forest");
+        enter_until_target(&mut s, "Titania, Protector of Argoth");
+        let target = offered_targets(&s)
+            .into_iter()
+            .find(|t| matches!(t, Target::GraveyardCard(o) if *o == forest))
+            .expect("the graveyard Forest is offered");
+        assert!(s.choose_target(target));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 1);
+    }
+
+    #[test]
+    fn a_land_dying_creates_a_five_three_elemental() {
+        let mut s = five_color_setup(&["Titania, Protector of Argoth"]);
+        enter_and_settle(&mut s, "Titania, Protector of Argoth");
+        let forest = s.force_permanent_on_battlefield(0, "Forest");
+        let card = card_of(&s, forest);
+        move_and_settle(&mut s, card, ZoneType::Graveyard);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Elemental Token").len(),
+            1
+        );
+    }
 }

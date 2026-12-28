@@ -219,6 +219,8 @@ fn rollout_auto_mana_pays_a_coupled_waterbend_restored_mid_payment() {
         player,
         vec![Effect::OptionalPayment {
             cost: Box::new(PaymentCost::waterbend(2)),
+            repeat: false,
+            max_times: None,
             if_paid: vec![Effect::draw_cards(EffectValue::Fixed(2))],
             if_declined: Vec::new(),
         }],

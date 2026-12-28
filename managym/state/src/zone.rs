@@ -218,14 +218,32 @@ impl<'a> ZoneObjects<'a> {
             .chain(self.objects)
     }
 
+    #[inline]
+    pub fn any(self, mut matches: impl FnMut(ObjectId) -> bool) -> bool {
+        self.entries.iter().any(|entry| matches(*entry.object()))
+            || self.objects.iter().copied().any(matches)
+    }
+
     /// Read stored checked ids in card zones; narrow mixed zones once here.
     #[inline]
     pub fn cards(self, objects: &'a ObjectVec<Object>) -> impl Iterator<Item = CardId> + 'a {
-        self.entries.iter().filter_map(|entry| entry.card).chain(
-            self.objects
-                .iter()
-                .filter_map(|object| objects.card_id(*object)),
-        )
+        self.card_objects(objects).map(|(_, card)| card)
+    }
+
+    /// Pair each physical card with its current appearance in zone order.
+    #[inline]
+    pub fn card_objects(
+        self,
+        objects: &'a ObjectVec<Object>,
+    ) -> impl Iterator<Item = (ObjectId, CardId)> + 'a {
+        self.entries
+            .iter()
+            .filter_map(|entry| entry.card.map(|card| (*entry.object(), card)))
+            .chain(
+                self.objects
+                    .iter()
+                    .filter_map(|&object| objects.card_id(object).map(|card| (object, card))),
+            )
     }
 
     #[inline]
@@ -402,11 +420,21 @@ impl ZoneManager {
             .and_then(|slot| slot.zone)
     }
 
+    /// Identity of the next appearance, even if it has since left its zone.
+    /// Callers must check liveness before using it as a current object.
+    #[inline]
+    pub fn successor_id(object: ObjectId) -> Option<ObjectId> {
+        Some(ObjectId::in_slot(
+            object.slot(),
+            object.generation().checked_add(1)?,
+        ))
+    }
+
     /// The object `object` became by its one next zone change, while that
     /// successor is still in a zone (CR 400.7e, j).
     #[inline]
     pub fn successor(&self, object: ObjectId) -> Option<ObjectId> {
-        let next = ObjectId::in_slot(object.slot(), object.generation().checked_add(1)?);
+        let next = Self::successor_id(object)?;
         self.zone_of(next).map(|_| next)
     }
 

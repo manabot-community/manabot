@@ -49,11 +49,17 @@ fn describe_pack(content: &ContentPack) -> ContentPool {
             let reason = match row.kind {
                 DefinitionKind::Emblem => Some("An emblem in the command zone"),
                 DefinitionKind::Token => Some("A token, created by its card; not a deck entry"),
+                DefinitionKind::TokenBackFace => {
+                    Some("The back face of a transforming token; not a deck entry")
+                }
                 DefinitionKind::BackFace => {
                     Some("The back face of a double-faced card; not a deck entry")
                 }
                 DefinitionKind::MeldResult => Some("A meld result formed on the battlefield"),
                 DefinitionKind::Card if row.fixture => Some("A rules fixture, not a printed card"),
+                DefinitionKind::Card if definition.types.is_conspiracy() => {
+                    Some("A conspiracy starts in the command zone, outside the deck")
+                }
                 DefinitionKind::Card => None,
             };
             PoolDefinition {

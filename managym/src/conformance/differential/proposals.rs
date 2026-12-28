@@ -166,7 +166,7 @@ fn check_noop_write_silence(game: &Game) -> Result<BTreeSet<&'static str>, Strin
         let row = game.state.permanents[id].as_mut().unwrap();
         row.tapped = true;
         check!("tap already tapped", |g| {
-            g.tap_permanent(id, false);
+            g.tap_permanent(id, false, None);
         });
 
         let row = game.state.permanents[id].as_mut().unwrap();
@@ -242,7 +242,7 @@ fn audit_proposal(
     // Inspect the real replacement loop, including singleton effects that
     // never produce a decision. Do not commit these exploratory proposals.
     loop {
-        let question = game.member_question(
+        let question = game.member_question::<true>(
             0,
             &mut batch.events[0],
             &batch.binding,
@@ -475,6 +475,7 @@ mod tests {
             what: GraveyardMover::This,
             to,
             counter: None,
+            linked: false,
         })
     }
 
@@ -486,7 +487,9 @@ mod tests {
             predicate: CardPredicate::default(),
             multiplier: 1,
             additional: 1,
+            divisor: 1,
             who: Actor::AnyPlayer,
+            players: false,
         }
     }
 
@@ -606,6 +609,7 @@ mod tests {
             who: Actor::AnyPlayer,
             modification: Box::new(Modification::CantGainLife),
             condition: None,
+            enchanted: false,
         });
         game.state[object].keywords.insert(Keyword::Indestructible);
         game.process_game_events();
@@ -935,10 +939,7 @@ mod tests {
     fn finishes_creation_then_entry_then_counter_replacements() {
         let (mut game, _, object) = fixture();
         let player = PlayerId(0);
-        let goblin = CardPredicate {
-            subtype: Some("Goblin".into()),
-            ..Default::default()
-        };
+        let goblin = CardPredicate::subtype("Goblin");
         game.state[object].replacement_effects.extend([
             ReplacementEffect::ReplaceTokenCreation {
                 predicate: CardPredicate::default(),

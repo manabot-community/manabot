@@ -1,7 +1,7 @@
 use crate::support::{
     game::{
-        clear_summoning_sickness, five_color_setup, inject_ability, move_to_hand, protection,
-        response_priority_setup, until_end_of_turn, Scenario,
+        clear_summoning_sickness, creature_static, five_color_setup, inject_ability, move_to_hand,
+        protection, response_priority_setup, until_end_of_turn, Scenario,
     },
     inspect::{card_of, permanent_of, tapped, zone_of},
     play::{
@@ -16,9 +16,9 @@ use managym::{
     flow::turn::StepKind,
     state::{
         ability::{
-            Ability, Condition, DamageKind, DamageRecipientFilter, DelayedEvent, Effect,
-            EffectValue, ObjectClause, ObjectSelector, Per, PlayerSelector, TargetSpec,
-            TriggerCondition, TriggerSubject, TurnStep,
+            Condition, DamageKind, DamageRecipientFilter, DelayedEvent, Effect, EffectValue,
+            ObjectClause, ObjectSelector, Per, PlayerSelector, TargetSpec, TriggerCondition,
+            TriggerSubject, TriggeredAbility, TurnStep,
         },
         card::{
             ActivatedAbilityDefinition, AdditionalTriggers, CardType, StaticAbility, StaticScope,
@@ -39,7 +39,7 @@ fn gain_on(s: &mut Scenario, source: PermanentId, condition: TriggerCondition, l
     inject_ability(
         s,
         card,
-        Ability::Triggered {
+        TriggeredAbility {
             condition,
             intervening_if: None,
             program: vec![Effect::gain_life(life)].into(),
@@ -65,7 +65,7 @@ fn count_source_damage(s: &mut Scenario, source: PermanentId, kind: DamageKind) 
     inject_ability(
         s,
         card,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: source_deals_damage(kind),
             intervening_if: None,
             program: vec![Effect::gain_life(EffectValue::TriggeringAmount)].into(),
@@ -120,10 +120,9 @@ fn cr_603_2c_double_blocked_source_triggers_once_with_its_combat_damage() {
 fn destroy_permanent_types(s: &mut Scenario, card_types_any: Vec<CardType>) {
     let spell = move_to_hand(s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![Effect::destroy(ObjectSelector::each(
-        ObjectClause::permanent(CardPredicate {
-            card_types_any,
-            ..Default::default()
-        }),
+        ObjectClause::permanent(
+            CardPredicate::default().with(|fields| fields.card_types_any = card_types_any),
+        ),
     ))]
     .into();
     cast_card(s, spell);
@@ -138,10 +137,9 @@ fn cr_603_2c_each_land_destroyed_in_the_batch_triggers() {
     watch(
         &mut s,
         artifact,
-        TriggerCondition::dies(TriggerSubject::any(CardPredicate {
-            card_type: Some(CardType::Land),
-            ..Default::default()
-        })),
+        TriggerCondition::dies(TriggerSubject::any(CardPredicate::card_type(
+            CardType::Land,
+        ))),
     );
     let lands = [
         s.force_permanent_on_battlefield(0, "Forest"),
@@ -184,6 +182,7 @@ fn cr_603_2e_entering_tapped_is_not_becoming_tapped() {
             toward: None,
             per: managym::state::ability::Per::Object,
             first_this_turn: false,
+            by: managym::state::ability::Actor::AnyPlayer,
         },
     );
     let land = play_land(&mut s, "Scoured Barrens");
@@ -250,10 +249,7 @@ fn cr_603_6b_entry_uses_continuous_types_and_abilities() {
     animate.game_mut().state[source]
         .statics
         .push(StaticAbility::continuous(
-            StaticScope::all(CardPredicate {
-                card_type: Some(CardType::Land),
-                ..Default::default()
-            }),
+            StaticScope::all(CardPredicate::card_type(CardType::Land)),
             None,
             vec![
                 Modification::BecomeCreature,
@@ -269,17 +265,9 @@ fn cr_603_6b_entry_uses_continuous_types_and_abilities() {
     animate.assert_life(0, 21);
 
     for suppress in [false, true] {
-        let mut s = five_color_setup(&["Sol Ring", "Helpful Hunter"]);
+        let mut s = five_color_setup(&["Helpful Hunter"]);
         if suppress {
-            let artifact = s.force_permanent_on_battlefield(0, "Sol Ring");
-            let source = card_of(&s, artifact);
-            s.game_mut().state[source]
-                .statics
-                .push(StaticAbility::continuous(
-                    StaticScope::all(CardPredicate::creature()),
-                    None,
-                    vec![Modification::LoseAllAbilities],
-                ));
+            creature_static(&mut s, Modification::LoseAllAbilities);
         }
         let hunter = cast(&mut s, "Helpful Hunter");
         settle(&mut s);
@@ -313,6 +301,8 @@ fn cr_603_7a_delayed_leave_cannot_see_departure_before_creation() {
         DelayedEvent::Whenever(Box::new(TriggerCondition::LeavesTheBattlefield {
             subject: TriggerSubject::This,
             to: None,
+            except_to: None,
+            per: managym::state::ability::Per::Object,
         })),
         vec![Effect::gain_life(1)],
     );
@@ -441,7 +431,7 @@ fn cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness() {
     inject_ability(
         &mut s,
         source,
-        Ability::Triggered {
+        TriggeredAbility {
             intervening_if: None,
             condition: TriggerCondition::State(Condition::compare(
                 EffectValue::player(PlayerSelector::You, PlayerQuantity::CardsInHand),
@@ -508,8 +498,9 @@ fn cr_603_3b_entry_occurrences_keep_source_and_ability_order() {
     inject_ability(
         &mut s,
         hunter,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::OnceEachTurn {
+                max: 1,
                 condition: Box::new(TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::any(CardPredicate::creature()),
                     per: Per::Object,
@@ -551,10 +542,10 @@ fn cr_603_6b_land_uses_type_granted_by_simultaneous_entrant() {
         &mut s,
         watcher,
         TriggerCondition::EntersTheBattlefield {
-            subject: TriggerSubject::any(CardPredicate {
-                card_type: Some(CardType::Land),
-                ..CardPredicate::subtype("Forest")
-            }),
+            subject: TriggerSubject::any(
+                CardPredicate::subtype("Forest")
+                    .with(|fields| fields.card_type = Some(CardType::Land)),
+            ),
             per: managym::state::ability::Per::Object,
         },
     );
@@ -618,6 +609,8 @@ fn cr_603_10a_sacrifice_during_resolution_queues_the_departed_sources_trigger() 
         TriggerCondition::LeavesTheBattlefield {
             subject: TriggerSubject::This,
             to: None,
+            except_to: None,
+            per: managym::state::ability::Per::Object,
         },
     );
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -629,7 +622,10 @@ fn cr_603_10a_sacrifice_during_resolution_queues_the_departed_sources_trigger() 
             predicate: CardPredicate::card_type(CardType::Artifact),
             another: false,
             attached_to_source: false,
+            distinct_names: false,
         })),
+        repeat: false,
+        max_times: None,
         if_paid: vec![Effect::destroy(ObjectSelector::target(
             TargetSpec::creature(),
         ))],
@@ -662,7 +658,7 @@ fn cr_603_6a_entrant_sees_a_permanent_moved_earlier_in_the_same_event() {
     inject_ability(
         &mut s,
         watcher,
-        Ability::when_enters(
+        TriggeredAbility::when_enters(
             TriggerSubject::another_you_control(CardPredicate::card_type(CardType::Creature)),
             vec![Effect::gain_life(1)],
         ),
@@ -813,6 +809,7 @@ fn cr_603_10a_two_departing_doublers_triple_but_once_each_turn_stays_once() {
         &mut s,
         watcher,
         TriggerCondition::OnceEachTurn {
+            max: 1,
             condition: Box::new(dies()),
         },
         10,
@@ -882,7 +879,7 @@ fn cr_603_10a_doubler_leaving_the_graveyard_doubles_entries_but_not_departures()
     inject_ability(
         &mut s,
         watcher_card,
-        Ability::when_enters(
+        TriggeredAbility::when_enters(
             TriggerSubject::any(CardPredicate::creature()),
             vec![Effect::gain_life(10)],
         ),
@@ -912,6 +909,7 @@ fn cr_603_10a_doubler_condition_is_read_before_the_batch() {
         Some(Condition::ControlsDistinctNamesAtLeast {
             count: 1,
             predicate: CardPredicate::creature(),
+            split_names: false,
         }),
     );
     s.force_permanent_on_battlefield(0, "Gray Ogre");

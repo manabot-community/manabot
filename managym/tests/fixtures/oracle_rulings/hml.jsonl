@@ -1,0 +1,1 @@
+{"card":"hml.memory_lapse","published_at":"2016-06-08","ruling_hash":"2a9a27ba449b","status":"tested","summary":"Flashback exiles a Memory Lapsed spell instead of putting it in the library.","test":"cards::hml::memory_lapse_cannot_put_a_flashbacked_spell_in_the_library"}

@@ -62,7 +62,7 @@ fn mystical_teachings_finds_instant_or_flash_and_flashbacks() {
 
     let names: Vec<_> = offered_cards(&s)
         .into_iter()
-        .map(|id| s.game().state[id].name.clone())
+        .map(|id| s.game().state[id].name.to_string())
         .collect();
     assert!(names.iter().any(|n| n == "Lightning Bolt"));
     assert!(names.iter().any(|n| n == "High Fae Trickster"));
@@ -795,6 +795,8 @@ fn paradox_haze_does_not_trigger_for_a_skipped_upkeep() {
         &mut s,
         1,
         Modification::replacement(ReplacementEffect::Skip {
+            optional: false,
+            then: Vec::new(),
             who: Actor::You,
             what: Skipped::Step(TurnStep::Upkeep),
         }),
@@ -964,7 +966,7 @@ fn suspend_counts_down_on_its_owners_upkeeps_then_living_end_swaps_creatures() {
         let mut names: Vec<String> = zones
             .zone_objects(ZoneType::Battlefield, PlayerId(player))
             .iter()
-            .map(|&object| s.game().state[object].name.clone())
+            .map(|&object| s.game().state[object].name.to_string())
             .filter(|name| name != "Mountain")
             .collect();
         names.sort();
@@ -1660,4 +1662,226 @@ fn trickbind_counters_storm_while_morph_remains_a_special_action() {
     settle(&mut s);
     assert_eq!(zone_of(&s, warrens), Some(ZoneType::Graveyard));
     assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 2);
+}
+
+mod chromatic_star {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::{card_of, hand, zone_of},
+        play::{cast_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn filters_floated_or_chained_mana_and_draws_after_activation() {
+        use crate::support::{
+            inspect::tapped,
+            play::{activate, choose, choose_mode, pay_rest, tap_for_mana},
+        };
+        use managym::agent::action::{Action, ActionSpaceKind};
+        use managym::state::{mana::Mana, player::ManaPayment};
+        for (payment, float) in [
+            (ManaPayment::Manual, true),
+            (ManaPayment::Manual, false),
+            (ManaPayment::Auto, false),
+        ] {
+            let mut s = five_color_unfunded_setup(&["Chromatic Star"]);
+            let star = s.force_permanent_on_battlefield(0, "Chromatic Star");
+            let card = card_of(&s, star);
+            let plains = s.force_permanent_on_battlefield(0, "Plains");
+            let before = hand(&s, 0).len();
+            s.game_mut().mana_payment[0] = payment;
+            s.allow_priority_floats();
+            if float {
+                tap_for_mana(&mut s, plains);
+            }
+            activate(&mut s, star, 0);
+            for _ in 0..3 {
+                if s.action_space().kind == ActionSpaceKind::Modal {
+                    break;
+                }
+                choose(&mut s, |a| {
+                    matches!(a, Action::PayCost { .. })
+                        || matches!(a, Action::TapForMana { permanent, .. } if *permanent == plains)
+                });
+            }
+            choose_mode(&mut s, 3);
+            pay_rest(&mut s);
+            assert!(tapped(&s, plains));
+            assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("R"));
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+            assert_eq!(hand(&s, 0).len(), before);
+            settle(&mut s);
+            assert_eq!(hand(&s, 0).len(), before + 1);
+        }
+    }
+
+    #[test]
+    fn it_pays_inline_for_a_spell_and_draws_when_sacrificed() {
+        let mut s = five_color_unfunded_setup(&["Chromatic Star", "Savannah Lions"]);
+        let star = s.force_permanent_on_battlefield(0, "Chromatic Star");
+        let star_card = card_of(&s, star);
+        let lions = move_to_hand(&mut s, "Savannah Lions");
+        s.set_player_mana_pool(0, "1");
+        let before = hand(&s, 0).len();
+        cast_card(&mut s, lions);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, star_card), Some(ZoneType::Graveyard));
+        assert_eq!(s.battlefield_permanents_named(0, "Savannah Lions").len(), 1);
+        assert_eq!(
+            hand(&s, 0).len(),
+            before,
+            "Lions left the hand, the Star drew one"
+        );
+    }
+}
+
+/// Grapeshot: 1 damage to any target, with storm (CR 702.40a).
+mod grapeshot {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, pay_rest, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+
+    #[test]
+    fn deals_one_damage_with_no_prior_spell() {
+        let mut s = five_color_setup(&["Grapeshot"]);
+        let spell = force_new_card_in_hand(&mut s, 0, "Grapeshot");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        settle(&mut s);
+        s.assert_life(1, 19);
+    }
+
+    #[test]
+    fn storm_copies_once_per_spell_cast_before_it() {
+        let mut s = five_color_setup(&["Grapeshot", "Lightning Bolt"]);
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        settle(&mut s);
+        let spell = force_new_card_in_hand(&mut s, 0, "Grapeshot");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        settle(&mut s);
+        s.assert_life(1, 20 - 3 - 1 - 1);
+    }
+}
+
+/// Lightning Axe: discard a card or pay {5} as an additional cost.
+mod lightning_axe {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{card_of, zone_of},
+        play::{cast_card, pay_rest, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    #[test]
+    fn five_damage_to_a_creature_paying_the_mana_branch() {
+        let mut s = five_color_setup(&["Lightning Axe", "Craw Wurm"]);
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let wurm_card = card_of(&s, wurm);
+        let spell = force_new_card_in_hand(&mut s, 0, "Lightning Axe");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, wurm_card), Some(ZoneType::Graveyard));
+    }
+
+    /// Ruling 2021-03-19: its mana value is 1 whichever additional cost is paid.
+    #[test]
+    fn mana_value_is_one_with_either_additional_cost() {
+        use crate::support::{game::clear_hand, inspect::top_spell};
+        for discard in [false, true] {
+            let mut s = five_color_setup(&["Lightning Axe", "Craw Wurm", "Bear Cub"]);
+            let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+            clear_hand(&mut s, 0);
+            let spell = force_new_card_in_hand(&mut s, 0, "Lightning Axe");
+            if discard {
+                force_new_card_in_hand(&mut s, 0, "Bear Cub");
+            }
+            cast_card(&mut s, spell);
+            for _ in 0..4 {
+                match s.action_space().kind {
+                    managym::agent::action::ActionSpaceKind::Modal => {
+                        crate::support::play::choose_mode(&mut s, if discard { 0 } else { 1 })
+                    }
+                    managym::agent::action::ActionSpaceKind::ChooseTarget => {
+                        assert!(s.choose_target(Target::Permanent(wurm)))
+                    }
+                    managym::agent::action::ActionSpaceKind::LookAndSelect => {
+                        crate::support::play::select_cost_cards(&mut s)
+                    }
+                    _ => break,
+                }
+            }
+            pay_rest(&mut s);
+            assert_eq!(
+                s.game().state[top_spell(&s).object].mana_value_with_x(0),
+                1,
+                "discard branch: {discard}"
+            );
+        }
+    }
+}
+
+/// Hardcast from hand (returns target creature and goes to graveyard), then
+/// flashback from graveyard by sacrificing three creatures (returns target
+/// creature and is exiled when it leaves the stack).
+#[test]
+fn dread_return_flashback_sacrifices_three_creatures_and_exiles() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand, plant_in_graveyard},
+        inspect::{now, zone_of},
+        play::{cast_card, castable, select_cost_cards, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&["Dread Return", "Gray Ogre", "Hill Giant"]);
+    let dread = move_to_hand(&mut s, "Dread Return");
+    let first_giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    s.set_player_mana_pool(0, "2BB");
+    cast_card(&mut s, dread);
+    assert!(s.choose_target(Target::GraveyardCard(first_giant)));
+    settle(&mut s);
+    let dread = now(&s, dread);
+    assert_eq!(zone_of(&s, dread), Some(ZoneType::Graveyard));
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+    let returned = s.battlefield_permanents_named(0, "Hill Giant")[0];
+
+    let second_giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    assert!(!castable(&mut s, dread), "only one creature to sacrifice");
+    let mut fodder = vec![returned];
+    fodder.extend((0..2).map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre")));
+    assert!(castable(&mut s, dread));
+    cast_card(&mut s, dread);
+    assert!(s.choose_target(Target::GraveyardCard(second_giant)));
+    select_cost_cards(&mut s);
+    for permanent in &fodder {
+        assert!(s.game().state.permanents[*permanent].is_none());
+    }
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, dread)), Some(ZoneType::Exile));
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+}
+
+/// Targets are chosen before the sacrifice cost, so a creature you will sacrifice
+/// cannot be targeted from the graveyard, and an empty graveyard blocks the cast.
+#[test]
+fn dread_return_needs_a_graveyard_creature_to_target() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, plant_in_graveyard},
+        play::castable,
+    };
+    let mut s = five_color_unfunded_setup(&["Dread Return", "Gray Ogre"]);
+    let dread = plant_in_graveyard(&mut s, 0, "Dread Return");
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+    }
+    assert!(!castable(&mut s, dread));
 }

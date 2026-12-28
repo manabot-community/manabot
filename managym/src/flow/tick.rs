@@ -12,12 +12,12 @@ use crate::{
         game::{Game, GameOutcome},
         priority::LoopSample,
         proposed_event::{EventBinding, ProposedEvent},
-        turn::{PhaseKind, StepKind, TurnSkips, TurnState, PHASE_STEPS},
+        turn::{PhaseKind, StepKind, TurnState, PHASE_STEPS},
     },
     state::{
-        ability::TurnStep,
+        ability::{Effect, TurnStep},
         card::Skipped,
-        game_object::{PermanentId, PlayerId},
+        game_object::{AbilitySource, PermanentId, PlayerId},
         permanent::CounterKind,
         zone::ZoneType,
     },
@@ -288,10 +288,9 @@ impl Game {
         if self.state.turn.cleanup_priority {
             // CR 514.3a: repeat cleanup after its priority round finishes.
             self.state.repeat_cleanup_step();
+        } else if step == StepKind::Cleanup {
+            return self.resolve_turn_boundary();
         } else {
-            if step == StepKind::Cleanup && self.resolve_extra_turn_skips() {
-                return self.suspended_decision_action_space();
-            }
             self.advance_to_next_step();
         }
 
@@ -311,46 +310,47 @@ impl Game {
 
     /// CR 616.1. Leave the turn queued while its player chooses a replacement.
     /// Resume at the end of cleanup after the batch commits the chosen skip.
-    fn resolve_extra_turn_skips(&mut self) -> bool {
-        while let Some(turn) = self.state.turn.extra_turns.last() {
-            let player = turn.player;
-            let owed =
-                self.state.effects.has_replacement() && self.record_skips(player, Skipped::Turn);
-            match (owed, self.skips(player, Skipped::ExtraTurn)) {
-                (false, false) => break,
-                (true, true) => {
-                    let mut frame = EffectFrame::new(player, Vec::new());
-                    frame.batch = Some(self.event_batch(
-                        EventBinding::None,
-                        [ProposedEvent::BeginExtraTurn { player }],
-                    ));
-                    frame.completion = FrameCompletion::Continue;
-                    self.run_frame(frame);
-                    if self.state.suspended_decision.is_some() {
-                        return true;
-                    }
-                }
-                _ => {
-                    self.skip_extra_turn(player);
-                    if owed {
-                        self.spend_turn_skips(player, 1);
-                    }
-                }
+    fn resolve_turn_boundary(&mut self) -> Option<ActionSpace> {
+        if !self.state.turn.player_controls.is_empty() {
+            self.state.end_cleanup_control_interval();
+        }
+        if !self.has_printed_skip_replacement() {
+            if !self.state.effects.has_replacement() {
+                self.advance_to_next_step();
+                return None;
+            }
+            if self.state.turn.extra_turns.is_empty() && !self.has_turn_skip_choice() {
+                self.skip_ordinary_turns();
+                self.advance_to_next_step();
+                return None;
             }
         }
-        false
+
+        // An unreplaced proposal advances the step at commit. A skip leaves
+        // cleanup in place for the next proposal.
+        let next = self.state.turn.peek_next_turn();
+        if let Some(timestamp) = self.sourceless_turn_skip(next) {
+            self.spend_turn_skip_record(next, timestamp);
+            self.commit_skipped_turn();
+            return None;
+        }
+        let mut frame = EffectFrame::new(next.player, Vec::new());
+        frame.batch = Some(self.event_batch(EventBinding::None, [ProposedEvent::BeginTurn(next)]));
+        frame.completion = FrameCompletion::Continue;
+        self.run_frame(frame);
+        self.suspended_decision_action_space()
     }
 
-    pub(super) fn skip_extra_turn(&mut self, player: PlayerId) {
-        self.state.pop_extra_turn();
-        self.presentation_turn_skipped(player, false);
+    pub(super) fn commit_skipped_turn(&mut self) {
+        let skipped = self.state.skip_next_turn();
+        self.presentation_turn_skipped(skipped.player, false);
     }
 
     /// A skipped step has no turn-based actions, triggers or priority.
-    fn advance_to_next_step(&mut self) {
+    pub(super) fn advance_to_next_step(&mut self) {
         let mut step = self.state.turn.current_step;
         loop {
-            self.advance_step_past_skipped_turns(step);
+            self.state.advance_step_from(step);
             let turn = &self.state.turn;
             let Some(skipped) = self.skipped_step((turn.current_phase, turn.current_step)) else {
                 if !turn.player_controls.is_empty() {
@@ -363,28 +363,21 @@ impl Game {
         }
     }
 
-    /// Advance from `step`, spending the records of any turn that passes
-    /// over (CR 614.10a).
-    fn advance_step_past_skipped_turns(&mut self, step: usize) {
+    /// Count once and retire in bulk so a chain of mandatory skips stays linear.
+    fn skip_ordinary_turns(&mut self) {
         let seats = [PlayerId(0), PlayerId(1)];
-        let owed = if self.state.effects.has_replacement() {
-            seats.map(|player| self.turn_skip_records(player))
-        } else {
-            [0; 2]
-        };
-        let mut skips = TurnSkips {
-            next_turns: owed,
-            skipped: self.presentation.as_ref().map(|_| Vec::new()),
-        };
-        self.state.advance_step_from(step, &mut skips);
-        if let Some(order) = skips.skipped {
-            for player in order {
-                self.presentation_turn_skipped(player, false);
+        let owed = seats.map(|player| self.turn_skip_records(player));
+        let mut remaining = owed;
+        loop {
+            let seat = self.state.turn.peek_next_turn().player.0;
+            if remaining[seat] == 0 {
+                break;
             }
+            remaining[seat] -= 1;
+            self.commit_skipped_turn();
         }
         for player in seats {
-            let spent = owed[player.0] - skips.next_turns[player.0];
-            self.spend_turn_skips(player, spent);
+            self.spend_turn_skips(player, owed[player.0] - remaining[player.0]);
         }
     }
 
@@ -407,7 +400,10 @@ impl Game {
         if turn_step == TurnStep::Combat && self.skips(active, Skipped::CombatPhases) {
             return Some(PHASE_STEPS[phase].len() - 1);
         }
-        self.skips(active, Skipped::Step(turn_step)).then_some(step)
+        let skips_second_main = kind == StepKind::PostcombatMain
+            && self.state.turn.history[active.0].postcombat_mains == 0
+            && self.skips(active, Skipped::Step(TurnStep::SecondMain));
+        (skips_second_main || self.skips(active, Skipped::Step(turn_step))).then_some(step)
     }
 
     /// Give the active player priority with no passes yet in the round, as
@@ -421,6 +417,18 @@ impl Game {
         self.record_public_pass(player);
         let next = self.next_player(player);
         self.state.priority_mut().on_pass(next);
+    }
+
+    fn run_turn_instructions(
+        &mut self,
+        player: PlayerId,
+        source: Option<AbilitySource>,
+        effects: Vec<Effect>,
+    ) {
+        let mut frame = EffectFrame::new(player, effects);
+        frame.source_identity = source;
+        frame.completion = FrameCompletion::Continue;
+        self.run_frame(frame);
     }
 
     fn on_step_start(&mut self, step: StepKind) {
@@ -437,35 +445,38 @@ impl Game {
             };
             self.state.events_mut().push(event.clone());
             self.emit_observation_event(event);
-            // What an extra turn's creator arranged "during that turn" starts
-            // with it (CR 500.7), before anything in the turn can happen.
-            if let Some(turn) = self.state.take_turn_beginning() {
-                let mut frame = EffectFrame::new(turn.player, turn.during);
-                frame.source_identity = turn.source;
-                frame.completion = FrameCompletion::Continue;
-                self.run_frame(frame);
+        }
+        // CR 614.10b precedes even the instructions scheduled for an extra
+        // turn. The first actual step need not be the untap step.
+        if let Some(actions) = self.state.take_skipped_turn_actions() {
+            for action in *actions {
+                let source = AbilitySource::exact(action.source);
+                self.run_turn_instructions(action.controller, Some(source), action.effects);
             }
+        }
+        if let Some(turn) = self.state.take_turn_beginning() {
+            self.run_turn_instructions(turn.player, turn.source, turn.during);
         }
         // CR 500.11: only steps that begin count; skipped ones never do.
         let active = self.active_player();
         match step {
             StepKind::BeginningOfCombat => {
-                super::turn::saturating_bump(
-                    &mut self
-                        .state
-                        .record_player(active, PlayerHistoryFact::CombatPhases)
-                        .combat_phases,
-                    1,
-                );
+                let history = self
+                    .state
+                    .record_player(active, PlayerHistoryFact::CombatPhases);
+                super::turn::saturating_bump(&mut history.combat_phases, 1);
+            }
+            StepKind::PostcombatMain => {
+                let history = self
+                    .state
+                    .record_player(active, PlayerHistoryFact::PostcombatMains);
+                super::turn::saturating_bump(&mut history.postcombat_mains, 1);
             }
             StepKind::End => {
-                super::turn::saturating_bump(
-                    &mut self
-                        .state
-                        .record_player(active, PlayerHistoryFact::EndSteps)
-                        .end_steps,
-                    1,
-                );
+                let history = self
+                    .state
+                    .record_player(active, PlayerHistoryFact::EndSteps);
+                super::turn::saturating_bump(&mut history.end_steps, 1);
                 self.expire_end_step_cast_grants(active);
             }
             _ => {}
@@ -533,8 +544,8 @@ impl Game {
         let temporary_visibility = inspections
             || self
                 .state
-                .cast_permissions
-                .face_down
+                .knowledge
+                .face_down_exile
                 .iter()
                 .any(|record| record.viewer.is_some())
             || self.captured_bindings().any(|binding| {
@@ -565,6 +576,12 @@ impl Game {
                 // permanents untap, one question at a time: either answer
                 // takes that permanent out of the next round of questions.
                 if let Some(space) = self.ask_next_may_not_untap(active) {
+                    return Some(space);
+                }
+                // CR 502.3, 101.2 — A limit on untapping (Winter Orb) is read
+                // from the board before anything untaps; the player picks
+                // which permanents untap, the rest stay tapped this step.
+                if let Some(space) = self.ask_untap_limit(active) {
                     return Some(space);
                 }
                 self.untap_all_permanents(active);
@@ -602,6 +619,15 @@ impl Game {
             }
             StepKind::DeclareAttackers => {
                 let active = self.active_player();
+                if self
+                    .state
+                    .combat
+                    .as_ref()
+                    .is_some_and(|combat| combat.attackers_to_declare.is_empty())
+                    && self.offer_enlist(active)
+                {
+                    return self.suspended_decision_action_space();
+                }
                 if self.state.combat.as_ref().is_some_and(|combat| {
                     combat.attackers_to_declare.is_empty() && !combat.attack_tax_charged
                 }) && self.charge_attack_tax(active)
@@ -717,6 +743,7 @@ impl Game {
                     if !assignments.is_empty() {
                         self.emit_trigger_event(GameEvent::BlocksAssigned(assignments));
                     }
+                    self.emit_attackers_unblocked();
                     if !visible_assignments.is_empty() {
                         self.emit_observation_event(GameEvent::BlockersDeclared {
                             assignments: visible_assignments,
@@ -776,7 +803,7 @@ impl Game {
             true
         };
         let obligation = self.attack_obligation(attacker);
-        let must_attack = obligation == AttackObligation::MustAttack;
+        let must_attack = obligation.must_attack();
         let can_decline = !must_attack && can_finish(None);
         let suppress_attack = obligation == AttackObligation::CantAttack
             || (can_decline && self.declined_interchangeable_attacker(attacker));
@@ -785,10 +812,14 @@ impl Game {
                 player: active,
                 permanent: attacker,
                 attack: None,
+                exert: false,
             }]
         } else {
+            let can_exert = self.any_can_exert_as_attacks(std::iter::once(attacker));
             let mut targets = self.declaration_targets(active).filter(|&target| {
-                self.attack_affordable(attacker, target) && can_finish(Some(target))
+                obligation.allows_target(target)
+                    && self.attack_affordable(attacker, target)
+                    && can_finish(Some(target))
             });
             targets
                 .next()
@@ -796,10 +827,19 @@ impl Game {
                 .into_iter()
                 .chain(can_decline.then_some(None))
                 .chain(targets.map(Some))
-                .map(|attack| Action::DeclareAttacker {
-                    player: active,
-                    permanent: attacker,
-                    attack,
+                .flat_map(|attack| {
+                    // CR 701.43a: attacking with exert is a distinct offer
+                    // for each defender.
+                    let exert = attack.is_some() && can_exert;
+                    [false, true]
+                        .into_iter()
+                        .take(1 + usize::from(exert))
+                        .map(move |exert| Action::DeclareAttacker {
+                            player: active,
+                            permanent: attacker,
+                            attack,
+                            exert,
+                        })
                 })
                 .collect()
         };

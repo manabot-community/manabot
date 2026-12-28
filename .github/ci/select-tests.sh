@@ -20,6 +20,7 @@ select_path() {
       .github/workflows/baseline.yml) select_jobs python_unit integration ;;
       .github/workflows/stress-states-nightly.yml|.github/workflows/ability-coverage-nightly.yml|.github/workflows/macos-nightly.yml)
         select_jobs python_unit ;;
+      pitfight/*) select_jobs rust ;;
       managym/examples/bench_footprint.rs|managym/examples/bench_states.rs|managym/examples/bench_states/*)
         select_jobs rust ;;
       managym/examples/bench_*.rs|managym/examples/curated/*) select_jobs rust engine_budget ;;

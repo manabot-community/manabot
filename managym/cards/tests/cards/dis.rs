@@ -1,13 +1,19 @@
 //! Tests for cards filed in `src/dis.rs`, in card order.
 use crate::support::game::{
-    clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, move_to_hand,
+    clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, move_to_hand, Scenario,
 };
 use crate::support::inspect::offered_targets;
-use crate::support::play::{attack_with, pass_until, settle};
+use crate::support::play::{
+    attack_with, cast, choose_entry_value, pass_until, resolve_top, settle, tap_for_mana,
+};
 use managym::agent::action::ActionSpaceKind;
 use managym::flow::turn::StepKind;
-use managym::state::game_object::Target;
 use managym::state::zone::ZoneType;
+use managym::state::{
+    game_object::{PermanentId, Target},
+    mana::Mana,
+    player::{ManaFloats, ManaPayment},
+};
 
 /// Trygon Predator's combat damage trigger targets an artifact or enchantment
 /// the damaged player controls, never its controller's own, and destroys it
@@ -467,4 +473,99 @@ fn breeding_pool_pays_life_or_enters_tapped() {
 #[test]
 fn breeding_pool_put_onto_the_battlefield_tapped_stays_tapped() {
     crate::support::play::shockland_put_tapped_stays_tapped_when_paid("Breeding Pool");
+}
+
+fn enchant_with_sprawl(s: &mut Scenario, forest: PermanentId) -> Vec<Target> {
+    s.game_mut().mana_floats[0] = ManaFloats::All;
+    s.set_player_mana_pool(0, "G");
+    cast(s, "Utopia Sprawl");
+    let targets = offered_targets(s);
+    assert!(s.choose_target(Target::Permanent(forest)));
+    resolve_top(s);
+    choose_entry_value(s, "Blue");
+    settle(s);
+    s.set_player_mana_pool(0, "");
+    targets
+}
+
+/// Utopia Sprawl enchants only a Forest, as it enters its controller chooses a
+/// color, and the enchanted Forest then adds one more mana of that color.
+#[test]
+fn utopia_sprawl_adds_the_chosen_color_when_its_forest_is_tapped() {
+    let mut s = five_color_unfunded_setup(&["Utopia Sprawl"]);
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    let other = s.force_permanent_on_battlefield(0, "Forest");
+    let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+    let targets = enchant_with_sprawl(&mut s, forest);
+    assert!(targets.contains(&Target::Permanent(forest)));
+    assert!(!targets.contains(&Target::Permanent(mountain)));
+    tap_for_mana(&mut s, other);
+    assert_eq!(
+        s.game().state.players[0].mana_pool,
+        Mana::parse("G"),
+        "an unenchanted Forest adds only its own mana"
+    );
+    s.set_player_mana_pool(0, "");
+    tap_for_mana(&mut s, forest);
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("GU"));
+}
+
+/// A nonbasic Forest is a legal Utopia Sprawl host and the bonus mana funds a
+/// cast under automatic payment.
+#[test]
+fn utopia_sprawl_on_a_nonbasic_forest_funds_an_auto_payment() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::play::castable;
+    let mut s = five_color_unfunded_setup(&["Utopia Sprawl", "Time Walk", "Breeding Pool"]);
+    let pool = s.force_permanent_on_battlefield(0, "Breeding Pool");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    enchant_with_sprawl(&mut s, pool);
+    let time_walk = force_new_card_in_hand(&mut s, 0, "Time Walk");
+    assert!(
+        castable(&mut s, time_walk),
+        "Breeding Pool + Sprawl = two mana"
+    );
+}
+
+/// Utopia Sprawl's bonus mana goes to whoever taps the enchanted Forest, even
+/// an opponent's Forest.
+#[test]
+fn utopia_sprawl_on_an_opponents_forest_adds_mana_for_that_player() {
+    let mut s = five_color_unfunded_setup(&["Utopia Sprawl"]);
+    let forest = s.force_permanent_on_battlefield(1, "Forest");
+    enchant_with_sprawl(&mut s, forest);
+    s.game_mut().mana_floats[1] = ManaFloats::All;
+    s.pass_priority();
+    tap_for_mana(&mut s, forest);
+    assert_eq!(s.game().state.players[1].mana_pool, Mana::parse("GU"));
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse(""));
+}
+
+/// CR 704.5m: an Aura attached to an illegal object goes to its owner's
+/// graveyard. Harbinger of the Seas turns the enchanted nonbasic Forest into
+/// an Island, so Utopia Sprawl falls off.
+#[test]
+fn utopia_sprawl_is_put_into_the_graveyard_when_its_land_stops_being_a_forest() {
+    use crate::support::inspect::{card_of, zone_of};
+    let mut s =
+        five_color_unfunded_setup(&["Utopia Sprawl", "Breeding Pool", "Harbinger of the Seas"]);
+    let pool = s.force_permanent_on_battlefield(0, "Breeding Pool");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    enchant_with_sprawl(&mut s, pool);
+    let sprawl = s.battlefield_permanents_named(0, "Utopia Sprawl")[0];
+    let sprawl_card = card_of(&s, sprawl);
+    s.force_permanent_on_battlefield(0, "Harbinger of the Seas");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle(&mut s);
+    s.pass_priority();
+    assert_eq!(
+        s.game()
+            .characteristics(pool)
+            .subtypes
+            .iter()
+            .cloned()
+            .collect::<Vec<_>>(),
+        ["Island"]
+    );
+    assert_eq!(zone_of(&s, sprawl_card), Some(ZoneType::Graveyard));
 }

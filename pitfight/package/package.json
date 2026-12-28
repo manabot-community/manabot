@@ -1,0 +1,14 @@
+{
+  "name": "managym-pitfight-wasm",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./wasm": "./dist/wasm/managym_pitfight_wasm_bg.wasm"
+  },
+  "files": ["dist", "example", "manifest.json", "THIRD_PARTY_NOTICES.txt"]
+}

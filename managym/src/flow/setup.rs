@@ -27,6 +27,43 @@ thread_local! {
     pub(crate) static FAIL_CONSTRUCTION: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
 }
 
+impl super::game::SealedPackState {
+    fn new(source: std::sync::Arc<crate::state::player::SealedPacks>) -> Result<Self, AgentError> {
+        use crate::{cards::content_pack::DefinitionKind, state::player::SealedPacks};
+        let content = default_content_pack();
+        let validate = |pack: &[String]| {
+            if pack.is_empty() {
+                return Err(AgentError("empty sealed pack or cube pool".into()));
+            }
+            for name in pack {
+                let row = content.definition_id(name).and_then(|id| content.row(id));
+                if !row.is_some_and(|row| {
+                    row.kind == DefinitionKind::Card
+                        && !row.fixture
+                        && !row.definition.types.is_conspiracy()
+                }) {
+                    return Err(AgentError(format!("ineligible sealed pack card {name:?}")));
+                }
+            }
+            Ok(())
+        };
+        match source.as_ref() {
+            SealedPacks::Cube { pool } => validate(pool)?,
+            SealedPacks::Packs { seats } => {
+                for pack in seats.iter().flatten() {
+                    validate(pack)?;
+                }
+            }
+        }
+        Ok(Self {
+            source,
+            opened: [0; 2],
+            open: Vec::new(),
+            picks: Default::default(),
+        })
+    }
+}
+
 impl Game {
     /// A match on the catalog. Panics when a deck submitted to the world fails
     /// admission; [`crate::agent::env::Env::reset`] checks that first.
@@ -62,7 +99,7 @@ impl Game {
         CONSTRUCTIONS.set(CONSTRUCTIONS.get() + 1);
         admit_submitted(player_configs)
             .unwrap_or_else(|error| panic!("submitted deck is not admitted: {error}"));
-        let mut game = Self::undealt(player_configs, seed, skip_trivial);
+        let mut game = Self::undealt(player_configs, seed, skip_trivial)?;
 
         if !game.begin_companion_selection(capture, statistics) {
             game.deal_opening_hands(capture, statistics)?;
@@ -120,20 +157,6 @@ impl Game {
 
     fn deal_fixed_hand(&mut self, player: PlayerId, start: &SeatStart) -> Result<(), AgentError> {
         // Initial placement has no preceding game state or entry events.
-        for item in &start.command {
-            let id = self.state.id_gen_mut().next_id();
-            let mut emblem = default_content_pack()
-                .instantiate_emblem(&item.key, player, id)
-                .ok_or_else(|| AgentError(format!("unknown starting emblem {}", item.key)))?;
-            emblem.set_emblem_choice(crate::state::permanent::ValueChoice::CardName(
-                item.chosen_name.clone(),
-            ));
-            if item.face_down {
-                emblem.turn_face_down(Default::default());
-            }
-            let object = self.add_object(emblem);
-            self.state.place_object(object, player, ZoneType::Command);
-        }
         for name in &start.battlefield {
             let object = self
                 .state
@@ -145,7 +168,7 @@ impl Game {
                 .ok_or_else(|| AgentError(format!("missing starting permanent {name}")))?;
             self.state
                 .place_object(object, player, ZoneType::Battlefield);
-            self.install_permanent(object, player, Default::default(), 0, false);
+            self.install_permanent(object, player, Default::default(), 0, false, false);
         }
         for key in &start.tokens {
             if default_content_pack().token_id(key).is_none() {
@@ -156,7 +179,7 @@ impl Game {
                 .ok_or_else(|| AgentError(format!("cannot create starting token {key}")))?;
             self.state
                 .place_object(object, player, ZoneType::Battlefield);
-            self.install_permanent(object, player, Default::default(), 0, false);
+            self.install_permanent(object, player, Default::default(), 0, false, false);
         }
         while let Some(object) = self.state.zones.top(ZoneType::Library, player) {
             self.state.place_object(object, player, ZoneType::Hand);
@@ -165,7 +188,11 @@ impl Game {
     }
 
     /// Shared roster allocation before an opening deal or position injection.
-    pub(super) fn undealt(player_configs: &GameSetup, seed: u64, skip_trivial: bool) -> Self {
+    pub(super) fn undealt(
+        player_configs: &GameSetup,
+        seed: u64,
+        skip_trivial: bool,
+    ) -> Result<Self, AgentError> {
         let disclosure = player_configs.decklists.resolve(seed);
         let content = default_content_pack();
         assert_eq!(player_configs.len(), 2, "game supports exactly two players");
@@ -224,14 +251,17 @@ impl Game {
                             let section = if sideboard { "sideboard" } else { "decklist" };
                             panic!("unknown card in {section}: {name}")
                         });
+                    if object.types.is_conspiracy() {
+                        return Err(AgentError(format!("{name} cannot be in a deck (CR 315.3)")));
+                    }
                     let object_id = zones.allocate();
                     cards.push(Card::of(&object));
                     objects.push(object);
                     object_to_permanent.push(None);
                     objects
                         .card_id(object_id)
-                        .expect("deck entries must be cards")
-                })
+                        .ok_or_else(|| AgentError(format!("invalid deck entry {name}")))
+                })?
                 .into();
             }
         }
@@ -242,26 +272,73 @@ impl Game {
             }
         }
 
-        use super::history_reads::HistoryReads;
+        use super::history_reads::HistoryMask;
         let pool_history_reads = if disclosure.is_open() {
-            let mut reads = HistoryReads::default();
+            let mut reads = HistoryMask::default();
             for card in &cards {
-                reads.include(HistoryReads::definition(card.definition));
+                reads.include(content.transitive_history(card.definition));
             }
             reads
         } else {
-            HistoryReads::ALL
+            let closed_order = player_configs.closed_graveyard_order
+                || player_configs
+                    .sealed_packs
+                    .as_deref()
+                    .is_some_and(HistoryMask::sealed_cube_reads_graveyard_order);
+            HistoryMask::closed(closed_order)
         };
 
+        let pool_has_rooms = !disclosure.is_open()
+            || objects
+                .iter()
+                .any(|object| object.retained_definition().1.is_room_card());
         let pool_morph_or_suspend = !disclosure.is_open()
             || objects.iter().any(|object| {
                 let (_, printed) = object.retained_definition();
                 printed.may_morph_or_suspend()
             });
 
-        Self {
+        // CR 315.2, 315.6. Keep these physical cards in the initial card
+        // prefix, outside the rosters and open-decklist history analysis.
+        for (seat, config) in player_configs.iter().enumerate() {
+            let owner = PlayerId(seat);
+            for item in &config.command {
+                let mut card = content
+                    .instantiate(&item.name, owner, id_gen.next_id())
+                    .filter(|card| card.is_conspiracy_card())
+                    .ok_or_else(|| AgentError(format!("unknown conspiracy {}", item.name)))?;
+                match (
+                    card.keywords.has(crate::state::card::Keyword::HiddenAgenda),
+                    &item.chosen_name,
+                ) {
+                    (true, Some(name)) if content.catalog_name(name).is_some() => {
+                        card.set_chosen_value(crate::state::permanent::ValueChoice::CardName(
+                            name.clone(),
+                        ));
+                    }
+                    (false, None) if !item.face_down => {}
+                    _ => {
+                        return Err(AgentError(format!(
+                            "invalid starting choice for {}",
+                            item.name
+                        )))
+                    }
+                }
+                let id = zones.allocate();
+                cards.push(Card::of(&card));
+                if item.face_down {
+                    card.turn_face_down(Default::default());
+                }
+                objects.push(card);
+                object_to_permanent.push(None);
+                zones.place(&objects, id, owner, ZoneType::Command);
+            }
+        }
+
+        Ok(Self {
             pool_history_reads,
             pool_morph_or_suspend,
+            pool_has_rooms,
             derived: Default::default(),
             payment_cache: Default::default(),
             staged_announced: Default::default(),
@@ -275,11 +352,23 @@ impl Game {
                 spell_lki: Default::default(),
                 players,
                 disclosure,
+                minimum_deck_size: player_configs.minimum_deck_size,
+                created_cards: player_configs
+                    .sealed_packs
+                    .as_ref()
+                    .map(|source| {
+                        super::game::SealedPackState::new(source.clone()).map(|packs| {
+                            Box::new(super::game::CreatedCards {
+                                sealed_packs: Some(packs),
+                                conjured: None,
+                            })
+                        })
+                    })
+                    .transpose()?,
                 format: player_configs.format.clone(),
                 zones,
-                library_order_pins: Default::default(),
-                library_top_exposure: None,
-                library_top_announcement: None,
+                knowledge: Default::default(),
+                monarch: None,
                 turn: TurnState::new(PlayerId(0)),
                 priority: PriorityState::default(),
                 stack_objects: Vec::new(),
@@ -291,6 +380,8 @@ impl Game {
                 trigger_placement: None,
                 delayed_triggers: Vec::new(),
                 exile_links: Vec::new(),
+                madness_fallbacks: None,
+                graveyard_static_entries: None,
                 object_counters: Default::default(),
                 effects: crate::state::effect::EffectRecords::default(),
                 cast_permissions: Default::default(),
@@ -326,7 +417,7 @@ impl Game {
             public_facts: None,
             capture_drawing: None,
             capture_originals: Default::default(),
-        }
+        })
     }
 }
 
@@ -338,8 +429,8 @@ fn allocate_roster<'a>(
     seed: u64,
     stream: u64,
     start: Option<&SeatStart>,
-    mut allocate: impl FnMut(&'a str) -> CardId,
-) -> Vec<CardId> {
+    mut allocate: impl FnMut(&'a str) -> Result<CardId, AgentError>,
+) -> Result<Vec<CardId>, AgentError> {
     if disclosure.is_open() {
         return names.map(allocate).collect();
     }
@@ -357,10 +448,10 @@ fn allocate_roster<'a>(
 
     let mut roster = vec![None; copies.len()];
     for (index, name) in copies {
-        roster[index] = Some(allocate(name));
+        roster[index] = Some(allocate(name)?);
     }
-    roster
+    Ok(roster
         .into_iter()
         .map(|card| card.expect("every roster entry allocated"))
-        .collect()
+        .collect())
 }

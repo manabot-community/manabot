@@ -1,2 +1,3 @@
-nec.release_to_memory
 nec.cyberdrive_awakener
+nec.release_to_memory
+nec.shorikai_genesis_engine

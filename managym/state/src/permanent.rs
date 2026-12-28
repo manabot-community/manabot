@@ -150,6 +150,45 @@ pub enum CounterKind {
     Phylactery,
     /// No rules meaning of its own; Treasure Map counts it.
     Landmark,
+    /// CR 122.1: a player counter spent to pay `{E}` (CR 107.14).
+    Energy,
+    /// No rules meaning of its own; Malcolm, Alluring Scoundrel counts it.
+    Chorus,
+    /// No rules meaning of its own; Staff of the Storyteller counts it.
+    Story,
+    /// No rules meaning of its own; Intrepid Adversary's static counts it.
+    Valor,
+    /// No rules meaning of its own; Palantír of Orthanc counts it.
+    Influence,
+    /// No rules meaning of its own; Karn, Scion of Urza counts it.
+    Silver,
+    /// No rules meaning of its own; cards count it (Chainsaw).
+    Rev,
+    /// Level up adds these and level symbols count them (CR 702.87, CR 711).
+    Level,
+    /// Fading (CR 702.32a).
+    Fade,
+    /// CR 122.1: no rules meaning of its own; Archfiend of the Dross counts
+    /// and removes it.
+    Oil,
+    /// No rules meaning of its own; The One Ring counts it.
+    Burden,
+    /// No rules meaning of its own; cards count it (Gemstone Mine).
+    Mining,
+    /// CR 122.1: a player counter; cards count it (Katara, Waterbending Master).
+    Experience,
+    /// No rules meaning of its own; Twitching Doll counts it.
+    Nest,
+    /// CR 122.1: no rules meaning of its own; Sauron, Dino Devotee tracks it.
+    Saurian,
+    /// CR 122.1: no rules meaning of its own; Rotisserie Elemental exiles that many cards.
+    Skewer,
+    /// CR 122.1: no rules meaning of its own; Eluge makes a land an Island while it has one.
+    Flood,
+    /// CR 122.1: no rules meaning of its own; Stocking the Pantry adds and removes it.
+    Supply,
+    /// CR 122.1: no rules meaning of its own; Unwilling Vessel adds it and counts every counter on it.
+    Possession,
 }
 
 impl CounterKind {
@@ -220,6 +259,25 @@ impl CounterKind {
             CounterKind::Coin => "coin",
             CounterKind::Phylactery => "phylactery",
             CounterKind::Landmark => "landmark",
+            CounterKind::Rev => "rev",
+            CounterKind::Energy => "energy",
+            CounterKind::Chorus => "chorus",
+            CounterKind::Story => "story",
+            CounterKind::Valor => "valor",
+            CounterKind::Influence => "influence",
+            CounterKind::Silver => "silver",
+            CounterKind::Level => "level",
+            CounterKind::Fade => "fade",
+            CounterKind::Oil => "oil",
+            CounterKind::Burden => "burden",
+            CounterKind::Mining => "mining",
+            CounterKind::Experience => "experience",
+            CounterKind::Nest => "nest",
+            CounterKind::Saurian => "saurian",
+            CounterKind::Skewer => "skewer",
+            CounterKind::Flood => "flood",
+            CounterKind::Supply => "supply",
+            CounterKind::Possession => "possession",
         }
     }
 
@@ -258,7 +316,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 64] = [
+    pub const ALL: [CounterKind; 83] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -323,6 +381,25 @@ impl CounterKind {
         CounterKind::Coin,
         CounterKind::Phylactery,
         CounterKind::Landmark,
+        CounterKind::Energy,
+        CounterKind::Chorus,
+        CounterKind::Story,
+        CounterKind::Valor,
+        CounterKind::Influence,
+        CounterKind::Silver,
+        CounterKind::Rev,
+        CounterKind::Level,
+        CounterKind::Fade,
+        CounterKind::Oil,
+        CounterKind::Burden,
+        CounterKind::Mining,
+        CounterKind::Experience,
+        CounterKind::Nest,
+        CounterKind::Saurian,
+        CounterKind::Skewer,
+        CounterKind::Flood,
+        CounterKind::Supply,
+        CounterKind::Possession,
     ];
 }
 
@@ -388,31 +465,37 @@ impl serde::Serialize for Counters {
 }
 
 /// Casting choices retained by the permanent a spell becomes (CR 400.7d).
-/// A spell copy keeps printed choices and X but paid nothing. A cast for zero has
-/// an empty payment receipt.
+/// A stack copy keeps printed choices and X but paid nothing. A cast for zero
+/// has an empty payment receipt.
 #[derive(Clone, Debug, PartialEq, Eq, crate::walk::Walk)]
 pub struct SpellEntry {
     pub announced_costs: crate::stack_object::AnnouncedCosts,
     pub x: u8,
     pub payment: Option<crate::payment::PaymentReceipt>,
     /// Where the spell was cast from, kept after it resolves (CR 400.7d).
-    /// `None` for a spell copy.
+    /// `None` for a stack copy or a cast from outside the game.
     pub cast_from: Option<crate::zone::ZoneType>,
-    /// The keyword whose cost paid for the cast (CR 118.9). A spell copy was
+    /// The keyword whose cost paid for the cast (CR 118.9). A stack copy was
     /// never cast and keeps no payment, but still copies this choice
     /// (CR 707.10, 702.74a).
     pub cast_keyword: Option<crate::permission::PlayKeyword>,
+    /// The opponent promised the gift as the spell was cast (CR 702.174a);
+    /// a stack copy keeps it (CR 707.10).
+    pub gift_recipient: Option<PlayerId>,
+    /// The stack object this permanent was cast as (CR 400.7: a new object per
+    /// zone change). `None` for a stack copy or a permanent that was never cast.
+    pub cast_spell: Option<ObjectId>,
 }
 
 impl SpellEntry {
-    /// Whether the spell was cast, or copied from a spell cast, with `keyword`.
-    /// The origin of the card spell that became this permanent: `None` when
-    /// nothing was cast, `Some(None)` when it was cast from outside the game
-    /// (CR 400.11), which is no zone.
+    /// The origin of the cast spell that became this permanent: `None` when
+    /// nothing was cast (a CR 707.10 stack copy), `Some(None)` when it was cast
+    /// from outside the game (CR 400.11), which is no zone.
     pub fn cast_origin(&self) -> Option<Option<crate::zone::ZoneType>> {
         (self.payment.is_some() || self.cast_from.is_some()).then_some(self.cast_from)
     }
 
+    /// Whether the spell was cast, or copied from a spell cast, with `keyword`.
     pub fn was_cast_with(&self, keyword: crate::permission::PlayKeyword) -> bool {
         self.cast_keyword == Some(keyword)
     }
@@ -451,6 +534,9 @@ fn serialize_spell_entry<S: serde::Serializer>(
             map.serialize_entry("copied_cast_keyword", &keyword)?;
         }
     }
+    if let Some(recipient) = entry.gift_recipient {
+        map.serialize_entry("gift_recipient", &recipient)?;
+    }
     map.end()
 }
 
@@ -482,6 +568,15 @@ pub enum ValueChoice {
     Objects(
         #[serde(serialize_with = "crate::game_object::exact")] Vec<crate::game_object::ObjectId>,
     ),
+}
+
+impl ValueChoice {
+    pub fn player(&self) -> Option<PlayerId> {
+        match self {
+            Self::Opponent(player) | Self::Player(player) => Some(*player),
+            _ => None,
+        }
+    }
 }
 
 /// Whether a number is odd or even (CR 107.1b).
@@ -638,20 +733,122 @@ impl serde::Serialize for PermanentHistory {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PermanentDesignations(u8);
 
-/// A designation a permanent can carry (CR 701.60, 701.64, 723.3).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// A designation a permanent can carry (CR 701.37b, 701.54, 701.60, 701.64, 720.3b, 723.3).
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
+)]
+#[serde(rename_all = "snake_case")]
 pub enum Designation {
     Harnessed,
     Suspected,
     Prepared,
+    Monstrous,
+    RingBearer,
+    /// CR 709.5: a Room's left door is unlocked.
+    LeftDoorUnlocked,
+    /// CR 709.5: a Room's right door is unlocked.
+    RightDoorUnlocked,
+    Solved,
+}
+
+/// A Room's door (CR 709.5): the left or right half of the combined card.
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
+)]
+pub enum RoomDoor {
+    #[serde(rename = "left_door_unlocked")]
+    #[author(rename = "left_door_unlocked")]
+    Left,
+    #[serde(rename = "right_door_unlocked")]
+    #[author(rename = "right_door_unlocked")]
+    Right,
+}
+
+/// Which doors of a Room an effect may change (CR 709.5e): unlock a locked
+/// door, lock an unlocked door, or either ("lock or unlock a door").
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
+)]
+pub enum RoomDoorMode {
+    #[default]
+    Unlock,
+    Lock,
+    LockOrUnlock,
+}
+
+impl RoomDoorMode {
+    pub fn is_unlock(&self) -> bool {
+        *self == Self::Unlock
+    }
+
+    /// Whether this mode may change a door that is `unlocked` now.
+    pub fn changes(self, unlocked: bool) -> bool {
+        match self {
+            Self::Unlock => !unlocked,
+            Self::Lock => unlocked,
+            Self::LockOrUnlock => true,
+        }
+    }
+}
+
+impl RoomDoor {
+    pub const ALL: [Self; 2] = [Self::Left, Self::Right];
+
+    /// CR 709.5: the designation recording this door as unlocked.
+    pub fn designation(self) -> Designation {
+        match self {
+            RoomDoor::Left => Designation::LeftDoorUnlocked,
+            RoomDoor::Right => Designation::RightDoorUnlocked,
+        }
+    }
 }
 
 impl Designation {
     /// Every designation, in the order projections list them.
-    pub const ALL: [Designation; 3] = [
+    pub const ALL: [Designation; 8] = [
         Designation::Harnessed,
         Designation::Suspected,
         Designation::Prepared,
+        Designation::Monstrous,
+        Designation::RingBearer,
+        Designation::LeftDoorUnlocked,
+        Designation::RightDoorUnlocked,
+        Designation::Solved,
     ];
 
     pub fn name(self) -> &'static str {
@@ -659,6 +856,11 @@ impl Designation {
             Designation::Harnessed => "harnessed",
             Designation::Suspected => "suspected",
             Designation::Prepared => "prepared",
+            Designation::Monstrous => "monstrous",
+            Designation::RingBearer => "ring_bearer",
+            Designation::LeftDoorUnlocked => "left_door_unlocked",
+            Designation::RightDoorUnlocked => "right_door_unlocked",
+            Designation::Solved => "solved",
         }
     }
 
@@ -668,6 +870,15 @@ impl Designation {
 }
 
 impl PermanentDesignations {
+    /// Earlier designations were absent from departure digests. Keep their
+    /// representation stable for appearances without the new designation.
+    pub(crate) fn omit_from_departure(&self) -> bool {
+        !self.has(Designation::RingBearer)
+            && !self.has(Designation::LeftDoorUnlocked)
+            && !self.has(Designation::RightDoorUnlocked)
+            && !self.has(Designation::Solved)
+    }
+
     pub fn has(self, designation: Designation) -> bool {
         self.0 & designation.bit() != 0
     }
@@ -717,6 +928,9 @@ pub struct PermanentAbilityHistory {
     /// Power-up repeats once per activation so extra grants can count uses.
     #[serde(rename = "exhausted", skip_serializing_if = "<[_]>::is_empty")]
     spent_abilities: Vec<(AbilitySet, AbilitySlot)>,
+    /// `TriggerCondition::Once` abilities already put on the stack (CR 603.2h).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    spent_triggers: Vec<(AbilitySet, AbilitySlot)>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     chosen_modes: Vec<(AbilitySet, AbilitySlot, usize)>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -732,6 +946,7 @@ impl PermanentAbilityHistory {
         self.spent_abilities
             .iter()
             .map(|entry| entry.0)
+            .chain(self.spent_triggers.iter().map(|entry| entry.0))
             .chain(self.modes().map(|entry| entry.0))
     }
 }
@@ -802,6 +1017,18 @@ pub struct Permanent {
     pub ability_history: Option<Box<PermanentAbilityHistory>>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub loyalty_activated_this_turn: bool,
+    /// Types of mana last spent on this permanent's noting ability (CR 607.2,
+    /// 106.1b). A set of at most six bits, so forks copy it with the permanent.
+    #[serde(skip_serializing_if = "crate::mana::ManaTypeSet::omit")]
+    pub noted_mana_types: crate::mana::ManaTypeSet,
+    /// Loyalty activations this turn after the first (CR 606.3): only a
+    /// granted extra activation ever raises it.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub further_loyalty_activations_this_turn: u8,
+}
+
+fn is_zero(value: &u8) -> bool {
+    *value == 0
 }
 
 impl Permanent {
@@ -825,10 +1052,13 @@ impl Permanent {
         ability: &ActivatedAbilityDefinition,
         loyalty_adjustment: i32,
     ) -> bool {
-        if let Some((kind, count)) = ability.remove_counters() {
-            if (kind != CounterKind::Loyalty || ability.loyalty_cost().is_none())
-                && self.counter_count(kind) < i32::from(count)
-            {
+        let mut owed = Counters::default();
+        for (kind, count) in ability.remove_source_counters() {
+            if kind == CounterKind::Loyalty && ability.loyalty_cost().is_some() {
+                continue;
+            }
+            owed.change(kind, i32::from(count));
+            if self.counter_count(kind) < owed.get(kind) {
                 return false;
             }
         }
@@ -862,7 +1092,9 @@ impl Permanent {
         } else {
             1
         };
-        (self.loyalty_activated_this_turn && ability.loyalty_cost().is_some())
+        (ability.loyalty_cost().is_some()
+            && self.loyalty_activated_this_turn
+            && self.further_loyalty_activations_this_turn >= limits.extra_loyalty)
             || ((ability.restrictions.once_only
                 || ability.restrictions.power_up
                 || (ability.restrictions.exhaust && !limits.reuse_exhaust))
@@ -876,7 +1108,13 @@ impl Permanent {
         identity: (AbilitySet, AbilitySlot),
         ability: &ActivatedAbilityDefinition,
     ) {
-        self.loyalty_activated_this_turn |= ability.loyalty_cost().is_some();
+        if ability.loyalty_cost().is_some() {
+            if self.loyalty_activated_this_turn {
+                self.further_loyalty_activations_this_turn =
+                    self.further_loyalty_activations_this_turn.saturating_add(1);
+            }
+            self.loyalty_activated_this_turn = true;
+        }
         if ability.restrictions.once_per_object()
             && (ability.restrictions.power_up || !self.spent_abilities().contains(&identity))
         {
@@ -937,6 +1175,8 @@ impl Permanent {
             attached_to: None,
             ability_history: None,
             loyalty_activated_this_turn: false,
+            noted_mana_types: crate::mana::ManaTypeSet::EMPTY,
+            further_loyalty_activations_this_turn: 0,
         }
     }
 
@@ -1001,9 +1241,13 @@ impl Permanent {
     pub fn clear_turn_history(&mut self) {
         self.history.clear_turn();
         self.loyalty_activated_this_turn = false;
+        self.further_loyalty_activations_this_turn = 0;
         if let Some(history) = &mut self.ability_history {
             history.chosen_modes_this_turn.clear();
-            if history.spent_abilities.is_empty() && history.chosen_modes.is_empty() {
+            if history.spent_abilities.is_empty()
+                && history.spent_triggers.is_empty()
+                && history.chosen_modes.is_empty()
+            {
                 self.ability_history = None;
             }
         }
@@ -1045,6 +1289,39 @@ impl Permanent {
         self.ability_history
             .as_ref()
             .map_or(&[], |h| &h.spent_abilities)
+    }
+
+    /// CR 707.2: a permanent that becomes a copy has new printed abilities, so
+    /// the once-each-turn and exhaust uses of the old ones start over.
+    pub fn clear_printed_spent_abilities(&mut self) {
+        let Some(history) = &mut self.ability_history else {
+            return;
+        };
+        history
+            .spent_abilities
+            .retain(|(set, _)| !matches!(set, AbilitySet::Printed(_)));
+        if history.spent_abilities.is_empty()
+            && history.spent_triggers.is_empty()
+            && history.chosen_modes.is_empty()
+            && history.chosen_modes_this_turn.is_empty()
+        {
+            self.ability_history = None;
+        }
+    }
+
+    /// `TriggerCondition::Once` abilities already put on the stack (CR 603.2h).
+    pub fn spent_triggers(&self) -> &[(AbilitySet, AbilitySlot)] {
+        self.ability_history
+            .as_ref()
+            .map_or(&[], |h| &h.spent_triggers)
+    }
+
+    /// Record that a "triggers only once" ability went on the stack (CR 603.2h).
+    pub fn spend_trigger(&mut self, identity: (AbilitySet, AbilitySlot)) {
+        let history = self.ability_history.get_or_insert_default();
+        if !history.spent_triggers.contains(&identity) {
+            history.spent_triggers.push(identity);
+        }
     }
 
     pub fn has_chosen_mode(&self, (set, slot): (AbilitySet, AbilitySlot), mode: usize) -> bool {
@@ -1092,8 +1369,13 @@ pub struct ActivationLimits {
     pub reuse_exhaust: bool,
     /// Extra power-up activations per object (CR 702.193).
     pub extra_power_up: u8,
+    /// Boast abilities may be activated twice each turn (CR 702.142a).
+    pub extra_boast: bool,
     /// Power-up abilities can't be activated at all.
     pub power_up_barred: bool,
+    /// Further loyalty activations this permanent may make this turn
+    /// (CR 606.3), from its own `ExtraLoyaltyActivations` records.
+    pub extra_loyalty: u8,
 }
 
 impl crate::walk::Walk for PermanentHistory {

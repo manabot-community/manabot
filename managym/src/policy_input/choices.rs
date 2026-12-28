@@ -20,8 +20,9 @@ use crate::{
         cast_permission::{PlayGrant, PlayRoute, FORETELL_ACTION_COST},
         combat::AttackTarget,
         decision::{
-            pile_members, CastOffer, Decision, Leftover, ManaProduction, ManaUpfrontActivation,
-            OfferedCards, SelectionDomain, SpendCompletion, SuspendedResolution,
+            payment_x_cost, pile_members, CastOffer, Decision, Leftover, ManaProduction,
+            ManaUpfrontActivation, OfferedCards, SelectionDomain, SelectionOrigin, SpendCompletion,
+            SuspendedResolution,
         },
         game::{
             ActivatedTargeting, ActivationSource, CastChoiceStep, DivisionParent, PendingChoice,
@@ -122,6 +123,11 @@ fn resolution_cost(component: &CostComponent) -> Result<PaymentCost, PolicyInput
         CostComponent::Life(life) => Ok(PaymentCost::Life(*life)),
         CostComponent::OpponentGainsLife(life) => Ok(PaymentCost::OpponentGainsLife(*life)),
         CostComponent::LifeForMana(_) => Ok(PaymentCost::Life(LifePayment::LIFE)),
+        CostComponent::RemovePlayerCounters(kind, count) => Ok(PaymentCost::RemoveCounters {
+            from: ObjectSelector::you(),
+            kind: Some(*kind),
+            count: *count,
+        }),
         CostComponent::GetCounters(kind, count) => Ok(PaymentCost::GetCounters {
             kind: *kind,
             count: *count,
@@ -137,8 +143,11 @@ fn resolution_cost(component: &CostComponent) -> Result<PaymentCost, PolicyInput
         CostComponent::SacrificePower { power } => Ok(PaymentCost::SacrificePower {
             power: (*power).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
         }),
-        CostComponent::Exile { what } => Ok(PaymentCost::Exile { what: what.clone() }),
-        CostComponent::ExileFromHand(predicate) => {
+        CostComponent::Exile { what, linked } => Ok(PaymentCost::Exile {
+            what: what.clone(),
+            linked: *linked,
+        }),
+        CostComponent::ExileFromHand { predicate, .. } => {
             Ok(PaymentCost::ExileFromHand(predicate.clone()))
         }
         CostComponent::Unattach(predicate) => Ok(PaymentCost::Unattach(predicate.clone())),
@@ -158,6 +167,17 @@ fn resolution_cost(component: &CostComponent) -> Result<PaymentCost, PolicyInput
             predicate: predicate.clone(),
             color: *color,
             min_symbols: *min_symbols,
+        }),
+        CostComponent::CollectEvidence { min_value, .. } => {
+            Ok(PaymentCost::CollectEvidence(*min_value))
+        }
+        CostComponent::ExileFromGraveyardCardTypes {
+            predicate,
+            min_types,
+            ..
+        } => Ok(PaymentCost::ExileFromGraveyardCardTypes {
+            predicate: predicate.clone(),
+            min_types: *min_types,
         }),
         CostComponent::Forage { .. } => Ok(PaymentCost::Forage),
         CostComponent::Behold {
@@ -276,7 +296,7 @@ impl<'game> Projection<'game> {
     ) -> usize {
         self.node(
             NodeData::Effect(EffectNode {
-                viewer_controls: (player == self.viewer).into(),
+                viewer_controls: (player == self.view.viewer).into(),
                 stack_depth: 0,
                 x,
             }),
@@ -292,8 +312,9 @@ impl<'game> Projection<'game> {
     ) -> Cow<'a, AbilityProgram> {
         match source {
             ActivationSource::Card(card) => self
+                .view
                 .game
-                .card_activation_effects(self.game.state.object_of(card), ability),
+                .card_activation_effects(self.view.game.state.object_of(card), ability),
             ActivationSource::Permanent(_) => Cow::Borrowed(&ability.effects),
         }
     }
@@ -328,9 +349,8 @@ impl<'game> Projection<'game> {
         text: Program,
         x: i32,
     ) -> usize {
-        let object = self.game.activation_object(source);
-        let definition =
-            object.and_then(|id| self.game.object_reference(id, self.viewer).definition);
+        let object = self.view.game.activation_object(source);
+        let definition = object.and_then(|id| self.view.object_reference(id).definition);
         let node = self.announced_ability(
             player,
             definition.map(crate::state::card::CardDefId),
@@ -356,27 +376,36 @@ impl<'game> Projection<'game> {
         Ok(node)
     }
 
-    fn spell_targeting(
+    fn spell_targeting<'a>(
         &mut self,
-        targeting: &SpellTargeting,
-    ) -> Result<Instructions<'game>, PolicyInputError> {
-        let t = targeting;
-        let face = t.cast.spell(&self.game.state[t.object]);
-        self.announce(t.object)?;
-        Ok(Instructions::of(&face.spell_effects, &t.chosen_modes))
+        targeting: &'a SpellTargeting,
+    ) -> Result<Instructions<'a>, PolicyInputError> {
+        self.announce(targeting.object)?;
+        Ok(Instructions::bound(&targeting.bound))
+    }
+
+    // A scavenge preview replaces its symbolic amount as mana is paid.
+    // Its prompt and target spans must use the same current instructions.
+    fn activation_text<'a>(
+        bound: &'a crate::state::bound_program::BoundProgram,
+        effects: &'a Cow<'_, AbilityProgram>,
+    ) -> Result<(Program, Instructions<'a>), PolicyInputError> {
+        if let Cow::Owned(AbilityProgram::Effects(body)) = effects {
+            return Ok((
+                program(body)?,
+                Instructions::whole(bound, Cow::Borrowed(body)),
+            ));
+        }
+        Ok((program(&bound.displayed())?, Instructions::bound(bound)))
     }
 
     fn activation_targeting<'a>(
         &mut self,
-        t: &ActivatedTargeting,
-        effects: &'a AbilityProgram,
+        t: &'a ActivatedTargeting,
+        effects: &'a Cow<'_, AbilityProgram>,
     ) -> Result<Instructions<'a>, PolicyInputError> {
-        let node = self.announce_activation(
-            t.player,
-            t.source,
-            program(&effects.selected(&t.chosen_modes))?,
-            t.x,
-        );
+        let (body, text) = Self::activation_text(&t.bound, effects)?;
+        let node = self.announce_activation(t.player, t.source, body, t.x);
         // The announced Equipment stays attached until payment (CR 601.2h);
         // the node keeps which one was chosen.
         for object in t.spent.paid_as(How::Unattached) {
@@ -385,7 +414,6 @@ impl<'game> Projection<'game> {
                     .push((answer(AnswerLabel::Selected), equipment));
             }
         }
-        let text = Instructions::of(effects, &t.chosen_modes);
         self.bind(
             node,
             &text,
@@ -401,7 +429,7 @@ impl<'game> Projection<'game> {
         &mut self,
         divisions: &[i32],
     ) -> Result<Instructions<'game>, PolicyInputError> {
-        let game = self.game;
+        let game = self.view.game;
         let trigger = game
             .state
             .trigger_placement
@@ -413,7 +441,7 @@ impl<'game> Projection<'game> {
             .ok_or_else(|| PolicyInputError::projection("missing trigger rule"))?;
         let node = self.pending_trigger(trigger, rule)?;
         self.ask_on(node);
-        let text = Instructions::of(rule.program, &trigger.chosen_modes);
+        let text = Instructions::bound(&trigger.bound);
         self.bind(
             node,
             &text,
@@ -432,7 +460,7 @@ impl<'game> Projection<'game> {
         permission: Option<(&PlayGrant, PlayerId)>,
     ) -> Result<(Program, Option<usize>), PolicyInputError> {
         let (definition, face) = default_content_pack()
-            .spell_printing(&self.game.state[object], profile)
+            .spell_printing(&self.view.game.state[object], profile)
             .ok_or_else(|| PolicyInputError::projection("missing offered face"))?;
         let mut operands = literal(role, program(&face.spell_effects)?);
         // The focus stays on the physical card, even when the offered back
@@ -472,7 +500,7 @@ impl<'game> Projection<'game> {
             OfferedCards::Zone(zone) => ZoneSet::single(*zone),
             OfferedCards::Objects(objects) => {
                 let mut zones = ZoneSet::EMPTY;
-                for (object, zone) in self.game.live_cast_objects(objects) {
+                for (object, zone) in self.view.game.live_cast_objects(objects) {
                     zones = zones.union(ZoneSet::single(zone));
                     if let Some(&card) = self.cards.get(&object) {
                         self.context.push((answer(AnswerLabel::From), card));
@@ -490,7 +518,7 @@ impl<'game> Projection<'game> {
                 }
                 if !owner.is_any() {
                     let caster = suspended.decision.player();
-                    for player in self.game.players_starting_with_active() {
+                    for player in self.view.game.players_starting_with_active() {
                         if owner.includes(caster, player) {
                             let target = self.target(Target::Player(player));
                             self.context.push((answer(AnswerLabel::Owner), target));
@@ -517,6 +545,10 @@ impl<'game> Projection<'game> {
         } else {
             program(&(zones, predicate, below, budget, remaining, free))?
         };
+        let nonmana_price = matches!(cost, PlayCost::PayCountersManaValue(_) | PlayCost::Discard);
+        if nonmana_price {
+            self.ask_text.extend(program(cost)?);
+        }
         let mut decline = match &offer.leftover {
             Leftover::Stay => Vec::new(),
             Leftover::Hand => program(&ZoneType::Hand)?,
@@ -533,7 +565,7 @@ impl<'game> Projection<'game> {
             decline.extend(effect_program(&offer.if_none_cast)?);
         }
         let decline = literal(Some(TextTerm::Decline.word()), decline);
-        let game = self.game;
+        let game = self.view.game;
         self.offers(actions, |view, action| match action {
             Action::SelectCard { object, .. } | Action::CastSpell { object, .. } => {
                 let player = action.player();
@@ -548,10 +580,19 @@ impl<'game> Projection<'game> {
                     Some(TextTerm::CastSpell.word())
                 };
                 let (mut operands, focus) = view.play_offer(*object, profile, role, None)?;
+                if let Some(payment) = nonmana_price
+                    .then(|| game.cast_nonmana(*object, &cast))
+                    .flatten()
+                {
+                    append_term(
+                        &mut operands,
+                        literal(Some(TextTerm::PayCost.word()), program(&payment)?),
+                    );
+                }
                 // Waiving the mana cost still leaves taxes and additional costs (CR 118.9d).
                 if let Some(cost) = game
                     .fixed_cast_price(player, *object, cast.clone())
-                    .filter(|cost| !free || cost.mana_value != 0)
+                    .filter(|cost| !(free || nonmana_price) || cost.mana_value != 0)
                 {
                     append_term(
                         &mut operands,
@@ -585,7 +626,7 @@ impl<'game> Projection<'game> {
         let node = match &payment.operation {
             Operation::Spell { object, .. } => {
                 let node = self.announce(*object)?;
-                if let Some(spell) = self.game.spell_on_stack(*object) {
+                if let Some(spell) = self.view.game.spell_on_stack(*object) {
                     for grant in spell.announced_costs.grants() {
                         self.object_edge(node, grant.source, answer(AnswerLabel::From));
                     }
@@ -593,7 +634,7 @@ impl<'game> Projection<'game> {
                 node
             }
             Operation::Activation {
-                chosen_modes,
+                bound,
                 ability,
                 source,
                 x,
@@ -604,21 +645,12 @@ impl<'game> Projection<'game> {
                     chosen: targets,
                     clauses: target_req_indices,
                     divisions: target_divisions,
+                    ..
                 } = answers;
                 let effects = self.activation_effects(*source, ability);
-                let node = self.announce_activation(
-                    player,
-                    *source,
-                    program(&effects.selected(chosen_modes))?,
-                    *x,
-                );
-                self.bind(
-                    node,
-                    &Instructions::of(&effects, chosen_modes),
-                    targets,
-                    target_req_indices,
-                    target_divisions,
-                )?;
+                let (body, text) = Self::activation_text(bound, &effects)?;
+                let node = self.announce_activation(player, *source, body, *x);
+                self.bind(node, &text, targets, target_req_indices, target_divisions)?;
                 node
             }
         };
@@ -649,7 +681,7 @@ impl<'game> Projection<'game> {
         // Keep the full owed cost in the ask. Show the active balance next to
         // the payer's pool without changing the ask or the offer operands.
         let mut balance = vec![AnswerLabel::Remaining.word()];
-        balance.extend(pips(&self.game.unfunded_mana(payer, cost))?);
+        balance.extend(pips(&self.view.game.unfunded_mana(payer, cost))?);
         self.nodes[self.targets[&Target::Player(payer)]]
             .programs
             .push(balance);
@@ -682,32 +714,36 @@ impl<'game> Projection<'game> {
         }
 
         self.ask_term = Some(AskTerm::Mana);
-        let candidates: Vec<_> = actions
-            .iter()
-            .filter_map(|action| match action {
-                Action::WaterbendTap { permanent, .. } => Some(*permanent),
-                _ => None,
-            })
-            .collect();
-        let payments: HashMap<_, _> = self
-            .game
-            .help_tap_payments(player, payment, &candidates)
-            .into_iter()
-            .collect();
-        self.offers(actions, |view, action| match action {
+        let payments = self.view.game.published_help_taps(player, payment, actions);
+        self.offers(actions, |projection, action| match action {
             Action::PayCost { .. } => {
                 Ok((literal(Some(TextTerm::PayCost.word()), Vec::new()), None))
             }
             Action::ChooseMode { .. } => Ok((life_payment(cost, action)?, None)),
+            Action::SelectCard { object, .. }
+                if projection
+                    .view
+                    .game
+                    .payment_help(player, payment)
+                    .delve
+                    .is_some() =>
+            {
+                Ok((
+                    program(&(Toward::Delve, Color::Generic))?,
+                    Some(projection.card(*object)?),
+                ))
+            }
             Action::WaterbendTap { permanent, .. } => {
-                let options = payments.get(permanent).ok_or_else(|| unsupported(action))?;
+                let options = payments
+                    .get(*permanent)
+                    .ok_or_else(|| unsupported(action))?;
                 let mut text = Program::new();
                 for &paid in options {
                     append_term(&mut text, tap_payment(paid, cost)?);
                 }
-                Ok((text, Some(view.target(Target::Permanent(*permanent)))))
+                Ok((text, Some(projection.target(Target::Permanent(*permanent)))))
             }
-            _ => view.permanent_ability_offer(action),
+            _ => projection.mana_ability_offer(action),
         })
     }
 
@@ -747,15 +783,34 @@ impl<'game> Projection<'game> {
                 symbols: 0,
             })?;
             self.remaining = Some(i32::from(min_symbols.saturating_sub(*symbols)));
-        } else if matches!(component, CostComponent::ExileFromHand(_)) {
+        } else if let CostComponent::CollectEvidence { min_value, value } = component {
+            self.ask_text = program(&CostComponent::CollectEvidence {
+                min_value: *min_value,
+                value: 0,
+            })?;
+            self.remaining = Some(i32::from(min_value.saturating_sub(*value)));
+        } else if let CostComponent::ExileFromGraveyardCardTypes {
+            predicate,
+            min_types,
+            types,
+        } = component
+        {
+            self.ask_text = program(&CostComponent::ExileFromGraveyardCardTypes {
+                predicate: predicate.clone(),
+                min_types: *min_types,
+                types: Default::default(),
+            })?;
+            self.remaining = Some(i32::from(min_types.saturating_sub(types.len() as u8)));
+        } else if let CostComponent::ExileFromHand { remaining, .. } = component {
+            self.remaining = (*remaining > 1).then_some(i32::from(*remaining));
             self.ask_term = Some(AskTerm::ExileFromHand);
         } else if matches!(component, CostComponent::Unattach(_)) {
             self.ask_term = Some(AskTerm::Unattach);
         } else {
             self.ask_text = program(&public_cost_component(component))?;
         }
-        self.offers(actions, |view, action| match action {
-            Action::SelectCard { object, .. } => Ok((Vec::new(), Some(view.card(*object)?))),
+        self.offers(actions, |projection, action| match action {
+            Action::SelectCard { object, .. } => Ok((Vec::new(), Some(projection.card(*object)?))),
             Action::ChooseMode { mode, .. } => {
                 let text = match component {
                     CostComponent::AnyOf(costs) => {
@@ -764,7 +819,7 @@ impl<'game> Projection<'game> {
                         program(&branch)?
                     }
                     CostComponent::BeholdChosenType { .. } => {
-                        match view.game.behold_type_option(*mode) {
+                        match projection.view.game.behold_type_option(*mode) {
                             Some(BeholdTypeOption::Type(name)) => program(&name)?,
                             Some(BeholdTypeOption::Group(_, [first, last])) => {
                                 literal(Some(TextTerm::Group.word()), program(&(first, last))?)
@@ -792,6 +847,8 @@ impl<'game> Projection<'game> {
                 if matches!(
                     component,
                     CostComponent::ExileFromGraveyardSymbols { .. }
+                        | CostComponent::CollectEvidence { .. }
+                        | CostComponent::ExileFromGraveyardCardTypes { .. }
                         | CostComponent::SacrificePower { .. }
                 ) =>
             {
@@ -811,6 +868,7 @@ impl<'game> Projection<'game> {
             | CostComponent::BeholdChosenType { .. }
             | CostComponent::Exile { .. }
             | CostComponent::ExileFromGraveyard { .. }
+            | CostComponent::CollectEvidence { .. }
             | CostComponent::RemoveCounters { .. }
             | CostComponent::Behold { .. }
             | CostComponent::Blight(_)
@@ -875,7 +933,7 @@ impl<'game> Projection<'game> {
                     Some(TextTerm::Waterbend.word()),
                     Some(view.target(Target::Permanent(*permanent))),
                 ),
-                _ => return view.permanent_ability_offer(action),
+                _ => return view.mana_ability_offer(action),
             };
             let mut operands = literal(role, paid.clone());
             if payment.spends.is_some() {
@@ -889,7 +947,7 @@ impl<'game> Projection<'game> {
         let node = if let Some(&node) = self.cards.get(&object) {
             node
         } else {
-            let reference = self.game.visible_reference(object, self.viewer);
+            let reference = self.view.reference(object);
             if reference == Default::default() {
                 return None;
             }
@@ -912,6 +970,12 @@ impl<'game> Projection<'game> {
         }
         if activation.tap_source {
             costs.push(PaymentCost::source(How::Tapped));
+        }
+        if activation.discard_hand {
+            costs.push(PaymentCost::DiscardHand);
+        }
+        if activation.exert_source {
+            costs.push(PaymentCost::source(How::Exerted));
         }
         if let Some((kind, count)) = activation.remove_counters {
             costs.push(PaymentCost::RemoveCounters {
@@ -938,6 +1002,7 @@ impl<'game> Projection<'game> {
                     clause: clause.clone(),
                     except: None,
                 },
+                linked: false,
             });
         }
         let terms = ActivatedAbilityDefinition {
@@ -952,7 +1017,12 @@ impl<'game> Projection<'game> {
         };
         let source = ActivationSource::Permanent(permanent);
         let text = self.activation_program(source, &terms, None)?;
-        let node = self.announce_activation(player, source, text, 0);
+        let node = self.announce_activation(
+            player,
+            source,
+            text,
+            activation.announced_x.map_or(0, i32::from),
+        );
         self.cost_objects(node, &activation.chosen)?;
         for object in activation.sacrificed() {
             self.object_edge(node, object, answer(AnswerLabel::Sacrificed));
@@ -979,6 +1049,9 @@ impl<'game> Projection<'game> {
         };
         self.upfront_subject(*player, *permanent, activation)?;
         self.interrupted_payment(*player, suspended, resume.as_deref())?;
+        if activation.needs_x() {
+            return self.announce_x(actions);
+        }
         if *tap_remaining > 0 {
             let tap = activation.tap_cost.as_ref().expect("counted tap cost");
             return self.tap_cost(actions, &tap.predicate, *tap_remaining, Toward::Printed);
@@ -995,6 +1068,7 @@ impl<'game> Projection<'game> {
                         clause: clause.clone(),
                         except: None,
                     },
+                    linked: false,
                 },
                 actions,
             );
@@ -1021,7 +1095,7 @@ impl<'game> Projection<'game> {
                 Ok((literal(Some(TextTerm::PayCost.word()), Vec::new()), None))
             }
             Action::ChooseMode { .. } => Ok((life_payment(&activation.mana_cost, action)?, None)),
-            _ => view.permanent_ability_offer(action),
+            _ => view.mana_ability_offer(action),
         })
     }
 
@@ -1060,7 +1134,7 @@ impl<'game> Projection<'game> {
             self.context.push((answer(AnswerLabel::Payment), node));
             paying = true;
         }
-        if let Some((payer, payment, CostComponent::Mana { cost, .. })) = self.game.paying() {
+        if let Some((payer, payment, CostComponent::Mana { cost, .. })) = self.view.game.paying() {
             if payer == player {
                 let node = self.payment_subject(player, payment)?;
                 self.nodes[node].programs.push(pips(cost)?);
@@ -1095,7 +1169,7 @@ impl<'game> Projection<'game> {
         };
         self.ask_term = Some(AskTerm::AddMana);
         let source = match production {
-            ManaProduction::Output { source, .. } => *source,
+            ManaProduction::Output { source, .. } | ManaProduction::Split { source, .. } => *source,
             ManaProduction::Bonus {
                 source,
                 tapped,
@@ -1120,11 +1194,28 @@ impl<'game> Projection<'game> {
         })
     }
 
-    fn permanent_ability_offer(
+    fn mana_ability_offer(
         &mut self,
         a: &Action,
     ) -> Result<(Program, Option<usize>), PolicyInputError> {
         let (role, body, focus) = match a {
+            Action::ActivateCardAbility {
+                object,
+                ability_index,
+                player,
+            } => {
+                let game = self.view.game;
+                let card = game.state.card_of(*object).ok_or_else(|| unsupported(a))?;
+                let ability = game
+                    .card_ability_in_zone(*player, card, *ability_index)
+                    .ok_or_else(|| unsupported(a))?;
+                let cost = game.card_activation_cost(*player, card, &ability);
+                (
+                    Some(TextTerm::ActivateAbility.word()),
+                    self.activation_program(ActivationSource::Card(card), &ability, Some(cost))?,
+                    Some(self.card(*object)?),
+                )
+            }
             Action::PayLifeToAddMana { .. } => (
                 Some(TextTerm::PayLifeToAddMana.word()),
                 pips(&ManaCost::parse("C"))?,
@@ -1140,7 +1231,7 @@ impl<'game> Projection<'game> {
                 ability_index,
                 ..
             } => {
-                let chars = self.game.characteristics(*permanent);
+                let chars = self.view.game.characteristics(*permanent);
                 let ability = &chars.activated_abilities[*ability_index];
                 let source = self.target(Target::Permanent(*permanent));
                 let body = self.activation_program(
@@ -1190,6 +1281,7 @@ impl<'game> Projection<'game> {
         modes: &[Vec<Effect>],
         prices: &[ManaCost],
         escalate: Option<&PaymentCost>,
+        pawprints: &[u8],
     ) -> Result<(), PolicyInputError> {
         self.ask_term = Some(AskTerm::Modal);
         self.offers(actions, |_, action| {
@@ -1200,6 +1292,9 @@ impl<'game> Projection<'game> {
                             Some(price) => pips(price)?,
                             None => Program::new(),
                         };
+                        if let Some(weight) = pawprints.get(*mode) {
+                            text.push((TokenKind::Integer as u16, i32::from(*weight)));
+                        }
                         if let Some(cost) = escalate {
                             append_term(&mut text, program(cost)?);
                         }
@@ -1228,14 +1323,14 @@ impl<'game> Projection<'game> {
         text: &Instructions<'_>,
         requirement: usize,
     ) -> Result<(), PolicyInputError> {
-        self.ask_target(text, requirement)?;
+        self.ask_target(text, text.cursor(requirement)?)?;
         self.target_offers(actions)
     }
 
     fn ask_target(
         &mut self,
         text: &Instructions<'_>,
-        requirement: usize,
+        requirement: crate::state::bound_program::ClauseId,
     ) -> Result<(), PolicyInputError> {
         let holder = self.holder.expect("targets belong to a spell or ability");
         let (span, slot) = text.binding(requirement, &self.nodes[holder].programs[0])?;
@@ -1252,7 +1347,7 @@ impl<'game> Projection<'game> {
         target: Target,
         remaining: i32,
     ) -> Result<(), PolicyInputError> {
-        (self.ask_text, self.ask_slot) = text.prompt(requirement)?;
+        (self.ask_text, self.ask_slot) = text.prompt(text.cursor(requirement)?)?;
         self.remaining = Some(remaining);
         self.ask_term = Some(AskTerm::Division);
         let focus = self.target(target);
@@ -1272,7 +1367,7 @@ impl<'game> Projection<'game> {
         chosen: &[Target],
         actions: &[Action],
     ) -> Result<(), PolicyInputError> {
-        let game = self.game;
+        let game = self.view.game;
         let item = game
             .retargeted_stack_object(object)
             .ok_or_else(|| PolicyInputError::projection("missing retarget subject"))?;
@@ -1280,7 +1375,7 @@ impl<'game> Projection<'game> {
             Retargeted::Copy(copy) => copy.face.as_ref(),
             Retargeted::Stack(_) => None,
         };
-        let text = Instructions::stack(game, item, copy_face);
+        let text = Instructions::stack(item);
         let node = match object {
             Retargeted::Stack(target) => self.targets[target],
             Retargeted::Copy(copy) => {
@@ -1299,11 +1394,18 @@ impl<'game> Projection<'game> {
             .get(slot)
             .copied()
             .ok_or_else(|| PolicyInputError::projection("missing inherited target"))?;
+        let clause = |slot: usize| {
+            item.answers()
+                .clauses
+                .get(slot)
+                .copied()
+                .ok_or_else(|| PolicyInputError::projection("missing inherited clause"))
+        };
         let mut bind = |slot, target, label| {
             self.bind_target(
                 node,
                 &text,
-                item.target_clause(slot),
+                clause(slot)?,
                 target,
                 answer(label),
                 item.target_divisions().get(slot),
@@ -1314,7 +1416,7 @@ impl<'game> Projection<'game> {
             bind(slot, target, AnswerLabel::Selected)?;
         }
         self.ask_on(node);
-        self.ask_target(&text, item.target_clause(slot))?;
+        self.ask_target(&text, clause(slot)?)?;
         self.offers(actions, |view, action| {
             let (role, target) = match action {
                 Action::ChooseTarget { target, .. } => (None, *target),
@@ -1436,8 +1538,8 @@ impl<'game> Projection<'game> {
     ) -> Result<usize, PolicyInputError> {
         let node = self.announced_ability(
             trigger.controller,
-            Some(self.game.pending_trigger_definition(trigger)),
-            program(&rule.shown(trigger.final_modes()))?,
+            Some(self.view.game.pending_trigger_definition(trigger)),
+            program(&trigger.shown(rule))?,
             trigger.x,
         );
         if let Some(source) = trigger.source_object() {
@@ -1453,7 +1555,7 @@ impl<'game> Projection<'game> {
         kind: ActionSpaceKind,
         actions: &[Action],
     ) -> Result<(), PolicyInputError> {
-        let game = self.game;
+        let game = self.view.game;
         let rule = |trigger| {
             game.pending_trigger_rule(trigger)
                 .ok_or_else(|| PolicyInputError::projection("missing trigger rule"))
@@ -1475,9 +1577,9 @@ impl<'game> Projection<'game> {
                 let modes = rule
                     .modes()
                     .ok_or_else(|| PolicyInputError::projection("missing trigger modes"))?;
-                return self.modes(actions, &modes.modes, &[], None);
+                return self.modes(actions, &modes.modes, &[], None, &[]);
             }
-            let text = Instructions::of(rule.program, &trigger.chosen_modes);
+            let text = Instructions::bound(&trigger.bound);
             self.bind(
                 node,
                 &text,
@@ -1485,7 +1587,7 @@ impl<'game> Projection<'game> {
                 &trigger.targets.answers.clauses,
                 &[],
             )?;
-            return self.choose_target(actions, &text, trigger.targets.clause);
+            return self.choose_target(actions, &text, trigger.targets.cursor);
         }
         self.ask_term = Some(AskTerm::Triggers);
         self.offers(actions, |_, action| {
@@ -1504,7 +1606,7 @@ impl<'game> Projection<'game> {
         kind: ActionSpaceKind,
         actions: &[Action],
     ) -> Result<(), PolicyInputError> {
-        let game = self.game;
+        let game = self.view.game;
         if let Some(opening) = game.state.opening() {
             self.ask_term = match opening.stage {
                 OpeningStage::Declare => Some(AskTerm::Mulligan),
@@ -1562,14 +1664,40 @@ impl<'game> Projection<'game> {
             match &suspended.decision {
                 Decision::ChooseOption { options, .. } => {
                     self.resolving_choice(&suspended.frame, &suspended.decision)?;
-                    self.modes(actions, options, &[], None)?;
+                    self.modes(actions, options, &[], None, &[])?;
                     self.ask_term = Some(AskTerm::ChooseOne);
                     return Ok(());
+                }
+                Decision::ChooseRoomDoor { .. } => {
+                    self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    self.ask_term = Some(AskTerm::ChooseOne);
+                    return self.offers(actions, |view, action| {
+                        let (Action::UnlockDoor { object, door, .. }
+                        | Action::LockDoor { object, door, .. }) = action
+                        else {
+                            return Err(unsupported(action));
+                        };
+                        let verb = match action {
+                            Action::LockDoor { .. } => TextTerm::LockDoor,
+                            _ => TextTerm::UnlockDoor,
+                        };
+                        Ok((
+                            literal(
+                                Some(verb.word()),
+                                vec![super::designation_term(door.designation()).word()],
+                            ),
+                            Some(view.card(*object)?),
+                        ))
+                    });
                 }
                 Decision::Retarget { object, chosen, .. } => {
                     let node = self.resolving_node(&suspended.frame, &suspended.decision)?;
                     self.context.push((answer(AnswerLabel::Resolving), node));
                     return self.retarget(object, chosen, actions);
+                }
+                Decision::Vote { effects, .. } => {
+                    self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    return self.select_cards(actions, effect_program(effects)?, None);
                 }
                 Decision::SelectObjects {
                     from,
@@ -1583,6 +1711,7 @@ impl<'game> Projection<'game> {
                     max_total_mana_value,
                     slots,
                     walk,
+                    origin,
                     ..
                 } => {
                     let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
@@ -1591,9 +1720,11 @@ impl<'game> Projection<'game> {
                     if suspended.decision.library_look().is_some() {
                         self.inspected_cards(node, pool)?;
                     }
-                    let whole_zone = from.as_ref().and_then(SelectionDomain::whole_zone);
-                    let is_search =
-                        whole_zone.is_some_and(|source| source.zone == ZoneType::Library);
+                    let zones = from
+                        .as_ref()
+                        .map(SelectionDomain::whole_zones)
+                        .unwrap_or_default();
+                    let is_search = zones.iter().any(|source| source.zone == ZoneType::Library);
                     self.ask_term = if *distinct_names {
                         Some(AskTerm::DistinctNames)
                     } else if is_search {
@@ -1603,10 +1734,23 @@ impl<'game> Projection<'game> {
                     };
                     // A look at the library's top asks with its captured
                     // predicate, as a search asks with its zone's.
+                    #[derive(serde::Serialize)]
+                    #[serde(untagged)]
+                    enum SearchZones {
+                        One(ZoneType),
+                        Several(Vec<ZoneType>),
+                    }
                     let ask = (
-                        from.as_ref()
-                            .map(SelectionDomain::selection)
-                            .map(|from| (from.zone, &from.predicate)),
+                        from.as_ref().map(|domain| {
+                            let sources = domain.sources();
+                            let zones = match sources {
+                                [source] => SearchZones::One(source.zone),
+                                _ => SearchZones::Several(
+                                    sources.iter().map(|source| source.zone).collect(),
+                                ),
+                            };
+                            (zones, domain.predicate())
+                        }),
                         min.saturating_sub(selected.len()),
                         max - selected.len(),
                     );
@@ -1624,7 +1768,13 @@ impl<'game> Projection<'game> {
                     if let Some(card_type) = walk.as_ref().and_then(|walk| walk.card_type) {
                         self.ask_text.extend(program(&card_type)?);
                     }
-                    if let Some(from) = whole_zone {
+                    if let Some(subtype) = walk.as_ref().and_then(|walk| walk.subtype.as_ref()) {
+                        self.ask_text.extend(program(subtype)?);
+                    }
+                    for (index, from) in zones.iter().enumerate() {
+                        if zones[..index].iter().any(|s| s.owner == from.owner) {
+                            continue;
+                        }
                         let owner = self.target(Target::Player(from.owner));
                         let role = if is_search {
                             answer(AnswerLabel::Owner)
@@ -1636,6 +1786,14 @@ impl<'game> Projection<'game> {
                     for &object in selected {
                         let card = self.card(object)?;
                         self.context.push((answer(AnswerLabel::Selected), card));
+                    }
+                    // CR 101.4: earlier choosers' picks from public zones are
+                    // known to the players still choosing; hand picks stay secret.
+                    if *origin != SelectionOrigin::Hand {
+                        for &object in walk.iter().flat_map(|walk| &walk.chosen) {
+                            let card = self.card(object)?;
+                            self.context.push((answer(AnswerLabel::Chosen), card));
+                        }
                     }
                     let take = effect_program(effects)?;
                     let finish = if selected.is_empty() && !distinct_names {
@@ -1832,24 +1990,45 @@ impl<'game> Projection<'game> {
                     self.cost_objects(node, &payment.receipt)?;
                     return self.resolution_payment(payment, actions);
                 }
-                Decision::ChoosePaymentX { if_paid, .. } => {
+                Decision::ChoosePaymentX {
+                    unit,
+                    if_paid,
+                    if_declined,
+                    ..
+                } => {
+                    if let Some(unit) = unit {
+                        self.ask_text = pips(unit)?;
+                    }
                     self.resolving_choice(&suspended.frame, &suspended.decision)?;
                     self.ask_term = Some(AskTerm::X);
                     let paid = literal(Some(TextTerm::PayCost.word()), effect_program(if_paid)?);
                     return self.offers(actions, |_, action| match action {
                         Action::ChooseMode { mode, .. } => {
                             let mut text = program(mode)?;
+                            if let Some(unit) = unit {
+                                let cost = payment_x_cost(Some(unit), *mode)
+                                    .ok_or_else(|| unsupported(action))?;
+                                append_term(&mut text, pips(&cost)?);
+                            }
                             append_term(&mut text, paid.clone());
                             Ok((text, None))
                         }
                         Action::Decline { .. } => {
-                            Ok((literal(Some(TextTerm::Decline.word()), Vec::new()), None))
+                            let effects = if if_declined.is_empty() {
+                                Vec::new()
+                            } else {
+                                effect_program(if_declined)?
+                            };
+                            Ok((literal(Some(TextTerm::Decline.word()), effects), None))
                         }
                         _ => Err(unsupported(action)),
                     });
                 }
                 Decision::AssignCombatDamage { pass, assigned, .. } => {
                     return self.combat_damage(*pass, assigned, actions);
+                }
+                Decision::AllocateRedirection(allocation) => {
+                    return self.redirection_allocation(&suspended.frame, allocation, actions);
                 }
                 Decision::OrderReplacement { candidates, .. } => {
                     return self.replacement_order(&suspended.frame, candidates, actions);
@@ -1999,7 +2178,7 @@ impl<'game> Projection<'game> {
                     ..
                 } => {
                     self.ask_term = Some(AskTerm::ChoosePile);
-                    let entitled = *public || game.shares_information(self.viewer, *owner);
+                    let entitled = *public || self.view.shares(*owner);
                     let roles = if *public {
                         [Some(TextTerm::First.word()), Some(TextTerm::Second.word())]
                     } else {
@@ -2067,19 +2246,21 @@ impl<'game> Projection<'game> {
                     }
                     return self.target_offers(actions);
                 }
-                Decision::ChooseConniver { candidates, .. } => {
+                Decision::ChooseConniver {
+                    candidates, count, ..
+                } => {
                     self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    if *count != 1 {
+                        self.ask_text = program(count)?;
+                    }
                     self.ask_term = Some(AskTerm::Order);
-                    return self.offers(actions, |view, action| {
+                    return self.offers(actions, |projection, action| {
                         let Action::ChooseMode { mode, .. } = action else {
                             return Err(unsupported(action));
                         };
                         let object = candidates[*mode];
-                        let node = view.replacement_object(object).unwrap_or_else(|| {
-                            view.reference_node(
-                                object,
-                                view.game.visible_reference(object, view.viewer),
-                            )
+                        let node = projection.replacement_object(object).unwrap_or_else(|| {
+                            projection.reference_node(object, projection.view.reference(object))
                         });
                         Ok((Vec::new(), Some(node)))
                     });
@@ -2097,6 +2278,17 @@ impl<'game> Projection<'game> {
                             .unwrap_or_else(|| view.reference_node(object, Default::default()));
                         Ok((Vec::new(), Some(node)))
                     });
+                }
+                Decision::OrderGraveyard {
+                    object_ids, next, ..
+                } => {
+                    let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    self.ask_term = Some(AskTerm::Order);
+                    for (rank, &id) in object_ids[..*next].iter().enumerate() {
+                        let card = self.card(id)?;
+                        self.edge(node, card, answer(AnswerLabel::Order)).slot = rank;
+                    }
+                    return self.select_cards(actions, Program::new(), None);
                 }
                 Decision::OrderSpellCopies {
                     spell,
@@ -2119,6 +2311,32 @@ impl<'game> Projection<'game> {
             game.pending_choice.as_ref(),
             game.state.trigger_placement.as_deref(),
         ) {
+            (
+                Some(PendingChoice::AnnounceAdditionalCount {
+                    player,
+                    object,
+                    cast,
+                    slot,
+                }),
+                _,
+            ) => {
+                self.announce(*object)?;
+                self.ask_term = Some(AskTerm::AdditionalCosts);
+                self.ask_text =
+                    program(&[&cast.spell(&game.state[*object]).additional_costs[*slot]])?;
+                self.offers(actions, |_, action| {
+                    let Action::ChooseMode { mode, .. } = action else {
+                        return Err(unsupported(action));
+                    };
+                    let choice = game.with_additional_count(*object, cast, *slot, *mode as u8);
+                    let price = game
+                        .effective_spell_cost(*player, *object, &choice, None)
+                        .ok_or_else(|| unsupported(action))?;
+                    let mut text = program(mode)?;
+                    text.extend(pips(&price)?);
+                    Ok((text, None))
+                })
+            }
             (Some(PendingChoice::AnnounceX { object, .. }), _) => {
                 self.announce(*object)?;
                 self.announce_x(actions)
@@ -2229,13 +2447,53 @@ impl<'game> Projection<'game> {
                     Ok((literal(role, mana), None))
                 })
             }
-            (Some(PendingChoice::HarmonizeTap { object, .. }), _) => {
+            (Some(PendingChoice::Splice { object, cast, .. }), _) => {
                 self.ask_term = Some(AskTerm::AdditionalCosts);
-                self.ask_text = program(&Toward::Harmonize)?;
+                let holder = self.announce(*object)?;
+                for (_, card) in cast.announced_costs.spliced() {
+                    let target = self.card(
+                        card.ok_or_else(|| PolicyInputError::projection("missing splice card"))?,
+                    )?;
+                    self.edge(holder, target, answer(AnswerLabel::Chosen));
+                }
+                self.offers(actions, |view, action| match action {
+                    Action::SelectCard { object, .. } => {
+                        let (_, cost) = game
+                            .splice_ability(*object)
+                            .ok_or_else(|| unsupported(action))?;
+                        Ok((
+                            literal(
+                                Some(TextTerm::Revealed.word()),
+                                match cost {
+                                    PaymentCost::Mana(mana) => pips(mana)?,
+                                    _ => program(cost)?,
+                                },
+                            ),
+                            Some(view.card(*object)?),
+                        ))
+                    }
+                    Action::Decline { .. } => {
+                        Ok((literal(Some(TextTerm::Decline.word()), Vec::new()), None))
+                    }
+                    _ => Err(unsupported(action)),
+                })
+            }
+            (Some(PendingChoice::HarmonizeTap { object, .. }), _)
+            | (Some(PendingChoice::EmergeSacrifice { object, .. }), _) => {
+                let (toward, chosen) = if matches!(
+                    game.pending_choice,
+                    Some(PendingChoice::EmergeSacrifice { .. })
+                ) {
+                    (Toward::Emerge, TextTerm::Sacrifice)
+                } else {
+                    (Toward::Harmonize, TextTerm::Tap)
+                };
+                self.ask_term = Some(AskTerm::AdditionalCosts);
+                self.ask_text = program(&toward)?;
                 self.announce(*object)?;
                 self.offers(actions, |view, action| match action {
                     Action::SelectCard { object, .. } => {
-                        Ok((vec![TextTerm::Tap.word()], Some(view.card(*object)?)))
+                        Ok((vec![chosen.word()], Some(view.card(*object)?)))
                     }
                     Action::Decline { .. } => {
                         Ok((literal(Some(TextTerm::Decline.word()), Vec::new()), None))
@@ -2317,17 +2575,16 @@ impl<'game> Projection<'game> {
                     source,
                     ability,
                     x,
-                    chosen_modes,
+                    bound,
                     ..
                 }),
                 _,
             ) => {
                 self.ask_term = Some(AskTerm::Unattach);
-                let text = if chosen_modes.is_empty() {
+                let text = if bound.mode_count() == 0 {
                     self.activation_program(*source, ability, None)?
                 } else {
-                    let effects = self.activation_effects(*source, ability);
-                    program(&effects.selected(chosen_modes))?
+                    program(&bound.displayed())?
                 };
                 self.announce_activation(*player, *source, text, *x);
                 self.offers(actions, |view, action| {
@@ -2425,10 +2682,12 @@ impl<'game> Projection<'game> {
                     | CostComponent::Choose(_)
                     | CostComponent::Exile { .. }
                     | CostComponent::Reveal(_)
-                    | CostComponent::ExileFromHand(_)
+                    | CostComponent::ExileFromHand { .. }
                     | CostComponent::Forage { .. }
                     | CostComponent::ExileFromGraveyard { .. }
                     | CostComponent::ExileFromGraveyardSymbols { .. }
+                    | CostComponent::CollectEvidence { .. }
+                    | CostComponent::ExileFromGraveyardCardTypes { .. }
                     | CostComponent::Unattach(_)
                     | CostComponent::SacrificePower { .. }
                     | CostComponent::RemoveCounters { .. }) => {
@@ -2440,6 +2699,7 @@ impl<'game> Projection<'game> {
                     | CostComponent::OpponentGainsLife(_)
                     | CostComponent::RemoveSourceCounters(..)
                     | CostComponent::AddCounters(..)
+                    | CostComponent::RemovePlayerCounters(..)
                     | CostComponent::GetCounters(..)
                     | CostComponent::DiscardAtRandom
                     | CostComponent::DiscardHand
@@ -2476,14 +2736,14 @@ impl<'game> Projection<'game> {
                 let effects = self.activation_effects(t.source, &t.ability);
                 let node =
                     self.announce_activation(t.player, t.source, program(effects.as_ref())?, t.x);
-                for &mode in &t.chosen_modes {
+                for mode in t.bound.modes() {
                     self.nodes[node].programs.push(vec![
                         TextTerm::ChosenMode.word(),
                         (TokenKind::Integer as u16, mode as i32),
                     ]);
                 }
                 let rule = t.ability.effects.modes().expect("announced modes");
-                self.modes(actions, &rule.modes, &rule.costs, None)
+                self.modes(actions, &rule.modes, &rule.costs, None, &[])
             }
             (
                 Some(PendingChoice::SpellMode {
@@ -2495,8 +2755,15 @@ impl<'game> Projection<'game> {
                 _,
             ) => {
                 let face = cast.spell(&game.state[*object]);
-                self.announce(*object)?;
+                let node = self.announce(*object)?;
+                for &mode in chosen_modes {
+                    self.nodes[node].programs.push(vec![
+                        TextTerm::ChosenMode.word(),
+                        (TokenKind::Integer as u16, mode as i32),
+                    ]);
+                }
                 let rule = face.spell_modes().expect("announced modes");
+                self.remaining = rule.remaining_pawprints(chosen_modes).map(i32::from);
                 self.modes(
                     actions,
                     &rule.modes,
@@ -2504,16 +2771,17 @@ impl<'game> Projection<'game> {
                     rule.escalate
                         .as_deref()
                         .filter(|_| !chosen_modes.is_empty()),
+                    &rule.pawprints,
                 )
             }
             (Some(PendingChoice::ChooseTargets { targeting: t, .. }), _) => {
                 let text = self.spell_targeting(t)?;
-                self.choose_target(actions, &text, t.targets.clause)
+                self.choose_target(actions, &text, t.targets.cursor)
             }
             (Some(PendingChoice::ActivatedTarget(t)), _) => {
                 let effects = self.activation_effects(t.source, &t.ability);
                 let text = self.activation_targeting(t, &effects)?;
-                self.choose_target(actions, &text, t.targets.clause)
+                self.choose_target(actions, &text, t.targets.cursor)
             }
             (
                 Some(PendingChoice::DivideAmount {
@@ -2527,14 +2795,14 @@ impl<'game> Projection<'game> {
             ) => {
                 let effects;
                 let (text, requirement) = match parent.as_ref() {
-                    DivisionParent::Spell(t) => (self.spell_targeting(t)?, t.targets.clause),
+                    DivisionParent::Spell(t) => (self.spell_targeting(t)?, t.targets.cursor),
                     DivisionParent::Activation(t) => {
                         effects = self.activation_effects(t.source, &t.ability);
-                        (self.activation_targeting(t, &effects)?, t.targets.clause)
+                        (self.activation_targeting(t, &effects)?, t.targets.cursor)
                     }
                     DivisionParent::Trigger { targets, .. } => (
                         self.trigger_targeting(&targets.answers.divisions)?,
-                        targets.clause,
+                        targets.cursor,
                     ),
                 };
                 self.divide_targets(
@@ -2569,12 +2837,20 @@ impl<'game> Projection<'game> {
                     let (role, target) = match a {
                         Action::DeclareAttacker {
                             attack: Some(AttackTarget::Player(seat)),
+                            exert,
                             ..
-                        } => (None, Some(view.target(Target::Player(*seat)))),
+                        } => (
+                            exert.then(|| TextTerm::Exert.word()),
+                            Some(view.target(Target::Player(*seat))),
+                        ),
                         Action::DeclareAttacker {
                             attack: Some(AttackTarget::Permanent(object)),
+                            exert,
                             ..
-                        } => (None, Some(view.card(*object)?)),
+                        } => (
+                            exert.then(|| TextTerm::Exert.word()),
+                            Some(view.card(*object)?),
+                        ),
                         Action::DeclareBlocker {
                             attacker: Some(id), ..
                         } => (None, Some(view.target(Target::Permanent(*id)))),
@@ -2600,9 +2876,8 @@ impl<'game> Projection<'game> {
                     )),
                     Action::TurnFaceUp { object, .. } => {
                         // Where two rules allow it, the first (morph) is shown.
-                        let costs = game.turn_up_mana_costs(*object);
-                        let payment = match costs.first() {
-                            Some(cost) => pips(cost)?,
+                        let payment = match game.turn_up_mana_costs(*object).next() {
+                            Some(cost) => pips(&cost)?,
                             None if game.state.zones.zone_of(*object) == Some(crate::state::zone::ZoneType::Command) => Vec::new(),
                             None => return Err(unsupported(a)),
                         };
@@ -2611,11 +2886,20 @@ impl<'game> Projection<'game> {
                             Some(view.card(*object)?),
                         ))
                     }
-                    Action::Plot { object, .. } => {
-                        let cost = game.state[*object].plot().ok_or_else(|| {
-                            unsupported(a)
-                        })?;
-                        Ok((literal(Some(TextTerm::Plot.word()), pips(cost)?), Some(view.card(*object)?)))
+                    Action::UnlockDoor { object, door, .. } => {
+                        let cost = game
+                            .locked_door_cost(*object, *door)
+                            .ok_or_else(|| unsupported(a))?;
+                        let mut program = vec![super::designation_term(door.designation()).word()];
+                        program.extend(pips(&cost)?);
+                        Ok((
+                            literal(Some(TextTerm::UnlockDoor.word()), program),
+                            Some(view.card(*object)?),
+                        ))
+                    }
+                    Action::Plot { player, object } => {
+                        let cost = game.plot_cost(*player, *object).ok_or_else(|| unsupported(a))?;
+                        Ok((literal(Some(TextTerm::Plot.word()), pips(&cost)?), Some(view.card(*object)?)))
                     }
                     Action::Suspend { object, .. } => {
                         let (_, cost) = game
@@ -2642,24 +2926,6 @@ impl<'game> Projection<'game> {
                         ),
                         Some(view.card(*object)?),
                     )),
-                    Action::ActivateCardAbility {
-                        object,
-                        ability_index,
-                        player,
-                    } => {
-                        let card = game.state.card_of(*object).ok_or_else(|| unsupported(a))?;
-                        let ability = game
-                            .card_ability_in_zone(*player, card, *ability_index)
-                            .ok_or_else(|| unsupported(a))?;
-                        let cost = game.card_activation_cost(*player, card, &ability);
-                        Ok((
-                            literal(
-                                Some(TextTerm::ActivateAbility.word()),
-                                view.activation_program(ActivationSource::Card(card), &ability, Some(cost))?,
-                            ),
-                            Some(view.card(*object)?),
-                        ))
-                    }
                     Action::CastSpell {
                         object,
                         profile,
@@ -2702,8 +2968,11 @@ impl<'game> Projection<'game> {
                             if price.warped {
                                 terms.extend(program(&PlayKeyword::Warp)?);
                             }
-                            if let Some(keyword @ (PlayKeyword::Escape | PlayKeyword::Harmonize)) =
-                                price.keyword
+                            if let Some(
+                                keyword @ (PlayKeyword::Escape
+                                | PlayKeyword::Harmonize
+                                | PlayKeyword::Blitz),
+                            ) = price.keyword
                             {
                                 terms.extend(program(&keyword)?);
                             } else if price.leave_stack == LeaveStack::Exile {
@@ -2753,7 +3022,7 @@ impl<'game> Projection<'game> {
                         }
                         Ok((text, focus))
                     }
-                    _ => view.permanent_ability_offer(a),
+                    _ => view.mana_ability_offer(a),
                 })
             }
             _ => Err(PolicyInputError::projection("unsupported decision")),

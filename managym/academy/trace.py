@@ -19,6 +19,7 @@ from pydantic import TypeAdapter
 
 import managym
 from managym.academy.append_json import encode_list, encode_value, splice
+from managym.academy.pitfight import PitfightConfig, PitfightSetup
 from managym.academy.step_boards import WireStepBoard
 from managym.bots import BotDecision
 from managym.disclosure import DecklistDisclosure
@@ -85,6 +86,9 @@ class GameConfig:
     # The human controller owns this mode, independent of the chosen seat.
     mana_payment: managym.ManaPayment = "manual"
     mana_floats: managym.ManaFloats = "off"
+    # A Pitfight battle: the Fight owns both seats' cards, so the deck fields
+    # stay empty. `pitfight.villain` is authority-private.
+    pitfight: PitfightConfig | None = None
 
     def __post_init__(self) -> None:
         if type(self.human_seat) is not int or self.human_seat not in (0, 1):
@@ -98,6 +102,12 @@ class GameConfig:
         self.mirror = TypeAdapter(SearchConfig | None).validate_python(self.mirror)
         if self.decklists == "closed" and self.mirror is not None:
             raise ValueError("Search requires open decklists.")
+        if self.pitfight is not None:
+            self.pitfight = TypeAdapter(PitfightConfig).validate_python(self.pitfight)
+            if self.open_hands:
+                raise ValueError("A Pitfight battle keeps the opponent's hand hidden.")
+            if self.decklists != "closed":
+                raise ValueError("A Pitfight battle has closed decklists.")
 
     def to_record(self) -> dict[str, Any]:
         """Omit default-off mana offers, absent pool keys and closed hands from
@@ -113,10 +123,21 @@ class GameConfig:
             del config["villain_deck_pool"]
         if not self.open_hands:
             del config["open_hands"]
+        if self.pitfight is None:
+            del config["pitfight"]
         return config
 
     def to_rust(self) -> managym.GameSetup:
         """Order human/opponent setup roles by their recorded native seats."""
+        if fight := self.pitfight:
+            return PitfightSetup(
+                {
+                    "stage": fight.stage,
+                    "builds": self.by_seat(fight.hero, fight.villain),
+                },
+                mana_payment=self.by_seat(self.mana_payment, "manual"),
+                mana_floats=self.by_seat(self.mana_floats, "off"),
+            )
         configs = self._role_configs()
         return managym.GameSetup(
             list(self.by_seat(*configs)),
@@ -292,6 +313,8 @@ class Trace:
     # omitted from serialized JSON when empty so unswapped traces stay identical.
     seat_swaps: list[int] = field(default_factory=list)
     final_digest: str | None = None
+    # The engine's terminal `FightResult` for a Pitfight battle (public facts only).
+    pitfight_result: dict[str, Any] | None = None
 
     def to_record(self) -> dict[str, Any]:
         """Borrow JSON payloads for immediate, read-only persistence.
@@ -316,6 +339,8 @@ class Trace:
             record.pop("final_opponent_hand")
         if self.final_digest is None:
             record.pop("final_digest")
+        if self.pitfight_result is None:
+            record.pop("pitfight_result")
         if not self.seat_swaps:
             record.pop("seat_swaps")
         else:

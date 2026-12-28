@@ -229,6 +229,7 @@ fn omniscience_cast_survives_sacrificing_its_permission_source() {
             count: 1,
             another: false,
             attached_to_source: false,
+            distinct_names: false,
         })));
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
     s.game_mut().scenario_refresh_priority().unwrap();
@@ -478,5 +479,54 @@ fn archaeomancer_returns_an_instant_or_sorcery_from_the_graveyard() {
     assert_eq!(
         crate::support::inspect::zone_of(&s, deduce),
         Some(ZoneType::Hand)
+    );
+}
+
+/// Thragtusk: gains 5 on entering and leaves a 3/3 Beast whenever it leaves,
+/// whatever the destination.
+#[test]
+fn thragtusk_gains_five_and_leaves_a_beast_when_it_leaves() {
+    use crate::support::play::{enter_and_settle, settle};
+    let mut s = crate::support::game::five_color_setup(&["Thragtusk", "Lightning Bolt"]);
+    let life = s.life(0);
+    enter_and_settle(&mut s, "Thragtusk");
+    let tusk = crate::support::inspect::card_of(
+        &s,
+        crate::support::inspect::permanent_named(&s, "Thragtusk"),
+    );
+    s.assert_life(0, life + 5);
+    assert!(s.battlefield_permanents_named(0, "Beast Token").is_empty());
+    let _ = tusk;
+    let p = crate::support::inspect::permanent_named(&s, "Thragtusk");
+    crate::support::play::bolt(&mut s, p);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Beast Token").len(), 1);
+    s.assert_life(0, life + 5);
+}
+
+/// Thragtusk's leaves-the-battlefield trigger fires whatever zone it goes to.
+#[test]
+fn thragtusk_leaves_a_beast_when_returned_to_hand() {
+    use crate::support::play::{cast, enter_and_settle, resolve_top, settle};
+    use managym::state::game_object::Target;
+    let mut s = crate::support::game::five_color_setup(&["Thragtusk", "Unsummon"]);
+    enter_and_settle(&mut s, "Thragtusk");
+    let tusk = crate::support::inspect::permanent_named(&s, "Thragtusk");
+    s.set_player_mana_pool(0, "U");
+    cast(&mut s, "Unsummon");
+    assert!(s.choose_target(Target::Permanent(tusk)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Thragtusk").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Beast Token").len(), 1);
+}
+
+#[test]
+fn murder_destroys_target_creature() {
+    crate::support::cards::check_targeted_removal(
+        "Murder",
+        "Serra Angel",
+        "Sol Ring",
+        ZoneType::Graveyard,
     );
 }

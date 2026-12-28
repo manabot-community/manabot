@@ -588,3 +588,279 @@ fn crucible_lingering_souls_flashes_back_for_black_and_creates_two_spirits() {
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
     assert_eq!(s.battlefield_permanents_named(0, "Spirit Token").len(), 2);
 }
+
+/// Faithless Looting draws two then discards two, and flashback casts it from
+/// the graveyard once more before exiling it.
+#[test]
+fn faithless_looting_draws_then_discards_and_flashes_back() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::zone_of,
+        play::{cast, cast_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Faithless Looting", "Forest"]);
+    let looting = cast(&mut s, "Faithless Looting");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, looting), Some(ZoneType::Graveyard));
+    s.assert_zone_size(0, ZoneType::Hand, 0);
+    s.assert_zone_size(0, ZoneType::Graveyard, 3);
+    cast_card(&mut s, looting);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, looting), Some(ZoneType::Exile));
+    s.assert_zone_size(0, ZoneType::Hand, 0);
+}
+
+/// Thought Scour targeting yourself mills two before the draw.
+#[test]
+fn thought_scour_mills_the_target_then_draws() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    for (target, mine_milled) in [(0usize, 2usize), (1, 0)] {
+        let mut s = five_color_setup(&["Thought Scour"]);
+        cast(&mut s, "Thought Scour");
+        assert!(s.choose_target(Target::Player(PlayerId(target))));
+        let (lib0, lib1) = (
+            s.zone_size(0, ZoneType::Library),
+            s.zone_size(1, ZoneType::Library),
+        );
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Library), lib0 - 1 - mine_milled);
+        assert_eq!(s.zone_size(1, ZoneType::Library), lib1 - (2 - mine_milled));
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
+    }
+}
+
+/// Thought Scour does nothing when its target player is illegal on
+/// resolution, and a self-target mills before the draw.
+#[test]
+fn thought_scour_fizzles_and_orders_mill_before_draw() {
+    use crate::support::game::{five_color_setup, player_effect, protection, shorten_library};
+    use crate::support::play::{cast, resolve_top, settle};
+    use managym::state::{
+        card::SourceQuality,
+        effect::EffectDuration,
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Thought Scour"]);
+    cast(&mut s, "Thought Scour");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    player_effect(
+        &mut s,
+        1,
+        protection(SourceQuality::Everything),
+        EffectDuration::EndOfTurn,
+    );
+    let (lib0, lib1) = (
+        s.zone_size(0, ZoneType::Library),
+        s.zone_size(1, ZoneType::Library),
+    );
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Library), lib1);
+    assert_eq!(s.zone_size(0, ZoneType::Library), lib0, "no draw");
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 0);
+
+    let mut s = five_color_setup(&["Thought Scour"]);
+    cast(&mut s, "Thought Scour");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    shorten_library(&mut s, 0, 1);
+    resolve_top(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        0,
+        "the card was milled before the draw"
+    );
+}
+
+/// Hellrider deals 1 damage to the player or planeswalker each creature you
+/// control attacks (CR 508.1, 608.2c); a planeswalker takes it as loyalty loss.
+mod hellrider {
+    use super::*;
+    use crate::support::{game::set_counters, play::choose};
+    use managym::state::game_object::AttackTarget;
+    use managym::state::{game_object::PermanentId, permanent::CounterKind};
+
+    fn attack_walker(s: &mut crate::support::game::Scenario, hellrider: PermanentId) {
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        choose(
+            s,
+            |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(_)), .. } if *permanent == hellrider),
+        );
+        while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            s.decline_attack();
+        }
+        settle(s);
+    }
+
+    #[test]
+    fn each_attacker_pings_the_player_it_attacks() {
+        let mut s = five_color_setup(&["Hellrider", "Gray Ogre"]);
+        let hellrider = s.force_permanent_on_battlefield(0, "Hellrider");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        crate::support::play::attack_with_group(&mut s, &[hellrider, ogre]);
+        settle(&mut s);
+        assert_eq!(s.life(1), 18, "one damage per attacking creature");
+    }
+
+    /// A battle is neither a player nor a planeswalker, so attacking it
+    /// pings nothing.
+    #[test]
+    fn attacking_a_battle_deals_no_damage() {
+        use crate::support::{
+            game::combat_priority_setup, inspect::counters_of, play::enter_and_settle,
+        };
+        let siege = "Invasion of Gobakhan";
+        let mut s = combat_priority_setup(&["Hellrider", siege]);
+        let siege_object = enter_and_settle(&mut s, siege);
+        let siege_perm = s.game().state.permanent_of(siege_object).unwrap();
+        let hellrider = s.force_permanent_on_battlefield(0, "Hellrider");
+        clear_summoning_sickness(&mut s, hellrider);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(o)), .. } if *permanent == hellrider && *o == siege_object),
+        );
+        while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            s.decline_attack();
+        }
+        settle(&mut s);
+        assert_eq!(s.life(1), 20);
+        assert_eq!(counters_of(&s, siege_perm, CounterKind::Defense), 3);
+    }
+
+    #[test]
+    fn a_planeswalker_attacked_loses_loyalty_instead_of_the_player() {
+        let mut s = five_color_setup(&["Hellrider", "Ajani Resolute"]);
+        let hellrider = s.force_permanent_on_battlefield(0, "Hellrider");
+        let walker = s.force_permanent_on_battlefield(1, "Ajani Resolute");
+        set_counters(
+            &mut s,
+            walker,
+            managym::state::permanent::CounterKind::Loyalty,
+            4,
+        );
+        attack_walker(&mut s, hellrider);
+        assert_eq!(s.life(1), 20);
+        assert_eq!(
+            crate::support::inspect::counters_of(&s, walker, CounterKind::Loyalty),
+            3
+        );
+    }
+}
+
+/// Falkenrath Aristocrat: sacrifice a creature for indestructible; a Human adds a counter.
+mod falkenrath_aristocrat {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{counters_of, keywords},
+        play::{activate, select_card, settle},
+    };
+    use managym::state::{card::Keyword, permanent::CounterKind};
+
+    fn sacrificing(
+        victim: &str,
+    ) -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::PermanentId,
+    ) {
+        let mut s = five_color_setup(&["Falkenrath Aristocrat", victim]);
+        let a = s.force_permanent_on_battlefield(0, "Falkenrath Aristocrat");
+        let v = s.force_permanent_on_battlefield(0, victim);
+        clear_summoning_sickness(&mut s, a);
+        activate(&mut s, a, 0);
+        let victim = crate::support::inspect::card_of(&s, v);
+        select_card(&mut s, victim);
+        settle(&mut s);
+        (s, a)
+    }
+
+    /// Ruling 2011-01-22: it may sacrifice itself, gaining nothing.
+    #[test]
+    fn sacrificing_itself_pays_the_cost_and_grants_nothing() {
+        let mut s = five_color_setup(&["Falkenrath Aristocrat"]);
+        let a = s.force_permanent_on_battlefield(0, "Falkenrath Aristocrat");
+        clear_summoning_sickness(&mut s, a);
+        activate(&mut s, a, 0);
+        let me = crate::support::inspect::card_of(&s, a);
+        select_card(&mut s, me);
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Falkenrath Aristocrat")
+            .is_empty());
+    }
+
+    #[test]
+    fn a_non_human_sacrifice_only_grants_indestructible() {
+        let (s, a) = sacrificing("Gray Ogre");
+        assert!(keywords(&s, a).has(Keyword::Indestructible));
+        assert_eq!(counters_of(&s, a, CounterKind::PlusOnePlusOne), 0);
+    }
+
+    #[test]
+    fn a_human_sacrifice_also_adds_a_counter() {
+        let (s, a) = sacrificing("Fallaji Archaeologist");
+        assert!(keywords(&s, a).has(Keyword::Indestructible));
+        assert_eq!(counters_of(&s, a, CounterKind::PlusOnePlusOne), 1);
+    }
+}
+
+#[test]
+fn gravecrawler_and_its_copy_cannot_block_after_a_recast() {
+    use crate::support::{
+        cards::walk_block_declaration,
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{card_of, permanent_of, zone_of},
+        play::{attack_with, cast, cast_card, cast_clone_as, pay_rest, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&[
+        "Gravecrawler",
+        "Rotting Rats",
+        "Lightning Bolt",
+        "Clone",
+        "Gray Ogre",
+    ]);
+    let original = s.force_permanent_on_battlefield(0, "Gravecrawler");
+    let card = card_of(&s, original);
+    let zombie = s.force_permanent_on_battlefield(0, "Rotting Rats");
+    let attacker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, attacker);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(original)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    cast_card(&mut s, card);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let recast = permanent_of(&s, card).unwrap();
+    let copy = cast_clone_as(&mut s, recast);
+    let clone = permanent_of(&s, copy).unwrap();
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(&mut s, attacker);
+    let blocks = walk_block_declaration(&mut s);
+    let can_block = |id| {
+        blocks
+            .iter()
+            .any(|(who, targets)| *who == id && targets.contains(&attacker))
+    };
+    assert!(can_block(zombie));
+    assert!(!can_block(recast));
+    assert!(!can_block(clone));
+}

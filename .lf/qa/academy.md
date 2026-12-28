@@ -23,12 +23,10 @@ Read when the change touches Academy play, Watch, Replay, or the browser's rules
 - Priority passes through to your next turn, so an "until your next turn" effect shows on the board only if you hold your land drop and cast first.
 - Surveil and library order use `arrange-panel`: click each `arrange-unplaced` card (`arrange-bucket-keep` for surveil), then `arrange-confirm`. Combat is a draft with no `action-option`: click `.board [data-testid=board-card]`s under `[data-testid=combat-draft][data-kind=attackers]`, then `primary-action`; `Space` confirms "No blocks".
 - Headless Playwright scripts (`chromium` from `@playwright/test`, run inside `academy/ui/` for module resolution, no Chrome extension needed): press `Escape` to skip opponent read-out before reading offers or clicking `[data-testid=action-option]`. A finished game opens as a replay at position 0; set the range input to `max` for the final board.
-- Art check: `/api/card-art/art/<slug>.jpg?of=object` is 200 with art, 204 when multiple definitions share a name (a second token of a name blanks both).
 - Games saved by the base: `git archive <base> | tar -x -C .runs/qa/base`, `touch` extracted `managym/` files (archive mtimes reuse newer artifacts), run its `scripts/build_managym_extension.py` with this checkout's Python and its own `CARGO_TARGET_DIR`, serve with `PYTHONPATH` + `python -P` (print `managym.__file__`), then `resume` the same `ACADEMY_TRACES_DIR` on HEAD. To diff `/ws/play` transcripts between trees, drop ids, timestamps and the frame hashes (they cover the random match id). Offer-text or deck card-data edits diverge `state_digest` (`record_diverged`); verify Replay still opens.
 
 ## Browser and Playwright checks
 
-- Companion import and reconnect: run `npx playwright test e2e/decklist-import.spec.ts` from `academy/ui/`.
 - Finish `svelte-kit sync`, `npm run check`, and `npm run build` *before* launching Playwright or Vite dev servers (rebuilds mid-run trigger reloads and invalidate revision probes).
 - Choose unused `ACADEMY_API_PORT` and `ACADEMY_FRONTEND_PORT` to avoid Playwright reusing a server from another checkout. Point `VIRTUAL_ENV` at this checkout's environment.
 - Run from `academy/ui/`:
@@ -56,5 +54,9 @@ Read when the change touches Academy play, Watch, Replay, or the browser's rules
 
 - Fixtures live in `tests/fixtures/arena_logs/` (`client.log` with two games and no card table, gzipped 17Lands game with `cards.json` two levels up, Duke–Steuer pro log with its table in `pro_games/`).
 - Build with `ACADEMY_STATIC_BUILD=1 npm --prefix academy/ui run build`, then serve via `ACADEMY_FRONTEND_BUILD=$PWD/academy/ui/build uv run managym academy replay <log> [--game N] --no-open --port <unused> --traces-dir .runs/<dir>` and wait for `ACADEMY_PLAY_READY`. Multi-game logs without `--game` exit 2 with a game table.
-- Recording IDs hash the log plus used card rows and reuse stored IDs as is; after projection changes, import into a fresh `--traces-dir`.
 - History picker: `/games` → "Open a recorded game file" (`#game-file`, optional `#arena-card-table`, API `POST /api/watch/import/arena-log`). Verify the viewer's own hand ribbon shows names and History colours the viewer's seat blue without labeling log moves "auto".
+
+## Pitfight Carryover and WASM parity
+
+- Browser: from `academy/ui/` run `npx playwright test e2e/pitfight.spec.ts` (Carryover privacy and reveal).
+- WASM vs native: `cargo install --locked --root .runs/qa/wbg wasm-bindgen-cli --version 0.2.130`, `npm ci --prefix pitfight`, `.runs/qa/wbg/bin` on `PATH`, then `node pitfight/scripts/build.mjs` and `node pitfight/tests/browser_test.mjs --archive pitfight/dist/*.tgz` (under the native locks).

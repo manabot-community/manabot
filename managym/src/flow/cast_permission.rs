@@ -27,6 +27,7 @@ use crate::{
         statics::{Asker, PlayerPlayRules},
     },
     state::{
+        ability::LookDuration,
         card::{CardType, PrintedCharacteristics, SpellProfile},
         game_object::{CardId, ObjectId, PlayerId, PublicId},
         mana::ManaCost,
@@ -86,7 +87,8 @@ pub struct PlayGrant {
     pub object: ObjectId,
     pub player: PlayerId,
     pub until: PlayDuration,
-    pub terms: PlayTerms,
+    /// Immutable across the objects of one instruction and across search forks.
+    pub terms: Arc<PlayTerms>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub source: Option<ObjectId>,
@@ -100,22 +102,31 @@ pub struct PlayGrant {
     /// one ends the rest of its group.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub group: Option<u32>,
+    /// For `UntilYourNextTurn`: the player whose next turn ends the grant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_on_turn_of: Option<PlayerId>,
 }
 
 impl PlayGrant {
-    pub fn new(object: ObjectId, player: PlayerId, until: PlayDuration, terms: PlayTerms) -> Self {
+    pub fn new(
+        object: ObjectId,
+        player: PlayerId,
+        until: PlayDuration,
+        terms: impl Into<Arc<PlayTerms>>,
+    ) -> Self {
         Self {
             key: 0,
             origin: None,
             object,
             player,
             until,
-            terms,
+            terms: terms.into(),
             source: None,
             granted_turn: None,
             fixed_cost: None,
             keyword: None,
             group: None,
+            expires_on_turn_of: None,
         }
     }
 
@@ -186,9 +197,10 @@ impl PlayPermission<'_> {
             PlayCost::Normal | PlayCost::OwnManaCost | PlayCost::GrantedBeamMeUp => {
                 spell.mana_cost.clone()
             }
-            PlayCost::WithoutPayingManaCost | PlayCost::PayLifeManaValue => {
-                Some(ManaCost::default())
-            }
+            PlayCost::WithoutPayingManaCost
+            | PlayCost::PayLifeManaValue
+            | PlayCost::PayCountersManaValue(_)
+            | PlayCost::Discard => Some(ManaCost::default()),
             PlayCost::Mana(cost)
             | PlayCost::Miracle(cost)
             | PlayCost::Sneak(Some(cost))
@@ -209,15 +221,13 @@ impl PlayPermission<'_> {
         }
     }
 
-    /// Life the permission charges in place of mana: the cast face's mana
-    /// value, its X counting zero (CR 202.3e).
-    pub(super) fn life_cost(
+    pub(super) fn mana_value_payment(
         &self,
         spell: &PrintedCharacteristics,
     ) -> Option<crate::state::ability::PaymentCost> {
-        let life = spell.mana_cost.as_ref().map_or(0, |cost| cost.mana_value);
-        (self.terms().cost == PlayCost::PayLifeManaValue && life > 0)
-            .then(|| crate::state::ability::PaymentCost::Life(u32::from(life)))
+        self.terms()
+            .cost
+            .mana_value_payment(spell.mana_cost.as_ref().map_or(0, |cost| cost.mana_value))
     }
 }
 
@@ -246,6 +256,7 @@ fn static_play_code(play: &StaticPlay) -> u8 {
         }
         PlayScope::ExiledWithCounter { .. } => 8,
         PlayScope::ExiledWithSource { .. }
+        | PlayScope::ExiledWithChosen
         | PlayScope::Zone { .. }
         | PlayScope::OutsideGame
         | PlayScope::AnyOf(_) => 12,
@@ -261,6 +272,10 @@ pub struct FaceDownExile {
     pub viewer: Option<FaceDownViewer>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub condition: Option<crate::state::ability::Condition>,
+    /// The permission ends at cleanup (CR 514.2) and the card stays face
+    /// down, hidden from every player.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub ends_this_turn: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -281,6 +296,7 @@ impl FaceDownExile {
             object,
             viewer: None,
             condition: None,
+            ends_this_turn: false,
         }
     }
 }
@@ -292,10 +308,6 @@ pub struct CastPermissions {
     pub grants: Vec<PlayGrant>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub spent_types: Vec<(PlayerId, PlayRoute)>,
-    /// Face-down exiled appearances; an entry for a card that has left
-    /// exile is stale and pruned at cleanup.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub face_down: Vec<FaceDownExile>,
 }
 
 impl CastPermissions {
@@ -349,7 +361,7 @@ impl CastPermissions {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.grants.is_empty() && self.spent_types.is_empty() && self.face_down.is_empty()
+        self.grants.is_empty() && self.spent_types.is_empty()
     }
 }
 
@@ -376,15 +388,10 @@ impl Game {
         });
     }
 
-    /// Whether `player` may foretell `card` now: a card with foretell in
-    /// their hand, during their turn, with {2} available (CR 702.143a).
-    pub(crate) fn can_foretell(&self, player: PlayerId, card: CardId) -> bool {
-        self.active_player() == player
-            && self.state[self.state.object_of(card)].foretell().is_some()
-            && self
-                .state
-                .zones
-                .contains(self.state.object_of(card), ZoneType::Hand, player)
+    /// Foretell costs {2} during the player's turn (CR 702.143a).
+    pub(super) fn can_foretell_from_hand(&self, player: PlayerId, object: ObjectId) -> bool {
+        self.is_active_player(player)
+            && self.state[object].foretell().is_some()
             && self.can_pay_mana_cost(player, &ManaCost::parse(FORETELL_ACTION_COST))
     }
 
@@ -392,7 +399,10 @@ impl Game {
     /// without using the stack. Its owner may cast it on a later turn for
     /// its foretell cost.
     pub(crate) fn foretell(&mut self, player: PlayerId, card: CardId) -> Result<(), AgentError> {
-        if !self.can_foretell(player, card) {
+        let object = self.state.object_of(card);
+        if !self.state.zones.contains(object, ZoneType::Hand, player)
+            || !self.can_foretell_from_hand(player, object)
+        {
             return Err(AgentError("card cannot be foretold now".into()));
         }
         let cost = ManaCost::parse(FORETELL_ACTION_COST);
@@ -433,31 +443,28 @@ impl Game {
                     },
                 )
             });
-            self.let_look_at_face_down(exiled, FaceDownViewer::Player(owner), None);
+            self.let_look_at_face_down(
+                exiled,
+                FaceDownViewer::Player(owner),
+                None,
+                LookDuration::WhileExiled,
+            );
         }
         self.complete_announcement(Announcement::Foretell);
         self.state.priority_mut().on_non_pass_action();
     }
 
     /// CR 702.170a: priority during the caster's main phase, with an empty stack.
-    pub(super) fn can_plot(&self, player: PlayerId, object: ObjectId) -> bool {
-        self.state.priority.holder == player
-            && self.can_cast_sorceries(player)
-            && self.state.zones.contains(object, ZoneType::Hand, player)
-            && self.state[object]
-                .plot()
-                .is_some_and(|cost| self.can_pay_mana_cost(player, cost))
-    }
-
     pub(super) fn plot(&mut self, player: PlayerId, object: ObjectId) -> Result<(), AgentError> {
         let cost = self
-            .state
-            .object(object)
-            .ok()
-            .and_then(|card| card.plot())
-            .filter(|_| self.can_plot(player, object))
-            .ok_or_else(|| AgentError("card cannot be plotted now".into()))?
-            .clone();
+            .plot_cost(player, object)
+            .filter(|cost| {
+                self.state.priority.holder == player
+                    && self.can_cast_sorceries(player)
+                    && self.state.zones.contains(object, ZoneType::Hand, player)
+                    && self.can_pay_mana_cost(player, cost)
+            })
+            .ok_or_else(|| AgentError("card cannot be plotted now".into()))?;
         let card = self
             .state
             .card_of(object)
@@ -575,13 +582,13 @@ impl Game {
             && self.grants_naming(object).any(|grant| grant.terms.warped)
     }
 
-    fn face_down_record(&self, object: ObjectId) -> Option<&FaceDownExile> {
+    pub(super) fn face_down_record(&self, object: ObjectId) -> Option<&FaceDownExile> {
         if self.state.zones.zone_of(object) != Some(ZoneType::Exile) {
             return None;
         }
         self.state
-            .cast_permissions
-            .face_down
+            .knowledge
+            .face_down_exile
             .iter()
             .find(|record| record.object == object)
     }
@@ -591,74 +598,15 @@ impl Game {
         self.face_down_record(object).is_some()
     }
 
-    /// Grant permission to look at this exact exiled appearance, subject to
-    /// `condition` when present.
-    pub(crate) fn let_look_at_face_down(
-        &mut self,
-        object: ObjectId,
-        viewer: FaceDownViewer,
-        condition: Option<crate::state::ability::Condition>,
-    ) {
-        if self.state.zones.zone_of(object) != Some(ZoneType::Exile) {
-            return;
-        }
-        if let Some(record) = self
-            .state
-            .cast_permissions_mut()
-            .face_down
-            .iter_mut()
-            .find(|record| record.object == object)
-        {
-            record.viewer = Some(viewer);
-            record.condition = condition;
-        }
-    }
-
-    /// A face-down card is hidden unless the viewer shares a permitted
-    /// player's information and that player's permission condition holds.
-    pub(crate) fn hides_face_down_exile(&self, object: ObjectId, viewer: PlayerId) -> bool {
-        self.face_down_record(object).is_some_and(|record| {
-            let permitted = |player| {
-                self.shares_information(viewer, player)
-                    && record
-                        .condition
-                        .as_ref()
-                        .is_none_or(|condition| self.check_static_condition(condition, player))
-            };
-            !match &record.viewer {
-                None => false,
-                Some(FaceDownViewer::Player(player)) => permitted(*player),
-                Some(FaceDownViewer::Source { viewers, .. }) => {
-                    viewers.iter().copied().any(permitted)
-                }
-            }
-        })
-    }
-
-    /// `owner`'s face-down exiled cards hidden from `viewer`, in exile
-    /// order. The sampler further excludes exact captured subjects.
-    pub(crate) fn hidden_face_down_exile(
-        &self,
-        owner: PlayerId,
-        viewer: PlayerId,
-    ) -> Vec<ObjectId> {
-        self.state
-            .zones
-            .zone_objects(ZoneType::Exile, owner)
-            .iter()
-            .copied()
-            .filter(|object| self.hides_face_down_exile(*object, viewer))
-            .collect()
-    }
-
     /// Bind any cost and duration that are measured when the grant is created.
     pub(super) fn bind_play_grant(
         &self,
         object: ObjectId,
         player: PlayerId,
         until: PlayDuration,
-        terms: PlayTerms,
+        terms: impl Into<Arc<PlayTerms>>,
     ) -> PlayGrant {
+        let terms = terms.into();
         PlayGrant {
             fixed_cost: (terms.cost == PlayCost::WaterbendManaValue)
                 .then(|| ManaCost::default().with_generic(self.object_mana_value(object))),
@@ -712,32 +660,13 @@ impl Game {
                 .is_some_and(|granted| grant.player == active && turn > granted),
             _ => true,
         };
-        let stale = |game: &Self, record: &FaceDownExile| {
-            game.state.zones.zone_of(record.object) != Some(ZoneType::Exile)
-        };
+        self.expire_face_down_permissions();
         let permissions = &self.state.cast_permissions;
-        // Cleanup with nothing to expire writes nothing, so warmed caches
-        // survive every ordinary turn boundary.
-        if permissions.spent_types.is_empty()
-            && permissions.grants.iter().all(keeps)
-            && !permissions
-                .face_down
-                .iter()
-                .any(|record| stale(self, record))
-        {
+        if permissions.spent_types.is_empty() && permissions.grants.iter().all(keeps) {
             return;
         }
-        let live: Vec<bool> = permissions
-            .face_down
-            .iter()
-            .map(|record| !stale(self, record))
-            .collect();
         let permissions = self.state.cast_permissions_mut();
         permissions.spent_types.clear();
-        let mut live = live.into_iter();
-        permissions
-            .face_down
-            .retain(|_| live.next().unwrap_or(true));
         permissions.grants.retain(keeps);
     }
 
@@ -787,6 +716,21 @@ impl Game {
         }
     }
 
+    /// `UntilYourNextTurn` grants end as their effect controller's turn
+    /// begins (CR 502.1). Checked before writing, like the end-step sweep.
+    pub(crate) fn expire_next_turn_cast_grants(&mut self, active: PlayerId) {
+        let expires = |grant: &PlayGrant| {
+            grant.until == PlayDuration::UntilYourNextTurn
+                && grant.expires_on_turn_of.unwrap_or(grant.player) == active
+        };
+        if self.state.cast_permissions.grants.iter().any(expires) {
+            self.state
+                .cast_permissions_mut()
+                .grants
+                .retain(|grant| !expires(grant));
+        }
+    }
+
     /// Grants issued to an exact appearance, including the one a spell left
     /// when it moved to the stack during announcement (CR 601.2a).
     pub(super) fn issued_grants(&self, object: ObjectId) -> impl Iterator<Item = &PlayGrant> {
@@ -822,27 +766,32 @@ impl Game {
 
     /// Resolve the caster independently of timing and payment. Preparation follows
     /// its source, while a fixed-player grant may require continued control.
+    #[inline(always)]
     pub(crate) fn grant_player(&self, grant: &PlayGrant) -> Option<PlayerId> {
         match grant.until {
             PlayDuration::ThisTurn
             | PlayDuration::ThroughYourNextTurn
             | PlayDuration::UntilYourNextEndStep
+            | PlayDuration::UntilYourNextTurn
             | PlayDuration::WhileInZone
             | PlayDuration::WhileInExileAfterThisTurn
             | PlayDuration::UntilAnotherExiledWithSource => Some(grant.player),
             PlayDuration::WhileControllingSource
             | PlayDuration::WhileSourceOnBattlefield
-            | PlayDuration::WhileSourceFunctions => {
-                let id = self.lookup_current_permanent(grant.source?).ok()?;
-                let controller = self.state.permanents[id].as_ref()?.controller;
-                match grant.until {
-                    PlayDuration::WhileControllingSource => {
-                        (controller == grant.player).then_some(controller)
-                    }
-                    PlayDuration::WhileSourceFunctions if !self.source_keeps_abilities(id) => None,
-                    _ => Some(controller),
-                }
+            | PlayDuration::WhileSourceFunctions => self.source_grant_player(grant),
+        }
+    }
+
+    #[inline(never)]
+    fn source_grant_player(&self, grant: &PlayGrant) -> Option<PlayerId> {
+        let id = self.lookup_current_permanent(grant.source?).ok()?;
+        let controller = self.state.permanents[id].as_ref()?.controller;
+        match grant.until {
+            PlayDuration::WhileControllingSource => {
+                (controller == grant.player).then_some(controller)
             }
+            PlayDuration::WhileSourceFunctions if !self.source_keeps_abilities(id) => None,
+            _ => Some(controller),
         }
     }
 
@@ -942,16 +891,12 @@ impl Game {
             .filter_map(|grant| Some((grant, self.grant_player(grant)?)))
     }
 
-    /// Exiled objects `player` may have a play for, each once: those they
-    /// hold grants for, then counter-marked cards while a permanent of theirs
-    /// lets them play some. Priority already visits their graveyard, and
-    /// `play_routes` decides which routes are open now.
-    pub(super) fn exile_playable_objects<'a>(
+    /// Further exile candidates after exact grants, in static and printed order.
+    pub(super) fn static_exile_plays<'a>(
         &'a self,
         player: PlayerId,
         rules: &'a PlayerPlayRules,
     ) -> impl Iterator<Item = ObjectId> + 'a {
-        let mut seen = std::collections::BTreeSet::new();
         let linked = rules
             .play_permissions
             .iter()
@@ -989,6 +934,19 @@ impl Game {
                 .iter()
                 .flat_map(|entry| entry.ability.from.places())
         };
+        let chosen_play = places().any(|place| matches!(place, PlayScope::ExiledWithChosen));
+        let chosen = chosen_play
+            .then(|| self.state.exile_links.iter())
+            .into_iter()
+            .flatten()
+            .filter(move |link| {
+                self.state.zones.zone_of(link.exiled_object) == Some(ZoneType::Exile)
+                    && self
+                        .state
+                        .emblem_named_objects()
+                        .any(|named| named == link.source)
+            })
+            .map(|link| link.exiled_object);
         let marked_play =
             places().any(|place| matches!(place, PlayScope::ExiledWithCounter { .. }));
         let exile_play = places().any(|place| {
@@ -1010,21 +968,25 @@ impl Game {
                     .iter()
                     .copied()
             });
-        let marked = self
-            .state
-            .object_counters
-            .keys()
+        let marked = marked_play
+            .then(|| self.state.object_counters.keys())
+            .into_iter()
+            .flatten()
             .copied()
-            .filter(move |object| {
-                marked_play && self.state.zones.zone_of(*object) == Some(ZoneType::Exile)
-            });
+            .filter(move |object| self.state.zones.zone_of(*object) == Some(ZoneType::Exile));
         // "You may cast this card from exile": the card's own static works
         // while it lies face up there (CR 113.6b, 406.3).
         let own = self
             .state
-            .zones
-            .zone_objects(ZoneType::Exile, player)
-            .iter()
+            .has_printed_priority(ZoneType::Exile, player)
+            .then(|| {
+                self.state
+                    .zones
+                    .zone_objects(ZoneType::Exile, player)
+                    .iter()
+            })
+            .into_iter()
+            .flatten()
             .copied()
             .filter(move |object| {
                 !self.is_face_down_in_exile(*object)
@@ -1034,20 +996,7 @@ impl Game {
                             .contains(&PlayScope::ThisCard(ZoneType::Exile))
                     })
             });
-        self.state
-            .cast_permissions
-            .grants
-            .iter()
-            .filter(move |grant| {
-                self.grant_player(grant) == Some(player)
-                    && self.state.zones.zone_of(grant.object) == Some(ZoneType::Exile)
-            })
-            .map(|grant| grant.object)
-            .chain(marked)
-            .chain(linked)
-            .chain(exile)
-            .chain(own)
-            .filter(move |object| seen.insert(*object))
+        marked.chain(linked).chain(chosen).chain(exile).chain(own)
     }
 }
 
@@ -1055,6 +1004,12 @@ impl Game {
 mod tests {
     use super::*;
     use crate::cards::content_pack::default_content_pack;
+
+    #[test]
+    fn play_grant_stays_compact_for_search_forks() {
+        let bytes = std::mem::size_of::<PlayGrant>();
+        assert!(bytes <= 160, "PlayGrant occupies {bytes} bytes");
+    }
 
     #[test]
     fn catalog_play_route_codes_follow_scope_and_keyword() {
@@ -1095,7 +1050,12 @@ mod tests {
                                 ..
                             },
                             None
-                            | Some(PlayKeyword::Mayhem | PlayKeyword::Sneak | PlayKeyword::Escape),
+                            | Some(
+                                PlayKeyword::Mayhem
+                                | PlayKeyword::Sneak
+                                | PlayKeyword::Escape
+                                | PlayKeyword::Retrace,
+                            ),
                             PlayLimit::OncePerPermanentTypeEachTurn | PlayLimit::Unlimited,
                         ) => 7,
                         (
@@ -1115,7 +1075,8 @@ mod tests {
                                 | PlayKeyword::Harmonize
                                 | PlayKeyword::BeamMeUp
                                 | PlayKeyword::Aftermath
-                                | PlayKeyword::Escape,
+                                | PlayKeyword::Escape
+                                | PlayKeyword::Blitz,
                             ),
                             PlayLimit::Unlimited,
                         ) => 9,
@@ -1131,7 +1092,13 @@ mod tests {
                             _,
                         ) => 10,
                         (PlayScope::LibraryTop { .. }, None, PlayLimit::OnceEachTurn) => 11,
-                        (PlayScope::ExiledWithSource { .. } | PlayScope::AnyOf(_), None, _) => 12,
+                        (
+                            PlayScope::ExiledWithSource { .. }
+                            | PlayScope::ExiledWithChosen
+                            | PlayScope::AnyOf(_),
+                            None,
+                            _,
+                        ) => 12,
                         shape => panic!("unclassified play permission on {}: {shape:?}", face.name),
                     };
                     assert_eq!(code, expected, "{}", face.name);

@@ -481,30 +481,39 @@ records (`managym/cards/src/printings/<set>.tsv`) and the line-per-printing Scry
 Scryfall, and rulings checks:
 
 ```bash
+uv run python scripts/build_managym_extension.py
 uv run python scripts/cards/refresh_printings.py
 uv run python scripts/refresh_card_fixture.py --bulk .cache/scryfall/default-cards.jsonl.gz
 ```
 
-(`refresh_printings.py` downloads `.cache/scryfall/default-cards.jsonl.gz` when
-absent; pass a path explicitly to override, or omit `--bulk` on
-`refresh_card_fixture.py` to fetch live via batched Scryfall
-`/cards/collection`.) Printing records, the Scryfall snapshot and rulings
-ledgers use per-set files. The printing refresh appends newly admitted cards.
-Local `lf sync` union-merges additions within a set. GitHub can require
-that sync when two PRs insert into the same gap. Readers accept any line order
-and reject duplicate keys. Adding unrelated cards leaves Academy fixtures,
-conformance receipts, tactics admissions, and `.lf/wave/coverage/review.jsonl`
-untouched.
+`refresh_printings.py` compares each card’s `key` and `scryfall_id` in
+`managym/cards/data/` with the compiled `world` catalog. If they differ, it
+reports the affected keys and the rebuild command before downloading bulk
+data or touching the printing shards. A missing extension also stops the
+refresh and prints the rebuild command.
 
-Run the Rust commands in `managym/` so Cargo picks up the workspace configuration.
+By default the script downloads `.cache/scryfall/default-cards.jsonl.gz` if
+absent. Pass a local path to override it. Omit `--bulk` on
+`refresh_card_fixture.py` to fetch live via batched Scryfall `/cards/collection`.
+
+Printing records, the Scryfall snapshot and rulings ledgers use per-set files. The
+printing refresh appends newly admitted cards. Local `lf sync` union-merges
+additions within a set. GitHub can require that sync when two PRs insert into
+the same gap. Readers accept any line order and reject duplicate keys. Adding
+unrelated cards leaves Academy fixtures, conformance receipts, tactics
+admissions, and `.lf/wave/coverage/review.jsonl` untouched.
+
+Run the Rust commands in `managym/` (or from the repository root with
+`--manifest-path managym/Cargo.toml`) so Cargo picks up the workspace configuration.
 
 ```bash
-(cd managym && cargo test --test conformance_tests)
+(cd managym && cargo test -p managym --test conformance_tests)
 (cd managym && cargo test -p managym-cards --lib printings::)
 (cd managym && cargo test -p managym-cards --test catalog)
-(cd managym && cargo test --test rules_tests oracle_rulings)
-(cd managym && cargo test --test rules_tests mechanic_rulings -- --nocapture)
-(cd managym && cargo test --test rules_tests cr_citations)
+(cd managym && cargo test -p managym-cards --test observability)
+(cd managym && cargo test -p managym --test rules_tests oracle_rulings)
+(cd managym && cargo test -p managym --test rules_tests mechanic_rulings -- --nocapture)
+(cd managym && cargo test -p managym --test rules_tests cr_citations)
 (cd managym && cargo test -p managym-engine --lib state_edit)
 ```
 
@@ -1364,6 +1373,11 @@ During a `0.Y.x` release cycle, `main` stays patch-compatible with `0.Y.0` so a
 - **Next-minor removals** wait in their own PRs and merge together immediately
   before cutting `0.(Y+1).0`. Do not merge un-shimmed removals of published APIs
   onto `main` while it is still on `0.Y.x`.
+- **Serialized shapes.** `scripts/public_api.py` checks only Python exports and
+  `.pyi` stubs; passing it does not license breaking published `0.Y.x` wire or
+  catalog shapes. Append new enum variants and omit-empty fields; hold
+  cleanups that delete or migrate shipped JSON, positional catalog fields, card
+  tokens, or replay shapes for `0.(Y+1).0`.
 
 `scripts/public_api.py` and `tests/test_public_api_contract.py` enforce this
 against [`tests/public_api.json`](../tests/public_api.json) for

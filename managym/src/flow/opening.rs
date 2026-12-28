@@ -4,8 +4,10 @@ use crate::{
     decision_view::{OpeningSeat, OpeningStatus, OpeningStep},
     flow::{
         card_capture::CaptureMode,
+        decision::{EffectFrame, FrameCompletion},
         game::{Game, GameProcedure},
-        proposed_event::ZoneEntry,
+        knowledge::Audience,
+        proposed_event::{EventBinding, ZoneEntry},
         trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent},
     },
     state::{
@@ -266,12 +268,15 @@ impl Game {
             .filter(move |&object| {
                 let (_, printed) = self.state[object].retained_definition();
                 printed.companion_condition().is_some_and(|condition| {
-                    condition.accepts(deck.iter().map(|&card| {
-                        self.state[self.state.object_of(card)]
-                            .retained_definition()
-                            .1
-                            .as_ref()
-                    }))
+                    condition.accepts(
+                        deck.iter().map(|&card| {
+                            self.state[self.state.object_of(card)]
+                                .retained_definition()
+                                .1
+                                .as_ref()
+                        }),
+                        usize::from(self.state.minimum_deck_size),
+                    )
                 })
             })
     }
@@ -324,6 +329,9 @@ impl Game {
 
     pub(crate) fn opening_actions(&self) -> Option<ActionSpace> {
         let opening = self.state.opening()?;
+        if self.state.suspended_decision.is_some() {
+            return None;
+        }
         let player = PlayerId(usize::from(opening.seat));
         let (kind, actions) = match opening.stage {
             Stage::Companion => (
@@ -447,7 +455,7 @@ impl Game {
                     .take(usize::from(opening.bottomed))
                     .copied()
                     .collect();
-                self.remember_library_objects(player, &bottom);
+                self.remember_library_objects(player, &bottom, Audience::Owner);
                 if opening.bottomed < opening.mulligans[seat]
                     && self.state.zones.size(ZoneType::Hand, player) > 0
                 {
@@ -492,9 +500,22 @@ impl Game {
                     entry.counters.change(kind, 1);
                 }
                 if let Some(appearance) = self.latest_appearance(object) {
-                    let _ = self.move_object_with_entry(appearance, ZoneType::Battlefield, entry);
+                    // The entry runs as a frame so an "as this enters" choice
+                    // (CR 614.12) can suspend it before the next pregame action.
+                    let object = appearance.into_id();
+                    let event = self.zone_move_proposal(object, ZoneType::Battlefield, entry);
+                    let mut frame = EffectFrame::new(player, Vec::new());
+                    frame.completion = FrameCompletion::Continue;
+                    frame.batch = Some(self.event_batch(EventBinding::None, [event]));
+                    self.run_frame(frame);
                 }
                 self.remember_opening_hand_reveals(player, &opening);
+                // CR 614.12: an "as this enters" choice resolves before any
+                // further pregame action.
+                if self.state.suspended_decision.is_some() {
+                    self.state.procedure = GameProcedure::OpeningHands(opening);
+                    return Ok(());
+                }
                 // "If you do": with an empty hand there is nothing to exile.
                 if exile_from_hand && self.state.zones.size(ZoneType::Hand, player) > 0 {
                     opening.stage = Stage::Exile;
@@ -586,7 +607,7 @@ mod tests {
                 .with_sideboard([(companion.into(), 1)].into()),
                 PlayerConfig::new("second", [("Mountain".into(), 12)].into()),
             ]);
-            let mut game = Game::undealt(&setup, 7, false);
+            let mut game = Game::undealt(&setup, 7, false).unwrap();
             let player = PlayerId(0);
             let probe = game.state.players[0]
                 .deck
@@ -599,7 +620,10 @@ mod tests {
             printing.mana_cost = cost.map(ManaCost::parse);
             if cost.is_none() {
                 printing.types = CardTypes::new([CardType::Land]);
-                printing.subtypes = land_type.into_iter().map(str::to_owned).collect();
+                printing.subtypes = land_type
+                    .into_iter()
+                    .map(crate::state::symbol::SubtypeId::from)
+                    .collect();
             }
             game.assign_sampled_printing(probe, id, Arc::new(printing));
 
@@ -619,7 +643,7 @@ mod tests {
         };
         let mut setup = GameSetup::from(vec![config("first"), config("second")]);
         setup.decklists = DecklistDisclosure::Closed.into();
-        let mut game = Game::undealt(&setup, 7, false);
+        let mut game = Game::undealt(&setup, 7, false).unwrap();
         let players = [PlayerId(0), PlayerId(1)];
         for player in players {
             let object = game

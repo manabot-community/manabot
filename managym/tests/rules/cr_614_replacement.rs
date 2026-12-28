@@ -128,6 +128,93 @@ fn damage_replacement_amount_has_no_resolution_frame() {
     );
 }
 
+/// CR 614.6, 616.1: substitution ends damage replacement, preserving
+/// only changes that the affected player chose before it.
+#[test]
+fn cr_614_6_damage_substitution_uses_the_remaining_amount() {
+    use DamageTransform::*;
+    let replace = ReplaceWithCounters(CounterKind::Poison);
+    for (other, label, expected) in [
+        (Double, "Double the damage", 6),
+        (Prevent(1), "Prevent 1 damage", 2),
+        (PreventAll, "Prevent all damage", 0),
+    ] {
+        let drivers = [Some(replace.clone()), Some(other)];
+        for (first, count) in [
+            (label, expected),
+            ("Put that many poison counters on it instead", 3),
+        ] {
+            let (life, events) = resolve_bolt_with_drivers(
+                614_006,
+                &drivers,
+                PlayerId(0),
+                Some(&format!("Gray Ogre: {first}")),
+            );
+            assert_eq!(life, 20);
+            assert_eq!(committed_damage(&events, PlayerId(0)), None);
+            let placements: Vec<_> = events
+                .iter()
+                .filter_map(|event| match event {
+                    GameEvent::PlayerCountersPut {
+                        player: PlayerId(0),
+                        by: PlayerId(0),
+                        kind: CounterKind::Poison,
+                        count,
+                    } => Some(*count),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(placements, if count == 0 { vec![] } else { vec![count] });
+        }
+    }
+}
+
+/// CR 614.1a, 120.8 — a damage floor raises only damage below it.
+#[test]
+fn cr_614_damage_floor_raises_only_damage_below_it() {
+    use managym::state::ability::EffectValue;
+
+    for (floor, life) in [(5, 15), (3, 17), (2, 17)] {
+        let (after, events) = resolve_bolt_with_drivers(
+            614_020 + floor as u64,
+            &[Some(DamageTransform::at_least(EffectValue::Fixed(floor)))],
+            PlayerId(0),
+            None,
+        );
+        assert_eq!(after, life, "floor {floor}");
+        assert_eq!(
+            committed_damage(&events, PlayerId(0)),
+            Some((20 - life) as u32)
+        );
+    }
+}
+
+/// CR 616.1 — the floor does not commute with other replacements: its
+/// applicability is rechecked after each, so the chosen order matters.
+#[test]
+fn cr_616_damage_floor_order_matters_with_prevention() {
+    use managym::state::ability::EffectValue;
+
+    let drivers = &[
+        Some(DamageTransform::at_least(EffectValue::Fixed(5))),
+        Some(DamageTransform::Prevent(1)),
+    ];
+    let (floor_first, _) = resolve_bolt_with_drivers(
+        614_030,
+        drivers,
+        PlayerId(0),
+        Some("Gray Ogre: Raise the damage to the minimum"),
+    );
+    let (prevent_first, _) = resolve_bolt_with_drivers(
+        614_031,
+        drivers,
+        PlayerId(0),
+        Some("Gray Ogre: Prevent 1 damage"),
+    );
+    assert_eq!(floor_first, 16, "3 -> 5 -> 4");
+    assert_eq!(prevent_first, 15, "3 -> 2 -> 5");
+}
+
 /// CR 616.1: the affected player chooses an order on the same battlefield.
 /// The chosen order is replayable; source insertion does not choose for them.
 #[test]
@@ -239,6 +326,7 @@ fn cr_614_1c_enters_tapped_and_with_counters_before_card_moved_commits() {
         controller: PlayerId(0),
         face_down: false,
         discarded: false,
+        madness_fallback: false,
         public_source: true,
         visible: true,
     }));
@@ -452,6 +540,7 @@ fn cr_614_shielded_destruction_does_not_offer_graveyard_replacements() {
             what: GraveyardMover::This,
             to,
             counter: None,
+            linked: false,
         }),
     );
     cast(&mut s, "Hero's Downfall");
@@ -503,6 +592,7 @@ fn cr_616_1f_affected_creature_controller_orders_exile_and_shuffle() {
             what: GraveyardMover::all_cards(CardPredicate::default()),
             to: ReplacementZone::Exile,
             counter: None,
+            linked: false,
         });
     let creature = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let card = card_of(&s, creature);
@@ -515,6 +605,7 @@ fn cr_616_1f_affected_creature_controller_orders_exile_and_shuffle() {
                 reveal: false,
             },
             counter: None,
+            linked: false,
         });
     let spell = move_to_hand(&mut s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![Effect::destroy(ObjectSelector::target(

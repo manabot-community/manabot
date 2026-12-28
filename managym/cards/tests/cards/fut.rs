@@ -920,7 +920,7 @@ fn magus_board(names: &[&str]) -> (Scenario, PermanentId) {
 
 fn land_subtypes(s: &Scenario, id: PermanentId) -> Vec<String> {
     let view = s.game().characteristics(id);
-    view.subtypes.iter().cloned().collect()
+    view.subtypes.iter().map(ToString::to_string).collect()
 }
 
 /// Oracle rulings (2021-03-19): nonbasic lands lose their land types and
@@ -1114,4 +1114,258 @@ fn venser_bouncing_a_flashback_spell_exiles_it() {
     assert!(s.choose_target(Target::StackSpell(spell)));
     resolve_top(&mut s);
     assert_eq!(zone_of(&s, now(&s, twice)), Some(ZoneType::Exile));
+}
+
+/// Coalition Relic's first-main trigger removes every charge counter and adds
+/// one mana of any color per counter, each chosen independently.
+#[test]
+fn coalition_relic_converts_all_charge_counters_into_chosen_colors() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, set_counters},
+        play::{activate, next_precombat_main_of},
+    };
+    use managym::state::{mana::Mana, permanent::CounterKind};
+    let mut s = five_color_unfunded_setup(&["Coalition Relic"]);
+    s.allow_priority_floats();
+    let relic = s.force_permanent_on_battlefield(0, "Coalition Relic");
+    crate::support::game::clear_summoning_sickness(&mut s, relic);
+    // The charge ability puts a counter on it.
+    activate(&mut s, relic, 1);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, relic, CounterKind::Charge), 1);
+    set_counters(&mut s, relic, CounterKind::Charge, 2);
+    // Pass the turn; on its controller's next first main the counters convert.
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+    next_precombat_main_of(&mut s, 0);
+    assert_eq!(counters_of(&s, relic, CounterKind::Charge), 0);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana(),
+        &Mana::parse("WW")
+    );
+}
+
+/// Oracle ruling: only the first main phase is a precombat main phase, even
+/// when Relentless Assault adds a combat phase and a main phase.
+#[test]
+fn coalition_relic_ignores_additional_main_phases() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        play::{cast, settle},
+    };
+    use managym::{
+        flow::turn::{PhaseKind, StepKind},
+        state::permanent::CounterKind,
+    };
+    let mut s = five_color_setup(&["Coalition Relic", "Relentless Assault"]);
+    s.allow_priority_floats();
+    let relic = s.force_permanent_on_battlefield(0, "Coalition Relic");
+    set_counters(&mut s, relic, CounterKind::Charge, 2);
+    s.advance_to_phase(PhaseKind::PrecombatMain);
+    cast(&mut s, "Relentless Assault");
+    crate::support::play::spend_colorless(&mut s);
+    settle(&mut s);
+    let mains = std::cell::Cell::new((0, None));
+    s.advance_until(
+        |s| {
+            let (count, last) = mains.get();
+            let phase = s.current_phase();
+            if last != Some(phase) {
+                mains.set((
+                    count + usize::from(phase == PhaseKind::PostcombatMain),
+                    Some(phase),
+                ));
+            }
+            s.current_step() == StepKind::End
+        },
+        "the turn never reached its end step".into(),
+    );
+    assert_eq!(
+        mains.get().0,
+        2,
+        "Relentless Assault adds a second post-combat main phase"
+    );
+    assert_eq!(counters_of(&s, relic, CounterKind::Charge), 2);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+}
+
+/// Oracle ruling: each removed charge counter adds its own chosen color.
+#[test]
+fn coalition_relic_adds_a_different_color_for_each_counter() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, set_counters},
+        play::{choose_mode, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::PhaseKind,
+        state::{mana::Mana, permanent::CounterKind},
+    };
+    let mut s = five_color_unfunded_setup(&["Coalition Relic"]);
+    s.allow_priority_floats();
+    let relic = s.force_permanent_on_battlefield(0, "Coalition Relic");
+    set_counters(&mut s, relic, CounterKind::Charge, 2);
+    let turn = s.game().state.turn.turn_number;
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+    s.advance_until(
+        |s| {
+            s.action_space().kind == ActionSpaceKind::Modal
+                || (s.game().state.turn.turn_number > turn
+                    && s.active_player() == 0
+                    && s.current_phase() == PhaseKind::PrecombatMain)
+        },
+        "Coalition Relic never asked for a color".into(),
+    );
+    for _ in 0..4 {
+        if s.action_space().kind == ActionSpaceKind::Modal {
+            break;
+        }
+        s.pass_priority();
+    }
+    // The first mode removes the remaining counter. Only then do we pick mana.
+    assert_eq!(s.action_space().actions.len(), 1);
+    choose_mode(&mut s, 0);
+    assert_eq!(counters_of(&s, relic, CounterKind::Charge), 0);
+    assert_eq!(s.action_space().actions.len(), 5);
+    choose_mode(&mut s, 0);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    assert_eq!(s.action_space().actions.len(), 5);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    let colors = s.game().state.players[0].mana_pool.mana().clone();
+    assert_ne!(colors, Mana::parse("WW"));
+    assert_eq!(colors.clone(), Mana::parse("WU"));
+}
+
+#[test]
+fn horizon_canopy_pays_life_for_mana_and_sacrifices_to_draw() {
+    crate::support::play::check_horizon_land("Horizon Canopy", "GW");
+}
+
+mod sword_of_the_meek {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard, put_onto_battlefield},
+        inspect::{observed, permanent, permanent_of, zone_of},
+        play::{enter_and_settle, settle, settle_answering_may},
+    };
+    use managym::state::zone::ZoneType;
+
+    /// A 1/1 creature entering returns the Sword from the graveyard and
+    /// attaches it to that creature; declining leaves it in the graveyard.
+    #[test]
+    fn a_one_one_entering_returns_the_sword_attached_only_if_accepted() {
+        for accept in [true, false] {
+            let mut s = five_color_setup(&["Sword of the Meek", "Llanowar Elves"]);
+            let sword = plant_in_graveyard(&mut s, 0, "Sword of the Meek");
+            crate::support::game::enters_battlefield_with_triggers(&mut s, 0, "Llanowar Elves");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            settle_answering_may(&mut s, accept);
+            if accept {
+                let elves = s.battlefield_permanents_named(0, "Llanowar Elves")[0];
+                let sword = permanent_of(&s, crate::support::inspect::now(&s, sword))
+                    .expect("sword on the battlefield");
+                assert_eq!(
+                    permanent(&s, sword).attached_object(),
+                    Some(permanent(&s, elves).object)
+                );
+                assert_eq!(
+                    (observed(&s, elves).power, observed(&s, elves).toughness),
+                    (2, 3)
+                );
+            } else {
+                assert_eq!(zone_of(&s, sword), Some(ZoneType::Graveyard));
+            }
+        }
+    }
+
+    /// CR 701.3a / Sword of the Meek ruling: if the 1/1 is gone before the
+    /// trigger resolves, the Sword still returns, unattached.
+    #[test]
+    fn the_sword_returns_unattached_when_the_one_one_leaves_first() {
+        let mut s = five_color_setup(&["Sword of the Meek", "Llanowar Elves"]);
+        let sword = plant_in_graveyard(&mut s, 0, "Sword of the Meek");
+        crate::support::game::enters_battlefield_with_triggers(&mut s, 0, "Llanowar Elves");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let elves = s.battlefield_permanents_named(0, "Llanowar Elves")[0];
+        let object = s.game().permanent_object(elves).expect("elves object");
+        crate::support::game::move_card(&mut s, object, ZoneType::Graveyard);
+        settle_answering_may(&mut s, true);
+        let sword = permanent_of(&s, crate::support::inspect::now(&s, sword))
+            .expect("sword returned to the battlefield");
+        assert_eq!(permanent(&s, sword).attached_object(), None);
+    }
+
+    /// Only a 1/1 qualifies, and only from the graveyard.
+    #[test]
+    fn other_creatures_and_a_sword_on_the_battlefield_do_not_trigger() {
+        let mut s = five_color_setup(&["Sword of the Meek", "Gray Ogre"]);
+        let sword = plant_in_graveyard(&mut s, 0, "Sword of the Meek");
+        enter_and_settle(&mut s, "Gray Ogre");
+        settle(&mut s);
+        assert_eq!(zone_of(&s, sword), Some(ZoneType::Graveyard));
+        let mut s = five_color_setup(&["Sword of the Meek", "Llanowar Elves"]);
+        put_onto_battlefield(&mut s, 0, "Sword of the Meek");
+        crate::support::game::enters_battlefield_with_triggers(&mut s, 0, "Llanowar Elves");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(s.game().state.pending_triggers.is_empty());
+    }
+
+    /// Ruling: only static abilities count, so a 1/1 entering under an
+    /// Anthem is a 2/2 and does not trigger the Sword.
+    #[test]
+    fn a_one_one_enlarged_by_a_static_ability_does_not_trigger() {
+        let mut s =
+            five_color_setup(&["Sword of the Meek", "Llanowar Elves", "Anthem of Champions"]);
+        let sword = plant_in_graveyard(&mut s, 0, "Sword of the Meek");
+        s.force_permanent_on_battlefield(0, "Anthem of Champions");
+        crate::support::game::enters_battlefield_with_triggers(&mut s, 0, "Llanowar Elves");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let elves = s.battlefield_permanents_named(0, "Llanowar Elves")[0];
+        assert_eq!(s.game().characteristics(elves).pt(), (2, 2));
+        assert!(s.game().state.pending_triggers.is_empty());
+        settle(&mut s);
+        assert_eq!(zone_of(&s, sword), Some(ZoneType::Graveyard));
+    }
+
+    /// Any creature can be equipped, not just 1/1s; and pumping the entering
+    /// 1/1 after the trigger is on the stack does not stop the return/attach.
+    #[test]
+    fn equips_any_creature_and_a_pumped_one_one_still_gets_the_sword() {
+        use crate::support::game::until_end_of_turn;
+        use managym::state::{effect::Modification, game_object::Target};
+        let mut s = five_color_setup(&["Sword of the Meek", "Gray Ogre"]);
+        let sword = put_onto_battlefield(&mut s, 0, "Sword of the Meek");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.set_player_mana_pool(0, "2");
+        crate::support::play::activate(&mut s, sword, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(
+            (observed(&s, ogre).power, observed(&s, ogre).toughness),
+            (3, 4)
+        );
+
+        let mut s = five_color_setup(&["Sword of the Meek", "Llanowar Elves"]);
+        let sword = plant_in_graveyard(&mut s, 0, "Sword of the Meek");
+        crate::support::game::enters_battlefield_with_triggers(&mut s, 0, "Llanowar Elves");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let elves = s.battlefield_permanents_named(0, "Llanowar Elves")[0];
+        until_end_of_turn(
+            &mut s,
+            elves,
+            Modification::ModifyPt {
+                power: 2,
+                toughness: 2,
+            },
+        );
+        settle_answering_may(&mut s, true);
+        let sword =
+            permanent_of(&s, crate::support::inspect::now(&s, sword)).expect("sword returned");
+        assert_eq!(
+            permanent(&s, sword).attached_object(),
+            Some(permanent(&s, elves).object)
+        );
+    }
 }

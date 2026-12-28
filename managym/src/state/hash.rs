@@ -6,7 +6,10 @@
 //! can therefore hash alike, as before the identity split; a future hash
 //! version must encode the complete identities rather than these projections.
 
-use std::{collections::BTreeSet, fmt};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+};
 
 use rand::RngCore;
 use serde::Serialize;
@@ -15,6 +18,7 @@ use crate::{
     agent::action::ActionSpace,
     cards::content_pack::{default_content_pack, ContentPack},
     flow::{
+        cast_permission::{CastPermissions, FaceDownExile},
         combat::CombatState,
         game::{Game, GameState, PendingChoice},
         turn::TurnState,
@@ -23,8 +27,11 @@ use crate::{
         ability::{AbilityKey, AbilitySet, AbilitySlot},
         card::CardDefId,
         game_object::{
-            ObjectId, ObjectVec, PermanentId, PermanentLki, PermanentVec, PlayerId, PublicId,
+            CardId, ObjectId, ObjectVec, PermanentId, PermanentLki, PermanentVec, PlayerId,
+            PublicId,
         },
+        knowledge::{LibraryExposure, LibraryKnowledge},
+        player::Player,
         predicate::GraveyardArrival,
     },
 };
@@ -67,7 +74,9 @@ impl fmt::Display for MatchStateHash {
 }
 
 #[derive(Serialize)]
-struct CanonicalCard {
+struct CanonicalCard<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    chosen: Option<&'a super::permanent::ValueChoice>,
     /// A token's or spell copy's characteristics, which can differ from its
     /// registered source definition. They carry `is_token: true`, which
     /// encodes the object being no card rather than a row fact.
@@ -83,11 +92,17 @@ struct CanonicalCard {
     /// A token with identical faces can still transform (CR 707.8a).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     copy_overrides_faces: bool,
+    /// A cloaked card (CR 701.58a) shows ward {2} that a manifested card
+    /// (CR 701.40a) over the same backing printing does not. Omitted otherwise.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    cloaked: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     masked_copy_definition_id: Option<CardDefId>,
     /// A transformed object's front face (CR 712.6d). Omitted on its front.
     #[serde(skip_serializing_if = "Option::is_none")]
     front_definition_id: Option<CardDefId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    back_definition_id: Option<CardDefId>,
     owner: PlayerId,
 }
 
@@ -104,6 +119,13 @@ struct CanonicalTurn<'a> {
     damage_pairs: &'a crate::flow::turn::DamageHistory,
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     combat_hit_sources: &'a [crate::flow::turn::CombatHitSource],
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    damage_dealt_this_turn: &'a [crate::flow::turn::RecordedDamageDealt],
+    #[serde(
+        skip_serializing_if = "<[_]>::is_empty",
+        serialize_with = "crate::state::game_object::exact"
+    )]
+    damage_received_this_turn: &'a [(ObjectId, u32)],
     #[serde(
         skip_serializing_if = "<[_]>::is_empty",
         serialize_with = "crate::state::game_object::exact"
@@ -119,6 +141,11 @@ struct CanonicalTurn<'a> {
         serialize_with = "crate::state::game_object::exact"
     )]
     counters_put_this_turn: &'a [(ObjectId, PlayerId, crate::state::permanent::CounterKind)],
+    #[serde(
+        skip_serializing_if = "<[_]>::is_empty",
+        serialize_with = "crate::state::game_object::exact"
+    )]
+    targeted_this_turn: &'a [(ObjectId, PlayerId)],
 
     history: [crate::flow::turn::PlayerTurnHistory; 2],
     #[serde(
@@ -136,6 +163,10 @@ struct CanonicalTurn<'a> {
         serialize_with = "crate::state::game_object::exact"
     )]
     entered_this_turn: &'a [(ObjectId, PlayerId)],
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    entered_characteristics: &'a [PermanentLki],
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    died_this_turn: &'a [PermanentLki],
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
     ability_triggers_this_turn: Vec<(ObjectId, (CardDefId, usize), u32)>,
@@ -149,6 +180,8 @@ struct CanonicalTurn<'a> {
     extra_turns: &'a [crate::flow::turn::ExtraTurn],
     #[serde(skip_serializing_if = "Option::is_none")]
     beginning: Option<&'a crate::flow::turn::ExtraTurn>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    skipped_turn_actions: Option<&'a Vec<crate::flow::turn::SkippedTurnAction>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     resume_with: Option<PlayerId>,
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
@@ -203,20 +236,26 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             casts: &turn.casts,
             damage_pairs: &turn.damage_pairs,
             combat_hit_sources: &turn.combat_hit_sources,
+            damage_dealt_this_turn: turn.damage_dealt_this_turn(),
+            damage_received_this_turn: turn.damage_received_this_turn(),
             attacks_this_turn: &turn.attacks_this_turn,
             crewed_this_turn: &turn.crewed_this_turn,
             counters_put_this_turn: &turn.counters_put_this_turn,
+            targeted_this_turn: &turn.targeted_this_turn,
 
             history: turn.history,
             graveyard_arrivals: &turn.graveyard_arrivals,
             drawn_this_turn: &turn.drawn_this_turn,
             entered_this_turn: &turn.entered_this_turn,
+            entered_characteristics: turn.entered_characteristics.as_deref().map_or(&[], |v| v),
+            died_this_turn: turn.died_this_turn(),
             ability_triggers_this_turn,
             ability_resolutions_this_turn,
             acquired_ability_triggers,
             acquired_ability_resolutions,
             extra_turns: &turn.extra_turns,
             beginning: turn.beginning.as_deref(),
+            skipped_turn_actions: turn.skipped_turn_actions.as_deref(),
             resume_with: turn.resume_with,
             additional_combats: &turn.additional_combats,
             additional_end_steps: turn.additional_end_steps,
@@ -265,6 +304,8 @@ struct CanonicalCombat {
     detached_declarers: BTreeSet<PermanentId>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     attack_tax_charged: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    enlist_asked: Vec<PermanentId>,
 }
 
 impl From<&CombatState> for CanonicalCombat {
@@ -294,6 +335,128 @@ impl From<&CombatState> for CanonicalCombat {
             declined_blockers: combat.declined_blockers.clone(),
             detached_declarers: combat.detached_declarers.clone(),
             attack_tax_charged: combat.attack_tax_charged,
+            enlist_asked: combat.enlist_asked.clone(),
+        }
+    }
+}
+
+fn is_constructed_minimum(size: &u16) -> bool {
+    usize::from(*size) == crate::format::constructed::CONSTRUCTED_MIN_CARDS
+}
+
+// compatibility: remove in 0.5.0 (engine-refactor)
+// Flatten into KnowledgeState at MATCH_STATE_HASH_VERSION 62. Field order and
+// omitted defaults are part of the v61 byte stream.
+#[derive(Serialize)]
+struct CanonicalPlayer<'a> {
+    id: PublicId,
+    index: usize,
+    deck: &'a [CardId],
+    sideboard: &'a [CardId],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    companion: Option<super::player::Companion>,
+    known_hand: &'a BTreeMap<CardDefId, u32>,
+    #[serde(skip_serializing_if = "LibraryKnowledge::is_empty")]
+    known_library: &'a LibraryKnowledge,
+    name: &'a str,
+    life: i32,
+    #[serde(skip_serializing_if = "super::player::is_default_starting_life")]
+    starting_life: i32,
+    #[serde(skip_serializing_if = "super::permanent::Counters::is_empty")]
+    counters: &'a super::permanent::Counters,
+    drew_when_empty: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    enduring_story: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    citys_blessing: bool,
+    #[serde(skip_serializing_if = "super::player::is_zero_speed")]
+    speed: u8,
+    #[serde(skip_serializing_if = "managym_state::is_zero")]
+    ring_temptations: u32,
+    #[serde(skip_serializing_if = "super::dungeon::PlayerDungeon::is_empty")]
+    dungeon: &'a super::dungeon::PlayerDungeon,
+    mana_pool: &'a super::mana::ManaPool,
+}
+
+#[derive(Serialize)]
+struct CanonicalCastPermissions<'a> {
+    #[serde(flatten)]
+    permissions: &'a CastPermissions,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    face_down: &'a [FaceDownExile],
+}
+
+impl CanonicalCastPermissions<'_> {
+    fn is_empty(&self) -> bool {
+        self.permissions.is_empty() && self.face_down.is_empty()
+    }
+}
+
+pub(crate) struct CanonicalKnowledge<'a> {
+    players: [CanonicalPlayer<'a>; 2],
+    permissions: CanonicalCastPermissions<'a>,
+    exposure: Option<&'a [LibraryExposure; 2]>,
+    announcement: Option<u8>,
+}
+
+impl<'a> CanonicalKnowledge<'a> {
+    pub(crate) fn new(
+        players: &'a [Player; 2],
+        permissions: &'a CastPermissions,
+        hands: &'a [BTreeMap<CardDefId, u32>; 2],
+        libraries: &'a [LibraryKnowledge; 2],
+        face_down: &'a [FaceDownExile],
+        exposure: Option<&'a [LibraryExposure; 2]>,
+        announcement: Option<u8>,
+    ) -> Self {
+        let players = std::array::from_fn(|seat| {
+            let Player {
+                id,
+                index,
+                deck,
+                sideboard,
+                companion,
+                name,
+                life,
+                starting_life,
+                counters,
+                drew_when_empty,
+                enduring_story,
+                citys_blessing,
+                speed,
+                ring_temptations,
+                dungeon,
+                mana_pool,
+            } = &players[seat];
+            CanonicalPlayer {
+                id: *id,
+                index: *index,
+                deck,
+                sideboard,
+                companion: *companion,
+                known_hand: &hands[seat],
+                known_library: &libraries[seat],
+                name,
+                life: *life,
+                starting_life: *starting_life,
+                counters,
+                drew_when_empty: *drew_when_empty,
+                enduring_story: *enduring_story,
+                citys_blessing: *citys_blessing,
+                speed: *speed,
+                ring_temptations: *ring_temptations,
+                dungeon,
+                mana_pool,
+            }
+        });
+        Self {
+            players,
+            permissions: CanonicalCastPermissions {
+                permissions,
+                face_down,
+            },
+            exposure,
+            announcement,
         }
     }
 }
@@ -301,14 +464,20 @@ impl From<&CombatState> for CanonicalCombat {
 #[derive(Serialize)]
 struct CanonicalMatchState<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
+    sealed_packs: Option<&'a crate::flow::game::SealedPackState>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    conjured_cards: Option<&'a [Vec<crate::state::card::CardDefId>; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     format: Option<&'a crate::state::player::FormatRules>,
     procedure: &'a crate::flow::game::GameProcedure,
     #[serde(skip_serializing_if = "crate::state::player::DecklistDisclosure::is_open")]
     disclosure: crate::state::player::DecklistDisclosure,
+    #[serde(skip_serializing_if = "is_constructed_minimum")]
+    minimum_deck_size: u16,
     hash_contract_version: u32,
     content_schema_version: u32,
     #[serde(rename = "cards")]
-    objects: Vec<CanonicalCard>,
+    objects: Vec<CanonicalCard<'a>>,
     permanents: &'a PermanentVec<Option<crate::state::permanent::Permanent>>,
     #[serde(rename = "card_to_permanent")]
     object_to_permanent: &'a ObjectVec<Option<PermanentId>>,
@@ -321,7 +490,7 @@ struct CanonicalMatchState<'a> {
         skip_serializing_if = "Vec::is_empty"
     )]
     spell_lki: Vec<(ObjectId, &'a crate::state::stack_object::SpellLki)>,
-    players: &'a [crate::state::player::Player; 2],
+    players: [CanonicalPlayer<'a>; 2],
     zones: &'a crate::state::zone::ZoneManager,
     #[serde(skip_serializing_if = "Option::is_none")]
     library_top_exposure: Option<&'a [super::knowledge::LibraryExposure; 2]>,
@@ -329,6 +498,8 @@ struct CanonicalMatchState<'a> {
     // case. Only the seats whose new top must stay hidden add state.
     #[serde(skip_serializing_if = "Option::is_none")]
     library_top_announcement: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    monarch: Option<PlayerId>,
     turn: CanonicalTurn<'a>,
     priority: &'a crate::flow::priority::PriorityState,
     stack_objects: &'a [crate::state::stack_object::StackObject],
@@ -340,14 +511,21 @@ struct CanonicalMatchState<'a> {
     trigger_placement: Option<&'a crate::flow::trigger::TriggerPlacement>,
     delayed_triggers: &'a [crate::flow::trigger::DelayedTrigger],
     exile_links: &'a [crate::flow::trigger::ExileLink],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    madness_fallbacks: &'a Option<Box<BTreeSet<ObjectId>>>,
+    #[serde(
+        serialize_with = "crate::state::game_object::exact",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    graveyard_static_entries: Vec<(ObjectId, &'a crate::state::game_object::Timestamp)>,
     /// Omitted when empty, keeping hashes of states without them unchanged.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
     object_counters: Vec<(ObjectId, &'a crate::state::permanent::Counters)>,
     effects: &'a [crate::state::effect::ContinuousEffect],
     /// Omitted when empty, keeping hashes of states without grants unchanged.
-    #[serde(skip_serializing_if = "crate::flow::cast_permission::CastPermissions::is_empty")]
-    cast_permissions: &'a crate::flow::cast_permission::CastPermissions,
+    #[serde(skip_serializing_if = "CanonicalCastPermissions::is_empty")]
+    cast_permissions: CanonicalCastPermissions<'a>,
     suspended_decision: &'a Option<crate::flow::decision::SuspendedResolution>,
     #[serde(skip_serializing_if = "Option::is_none")]
     cast_caller: Option<&'a crate::flow::decision::SuspendedResolution>,
@@ -362,14 +540,13 @@ impl<'a> CanonicalMatchState<'a> {
         // build until its canonical representation is deliberately chosen.
         let GameState {
             procedure,
+            created_cards,
             format,
             disclosure,
+            minimum_deck_size,
             // Immutable roster facts already occur in the v16 object rows.
             cards: _,
-            // Sampling history has no effect on ordinary rules execution.
-            library_order_pins: _,
-            library_top_exposure,
-            library_top_announcement,
+            knowledge,
             objects,
             permanents,
             object_to_permanent,
@@ -377,6 +554,7 @@ impl<'a> CanonicalMatchState<'a> {
             spell_lki,
             players,
             zones,
+            monarch,
             turn,
             priority,
             stack_objects,
@@ -388,6 +566,8 @@ impl<'a> CanonicalMatchState<'a> {
             trigger_placement,
             delayed_triggers,
             exile_links,
+            madness_fallbacks,
+            graveyard_static_entries,
             object_counters,
             effects,
             cast_permissions,
@@ -398,9 +578,16 @@ impl<'a> CanonicalMatchState<'a> {
             id_gen,
         } = state;
 
+        let canonical = knowledge.canonical(players, cast_permissions);
         let objects = objects
             .iter()
             .map(|object| CanonicalCard {
+                // v61 omitted emblem choices. Preserve existing replay digests.
+                chosen: if object.is_card() {
+                    object.chosen_value()
+                } else {
+                    None
+                },
                 copied_characteristics: (!object.is_card()).then(|| content.object_row(object)),
                 copy: object
                     .copy()
@@ -410,10 +597,20 @@ impl<'a> CanonicalMatchState<'a> {
                 definition_id: object.definition_id,
                 backing_definition_id: object.backing().map(|(id, _)| *id),
                 copy_overrides_faces: object.copy_overrides_faces(),
+                cloaked: object.is_cloaked(),
                 masked_copy_definition_id: object.masked_copy().map(|(id, _)| id),
+                back_definition_id: if object.is_card() {
+                    None
+                } else {
+                    content
+                        .transforming_faces(object)
+                        .and_then(|faces| faces.exposed_back(object.copy_overrides_faces()))
+                },
                 front_definition_id: object
                     .form_faces()
-                    .filter(|faces| faces.back_up)
+                    .filter(|faces| {
+                        faces.orientation == crate::state::game_object::Orientation::Back
+                    })
                     .map(|faces| faces.front.0),
                 owner: object.owner,
             })
@@ -434,8 +631,15 @@ impl<'a> CanonicalMatchState<'a> {
 
         Self {
             procedure,
+            sealed_packs: created_cards
+                .as_deref()
+                .and_then(|created| created.sealed_packs.as_ref()),
+            conjured_cards: created_cards
+                .as_deref()
+                .and_then(|created| created.conjured.as_ref()),
             format: format.as_deref(),
             disclosure: *disclosure,
+            minimum_deck_size: *minimum_deck_size,
             hash_contract_version: MATCH_STATE_HASH_VERSION,
             content_schema_version: content.schema_version,
             objects,
@@ -444,12 +648,11 @@ impl<'a> CanonicalMatchState<'a> {
             object_incarnations: zones.generations().collect(),
             object_lki,
             spell_lki,
-            players,
+            players: canonical.players,
             zones,
-            library_top_exposure: library_top_exposure.as_deref(),
-            library_top_announcement: library_top_announcement
-                .as_ref()
-                .and_then(|announcement| announcement.changed()),
+            library_top_exposure: canonical.exposure,
+            library_top_announcement: canonical.announcement,
+            monarch: *monarch,
             turn: CanonicalTurn::from(turn),
             priority,
             stack_objects,
@@ -461,12 +664,18 @@ impl<'a> CanonicalMatchState<'a> {
             trigger_placement: trigger_placement.as_deref(),
             delayed_triggers,
             exile_links,
+            madness_fallbacks,
+            graveyard_static_entries: graveyard_static_entries
+                .iter()
+                .flat_map(|entries| entries.iter())
+                .map(|(&id, stamp)| (id, stamp))
+                .collect(),
             object_counters: object_counters
                 .iter()
                 .map(|(&id, counters)| (id, counters))
                 .collect(),
             effects: effects.as_slice(),
-            cast_permissions,
+            cast_permissions: canonical.permissions,
             suspended_decision,
             cast_caller: cast_caller.as_deref(),
             trigger_enqueue_counter: *trigger_enqueue_counter,

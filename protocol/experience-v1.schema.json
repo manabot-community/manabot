@@ -680,6 +680,9 @@
         "is_battle": {
           "type": "boolean"
         },
+        "is_conspiracy": {
+          "type": "boolean"
+        },
         "is_creature": {
           "type": "boolean"
         },
@@ -726,6 +729,13 @@
           "items": {
             "$ref": "#/$defs/LegacyCastPermissionView"
           }
+        },
+        "chosen": {
+          "description": "Choice rendered like a permanent’s choice, such as “card name Gray Ogre”.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "chosen_creature_type": {
           "description": "The creature type an emblem was created with.",
@@ -788,6 +798,11 @@
           "description": "This card entered the graveyard from the battlefield this turn.",
           "type": "boolean"
         },
+        "graveyard_rank": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "id": {
           "type": "integer",
           "format": "uint32",
@@ -807,6 +822,13 @@
         },
         "power": {
           "type": "integer",
+          "format": "int32"
+        },
+        "printed_defense": {
+          "type": [
+            "integer",
+            "null"
+          ],
           "format": "int32"
         },
         "printed_loyalty": {
@@ -983,6 +1005,14 @@
         "through_next_turn": {
           "description": "Ends in the cleanup step of the permitted player's next turn.",
           "type": "boolean"
+        },
+        "until_next_turn_of": {
+          "description": "Ends as this player's next turn begins.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int32"
         },
         "until_your_next_end_step": {
           "description": "Ends as the permitted player's next end step begins.",
@@ -1181,7 +1211,7 @@
           }
         },
         "cast_with": {
-          "description": "The keyword whose alternative cost paid for the cast, such as `Sneak`.",
+          "description": "The cast keyword or `AlternativeCost` for a marked printed alternative.",
           "type": [
             "string",
             "null"
@@ -1297,6 +1327,12 @@
           "type": "integer",
           "format": "int32"
         },
+        "damage_received_this_turn": {
+          "description": "Total damage dealt to it this turn (CR 120.3), when a card reads it.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "damaged_permanents": {
           "type": "array",
           "items": {
@@ -1361,6 +1397,12 @@
         },
         "first_strike_participant": {
           "type": "boolean"
+        },
+        "further_loyalty_activations_this_turn": {
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
         },
         "granted_firebending": {
           "description": "Firebending granted until end of turn.",
@@ -1443,8 +1485,21 @@
         "name": {
           "$ref": "#/$defs/RequiredNullable3"
         },
+        "noted_mana_types": {
+          "description": "Types of mana last noted by this permanent's linked ability (CR 607.2).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "once_each_turn_used": {
           "description": "\"Once each turn\" abilities this object has used this turn.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "once_triggers_used": {
+          "description": "\"Triggers only once\" abilities already put on the stack (CR 603.2h).",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
@@ -1455,6 +1510,10 @@
           "items": {
             "type": "string"
           }
+        },
+        "opponent_targeted_this_turn": {
+          "description": "A spell or ability its controller's opponent controlled targeted it this turn (CR 115.1).",
+          "type": "boolean"
         },
         "phased_out": {
           "description": "Phased out (CR 110.5, 702.26).",
@@ -1473,6 +1532,13 @@
           "type": "integer",
           "format": "uint32",
           "minimum": 0
+        },
+        "printed_defense": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int32"
         },
         "printed_loyalty": {
           "type": [
@@ -1517,6 +1583,10 @@
           "description": "It became tapped this turn.",
           "type": "boolean"
         },
+        "targeted_this_turn": {
+          "description": "A spell or ability its controller controlled targeted it this turn (CR 115.1).",
+          "type": "boolean"
+        },
         "temp_subtypes": {
           "type": "array",
           "items": {
@@ -1528,6 +1598,12 @@
         },
         "toughness": {
           "$ref": "#/$defs/RequiredNullable5"
+        },
+        "toxic": {
+          "description": "Total toxic value (CR 702.164b).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
         },
         "transforms": {
           "type": "integer",
@@ -1600,6 +1676,10 @@
           "description": "Whether this player has cast a spell in an earlier turn of the game.",
           "type": "boolean"
         },
+        "citys_blessing": {
+          "description": "The city's blessing designation (CR 702.131b).",
+          "type": "boolean"
+        },
         "combat_damage_sources": {
           "description": "Each source that dealt this player combat damage this turn, as it was\nthen: its shown definition's registry key and whether it was legendary.",
           "type": "array",
@@ -1645,11 +1725,43 @@
             }
           ]
         },
+        "completed_dungeons": {
+          "description": "CR 309.7: bit per dungeon ordinal this player has completed.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
         "counters": {
           "type": "object",
           "additionalProperties": {
             "type": "integer",
             "format": "int32"
+          }
+        },
+        "damage_dealt_this_turn": {
+          "description": "Damage this player's sources dealt this turn, summed by whether it was\ncombat damage and the source's color bits when it dealt it\n(`(combat, colors, amount)`, CR 120.2, 608.2h). Present only while a\ncard in the game reads it.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "maxItems": 3,
+            "minItems": 3,
+            "prefixItems": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer",
+                "format": "uint8",
+                "maximum": 255,
+                "minimum": 0
+              },
+              {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              }
+            ]
           }
         },
         "effects": {
@@ -1795,6 +1907,17 @@
           "maxItems": 6,
           "minItems": 6
         },
+        "monarch": {
+          "description": "The monarch designation (CR 726.1).",
+          "type": "boolean"
+        },
+        "names_cast": {
+          "description": "Spell names this player has cast this game, a name cast twice or more listed twice (CR 601.2i).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "no_maximum_hand_size": {
           "type": "boolean"
         },
@@ -1838,6 +1961,11 @@
           "items": {
             "$ref": "#/$defs/LegacyRestrictedManaView"
           }
+        },
+        "ring_temptations": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
         },
         "sideboard": {
           "type": "array",
@@ -1913,6 +2041,29 @@
             "format": "uint32",
             "minimum": 0
           }
+        },
+        "venture_marker": {
+          "description": "CR 309.7: (dungeon ordinal, room index) of the venture marker.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            },
+            {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          ]
         },
         "zone_counts": {
           "type": "object",
@@ -2141,7 +2292,9 @@
         "min_blockers",
         "cant_have_counters_put_on_it",
         "cant_be_sacrificed",
-        "cant_be_beamed_up"
+        "cant_be_beamed_up",
+        "cant_block_alone",
+        "cant_turn_face_up"
       ]
     },
     "PlayerControlView": {
@@ -2158,6 +2311,9 @@
           "minimum": 0
         },
         "effective": {
+          "type": "boolean"
+        },
+        "extra_turn_after": {
           "type": "boolean"
         },
         "player": {
@@ -2246,6 +2402,24 @@
           "format": "uint32",
           "minimum": 0
         },
+        "creatures_exiled": {
+          "description": "Creatures that left the battlefield for exile under this player's\ncontrol (CR 406.1).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "creatures_left": {
+          "description": "Creatures that left the battlefield under this player's control, to\nany zone (CR 400.7).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "descended": {
+          "description": "Permanent cards put into this player's graveyard from anywhere\n(CR 700.11).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "dilemmas_faced": {
           "description": "Dilemmas this player faced (CR 700.17).",
           "type": "integer",
@@ -2273,6 +2447,12 @@
         "flipped_coin": {
           "description": "This player has flipped a coin this turn (CR 705), whether or not\ntheir flip was replaced.",
           "type": "boolean"
+        },
+        "foods_sacrificed": {
+          "description": "Food permanents this player sacrificed (CR 701.21a, 111.10b), by\nlast known information (CR 608.2h).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
         },
         "land_entered": {
           "description": "A land entered the battlefield under this player's control.",
@@ -2355,6 +2535,12 @@
         },
         "plus_one_counters_put_on_creatures": {
           "description": "+1/+1 counters this player put on creatures (CR 122.6), including\nthose a creature entered the battlefield with.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "postcombat_mains": {
+          "description": "Postcombat main phases begun during this player's turn (CR 500.8,\n500.11, 505.1a): the first is the turn's second main phase and later\nones are additional main phases, which are not \"your second main\nphase\".",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
@@ -2806,6 +2992,30 @@
           "required": [
             "kind",
             "player"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "voted"
+            },
+            "object": {
+              "$ref": "#/$defs/ObjectRenderId"
+            },
+            "player": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "player",
+            "object"
           ]
         },
         {
@@ -3280,6 +3490,27 @@
           "required": [
             "kind",
             "objects"
+          ]
+        },
+        {
+          "description": "A player became the monarch (CR 726.3).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "monarch"
+            },
+            "player": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "player"
           ]
         },
         {
@@ -3804,6 +4035,12 @@
           ],
           "format": "uint32",
           "minimum": 0
+        },
+        "skipped_turn_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SkippedTurnActionView"
+          }
         }
       },
       "additionalProperties": false,
@@ -3845,6 +4082,31 @@
         "name"
       ]
     },
+    "SkippedTurnActionView": {
+      "description": "Public action due at the start of the next turn that occurs (CR 614.10b).",
+      "type": "object",
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "player_index": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "source_id": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "player_index",
+        "source_id",
+        "description"
+      ]
+    },
     "StackEntryView": {
       "type": "object",
       "properties": {
@@ -3861,8 +4123,24 @@
           "format": "uint32",
           "minimum": 0
         },
+        "additional_cost_count": {
+          "description": "Announced payment count for Multikicker or Squad on the spell or its trigger.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "buyback": {
+          "type": "boolean"
+        },
+        "cast_condition_met": {
+          "description": "The \"as you cast this spell\" condition held as it was cast (CR 601.2i).",
+          "type": "boolean"
+        },
         "cast_with": {
-          "description": "The keyword whose alternative cost paid for the spell, such as `Harmonize`.",
+          "description": "The cast keyword or `AlternativeCost` for a marked printed alternative.",
           "type": [
             "string",
             "null"
@@ -3914,6 +4192,10 @@
           "maximum": 255,
           "minimum": 0
         },
+        "evidence_collected": {
+          "description": "Evidence was collected as an additional cost (CR 701.59a).",
+          "type": "boolean"
+        },
         "flash_cleanup_sacrifice": {
           "description": "The spell used its own flash permission with a cleanup sacrifice.",
           "type": "boolean"
@@ -3942,6 +4224,10 @@
           "format": "uint64",
           "minimum": 0
         },
+        "kicked": {
+          "description": "Whether the spell's kicker cost was paid.",
+          "type": "boolean"
+        },
         "kind": {
           "type": "string"
         },
@@ -3955,6 +4241,15 @@
         },
         "object_id": {
           "description": "A spell's object id: the `id` of its card in the owner's `stack` list.\nOmitted for abilities and in frames recorded before it was carried.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "phyrexian_paid_with_life": {
+          "description": "Printed Phyrexian symbols paid with life for Compleated.",
           "type": [
             "integer",
             "null"
@@ -3989,6 +4284,12 @@
           ],
           "format": "uint32",
           "minimum": 0
+        },
+        "spliced_cards": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         },
         "targets": {
           "description": "What the spell or ability targets, in the order chosen. A target the\nviewer cannot name as a public object, stack entry or player is left out.",

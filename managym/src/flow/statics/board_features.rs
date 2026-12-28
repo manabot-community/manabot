@@ -7,10 +7,10 @@ use crate::{
     cards::content_pack::default_content_pack,
     flow::{
         event::EventKind,
-        triggers::{indexed_condition_kinds, EventKinds},
+        triggers::{indexed_condition_kinds, EventMask},
     },
     state::{
-        ability::Ability,
+        ability::{PlayerSelector, TriggeredAbility},
         card::{
             CardType, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, StaticAbility,
             StaticScope,
@@ -20,55 +20,138 @@ use crate::{
         zone::ZoneType,
     },
 };
-use std::sync::LazyLock;
+use strum::EnumCount;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, EnumCount)]
 pub(in crate::flow) enum BoardFeature {
-    Storied = 1,
-    DayNight = 2,
-    Skip = 4,
-    Visibility = 8,
-    Control = 16,
-    AttackTax = 32,
-    SuppressEnters = 64,
-    Restriction = 128,
-    GlobalColors = 256,
-    MayNotUntap = 512,
-    SpellKeywordGrant = 1024,
-    SearchControl = 2048,
-    IgnoreHexproof = 16384,
-    SuppressWardTriggers = 32768,
+    PlayerDesignation,
+    DayNight,
+    Skip,
+    Visibility,
+    Control,
+    Restriction,
+    GlobalColors,
+    SearchControl,
+    AttackTax,
+    SuppressEnters,
+    MayNotUntap,
+    SpellKeywordGrant,
+    IgnoreHexproof,
+    SuppressWardTriggers,
+    MayExertAsAttacks,
+    UntapLimit,
+    SelfCreatureRules,
+    SharedCreatureRules,
+    SpellTriggerGrant,
+    SpellsHaveAssist,
+    SpellsHaveConspire,
+    SpellsHaveAlternative,
+    SpellsHaveCasualty,
+    CardsInHandHaveMiracle,
+    TriggerDoubler,
+    OffBattlefieldCreatureTypes,
 }
 
 impl BoardFeature {
-    fn on_board(self, board: &LayerBoard) -> bool {
-        match self {
-            Self::Storied => board.storied != [false; 2],
-            Self::DayNight => !board.day_night_bound.is_empty(),
-            Self::Skip => board.arithmetic.skip_replacements,
-            Self::Control => !board.control_changes.is_empty(),
-            Self::MayNotUntap => board.static_kinds.may_not_untap,
-            Self::SpellKeywordGrant => board.static_kinds.spell_keyword_grant,
-            Self::AttackTax => board.static_kinds.attack_tax,
-            Self::IgnoreHexproof => board.static_kinds.ignore_hexproof,
-            Self::SuppressWardTriggers => board.static_kinds.suppress_ward_triggers,
-            Self::SuppressEnters => board.static_kinds.entry_trigger_suppression,
-            Self::Restriction => board.restriction_bits != 0,
-            Self::GlobalColors => board.global_added_colors != 0,
-            Self::SearchControl => board.player_modifications.iter().flatten().any(|rule| {
+    fn bit(self) -> u32 {
+        1 << self as u32
+    }
+}
+
+/// Functioning static abilities on the layered board.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(in crate::flow) struct StaticMask(u32);
+
+impl StaticMask {
+    pub(super) fn note(&mut self, ability: &StaticAbility) {
+        self.0 |= Self::of(ability).0;
+    }
+
+    fn of(ability: &StaticAbility) -> Self {
+        let feature = match ability {
+            StaticAbility::CreatureRule {
+                scope: StaticScope::This,
+                ..
+            } => BoardFeature::SelfCreatureRules,
+            StaticAbility::CreatureRule { .. } => BoardFeature::SharedCreatureRules,
+            StaticAbility::AttackTax { .. } => BoardFeature::AttackTax,
+            StaticAbility::IgnoreHexproof(_) => BoardFeature::IgnoreHexproof,
+            StaticAbility::SuppressWardTriggers(_) => BoardFeature::SuppressWardTriggers,
+            StaticAbility::SuppressEntersTriggers(_) => BoardFeature::SuppressEnters,
+            StaticAbility::SpellsHaveAssist { .. } => BoardFeature::SpellsHaveAssist,
+            StaticAbility::SpellsHaveCasualty { .. } => BoardFeature::SpellsHaveCasualty,
+            StaticAbility::SpellsHaveConspire { .. } => BoardFeature::SpellsHaveConspire,
+            StaticAbility::SpellsHaveAlternative { .. } => BoardFeature::SpellsHaveAlternative,
+            StaticAbility::CardsInHandHaveMiracle { .. } => BoardFeature::CardsInHandHaveMiracle,
+            StaticAbility::TriggersAdditionalTime(_) => BoardFeature::TriggerDoubler,
+            StaticAbility::MayNotUntap => BoardFeature::MayNotUntap,
+            StaticAbility::UntapLimit { .. } => BoardFeature::UntapLimit,
+            StaticAbility::MayExertAsAttacks { .. } => BoardFeature::MayExertAsAttacks,
+            StaticAbility::KeywordGrant(grant)
+                if matches!(grant.scope, StaticScope::SpellsYouControl(_)) =>
+            {
+                BoardFeature::SpellKeywordGrant
+            }
+            StaticAbility::TriggeredGrant(grant)
+                if matches!(grant.scope, StaticScope::SpellsYouControl(_)) =>
+            {
+                BoardFeature::SpellTriggerGrant
+            }
+            _ => return Self::default(),
+        };
+        Self(feature.bit())
+    }
+}
+
+impl LayerBoard {
+    #[inline]
+    pub(in crate::flow) fn has_feature(&self, feature: BoardFeature) -> bool {
+        use BoardFeature::*;
+        match feature {
+            SelfCreatureRules
+            | SharedCreatureRules
+            | SpellTriggerGrant
+            | SpellsHaveAssist
+            | SpellsHaveConspire
+            | SpellsHaveAlternative
+            | SpellsHaveCasualty
+            | CardsInHandHaveMiracle
+            | TriggerDoubler
+            | MayNotUntap
+            | UntapLimit
+            | MayExertAsAttacks
+            | SpellKeywordGrant
+            | AttackTax
+            | IgnoreHexproof
+            | SuppressWardTriggers
+            | SuppressEnters => self.static_kinds.0 & feature.bit() != 0,
+            PlayerDesignation => self.storied != [false; 2] || self.ascend != [false; 2],
+            DayNight => !self.day_night_bound.is_empty(),
+            Skip => self
+                .arithmetic
+                .flags
+                .has(crate::flow::mana::PaymentMask::SKIP_REPLACEMENTS),
+            Control => !self.control_changes.is_empty(),
+            Restriction => self.restriction_bits != 0,
+            GlobalColors => self.global_added_colors != 0,
+            OffBattlefieldCreatureTypes => self
+                .off_battlefield_creature_types
+                .iter()
+                .any(|types| !types.is_empty()),
+            SearchControl => self.player_modifications.iter().flatten().any(|rule| {
                 matches!(
                     rule.modification,
                     Modification::ControlledWhileSearchingLibrary
                         | Modification::SearchedCardsExiled
                 )
             }),
-            Self::Visibility => {
-                board.has_hand_reveal_effect
-                    || board
-                        .play_rules
-                        .iter()
-                        .any(|p| p.library_top != LibraryTopAccess::Hidden)
-                    || board.player_modifications.iter().flatten().any(|rule| {
+            Visibility => {
+                self.has_hand_reveal_effect
+                    || self.play_rules.iter().any(|p| {
+                        p.library_top != LibraryTopAccess::Hidden
+                            || p.look_at_opponent_face_down_creatures
+                    })
+                    || self.player_modifications.iter().flatten().any(|rule| {
                         matches!(
                             rule.modification,
                             Modification::SeesOpponentsHands | Modification::HandRevealed
@@ -79,37 +162,37 @@ impl BoardFeature {
     }
 }
 
-fn keyword_features(keywords: Keywords) -> u16 {
+fn keyword_features(keywords: Keywords) -> u32 {
     let mut bits = 0;
-    if keywords.has(Keyword::Storied) {
-        bits |= BoardFeature::Storied as u16;
+    if keywords.has(Keyword::Storied) || keywords.has(Keyword::Ascend) {
+        bits |= BoardFeature::PlayerDesignation.bit();
     }
     if keywords.has(Keyword::Daybound) || keywords.has(Keyword::Nightbound) {
-        bits |= BoardFeature::DayNight as u16;
+        bits |= BoardFeature::DayNight.bit();
     }
     bits
 }
 
-fn replacement_features(effect: &ReplacementEffect) -> u16 {
+fn replacement_features(effect: &ReplacementEffect) -> u32 {
     match effect {
-        ReplacementEffect::Skip { .. } => BoardFeature::Skip as u16,
+        ReplacementEffect::Skip { .. } => BoardFeature::Skip.bit(),
         ReplacementEffect::ActiveIf { effect, .. } => replacement_features(effect),
         _ => 0,
     }
 }
 
-#[derive(Clone, Copy, Default)]
-pub(in crate::flow) struct BoardFeatures {
-    mechanics: u16,
-    triggers: EventKinds,
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct BoardFeatures {
+    mechanics: u32,
+    triggers: EventMask,
 }
 
 impl BoardFeatures {
-    // Unlike BoardFeature::on_board, these describe possible changes across
+    // Unlike LayerBoard::has_feature, these describe possible changes across
     // revisions, even when a conditional effect is currently inactive.
-    const ADDS_CREATURE_TYPE: u16 = 4096;
-    const REMOVES_CREATURE_TYPE: u16 = 8192;
-    const PRINTED_REPLACEMENTS: u16 = 16384;
+    const ADDS_CREATURE_TYPE: u32 = 1 << BoardFeature::COUNT;
+    const REMOVES_CREATURE_TYPE: u32 = 1 << (BoardFeature::COUNT + 1);
+    const PRINTED_REPLACEMENTS: u32 = 1 << (BoardFeature::COUNT + 2);
 
     fn include_printing(&mut self, mut other: Self, on_battlefield: bool) {
         // Command replacements are visited independently (CR 114.4).
@@ -127,12 +210,12 @@ impl BoardFeatures {
             Modification::RemoveTypes(types) if types.contains(&CardType::Creature) => {
                 self.mechanics |= Self::REMOVES_CREATURE_TYPE;
             }
-            Modification::Control => self.mechanics |= BoardFeature::Control as u16,
+            Modification::Control => self.mechanics |= BoardFeature::Control.bit(),
             Modification::SeesOpponentsHands | Modification::HandRevealed => {
-                self.mechanics |= BoardFeature::Visibility as u16
+                self.mechanics |= BoardFeature::Visibility.bit()
             }
             Modification::ControlledWhileSearchingLibrary | Modification::SearchedCardsExiled => {
-                self.mechanics |= BoardFeature::SearchControl as u16
+                self.mechanics |= BoardFeature::SearchControl.bit()
             }
             Modification::AddKeywords(keys) => self.mechanics |= keyword_features(*keys),
             Modification::Replacement(effect) => self.mechanics |= replacement_features(effect),
@@ -142,11 +225,11 @@ impl BoardFeatures {
                 if !values.definition.printed.replacement_effects.is_empty() {
                     self.mechanics |= Self::PRINTED_REPLACEMENTS;
                 }
-                self.triggers = EventKinds::ALL;
+                self.triggers = EventMask::ALL;
             }
             Modification::HasAbilitiesOfSource => {
-                self.mechanics = u16::MAX;
-                self.triggers = EventKinds::ALL;
+                self.mechanics = u32::MAX;
+                self.triggers = EventMask::ALL;
             }
             Modification::GrantStatic(ability) => {
                 self.include_static(ability);
@@ -155,49 +238,35 @@ impl BoardFeatures {
                 }
             }
             Modification::GrantTriggered(ability) => self.include_trigger(ability),
-            Modification::Restriction(_) => self.mechanics |= BoardFeature::Restriction as u16,
+            Modification::Restriction(_) => self.mechanics |= BoardFeature::Restriction.bit(),
             Modification::Firebending(_) => {
-                self.triggers = self.triggers | EventKinds::of(EventKind::AttackersDeclared)
+                self.triggers = self.triggers | EventMask::of(EventKind::AttackersDeclared)
             }
             _ => {}
         }
     }
 
-    fn include_trigger(&mut self, ability: &Ability) {
-        let Ability::Triggered { condition, .. } = ability;
-        self.triggers = self.triggers | indexed_condition_kinds(condition);
+    fn include_trigger(&mut self, ability: &TriggeredAbility) {
+        self.triggers = self.triggers | indexed_condition_kinds(&ability.condition);
     }
 
     fn include_static(&mut self, ability: &StaticAbility) {
+        self.mechanics |= StaticMask::of(ability).0;
         match ability {
-            StaticAbility::LookAtLibraryTop | StaticAbility::RevealLibraryTop => {
-                self.mechanics |= BoardFeature::Visibility as u16
-            }
+            StaticAbility::LookAtLibraryTop
+            | StaticAbility::LookAtOpponentFaceDownCreatures
+            | StaticAbility::RevealLibraryTop => self.mechanics |= BoardFeature::Visibility.bit(),
             StaticAbility::TypeGrant(grant) if grant.types.contains(&CardType::Creature) => {
                 self.mechanics |= Self::ADDS_CREATURE_TYPE;
             }
             StaticAbility::KeywordGrant(grant) => {
-                if matches!(grant.scope, StaticScope::SpellsYouControl(_)) {
-                    self.mechanics |= BoardFeature::SpellKeywordGrant as u16;
-                }
                 self.mechanics |= keyword_features(grant.keywords)
             }
             StaticAbility::PlayerHas { modification, .. } => {
                 self.include_modification(modification)
             }
             StaticAbility::TriggeredGrant(grant) => self.include_trigger(&grant.ability),
-            StaticAbility::MayNotUntap => self.mechanics |= BoardFeature::MayNotUntap as u16,
-            StaticAbility::AttackTax { .. } => self.mechanics |= BoardFeature::AttackTax as u16,
-            StaticAbility::IgnoreHexproof(_) => {
-                self.mechanics |= BoardFeature::IgnoreHexproof as u16
-            }
-            StaticAbility::SuppressWardTriggers(_) => {
-                self.mechanics |= BoardFeature::SuppressWardTriggers as u16
-            }
-            StaticAbility::SuppressEntersTriggers(_) => {
-                self.mechanics |= BoardFeature::SuppressEnters as u16
-            }
-            StaticAbility::Restriction(_) => self.mechanics |= BoardFeature::Restriction as u16,
+            StaticAbility::Restriction(_) => self.mechanics |= BoardFeature::Restriction.bit(),
             StaticAbility::Continuous(effect) => {
                 for modification in &effect.modifications {
                     if matches!(effect.scope, StaticScope::AllObjects)
@@ -206,7 +275,10 @@ impl BoardFeatures {
                             Modification::AddColors(_) | Modification::AddChosenColor
                         )
                     {
-                        self.mechanics |= BoardFeature::GlobalColors as u16;
+                        self.mechanics |= BoardFeature::GlobalColors.bit();
+                    }
+                    if matches!(effect.scope, StaticScope::YourCreaturesAndCreatureCards) {
+                        self.mechanics |= BoardFeature::OffBattlefieldCreatureTypes.bit();
                     }
                     self.include_modification(modification);
                 }
@@ -214,60 +286,60 @@ impl BoardFeatures {
             _ => {}
         }
     }
-}
 
-fn printed_features(face: &PrintedCharacteristics) -> BoardFeatures {
-    let mut features = BoardFeatures {
-        mechanics: keyword_features(face.keywords),
-        triggers: EventKinds::NONE,
-    };
-    for ability in &face.abilities {
-        features.include_trigger(ability);
+    pub(crate) fn of(face: &PrintedCharacteristics) -> Self {
+        let mut features = BoardFeatures {
+            mechanics: keyword_features(face.keywords),
+            triggers: EventMask::NONE,
+        };
+        for ability in &face.abilities {
+            features.include_trigger(ability);
+        }
+        // CR 702.174b: the permanent-spell gift trigger is seeded from the face.
+        if let Some(gift) = face.gift().filter(|_| face.types.is_permanent()) {
+            features.include_trigger(&TriggeredAbility::gift_enters(gift, PlayerSelector::You));
+        }
+        for ability in &face.statics {
+            features.include_static(ability);
+        }
+        for effect in &face.replacement_effects {
+            features.mechanics |=
+                BoardFeatures::PRINTED_REPLACEMENTS | replacement_features(effect);
+        }
+        features
     }
-    for ability in &face.statics {
-        features.include_static(ability);
-    }
-    for effect in &face.replacement_effects {
-        features.mechanics |= BoardFeatures::PRINTED_REPLACEMENTS | replacement_features(effect);
-    }
-    features
 }
-
-// An object can keep its catalog ID when copy exceptions or a scenario edit
-// changes its printed face. Only the identical printing can use the cached features.
-static PRINTINGS: LazyLock<Vec<(&'static PrintedCharacteristics, BoardFeatures)>> =
-    LazyLock::new(|| {
-        default_content_pack()
-            .definitions()
-            .map(|d| (&*d.printed, printed_features(&d.printed)))
-            .collect()
-    });
 
 impl Game {
     #[inline]
     pub(in crate::flow) fn may_have_board_feature(&self, feature: BoardFeature) -> bool {
         #[cfg(debug_assertions)]
         self.validate_derived();
-        let mask = feature as u16;
+        let mask = feature.bit();
         let cached = self.state.board_features.get();
         if cached.is_some_and(|features| features.mechanics & mask == 0) {
-            debug_assert!(!self.with_layer_board(|board| feature.on_board(board)));
+            debug_assert!(!self.with_layer_board(|board| board.has_feature(feature)));
             return false;
         }
         {
             let derived = self.derived.borrow();
             if derived.revisions == self.state.revisions() {
                 if let Some(board) = &derived.board {
-                    return feature.on_board(board);
+                    return board.has_feature(feature);
                 }
             }
         }
         let possible = self.board_features().mechanics & mask != 0;
         debug_assert!(
-            possible || !self.with_layer_board(|board| feature.on_board(board)),
+            possible || !self.with_layer_board(|board| board.has_feature(feature)),
             "cold board feature filter missed a layered rule"
         );
         possible
+    }
+
+    pub(in crate::flow) fn has_printed_skip_replacement(&self) -> bool {
+        self.may_have_board_feature(BoardFeature::Skip)
+            && self.with_layer_board(|board| board.has_feature(BoardFeature::Skip))
     }
 
     // Copies (CR 613.1a) can change either way. Layer 4 (CR 613.1d)
@@ -286,7 +358,7 @@ impl Game {
         self.board_features().mechanics & BoardFeatures::PRINTED_REPLACEMENTS != 0
     }
 
-    pub(in crate::flow) fn possible_trigger_kinds(&self) -> EventKinds {
+    pub(in crate::flow) fn possible_trigger_kinds(&self) -> EventMask {
         self.board_features().triggers
     }
 
@@ -298,10 +370,10 @@ impl Game {
     }
 
     fn scan_board_features(&self) -> BoardFeatures {
-        let printings = &*PRINTINGS;
-        let features = |object: &Object| match printings.get(object.definition_id.0 as usize) {
-            Some(&(face, bits)) if std::ptr::eq(face, &**object) => bits,
-            _ => printed_features(object),
+        let pack = default_content_pack();
+        let features = |object: &Object| {
+            pack.compiled(object.definition_id, object)
+                .map_or_else(|| BoardFeatures::of(object), |face| face.board)
         };
         let mut board = BoardFeatures::default();
         for permanent in self.state.permanents.iter().flatten() {
@@ -310,7 +382,7 @@ impl Game {
                 !permanent.is_phased_out(),
             );
             if permanent.control_differs_from_entry {
-                board.mechanics |= BoardFeature::Control as u16;
+                board.mechanics |= BoardFeature::Control.bit();
             }
         }
         for player in [PlayerId(0), PlayerId(1)] {

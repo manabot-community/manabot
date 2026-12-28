@@ -1201,6 +1201,9 @@
           "characteristics": {
             "kind": "attribute"
           },
+          "chosen": {
+            "kind": "property"
+          },
           "chosen_creature_type": {
             "kind": "attribute"
           },
@@ -1223,6 +1226,9 @@
             "kind": "attribute"
           },
           "from_battlefield_this_turn": {
+            "kind": "attribute"
+          },
+          "graveyard_rank": {
             "kind": "attribute"
           },
           "id": {
@@ -1277,6 +1283,9 @@
             "kind": "attribute"
           },
           "is_castable": {
+            "kind": "attribute"
+          },
+          "is_conspiracy": {
             "kind": "attribute"
           },
           "is_creature": {
@@ -1387,6 +1396,9 @@
             "kind": "attribute"
           },
           "through_next_turn": {
+            "kind": "attribute"
+          },
+          "until_next_turn_of": {
             "kind": "attribute"
           },
           "until_your_next_end_step": {
@@ -1597,6 +1609,9 @@
             "kind": "attribute"
           },
           "triggering_amount": {
+            "kind": "attribute"
+          },
+          "until_end_of_next_turn": {
             "kind": "attribute"
           },
           "until_next_turn": {
@@ -2292,6 +2307,10 @@
           "TURN_STARTED": {
             "kind": "enum_member",
             "value": 11
+          },
+          "VOTED": {
+            "kind": "enum_member",
+            "value": 14
           }
         }
       },
@@ -2300,7 +2319,7 @@
         "members": {
           "__init__": {
             "kind": "method",
-            "signature": "(self, players, *, decklists=..., mana_floats=..., mana_payment=...)"
+            "signature": "(self, players, *, decklists=..., mana_floats=..., mana_payment=..., minimum_deck_size=...)"
           },
           "decklists": {
             "kind": "property"
@@ -2309,6 +2328,9 @@
             "kind": "property"
           },
           "mana_payment": {
+            "kind": "property"
+          },
+          "minimum_deck_size": {
             "kind": "property"
           },
           "players": {
@@ -2739,6 +2761,9 @@
           "power": {
             "kind": "attribute"
           },
+          "printed_defense": {
+            "kind": "attribute"
+          },
           "printed_loyalty": {
             "kind": "attribute"
           },
@@ -2843,6 +2868,9 @@
           "damage": {
             "kind": "attribute"
           },
+          "damage_received_this_turn": {
+            "kind": "attribute"
+          },
           "damaged_permanents": {
             "kind": "attribute"
           },
@@ -2874,6 +2902,9 @@
             "kind": "attribute"
           },
           "first_strike_participant": {
+            "kind": "attribute"
+          },
+          "further_loyalty_activations_this_turn": {
             "kind": "attribute"
           },
           "granted_firebending": {
@@ -2927,13 +2958,22 @@
           "name": {
             "kind": "attribute"
           },
+          "noted_mana_types": {
+            "kind": "attribute"
+          },
           "object_id": {
             "kind": "attribute"
           },
           "once_each_turn_used": {
             "kind": "attribute"
           },
+          "once_triggers_used": {
+            "kind": "attribute"
+          },
           "opponent_counters_put_this_turn": {
+            "kind": "attribute"
+          },
+          "opponent_targeted_this_turn": {
             "kind": "attribute"
           },
           "owner_id": {
@@ -2966,10 +3006,16 @@
           "tapped_this_turn": {
             "kind": "attribute"
           },
+          "targeted_this_turn": {
+            "kind": "attribute"
+          },
           "temp_subtypes": {
             "kind": "attribute"
           },
           "timestamp": {
+            "kind": "attribute"
+          },
+          "toxic": {
             "kind": "attribute"
           },
           "transforms": {
@@ -3020,6 +3066,9 @@
           "cast_in_earlier_turn": {
             "kind": "attribute"
           },
+          "citys_blessing": {
+            "kind": "attribute"
+          },
           "combat_damage_sources": {
             "kind": "attribute"
           },
@@ -3029,7 +3078,13 @@
           "companion": {
             "kind": "attribute"
           },
+          "completed_dungeons": {
+            "kind": "attribute"
+          },
           "counters": {
+            "kind": "attribute"
+          },
+          "damage_dealt_this_turn": {
             "kind": "attribute"
           },
           "effects": {
@@ -3083,6 +3138,12 @@
           "mana": {
             "kind": "attribute"
           },
+          "monarch": {
+            "kind": "attribute"
+          },
+          "names_cast": {
+            "kind": "attribute"
+          },
           "no_maximum_hand_size": {
             "kind": "attribute"
           },
@@ -3104,6 +3165,9 @@
           "restricted_mana": {
             "kind": "attribute"
           },
+          "ring_temptations": {
+            "kind": "attribute"
+          },
           "sideboard_counts": {
             "kind": "attribute"
           },
@@ -3123,6 +3187,9 @@
             "kind": "attribute"
           },
           "unseen_counts": {
+            "kind": "attribute"
+          },
+          "venture_marker": {
             "kind": "attribute"
           },
           "zone_counts": {
@@ -3190,6 +3257,15 @@
           "creatures_died": {
             "kind": "attribute"
           },
+          "creatures_exiled": {
+            "kind": "attribute"
+          },
+          "creatures_left": {
+            "kind": "attribute"
+          },
+          "descended": {
+            "kind": "attribute"
+          },
           "dilemmas_faced": {
             "kind": "attribute"
           },
@@ -3203,6 +3279,9 @@
             "kind": "attribute"
           },
           "flipped_coin": {
+            "kind": "attribute"
+          },
+          "foods_sacrificed": {
             "kind": "attribute"
           },
           "land_entered": {
@@ -3248,6 +3327,9 @@
             "kind": "attribute"
           },
           "plus_one_counters_put_on_creatures": {
+            "kind": "attribute"
+          },
+          "postcombat_mains": {
             "kind": "attribute"
           },
           "proliferated": {
@@ -3620,8 +3702,17 @@
           "ability_resolutions": {
             "kind": "attribute"
           },
+          "additional_cost_count": {
+            "kind": "property"
+          },
           "announced_x": {
             "kind": "attribute"
+          },
+          "buyback": {
+            "kind": "property"
+          },
+          "cast_condition_met": {
+            "kind": "property"
           },
           "cast_from_graveyard": {
             "kind": "property"
@@ -3652,6 +3743,9 @@
           },
           "effective_mana_value": {
             "kind": "attribute"
+          },
+          "evidence_collected": {
+            "kind": "property"
           },
           "flash_cleanup_sacrifice": {
             "kind": "property"
@@ -3689,6 +3783,9 @@
           "paid_amount": {
             "kind": "attribute"
           },
+          "phyrexian_paid_with_life": {
+            "kind": "property"
+          },
           "prototype_mana_cost": {
             "kind": "property"
           },
@@ -3703,6 +3800,9 @@
           },
           "source_power": {
             "kind": "attribute"
+          },
+          "spliced_cards": {
+            "kind": "property"
           },
           "stack_object_id": {
             "kind": "attribute"

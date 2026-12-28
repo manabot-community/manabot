@@ -15,10 +15,9 @@ fn destroy_creatures_and_artifacts_then_end_turn(s: &mut Scenario) {
     let spell = move_to_hand(s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![
         Effect::destroy(ObjectSelector::each(ObjectClause::permanent(
-            CardPredicate {
-                card_types_any: vec![CardType::Creature, CardType::Artifact],
-                ..Default::default()
-            },
+            CardPredicate::default().with(|fields| {
+                fields.card_types_any = vec![CardType::Creature, CardType::Artifact]
+            }),
         ))),
         Effect::EndTheTurn,
     ]

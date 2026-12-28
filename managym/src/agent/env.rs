@@ -193,7 +193,6 @@ pub fn external_announced(
     env: &Env,
     id: u32,
 ) -> Result<(usize, Vec<usize>, Vec<usize>), AgentError> {
-    use crate::state::stack_object::StackObject;
     let game = env
         .game
         .as_ref()
@@ -204,19 +203,9 @@ pub fn external_announced(
         .iter()
         .find(|item| item.id().0 == id)
         .ok_or_else(|| AgentError("committed external play is missing".into()))?;
-    let target_clauses = (0..item.targets().len())
-        .map(|i| item.target_clause(i))
-        .collect();
-    let modes = match item {
-        StackObject::Spell(spell) => spell.chosen_modes.clone(),
-        StackObject::TriggeredAbility(trigger) => trigger.chosen_modes.clone(),
-        StackObject::ActivatedAbility(a) => a.chosen_modes.clone(),
-    };
-    Ok((
-        game.stack_target_requirements(item, None).len(),
-        target_clauses,
-        modes,
-    ))
+    let target_clauses = item.answers().indices().into_vec();
+    let modes = item.bound().chosen_modes().into_vec();
+    Ok((item.bound().clause_count(), target_clauses, modes))
 }
 
 #[cfg(feature = "python")]
@@ -238,7 +227,7 @@ pub struct Env {
     decision_events: bool,
     provenance: Option<GameProvenance>,
     slot_replay: Option<Box<provenance::SlotReplay>>,
-    reset_setup: Option<Arc<GameSetup>>,
+    pub(super) reset_setup: Option<Arc<GameSetup>>,
     collect_statistics: bool,
     retained_statistics: Vec<crate::flow::statistics::GameStatistics>,
     drained_generation: Option<u64>,
@@ -385,7 +374,7 @@ impl Env {
         viewer: PlayerId,
     ) -> Result<PossibleWorldSpace, AgentError> {
         game.require_sampling_authority(viewer)?;
-        game.require_sampleable_prompt(viewer)?;
+        game.view_for_seat(viewer).require_sampleable_prompt()?;
         self.possible_world_space_constructions
             .fetch_add(1, Ordering::Relaxed);
         Ok(PossibleWorldSpace::for_viewer(game, viewer))
@@ -756,6 +745,28 @@ impl Env {
             .map_or(&[], |s| s.players.as_slice())
     }
 
+    /// Resolved live settings paired with any retained reset players (survives
+    /// hypothesized or determinized slot loads where `reset_setup` is `None`).
+    #[cfg(feature = "python")]
+    pub(super) fn current_setup(&self) -> GameSetup {
+        let mut setup = self
+            .reset_setup
+            .as_deref()
+            .cloned()
+            .unwrap_or_else(|| GameSetup::from(Vec::new()));
+        if let Some(game) = self.game.as_ref() {
+            setup.decklists = game.state.disclosure.into();
+            setup.mana_floats = game.mana_floats;
+            setup.mana_payment = game.mana_payment;
+            setup.minimum_deck_size = game.state.minimum_deck_size;
+            setup.closed_graveyard_order = !game.state.disclosure.is_open()
+                && game
+                    .history_reads()
+                    .reads(crate::flow::history_reads::HistoryMask::GRAVEYARD_ORDER);
+        }
+        setup
+    }
+
     /// Number of trivial decision points auto-collapsed by `skip_trivial`
     /// since the current game began. Resets to zero on `reset`.
     pub fn skip_trivial_count(&self) -> usize {
@@ -997,7 +1008,7 @@ impl Env {
                 "player index {viewer} is out of bounds"
             )));
         }
-        Observation::try_board(game, PlayerId(viewer))
+        Observation::try_board(&game.view(PlayerId(viewer))?)
     }
 
     /// Catalog keys indexed by the viewer-visible board row IDs.
@@ -1016,7 +1027,7 @@ impl Env {
                 "player index {viewer} is out of bounds"
             )));
         }
-        Ok(game.board_definition_keys(PlayerId(viewer)))
+        Ok(game.view(PlayerId(viewer))?.board_definition_keys())
     }
 
     /// Current chooser view preserving the last step's emitted events, matching
@@ -1226,10 +1237,11 @@ impl Env {
         if viewer >= 2 {
             return Err(AgentError("viewer out of bounds".into()));
         }
-        self.game
+        let game = self
+            .game
             .as_ref()
-            .ok_or_else(|| AgentError("no active game".into()))?
-            .try_decision_offer_subjects(PlayerId(viewer))
+            .ok_or_else(|| AgentError("no active game".into()))?;
+        game.try_decision_offer_subjects(&game.view(PlayerId(viewer))?)
     }
 
     pub fn player_controls(&self) -> Result<Vec<crate::experience::PlayerControlView>, AgentError> {
@@ -1274,8 +1286,6 @@ impl Env {
             .game
             .as_ref()
             .ok_or_else(|| AgentError("no active game".into()))?
-            .state
-            .turn
             .public_schedule())
     }
 
@@ -1324,7 +1334,8 @@ impl Env {
             ));
         }
         game.require_sampling_authority(PlayerId(viewer))?;
-        game.require_sampleable_prompt(PlayerId(viewer))?;
+        game.view_for_seat(PlayerId(viewer))
+            .require_sampleable_prompt()?;
         Ok(crate::possible_worlds::HiddenHandConstraints::for_viewer(
             game,
             PlayerId(viewer),
@@ -1909,7 +1920,9 @@ impl Env {
             .zone_objects(ZoneType::Hand, PlayerId(player))
             .iter()
         {
-            *counts.entry(game.state[*object].name.clone()).or_insert(0) += 1;
+            *counts
+                .entry(game.state[*object].name.to_string())
+                .or_insert(0) += 1;
         }
         Ok(counts)
     }
@@ -1924,6 +1937,7 @@ impl Env {
             controller: PlayerId(controller),
             duration: PlayerControlDuration::NextTurn,
             active: true,
+            extra_turn_after: false,
         });
         game.scenario_refresh_priority().unwrap();
     }
@@ -2250,7 +2264,7 @@ impl Env {
             )));
         }
         game.require_sampling_authority(actor)?;
-        game.require_sampleable_prompt(actor)?;
+        game.view_for_seat(actor).require_sampleable_prompt()?;
         let space = PossibleWorldSpace::for_viewer(game, actor);
         if space.identity() != space_identity {
             return Err(AgentError(

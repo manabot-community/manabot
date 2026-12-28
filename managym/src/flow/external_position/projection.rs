@@ -43,7 +43,7 @@ impl MenuOption {
             _target_groups: Vec::new(),
             ability: None,
             _cast_route: None,
-            name: Some(object.name.clone()),
+            name: Some(object.name.to_string()),
         }
     }
 }
@@ -252,8 +252,8 @@ impl ExternalPosition {
                             default_content_pack().definition(game.state.cards[id].definition)
                         })
                         .map_or_else(
-                            || record.name.clone(),
-                            |definition| definition.printed.name.clone(),
+                            || record.name.to_string(),
+                            |definition| definition.printed.name.to_string(),
                         );
                     cards.push(Card {
                         id: record.id.0,
@@ -311,20 +311,13 @@ impl ExternalPosition {
                 let has_catalog_source = source_object.is_some_and(|object| {
                     Some(object.definition_id) == item.source_definition_id()
                 });
-                let modes = match item {
-                    StackObject::Spell(spell) => spell.chosen_modes.clone(),
-                    StackObject::TriggeredAbility(trigger) => trigger.chosen_modes.clone(),
-                    StackObject::ActivatedAbility(a) => a.chosen_modes.clone(),
-                };
-                let occupied_groups = item
-                    .target_req_indices()
+                let modes = item.bound().chosen_modes().into_vec();
+                let indices = item.answers().indices();
+                let occupied_groups = indices
                     .iter()
                     .max()
                     .map_or(usize::from(!item.targets().is_empty()), |&index| index + 1);
-                let target_group_count = game
-                    .stack_target_requirements(item, None)
-                    .len()
-                    .max(occupied_groups);
+                let target_group_count = item.bound().clause_count().max(occupied_groups);
                 let mut ability = match item {
                     StackObject::Spell(_) => None,
                     StackObject::ActivatedAbility(ability) => {
@@ -381,7 +374,10 @@ impl ExternalPosition {
                             .then_some(reference)
                     })();
                     if let Some(reference) = reference {
-                        if let Some(group) = target_groups.get_mut(item.target_clause(slot)) {
+                        if let Some(group) = indices
+                            .get(slot)
+                            .and_then(|&index| target_groups.get_mut(index))
+                        {
                             group.push(reference);
                         }
                     } else if let Some(identity) = &mut ability {

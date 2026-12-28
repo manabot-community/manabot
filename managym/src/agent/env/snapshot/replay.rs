@@ -21,6 +21,7 @@ impl GameSnapshot {
             card_digest: default_content_pack().content_digest(),
             seed: self.reset_seed,
             state_digest: self.state_digest().into(),
+            sealed_packs: provenance.setup.sealed_packs.clone(),
             format: provenance.setup.format.clone(),
             provenance: provenance.clone(),
         }
@@ -32,7 +33,9 @@ impl GameSnapshot {
         let mut replay = SnapshotReplay::from_json(raw)?;
         // The seat array predates game-wide starts. Rejoin the two wire
         // fields before constructing the game from its private inputs.
-        std::sync::Arc::make_mut(&mut replay.provenance.setup).format = replay.format;
+        let setup = std::sync::Arc::make_mut(&mut replay.provenance.setup);
+        setup.format = replay.format;
+        setup.sealed_packs = replay.sealed_packs;
         let env = replay.provenance.replay_prefix(
             replay.seed,
             replay.provenance.actions.len(),
@@ -84,6 +87,8 @@ struct SnapshotReplay {
     seed: u64,
     card_digest: String,
     state_digest: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sealed_packs: Option<std::sync::Arc<crate::state::player::SealedPacks>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     format: Option<std::sync::Arc<crate::state::player::FormatRules>>,
     #[serde(flatten)]
@@ -156,6 +161,63 @@ mod tests {
     fn restore(fields: serde_json::Value) -> Result<GameSnapshot, AgentError> {
         let replay: SnapshotReplay = serde_json::from_value(fields).unwrap();
         GameSnapshot::from_replay_json(&replay.into_json().unwrap())
+    }
+
+    #[test]
+    fn sealed_packs_are_private_replay_inputs_and_gate_sampling_for_both_seats() {
+        use crate::state::player::SealedPacks;
+        let setup = GameSetup::from(
+            ["a", "b"]
+                .map(|name| PlayerConfig::new(name, BTreeMap::from([("Forest".into(), 20)])))
+                .to_vec(),
+        );
+        let mut env = Env::new(42, true, false);
+        let plain = saved_replay();
+        assert!(plain.get("sealed_packs").is_none());
+        for source in [
+            SealedPacks::Cube { pool: vec![] },
+            SealedPacks::Packs {
+                seats: [vec![], vec![vec![]]],
+            },
+            SealedPacks::Packs {
+                seats: [vec![vec!["unknown card".into()]], vec![]],
+            },
+        ] {
+            assert!(env.reset(setup.clone().with_sealed_packs(source)).is_err());
+        }
+        for source in [
+            SealedPacks::Packs {
+                seats: [vec![], vec![vec!["Island".into()]]],
+            },
+            SealedPacks::Cube {
+                pool: vec!["Island".into()],
+            },
+        ] {
+            env.reset(setup.clone().with_sealed_packs(source.clone()))
+                .unwrap();
+            let snapshot = env.snapshot().unwrap();
+            assert_ne!(plain["state_digest"], snapshot.state_digest());
+            let raw = snapshot.to_replay_json().unwrap();
+            let restored = GameSnapshot::from_replay_json(&raw).unwrap();
+            assert_eq!(restored.state_digest(), snapshot.state_digest());
+            assert_eq!(restored.to_replay_json().unwrap(), raw);
+            let mut fields: serde_json::Value = serde_json::from_str(&raw).unwrap();
+            fields.as_object_mut().unwrap().remove("sealed_packs");
+            assert!(restore(fields).err().unwrap().0.contains("state_digest"));
+            for seat in 0..2 {
+                let mut fork = restored.restore(RestoreOptions::exact(None)).unwrap();
+                let obs = fork.observation_for_player(seat).unwrap();
+                assert!(obs.agent_sideboard.is_empty());
+                assert!(!obs.to_json_with_history().contains("Island"));
+                let result = fork.determinize(seat, 123);
+                match source {
+                    SealedPacks::Cube { .. } => result.unwrap(),
+                    SealedPacks::Packs { .. } => {
+                        assert!(result.unwrap_err().0.contains("unopened"))
+                    }
+                }
+            }
+        }
     }
 
     #[test]

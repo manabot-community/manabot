@@ -192,7 +192,7 @@
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "BeginningOf", "step": "SecondMain", "whose": "You"},
+          "condition": {"when": "BeginningOf", "step": "PostcombatMain", "whose": "You"},
           "program": [
             {
               "effect": "If",

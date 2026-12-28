@@ -1,5 +1,6 @@
 """Read public board facts at priority, before they shape later offers."""
 
+import pytest
 import torch
 
 from manabot.backends.torch.arrays import on_device
@@ -501,3 +502,24 @@ def test_policy_reads_drawn_this_turn_in_both_card_layouts() -> None:
         assert set(graph.text_node[first_words == token].tolist()) == marked
         logits, value = policy.forward_distribution(prepared)
         assert logits[prepared.legal].isfinite().all() and value.isfinite().all()
+
+
+@pytest.mark.parametrize("card_frames", [False, True])
+def test_pentad_prism_charge_counters_reach_the_policy_input(
+    card_frames: bool,
+) -> None:
+    prism = "Pentad Prism"
+    env = priority_root((), (prism,))
+    (permanent,) = [
+        p.id
+        for p in env.decision_observation().agent_permanents
+        if p.characteristics.name == prism
+    ]
+    env.edit_game_state([managym.GameStateEdit.set_counters(permanent, "charge", 2)])
+    native = observe(env, card_frames=card_frames)
+    (node,) = battlefield(env, native, prism)
+    charge = word("variant", "CounterKind::charge")
+    assert any(
+        charge in program and (TOKEN_KINDS["integer"], 2) in program
+        for program in native.nodes[node].programs
+    )

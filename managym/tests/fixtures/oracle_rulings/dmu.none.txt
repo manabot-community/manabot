@@ -1,6 +1,9 @@
+dmu.crystal_grotto
 dmu.garna_bloodfist_of_keld
 dmu.magnigoth_sentry
 dmu.pilfer
 dmu.plaza_of_heroes
 dmu.resolute_reinforcements
+dmu.serra_paragon
+dmu.shore_up
 dmu.take_up_the_shield

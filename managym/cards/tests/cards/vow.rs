@@ -6,10 +6,10 @@ use crate::support::{
         walk_block_declaration,
     },
     game::{
-        self, clear_summoning_sickness, controlled_permanents_named, five_color_setup,
-        five_color_unfunded_setup, force_lands, force_new_card_in_hand, inject_ability, move_card,
-        move_from_library, pin_top, plant_in_graveyard, player_effect, protection,
-        response_priority_setup, set_counters, until_end_of_turn, Scenario,
+        self, clear_summoning_sickness, controlled_permanents_named, creature_static,
+        five_color_setup, five_color_unfunded_setup, force_lands, force_new_card_in_hand,
+        inject_ability, move_card, move_from_library, pin_top, plant_in_graveyard, player_effect,
+        protection, response_priority_setup, set_counters, until_end_of_turn, Scenario,
     },
     inspect::{
         self, can_activate, can_activate_card, card_of, counters, counters_of, current_object,
@@ -36,8 +36,8 @@ use managym::{
     },
     state::{
         ability::{
-            Ability, Actor, DayNight, Effect, EffectValue, ObjectSelector, PlayerSelector,
-            TargetRequirement, TargetSpec, TriggerCondition, TurnStep,
+            Actor, DayNight, Effect, EffectValue, ObjectSelector, PlayerSelector,
+            TargetRequirement, TargetSpec, TriggerCondition, TriggeredAbility, TurnStep,
         },
         card::{
             CardType, EntryCopyScope, EntryScope, Keyword, Keywords, ReplacementEffect,
@@ -60,7 +60,7 @@ fn day_night(s: &Scenario) -> Option<DayNight> {
 }
 
 fn name(s: &Scenario, id: PermanentId) -> String {
-    s.game().characteristics(id).name.clone()
+    s.game().characteristics(id).name.to_string()
 }
 
 fn only(s: &Scenario, player: usize, name: &str) -> PermanentId {
@@ -697,7 +697,7 @@ fn volatile_arsonist_deals_its_damage_as_one_batch() {
     inject_ability(
         &mut s,
         arsonist_object,
-        Ability::when_you_gain_life(Effect::put_counters(
+        TriggeredAbility::when_you_gain_life(Effect::put_counters(
             ObjectSelector::This,
             CounterKind::PlusOnePlusOne,
             1,
@@ -785,7 +785,7 @@ fn kessig_wolfrider_exiles_three_graveyard_cards_for_a_wolf() {
     inject_ability(
         &mut s,
         object,
-        Ability::Triggered {
+        TriggeredAbility {
             intervening_if: None,
             condition: TriggerCondition::LeavesGraveyard {
                 whose: Actor::You,
@@ -1728,20 +1728,6 @@ fn transforms(s: &Scenario, id: PermanentId) -> u32 {
     s.game().state.permanents[id].as_ref().unwrap().transforms as u32
 }
 
-/// A board-wide static over creatures, as if printed on a Forest that
-/// player 1 controls.
-fn creature_static(s: &mut Scenario, modification: Modification<EffectValue>) {
-    let forest = s.force_permanent_on_battlefield(1, "Forest");
-    let card = card_of(s, forest);
-    s.game_mut().state[card]
-        .statics
-        .push(StaticAbility::continuous(
-            StaticScope::all(CardPredicate::creature()),
-            None,
-            vec![modification],
-        ));
-}
-
 /// Fearful Villager given Clone's copy replacement, resolving at night with
 /// a Gray Ogre to copy: suspended at the copy choice.
 fn villager_copying_at_night() -> (Scenario, PermanentId) {
@@ -1816,7 +1802,7 @@ fn a_daybound_copy_entrant_restores_at_the_copy_choice() {
                 .iter()
                 .enumerate()
                 .filter(|(_, p)| p.as_ref().is_some_and(|p| p.controller.0 == player))
-                .map(|(id, _)| s.game().characteristics(PermanentId(id)).name.clone())
+                .map(|(id, _)| s.game().characteristics(PermanentId(id)).name.to_string())
                 .collect()
         };
         (names(0), names(1), s.game().state.turn.day_night)
@@ -1884,10 +1870,10 @@ fn an_entry_counter_that_grants_daybound_enters_transformed_at_night() {
     s.game_mut().state[granted]
         .statics
         .push(StaticAbility::continuous(
-            StaticScope::all(CardPredicate {
-                with_counter: Some(CounterKind::PlusOnePlusOne),
-                ..CardPredicate::creature()
-            }),
+            StaticScope::all(
+                CardPredicate::creature()
+                    .with(|fields| fields.with_counter = Some(CounterKind::PlusOnePlusOne)),
+            ),
             None,
             vec![Modification::AddKeywords(Keywords::of(&[
                 Keyword::Daybound,
@@ -1921,7 +1907,7 @@ fn a_copied_spell_does_not_count_toward_day() {
     inject_ability(
         &mut s,
         giant_card,
-        Ability::Triggered {
+        TriggeredAbility {
             intervening_if: None,
             condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
             program: vec![Effect::CopyTriggeringObject].into(),
@@ -1943,7 +1929,7 @@ fn on_cast(s: &mut Scenario, id: PermanentId, effects: Vec<Effect>) {
     inject_ability(
         s,
         object,
-        Ability::Triggered {
+        TriggeredAbility {
             intervening_if: None,
             condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
             program: effects.into(),
@@ -2822,7 +2808,7 @@ fn two_instances_of_training_trigger_separately() {
     let mut s = five_color_setup(&["Gryff Rider", "Hill Giant"]);
     let rider = s.force_permanent_on_battlefield(0, "Gryff Rider");
     let rider_card = s.game().permanent_object(rider).unwrap();
-    inject_ability(&mut s, rider_card, Ability::training());
+    inject_ability(&mut s, rider_card, TriggeredAbility::training());
     let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
     attack(&mut s, &[rider, giant]);
     settle(&mut s);
@@ -3090,6 +3076,32 @@ fn magma_pummeler_reflexive_trigger_belongs_to_its_controller() {
     drive(&mut s, Target::Player(PlayerId(0)));
     assert!(s.game().state.permanents[pummeler].is_none());
     assert_eq!(s.life(0), 18);
+}
+
+/// CR 615.12: damage that can't be prevented is dealt, and the counters
+/// still come off at the same time, so lethal damage is checked against the
+/// shrunken creature; the trigger deals as many as were removed.
+#[test]
+fn magma_pummeler_unpreventable_damage_is_dealt_and_counters_still_come_off() {
+    for (counters_held, survives) in [(7, true), (5, false)] {
+        let mut s = five_color_setup(&["Magma Pummeler", "Lightning Bolt"]);
+        let pummeler = pummeler(&mut s, 0, counters_held);
+        player_effect(
+            &mut s,
+            0,
+            Modification::DamageCantBePrevented(DamageKind::Any),
+            EffectDuration::EndOfTurn,
+        );
+        bolt(&mut s, pummeler);
+        drive(&mut s, Target::Player(PlayerId(1)));
+        assert_eq!(s.life(1), 20 - 3, "it deals as many as came off");
+        let left = s.game().state.permanents[pummeler].as_ref();
+        assert_eq!(left.is_some(), survives);
+        if let Some(left) = left {
+            assert_eq!(left.damage, 3, "the damage was dealt");
+            assert_eq!(left.counter_count(CounterKind::PlusOnePlusOne), 4);
+        }
+    }
 }
 
 /// The prevention applies only while it has a +1/+1 counter.
@@ -3887,7 +3899,10 @@ fn olivias_granted_state_trigger_waits_until_suspended_resolution_finishes() {
     let grant = trigger.acquired.expect("Olivia's grant");
     // Replace only the instructions. The state event and grant still identify
     // the same ability while the new instruction leaves its source in play.
-    trigger.inline.as_mut().unwrap().body.program = vec![Effect::scry(1)].into();
+    let inline = trigger.inline.as_mut().unwrap();
+    std::sync::Arc::make_mut(inline).body.program = vec![Effect::scry(1)].into();
+    trigger.bound =
+        managym::state::bound_program::BoundProgram::inline_trigger(inline, &[]).unwrap();
     resolve_top(&mut s);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Scry);
     s.assert_exact_restore(|line| {
@@ -4078,10 +4093,7 @@ fn olivia_asks_which_defender_the_returned_creature_attacks() {
             condition: Some(Condition::at_least(
                 ObjectSelector::graveyard(
                     Actor::You,
-                    CardPredicate {
-                        named: Some("Gray Ogre".into()),
-                        ..Default::default()
-                    },
+                    CardPredicate::default().with(|fields| fields.named = Some("Gray Ogre".into())),
                 )
                 .count(),
                 1,
@@ -4091,6 +4103,7 @@ fn olivia_asks_which_defender_the_returned_creature_attacks() {
                 subtypes: Vec::new(),
             }],
             characteristic_defining: false,
+            in_zone: None,
         }));
     clear_summoning_sickness(&mut s, olivia);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
@@ -4142,7 +4155,7 @@ fn returning_attacking_outside_combat_just_enters() {
     game::inject_ability(
         &mut s,
         elves,
-        managym::state::ability::Ability::Triggered {
+        managym::state::ability::TriggeredAbility {
             condition: managym::state::ability::TriggerCondition::beginning_of(
                 managym::state::ability::TurnStep::End,
                 managym::state::ability::Actor::You,
@@ -4154,6 +4167,7 @@ fn returning_attacking_outside_combat_just_enters() {
                     unrevealed: false,
                     face_down: false,
                     library_end: None,
+                    library_depth: None,
                     what: ObjectSelector::target(spec),
                     to: ZoneType::Battlefield,
                     tapped: true,
@@ -4226,7 +4240,7 @@ fn runo_stromkirk_transforms_on_revealing_a_big_creature() {
     assert_eq!(s.game().characteristics(krothuss).pt(), (3, 5));
     // The revealed card is public and stays on top.
     let definition = s.game().state[wurm].definition_id;
-    let known = &s.game().state.players[0].known_library;
+    let known = s.game().state.fixture_library(0);
     assert_eq!(known.public.get(&0), Some(&definition));
 }
 
@@ -4237,7 +4251,7 @@ fn runo_stromkirk_keeps_a_declined_look_private() {
     settle(&mut s);
     assert!(s.battlefield_permanents_named(0, "Runo Stromkirk").len() == 1);
     let definition = s.game().state[wurm].definition_id;
-    let known = &s.game().state.players[0].known_library;
+    let known = s.game().state.fixture_library(0);
     assert_eq!(
         known.own.get(&0),
         Some(&definition),
@@ -4253,7 +4267,8 @@ fn runo_stromkirk_keeps_a_declined_look_private() {
 fn reveal_one_of_two_looked_at(nested: bool) -> (Scenario, ObjectId) {
     use managym::state::{
         ability::{
-            Ability, Actor, Effect, EffectValue, ObjectSelector, TriggerCondition, TurnStep,
+            Actor, Effect, EffectValue, ObjectSelector, TriggerCondition, TriggeredAbility,
+            TurnStep,
         },
         predicate::CardPredicate,
     };
@@ -4287,7 +4302,7 @@ fn reveal_one_of_two_looked_at(nested: bool) -> (Scenario, ObjectId) {
     game::inject_ability(
         &mut s,
         ogre,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
             intervening_if: None,
             program: vec![select(
@@ -4316,7 +4331,7 @@ fn reveal_one_of_two_looked_at(nested: bool) -> (Scenario, ObjectId) {
 }
 
 fn assert_offset_private(s: &Scenario) {
-    let known = &s.game().state.players[0].known_library;
+    let known = s.game().state.fixture_library(0);
     assert_eq!(known.own.len(), 2, "its owner looked at both");
     assert!(known.public.is_empty(), "{:?}", known.public);
     let opponent = managym::agent::observation::Observation::for_player(s.game(), PlayerId(1));
@@ -4348,7 +4363,7 @@ fn runo_stromkirk_stays_after_revealing_a_small_creature() {
     select_card(&mut s, ogre);
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Runo Stromkirk").len(), 1);
-    let known = &s.game().state.players[0].known_library;
+    let known = s.game().state.fixture_library(0);
     assert_eq!(
         known.public.get(&0),
         Some(&s.game().state[ogre].definition_id),
@@ -7689,7 +7704,7 @@ fn radiant_restraints_returned_without_an_attachment_chooses_a_player() {
         settle(&mut s);
         let aura = permanent_of(&s, grace).expect("Radiant Grace resolves");
         let object = permanent(&s, aura).object;
-        for Ability::Triggered { program, .. } in &mut s.game_mut().state[object].abilities {
+        for TriggeredAbility { program, .. } in &mut s.game_mut().state[object].abilities {
             let Program::Effects(effects) = program else {
                 panic!("expected a non-modal trigger");
             };
@@ -7990,6 +8005,24 @@ fn katildas_rising_dawn_grants_protection_from_vampires() {
 
 fn spirit_tokens(s: &Scenario) -> usize {
     s.battlefield_permanents_named(0, "Spirit Token").len()
+}
+
+/// CR 702.103b: the spell targeting Brine Comber is already an Aura.
+#[test]
+fn brine_comber_triggers_on_a_bestowed_spell() {
+    let mut s = five_color_unfunded_setup(&["Brine Comber", "Springheart Nantuko"]);
+    let comber = s.force_permanent_on_battlefield(0, "Brine Comber");
+    let nantuko = force_new_card_in_hand(&mut s, 0, "Springheart Nantuko");
+    s.set_player_mana_pool(0, "1G");
+    play::cast_profile(&mut s, nantuko, SpellProfile::Swapped(TextSwap::Bestow));
+    assert!(s.choose_target(Target::Permanent(comber)));
+    settle(&mut s);
+    assert_eq!(spirit_tokens(&s), 1);
+    assert_eq!(s.game().characteristics(comber).pt(), (2, 2));
+    assert_eq!(
+        permanent(&s, permanent_of(&s, nantuko).unwrap()).attached_object(),
+        Some(card_of(&s, comber))
+    );
 }
 
 /// Brine Comber makes a flying Spirit as it enters and whenever an Aura
@@ -9604,7 +9637,7 @@ fn hiveheart_shaman_excludes_controlled_land_types_including_duals() {
     choose_mode(&mut s, 0);
     let mut offered: Vec<String> = offered_cards(&s)
         .into_iter()
-        .map(|object| s.game().state[object].name.clone())
+        .map(|object| s.game().state[object].name.to_string())
         .collect();
     offered.sort();
     offered.dedup();
@@ -9622,12 +9655,12 @@ fn hiveheart_shaman_excludes_controlled_land_types_including_duals() {
     else {
         panic!("the search is a zone selection");
     };
-    assert_eq!(from.predicate.source_relation, None);
+    assert_eq!(from.predicate.source_relation(), None);
     let excluded: Vec<_> = from
         .predicate
-        .none_of
+        .none_of()
         .iter()
-        .filter_map(|p| p.subtype.as_deref())
+        .filter_map(|p| p.sole_subtype())
         .collect();
     assert_eq!(excluded, ["Forest", "Mountain", "Plains"]);
     let island = offered_cards(&s)
@@ -11670,6 +11703,42 @@ fn alchemists_gambit_extra_turn_prevents_no_damage_and_loses_unless_cleaved() {
 /// end-step loss belongs to its own turn: the cleaved Gambit cast last is
 /// taken first and ends quietly; the uncleaved one's turn follows, and its
 /// controller loses then.
+/// Elite Spellbinder sets up no alternative cost, so its owner may still cleave
+/// an exiled Alchemist's Gambit; either way the {2} tax is added on top.
+#[test]
+fn elite_spellbinder_taxes_an_exiled_gambit_cast_normally_or_cleaved() {
+    use crate::support::play::{cast_profiles, enter_until_target, select_card};
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Elite Spellbinder", "Alchemist's Gambit", "Forest"]);
+    s.force_card_in_hand(1, "Forest");
+    let gambit = force_new_card_in_hand(&mut s, 1, "Alchemist's Gambit");
+    enter_until_target(&mut s, "Elite Spellbinder");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    for _ in 0..20 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    select_card(&mut s, gambit);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, gambit), Some(ZoneType::Exile));
+    s.advance_to_active_step(1, StepKind::Main);
+    let exiled = now(&s, gambit);
+    let cleave = SpellProfile::Swapped(TextSwap::Cleave);
+    for (pool, front, cleaved) in [
+        ("1RR", false, false),
+        ("3RR", true, false),
+        ("5UUR", false, false),
+        ("6UUR", false, true),
+    ] {
+        s.set_player_mana_pool(1, pool);
+        let profiles = cast_profiles(&mut s, exiled);
+        assert_eq!(profiles.contains(&SpellProfile::Front), front, "{pool}");
+        assert_eq!(profiles.contains(&cleave), cleaved, "{pool}");
+    }
+}
+
 #[test]
 fn alchemists_gambit_end_step_loss_belongs_to_its_own_extra_turn() {
     let mut s = five_color_setup(&["Alchemist's Gambit"]);
@@ -13386,7 +13455,7 @@ fn boarded_window_exiles_after_four_damage_not_life_loss() {
                 inject_ability(
                     &mut s,
                     ogre,
-                    Ability::Triggered {
+                    TriggeredAbility {
                         condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
                         intervening_if: None,
                         program: vec![Effect::LoseLife {
@@ -13603,7 +13672,7 @@ fn cartographers_survey_lands_enter_tapped_and_the_rest_go_to_the_bottom() {
         let mut expected = rest.clone();
         expected.sort();
         assert_eq!(bottom, expected, "the rest are on the bottom");
-        let knowledge = &s.game().state.players[0].known_library;
+        let knowledge = s.game().state.fixture_library(0);
         assert!(
             knowledge.own.keys().all(|position| *position < size - 7),
             "the random bottom order is unknown: {knowledge:?}"
@@ -13800,7 +13869,7 @@ fn serpentine_ambush_makes_a_blue_five_five_serpent() {
     settle(&mut s);
     let view = s.game().characteristics(ogre);
     assert_eq!(view.pt(), (6, 6));
-    assert_eq!(view.subtypes, vec!["Serpent".to_string()]);
+    assert_eq!(view.subtypes.as_slice(), ["Serpent"]);
     assert_eq!(
         view.colors.iter().copied().collect::<Vec<_>>(),
         vec![Color::Blue]
@@ -13841,7 +13910,7 @@ fn serpentine_ambush_replaces_creature_types_and_color_but_preserves_equipment_a
         let mut subtypes = view.subtypes.clone();
         subtypes.sort_unstable();
         assert_eq!(
-            subtypes,
+            subtypes.as_slice(),
             if equipment {
                 vec!["Equipment", "Serpent"]
             } else {
@@ -14541,7 +14610,7 @@ fn serpentine_ambush_and_bramble_armor_make_a_seven_six_serpent() {
         }
         let view = s.game().characteristics(ogre);
         assert_eq!(view.pt(), (7, 6), "{spells:?}");
-        assert_eq!(view.subtypes, vec!["Serpent".to_string()]);
+        assert_eq!(view.subtypes.as_slice(), ["Serpent"]);
     }
 }
 
@@ -14735,11 +14804,10 @@ fn disturb_cost_predicates_read_the_back_face_and_front_mana_value() {
     s.allow_priority_floats();
     s.game_mut().state[opponent].statics.push(
         CostModification::increase(
-            CostSubject::spells(CardPredicate {
-                none_of: vec![CardPredicate::creature()],
-                min_mana_value: Some(4),
-                ..Default::default()
-            }),
+            CostSubject::spells(CardPredicate::default().with(|fields| {
+                fields.none_of = vec![CardPredicate::creature()];
+                fields.min_mana_value = Some(4);
+            })),
             ManaCost::parse("{2}"),
         )
         .who(Actor::Opponent)
@@ -14748,14 +14816,8 @@ fn disturb_cost_predicates_read_the_back_face_and_front_mana_value() {
     s.set_player_mana_pool(0, "CCCWW");
     assert!(!castable(&mut s, card));
     for predicate in [
-        CardPredicate {
-            subtype: Some("Aura".into()),
-            ..Default::default()
-        },
-        CardPredicate {
-            colors_any: vec![Color::White],
-            ..Default::default()
-        },
+        CardPredicate::subtype("Aura"),
+        CardPredicate::default().with(|fields| fields.colors_any = vec![Color::White]),
     ] {
         s.game_mut().state[local]
             .statics
@@ -14787,7 +14849,7 @@ fn copy_of_disturbed_aura_is_a_double_faced_token() {
     inject_ability(
         &mut s,
         source,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
             intervening_if: None,
             program: vec![Effect::CopyTriggeringObject].into(),

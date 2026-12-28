@@ -147,6 +147,46 @@
     "text_box": "Target creature gets -3/-3 until end of turn."
   },
   {
+    "key": "rav.life_from_the_loam",
+    "scryfall_id": "7ac16d09-8bc7-407c-a757-666f4707bc90",
+    "name": "Life from the Loam",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Land"},
+          "max": 3
+        },
+        "effects": [{"effect": "Move", "what": "Targets", "to": "Hand"}]
+      }
+    ],
+    "statics": [{"Dredge": 3}],
+    "text_box": "Return up to three target land cards from your graveyard to your hand.\nDredge 3 (If you would draw a card, you may instead mill three cards and return this card from your graveyard to your hand.)"
+  },
+  {
+    "key": "rav.lightning_helix",
+    "scryfall_id": "1b2ecf55-c1cc-4b28-b7ce-e1b25305155e",
+    "name": "Lightning Helix",
+    "mana_cost": "{W}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 3,
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+        }
+      },
+      {"effect": "GainLife", "amount": 3}
+    ],
+    "text_box": "Lightning Helix deals 3 damage to any target and you gain 3 life."
+  },
+  {
     "key": "rav.overgrown_tomb",
     "scryfall_id": "fce07335-cc78-4683-b2f0-9c98a06ea1d8",
     "name": "Overgrown Tomb",
@@ -184,6 +224,18 @@
       }
     ],
     "text_box": "({G/W} can be paid with either {G} or {W}.)\nOther permanents you control have hexproof. (They can't be the targets of spells or abilities your opponents control.)"
+  },
+  {
+    "key": "rav.remand",
+    "scryfall_id": "581f3780-c480-48c6-b15c-1618f2feccb9",
+    "name": "Remand",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "Counter", "what": {"select": "Target", "zones": ["Stack"]}, "to": "Hand"},
+      {"effect": "DrawCards", "count": 1}
+    ],
+    "text_box": "Counter target spell. If that spell is countered this way, put it into its owner's hand instead of into that player's graveyard.\nDraw a card."
   },
   {
     "key": "rav.sacred_foundry",

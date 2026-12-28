@@ -1,0 +1,45 @@
+name: Pitfight WASM
+
+on:
+  pull_request:
+    paths:
+      - "pitfight/**"
+      - "managym/**"
+      - ".github/workflows/pitfight-wasm.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CARGO_BUILD_JOBS: 1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix pitfight
+      - run: cargo test --locked --manifest-path pitfight/Cargo.toml --lib
+      - run: cargo install wasm-bindgen-cli --locked --version 0.2.130
+      - run: node pitfight/scripts/build.mjs
+      - run: pitfight/node_modules/.bin/playwright-core install --with-deps chromium --only-shell
+      - name: Check the unpacked archive against native Pitfight
+        run: |
+          (cd pitfight/dist && sha256sum -c SHA256SUMS.txt)
+          node pitfight/tests/browser_test.mjs --archive pitfight/dist/managym-pitfight-wasm-*.tgz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pitfight-wasm-package
+          if-no-files-found: error
+          path: |
+            pitfight/dist/managym-pitfight-wasm-*.tgz
+            pitfight/dist/SHA256SUMS.txt

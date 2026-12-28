@@ -10,6 +10,18 @@
     "text_box": "As an additional cost to cast this spell, sacrifice a creature.\nDraw two cards."
   },
   {
+    "key": "isd.avacyns_pilgrim",
+    "scryfall_id": "7eb39e97-53c2-4df0-9fb3-a3d6a24ec41f",
+    "name": "Avacyn's Pilgrim",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Monk"],
+    "power": 1,
+    "toughness": 1,
+    "mana_abilities": [{"mana": "{W}"}],
+    "text_box": "{T}: Add {W}."
+  },
+  {
     "key": "isd.blasphemous_act",
     "scryfall_id": "509ce648-fb76-486d-8b39-183e368b7cb7",
     "name": "Blasphemous Act",
@@ -42,6 +54,29 @@
       }
     ],
     "text_box": "This spell costs {1} less to cast for each creature on the battlefield.\nBlasphemous Act deals 13 damage to each creature."
+  },
+  {
+    "key": "isd.dead_weight",
+    "scryfall_id": "7933987e-7b8c-4d5a-804a-708d6bb6d231",
+    "name": "Dead Weight",
+    "mana_cost": "{B}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": -2, "toughness": -2}}]
+      }
+    ],
+    "text_box": "Enchant creature\nEnchanted creature gets -2/-2."
   },
   {
     "key": "isd.delver_of_secrets",
@@ -293,6 +328,58 @@
       }
     ],
     "text_box": "If you would draw a card while your library has no cards in it, you win the game instead."
+  },
+  {
+    "key": "isd.liliana_of_the_veil",
+    "scryfall_id": "ac506c17-adc8-49c6-9d8d-43db7cb1ec9d",
+    "name": "Liliana of the Veil",
+    "mana_cost": "{1}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Liliana"],
+    "loyalty": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "Discard", "who": "EachPlayer"}]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -2}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ForPlayer",
+            "player": {"Target": {"players": "AnyPlayer"}},
+            "effects": [
+              {
+                "effect": "Sacrifice",
+                "what": {
+                  "select": "Chosen",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -6}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+            "effects": [{"effect": "SeparatePiles", "permanents_of": "Target"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "+1: Each player discards a card.\n−2: Target player sacrifices a creature.\n−6: Separate all permanents target player controls into two piles. That player sacrifices all permanents in the pile of their choice."
   },
   {
     "key": "isd.mayor_of_avabruck",
@@ -583,6 +670,35 @@
     "toughness": 1,
     "keywords": ["deathtouch"],
     "text_box": "Deathtouch (Any amount of damage this deals to a creature is enough to destroy it.)"
+  },
+  {
+    "key": "isd.unburial_rites",
+    "scryfall_id": "2794c82b-e5ce-4369-894e-bf56c6402ae1",
+    "name": "Unburial Rites",
+    "mana_cost": "{4}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Graveyard"],
+          "whose": {"owned_by": "You"},
+          "card_type": "Creature"
+        },
+        "to": "Battlefield"
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{3}{W}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Return target creature card from your graveyard to the battlefield.\nFlashback {3}{W} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
   },
   {
     "key": "isd.vampire_interloper",

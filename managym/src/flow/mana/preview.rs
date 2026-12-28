@@ -7,6 +7,8 @@ use crate::flow::{
     game::{CastChoiceStep, CastChoices},
     payment::CostComponent,
 };
+use crate::state::card::AdditionalCost;
+use crate::state::stack_object::AnnouncedCosts;
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -191,7 +193,7 @@ impl Game {
                         "Choose whether to cast without paying the mana cost before previewing payment.",
                     ));
                 };
-                if self.cast_needs_x_announcement(*object, &cast) {
+                if self.cast_needs_x_before_costs(*object, &cast) {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,
                         "Choose X or replicate count before previewing payment.",
@@ -208,6 +210,20 @@ impl Game {
                         "Choose the optional or alternative cost before previewing payment.",
                     ));
                 };
+                if !cast.count_announced
+                    && cast
+                        .spell(&self.state[*object])
+                        .counted_additional_cost()
+                        .is_some_and(|(slot, cost)| {
+                            matches!(cost, AdditionalCost::AnyNumber(_))
+                                || self
+                                    .additional_count_options(player, *object, &cast, slot)
+                                    .len()
+                                    > 1
+                        })
+                {
+                    return Ok(PaymentPreview::needs_additional_cost());
+                }
                 let cast = if self.spell_cost_branches(*object, &cast).len() > 1 {
                     let options = self.spell_cost_options(player, *object, &cast);
                     let [index] = options.as_slice() else {
@@ -251,23 +267,17 @@ impl Game {
             }
             Action::ChooseTarget { target, .. } => match &self.pending_choice {
                 Some(PendingChoice::ChooseTargets { targeting, .. }) => {
-                    let card = targeting.cast.spell(&self.state[targeting.object]);
                     let owed =
                         self.spell_cost_components(player, targeting.object, &targeting.cast, &[]);
                     if will_owe_a_choice(&owed) {
                         return Ok(PaymentPreview::needs_additional_cost());
                     }
                     helped = any_help(&owed);
-                    let requirements = card.target_requirements_for_modes(&targeting.chosen_modes);
-                    let completes = targeting.targets.clause + 1 == requirements.len()
-                        && targeting.targets.current_count() + 1
-                            >= requirements[targeting.targets.clause].max_for(
-                                i32::from(targeting.cast.x),
-                                targeting
-                                    .cast
-                                    .announced_costs
-                                    .has_optional_additional_cost(),
-                            );
+                    let completes = targeting.targets.next_pick_completes(
+                        &targeting.bound,
+                        i32::from(targeting.cast.x),
+                        &targeting.cast.announced_costs,
+                    );
                     if self.spell_priced_by_targets(targeting.object, &targeting.cast) && !completes
                     {
                         return Ok(PaymentPreview::message(PaymentPreviewState::NeedsChoice,
@@ -286,11 +296,11 @@ impl Game {
                     if self.activation_priced_by_targets(player, &targeting.ability) =>
                 {
                     let ability = &targeting.ability;
-                    let requirements =
-                        ability.target_requirements_for_modes(&targeting.chosen_modes);
-                    let completes = targeting.targets.clause + 1 == requirements.len()
-                        && targeting.targets.current_count() + 1
-                            >= requirements[targeting.targets.clause].max_for(targeting.x, false);
+                    let completes = targeting.targets.next_pick_completes(
+                        &targeting.bound,
+                        targeting.x,
+                        &AnnouncedCosts::NONE,
+                    );
                     if !completes {
                         return Ok(PaymentPreview::message(
                             PaymentPreviewState::NeedsChoice,
@@ -363,7 +373,7 @@ impl Game {
                     return Ok(PaymentPreview::needs_additional_cost());
                 }
                 Some(PendingChoice::Pay { payment, .. }) => {
-                    helped = any_help(&payment.owed);
+                    helped = !self.payment_help(player, payment).is_empty();
                     if payment.waterbends() {
                         position.to_mut().pending_choice = None;
                     }
@@ -822,6 +832,8 @@ mod tests {
                 cost: Box::new(crate::state::ability::PaymentCost::Mana(ManaCost::parse(
                     "1",
                 ))),
+                repeat: false,
+                max_times: None,
                 if_paid: Vec::new(),
                 if_declined: Vec::new(),
             }],
@@ -853,6 +865,8 @@ mod tests {
             PlayerId(0),
             vec![Effect::OptionalPayment {
                 cost: Box::new(crate::state::ability::PaymentCost::Mana(ManaCost::default())),
+                repeat: false,
+                max_times: None,
                 if_paid: Vec::new(),
                 if_declined: Vec::new(),
             }],

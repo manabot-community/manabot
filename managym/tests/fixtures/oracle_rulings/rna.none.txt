@@ -1,2 +1,5 @@
 rna.archway_angel
 rna.gateway_sneak
+rna.biogenic_ooze
+rna.wilderness_reclamation
+rna.frilled_mystic

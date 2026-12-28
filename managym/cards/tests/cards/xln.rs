@@ -1,3 +1,5 @@
+use managym::state::card::NameFilter;
+
 #[test]
 fn printed_creature_bishops_soldier() {
     use managym::state::card::Keyword;
@@ -143,6 +145,15 @@ fn entry_choice_sorcerous_spyglass() {
 
 #[test]
 fn spyglass_naming_excludes_token_only_names_and_stops_equip_not_entry() {
+    check_cutlass_entry("Sorcerous Spyglass", NameFilter::Any);
+}
+
+#[test]
+fn phyrexian_revoker_stops_equip_but_allows_casting_and_the_entry_trigger() {
+    check_cutlass_entry("Phyrexian Revoker", NameFilter::Nonland);
+}
+
+fn check_cutlass_entry(source: &str, filter: NameFilter) {
     use crate::support::{
         game::five_color_setup,
         inspect::{card_of, permanent_named},
@@ -156,22 +167,25 @@ fn spyglass_naming_excludes_token_only_names_and_stops_equip_not_entry() {
         flow::decision::Decision,
         state::game_object::{PlayerId, Target},
     };
-    let mut s = five_color_setup(&["Sorcerous Spyglass", "Pirate's Cutlass", "Kitesail Corsair"]);
+    let mut s = five_color_setup(&[source, "Pirate's Cutlass", "Kitesail Corsair"]);
     let pirate = s.force_permanent_on_battlefield(0, "Kitesail Corsair");
     let boulder = s
         .game_mut()
         .create_token("token.ballistic_boulder", PlayerId(0))
         .unwrap();
-    let token_name = s.game().characteristics(boulder).name.clone();
-    cast(&mut s, "Sorcerous Spyglass");
+    let token_name = s.game().characteristics(boulder).name.to_string();
+    cast(&mut s, source);
     spend_colorless(&mut s);
     resolve_top(&mut s);
     let Decision::NameCard { names, scope, .. } =
         &s.game().state.suspended_decision.as_ref().unwrap().decision
     else {
-        panic!("Spyglass must offer a card name");
+        panic!("{source} must offer a card name");
     };
-    assert_eq!(*scope, names.root());
+    assert_eq!(scope.filter, filter);
+    if filter == NameFilter::Any {
+        assert_eq!(*scope, names.root());
+    }
     assert!(!names.iter().any(|entry| entry.name == token_name));
     choose_entry_value(&mut s, "Pirate's Cutlass");
     cast(&mut s, "Pirate's Cutlass");
@@ -212,6 +226,44 @@ fn spyglass_stops_nonmana_activation_in_the_graveyard() {
     assert!(!has_action(&s, is_recovery));
 }
 
+/// Ruling 2021-03-19: the activation restriction follows the named card into
+/// exile; a suspended Greater Gargadon can no longer remove time counters.
+#[test]
+fn spyglass_stops_nonmana_activation_in_exile() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::now,
+        play::{cast, choose_entry_value, resolve_top, spend_colorless},
+    };
+    use managym::agent::action::Action;
+    let name = "Greater Gargadon";
+    let mut s = five_color_setup(&["Sorcerous Spyglass", name, "Sol Ring"]);
+    let card = move_to_hand(&mut s, name);
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let suspend = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::Suspend { .. }))
+        .expect("suspend offered");
+    s.step_action(suspend);
+    let offered = |s: &crate::support::game::Scenario| {
+        s.action_space().actions.iter().any(
+            |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == now(s, card)),
+        )
+    };
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(offered(&s), "suspended Gargadon activates from exile");
+    s.set_player_mana_pool(0, "1");
+    cast(&mut s, "Sorcerous Spyglass");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, name);
+    assert!(!offered(&s), "Spyglass stops the exile activation");
+}
+
 /// Resolve Brought Back to the first of two pending entry choices.
 fn spyglass_and_banner_entry() -> crate::support::game::Scenario {
     use crate::support::{
@@ -247,15 +299,12 @@ fn entry_choice_simultaneous_spyglass_and_banner() {
     for first in [0, 1] {
         let mut fork = s.clone();
         assert_eq!(fork.action_space().actions.len(), 2);
-        assert!(fork.game().state.players[1].known_hand.is_empty());
+        assert!(fork.game().state.fixture_hand(1).is_empty());
         choose_entry_value(
             &mut fork,
             ["for Sorcerous Spyglass", "for Heraldic Banner"][first],
         );
-        assert_eq!(
-            fork.game().state.players[1].known_hand.is_empty(),
-            first == 1
-        );
+        assert_eq!(fork.game().state.fixture_hand(1).is_empty(), first == 1);
         for i in [first, 1 - first] {
             assert!(fork
                 .battlefield_permanents_named(0, "Heraldic Banner")
@@ -1163,4 +1212,364 @@ fn hostage_taker_exile_removes_auras_and_counters_from_the_returning_card() {
     let back = permanent_of(&s, now(&s, ogre_card)).expect("the creature returned");
     assert_eq!(counters_of(&s, back, CounterKind::PlusOnePlusOne), 0);
     assert_eq!(zone_of(&s, now(&s, pacifism)), Some(ZoneType::Graveyard));
+}
+
+mod kitesail_freebooter {
+    //! The Freebooter reveals the hand and takes a noncreature, nonland card
+    //! until it leaves the battlefield.
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, move_card},
+        inspect::{now, zone_of},
+        play::{enter_until_target, select_card, settle},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    #[test]
+    fn exiles_only_a_noncreature_nonland_card_until_it_leaves() {
+        let mut s = five_color_setup(&["Kitesail Freebooter", "Gray Ogre", "Shock", "Forest"]);
+        let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        let forest = force_new_card_in_hand(&mut s, 1, "Forest");
+        let shock = force_new_card_in_hand(&mut s, 1, "Shock");
+        let freebooter = enter_until_target(&mut s, "Kitesail Freebooter");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        s.pass_priority();
+        s.pass_priority();
+        // Only Shock is eligible, so it is the only card offered.
+        assert_eq!(crate::support::inspect::offered_cards(&s), vec![shock]);
+        select_card(&mut s, shock);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, shock)), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, forest), Some(ZoneType::Hand));
+        let current = now(&s, freebooter);
+        move_card(&mut s, current, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, shock)), Some(ZoneType::Hand));
+    }
+
+    /// Ruling 2017-09-29: if it leaves first, the hand is still revealed but
+    /// nothing is exiled.
+    #[test]
+    fn exiles_nothing_when_it_left_before_the_ability_resolved() {
+        let mut s = five_color_setup(&["Kitesail Freebooter", "Shock"]);
+        let shock = force_new_card_in_hand(&mut s, 1, "Shock");
+        let freebooter = enter_until_target(&mut s, "Kitesail Freebooter");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        let current = now(&s, freebooter);
+        move_card(&mut s, current, ZoneType::Graveyard);
+        s.pass_priority();
+        s.pass_priority();
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::LookAndSelect {
+            select_card(&mut s, shock);
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, shock), Some(ZoneType::Hand));
+        assert_eq!(s.zone_size(1, ZoneType::Exile), 0);
+    }
+}
+
+mod rampaging_ferocidon {
+    use crate::support::{
+        game::{clear_hand, five_color_setup},
+        play::{enter_and_settle, settle},
+    };
+
+    /// Life gain is prevented, but the rest of the entering creature's ETB
+    /// still resolves, and Ferocidon pings the creature's controller.
+    #[test]
+    fn prevents_life_gain_and_pings_entering_creatures_controller() {
+        let mut s = five_color_setup(&["Rampaging Ferocidon", "Kitchen Finks"]);
+        s.force_permanent_on_battlefield(0, "Rampaging Ferocidon");
+        clear_hand(&mut s, 0);
+        enter_and_settle(&mut s, "Kitchen Finks");
+        settle(&mut s);
+        s.assert_life(0, 19);
+    }
+
+    /// It does not trigger for itself ("another creature").
+    #[test]
+    fn does_not_ping_for_its_own_entry() {
+        let mut s = five_color_setup(&["Rampaging Ferocidon"]);
+        enter_and_settle(&mut s, "Rampaging Ferocidon");
+        s.assert_life(0, 20);
+    }
+
+    /// Persist returning Finks is another creature entering: a second ping.
+    #[test]
+    fn a_returning_persist_creature_pings_again() {
+        let mut s = five_color_setup(&["Rampaging Ferocidon", "Kitchen Finks", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Rampaging Ferocidon");
+        let finks = s.force_permanent_on_battlefield(0, "Kitchen Finks");
+        crate::support::play::bolt(&mut s, finks);
+        settle(&mut s);
+        s.assert_life(0, 19);
+    }
+
+    /// Gaining life is prevented, but the drain's life loss still happens.
+    #[test]
+    fn a_drain_still_makes_the_opponent_lose_life() {
+        let mut s = five_color_setup(&["Rampaging Ferocidon", "Siege Rhino"]);
+        s.force_permanent_on_battlefield(0, "Rampaging Ferocidon");
+        clear_hand(&mut s, 0);
+        enter_and_settle(&mut s, "Siege Rhino");
+        settle(&mut s);
+        s.assert_life(1, 17);
+        s.assert_life(0, 19);
+    }
+
+    /// Ruling 2017-09-29: setting life higher than the current total is a life gain, so it does nothing.
+    #[test]
+    fn setting_life_higher_does_not_change_it() {
+        use crate::support::play::{cast, spend_colorless};
+        use managym::state::game_object::PlayerId;
+        let mut s = five_color_setup(&["Rampaging Ferocidon", "Providence"]);
+        s.force_permanent_on_battlefield(0, "Rampaging Ferocidon");
+        s.game_mut().scenario_set_life(PlayerId(0), 4);
+        cast(&mut s, "Providence");
+        spend_colorless(&mut s);
+        settle(&mut s);
+        s.assert_life(0, 4);
+    }
+
+    /// Ruling 2017-09-29: a creature entering simultaneously with Ferocidon still triggers it.
+    #[test]
+    fn a_creature_entering_with_it_triggers_it() {
+        let mut s = five_color_setup(&["Genesis Wave", "Rampaging Ferocidon", "Gray Ogre"]);
+        crate::support::cards::resolve_genesis_wave_into(
+            &mut s,
+            &["Rampaging Ferocidon", "Gray Ogre"],
+            4,
+        );
+        settle(&mut s);
+        s.assert_life(0, 19);
+    }
+}
+
+/// CR 603.2, 701.27: attacking with three creatures transforms Legion's Landing
+/// into Adanto; two attackers do not.
+#[test]
+fn legions_landing_transforms_when_you_attack_with_three_creatures() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        inspect::{card_of, permanent_named},
+        play::{attack_with_group, enter_and_settle, settle},
+    };
+    use managym::flow::turn::StepKind;
+    for (count, transformed) in [(2, false), (3, true)] {
+        let mut s = combat_priority_setup(&["Legion's Landing", "Gray Ogre"]);
+        enter_and_settle(&mut s, "Legion's Landing");
+        let landing = permanent_named(&s, "Legion's Landing");
+        let ogres: Vec<_> = (0..count)
+            .map(|_| {
+                let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+                clear_summoning_sickness(&mut s, ogre);
+                ogre
+            })
+            .collect();
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &ogres);
+        settle(&mut s);
+        assert_eq!(
+            s.game().state[card_of(&s, landing)].is_transformed(),
+            transformed,
+            "attackers={count}"
+        );
+    }
+}
+
+/// Ruling 2017-09-29: the trigger is already on the stack once three creatures
+/// are declared, so losing one of them before it resolves changes nothing.
+#[test]
+fn legions_landing_transforms_even_if_an_attacker_leaves_combat() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, move_card},
+        inspect::{card_of, permanent_named},
+        play::{attack_with_group, enter_and_settle, settle},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = combat_priority_setup(&["Legion's Landing", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Legion's Landing");
+    let landing = permanent_named(&s, "Legion's Landing");
+    let ogres: Vec<_> = (0..3)
+        .map(|_| {
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            clear_summoning_sickness(&mut s, ogre);
+            ogre
+        })
+        .collect();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &ogres);
+    assert!(!s.game().state.stack_objects.is_empty(), "trigger waiting");
+    let gone = card_of(&s, ogres[0]);
+    move_card(&mut s, gone, ZoneType::Graveyard);
+    settle(&mut s);
+    assert!(s.game().state[card_of(&s, landing)].is_transformed());
+}
+
+/// Ruling 2017-09-29 (CR 508.4): creatures put onto the battlefield attacking
+/// were never declared, so Hero of Bladehold's two Soldiers leave two declared
+/// attackers (Hero and one Ogre) short of three.
+#[test]
+fn legions_landing_does_not_count_attackers_that_enter_attacking() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        inspect::{card_of, permanent_named},
+        play::{attack_with_group, enter_and_settle, settle_targeting_opponent},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = combat_priority_setup(&["Legion's Landing", "Hero of Bladehold", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Legion's Landing");
+    let landing = permanent_named(&s, "Legion's Landing");
+    let hero = s.force_permanent_on_battlefield(0, "Hero of Bladehold");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, hero);
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[hero, ogre]);
+    settle_targeting_opponent(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Soldier Token").len(), 2);
+    assert!(!s.game().state[card_of(&s, landing)].is_transformed());
+}
+
+/// CR 111.1: Legion's Landing enters with a 1/1 lifelink Vampire.
+#[test]
+fn legions_landing_creates_a_lifelink_vampire() {
+    use crate::support::{game::five_color_setup, play::enter_and_settle};
+    let mut s = five_color_setup(&["Legion's Landing"]);
+    enter_and_settle(&mut s, "Legion's Landing");
+    assert_eq!(s.battlefield_permanents_named(0, "Vampire Token").len(), 1);
+}
+
+/// CR 712.8, 701.27: Search for Azcanta transforms into Azcanta, the Sunken
+/// Ruin, a land that is no longer an enchantment.
+#[test]
+fn search_for_azcanta_transforms_into_a_land() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, permanent_named},
+        play::enter_and_settle,
+    };
+    use managym::state::card::CardType;
+    let mut s = five_color_setup(&["Search for Azcanta"]);
+    enter_and_settle(&mut s, "Search for Azcanta");
+    let permanent = permanent_named(&s, "Search for Azcanta");
+    s.game_mut()
+        .transform_permanent(permanent, managym::flow::zones::TransformCause::Instruction);
+    let object = card_of(&s, permanent);
+    assert_eq!(s.game().state[object].name, "Azcanta, the Sunken Ruin");
+    let characteristics = s.game().characteristics(permanent);
+    assert!(characteristics.types.types.contains(&CardType::Land));
+    assert!(!characteristics.types.types.contains(&CardType::Enchantment));
+}
+
+/// Rulings 2017-09-29: Search for Azcanta's threshold is checked as its upkeep
+/// trigger resolves, and the surveil that precedes it is optional.
+mod search_for_azcanta {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top, plant_in_graveyard, Scenario},
+        inspect::zone_of,
+        play::{pass_until, select_card},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{game_object::ObjectId, zone::ZoneType},
+    };
+
+    /// Azcanta in play with `graveyard` cards below it, stopped at its surveil.
+    fn at_surveil(graveyard: usize) -> (Scenario, ObjectId) {
+        let mut s = five_color_setup(&["Search for Azcanta"]);
+        s.force_permanent_on_battlefield(0, "Search for Azcanta");
+        for _ in 0..graveyard {
+            plant_in_graveyard(&mut s, 0, "Forest");
+        }
+        let top = pin_library_top(&mut s, 0, &["Forest"])[0];
+        s.game_mut().skip_trivial = false;
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        (s, top)
+    }
+
+    fn transformed(s: &Scenario) -> bool {
+        !s.battlefield_permanents_named(0, "Azcanta, the Sunken Ruin")
+            .is_empty()
+    }
+
+    fn decline(s: &mut Scenario) {
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::Decline { .. }))
+            .expect("decline offered");
+        s.step_action(index);
+    }
+
+    fn transform_is_offered(s: &Scenario) -> bool {
+        s.action_space().kind == ActionSpaceKind::PayOrNot
+    }
+
+    /// A seventh card arriving outside the trigger transforms nothing; the
+    /// count is read when the next trigger resolves.
+    #[test]
+    fn a_seventh_card_from_elsewhere_does_not_transform_it_yet() {
+        let mut s = five_color_setup(&["Search for Azcanta"]);
+        s.force_permanent_on_battlefield(0, "Search for Azcanta");
+        for _ in 0..7 {
+            plant_in_graveyard(&mut s, 0, "Forest");
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!transformed(&s));
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 7);
+
+        let (mut s, top) = at_surveil(5);
+        select_card(&mut s, top);
+        assert!(!transform_is_offered(&s), "six cards: no transform choice");
+        assert!(!transformed(&s));
+    }
+
+    #[test]
+    fn surveiling_the_seventh_card_offers_the_transform() {
+        let (mut s, top) = at_surveil(6);
+        select_card(&mut s, top);
+        assert_eq!(zone_of(&s, top), Some(ZoneType::Graveyard));
+        assert!(transform_is_offered(&s));
+        let pay = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::PayCost { .. }))
+            .unwrap();
+        s.step_action(pay);
+        assert!(transformed(&s));
+    }
+
+    #[test]
+    fn declining_the_surveil_leaves_the_card_on_top() {
+        let (mut s, top) = at_surveil(5);
+        decline(&mut s);
+        assert_eq!(zone_of(&s, top), Some(ZoneType::Library));
+        assert_eq!(crate::support::inspect::library_top(&s, 0), top);
+        assert!(!transformed(&s));
+    }
+
+    #[test]
+    fn seven_cards_already_there_transform_without_milling() {
+        let (mut s, top) = at_surveil(7);
+        decline(&mut s);
+        assert_eq!(zone_of(&s, top), Some(ZoneType::Library));
+        assert!(transform_is_offered(&s));
+        let pay = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::PayCost { .. }))
+            .unwrap();
+        s.step_action(pay);
+        assert!(transformed(&s));
+    }
 }

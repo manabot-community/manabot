@@ -1,5 +1,44 @@
 [
   {
+    "key": "40k.chaos_defiler",
+    "scryfall_id": "1c0f2873-5849-4cab-855a-2fbbc41dbb6c",
+    "name": "Chaos Defiler",
+    "mana_cost": "{3}{B}{R}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Demon", "Construct"],
+    "power": 5,
+    "toughness": 4,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Dies", "subject": "This"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "EachPlayerChooses",
+              "from": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]}
+              },
+              "own": true,
+              "chooser": "EachOpponent",
+              "by_you": true,
+              "min": 1,
+              "max": 1,
+              "effects": [{"effect": "Destroy", "what": "Selected"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Trample\nBattle Cannon — When this creature enters or dies, for each opponent, choose a nonland permanent that player controls. Destroy one of them chosen at random."
+  },
+  {
     "key": "40k.ghyrson_starn_kelermorph",
     "scryfall_id": "fa7349d9-c82f-4cf8-a852-92168d1f4966",
     "name": "Ghyrson Starn, Kelermorph",
@@ -25,5 +64,212 @@
     ],
     "statics": [{"Ward": {"Mana": "{2}"}}],
     "text_box": "Ward {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nThree Autostubs — Whenever another source you control deals exactly 1 damage to a permanent or player, Ghyrson Starn deals 2 damage to that permanent or player."
+  },
+  {
+    "key": "40k.mawloc",
+    "scryfall_id": "bbec97ff-bb84-4496-9e09-d4fc1570c516",
+    "name": "Mawloc",
+    "mana_cost": "{X}{R}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Tyranid"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {"if": "Compare", "left": "X", "op": "Ge", "right": 5},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": {"ClauseTarget": 0},
+                  "modification": {
+                    "Replacement": {
+                      "replace": "GraveyardInstead",
+                      "what": "ThisPermanent",
+                      "to": "Exile"
+                    }
+                  },
+                  "duration": "EndOfTurn"
+                },
+                {"effect": "Fight", "first": "This", "second": {"ClauseTarget": 0}}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": "X"}
+    ],
+    "text_box": "Ravenous (This creature enters with X +1/+1 counters on it. If X is 5 or more, draw a card when it enters.)\nTerror from the Deep — When this creature enters, it fights up to one target creature an opponent controls. If that creature would die this turn, exile it instead."
+  },
+  {
+    "key": "40k.necron_deathmark",
+    "scryfall_id": "4129cb0d-eefe-4971-9db8-1196201ef353",
+    "name": "Necron Deathmark",
+    "mana_cost": "{3}{B}{B}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Necron"],
+    "power": 5,
+    "toughness": 3,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": "Target"}]
+            },
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [{"effect": "MillCards", "player": "Target", "count": 3}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nSynaptic Disintegrator — When this creature enters, destroy up to one target creature and target player mills three cards."
+  },
+  {
+    "key": "40k.night_scythe",
+    "scryfall_id": "9a71531f-d4b6-4cc7-8193-b2f5bce33b21",
+    "name": "Night Scythe",
+    "mana_cost": "{3}",
+    "types": ["Artifact"],
+    "subtypes": ["Vehicle"],
+    "power": 3,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.necron_warrior_2_2_b", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "TapPower", "power": 2, "toward": "Crew"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\nInvasion Beams — When this Vehicle enters, create a 2/2 black Necron Warrior artifact creature token.\nCrew 2 (Tap any number of creatures you control with total power 2 or more: This Vehicle becomes an artifact creature until end of turn.)"
+  },
+  {
+    "key": "40k.old_one_eye",
+    "scryfall_id": "b5aaaee0-9a61-45df-821e-cce516f8de6a",
+    "name": "Old One Eye",
+    "mana_cost": "{5}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Tyranid"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.tyranid_5_5_g", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "InGraveyard",
+            "condition": {"when": "BeginningOf", "step": "FirstMain", "whose": "You"}
+          },
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"All": ["Discard", "Discard"]},
+              "if_paid": [{"effect": "Move", "what": "This", "to": "Hand"}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Creature"},
+            "another": true
+          }
+        },
+        "modifications": [{"AddKeywords": ["trample"]}]
+      }
+    ],
+    "text_box": "Trample\nOther creatures you control have trample.\nWhen Old One Eye enters, create a 5/5 green Tyranid creature token.\nFast Healing — At the beginning of your first main phase, you may discard two cards. If you do, return this card from your graveyard to your hand."
+  },
+  {
+    "key": "40k.sicarian_infiltrator",
+    "scryfall_id": "cc0aa0eb-dc26-49d8-bbff-74fb3d597a72",
+    "name": "Sicarian Infiltrator",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 1,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "additional_costs": [{"Squad": {"Mana": "{2}"}}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {"AdditionalCostPaid": "Squad"},
+          "program": [
+            {
+              "effect": "CreateTokenCopy",
+              "count": {"TimesAdditionalCostPaid": "Squad"},
+              "of": "This"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Flash\nSquad {2} (As an additional cost to cast this spell, you may pay {2} any number of times. When this creature enters, create that many tokens that are copies of it.)\nBenediction of the Omnissiah — When this creature enters, draw a card."
   }
 ]

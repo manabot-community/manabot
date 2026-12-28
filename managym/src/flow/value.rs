@@ -7,7 +7,7 @@ use crate::state::{
         Actor, Aggregate, ArithmeticOp, EffectValue, Except, ObjectClause, ObjectProperty,
         ObjectSelector, PlayerQuantity, PlayerSelector, ValueNeeds,
     },
-    game_object::{ObjectId, PlayerId, Target},
+    game_object::{ObjectId, PermanentLki, PlayerId, Target},
     mana::Colors,
     predicate::CardPredicate,
     stack_object::StackObject,
@@ -16,7 +16,10 @@ use crate::state::{
 
 /// An event can bind a triggering context without naming a target.
 #[derive(Clone, Copy)]
-pub(crate) struct TriggeringContext(pub Option<Target>);
+pub(crate) struct TriggeringContext {
+    pub target: Option<Target>,
+    pub announced_x: Option<i32>,
+}
 
 /// An unsupported read is `None`. A supported read with no objects or players
 /// is zero, including when the source or target no longer exists.
@@ -43,7 +46,8 @@ pub(super) trait ValueEnv {
     fn distinct_permanent_names(&self, predicate: &CardPredicate) -> usize;
     fn most_permanents_sharing_name(&self, predicate: &CardPredicate) -> usize;
     fn entered_permanents(&self, predicate: &CardPredicate, another: bool) -> usize;
-    fn attacked_creatures(&self, predicate: &CardPredicate) -> usize;
+    fn attacked_creatures(&self, predicate: &CardPredicate, who: Actor) -> usize;
+    fn creatures_died(&self, predicate: &CardPredicate, who: Actor) -> usize;
     fn atom(&self, value: &EffectValue) -> Option<i32>;
 }
 
@@ -54,14 +58,16 @@ impl Game {
         source: Option<ObjectId>,
         another: bool,
         predicate: &CardPredicate,
-        matches: impl Fn(ObjectId) -> bool,
+        matches: impl Fn(ObjectId, Option<&PermanentLki>) -> bool,
     ) -> usize {
         let turn = &self.state.turn;
         let count = turn
             .entered_this_turn
             .iter()
             .filter(|&&(object, player)| {
-                player == controller && !(another && Some(object) == source) && matches(object)
+                player == controller
+                    && !(another && Some(object) == source)
+                    && matches(object, turn.entered_as(object))
             })
             .count();
         // A land may have lost its type since entry. The turn flag witnesses
@@ -139,10 +145,15 @@ fn read_bound_value(env: &impl ValueEnv, value: &EffectValue) -> Option<i32> {
                 .map(|player| env.devotion(player, colors))
                 .sum(),
         ),
-        EffectValue::Player { who, quantity } => Some(
-            env.players(who)?
-                .map(|player| env.player_quantity(player, *quantity))
-                .sum(),
+        EffectValue::Player {
+            who,
+            quantity,
+            aggregate,
+        } => Some(
+            aggregate.evaluate(
+                env.players(who)?
+                    .map(|player| env.player_quantity(player, *quantity)),
+            ),
         ),
         EffectValue::TurnHistory {
             who,
@@ -158,6 +169,23 @@ fn read_bound_value(env: &impl ValueEnv, value: &EffectValue) -> Option<i32> {
                 ),
             )
         }
+        EffectValue::DamageDealtThisTurn { who, kind, color } => {
+            let players: Vec<_> = env.players(who)?.collect();
+            Some(
+                env.game()
+                    .state
+                    .turn
+                    .damage_dealt_this_turn()
+                    .iter()
+                    .filter(|dealt| {
+                        players.contains(&dealt.controller)
+                            && kind.includes(dealt.combat)
+                            && dealt.colors & color.bit() != 0
+                    })
+                    .map(|dealt| dealt.amount as i32)
+                    .sum(),
+            )
+        }
         EffectValue::MostPermanentsSharingName(predicate) => {
             Some(env.most_permanents_sharing_name(predicate) as i32)
         }
@@ -167,7 +195,15 @@ fn read_bound_value(env: &impl ValueEnv, value: &EffectValue) -> Option<i32> {
         EffectValue::PermanentsEnteredThisTurn { predicate, another } => {
             Some(env.entered_permanents(predicate, *another) as i32)
         }
-        EffectValue::AttackedThisTurn(predicate) => Some(env.attacked_creatures(predicate) as i32),
+        EffectValue::AttackedThisTurn(predicate) => {
+            Some(env.attacked_creatures(predicate, Actor::You) as i32)
+        }
+        EffectValue::AttackedThisTurnBy { predicate, who } => {
+            Some(env.attacked_creatures(predicate, *who) as i32)
+        }
+        EffectValue::CreaturesDiedThisTurn { predicate, who } => {
+            Some(env.creatures_died(predicate, *who) as i32)
+        }
         _ => env.atom(value),
     }
 }
@@ -227,6 +263,9 @@ impl Game {
             PlayerQuantity::Counters(kind) => self.state.players[player.0].counters.get(kind),
             PlayerQuantity::PartySize => self.party_size(player),
             PlayerQuantity::LifeTotal => self.state.players[player.0].life,
+            PlayerQuantity::RingTemptations => self.state.players[player.0]
+                .ring_temptations
+                .min(i32::MAX as u32) as i32,
             PlayerQuantity::Speed => self.state.players[player.0].speed as i32,
             PlayerQuantity::StartingLife => self.state.players[player.0].starting_life,
             PlayerQuantity::CardsInHand => self.hand_size(player),
@@ -272,8 +311,7 @@ impl Game {
             {
                 return None;
             }
-            let from_hand =
-                spell.cast_from == Some(ZoneType::Hand) && self.state.card_of(object).is_some();
+            let from_hand = spell.cast_from == Some(ZoneType::Hand);
             clause
                 .spell_predicates(controller, spell.controller, owner, Some(from_hand))
                 .any(|predicate| matches(object, predicate))
@@ -306,15 +344,20 @@ pub(super) fn matches_selection(
     mut selector: &ObjectSelector,
     matches: &impl Fn(&CardPredicate) -> bool,
     owned_by: &impl Fn(Actor) -> bool,
+    controlled_by: &impl Fn(Actor) -> bool,
 ) -> bool {
     while let ObjectSelector::Matching {
         of,
         predicate,
         owned_by: owner,
+        controlled_by: controller,
         ..
     } = selector
     {
-        if (!owner.is_any() && !owned_by(*owner)) || !matches(predicate) {
+        if (!owner.is_any() && !owned_by(*owner))
+            || (!controller.is_any() && !controlled_by(*controller))
+            || !matches(predicate)
+        {
             return false;
         }
         selector = of;
@@ -344,16 +387,12 @@ pub(super) fn bind_departed_source(value: &mut EffectValue, env: &impl ValueEnv)
 pub(super) fn assert_read_availability(env: &impl ValueEnv, bindings: ValueNeeds) {
     use crate::agent::ability_description::value_tests::effect_value_witnesses;
 
-    let each_with_bound = ObjectSelector::Each {
-        clause: Box::new(crate::state::ability::ObjectClause::permanent(
-            CardPredicate::default(),
-        )),
-        controller: None,
-        except: None,
+    let each_with_bound = ObjectSelector::Each(Box::new(crate::state::ability::EachSelector {
         max_mana_value: Some(Box::new(ObjectSelector::Affected.count())),
-        exact_mana_value: None,
-        max_toughness: None,
-    };
+        ..crate::state::ability::EachSelector::new(crate::state::ability::ObjectClause::permanent(
+            CardPredicate::default(),
+        ))
+    }));
     let extra = [
         ObjectSelector::Affected.count(),
         ObjectSelector::Attached.property(ObjectProperty::Power, Aggregate::Sum),

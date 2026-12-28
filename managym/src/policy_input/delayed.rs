@@ -4,6 +4,7 @@ use super::{
     answer, nodes::EffectNode, program, AnswerLabel, EventWord, NodeData, PolicyInputError,
     Program, Projection,
 };
+use crate::decision_view::VisibleReference;
 use crate::flow::trigger::DelayedTriggerEvent;
 
 /// Use the printed rule's vocabulary. The exception is earthbend, whose
@@ -17,11 +18,12 @@ fn predicate(event: &DelayedTriggerEvent) -> Result<Program, PolicyInputError> {
 
 impl Projection<'_> {
     pub(super) fn delayed_triggers(&mut self) -> Result<(), PolicyInputError> {
-        let game = self.game;
+        let game = self.view.game;
         for trigger in &game.state.delayed_triggers {
             let object = trigger.source_object();
-            let definition = game
-                .visible_reference(object, self.viewer)
+            let definition = self
+                .view
+                .reference(object)
                 .definition
                 .map(crate::state::card::CardDefId)
                 .or_else(|| {
@@ -32,7 +34,7 @@ impl Projection<'_> {
                 });
             let node = self.node(
                 NodeData::Effect(EffectNode {
-                    viewer_controls: (trigger.controller == self.viewer).into(),
+                    viewer_controls: (trigger.controller == self.view.viewer).into(),
                     ..EffectNode::default()
                 }),
                 definition,
@@ -46,7 +48,16 @@ impl Projection<'_> {
                 self.object_edge(node, watched, answer(AnswerLabel::Watched));
             }
             for binding in &trigger.remembered {
-                self.object_edge(node, binding.object, answer(AnswerLabel::Remembered));
+                if self.cards.contains_key(&binding.object) {
+                    self.object_edge(node, binding.object, answer(AnswerLabel::Remembered));
+                } else {
+                    // A departed object keeps its last known information (CR 608.2h).
+                    let reference = self.view.reference(binding.object);
+                    if reference != VisibleReference::default() {
+                        let target = self.reference_node(binding.object, reference);
+                        self.edge(node, target, answer(AnswerLabel::Remembered));
+                    }
+                }
             }
         }
         Ok(())
@@ -81,9 +92,19 @@ fn borrowed_delayed_predicates_preserve_printed_programs() {
             DelayedEvent::OnYourNextTurn(condition()),
             DelayedTriggerEvent::OnTurn {
                 turn: 3,
+                any_player: false,
                 condition: condition(),
             },
             10,
+        ),
+        (
+            DelayedEvent::OnNextTurn(condition()),
+            DelayedTriggerEvent::OnTurn {
+                turn: 3,
+                any_player: true,
+                condition: condition(),
+            },
+            7,
         ),
     ] {
         assert_eq!(

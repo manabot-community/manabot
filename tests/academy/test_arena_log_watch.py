@@ -10,11 +10,11 @@ from fastapi.testclient import TestClient
 import pytest
 
 import managym
-from managym.academy import arena_watch, server
+from managym.academy import arena_watch, card_faces, server
 from managym.academy.arena_watch import persist_game, project_state
 from managym.academy.attempts import AttemptStore
 from managym.academy.card_art import CardArt
-from managym.academy.card_faces import imported_matches
+from managym.academy.card_faces import CatalogIndex, imported_matches
 from managym.academy.launch import AcademyLaunchError, read_games
 from managym.arena_card_table import ArenaCardCatalog, find_card_table, read_card_table
 from managym.arena_log_reader import ArenaLogGame, read_arena_games
@@ -219,6 +219,10 @@ def test_interrupted_gzip_and_empty_are_distinct(tmp_path: Path) -> None:
 def test_17lands_discovers_ancestor_card_faces_and_caches_art(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # Exercise imported faces and art independently of engine card coverage.
+    empty_catalog = CatalogIndex({}, {}, {})
+    monkeypatch.setattr(arena_watch, "catalog_index", lambda: empty_catalog)
+    monkeypatch.setattr(card_faces, "catalog_index", lambda: empty_catalog)
     table = find_card_table(LANDS_LOG)
     assert table == LANDS_LOG.parents[1] / "cards.json"
     (game,) = read_arena_games(gzip.decompress(LANDS_LOG.read_bytes()).decode())

@@ -52,7 +52,7 @@ test('installed Academy plays and opens its recorded decisions', async ({ page }
   // Use the app's navigation: hard document loads cancel in-flight Image requests.
   await expect.poll(() => artRequested).toBe(true);
   // The board fills the window; its top bar is the way back to the games list.
-  await page.getByRole('link', { name: 'Academy · Games', exact: true }).click();
+  await page.getByRole('link', { name: 'Manabot Academy · Games', exact: true }).click();
   releaseArt();
   await expect.poll(() => artFinished).toBe(true);
   const replay = page.getByTestId('game-history-replay').first();
@@ -63,7 +63,7 @@ test('installed Academy plays and opens its recorded decisions', async ({ page }
   const initialPosition = Number(/Position (\d+)/.exec(await counter.innerText())![1]);
   await page.getByRole('button', { name: 'Next', exact: true }).click();
   await expect(counter).toHaveText(new RegExp(`Position ${initialPosition + 1} / \\d+`));
-  await page.getByRole('link', { name: 'Academy · Games', exact: true }).click();
+  await page.getByRole('link', { name: 'Manabot Academy · Games', exact: true }).click();
   // Let History render the fetched game before the full navigation to Watch.
   await expect(replay).toBeVisible();
   // Play alone returns to the game in progress; the Watch address opens setup beside it.
@@ -77,5 +77,22 @@ test('installed Academy plays and opens its recorded decisions', async ({ page }
   }
   await expect(page.getByText('No policies registered on this server. Supply a Python policy or install manabot for hosted policies.').first()).toBeVisible();
   await expect(page.getByLabel('Open a game file')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('installed Academy starts a Pitfight battle against the built-in Heuristic', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('response', response => { if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`); });
+  await page.goto('/?pitfight=round1');
+  await expect(page.getByTestId('connection-badge')).toHaveText('connected');
+  await page.getByTestId('start-pitfight').click();
+  await expect(page.getByTestId('deck-names')).toContainText('Pitfight');
+  const offers = page.locator('[data-testid="action-option"]:enabled');
+  await expect(offers.first()).toBeVisible({ timeout: 30_000 });
+  const seq = await page.locator('main').getAttribute('data-update-seq');
+  await offers.first().click();
+  await expect(page.locator('main')).not.toHaveAttribute('data-update-seq', seq!);
+  await expect(offers.first().or(page.getByTestId('game-result'))).toBeVisible({ timeout: 30_000 });
   expect(errors).toEqual([]);
 });

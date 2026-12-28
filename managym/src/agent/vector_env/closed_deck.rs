@@ -97,7 +97,10 @@ impl RootRoster {
             return None;
         }
         // Project without issuing object candidate addresses on the live game.
-        let live = game.decision_projection(game.action_space()?).ok()?;
+        let space = game.action_space()?;
+        let live = game
+            .decision_projection(space, &game.chooser_view(space).ok()?)
+            .ok()?;
         let viewer = usize::from(live.actor);
         let known = env.known_decklist(viewer).ok()?;
         let mut decks = self.posterior(setup, env.seed(), &known)?;

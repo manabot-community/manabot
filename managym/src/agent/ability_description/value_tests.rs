@@ -1,5 +1,6 @@
 use super::describe_value;
 use crate::state::ability::Actor;
+use crate::state::stack_object::AdditionalCostKind;
 use crate::{
     cards::{
         content_pack::default_content_pack,
@@ -49,7 +50,8 @@ fn assert_witness(value: &EffectValue, token: &str, text: &str) {
     assert_eq!(describe_value(value), text, "{value:?}");
 }
 
-pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 31] {
+pub(crate) fn effect_value_witnesses(
+) -> impl IntoIterator<Item = (EffectValue, &'static str, &'static str)> {
     use EffectValue::*;
     use ObjectSelector::{Moved, This};
 
@@ -64,10 +66,25 @@ pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static 
             "the number of lands that entered the battlefield under your control this turn";
         AttackedThisTurn(..) => AttackedThisTurn(Box::new(CardPredicate::creature())),
             "the number of creatures you attacked with this turn";
+        AttackedThisTurnBy { .. } => AttackedThisTurnBy {
+            predicate: Box::new(CardPredicate::creature()),
+            who: Actor::AnyPlayer,
+        }, "the number of creatures that attacked this turn";
+        CreaturesDiedThisTurn { .. } => CreaturesDiedThisTurn {
+            predicate: Box::new(CardPredicate::creature()),
+            who: Actor::AnyPlayer,
+        }, "the number of creatures that died this turn";
         SharedCardTypesWithExiledWithSource => SharedCardTypesWithExiledWithSource,
             "the number of card types it shares with cards exiled with this";
+        DamageDealtThisTurn { .. } => DamageDealtThisTurn {
+            who: crate::state::ability::PlayerSelector::You,
+            kind: crate::state::ability::DamageKind::Noncombat,
+            color: crate::state::mana::Color::Red,
+        }, "the noncombat damage dealt this turn by red sources controlled by you";
         Fixed(..) => Fixed(7), "7";
+        TimesAdditionalCostPaid(_) => TimesAdditionalCostPaid(AdditionalCostKind::AnyNumber), "the number of times the additional cost was paid";
         TimesKicked => TimesKicked, "the number of times it was kicked";
+        TimesPaid => TimesPaid, "the number of times it was paid";
         X => X, "the announced value of X";
         TargetDivision => TargetDivision, "the divided amount";
         ExcessDamage => ExcessDamage, "the excess damage dealt this way";
@@ -164,6 +181,7 @@ fn every_object_property_reaches_tokens_and_description() {
         Counters(..) => Counters(CounterKind::PlusOnePlusOne), "number of +1/+1 counters";
         TotalCounters => TotalCounters, "number of counters";
         CounterKinds => CounterKinds, "number of kinds of counters";
+        DamageDealtThisTurn => DamageDealtThisTurn, "damage dealt to it this turn";
     }) {
         let value = ObjectSelector::This.property(property, Aggregate::Sum);
         let expected = if matches!(property, ManaSpent | ColorsSpent) {
@@ -217,6 +235,7 @@ fn every_player_quantity_reaches_tokens_and_description() {
         Counters(..) => Counters(CounterKind::PlusOnePlusOne), "the number of +1/+1 counters on each opponent";
         PartySize => PartySize, "the number of creatures in each opponent's party";
         Speed => Speed, "each opponent's speed";
+        RingTemptations => RingTemptations, "the number of times the Ring has tempted each opponent";
     }) {
         let value = EffectValue::player(PlayerSelector::EachOpponent, quantity);
         assert_witness(&value, token, text);

@@ -3,7 +3,7 @@ use crate::state::permanent::Permanent;
 use std::hash::{Hash, Hasher};
 
 /// Between native transitions, rules can read these payment resources. Keep
-/// the continuation for equality, but hash the structural board and pool so
+/// the full continuation for equality, but hash only rules identities so
 /// fork ids and event order never enter the memo hash.
 struct CoupledMemoKey {
     permanents: Vec<Option<Permanent>>,
@@ -14,7 +14,7 @@ struct CoupledMemoKey {
     arrivals: Vec<(ObjectId, GraveyardArrival)>,
     damage: crate::flow::turn::DamageHistory,
     effects: crate::state::effect::EffectRecords,
-    zones: [[Vec<ObjectId>; 2]; 2],
+    zones: [[Vec<ObjectId>; 2]; 3],
     pool: Mana,
     obligations: Vec<Obligation>,
     continuation: Option<Box<SuspendedResolution>>,
@@ -23,7 +23,7 @@ struct CoupledMemoKey {
 
 #[derive(Default)]
 struct MemoScratch {
-    zones: [[Vec<ObjectId>; 2]; 2],
+    zones: [[Vec<ObjectId>; 2]; 3],
     arrivals: Vec<(ObjectId, GraveyardArrival)>,
 }
 
@@ -32,7 +32,7 @@ struct Probe<'a> {
     pool: &'a Mana,
     obligations: &'a [Obligation],
     prefix_taps: Option<usize>,
-    zones: &'a [[Vec<ObjectId>; 2]; 2],
+    zones: &'a [[Vec<ObjectId>; 2]; 3],
     arrivals: &'a [(ObjectId, GraveyardArrival)],
 }
 
@@ -43,13 +43,18 @@ impl MemoScratch {
         player: PlayerId,
         obligations: &'a [Obligation],
         prefix_taps: Option<usize>,
+        track_hand: bool,
     ) -> Probe<'a> {
         let state = &game.state;
-        for (seats, zone) in self
-            .zones
-            .iter_mut()
-            .zip([ZoneType::Graveyard, ZoneType::Exile])
-        {
+        let tracked = if track_hand {
+            &[ZoneType::Graveyard, ZoneType::Exile, ZoneType::Hand][..]
+        } else {
+            for objects in &mut self.zones[2] {
+                objects.clear();
+            }
+            &[ZoneType::Graveyard, ZoneType::Exile][..]
+        };
+        for (seats, &zone) in self.zones.iter_mut().zip(tracked) {
             for (seat, objects) in seats.iter_mut().enumerate() {
                 objects.clear();
                 objects.extend(
@@ -153,6 +158,43 @@ impl Probe<'_> {
         self.pool.hash(hash);
         self.obligations.hash(hash);
         self.prefix_taps.hash(hash);
+        // Nested mana fees can reserve different sources in different orders
+        // without changing the board or pool until the innermost fee is paid.
+        if let Some(saved) = &state.suspended_decision {
+            let mut decision = &saved.decision;
+            loop {
+                std::mem::discriminant(decision).hash(hash);
+                let caller = match decision {
+                    Decision::ManaUpfront {
+                        permanent,
+                        ability_index,
+                        activation,
+                        resume,
+                        ..
+                    } => {
+                        (permanent, ability_index, activation.announced_x).hash(hash);
+                        resume
+                    }
+                    Decision::ManaChoice {
+                        production, resume, ..
+                    } => {
+                        match production {
+                            ManaProduction::Output { source, .. } => source.hash(hash),
+                            ManaProduction::Split { source, split, .. } => {
+                                (source, split.remaining, split.selected).hash(hash);
+                            }
+                            ManaProduction::Bonus { source, .. } => source.hash(hash),
+                        }
+                        resume
+                    }
+                    _ => break,
+                };
+                let Some(parent) = caller.as_deref() else {
+                    break;
+                };
+                decision = parent;
+            }
+        }
         hasher.finish()
     }
 }
@@ -161,6 +203,7 @@ impl Probe<'_> {
 pub(super) struct CoupledMemoTable {
     scratch: MemoScratch,
     failures: Failures,
+    track_hand: bool,
 }
 
 #[derive(Default)]
@@ -170,6 +213,13 @@ struct Failures {
 }
 
 impl CoupledMemoTable {
+    pub(super) fn with_hand(track_hand: bool) -> Self {
+        Self {
+            track_hand,
+            ..Self::default()
+        }
+    }
+
     pub(super) fn miss(
         &mut self,
         game: &Game,
@@ -177,7 +227,9 @@ impl CoupledMemoTable {
         obligations: &[Obligation],
         prefix: Option<usize>,
     ) -> Option<u64> {
-        let probe = self.scratch.probe(game, player, obligations, prefix);
+        let probe = self
+            .scratch
+            .probe(game, player, obligations, prefix, self.track_hand);
         let hash = probe.hash();
         (!self.failures.contains(hash, &probe)).then_some(hash)
     }
@@ -195,7 +247,10 @@ impl CoupledMemoTable {
         obligations: &[Obligation],
         prefix: Option<usize>,
     ) {
-        let probe = self.scratch.probe(game, player, obligations, prefix);
+        let probe = self
+            .scratch
+            .probe(game, player, obligations, prefix, self.track_hand);
+        debug_assert_eq!(hash, probe.hash());
         let failures = &mut self.failures;
         if !failures.contains(hash, &probe) {
             failures.insert(hash, probe.freeze());

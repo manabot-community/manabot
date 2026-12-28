@@ -123,6 +123,11 @@ pub enum GameEvent {
         /// This move committed a discard, including one with a replaced destination.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         discarded: bool,
+        /// CR 400.7k: this move is a Madness trigger putting an uncast exiled card
+        /// into a public zone (not a second discard, but discard-tracking effects
+        /// such as Mayhem find this graveyard arrival).
+        #[serde(skip)]
+        madness_fallback: bool,
         /// The card arrived face down: its identity is not public.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         face_down: bool,
@@ -143,6 +148,10 @@ pub enum GameEvent {
         /// Combat damage (CR 510.2); everything else is noncombat damage.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         combat: bool,
+        /// A spell dealt it to the one permanent all its targets name
+        /// (CR 115.1, 115.9c), read while the spell is still on the stack.
+        #[serde(skip)]
+        only_target: bool,
     },
     LifeChanged {
         player: PlayerId,
@@ -229,11 +238,13 @@ pub enum GameEvent {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         stack_ability: Option<PublicId>,
     },
-    /// A player drew a card; `nth_this_turn` counts that player's draws
-    /// this turn (resets each turn).
+    /// A player drew a card (CR 121.2).
     CardDrawn {
         player: PlayerId,
         nth_this_turn: u32,
+        /// The first card the active player drew in their draw step (CR 504.1).
+        #[serde(skip)]
+        first_in_draw_step: bool,
     },
     /// A permanent transitioned from untapped to tapped.
     PermanentTapped {
@@ -245,10 +256,18 @@ pub enum GameEvent {
         /// It had not become tapped yet this turn.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         first_this_turn: bool,
+        /// The player who tapped it (CR 701.26a); `None` when no player did,
+        /// as in a regeneration replacement (CR 701.19a).
+        #[serde(skip)]
+        by: Option<PlayerId>,
     },
     /// A permanent transitioned from tapped to untapped.
     PermanentUntapped {
         permanent: PermanentId,
+    },
+    MonarchChanged {
+        from: Option<PlayerId>,
+        to: PlayerId,
     },
     /// It became day or night (CR 732.2); `from` is absent when it was
     /// neither, which is no change of day to night or night to day.
@@ -262,6 +281,11 @@ pub enum GameEvent {
         permanent: PermanentId,
         by: Target,
         by_controller: PlayerId,
+        /// Seats (bit `seat`) whose spells or abilities already targeted
+        /// this permanent this turn, before this event. Zero unless a card
+        /// reads it (CR 603.2).
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        prior_targeters: u8,
     },
     /// A spell on the stack became the target of a spell or ability
     /// (CR 115.1).
@@ -372,6 +396,11 @@ pub enum GameEvent {
     Connived {
         player: PlayerId,
     },
+    Voted {
+        player: PlayerId,
+        #[serde(serialize_with = "crate::state::game_object::exact")]
+        object: ObjectId,
+    },
     /// A player flipped a coin and won or lost the flip (CR 705.2).
     CoinFlipped {
         player: PlayerId,
@@ -405,6 +434,12 @@ pub enum GameEvent {
         #[serde(skip)]
         cards: Vec<(ObjectId, ZoneType)>,
     },
+    /// Cards put into a library in one batch, each with the zone it left.
+    /// Built for trigger matching.
+    CardsPutIntoLibrary {
+        #[serde(skip)]
+        cards: Vec<(ObjectId, ZoneType)>,
+    },
     /// Trigger occurrence for one permanent dealt damage in a damage batch,
     /// summed across its sources (CR 510.2).
     PermanentDealtDamage {
@@ -425,6 +460,7 @@ pub enum GameEvent {
     /// appearance. Trigger-only (`Game::emit_trigger_event`).
     LandPlayed {
         player: PlayerId,
+        nth_this_turn: u32,
         land: ObjectId,
         /// The zone the land was played from (CR 305.1), read before it moves;
         /// `None` from outside the game (CR 400.11).
@@ -507,6 +543,50 @@ pub enum GameEvent {
     PermanentTurnedFaceUp {
         permanent: PermanentId,
     },
+    /// CR 709.5, 116.2k: a Room's door became unlocked.
+    DoorUnlocked {
+        permanent: PermanentId,
+        door: crate::state::permanent::RoomDoor,
+        /// CR 709.5e: both doors are unlocked once this one is.
+        fully_unlocked: bool,
+    },
+    /// An Aura, Equipment or Fortification became attached to a permanent
+    /// (CR 701.3a); not emitted when it was already attached to that host (CR 701.3b).
+    PermanentAttached {
+        attachment: PermanentId,
+        host: PermanentId,
+    },
+    Investigated {
+        player: PlayerId,
+    },
+    /// A player foraged (CR 701.61a); once the Food is sacrificed or the third card exiled.
+    Foraged {
+        player: PlayerId,
+    },
+    /// CR 509.1h, 509.3g. Trigger-only, once at the end of declaration.
+    AttackersUnblocked {
+        player: PlayerId,
+        attackers: Vec<(PermanentId, Option<super::combat::AttackTarget>)>,
+    },
+    /// A permanent became monstrous (CR 701.37a); `amount` is the monstrosity
+    /// number it became monstrous with (CR 701.37c).
+    BecameMonstrous {
+        permanent: PermanentId,
+        amount: i32,
+    },
+    RingTempted {
+        player: PlayerId,
+        bearer: Option<ObjectId>,
+    },
+    /// `attacker` tapped `enlisted` to pay its enlist cost (CR 702.154a).
+    CreatureEnlisted {
+        attacker: PermanentId,
+        enlisted: PermanentId,
+    },
+    /// CR 702.174d: `player` gave a gift.
+    GaveGift {
+        player: PlayerId,
+    },
 }
 
 const _: () = assert!(std::mem::size_of::<GameEvent>() <= 56);
@@ -514,33 +594,16 @@ const _: () = assert!(std::mem::size_of::<GameEvent>() <= 56);
 /// The trigger index reserves bits 60–63 for entry and state triggers.
 pub(super) const FIRST_RESERVED_TRIGGER_BIT: u64 = 60;
 
-macro_rules! event_kinds {
-    ($($kind:ident $(= $value:expr)?),+ $(,)?) => {
-        /// The variant of a `GameEvent` used to index trigger conditions.
-        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-        pub enum EventKind {
-            $($kind $(= $value)?,)+
-        }
-
-        $(const _: () = assert!(
-            (EventKind::$kind as u64) < FIRST_RESERVED_TRIGGER_BIT,
-            concat!(stringify!($kind), " overlaps reserved trigger bits"),
-        );)+
-    };
-}
-
-event_kinds! {
+/// Only kinds used by trigger conditions occupy trigger index bits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EventKind {
     PermanentSacrificed,
     PermanentChampioned,
-    CardRevealed,
     CardMoved,
     DamageDealt,
     LifeChanged,
     SpellCast,
-    SpellResolved,
     SpellCopied,
-    SpellCountered,
-    AbilityCountered,
     AbilityTriggered,
     CardDrawn,
     PermanentTapped,
@@ -548,21 +611,14 @@ event_kinds! {
     PlayerTargeted,
     SpellTargeted,
     AttackersDeclared,
-    CombatAttackersDeclared,
-    BlockersDeclared,
-    CombatDamageDealt,
     CountersPut,
     PlayerCountersPut,
     ClassLevelGained,
     Bent,
     Scried,
     LibrarySearched,
-    CoinFlipped,
-    DieRolled,
     CombatDamageToPlayers,
     CombatDamageTotals,
-    PermanentsDied,
-    TurnStarted,
     StepStarted,
     Surveilled,
     Connived,
@@ -578,18 +634,43 @@ event_kinds! {
     AbilityActivated,
     DeathBatch,
     Simultaneous,
-    BatchBreak,
     CardsDiscarded,
     BlocksAssigned,
     CardCycled,
     PermanentTransformed,
     ControlChanged,
-    DayNightChanged,
     CrewsOrSaddles,
     LastCounterRemoved,
     CardsExiled,
+    CardsPutIntoLibrary,
     PermanentTurnedFaceUp,
+    PermanentAttached,
+    DoorUnlocked,
+    Investigated,
+    Foraged,
+    AttackersUnblocked,
+    BecameMonstrous,
+    CreatureEnlisted,
+    GaveGift,
+
+    // The explicit discriminant makes Rust reject indexed kinds that reach bit 60.
+    CardRevealed = FIRST_RESERVED_TRIGGER_BIT as isize,
+    SpellResolved,
+    SpellCountered,
+    AbilityCountered,
+    CombatAttackersDeclared,
+    BlockersDeclared,
+    CombatDamageDealt,
+    CoinFlipped,
+    DieRolled,
+    PermanentsDied,
+    TurnStarted,
+    BatchBreak,
+    DayNightChanged,
+    MonarchChanged,
     LandPlayedOutsideHand,
+    Voted,
+    RingTempted,
 }
 
 impl GameEvent {
@@ -611,6 +692,7 @@ impl GameEvent {
             GameEvent::CardsDiscarded { .. } => EventKind::CardsDiscarded,
             GameEvent::CardsLeftGraveyard { .. } => EventKind::CardsLeftGraveyard,
             GameEvent::CardsExiled { .. } => EventKind::CardsExiled,
+            GameEvent::CardsPutIntoLibrary { .. } => EventKind::CardsPutIntoLibrary,
             GameEvent::PermanentDealtDamage { .. } => EventKind::PermanentDealtDamage,
             GameEvent::ExiledCardPlayed { .. } => EventKind::ExiledCardPlayed,
             GameEvent::LandPlayed { .. } => EventKind::LandPlayed,
@@ -633,8 +715,11 @@ impl GameEvent {
             GameEvent::PermanentTapped { .. } => EventKind::PermanentTapped,
             GameEvent::PermanentUntapped { .. } => EventKind::PermanentUntapped,
             GameEvent::PermanentTurnedFaceUp { .. } => EventKind::PermanentTurnedFaceUp,
+            GameEvent::DoorUnlocked { .. } => EventKind::DoorUnlocked,
+            GameEvent::PermanentAttached { .. } => EventKind::PermanentAttached,
             GameEvent::PermanentTransformed { .. } => EventKind::PermanentTransformed,
             GameEvent::ControlChanged { .. } => EventKind::ControlChanged,
+            GameEvent::MonarchChanged { .. } => EventKind::MonarchChanged,
             GameEvent::DayNightChanged { .. } => EventKind::DayNightChanged,
             GameEvent::PermanentTargeted { .. } => EventKind::PermanentTargeted,
             GameEvent::PlayerTargeted { .. } => EventKind::PlayerTargeted,
@@ -643,19 +728,27 @@ impl GameEvent {
             GameEvent::CombatAttackersDeclared { .. } => EventKind::CombatAttackersDeclared,
             GameEvent::CardCycled { .. } => EventKind::CardCycled,
             GameEvent::BlocksAssigned(_) => EventKind::BlocksAssigned,
+            GameEvent::AttackersUnblocked { .. } => EventKind::AttackersUnblocked,
             GameEvent::BlockersDeclared { .. } => EventKind::BlockersDeclared,
             GameEvent::CombatDamageDealt { .. } => EventKind::CombatDamageDealt,
             GameEvent::CountersPut { .. } => EventKind::CountersPut,
             GameEvent::PlayerCountersPut { .. } => EventKind::PlayerCountersPut,
             GameEvent::LastCounterRemoved { .. } => EventKind::LastCounterRemoved,
             GameEvent::ClassLevelGained { .. } => EventKind::ClassLevelGained,
+            GameEvent::BecameMonstrous { .. } => EventKind::BecameMonstrous,
+            GameEvent::CreatureEnlisted { .. } => EventKind::CreatureEnlisted,
             GameEvent::Bent { .. } => EventKind::Bent,
             GameEvent::Scried { .. } => EventKind::Scried,
             GameEvent::Surveilled { .. } => EventKind::Surveilled,
             GameEvent::Connived { .. } => EventKind::Connived,
+            GameEvent::RingTempted { .. } => EventKind::RingTempted,
+            GameEvent::Investigated { .. } => EventKind::Investigated,
+            GameEvent::Foraged { .. } => EventKind::Foraged,
+            GameEvent::GaveGift { .. } => EventKind::GaveGift,
             GameEvent::Proliferated { .. } => EventKind::Proliferated,
             GameEvent::FacedDilemma { .. } => EventKind::FacedDilemma,
             GameEvent::LibrarySearched { .. } => EventKind::LibrarySearched,
+            GameEvent::Voted { .. } => EventKind::Voted,
             GameEvent::CoinFlipped { .. } => EventKind::CoinFlipped,
             GameEvent::DieRolled { .. } => EventKind::DieRolled,
             GameEvent::CombatDamageToPlayers { .. } => EventKind::CombatDamageToPlayers,

@@ -6,6 +6,8 @@ use managym_test_support::cards::*;
 mod _40k;
 #[path = "cards/5dn.rs"]
 mod _5dn;
+#[path = "cards/acr.rs"]
+mod acr;
 #[path = "cards/aer.rs"]
 mod aer;
 #[path = "cards/afc.rs"]
@@ -36,6 +38,8 @@ mod bfz;
 mod big;
 #[path = "cards/blb.rs"]
 mod blb;
+#[path = "cards/blc.rs"]
+mod blc;
 #[path = "cards/bng.rs"]
 mod bng;
 #[path = "cards/bok.rs"]
@@ -64,12 +68,16 @@ mod c21;
 mod chk;
 #[path = "cards/clb.rs"]
 mod clb;
+#[path = "cards/clu.rs"]
+mod clu;
 #[path = "cards/cmd.rs"]
 mod cmd;
 #[path = "cards/cmr.rs"]
 mod cmr;
 #[path = "cards/cn2.rs"]
 mod cn2;
+#[path = "cards/cns.rs"]
+mod cns;
 #[path = "cards/con.rs"]
 mod con;
 #[path = "cards/csp.rs"]

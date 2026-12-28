@@ -10,7 +10,8 @@ use crate::state::{
         AbilityKey, Actor, AdditionalStep, DayNight, Effect, HistoryTurn, KeywordAction,
         PlayerControlDuration, TurnCount, TurnOccurrence,
     },
-    game_object::{AbilitySource, ObjectId, PlayerId},
+    card::{ReplacementEffect, Skipped},
+    game_object::{AbilitySource, ObjectId, PermanentLki, PlayerId},
     predicate::{CardPredicate, GraveyardArrival},
 };
 
@@ -167,6 +168,9 @@ pub struct PlayerControl {
     pub controller: PlayerId,
     pub duration: PlayerControlDuration,
     pub active: bool,
+    /// Moves to the extra-turn schedule when this interval begins (CR 500.7).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub extra_turn_after: bool,
 }
 
 /// What one player has done this turn, for conditions that read turn history
@@ -295,6 +299,13 @@ pub struct PlayerTurnHistory {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub end_steps: u16,
+    /// Postcombat main phases begun during this player's turn (CR 500.8,
+    /// 500.11, 505.1a): the first is the turn's second main phase and later
+    /// ones are additional main phases, which are not "your second main
+    /// phase".
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub postcombat_mains: u16,
     /// This player has flipped a coin this turn (CR 705), whether or not
     /// their flip was replaced.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -324,6 +335,26 @@ pub struct PlayerTurnHistory {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub permanents_returned_to_hand: u16,
+    /// Creatures that left the battlefield under this player's control, to
+    /// any zone (CR 400.7).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub creatures_left: u16,
+    /// Creatures that left the battlefield for exile under this player's
+    /// control (CR 406.1).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub creatures_exiled: u16,
+    /// Food permanents this player sacrificed (CR 701.21a, 111.10b), by
+    /// last known information (CR 608.2h).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub foods_sacrificed: u16,
+    /// Permanent cards put into this player's graveyard from anywhere
+    /// (CR 700.11).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub descended: u16,
 }
 
 impl PlayerTurnHistory {
@@ -353,6 +384,10 @@ impl PlayerTurnHistory {
             TurnCount::TokensCreated => u32::from(self.tokens_created),
             TurnCount::DilemmasFaced => u32::from(self.dilemmas_faced),
             TurnCount::PermanentsReturnedToHand => u32::from(self.permanents_returned_to_hand),
+            TurnCount::CreaturesLeft => u32::from(self.creatures_left),
+            TurnCount::CreaturesExiled => u32::from(self.creatures_exiled),
+            TurnCount::FoodsSacrificed => u32::from(self.foods_sacrificed),
+            TurnCount::Descended => u32::from(self.descended),
         })
     }
 
@@ -361,8 +396,11 @@ impl PlayerTurnHistory {
             KeywordAction::Search => self.searched_library,
             KeywordAction::Scry => self.scried,
             KeywordAction::Surveil => self.surveilled,
-            // Turn history has no connive column; no card asks whether you connived.
-            KeywordAction::Connive => false,
+            // No card asks turn history about these keyword actions.
+            KeywordAction::Connive
+            | KeywordAction::Investigate
+            | KeywordAction::Forage
+            | KeywordAction::GiveGift => false,
             KeywordAction::Proliferate => self.proliferated,
             KeywordAction::Discard => self.cards_discarded > 0,
             KeywordAction::FaceDilemma => self.dilemmas_faced > 0,
@@ -448,6 +486,24 @@ impl TurnAbilityCounts {
     pub fn clear(&mut self) {
         if !self.0.is_empty() {
             self.0 = EcoVec::new();
+        }
+    }
+
+    /// Forgets the uses of `source`'s printed abilities (CR 707.2, 607.1: a
+    /// new copiable value is a new instance of each printed ability).
+    pub fn clear_printed(&mut self, source: ObjectId) {
+        if self.0.iter().any(|(k, _)| {
+            k.source == source && matches!(k.set, crate::state::ability::AbilitySet::Printed(_))
+        }) {
+            self.0 = self
+                .0
+                .iter()
+                .filter(|(k, _)| {
+                    !(k.source == source
+                        && matches!(k.set, crate::state::ability::AbilitySet::Printed(_)))
+                })
+                .cloned()
+                .collect();
         }
     }
 
@@ -540,7 +596,19 @@ impl DamageHistory {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct CombatHitSource {
     pub player: PlayerId,
-    pub source: crate::state::game_object::PermanentLki,
+    pub source: PermanentLki,
+}
+
+/// A source's damage as it was dealt (CR 120.2). "Red sources you controlled
+/// dealt 4 or more damage this turn" asks the source's controller and colors
+/// then, not what it has become or where it has gone (CR 608.2h).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct RecordedDamageDealt {
+    pub controller: PlayerId,
+    pub combat: bool,
+    pub amount: u32,
+    /// Bit set over [`Color::bit`] of the source when it dealt the damage.
+    pub colors: u8,
 }
 
 /// One cast this turn: the spell's stack appearance and the printed profile
@@ -595,8 +663,37 @@ pub struct TurnCasts {
     /// "the first spell you've cast this game"), set as each turn ends.
     #[serde(skip_serializing_if = "no_flags")]
     pub cast_in_earlier_turn: [bool; 2],
+    /// Every spell name each seat has cast this game with how often, capped
+    /// at two (CR 601.2i; "another spell named ..." needs only none, one or
+    /// more). A copy was never cast (CR 707.10) and a face-down spell has no
+    /// name (CR 708.2), so neither is recorded. Sorted by name.
+    #[serde(skip_serializing_if = "no_names")]
+    pub names_cast: [Vec<(Box<str>, u8)>; 2],
     #[serde(flatten)]
     pub previous: Option<Arc<CompletedTurn>>,
+}
+
+fn no_names(names: &[Vec<(Box<str>, u8)>; 2]) -> bool {
+    names.iter().all(Vec::is_empty)
+}
+
+impl TurnCasts {
+    /// Note that `seat` cast a spell named `name`.
+    pub fn record_name(&mut self, seat: PlayerId, name: &str) {
+        let names = &mut self.names_cast[seat.0];
+        match names.binary_search_by(|(known, _)| (**known).cmp(name)) {
+            Ok(at) => names[at].1 = (names[at].1 + 1).min(2),
+            Err(at) => names.insert(at, (name.into(), 1)),
+        }
+    }
+
+    /// How many spells named `name` `seat` has cast this game, at most two.
+    pub fn times_cast_named(&self, seat: PlayerId, name: &str) -> u8 {
+        let names = &self.names_cast[seat.0];
+        names
+            .binary_search_by(|(known, _)| (**known).cmp(name))
+            .map_or(0, |at| names[at].1)
+    }
 }
 
 fn no_flags(flags: &[bool; 2]) -> bool {
@@ -629,6 +726,14 @@ fn no_casts(casts: &[Vec<RecordedCast>; 2]) -> bool {
 
 fn no_unidentified_casts(counts: &[u32; 2]) -> bool {
     *counts == [0; 2]
+}
+
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct SkippedTurnAction {
+    pub controller: PlayerId,
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    pub source: ObjectId,
+    pub effects: Vec<Effect>,
 }
 
 #[derive(Clone, Debug, serde::Serialize)]
@@ -667,15 +772,44 @@ pub struct TurnState {
         serialize_with = "crate::state::game_object::exact::<[_], _>"
     )]
     pub entered_this_turn: EcoVec<(ObjectId, PlayerId)>,
+    /// Characteristics at entry (CR 603.6a, 400.7), captured only for
+    /// pools that read HistoryMask::ENTERED_PERMANENTS.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub entered_characteristics: Option<Arc<Vec<PermanentLki>>>,
+    /// Each creature that died this turn (CR 700.4), as it last existed on
+    /// the battlefield (CR 603.10a), captured only for pools that read
+    /// HistoryMask::DIED_THIS_TURN.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub died_this_turn: Option<Arc<Vec<PermanentLki>>>,
 
     /// Positive damage one permanent dealt another this turn; combat damage
     /// to players is `combat_hit_sources`.
     #[serde(skip_serializing_if = "DamageHistory::is_empty")]
     pub damage_pairs: DamageHistory,
+    /// The controller of the source at the moment it dealt each positive
+    /// damage to a permanent (CR 608.2h), read by "dealt damage this turn by
+    /// a source you controlled". Derived from the same events as
+    /// `damage_pairs`, recorded only when a card in the match reads it
+    /// (`HistoryMask::DAMAGE_CONTROLLERS`). Boxed to stay within
+    /// `TrackedState`'s inline footprint ceiling.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub damage_controllers: Option<Box<Vec<(PlayerId, ObjectId)>>>,
     /// Each distinct appearance of a source dealing combat damage to a
     /// player this turn, in the order dealt.
     #[serde(skip_serializing_if = "EcoVec::is_empty")]
     pub combat_hit_sources: EcoVec<CombatHitSource>,
+    /// Each positive damage event a source dealt this turn, in the order
+    /// dealt (CR 120.2). Written only for matches whose cards read it.
+    /// Shared via `Option<Arc<Vec<_>>>` (8 bytes inline, CoW on fork) to stay
+    /// within `TrackedState`'s inline footprint ceiling.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub damage_dealt_this_turn: Option<Arc<Vec<RecordedDamageDealt>>>,
+    /// Total damage each object received this turn (CR 120.3), keyed by exact
+    /// appearance and sorted. Written only for matches whose cards read it
+    /// (`HistoryMask::DAMAGE_RECEIVED_AMOUNT`); unlike marked damage it
+    /// survives regeneration and departure.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub damage_received_this_turn: Option<Arc<Vec<(ObjectId, u32)>>>,
     /// Sorted by exact battlefield appearance, incremented only at declaration commit.
     #[serde(
         skip_serializing_if = "EcoVec::is_empty",
@@ -699,6 +833,15 @@ pub struct TurnState {
         serialize_with = "crate::state::game_object::exact::<[_], _>"
     )]
     pub counters_put_this_turn: EcoVec<(ObjectId, PlayerId, crate::state::permanent::CounterKind)>,
+    /// Exact `(permanent_object, targeting controller)` pairs that a spell or
+    /// ability targeted this turn, sorted and deduplicated. A new appearance
+    /// is a new object with no targeting history (CR 400.7). Written only for
+    /// matches whose cards read it (Valiant, CR 603.2).
+    #[serde(
+        skip_serializing_if = "EcoVec::is_empty",
+        serialize_with = "crate::state::game_object::exact::<[_], _>"
+    )]
+    pub targeted_this_turn: EcoVec<(ObjectId, PlayerId)>,
     /// Once-each-turn uses by exact source, ability set and slot. A
     /// `TriggerCondition::OnceEachTurn` is recorded as it fires, an
     /// `Effect::MayOnceEachTurn` option as it is taken, an activated "once
@@ -722,6 +865,9 @@ pub struct TurnState {
     /// instructions at the start of its untap step.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub beginning: Option<Box<ExtraTurn>>,
+    /// CR 614.10b, in the order the turns were skipped.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skipped_turn_actions: Option<Box<Vec<SkippedTurnAction>>>,
     /// While extra turns are being taken: the player whose turn follows them,
     /// the one who would have played after the turn they interrupted.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -772,6 +918,16 @@ impl TurnState {
     /// Own turns begun, including the current turn, with both seats at zero during opening.
     pub fn own_turn_round(&self, seat: usize) -> u32 {
         self.turns_completed[seat] + u32::from(self.turn_number > 0 && self.active_player.0 == seat)
+    }
+
+    /// The turn a delayed watcher counts in: the game's own turn number with
+    /// `any_player`, else `controller`'s own-turn round.
+    pub fn delayed_turn(&self, controller: PlayerId, any_player: bool) -> u32 {
+        if any_player {
+            self.turn_number
+        } else {
+            self.own_turn_round(controller.0)
+        }
     }
 
     /// Players this exact source appearance dealt combat damage to this
@@ -875,6 +1031,22 @@ impl TurnState {
         })
     }
 
+    /// Public damage totals in stable (combat, source colors) order.
+    pub(crate) fn damage_totals(&self, player: PlayerId) -> impl Iterator<Item = (bool, u8, u32)> {
+        // The combat bit sorts above the five source color bits.
+        const MASKS: usize = 1 << crate::state::mana::Color::COLORS.len();
+        let mut totals = [0u32; 2 * MASKS];
+        for damage in self.damage_dealt_this_turn() {
+            if damage.controller == player {
+                totals[usize::from(damage.combat) * MASKS + usize::from(damage.colors)] +=
+                    damage.amount;
+            }
+        }
+        totals.into_iter().enumerate().filter_map(|(key, amount)| {
+            (amount != 0).then_some((key >= MASKS, (key % MASKS) as u8, amount))
+        })
+    }
+
     pub fn noncombat_damage_taken_last_turn(&self, player: PlayerId) -> u32 {
         self.histories(HistoryTurn::LastTurn)
             .map_or(0, |histories| histories[player.0].noncombat_damage_taken)
@@ -929,6 +1101,27 @@ impl TurnState {
             .iter()
             .take_while(move |&&(obj, _, _)| obj == object)
             .map(|&(_, player, kind)| (player, kind))
+    }
+
+    /// Record that `by` targeted `object`; returns the seats that had already
+    /// targeted it this turn, as a bit mask over seats.
+    pub fn record_targeted(&mut self, object: ObjectId, by: PlayerId) -> u8 {
+        let start = self
+            .targeted_this_turn
+            .partition_point(|&(obj, _)| obj < object);
+        let prior = self.targeted_this_turn[start..]
+            .iter()
+            .take_while(|&&(obj, _)| obj == object)
+            .fold(0u8, |mask, &(_, seat)| mask | 1 << seat.0);
+        if let Err(index) = self.targeted_this_turn.binary_search(&(object, by)) {
+            self.targeted_this_turn.insert(index, (object, by));
+        }
+        prior
+    }
+
+    /// Whether `by` targeted `object` this turn.
+    pub fn targeted_by(&self, object: ObjectId, by: PlayerId) -> bool {
+        self.targeted_this_turn.binary_search(&(object, by)).is_ok()
     }
 
     /// Kinds `by` put on `object` this turn, in kind order.
@@ -990,17 +1183,24 @@ impl TurnState {
             attacks_this_turn: EcoVec::new(),
             crewed_this_turn: EcoVec::new(),
             counters_put_this_turn: EcoVec::new(),
+            targeted_this_turn: EcoVec::new(),
             damage_pairs: Default::default(),
+            damage_controllers: None,
             combat_hit_sources: EcoVec::new(),
+            damage_dealt_this_turn: None,
+            damage_received_this_turn: None,
             history: Default::default(),
             graveyard_arrivals: EcoVec::new(),
             drawn_this_turn: EcoVec::new(),
             entered_this_turn: EcoVec::new(),
+            entered_characteristics: None,
+            died_this_turn: None,
             ability_resolutions_this_turn: TurnAbilityCounts::default(),
             ability_uses_this_turn: TurnAbilityCounts::default(),
             extra_turns: EcoVec::new(),
             extra_turns_begun: [0; 2],
             beginning: None,
+            skipped_turn_actions: None,
             resume_with: None,
             additional_combats: EcoVec::new(),
             combat_followed_by_main: false,
@@ -1042,6 +1242,13 @@ impl TurnState {
         }
     }
 
+    /// Would this be the active player's first actual draw this draw step?
+    pub(crate) fn first_draw_in_draw_step(&self, player: PlayerId) -> bool {
+        player == self.active_player
+            && !self.active_drew_this_step
+            && self.current_step_kind() == StepKind::Draw
+    }
+
     pub fn current_step_kind(&self) -> StepKind {
         PHASE_STEPS[self.current_phase][self.current_step]
     }
@@ -1069,10 +1276,77 @@ impl TurnState {
         }
     }
 
-    /// Public schedule projection: no object references, hidden zones or
-    /// unresolved effects. Current combat includes ordinary combat so an
+    pub(crate) fn skipped_turn_actions(&self) -> &[SkippedTurnAction] {
+        self.skipped_turn_actions
+            .as_deref()
+            .map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn damage_controllers(&self) -> &[(PlayerId, ObjectId)] {
+        self.damage_controllers
+            .as_deref()
+            .map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn died_this_turn(&self) -> &[PermanentLki] {
+        self.died_this_turn.as_deref().map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn entered_as(&self, object: ObjectId) -> Option<&PermanentLki> {
+        self.entered_characteristics
+            .as_ref()?
+            .iter()
+            .find(|lki| lki.object == object)
+    }
+
+    pub(crate) fn damage_dealt_this_turn(&self) -> &[RecordedDamageDealt] {
+        self.damage_dealt_this_turn
+            .as_deref()
+            .map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn damage_received_this_turn(&self) -> &[(ObjectId, u32)] {
+        self.damage_received_this_turn
+            .as_deref()
+            .map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn damage_received_by(&self, object: ObjectId) -> u32 {
+        self.damage_received_this_turn
+            .as_deref()
+            .and_then(|rows| {
+                rows.binary_search_by_key(&object, |row| row.0)
+                    .ok()
+                    .map(|index| rows[index].1)
+            })
+            .unwrap_or(0)
+    }
+
+    pub(crate) fn add_damage_received(&mut self, object: ObjectId, amount: u32) {
+        let rows = Arc::make_mut(
+            self.damage_received_this_turn
+                .get_or_insert_with(|| Arc::new(Vec::new())),
+        );
+        match rows.binary_search_by_key(&object, |row| row.0) {
+            Ok(index) => rows[index].1 += amount,
+            Err(index) => rows.insert(index, (object, amount)),
+        }
+    }
+
+    pub(crate) fn push_damage_dealt(&mut self, damage: RecordedDamageDealt) {
+        Arc::make_mut(
+            self.damage_dealt_this_turn
+                .get_or_insert_with(|| Arc::new(Vec::new())),
+        )
+        .push(damage);
+    }
+
+    /// Current combat includes ordinary combat so an
     /// unrestricted extra combat needs no new scheduling state to display.
-    pub fn public_schedule(&self) -> crate::experience::ScheduleView {
+    pub(crate) fn schedule_with_actions(
+        &self,
+        skipped_turn_actions: Vec<crate::experience::SkippedTurnActionView>,
+    ) -> crate::experience::ScheduleView {
         use crate::experience::{CombatView, ScheduleView};
         let combat = |attackers: Option<&CardPredicate>,
                       followed_by_main: bool,
@@ -1085,6 +1359,7 @@ impl TurnState {
             }),
         };
         ScheduleView {
+            skipped_turn_actions,
             extra_turns: self
                 .extra_turns
                 .iter()
@@ -1129,7 +1404,7 @@ impl TurnState {
         !matches!(step, StepKind::Untap | StepKind::Cleanup)
     }
 
-    fn end_control_interval(&mut self, ended: StepKind) {
+    pub(super) fn end_control_interval(&mut self, ended: StepKind) {
         let ends = |control: &PlayerControl| {
             control.active
                 && ended
@@ -1168,14 +1443,8 @@ impl TurnState {
     }
 
     pub fn advance_step(&mut self) {
-        self.advance_step_skipping(&mut TurnSkips::default());
-    }
-
-    /// Advance one step; a turn `skips` names never begins (CR 614.10), and
-    /// the one after it is taken instead.
-    pub fn advance_step_skipping(&mut self, skips: &mut TurnSkips) {
         self.end_control_interval(self.current_step_kind());
-        self.advance_step_position(skips);
+        self.advance_step_position();
     }
 
     /// Begin pending intervals only after the game commits to taking this step.
@@ -1191,9 +1460,16 @@ impl TurnState {
                         PlayerControlDuration::NextTurn => StepKind::Untap,
                     }
         };
-        if self.player_controls.iter().any(begins) {
-            for control in self.player_controls.make_mut() {
-                control.active |= begins(control);
+        if !self.player_controls.iter().any(begins) {
+            return;
+        }
+        for control in self.player_controls.make_mut() {
+            if !begins(control) {
+                continue;
+            }
+            control.active = true;
+            if std::mem::take(&mut control.extra_turn_after) {
+                self.extra_turns.push(ExtraTurn::plain(control.player));
             }
         }
     }
@@ -1261,7 +1537,7 @@ impl TurnState {
             .is_some_and(|next| !(self.combat_followed_by_main && next.follows_main()))
     }
 
-    fn advance_step_position(&mut self, skips: &mut TurnSkips) {
+    fn advance_step_position(&mut self) {
         self.reset_step();
 
         let ended = self.current_step_kind();
@@ -1327,14 +1603,23 @@ impl TurnState {
         // Turn-scoped counters reset with the turn.
 
         self.damage_pairs.0.clear();
+        self.damage_controllers = None;
         self.combat_hit_sources.clear();
+        self.damage_dealt_this_turn = None;
+        self.damage_received_this_turn = None;
         self.attacks_this_turn.clear();
         self.crewed_this_turn.clear();
         self.counters_put_this_turn.clear();
-        let history = std::mem::take(&mut self.history);
+        self.targeted_this_turn.clear();
+        let mut history = std::mem::take(&mut self.history);
+        // Only the current turn reads the main-phase count. Keep it out of
+        // completed-turn history so it does not change later replay digests.
+        history[self.active_player.0].postcombat_mains = 0;
         self.graveyard_arrivals.clear();
         self.drawn_this_turn.clear();
         self.entered_this_turn.clear();
+        self.entered_characteristics = None;
+        self.died_this_turn = None;
         let active_player = self.active_player;
         let casts = self.casts_mut();
         for seat in 0..2 {
@@ -1351,58 +1636,64 @@ impl TurnState {
         self.ability_resolutions_this_turn.clear();
         self.ability_uses_this_turn.clear();
         self.turns_completed[self.active_player.0] += 1;
-        self.active_player = self.next_turn_player(skips);
+        self.active_player = self.commit_next_turn();
     }
 
-    /// Who takes the next turn: the most recent extra turn's player, else
-    /// the player after the last ordinary turn (CR 500.7). A skipped turn
-    /// never begins, so the schedule asks again (CR 614.10a).
-    fn next_turn_player(&mut self, skips: &mut TurnSkips) -> PlayerId {
-        let mut after_this = PlayerId((self.active_player.0 + 1) % 2);
-        loop {
-            while let Some(turn) = self.extra_turns.pop() {
-                let player = turn.player;
-                if skips.spend(player) {
-                    continue;
-                }
-                self.resume_with.get_or_insert(after_this);
-                let begun = &mut self.extra_turns_begun[player.0];
-                *begun = begun.saturating_add(1);
-                if !turn.during.is_empty() {
-                    self.beginning = Some(Box::new(turn));
-                }
-                return player;
-            }
-            let player = self.resume_with.take().unwrap_or(after_this);
-            if !skips.spend(player) {
-                return player;
-            }
-            after_this = PlayerId((player.0 + 1) % 2);
+    /// CR 500.7. Keep the proposal on the schedule through replacement choices.
+    pub(super) fn peek_next_turn(&self) -> NextTurn {
+        match self.extra_turns.last() {
+            Some(turn) => NextTurn {
+                player: turn.player,
+                extra: true,
+            },
+            None => NextTurn {
+                player: self
+                    .resume_with
+                    .unwrap_or(PlayerId(1 - self.active_player.0)),
+                extra: false,
+            },
         }
+    }
+
+    /// CR 614.10a. Only an ordinary turn advances the normal rotation.
+    pub(super) fn skip_next_turn(&mut self) -> NextTurn {
+        let next = self.peek_next_turn();
+        if next.extra {
+            self.extra_turns.pop();
+        } else {
+            self.resume_with = Some(PlayerId(1 - next.player.0));
+        }
+        next
+    }
+
+    fn commit_next_turn(&mut self) -> PlayerId {
+        let next = self.peek_next_turn();
+        if let Some(turn) = self.extra_turns.pop() {
+            self.resume_with
+                .get_or_insert(PlayerId(1 - self.active_player.0));
+            let begun = &mut self.extra_turns_begun[next.player.0];
+            *begun = begun.saturating_add(1);
+            if !turn.during.is_empty() {
+                self.beginning = Some(Box::new(turn));
+            }
+        } else {
+            self.resume_with = None;
+        }
+        next.player
     }
 }
 
-/// The turns each seat won't take (CR 614.10), read before a step advances.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct TurnSkips {
-    /// Presentation records skipped turns in schedule order.
-    pub skipped: Option<Vec<PlayerId>>,
-    /// Turns of any kind the seat still skips, one per record; the schedule
-    /// counts down each one it spends.
-    pub next_turns: [u32; 2],
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NextTurn {
+    pub player: PlayerId,
+    pub extra: bool,
 }
 
-impl TurnSkips {
-    fn spend(&mut self, player: PlayerId) -> bool {
-        let left = &mut self.next_turns[player.0];
-        let spends = *left > 0;
-        *left -= u32::from(spends);
-        if spends {
-            if let Some(order) = &mut self.skipped {
-                order.push(player);
-            }
-        }
-        spends
+impl NextTurn {
+    pub(super) fn skipped_by(self, you: PlayerId, effect: &ReplacementEffect) -> bool {
+        matches!(effect, ReplacementEffect::Skip { who, what, .. }
+            if who.includes(you, self.player)
+                && (*what == Skipped::Turn || self.extra && *what == Skipped::ExtraTurn))
     }
 }
 
@@ -1413,6 +1704,30 @@ mod schedule_tests {
         card::CardType,
         zone::{ZoneManager, ZoneType},
     };
+
+    #[test]
+    fn damage_dealt_totals_group_by_player_combat_and_color_mask() {
+        let mut turn = TurnState::new(PlayerId(0));
+        for (seat, combat, colors, amount) in [
+            (0, true, 31, 2),
+            (0, false, 9, 4),
+            (1, false, 9, 8),
+            (0, false, 0, 1),
+            (0, true, 0, 3),
+            (0, false, 9, 5),
+        ] {
+            turn.push_damage_dealt(RecordedDamageDealt {
+                controller: PlayerId(seat),
+                combat,
+                colors,
+                amount,
+            });
+        }
+        assert_eq!(
+            turn.damage_totals(PlayerId(0)).collect::<Vec<_>>(),
+            [(false, 0, 1), (false, 9, 9), (true, 0, 3), (true, 31, 2)]
+        );
+    }
 
     #[test]
     fn graveyard_arrival_tracks_each_origin_until_untap() {
@@ -1448,45 +1763,72 @@ mod schedule_tests {
         let mut turn = TurnState::new(PlayerId(0));
         turn.extra_turns.push(ExtraTurn::plain(PlayerId(0)));
         assert_eq!(turn.extra_turns_begun, [0, 0]);
-        assert_eq!(
-            turn.next_turn_player(&mut TurnSkips::default()),
-            PlayerId(0)
-        );
+        assert_eq!(turn.commit_next_turn(), PlayerId(0));
         assert_eq!(turn.extra_turns_begun, [1, 0]);
 
         let mut turn = TurnState::new(PlayerId(0));
         turn.extra_turns.push(ExtraTurn::plain(PlayerId(1)));
-        let mut skips = TurnSkips {
-            next_turns: [0, 1],
-            ..Default::default()
-        };
-        turn.next_turn_player(&mut skips);
+        turn.skip_next_turn();
         assert_eq!(turn.extra_turns_begun, [0, 0]);
     }
 
-    /// CR 614.10a: a skip is spent by the next turn the player would take,
-    /// extra or ordinary; a skipped turn never begins.
     #[test]
-    fn skipped_turns_are_spent_by_extra_and_ordinary_turns() {
-        let mut turn = TurnState::new(PlayerId(0));
-        turn.extra_turns.push(ExtraTurn::plain(PlayerId(1)));
-        let mut skips = TurnSkips {
-            next_turns: [0, 2],
-            ..Default::default()
-        };
-        // The extra turn spends one, the opponent's ordinary turn the other.
-        assert_eq!(turn.next_turn_player(&mut skips), PlayerId(0));
-        assert_eq!(skips.next_turns, [0, 0]);
-        assert_eq!(turn.next_turn_player(&mut skips), PlayerId(1));
+    fn only_pending_controls_serialize_the_promised_turn() {
+        let mut turn = TurnState::new(PlayerId(1));
+        turn.player_controls.push(PlayerControl {
+            player: PlayerId(1),
+            controller: PlayerId(0),
+            duration: PlayerControlDuration::NextTurn,
+            active: false,
+            extra_turn_after: true,
+        });
+        let serialized = |turn: &TurnState| serde_json::to_value(&turn.player_controls[0]).unwrap();
+        assert_eq!(serialized(&turn)["extra_turn_after"], true);
 
+        turn.start_control_interval();
+        assert!(turn.player_controls[0].active);
+        assert!(serialized(&turn).get("extra_turn_after").is_none());
+        assert_eq!(turn.extra_turns.len(), 1);
+    }
+
+    #[test]
+    fn skipped_turns_preserve_resume_and_only_taken_turns_run_their_program() {
         let mut turn = TurnState::new(PlayerId(0));
-        let mut skips = TurnSkips {
-            next_turns: [1, 2],
-            ..Default::default()
-        };
-        // Both seats owe turns, spent in schedule order: theirs, mine, theirs.
-        assert_eq!(turn.next_turn_player(&mut skips), PlayerId(0));
-        assert_eq!(skips.next_turns, [0, 0]);
+        let mut scheduled = ExtraTurn::plain(PlayerId(1));
+        scheduled.during.push(Effect::mill(1));
+        turn.extra_turns.push(scheduled);
+        turn.extra_turns.push(ExtraTurn::plain(PlayerId(0)));
+        finish_turn(&mut turn);
+        assert_eq!(turn.resume_with, Some(PlayerId(1)));
+        let proposed = turn.peek_next_turn();
+        assert_eq!(
+            proposed,
+            NextTurn {
+                player: PlayerId(1),
+                extra: true
+            }
+        );
+        assert_eq!(turn.skip_next_turn(), proposed);
+        assert_eq!(turn.resume_with, Some(PlayerId(1)));
+        for player in [PlayerId(1), PlayerId(0), PlayerId(1)] {
+            assert_eq!(
+                turn.skip_next_turn(),
+                NextTurn {
+                    player,
+                    extra: false
+                }
+            );
+        }
+        assert_eq!(turn.turn_number, 2);
+        assert_eq!(turn.turns_completed, [1, 0]);
+        finish_turn(&mut turn);
+        assert_eq!(turn.turn_number, 3);
+        assert_eq!(turn.active_player, PlayerId(0));
+        assert_eq!(turn.extra_turns_begun, [1, 0]);
+        assert!(turn.beginning.is_none());
+        assert_eq!(turn.resume_with, None);
+        finish_turn(&mut turn);
+        assert_eq!(turn.active_player, PlayerId(1));
     }
 
     #[test]
@@ -1566,27 +1908,18 @@ mod schedule_tests {
         turn.extra_turns = [ExtraTurn::plain(PlayerId(0)), ExtraTurn::plain(PlayerId(1))]
             .into_iter()
             .collect();
-        assert_eq!(turn.public_schedule().extra_turns, vec![1, 0]);
+        assert_eq!(turn.schedule_with_actions(vec![]).extra_turns, vec![1, 0]);
         turn.extra_turns.make_mut().reverse();
-        assert_eq!(turn.public_schedule().extra_turns, vec![0, 1]);
-        assert_eq!(
-            turn.next_turn_player(&mut TurnSkips::default()),
-            PlayerId(0)
-        );
-        let schedule = turn.public_schedule();
+        assert_eq!(turn.schedule_with_actions(vec![]).extra_turns, vec![0, 1]);
+        assert_eq!(turn.commit_next_turn(), PlayerId(0));
+        let schedule = turn.schedule_with_actions(vec![]);
         assert_eq!(schedule.extra_turns, vec![1]);
         assert_eq!(schedule.resume_with, Some(1));
-        assert_eq!(
-            turn.next_turn_player(&mut TurnSkips::default()),
-            PlayerId(1)
-        );
-        assert!(turn.public_schedule().extra_turns.is_empty());
-        assert_eq!(turn.public_schedule().resume_with, Some(1));
-        assert_eq!(
-            turn.next_turn_player(&mut TurnSkips::default()),
-            PlayerId(1)
-        );
-        assert_eq!(turn.public_schedule().resume_with, None);
+        assert_eq!(turn.commit_next_turn(), PlayerId(1));
+        assert!(turn.schedule_with_actions(vec![]).extra_turns.is_empty());
+        assert_eq!(turn.schedule_with_actions(vec![]).resume_with, Some(1));
+        assert_eq!(turn.commit_next_turn(), PlayerId(1));
+        assert_eq!(turn.schedule_with_actions(vec![]).resume_with, None);
     }
 
     #[test]
@@ -1601,15 +1934,12 @@ mod schedule_tests {
                 after_main: false,
             },
             AdditionalCombat {
-                attackers: Some(CardPredicate {
-                    card_type: Some(CardType::Land),
-                    ..Default::default()
-                }),
+                attackers: Some(CardPredicate::card_type(CardType::Land)),
                 followed_by_main: false,
                 after_main: false,
             },
         ]);
-        let schedule = turn.public_schedule();
+        let schedule = turn.schedule_with_actions(vec![]);
         assert_eq!(
             schedule.additional_combats[0].attackers.as_deref(),
             Some("land creatures")
@@ -1617,7 +1947,7 @@ mod schedule_tests {
         assert!(schedule.additional_combats[1].attackers.is_none());
         turn.advance_step();
         assert_eq!(
-            turn.public_schedule()
+            turn.schedule_with_actions(vec![])
                 .current_combat
                 .unwrap()
                 .attackers
@@ -1626,12 +1956,12 @@ mod schedule_tests {
         );
         turn.current_step = 4;
         turn.advance_step();
-        let schedule = turn.public_schedule();
+        let schedule = turn.schedule_with_actions(vec![]);
         assert!(schedule.additional_combats.is_empty());
         assert!(schedule.current_combat.unwrap().attackers.is_none());
         turn.current_step = 4;
         turn.advance_step();
-        assert!(turn.public_schedule().current_combat.is_none());
+        assert!(turn.schedule_with_actions(vec![]).current_combat.is_none());
     }
 
     #[test]
@@ -1867,14 +2197,14 @@ mod schedule_tests {
             followed_by_main: true,
             after_main: false,
         });
-        assert!(turn.public_schedule().additional_combats[0].followed_by_main);
+        assert!(turn.schedule_with_actions(vec![]).additional_combats[0].followed_by_main);
         turn.additional_combats.clear();
         turn.combat_followed_by_main = true;
         while turn.current_phase_kind() != PhaseKind::Combat {
             turn.advance_step();
         }
         assert!(
-            turn.public_schedule()
+            turn.schedule_with_actions(vec![])
                 .current_combat
                 .unwrap()
                 .followed_by_main

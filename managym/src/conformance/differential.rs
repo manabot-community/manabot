@@ -7,13 +7,14 @@ use crate::{
     flow::{
         event::{DamageTarget, GameEvent},
         game::Game,
+        statics::Asker,
         turn::{CombatHitSource, DamageHistory, PlayerTurnHistory, RecordedCast, StepKind},
     },
     state::{
         ability::DayNight,
         game_object::{ObjectId, PermanentId, PlayerId},
         permanent::CounterKind,
-        predicate::GraveyardArrival,
+        predicate::{CardPredicate, GraveyardArrival},
         zone::ZoneType,
     },
 };
@@ -54,16 +55,23 @@ struct HistoryFold {
     completed: [u32; 2],
     step: Option<StepKind>,
     active_drew: bool,
+    monarch: Option<PlayerId>,
     day_night: Option<DayNight>,
     life: [Option<i32>; 2],
     turn: TurnHistory,
     previous: Option<(PlayerId, TurnHistory)>,
     damage_pairs: DamageHistory,
     combat_hits: Vec<(PlayerId, ObjectId)>,
+    /// `(combat, amount)` of every sourced damage event; the engine's
+    /// colored log is a subsequence (written only when a card reads it).
+    sourced_damage: Vec<(bool, u32)>,
     dealt_combat: HashSet<ObjectId>,
     took_damage: HashSet<PermanentId>,
     attacks: BTreeMap<ObjectId, u32>,
     counters_put: BTreeSet<(ObjectId, PlayerId, CounterKind)>,
+    /// Every permanent targeting; the engine's list is a subset (written only
+    /// when a card reads it).
+    targeted: BTreeSet<(ObjectId, PlayerId)>,
     graveyard: Vec<(ObjectId, GraveyardArrival, Option<ObjectId>)>,
     entered: Vec<(ObjectId, PlayerId)>,
 }
@@ -97,12 +105,16 @@ impl HistoryFold {
                 equal("TurnStarted.turn_number", &(self.number + 1), &turn_number)?;
                 if let Some(ended) = self.active.replace(player) {
                     self.completed[ended.0] += 1;
-                    self.previous = Some((ended, std::mem::take(&mut self.turn)));
+                    let mut completed = std::mem::take(&mut self.turn);
+                    completed.players[ended.0].postcombat_mains = 0;
+                    self.previous = Some((ended, completed));
                     self.damage_pairs = DamageHistory::default();
                     self.combat_hits.clear();
+                    self.sourced_damage.clear();
                     self.took_damage.clear();
                     self.attacks.clear();
                     self.counters_put.clear();
+                    self.targeted.clear();
                     self.graveyard.clear();
                     self.entered.clear();
                 }
@@ -120,9 +132,17 @@ impl HistoryFold {
                 }
                 match step {
                     StepKind::BeginningOfCombat => history[active.0].combat_phases += 1,
+                    StepKind::PostcombatMain => history[active.0].postcombat_mains += 1,
                     StepKind::End => history[active.0].end_steps += 1,
                     _ => {}
                 }
+            }
+            GameEvent::MonarchChanged { from, to } => {
+                equal("MonarchChanged.from", &self.monarch, &from)?;
+                if from == Some(to) {
+                    return Err("no-op MonarchChanged".into());
+                }
+                self.monarch = Some(to);
             }
             GameEvent::DayNightChanged { from, to } => {
                 equal("DayNightChanged.from", &self.day_night, &from)?;
@@ -132,12 +152,17 @@ impl HistoryFold {
                 self.day_night = Some(to);
             }
             GameEvent::CardDrawn {
+                first_in_draw_step,
                 player,
                 nth_this_turn,
             } => {
                 let draws = &mut history[player.0].cards_drawn;
                 *draws += 1;
                 equal("CardDrawn.nth_this_turn", draws, &nth_this_turn)?;
+                let first = Some(player) == self.active
+                    && self.step == Some(StepKind::Draw)
+                    && !self.active_drew;
+                equal("CardDrawn.first_in_draw_step", &first, &first_in_draw_step)?;
                 self.active_drew |= player == self.active.unwrap_or(PlayerId(0));
             }
             GameEvent::LifeChanged {
@@ -207,6 +232,7 @@ impl HistoryFold {
                 to,
                 controller,
                 discarded,
+                madness_fallback,
                 ..
             } => {
                 let left = from == Some(ZoneType::Battlefield);
@@ -223,6 +249,9 @@ impl HistoryFold {
                     let history = &mut history[lki.controller.0];
                     history.permanents_left += 1;
                     history.nonland_permanents_left += u16::from(!lki.was_land());
+                    history.creatures_left += u16::from(lki.was_creature());
+                    history.creatures_exiled +=
+                        u16::from(lki.was_creature() && to == ZoneType::Exile);
                     history.creatures_died +=
                         u16::from(lki.was_creature() && to == ZoneType::Graveyard);
                     history.nontoken_creatures_died += u16::from(
@@ -256,9 +285,14 @@ impl HistoryFold {
                 history[owner.0].permanents_returned_to_hand +=
                     u16::from(left && to == ZoneType::Hand);
                 if to == ZoneType::Graveyard {
+                    history[owner.0].descended += u16::from(
+                        card.is_card()
+                            && from.is_some_and(|zone| zone != to)
+                            && game.state.objects[object_id.slot()].types.is_permanent(),
+                    );
                     self.graveyard.push((
                         object_id,
-                        GraveyardArrival::from_move(from, discarded),
+                        GraveyardArrival::from_move(from, discarded || madness_fallback),
                         partner,
                     ));
                     if from == Some(ZoneType::Library) {
@@ -271,12 +305,16 @@ impl HistoryFold {
                 ref target,
                 amount,
                 combat,
+                only_target: _,
             } => {
                 if amount == 0 {
                     return Err("zero DamageDealt".into());
                 }
                 if let Some(source) = source.filter(|_| combat) {
                     self.dealt_combat.insert(source);
+                }
+                if source.is_some() {
+                    self.sourced_damage.push((combat, amount));
                 }
                 match *target {
                     DamageTarget::Player(player) if combat => {
@@ -330,14 +368,34 @@ impl HistoryFold {
                     return Err(format!("non-positive CountersPut: {count}"));
                 }
                 if kind == CounterKind::PlusOnePlusOne {
-                    self.turn.plus_one_counters[by.0] += count as u32;
+                    let total = &mut self.turn.plus_one_counters[by.0];
+                    *total = total.saturating_add(count as u32);
                 }
-                self.turn.counters[by.0] += count as u32;
+                let total = &mut self.turn.counters[by.0];
+                *total = total.saturating_add(count as u32);
                 self.counters_put
                     .insert((permanent_object(game, permanent)?, by, kind));
             }
-            GameEvent::PermanentSacrificed { controller, .. } => {
-                history[controller.0].permanents_sacrificed += 1
+            GameEvent::PermanentTargeted {
+                permanent,
+                by_controller,
+                ..
+            } => {
+                self.targeted
+                    .insert((permanent_object(game, permanent)?, by_controller));
+            }
+            GameEvent::PermanentSacrificed {
+                controller,
+                object_id,
+                ..
+            } => {
+                history[controller.0].permanents_sacrificed += 1;
+                let was_food = game.recorded_object_matches_predicate(
+                    object_id,
+                    &CardPredicate::subtype("Food"),
+                    Asker::Rules,
+                );
+                history[controller.0].foods_sacrificed += u16::from(was_food);
             }
             GameEvent::LoyaltyAbilityActivated { player, .. } => {
                 history[player.0].loyalty_abilities_activated += 1
@@ -364,6 +422,7 @@ impl HistoryFold {
             &self.completed,
             &turn.turns_completed,
         )?;
+        equal("monarch", &self.monarch, &game.state.monarch)?;
         equal("turn.day_night", &self.day_night, &turn.day_night)?;
         equal(
             "turn.active_drew_this_step",
@@ -401,7 +460,22 @@ impl HistoryFold {
             counters_put.as_slice(),
             turn.counters_put_this_turn.as_slice(),
         )?;
+        if let Some(entry) = turn
+            .targeted_this_turn
+            .iter()
+            .find(|entry| !self.targeted.contains(entry))
+        {
+            return Err(format!("turn.targeted_this_turn: unmatched {entry:?}"));
+        }
         self.compare_combat_hits(game, &turn.combat_hit_sources)?;
+        let mut events = self.sourced_damage.iter();
+        for dealt in turn.damage_dealt_this_turn() {
+            if !events.any(|&event| event == (dealt.combat, dealt.amount)) {
+                return Err(format!(
+                    "turn.damage_dealt_this_turn: unmatched damage {dealt:?}"
+                ));
+            }
+        }
         self.compare_graveyard(&turn.graveyard_arrivals)?;
         equal(
             "turn.entered_this_turn",
@@ -542,6 +616,7 @@ impl TurnHistory {
                 max_attack_batch_power: actual.max_attack_batch_power,
                 combat_phases: actual.combat_phases,
                 end_steps: actual.end_steps,
+                postcombat_mains: actual.postcombat_mains,
                 flipped_coin: actual.flipped_coin,
                 plays_outside_hand: actual.plays_outside_hand,
                 cards_left_graveyard: actual.cards_left_graveyard,
@@ -549,6 +624,10 @@ impl TurnHistory {
                 tokens_created: actual.tokens_created,
                 dilemmas_faced: actual.dilemmas_faced,
                 permanents_returned_to_hand: actual.permanents_returned_to_hand,
+                creatures_left: actual.creatures_left,
+                creatures_exiled: actual.creatures_exiled,
+                foods_sacrificed: actual.foods_sacrificed,
+                descended: actual.descended,
                 land_entered: false,
                 plus_one_counters_put_on_creatures: 0,
                 counters_put_on_creatures: 0,
@@ -689,6 +768,58 @@ mod tests {
     }
 
     #[test]
+    fn damage_dealt_log_keeps_controller_colors_and_kind_as_dealt() {
+        use crate::flow::{history_reads::HistoryMask, turn::RecordedDamageDealt};
+        use crate::state::mana::Color;
+        let (mut game, baseline) = board();
+        let knight = game.state.permanents[PermanentId(0)]
+            .as_ref()
+            .unwrap()
+            .object;
+        let elves = game.state.permanents[PermanentId(1)]
+            .as_ref()
+            .unwrap()
+            .object;
+        let deal = |game: &mut Game, source, player, combat| {
+            assert!(game.apply_immediate_event(ProposedEvent::Damage {
+                source: Some(source),
+                target: ProposedDamageTarget::Player(PlayerId(player)),
+                amount: 2,
+                combat,
+                cant_be_prevented: false,
+            }));
+        };
+        deal(&mut game, knight, 1, false);
+        assert!(
+            game.state.turn.damage_dealt_this_turn().is_empty(),
+            "unread log stays empty"
+        );
+
+        game.pool_history_reads = HistoryMask::DAMAGE_DEALT_LOG;
+        deal(&mut game, knight, 1, false);
+        deal(&mut game, elves, 0, true);
+        let log = game.state.turn.damage_dealt_this_turn();
+        assert_eq!(
+            log,
+            [
+                RecordedDamageDealt {
+                    controller: PlayerId(0),
+                    combat: false,
+                    amount: 2,
+                    colors: Color::White.bit(),
+                },
+                RecordedDamageDealt {
+                    controller: PlayerId(1),
+                    combat: true,
+                    amount: 2,
+                    colors: Color::Green.bit(),
+                },
+            ]
+        );
+        check_history_views(&game, &baseline).unwrap();
+    }
+
+    #[test]
     fn rejects_history_and_materialized_view_drift() {
         let (mut game, baseline) = board();
         let source = game.state.permanents[PermanentId(0)]
@@ -756,6 +887,16 @@ mod tests {
             ("turn.damage_pairs", |g| {
                 g.state.turn.damage_pairs = DamageHistory::default()
             }),
+            ("turn.damage_dealt_this_turn", |g| {
+                g.state
+                    .turn
+                    .push_damage_dealt(crate::flow::turn::RecordedDamageDealt {
+                        controller: PlayerId(0),
+                        combat: false,
+                        amount: 99,
+                        colors: 0,
+                    })
+            }),
             ("turn.combat_hit_sources", |g| {
                 g.state.turn.combat_hit_sources.clear()
             }),
@@ -769,6 +910,10 @@ mod tests {
                     .turn
                     .counters_put_this_turn
                     .push((object, PlayerId(0), CounterKind::Lore));
+            }),
+            ("turn.targeted_this_turn", |g| {
+                let object = g.state.permanents[PermanentId(0)].as_ref().unwrap().object;
+                g.state.turn.targeted_this_turn.push((object, PlayerId(0)));
             }),
             ("turn.entered_this_turn", |g| {
                 let object = g.state.permanents[PermanentId(0)].as_ref().unwrap().object;
@@ -850,8 +995,17 @@ mod tests {
                 GameEvent::CardDrawn {
                     player,
                     nth_this_turn: 1,
+                    first_in_draw_step: false,
                 },
                 "CardDrawn.nth_this_turn",
+            ),
+            (
+                GameEvent::CardDrawn {
+                    player,
+                    nth_this_turn: 2,
+                    first_in_draw_step: true,
+                },
+                "CardDrawn.first_in_draw_step",
             ),
             (
                 GameEvent::DamageDealt {
@@ -859,6 +1013,7 @@ mod tests {
                     target: DamageTarget::Player(player),
                     amount: 0,
                     combat: false,
+                    only_target: false,
                 },
                 "zero DamageDealt",
             ),

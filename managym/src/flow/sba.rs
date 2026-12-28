@@ -12,7 +12,7 @@ use crate::{
         statics::{Asker, Characteristics, LayerBoard},
     },
     state::{
-        ability::{Ability, TargetSpec, TriggerCondition},
+        ability::{IntrinsicRule, TargetSpec, TriggerCarrier, TriggerCondition, TriggeredAbility},
         card::StateBasedAction,
         effect::Modification,
         game_object::{ObjectId, ObjectKind, PermanentId, PlayerId},
@@ -254,7 +254,14 @@ impl Game {
         }
         let progress = self.perform_state_based_batch(&board, &[]);
         if progress == SbaProgress::Stable {
-            let reads = if board.sba_reads_turn_or_stack() || !self.state.transients_checked {
+            let reads = if board.sba_reads_turn_or_stack()
+                || !self.state.transients_checked
+                || self
+                    .state
+                    .players
+                    .iter()
+                    .any(|player| super::dungeon::bottommost_dungeon(player.dungeon).is_some())
+            {
                 SbaReads::TurnOrStack
             } else {
                 SbaReads::BoardOnly
@@ -289,6 +296,8 @@ impl Game {
         // CR 704.5aa joins this batch: it applies even to a permanent that
         // dies in the same check.
         let started_engines = self.start_engines(board);
+        // CR 704.5t: completing a dungeon joins this batch.
+        let started_engines = self.complete_dungeons() | started_engines;
         let mut has_non_aura_attachments = false;
         let mut has_opposing_counters = false;
         let mut has_deathtouch_damage = false;
@@ -298,7 +307,8 @@ impl Game {
             for (permanent_id, characteristics) in board.iter() {
                 let permanent = self.state.permanents[permanent_id].as_ref().unwrap();
                 has_non_aura_attachments |= permanent.attached_to.is_some()
-                    && !(board.has_auras && characteristics.has_subtype("Aura"));
+                    && (!(board.has_auras && characteristics.has_subtype("Aura"))
+                        || self.bestow_attachment_illegal(permanent_id, characteristics));
                 has_opposing_counters |= !permanent.counters.is_empty()
                     && permanent.counter_count(CounterKind::PlusOnePlusOne) > 0
                     && permanent.counter_count(CounterKind::MinusOneMinusOne) > 0;
@@ -313,8 +323,9 @@ impl Game {
                         StateBasedAction::ZeroLoyalty,
                     ))
                     || (characteristics.types.is_battle()
-                        && permanent.counter_count(CounterKind::Defense) == 0);
-                // CR 704.5f/i/v. No supported battle has a pending defeat trigger.
+                        && permanent.counter_count(CounterKind::Defense) == 0
+                        && !self.defeat_trigger_pending(permanent.object));
+                // CR 704.5f/i/v.
                 let rule = if creature && characteristics.toughness <= 0 {
                     PresentationRule::ZeroToughness
                 } else if zero_counters && planeswalker {
@@ -442,8 +453,9 @@ impl Game {
         self.remove_transient_objects() || detached
     }
 
-    /// CR 506.4: a permanent that stops being a creature is removed from
-    /// combat (Purphoros, God of the Forge below five devotion).
+    /// CR 506.4: an attacking or blocking permanent that stops being a creature,
+    /// or becomes a battle, is removed from combat (Purphoros, God of the Forge
+    /// below five devotion).
     fn remove_noncreatures_from_combat(&mut self) {
         let Some(combat) = self.state.combat.as_ref() else {
             return;
@@ -462,7 +474,11 @@ impl Game {
                 .attackers()
                 .chain(combat.attacker_to_blockers.values().flatten().copied())
                 .chain(combat.orphaned_blockers.iter().copied())
-                .filter(|&id| board.get(id).is_some_and(|view| !view.is_creature()))
+                .filter(|&id| {
+                    board
+                        .get(id)
+                        .is_some_and(|view| !view.is_creature() || view.types.is_battle())
+                })
                 .collect()
         });
         for id in departed {
@@ -496,20 +512,19 @@ impl Game {
                     let Some(view) = board.get(id) else {
                         return false;
                     };
-                    !view.has_subtype("Aura")
-                        && !(view.has_subtype("Equipment")
-                            && !view.is_creature()
-                            && self
-                                .attached_creature(id)
-                                .is_some_and(|target| !self.protected_from_permanent(target, id)))
+                    self.bestow_attachment_illegal(id, view)
+                        || !view.has_subtype("Aura")
+                            && !(view.has_subtype("Equipment")
+                                && !view.is_creature()
+                                && self.attached_creature(id).is_some_and(|target| {
+                                    !self.protected_from_permanent(target, id)
+                                }))
                 })
                 .collect()
         };
         let performed = !detached.is_empty();
         for permanent_id in detached {
-            if let Some(permanent) = self.state.permanents[permanent_id].as_mut() {
-                permanent.attached_to = None;
-            }
+            self.detach_permanent(permanent_id);
         }
         performed
     }
@@ -526,7 +541,10 @@ impl Game {
         let mut tokens_to_remove = Vec::new();
         let mut has_prepared_copy = false;
         // Both rosters, including sideboards, occupy the immutable card prefix.
-        let first_created = self.state.cards.len();
+        let first_created = self.state.cards.initial_len();
+        // The pick has moved. Remaining pack cards lose their outside-game
+        // visibility now, before another spell can resolve.
+        self.state.finish_pack();
         let created = self
             .state
             .zones
@@ -556,19 +574,7 @@ impl Game {
             };
             let from = self.state.zones.zone_of(object_id);
             match from {
-                Some(ZoneType::Library) => {
-                    self.state.forget_library_appearance(owner, object_id);
-                    self.state.library_order_pins_mut(owner).remove(&object_id);
-                    // A token's departure is public. Shift known positions at
-                    // that position without forgetting unrelated identities.
-                    let position = self
-                        .library_from_top(owner)
-                        .position(|object| object == object_id)
-                        .unwrap();
-                    self.state
-                        .known_library_mut(owner)
-                        .remove_position(position);
-                }
+                Some(ZoneType::Library) => self.forget_library_token(owner, object_id),
                 Some(ZoneType::Hand) => {
                     self.forget_hand_card(owner, Some(self.state[object_id].definition_id));
                 }
@@ -587,6 +593,39 @@ impl Game {
     /// Whether a chapter ability of this Saga has triggered and not yet left
     /// the stack: waiting to be put on it, or on it.
     fn chapter_ability_pending(&self, saga: ObjectId) -> bool {
+        self.ability_pending(saga, |condition| {
+            matches!(condition, TriggerCondition::Chapter { .. })
+        })
+    }
+
+    /// CR 704.5v: whether this battle's defeat trigger has triggered and not
+    /// yet left the stack, which keeps it from being put into a graveyard.
+    fn defeat_trigger_pending(&self, battle: ObjectId) -> bool {
+        let object = self.state.live(battle);
+        let defeat = |source: Option<ObjectId>, source_ref, inline: &Option<std::sync::Arc<_>>| {
+            source == Some(battle)
+                && source_ref == object
+                && matches!(
+                    inline.as_deref(),
+                    Some(crate::state::ability::InlineTrigger {
+                        event: TriggerCarrier::Intrinsic(IntrinsicRule::SiegeDefeat),
+                        ..
+                    })
+                )
+        };
+        self.state
+            .pending_triggers
+            .iter()
+            .any(|t| defeat(t.source_object(), t.source_ref(), &t.inline))
+            || self.state.stack_objects.iter().any(|item| {
+                matches!(item, StackObject::TriggeredAbility(a)
+                    if defeat(a.source_object(), a.source_ref(), &a.inline))
+            })
+    }
+
+    /// Whether an ability of `saga` whose condition satisfies `wanted` has
+    /// triggered and not yet left the stack: waiting to be put on it, or on it.
+    fn ability_pending(&self, saga: ObjectId, wanted: fn(&TriggerCondition) -> bool) -> bool {
         let object = self.state.live(saga);
         let is_chapter = |object_id, source_ref, inline: &Option<_>, index: usize| {
             object_id == Some(saga)
@@ -594,10 +633,7 @@ impl Game {
                 && inline.is_none()
                 && matches!(
                     self.state[saga].abilities.get(index),
-                    Some(Ability::Triggered {
-                        condition: TriggerCondition::Chapter { .. },
-                        ..
-                    })
+                    Some(TriggeredAbility { condition, .. }) if wanted(condition)
                 )
         };
         self.state.pending_triggers.iter().any(|trigger| {
@@ -656,16 +692,32 @@ impl Game {
         aura: PermanentId,
         view: &Characteristics,
     ) -> bool {
-        if !view.has_subtype("Aura") {
-            return false;
-        }
-        self.state.permanents[aura]
+        !self.is_bestowed(aura) && self.aura_misattached(aura, view)
+    }
+
+    fn aura_misattached(&self, aura: PermanentId, view: &Characteristics) -> bool {
+        view.has_subtype("Aura")
+            && self.state.permanents[aura]
+                .as_ref()
+                .is_some_and(|permanent| {
+                    permanent
+                        .attached_to
+                        .is_none_or(|host| !self.aura_can_enchant(aura, host, view))
+                })
+    }
+
+    fn is_bestowed(&self, id: PermanentId) -> bool {
+        self.state.permanents[id]
             .as_ref()
-            .is_some_and(|permanent| {
-                permanent
-                    .attached_to
-                    .is_none_or(|host| !self.aura_can_enchant(aura, host, view))
-            })
+            .and_then(|permanent| permanent.spell_entry.as_ref())
+            .and_then(|entry| entry.payment.as_ref())
+            .is_some_and(|spent| spent.was_cast_with(crate::state::permission::PlayKeyword::Bestow))
+    }
+
+    /// CR 702.103f: a bestowed Aura that is attached illegally becomes
+    /// unattached, and so a creature again, instead of going to the graveyard.
+    fn bestow_attachment_illegal(&self, id: PermanentId, view: &Characteristics) -> bool {
+        self.is_bestowed(id) && self.aura_misattached(id, view)
     }
 
     pub(super) fn aura_can_enchant(
@@ -802,8 +854,8 @@ mod tests {
                 [hand, library, exile]
             });
             let before = seats.map(|viewer| Observation::for_player(&game, viewer));
-            assert!(!game.sees_printing(manifests[2].0, seats[0]));
-            assert!(!game.sees_printing(manifests[0].0, seats[1]));
+            assert!(!game.view_for_seat(seats[0]).sees_printing(manifests[2].0));
+            assert!(!game.view_for_seat(seats[1]).sees_printing(manifests[0].0));
             game.take_observation_events();
 
             if let Some((player, effect)) = instruction {
@@ -852,7 +904,7 @@ mod tests {
                 }
                 assert!(observation.opponent_cards.is_empty());
                 for object in hidden[opponent] {
-                    let reference = game.visible_reference(object, viewer);
+                    let reference = game.view_for_seat(viewer).reference(object);
                     assert!(reference.definition.is_none() && reference.object.is_none());
                 }
                 let opposing_printing = [manifests[0].2, manifests[2].2][opponent];
@@ -905,7 +957,7 @@ mod tests {
         game.scenario_set_life(protected, 0);
         game.tick().unwrap();
         assert!(!game.is_game_over());
-        assert!(!game.sees_printing(manifest, opponent));
+        assert!(!game.view_for_seat(opponent).sees_printing(manifest));
         assert!(!game
             .take_observation_events()
             .iter()
@@ -1044,11 +1096,47 @@ mod tests {
             None,
             player,
             [affected],
+            Modification::AddTypes(vec![CardType::Enchantment]),
+            EffectDuration::EndOfTurn,
+        );
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        game.apply_continuous(
+            None,
+            player,
+            [affected],
             Modification::AddSubtypes(vec!["Aura".into()]),
             EffectDuration::EndOfTurn,
         );
         assert_eq!(game.perform_state_based_actions(), SbaProgress::Changed);
         assert!(game.permanent_object(ogre).is_none());
+    }
+
+    #[test]
+    fn only_the_intrinsic_defeat_trigger_keeps_a_siege_alive() {
+        use crate::state::{
+            ability::{IntrinsicRule, TriggerCarrier},
+            game_object::AbilitySource,
+        };
+
+        let player = PlayerId(0);
+        let name = "Invasion of Amonkhet";
+        let mut game = quiet_board_with(name);
+        let siege = game.scenario_force_battlefield(player, name, true).unwrap();
+        let battle = game.permanent_object(siege).unwrap();
+        let defeat = IntrinsicRule::SiegeDefeat.trigger();
+        let mut granted = defeat.clone();
+        granted.event = TriggerCarrier::Condition(IntrinsicRule::SiegeDefeat.condition().clone());
+        assert_eq!(
+            serde_json::to_vec(&defeat).unwrap(),
+            serde_json::to_vec(&granted).unwrap()
+        );
+        game.enqueue_inline_trigger(AbilitySource::exact(battle), player, granted, None);
+        assert!(!game.defeat_trigger_pending(battle));
+        game.state.pending_triggers_mut().clear();
+        game.enqueue_inline_trigger(AbilitySource::exact(battle), player, defeat, None);
+        assert!(game.defeat_trigger_pending(battle));
+        assert!(game.flush_triggers().is_none());
+        assert!(game.defeat_trigger_pending(battle));
     }
 
     #[test]

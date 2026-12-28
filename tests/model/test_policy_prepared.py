@@ -31,6 +31,9 @@ def spells(graph: _PolicyInput) -> list[int]:
     return [i for i, node in enumerate(graph.nodes) if object_in(node, "spell")]
 
 
+CAST_FROM_EXILE = [word("field", "cast_from"), word("variant", "ZoneType::Exile")]
+
+
 def test_soul_tether_links_its_preparer_then_resolves_twice() -> None:
     creatures = ("Konstrari Improviser", "Heartwood Crafter")
     env = priority_root(
@@ -76,7 +79,8 @@ def test_soul_tether_links_its_preparer_then_resolves_twice() -> None:
         assert [columns(graph, i)["stack_depth"] for i in (copy, original)] == [1, 2]
         assert all(columns(graph, i)["from_prepared"] for i in (copy, original))
         assert all(columns(graph, i)["is_copy"] for i in (copy, original))
-        assert graph.nodes[copy].programs == graph.nodes[original].programs == [body]
+        assert graph.nodes[copy].programs == [body]
+        assert graph.nodes[original].programs == [body, CAST_FROM_EXILE]
         choose(env, "Pass priority")
     graph = observe(env)
     (original,) = spells(graph)
@@ -100,7 +104,7 @@ def test_announced_prepared_spell_asks_for_its_own_target() -> None:
     cast = choose(env, "(Vicious Verse)")
     body = literal_parts(offer_edges(before)[cast])[0].text
     choosing = observe(env)
-    assert choosing.nodes[about(choosing)].programs == [body]
+    assert choosing.nodes[about(choosing)].programs == [body, CAST_FROM_EXILE]
     assert columns(choosing, about(choosing))["from_prepared"]
     assert ask_text(choosing) == body
     target = choose(env, "Target Opponent")

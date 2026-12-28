@@ -96,6 +96,46 @@ impl CostModification {
         self
     }
 
+    /// The variable part of the price. Its condition and target filter
+    /// still apply to each matching spell at price lock.
+    pub fn amount(&self) -> Option<&EffectValue> {
+        let amount = match &self.change {
+            CostChange::Increase(amount) | CostChange::Reduce { amount, .. } => amount,
+            CostChange::IncreaseLife(value) => return Some(value),
+            CostChange::Alternative(_) | CostChange::Loyalty(_) => return None,
+        };
+        match amount {
+            ManaAmount::Generic(value) | ManaAmount::Repeated { count: value, .. } => Some(value),
+            ManaAmount::Mana(_) => None,
+        }
+    }
+
+    pub(crate) fn lock_amount(
+        self: &Arc<Self>,
+        mut read: impl FnMut(&EffectValue) -> i32,
+    ) -> Arc<Self> {
+        let Some(value) = self.amount() else {
+            return Arc::clone(self);
+        };
+        if matches!(value, EffectValue::Fixed(_)) {
+            return Arc::clone(self);
+        }
+        let mut locked = (**self).clone();
+        match &mut locked.change {
+            CostChange::Increase(amount) | CostChange::Reduce { amount, .. } => match amount {
+                ManaAmount::Generic(value) | ManaAmount::Repeated { count: value, .. } => {
+                    *value = EffectValue::Fixed(read(value).max(0));
+                }
+                ManaAmount::Mana(_) => {}
+            },
+            CostChange::IncreaseLife(value) => {
+                *value = EffectValue::Fixed(read(value).max(0));
+            }
+            CostChange::Alternative(_) | CostChange::Loyalty(_) => {}
+        }
+        Arc::new(locked)
+    }
+
     /// Whether moving a card out of `from` and onto the stack (CR 601.2a)
     /// can change this modifier's condition or amount. Only fixed amounts,
     /// counts of permanents or of cards in other zones, unfiltered color
@@ -104,14 +144,8 @@ impl CostModification {
     /// anything else (such as power/toughness, which CDAs like Maro can tie to
     /// hand size) may.
     pub fn reads_cast_move(&self, from: ZoneType) -> bool {
-        let amount = match &self.change {
-            CostChange::Increase(amount) | CostChange::Reduce { amount, .. } => match amount {
-                ManaAmount::Generic(value) => value_reads_zones(value, [from, ZoneType::Stack]),
-                ManaAmount::Mana(_) => false,
-            },
-            CostChange::Alternative(_) | CostChange::Loyalty(_) => false,
-        };
-        amount
+        self.amount()
+            .is_some_and(|value| value_reads_zones(value, [from, ZoneType::Stack]))
             || self
                 .condition
                 .as_ref()
@@ -122,19 +156,22 @@ impl CostModification {
 fn value_reads_zones(value: &EffectValue, zones: [ZoneType; 2]) -> bool {
     match value {
         EffectValue::Fixed(_) => false,
-        EffectValue::PermanentsEnteredThisTurn { .. } | EffectValue::AttackedThisTurn(_) => false,
+        EffectValue::PermanentsEnteredThisTurn { .. }
+        | EffectValue::AttackedThisTurn(_)
+        | EffectValue::AttackedThisTurnBy { .. }
+        | EffectValue::CreaturesDiedThisTurn { .. } => false,
         EffectValue::DistinctPermanentNames(predicate)
         | EffectValue::MostPermanentsSharingName(predicate) => {
-            predicate.source_relation.is_some() || zones.contains(&ZoneType::Battlefield)
+            predicate.source_relation().is_some() || zones.contains(&ZoneType::Battlefield)
         }
         EffectValue::Objects { of, in_zone: None } => match of.as_ref() {
-            ObjectSelector::Each {
-                clause,
-                except: None,
-                max_mana_value: None,
-                exact_mana_value: None,
-                ..
-            } => zones.into_iter().any(|zone| clause.accepts_zone(zone)),
+            ObjectSelector::Each(each)
+                if each.except.is_none()
+                    && each.max_mana_value.is_none()
+                    && each.exact_mana_value.is_none() =>
+            {
+                zones.into_iter().any(|zone| each.clause.accepts_zone(zone))
+            }
             _ => true,
         },
         EffectValue::Property {
@@ -142,14 +179,14 @@ fn value_reads_zones(value: &EffectValue, zones: [ZoneType; 2]) -> bool {
             property: ObjectProperty::Colors,
             ..
         } => match of.as_ref() {
-            ObjectSelector::Each {
-                clause,
-                except: None,
-                max_mana_value: None,
-                exact_mana_value: None,
-                ..
-            } if clause.predicate.is_default() && clause.any_of.is_empty() => {
-                zones.into_iter().any(|zone| clause.accepts_zone(zone))
+            ObjectSelector::Each(each)
+                if each.except.is_none()
+                    && each.max_mana_value.is_none()
+                    && each.exact_mana_value.is_none()
+                    && each.clause.predicate.is_default()
+                    && each.clause.any_of.is_empty() =>
+            {
+                zones.into_iter().any(|zone| each.clause.accepts_zone(zone))
             }
             _ => true,
         },
@@ -159,6 +196,7 @@ fn value_reads_zones(value: &EffectValue, zones: [ZoneType; 2]) -> bool {
         EffectValue::Player {
             who: PlayerSelector::You | PlayerSelector::EachOpponent | PlayerSelector::EachPlayer,
             quantity,
+            ..
         } => match quantity {
             PlayerQuantity::CardsInHand => zones.contains(&ZoneType::Hand),
             PlayerQuantity::CardsInLibrary => zones.contains(&ZoneType::Library),
@@ -169,6 +207,7 @@ fn value_reads_zones(value: &EffectValue, zones: [ZoneType; 2]) -> bool {
             | PlayerQuantity::ExtraTurnsBegun
             | PlayerQuantity::TotalCounters
             | PlayerQuantity::Counters(_)
+            | PlayerQuantity::RingTemptations
             | PlayerQuantity::Speed => false,
             PlayerQuantity::PartySize => zones.contains(&ZoneType::Battlefield),
         },
@@ -232,6 +271,8 @@ pub enum CostSubject {
     /// "This Equipment's equip abilities": activations of this permanent's
     /// own abilities, only those of `ability` when given.
     ThisActivated { ability: Option<ActivatedKind> },
+    /// Plotting a card from hand, a special action (CR 116.2k, 702.170a).
+    Plot,
 }
 
 /// A keyword activated ability that cost effects name.
@@ -253,6 +294,8 @@ pub enum ActivatedKind {
     PowerUp,
     /// Exhaust (CR 702.177a), mana abilities included.
     Exhaust,
+    /// Boast (CR 702.142a).
+    Boast,
 }
 
 impl CostSubject {
@@ -312,6 +355,24 @@ pub enum CastOrigin {
     Graveyard,
     /// A spell cast from either zone (CR 601.2a, 601.2f).
     GraveyardOrExile,
+    /// A spell cast from exile (CR 601.2a, 601.2f).
+    Exile,
+}
+
+impl CastOrigin {
+    pub fn is_any(&self) -> bool {
+        *self == Self::Any
+    }
+
+    pub fn matches(self, zone: Option<ZoneType>) -> bool {
+        match self {
+            Self::Any => true,
+            Self::OutsideHand => zone != Some(ZoneType::Hand),
+            Self::Graveyard => zone == Some(ZoneType::Graveyard),
+            Self::GraveyardOrExile => matches!(zone, Some(ZoneType::Graveyard | ZoneType::Exile)),
+            Self::Exile => zone == Some(ZoneType::Exile),
+        }
+    }
 }
 
 // Cost modifications live in shared statics or ability lists. Keep the
@@ -357,6 +418,12 @@ pub enum CostTarget {
 pub enum ManaAmount {
     Generic(EffectValue),
     Mana(ManaCost),
+    /// `mana` once for each of `count` (CR 118.7b, 601.2f): Eluge's "{U} less
+    /// for each land you control with a flood counter on it".
+    Repeated {
+        mana: ManaCost,
+        count: EffectValue,
+    },
 }
 
 impl From<i32> for ManaAmount {
@@ -396,6 +463,8 @@ pub enum CostChange {
     },
     Alternative(ManaCost),
     Loyalty(i32),
+    /// An additional cost of paying this much life (CR 118.8, 601.2f).
+    IncreaseLife(EffectValue),
 }
 
 #[cfg(test)]
@@ -423,10 +492,9 @@ mod tests {
         );
         let filtered_colors = CostModification::reduce(
             CostSubject::This,
-            ObjectSelector::each_you_control(CardPredicate {
-                min_power: Some(4),
-                ..CardPredicate::creature()
-            })
+            ObjectSelector::each_you_control(
+                CardPredicate::creature().with(|fields| fields.min_power = Some(4)),
+            )
             .property(ObjectProperty::Colors, Aggregate::Distinct),
         );
 
@@ -437,6 +505,31 @@ mod tests {
     }
 
     #[test]
+    fn spell_cost_locks_repeated_mana_but_one_shot_prices_at_announcement() {
+        use crate::effect::Modification;
+        let modifier = Arc::new(CostModification::reduce_with_floor(
+            CostSubject::This,
+            ManaAmount::Repeated {
+                mana: ManaCost::default(),
+                count: EffectValue::X,
+            },
+            1,
+        ));
+        let resolve = |value: &EffectValue| {
+            assert_eq!(value, &EffectValue::X);
+            3
+        };
+        let locked = Modification::SpellCost(modifier.clone()).resolve(resolve);
+        let Modification::SpellCost(fixed) = locked else {
+            panic!()
+        };
+        assert_eq!(fixed.amount(), Some(&EffectValue::Fixed(3)));
+        assert_eq!(modifier.amount(), Some(&EffectValue::X));
+        let live = Modification::NextSpellCost(modifier.clone()).resolve(|_| panic!());
+        assert_eq!(live, Modification::NextSpellCost(modifier));
+    }
+
+    #[test]
     fn reads_cast_move_reads_only_the_moved_from_zone_size_and_not_speed() {
         let player = |quantity| {
             CostModification::reduce(
@@ -444,6 +537,7 @@ mod tests {
                 EffectValue::Player {
                     who: PlayerSelector::You,
                     quantity,
+                    aggregate: Default::default(),
                 },
             )
         };

@@ -209,7 +209,7 @@ fn manual_payment_eight_forests_and_one_mountain_folds_to_two_taps() {
         .filter_map(|a| match a {
             Action::TapForMana { permanent, .. } => {
                 let obj = game.permanent_object(*permanent).unwrap();
-                Some(game.state[obj].name.clone())
+                Some(game.state[obj].name.to_string())
             }
             _ => None,
         })
@@ -376,6 +376,8 @@ fn distinguishing_permanent_state_blocks_interchangeability() {
         payment: Some(Default::default()),
         cast_from: None,
         cast_keyword: None,
+        gift_recipient: None,
+        cast_spell: None,
     });
     let mut receipt_b = managym::state::payment::PaymentReceipt::default();
     receipt_b.pay_life(2);
@@ -385,6 +387,8 @@ fn distinguishing_permanent_state_blocks_interchangeability() {
         payment: Some(receipt_b),
         cast_from: None,
         cast_keyword: None,
+        gift_recipient: None,
+        cast_spell: None,
     });
     entry_game.state.permanents[p0]
         .as_mut()
@@ -406,8 +410,28 @@ fn distinguishing_permanent_state_blocks_interchangeability() {
         payment: Some(Default::default()),
         cast_from: None,
         cast_keyword: None,
+        gift_recipient: None,
+        cast_spell: None,
     }));
     assert!(!entry_game.interchangeable(o0, o1));
+
+    // Different promised gift recipients stay distinct.
+    let mut gift_game = game.clone();
+    for (perm, recipient) in [(p0, Some(PlayerId(0))), (p1, Some(PlayerId(1)))] {
+        gift_game.state.permanents[perm]
+            .as_mut()
+            .unwrap()
+            .spell_entry = Some(std::sync::Arc::new(SpellEntry {
+            announced_costs: Default::default(),
+            x: 0,
+            payment: Some(Default::default()),
+            cast_from: None,
+            cast_keyword: None,
+            gift_recipient: recipient,
+            cast_spell: None,
+        }));
+    }
+    assert!(!gift_game.interchangeable(o0, o1));
 }
 
 #[test]
@@ -1121,6 +1145,7 @@ fn revealed_hand_folding_hides_opponent_drawn_this_turn() {
             controller,
             duration: PlayerControlDuration::NextTurn,
             active: true,
+            extra_turn_after: false,
         });
         resolve_duress(&mut controlled);
         let space = controlled.action_space().unwrap();
@@ -1777,6 +1802,8 @@ fn action_key(game: &Game, label: &str, action: &Action) -> String {
         | Action::ScryCard { object, .. }
         | Action::LearnTakeLesson { object, .. }
         | Action::LearnDiscard { object, .. }
+        | Action::UnlockDoor { object, .. }
+        | Action::LockDoor { object, .. }
         | Action::SelectCard { object, .. }
         | Action::TakeCompanion { object, .. } => object_signature(game, object),
         Action::ActivateAbility { permanent, .. }
@@ -1854,7 +1881,7 @@ fn snapshot_trace(game: &Game) -> TraceStep {
             .zones
             .zone_objects(ZoneType::Library, seat)
             .iter()
-            .map(|&o| game.state[o].name.clone())
+            .map(|&o| game.state[o].name.to_string())
             .collect();
         zones.push(lib);
     }
@@ -3129,7 +3156,7 @@ fn lands_that_paid_a_resolved_spell_stay_interchangeable() {
         .filter_map(|a| match a {
             Action::TapForMana { permanent, .. } => {
                 let obj = game.permanent_object(*permanent).unwrap();
-                Some(game.state[obj].name.clone())
+                Some(game.state[obj].name.to_string())
             }
             _ => None,
         })
@@ -3297,7 +3324,9 @@ fn history_folding_is_independent_of_a_closed_opposing_roster() {
 
 #[test]
 fn counter_history_readers_distinguish_counters_put_this_turn() {
-    use managym::state::ability::{Ability, Actor, Condition, Effect, TriggerCondition, TurnStep};
+    use managym::state::ability::{
+        Actor, Condition, Effect, TriggerCondition, TriggeredAbility, TurnStep,
+    };
 
     let entries = [("Mountain", 24), ("Gray Ogre", 16)];
     let mut game = position(&["Mountain"], &entries, "Gray Ogre");
@@ -3311,7 +3340,7 @@ fn counter_history_readers_distinguish_counters_put_this_turn() {
         .unwrap();
     let o0 = game.permanent_object(reader0).unwrap();
     let o1 = game.permanent_object(reader1).unwrap();
-    let reader_ability = Ability::Triggered {
+    let reader_ability = TriggeredAbility {
         condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
         intervening_if: Some(Condition::PutCounterOnSourceThisTurn { kind: None }),
         program: vec![Effect::gain_life(1)].into(),
@@ -3347,9 +3376,39 @@ fn counter_history_readers_distinguish_counters_put_this_turn() {
 }
 
 #[test]
+fn targeted_history_readers_distinguish_who_targeted_this_turn() {
+    let challenger = "Emberheart Challenger";
+    let entries = [("Mountain", 24), (challenger, 16)];
+    let mut game = position(&["Mountain"], &entries, challenger);
+    let p0 = PlayerId(0);
+    let p1 = PlayerId(1);
+    let left = game
+        .scenario_force_battlefield(p0, challenger, false)
+        .unwrap();
+    let right = game
+        .scenario_force_battlefield(p0, challenger, false)
+        .unwrap();
+    let o0 = game.permanent_object(left).unwrap();
+    let o1 = game.permanent_object(right).unwrap();
+    assert!(game.interchangeable(o0, o1));
+
+    // Valiant reads whether its controller targeted it this turn.
+    game.state.turn.record_targeted(o0, p0);
+    assert!(!game.interchangeable(o0, o1));
+    game.state.turn.record_targeted(o1, p0);
+    assert!(game.interchangeable(o0, o1));
+
+    // An opponent's targeting of only one is a different history.
+    game.state.turn.record_targeted(o0, p1);
+    assert!(!game.interchangeable(o0, o1));
+    game.state.turn.record_targeted(o1, p1);
+    assert!(game.interchangeable(o0, o1));
+}
+
+#[test]
 fn granted_source_history_reader_distinguishes_combat_damage() {
     use managym::state::{
-        ability::{Ability, Actor, Condition, Effect, TriggerCondition, TurnStep},
+        ability::{Actor, Condition, Effect, TriggerCondition, TriggeredAbility, TurnStep},
         card::StaticScope,
         predicate::CardPredicate,
     };
@@ -3374,7 +3433,7 @@ fn granted_source_history_reader_distinguishes_combat_damage() {
     let grant = StaticAbility::continuous(
         StaticScope::you_control(CardPredicate::creature()),
         None,
-        vec![Modification::GrantTriggered(Box::new(Ability::Triggered {
+        vec![Modification::GrantTriggered(Box::new(TriggeredAbility {
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
             intervening_if: Some(Condition::SourceDealtCombatDamage),
             program: vec![Effect::gain_life(1)].into(),
@@ -3617,7 +3676,7 @@ fn cant_attack_alone_identical_partners_keep_one_path_per_count_and_target_seque
 
 #[test]
 fn cant_attack_alone_forced_partner_command_survives_cold_restore() {
-    use managym::{agent::env::GameSnapshot, decision::Command, flow::state_edit::GameStateEdit};
+    use managym::{decision::Command, flow::state_edit::GameStateEdit};
     let ajani = "Ajani, Caller of the Pride";
     let mut env = Env::new(487, false, false);
     env.reset(GameSetup::from(vec![
@@ -3692,6 +3751,92 @@ fn cant_attack_alone_forced_partner_command_survives_cold_restore() {
         offer_id: attack_ajani.id.0,
         object_preconditions: vec![address.clone()],
     };
+    assert_cold_combat_command(env, command);
+}
+
+const BEAST: &str = "token.beast_4_4_w_cant_attack_or_block_alone";
+
+#[test]
+fn cant_block_alone_forced_partner_command_survives_cold_restore() {
+    use managym::{decision::Command, flow::state_edit::GameStateEdit};
+    let mut env = Env::new(487, false, false);
+    env.reset(GameSetup::from(vec![
+        PlayerConfig::new(
+            "attacker",
+            deck(&[("Mountain", 24), ("Gray Ogre", 8), ("Hill Giant", 8)]),
+        ),
+        PlayerConfig::new("defender", deck(&[("Plains", 40)])),
+    ]))
+    .unwrap();
+    env.step(0).unwrap();
+    env.step(0).unwrap();
+    for name in ["Gray Ogre", "Hill Giant"] {
+        env.edit_game_state([GameStateEdit::MoveToBattlefield {
+            player: 0,
+            name: name.into(),
+            zone: None,
+            controller: None,
+            ready: true,
+            tapped: false,
+            attached_to: None,
+        }])
+        .unwrap();
+    }
+    for _ in 0..2 {
+        env.edit_game_state([GameStateEdit::CreateToken {
+            key: BEAST.into(),
+            controller: 1,
+            ready: true,
+            tapped: false,
+        }])
+        .unwrap();
+    }
+    // Block prompts don't issue addresses. Bind both possible targets when
+    // they are offered as attackers, then carry them through the declaration.
+    let mut targets = Vec::new();
+    loop {
+        let space = env.decision_observation().unwrap().action_space;
+        match space.action_space_type {
+            ActionSpaceKind::DeclareBlocker => break,
+            ActionSpaceKind::DeclareAttacker => {
+                if targets.is_empty() {
+                    targets = env.semantic_decision_frame().unwrap().object_candidates;
+                    assert_eq!(targets.len(), 2);
+                }
+                env.step(0).unwrap();
+            }
+            _ => {
+                let pass = space
+                    .actions
+                    .iter()
+                    .position(|a| a.action_type == ActionType::PriorityPassPriority)
+                    .unwrap();
+                env.step(pass as i64).unwrap();
+            }
+        }
+    }
+    env.step(0).unwrap();
+    let frame = env.semantic_decision_frame().unwrap();
+    assert_eq!(frame.offers.len(), 2);
+    let space = env.decision_observation().unwrap().action_space;
+    assert_eq!(space.action_space_type, ActionSpaceKind::DeclareBlocker);
+    // Both choices name a blocker and an attacker. Declining has no target.
+    assert!(space
+        .actions
+        .iter()
+        .all(|a| a.declared == Some(true) && a.focus.len() == 2));
+    assert_ne!(space.actions[0].focus[1], space.actions[1].focus[1]);
+    let command = Command {
+        command_id: "second-beast-blocks".into(),
+        expected_revision: frame.revision,
+        offer_id: frame.offers[1].id.0,
+        object_preconditions: targets,
+    };
+    assert_cold_combat_command(env, command);
+}
+
+fn assert_cold_combat_command(mut env: Env, command: managym::decision::Command) {
+    use managym::agent::env::GameSnapshot;
     let recorded = serde_json::to_string(&command).unwrap();
     let replay = env.snapshot().unwrap().to_replay_json().unwrap();
     let mut restored = GameSnapshot::from_replay_json(&replay)
@@ -3720,4 +3865,43 @@ fn cant_attack_alone_preview_explains_auto_declared_partner() {
     let preview = game.preview(Some(&decision.address), &alone).unwrap();
     assert_eq!(preview.refused.unwrap().reason, "Gray Ogre must attack.");
     assert!(game.submit(Some(&decision.address), &alone).is_err());
+}
+
+#[test]
+fn cant_block_alone_identical_blockers_refuse_one_and_keep_each_legal_count() {
+    use managym::flow::decision_group::{DecisionChoice, PlannedBlock};
+    let mut game = position(
+        &["Mountain"],
+        &[("Mountain", 24), ("Gray Ogre", 16)],
+        "Gray Ogre",
+    );
+    let defender = PlayerId(1);
+    let attacker = create_ready_token(&mut game, PlayerId(0));
+    let blockers = [(); 3].map(|_| game.create_token(BEAST, defender).unwrap());
+    declare_all_attackers_and_advance_to_blockers(&mut game, PlayerId(0));
+    let address = game.decision(Some(defender)).unwrap().address;
+    let plan = DecisionChoice::DeclareBlockers {
+        blocks: vec![PlannedBlock {
+            blocker: render_perm(&game, blockers[0]),
+            attacker: render_perm(&game, attacker),
+        }],
+    };
+    let before = game.state.deterministic_hash();
+    let refusal = game
+        .preview(Some(&address), &plan)
+        .unwrap()
+        .refused
+        .unwrap();
+    let error = game.submit(Some(&address), &plan).unwrap_err();
+    assert_eq!(error.0, format!("decision refused: {}", refusal.reason));
+    assert_eq!(game.state.deterministic_hash(), before);
+    let from = game.state.observation_events.len();
+    let mut leaves = Vec::new();
+    explore_declaration_leaves(&game, ActionSpaceKind::DeclareBlocker, &mut leaves);
+    let mut counts: Vec<_> = leaves
+        .iter()
+        .map(|g| declared_blocker_counts(g, from, 1)[0])
+        .collect();
+    counts.sort();
+    assert_eq!(counts, [0, 2, 3]);
 }

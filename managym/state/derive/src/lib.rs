@@ -25,6 +25,7 @@ struct AuthorAttrs {
     runtime: bool,
     integer: bool,
     bare: bool,
+    mana_bare: bool,
 }
 
 fn author_attrs(list: &[Attribute]) -> syn::Result<AuthorAttrs> {
@@ -52,6 +53,8 @@ fn author_attrs(list: &[Attribute]) -> syn::Result<AuthorAttrs> {
                 out.integer = true;
             } else if meta.path.is_ident("bare") {
                 out.bare = true;
+            } else if meta.path.is_ident("mana_bare") {
+                out.mana_bare = true;
             } else {
                 return Err(meta.error("unknown author attribute"));
             }

@@ -10,13 +10,14 @@ use crate::{
     cards::{
         content_pack::default_content_pack,
         names::{NameOption, NameScope, NameVocabulary},
-        tokens::{definition_tokens_unchecked, name_value, TokenKind},
+        tokens::{copiable_definition_tokens_unchecked, name_value, TokenKind},
     },
     flow::{
         decision::{AfterNaming, Decision, EffectFrame, FrameCompletion},
         proposed_event::{
-            DiscardCause, EventBatch, EventBinding, MemberQuestion, ProposedDamageTarget,
-            ProposedEvent, ReplacementCandidate, TokenSource, ZoneEntry,
+            CandidateEffect, DiscardCause, EventBatch, EventBinding, MemberQuestion,
+            ProposedDamageTarget, ProposedEvent, ReplacementCandidate, ReplacementFocus,
+            TokenSource, ZoneEntry,
         },
     },
     state::{
@@ -36,6 +37,7 @@ pub(super) fn exile_instead_of_graveyard() -> Result<Program, PolicyInputError> 
         what: GraveyardMover::This,
         to: ReplacementZone::Exile,
         counter: None,
+        linked: false,
     })
 }
 
@@ -81,7 +83,7 @@ fn token_program(source: &TokenSource) -> Result<Program, PolicyInputError> {
             let printed = values.definition_id.and_then(|d| pack.definition(d));
             if printed.is_none_or(|node| node.printed != values.definition.printed) {
                 text.extend(
-                    definition_tokens_unchecked(&values.definition, pack)
+                    copiable_definition_tokens_unchecked(values, pack)
                         .map_err(|e| PolicyInputError::projection(e.to_string()))?
                         .into_iter()
                         .map(|(k, v)| (k as u16, v)),
@@ -177,7 +179,7 @@ impl Projection<'_> {
         if let Some(&node) = self.cards.get(&object) {
             return Some(node);
         }
-        let reference = self.game.visible_reference(object, self.viewer);
+        let reference = self.view.reference(object);
         reference.definition?;
         let node = self.reference_node(object, reference);
         self.cards.insert(object, node);
@@ -198,7 +200,7 @@ impl Projection<'_> {
         if let Some(&node) = self.cards.get(&object) {
             return Some(node);
         }
-        let record = self.game.state.entry_object(object);
+        let record = self.view.game.state.entry_object(object);
         let node = self.node(
             NodeData::Object(self.live_frame(object, record, record.keywords)),
             Some(record.definition_id),
@@ -226,7 +228,7 @@ impl Projection<'_> {
             EntryFace::Melded { result, .. } => {
                 terms.push((TokenKind::DefinitionRef as u16, result.0 as i32))
             }
-            EntryFace::Front | EntryFace::FaceDown => {}
+            EntryFace::Front | EntryFace::FaceDown | EntryFace::Cloaked => {}
         }
         for counter in entry.counters.iter() {
             terms.extend(program(&counter)?);
@@ -237,14 +239,14 @@ impl Projection<'_> {
         }
         if let Some(defender) = entry
             .attack_target
-            .and_then(|t| self.game.attack_target_subject(t))
+            .and_then(|t| self.view.game.attack_target_subject(t))
         {
             let node = self.target(defender);
             self.context.push(((EdgeKind::Attacks, None), node));
         }
         if let Some(attacker) = entry.blocked_attacker {
             terms.push(EventWord::EntersBlocking.word());
-            if let Ok(attacker) = self.game.lookup_current_permanent(attacker) {
+            if let Ok(attacker) = self.view.game.lookup_current_permanent(attacker) {
                 let node = self.target(Target::Permanent(attacker));
                 self.context.push(((EdgeKind::Blocks, None), node));
             }
@@ -354,10 +356,10 @@ impl Projection<'_> {
                     source = match (discard, &frame.completion) {
                         (DiscardCause::Effect { source, .. }, _) => source,
                         (DiscardCause::Cost(_), FrameCompletion::CostStep { payment, .. }) => {
-                            self.game.payment_source_object(&payment.operation)
+                            self.view.game.payment_source_object(&payment.operation)
                         }
                         (DiscardCause::Cost(_), FrameCompletion::Paid { payment, .. }) => {
-                            self.game.payment_source_object(&payment.operation)
+                            self.view.game.payment_source_object(&payment.operation)
                         }
                         (DiscardCause::Cost(_), FrameCompletion::Activated { ability, .. }) => {
                             Some(ability.source_object)
@@ -398,6 +400,7 @@ impl Projection<'_> {
                 }
                 self.entry_terms(entry, &mut terms)?;
                 if self
+                    .view
                     .game
                     .tokens_enter_attacking(&batch.binding, *controller, entry)
                 {
@@ -416,10 +419,14 @@ impl Projection<'_> {
                 Some(self.target(Target::Player(*player))),
                 frame.source(),
             ),
-            ProposedEvent::BeginExtraTurn { player } => (
-                EventWord::BeginExtraTurn,
+            ProposedEvent::BeginTurn(next) => (
+                if next.extra {
+                    EventWord::BeginExtraTurn
+                } else {
+                    EventWord::BeginTurn
+                },
                 Vec::new(),
-                Some(self.target(Target::Player(*player))),
+                Some(self.target(Target::Player(next.player))),
                 None,
             ),
             ProposedEvent::Mill { player, count } => (
@@ -428,9 +435,15 @@ impl Projection<'_> {
                 Some(self.target(Target::Player(*player))),
                 frame.source(),
             ),
-            ProposedEvent::Connive { conniver, .. } => (
+            ProposedEvent::Connive {
+                conniver, count, ..
+            } => (
                 EventWord::Connive,
-                program(&())?,
+                if *count == 1 {
+                    program(&())?
+                } else {
+                    program(count)?
+                },
                 self.replacement_object(*conniver),
                 frame.source(),
             ),
@@ -469,6 +482,7 @@ impl Projection<'_> {
         };
         self.ask_term = Some(AskTerm::EntersAsCopy);
         let replacement = self
+            .view
             .game
             .entry_copy_replacement(event, replacement_index)
             .ok_or_else(|| PolicyInputError::projection("missing entry copy replacement"))?;
@@ -556,13 +570,19 @@ impl Projection<'_> {
     ) -> Result<(), PolicyInputError> {
         self.ask_term = Some(AskTerm::Chosen);
         self.ask_text.extend(program(&kind)?);
-        self.offers(actions, |view, action| {
+        self.offers(actions, |projection, action| {
             let Action::ChooseMode { mode, player } = action else {
                 return Err(unsupported(action));
             };
             let operand = match (&kind, scope.option(*mode)) {
                 (ValueChoiceKind::Color, Some(NameOption::Name(row))) => {
                     program(&Color::COLORS[row])?
+                }
+                (ValueChoiceKind::ColorOrColorless, Some(NameOption::Name(row))) => {
+                    program(&Color::COLORS_OR_COLORLESS[row])?
+                }
+                (ValueChoiceKind::PlayerCountersToPay(_), Some(NameOption::Name(row))) => {
+                    number(row as i32)
                 }
                 (ValueChoiceKind::CreatureType, Some(NameOption::Name(row))) => {
                     program(&creature_type_names()[row])?
@@ -576,16 +596,20 @@ impl Projection<'_> {
                     program(&crate::state::subtype::LORWYN_CREATURE_TYPES[row])?
                 }
                 (ValueChoiceKind::Opponent, Some(NameOption::Name(_))) => {
-                    let opponent = view.target(Target::Player(view.game.next_player(*player)));
+                    let opponent = projection
+                        .target(Target::Player(projection.view.game.next_player(*player)));
                     return Ok((Program::new(), Some(opponent)));
                 }
                 (ValueChoiceKind::Player, Some(NameOption::Name(row))) => {
                     let seat = if row == 0 {
                         *player
                     } else {
-                        view.game.next_player(*player)
+                        projection.view.game.next_player(*player)
                     };
-                    return Ok((Program::new(), Some(view.target(Target::Player(seat)))));
+                    return Ok((
+                        Program::new(),
+                        Some(projection.target(Target::Player(seat))),
+                    ));
                 }
                 (ValueChoiceKind::Number { min, .. }, Some(NameOption::Name(row))) => {
                     number(i32::from(*min) + row as i32)
@@ -608,7 +632,10 @@ impl Projection<'_> {
                 (ValueChoiceKind::Parity, Some(NameOption::Name(row))) => {
                     program(&crate::state::permanent::Parity::ALL[row])?
                 }
-                (ValueChoiceKind::LifeToPay, Some(NameOption::Group(group))) => literal(
+                (
+                    ValueChoiceKind::LifeToPay | ValueChoiceKind::PlayerCountersToPay(_),
+                    Some(NameOption::Group(group)),
+                ) => literal(
                     Some(TextTerm::Group.word()),
                     [number(group.start as i32), number((group.end - 1) as i32)].concat(),
                 ),
@@ -654,7 +681,7 @@ impl Projection<'_> {
                     filter: scope.filter,
                 }])?;
                 let span = self.instruction_span(node, text);
-                if let Some(target) = self.game.selected_player(player, frame) {
+                if let Some(target) = self.view.game.selected_player(player, frame) {
                     let target = self.target(Target::Player(target));
                     self.instruction_edge(node, span, answer(AnswerLabel::Target), target, 0);
                 }
@@ -685,6 +712,72 @@ impl Projection<'_> {
         })
     }
 
+    /// CR 614.9: the controller of a depleting redirection divides it among
+    /// the damaged recipients. Each settled recipient keeps its amount as an
+    /// edge to the destination; the offers are the amounts the current
+    /// recipient may give up. The shield's own source has usually left the
+    /// stack by now, so recipients and destination carry the choice.
+    pub(super) fn redirection_allocation(
+        &mut self,
+        frame: &EffectFrame,
+        allocation: &crate::flow::proposed_event::RedirectionAllocation,
+        actions: &[Action],
+    ) -> Result<(), PolicyInputError> {
+        let recipient_of = |this: &mut Self, target: ProposedDamageTarget| match target {
+            ProposedDamageTarget::Player(seat) => Ok(this.target(Target::Player(seat))),
+            ProposedDamageTarget::Object(object) => this.card(object),
+        };
+        self.ask_term = Some(AskTerm::Replacements);
+        self.remaining = Some(allocation.remaining as i32);
+        let destination = recipient_of(self, allocation.destination)?;
+        let batch = frame
+            .batch
+            .as_ref()
+            .ok_or_else(|| PolicyInputError::projection("missing replacement batch"))?;
+        let damage_source = |member: usize| match batch.events.get(member).map(|e| &e.event) {
+            Some(ProposedEvent::Damage { source, .. }) => *source,
+            _ => None,
+        };
+        for recipient in &allocation.recipients {
+            let incoming = recipient_of(self, recipient.target)?;
+            if let Some(from) =
+                damage_source(recipient.member).and_then(|object| self.replacement_object(object))
+            {
+                self.edge(from, incoming, answer(AnswerLabel::Damage))
+                    .literal
+                    .extend(number(recipient.amount as i32));
+            }
+        }
+        for (recipient, &moved) in allocation.recipients.iter().zip(&allocation.allocated) {
+            let settled = recipient_of(self, recipient.target)?;
+            self.edge(settled, destination, answer(AnswerLabel::Damage))
+                .literal
+                .extend(number(moved as i32));
+        }
+        let current = allocation
+            .current()
+            .ok_or_else(|| PolicyInputError::projection("redirection already allocated"))?;
+        let recipient = recipient_of(self, current.target)?;
+        self.ask_on(recipient);
+        self.ask_text.push(EventWord::Damage.word());
+        self.ask_text.extend(number(current.amount as i32));
+        if let Some(node) =
+            damage_source(current.member).and_then(|object| self.replacement_object(object))
+        {
+            self.context.push(((EdgeKind::Source, None), node));
+        }
+        self.context
+            .push((answer(AnswerLabel::Recipient), recipient));
+        self.context
+            .push((answer(AnswerLabel::Target), destination));
+        self.offers(actions, |_, action| {
+            let Action::ChooseMode { mode, .. } = action else {
+                return Err(unsupported(action));
+            };
+            Ok((number(*mode as i32), None))
+        })
+    }
+
     /// One CR 616.1 choice applies to the batch member at the engine's cursor.
     /// Only published actions are offers: a payment can exclude some candidates.
     pub(super) fn replacement_order(
@@ -704,7 +797,12 @@ impl Projection<'_> {
                 _ => return Err(unsupported(action)),
             };
             let candidate = candidates.get(*mode).ok_or_else(|| unsupported(action))?;
-            let mut text = program(&candidate.effect)?;
+            let mut text = match &candidate.effect {
+                CandidateEffect::Declared(effect) => {
+                    program(crate::cards::tokens::public_replacement(effect).as_ref())?
+                }
+                other => program(other)?,
+            };
             // A resolved shield is on its recipient. Its creator may have left.
             if let Some(definition) = candidate.source_definition.and_then(|d| d.catalog_id()) {
                 super::append_term(
@@ -715,7 +813,10 @@ impl Projection<'_> {
                     ),
                 );
             }
-            let focus = view.replacement_object(candidate.source());
+            let focus = match candidate.focus() {
+                ReplacementFocus::Object(object) => view.replacement_object(object),
+                ReplacementFocus::Player(player) => Some(view.target(Target::Player(player))),
+            };
             Ok((text, focus))
         })
     }

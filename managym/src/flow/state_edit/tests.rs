@@ -22,7 +22,7 @@ use crate::{
         game::Game,
         proposed_event::ZoneEntry,
         statistics::{reduce_capture, Statistics},
-        trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent, ExileLink},
+        trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent, ExileLink, ExileReturn},
     },
     state::{
         ability::{AbilitySet, DelayedExpiry, DelayedFrequency},
@@ -250,7 +250,7 @@ fn quiet_entry_preserves_hand_and_library_knowledge_and_retires_history_links() 
         .find(|&object| !game.state[object].types.is_instant_or_sorcery())
         .unwrap();
     let known = game.state[hand].definition_id;
-    let hand_name = game.state[hand].name.clone();
+    let hand_name = game.state[hand].name.to_string();
     game.set_known_hand_count(HERO, known, 1);
     game.process_game_events();
     let graveyard = game.state[graveyard].id.0 as i32;
@@ -273,13 +273,13 @@ fn quiet_entry_preserves_hand_and_library_knowledge_and_retires_history_links() 
     assert_eq!(game.state.zones.size(ZoneType::Hand, HERO), hand_size - 1);
     let pinned = game.state.object_of(pinned_card);
     assert_eq!(library[0], pinned);
-    assert!(game.state.library_order_pins[HERO.0].contains(&pinned));
+    assert!(game.state.knowledge.library_order_pins[HERO.0].contains(&pinned));
     assert_eq!(library.iter().last(), Some(&top));
     assert_eq!(
-        game.state.players[HERO.0].known_library.public[&0],
+        game.state.knowledge.known_library[HERO.0].public[&0],
         game.state[top].definition_id
     );
-    assert!(!game.state.players[HERO.0].known_hand.contains_key(&known));
+    assert!(!game.state.knowledge.known_hand[HERO.0].contains_key(&known));
     let mut expired = 0;
     for (before, after) in before.iter().zip(game.policy_history.iter()) {
         let mut expected = before.clone();
@@ -426,7 +426,9 @@ fn automatic_source_uses_all_six_tiers_and_preserves_the_known_hand_minimum() {
         ability_set,
         exiled_object: linked,
         turn: 0,
-        return_to: Some(crate::state::zone::ZoneType::Battlefield),
+        returns: ExileReturn::UntilSourceLeaves {
+            to: ZoneType::Battlefield,
+        },
     });
 
     let definition = game.state[known].definition_id;
@@ -439,16 +441,14 @@ fn automatic_source_uses_all_six_tiers_and_preserves_the_known_hand_minimum() {
     branch
         .edit_game_state(&[move_ogre.clone(), move_ogre.clone()])
         .unwrap();
-    assert_eq!(branch.state.players[HERO.0].known_hand[&definition], 1);
+    assert_eq!(branch.state.knowledge.known_hand[HERO.0][&definition], 1);
 
     let expected = [
         library, unknown, plain, graveyard, known, linked, granted, countered,
     ];
     game.edit_game_state(&vec![move_ogre; expected.len()])
         .unwrap();
-    assert!(!game.state.players[HERO.0]
-        .known_hand
-        .contains_key(&definition));
+    assert!(!game.state.knowledge.known_hand[HERO.0].contains_key(&definition));
     assert!(game.state.exile_links.is_empty());
     let capture = game.card_capture.as_ref().unwrap();
     let (entries, refills) = capture.moves.split_at(expected.len());
@@ -480,13 +480,13 @@ fn automatic_source_replaces_a_hand_card_quietly_without_using_marked_library_ca
     let definition = game.state[card].definition_id;
     game.set_known_hand_count(HERO, definition, 1);
     let pinned = game.library_from_top(HERO).last().unwrap();
-    game.state.library_order_pins_mut(HERO).insert(pinned);
+    game.pin_library_objects(HERO, &[pinned]);
     let top = game.reveal_library_top(HERO).unwrap();
     game.process_game_events();
     game.refresh_priority_actions(HERO);
     enable_exposure_and_statistics(&mut game);
 
-    let known_library = game.state.players[HERO.0].known_library.clone();
+    let known_library = game.state.knowledge.known_library[HERO.0].clone();
     let hand_size = game.state.zones.size(ZoneType::Hand, HERO);
     let library = game
         .state
@@ -519,13 +519,11 @@ fn automatic_source_replaces_a_hand_card_quietly_without_using_marked_library_ca
             branch.state.zones.size(ZoneType::Library, HERO),
             library.len() - 1
         );
-        assert_eq!(branch.state.players[HERO.0].known_library, known_library);
+        assert_eq!(branch.state.knowledge.known_library[HERO.0], known_library);
         assert_eq!(branch.library_from_top(HERO).next(), Some(top));
         assert_eq!(branch.library_from_top(HERO).last(), Some(pinned));
-        assert!(branch.state.library_order_pins[HERO.0].contains(&pinned));
-        assert!(!branch.state.players[HERO.0]
-            .known_hand
-            .contains_key(&definition));
+        assert!(branch.state.knowledge.library_order_pins[HERO.0].contains(&pinned));
+        assert!(!branch.state.knowledge.known_hand[HERO.0].contains_key(&definition));
         assert_eq!(branch.state.turn.history[HERO.0].cards_drawn, draws);
         assert_eq!(branch.state.events.len(), events);
         let capture = branch.card_capture.as_ref().unwrap();
@@ -584,7 +582,7 @@ fn hand_refill_leaves_the_last_library_card_available_to_later_edits() {
         .unwrap();
     let definition = game.state[top].definition_id;
     assert_eq!(
-        refilled.state.players[HERO.0].known_hand.get(&definition),
+        refilled.state.knowledge.known_hand[HERO.0].get(&definition),
         Some(&1)
     );
     assert_eq!(refilled.state.zones.size(ZoneType::Hand, HERO), hand_size);
@@ -646,7 +644,7 @@ fn automatic_source_still_moves_the_card_with_an_empty_library() {
         let top = branch.library_from_top(HERO).next();
         if let Some(card) = top {
             assert_eq!(branch.state[card].name, "Mountain");
-            assert!(branch.state.library_order_pins[HERO.0].contains(&card));
+            assert!(branch.state.knowledge.library_order_pins[HERO.0].contains(&card));
         }
     }
 }
@@ -802,7 +800,9 @@ fn quiet_move_preserves_exile_cards_and_defers_an_unattached_aura() {
         ability_set,
         exiled_object: exiled,
         turn: 0,
-        return_to: Some(crate::state::zone::ZoneType::Battlefield),
+        returns: ExileReturn::UntilSourceLeaves {
+            to: ZoneType::Battlefield,
+        },
     });
 
     game.edit_game_state(&[MovePermanent {
@@ -834,7 +834,9 @@ fn quiet_exile_departure_prefers_unlinked_cards_and_clears_consumed_links() {
         ability_set: AbilitySet::Printed(game.state[source].definition_id),
         exiled_object: exiled,
         turn: 0,
-        return_to: Some(crate::state::zone::ZoneType::Battlefield),
+        returns: ExileReturn::UntilSourceLeaves {
+            to: ZoneType::Battlefield,
+        },
     };
     game.state.exile_links.push(link.clone());
     let unlinked = game.move_object(
@@ -1066,7 +1068,7 @@ fn library_bottom_keeps_existing_knowledge_and_pins_the_card() {
     let arrival = game.state.object_of(card);
     assert_eq!(library.iter().next(), Some(&arrival));
     assert_eq!(library.iter().last(), Some(&top));
-    let facts = &game.state.players[OPPONENT.0].known_library.public;
+    let facts = &game.state.knowledge.known_library[OPPONENT.0].public;
     assert_eq!(facts.get(&0), Some(&game.state[top].definition_id));
     assert_eq!(
         facts.get(&(library.len() - 1)),
@@ -1214,13 +1216,15 @@ fn clear_hand_and_move_card_preserve_library_and_hand_invariants() {
     // Record a public top-of-library fact before clearing hand to bottom.
     let top = game.library_from_top(HERO).next().unwrap();
     let top_def = game.state[top].definition_id;
-    game.state.known_library_mut(HERO).public.insert(0, top_def);
+    game.state.knowledge.known_library[HERO.0]
+        .public
+        .insert(0, top_def);
 
     game.edit_game_state(&[ClearHand { player: HERO.0 }])
         .unwrap();
     assert_eq!(game.state.zones.size(ZoneType::Hand, HERO), 0);
     assert_eq!(game.state.zones.size(ZoneType::Library, HERO), total_cards);
-    assert!(game.state.players[HERO.0].known_hand.is_empty());
+    assert!(game.state.knowledge.known_hand[HERO.0].is_empty());
     assert_eq!(game.library_from_top(HERO).next().unwrap(), top);
 
     game.edit_game_state(&[
@@ -1297,9 +1301,8 @@ fn card_edits_move_a_known_library_card_to_hand_or_graveyard() {
     let top = game.state.zones.top(ZoneType::Library, HERO).unwrap();
     let card = game.state.card_of(top).unwrap();
     let definition = game.state[top].definition_id;
-    let name = game.state[top].name.clone();
-    game.state
-        .known_library_mut(HERO)
+    let name = game.state[top].name.to_string();
+    game.state.knowledge.known_library[HERO.0]
         .public
         .insert(0, definition);
     let mut to_hand = game.clone();
@@ -1338,8 +1341,82 @@ fn card_edits_move_a_known_library_card_to_hand_or_graveyard() {
         to_hand.state.zones.zone_of(to_hand.state.object_of(card)),
         Some(ZoneType::Hand)
     );
-    assert!(!game.state.players[HERO.0]
-        .known_hand
-        .contains_key(&definition));
-    assert_eq!(to_hand.state.players[HERO.0].known_hand[&definition], 1);
+    assert!(!game.state.knowledge.known_hand[HERO.0].contains_key(&definition));
+    assert_eq!(to_hand.state.knowledge.known_hand[HERO.0][&definition], 1);
+}
+
+#[test]
+fn monarch_duration_preserves_existing_link_encoding() {
+    let mut game = game();
+    let light = put_on_board(&mut game, HERO, "Banishing Light");
+    let source = game.permanent_object(light).unwrap();
+    let ogre = outside_battlefield(&game, OPPONENT, "Gray Ogre");
+    let mut link = ExileLink {
+        source,
+        ability_set: AbilitySet::Printed(game.state[source].definition_id),
+        exiled_object: game.move_object(ogre, ZoneType::Exile),
+        turn: 0,
+        returns: ExileReturn::Never,
+    };
+    assert_eq!(serde_json::to_value(&link).unwrap()["returns"], false);
+    link.returns = ExileReturn::UntilSourceLeaves { to: ZoneType::Hand };
+    assert_eq!(serde_json::to_value(&link).unwrap()["returns"], "Hand");
+    link.returns = ExileReturn::UntilSourceLeaves {
+        to: ZoneType::Battlefield,
+    };
+    assert!(serde_json::to_value(&link)
+        .unwrap()
+        .get("returns")
+        .is_none());
+}
+
+#[test]
+fn monarch_link_survives_quiet_source_removal_and_ignores_a_new_exile_appearance() {
+    let mut game = game();
+    let light = put_on_board(&mut game, HERO, "Banishing Light");
+    let source = game.permanent_object(light).unwrap();
+    let ogre = put_on_board(&mut game, OPPONENT, "Gray Ogre");
+    let exiled = game.move_object(game.permanent_object(ogre).unwrap(), ZoneType::Exile);
+    let set = AbilitySet::Printed(game.state[source].definition_id);
+    let has_link = |game: &Game| {
+        Observation::for_player(game, HERO)
+            .agent_permanents
+            .iter()
+            .find(|p| p.id == observed_id(game, light))
+            .unwrap()
+            .has_exile_link
+    };
+    game.state
+        .link_exile(source, set, exiled, ExileReturn::Never);
+    assert!(has_link(&game));
+    game.state.exile_links_mut().clear();
+    game.state.link_exile(
+        source,
+        set,
+        exiled,
+        ExileReturn::UntilOpponentBecomesMonarch {
+            holder: HERO,
+            to: ZoneType::Battlefield,
+        },
+    );
+    assert!(!has_link(&game));
+    game.edit_game_state(&[MovePermanent {
+        permanent: observed_id(&game, light),
+        to: Exile,
+    }])
+    .unwrap();
+    game.state.release_resolved_forms();
+    assert_eq!(game.state.exile_links.len(), 1);
+
+    let mut stale = game.clone();
+    let hand = stale.move_object(exiled, ZoneType::Hand);
+    let again = stale.move_object(hand, ZoneType::Exile);
+    assert!(stale.become_monarch(OPPONENT).is_none());
+    assert!(stale.state.zones.contains(again, ZoneType::Exile, OPPONENT));
+    assert!(stale.state.exile_links.is_empty());
+
+    let batch = game.become_monarch(OPPONENT).unwrap();
+    game.complete_immediate_batch(batch);
+    assert!(game.state.permanent_of(game.state.now(exiled)).is_some());
+    assert!(game.state.exile_links.is_empty());
 }

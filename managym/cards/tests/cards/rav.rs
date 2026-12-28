@@ -75,7 +75,8 @@ fn doubling_season_doubles_upkeep_counters_and_tokens_from_spending_them() {
         flow::turn::StepKind,
         state::{
             ability::{
-                Ability, Actor, Effect, ObjectSelector, PaymentCost, TriggerCondition, TurnStep,
+                Actor, Effect, ObjectSelector, PaymentCost, TriggerCondition, TriggeredAbility,
+                TurnStep,
             },
             card::ActivatedAbilityDefinition,
         },
@@ -87,13 +88,11 @@ fn doubling_season_doubles_upkeep_counters_and_tokens_from_spending_them() {
     let object = card_of(&s, creature);
     // Pallid Mycoderm's spore counters have no inherent rules meaning.
     let kind = CounterKind::Incubation;
-    s.game_mut().state[object]
-        .abilities
-        .push(Ability::Triggered {
-            condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
-            intervening_if: None,
-            program: vec![Effect::put_counters(ObjectSelector::This, kind, 1)].into(),
-        });
+    s.game_mut().state[object].abilities.push(TriggeredAbility {
+        condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+        intervening_if: None,
+        program: vec![Effect::put_counters(ObjectSelector::This, kind, 1)].into(),
+    });
     s.game_mut().state[object]
         .activated_abilities
         .push(ActivatedAbilityDefinition {
@@ -224,6 +223,8 @@ fn cast_chandra_with_additive_counter_replacement(season: bool) -> (Scenario, Ob
             multiplier: 1,
             additional: 1,
             who: managym::state::ability::Actor::AnyPlayer,
+            players: false,
+            divisor: 1,
         });
     let spell = cast(&mut s, "Chandra, Torch of Defiance");
     (s, spell)
@@ -515,7 +516,7 @@ fn dark_confidant_upkeep_reveal_hand_life_loss_x_zero_and_empty_library() {
     use managym::{
         flow::turn::StepKind,
         state::{
-            ability::{Ability, Actor, Effect, TriggerCondition},
+            ability::{Actor, Effect, TriggerCondition, TriggeredAbility},
             game_object::PlayerId,
         },
     };
@@ -527,8 +528,9 @@ fn dark_confidant_upkeep_reveal_hand_life_loss_x_zero_and_empty_library() {
     let bob_obj = card_of(&s, bob);
     s.game_mut().state[bob_obj]
         .abilities
-        .push(Ability::Triggered {
+        .push(TriggeredAbility {
             condition: TriggerCondition::Draws {
+                except_first_in_draw_step: false,
                 who: Actor::You,
                 nth: None,
                 player_condition: None,
@@ -662,7 +664,7 @@ fn farseek_fetches_a_tapped_non_green_basic_and_ignores_forests() {
     let offered = offered_cards_with_aliases(&s);
     let names: Vec<_> = offered
         .iter()
-        .map(|&card| s.game().state[card].name.clone())
+        .map(|&card| s.game().state[card].name.to_string())
         .collect();
     assert!(names.iter().all(|name| name != "Forest"), "{names:?}");
     assert!(!names.is_empty());
@@ -934,4 +936,408 @@ fn hex_requires_six_distinct_creatures_and_destroys_legal_survivors() {
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), 3);
     assert_eq!(s.zone_size(1, ZoneType::Graveyard), 3);
+}
+
+fn counter_with_remand(spell: &str) -> Scenario {
+    use crate::support::{game::move_to_hand, inspect::top_spell, play::settle};
+    let mut s = five_color_setup(&[spell, "Remand"]);
+    let card = move_to_hand(&mut s, spell);
+    let answer = force_new_card_in_hand(&mut s, 1, "Remand");
+    cast_card(&mut s, card);
+    pay_rest(&mut s);
+    let target = top_spell(&s).object;
+    s.pass_priority();
+    cast_card(&mut s, answer);
+    assert!(s.choose_target(managym::state::game_object::Target::StackSpell(target)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    s
+}
+
+/// Remand: the spell returns to its owner's hand and Remand's controller
+/// draws a card.
+#[test]
+fn remand_returns_the_spell_to_its_owners_hand_and_draws() {
+    let s = counter_with_remand("Gray Ogre");
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 0);
+    assert_eq!(
+        s.zone_size(1, ZoneType::Hand),
+        1,
+        "Remand cast, one card drawn"
+    );
+}
+
+/// An uncounterable spell is not returned, but Remand still draws.
+#[test]
+fn remand_draws_even_when_the_spell_cannot_be_countered() {
+    let s = counter_with_remand("Thrun, Breaker of Silence");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Thrun, Breaker of Silence")
+            .len(),
+        1
+    );
+    assert_eq!(s.zone_size(1, ZoneType::Hand), 1);
+}
+
+/// Remand targeting a spell cast with flashback: the card is exiled rather
+/// than returned to hand.
+#[test]
+fn remand_exiles_a_flashback_spell_instead_of_returning_it() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_from_library},
+        inspect::{now, top_spell, zone_of},
+        play::{cast_card, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Dreams of Laguna", "Remand"]);
+    let card = move_from_library(&mut s, 0, "Dreams of Laguna", ZoneType::Graveyard);
+    let answer = move_from_library(&mut s, 1, "Remand", ZoneType::Hand);
+    s.set_player_mana_pool(0, "3U");
+    s.set_player_mana_pool(1, "1U");
+    cast_card(&mut s, card);
+    let target = top_spell(&s).object;
+    s.pass_priority();
+    cast_card(&mut s, answer);
+    assert!(s.choose_target(Target::StackSpell(target)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 0);
+}
+
+/// Lightning Helix: 3 damage to any target and the caster gains 3 life.
+mod lightning_helix {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{card_of, zone_of},
+        play::{cast_card, pay_rest, resolve_top},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    #[test]
+    fn damages_a_player_and_gains_three_life() {
+        let mut s = five_color_setup(&["Lightning Helix"]);
+        let spell = force_new_card_in_hand(&mut s, 0, "Lightning Helix");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        s.assert_life(1, 17);
+        s.assert_life(0, 23);
+    }
+
+    #[test]
+    fn kills_a_creature_and_still_gains_life() {
+        let mut s = five_color_setup(&["Lightning Helix", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        let spell = force_new_card_in_hand(&mut s, 0, "Lightning Helix");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+        s.assert_life(0, 23);
+    }
+
+    /// CR 608.2b: with its only target illegal, the whole spell is removed
+    /// from resolution: no damage and no life gained.
+    #[test]
+    fn an_illegal_target_means_no_damage_and_no_life() {
+        let mut s = five_color_setup(&["Lightning Helix", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        let spell = force_new_card_in_hand(&mut s, 0, "Lightning Helix");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        crate::support::game::move_card(&mut s, ogre_card, ZoneType::Graveyard);
+        resolve_top(&mut s);
+        s.assert_life(0, 20);
+        s.assert_life(1, 20);
+    }
+}
+
+/// Life from the Loam: Dredge 3 (CR 702.52) replaces a draw from the graveyard.
+mod life_from_the_loam {
+    use crate::support::{
+        game::{
+            five_color_setup, force_new_card_in_hand, move_card, pin_library_top, shorten_library,
+            Scenario,
+        },
+        inspect::{offer_labels, zone_of},
+        play::{cast_card, pay_rest, resolve_top},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{
+            ability::Effect,
+            game_object::{ObjectId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    const LOAM: &str = "Life from the Loam";
+
+    fn loam_in_graveyard(s: &mut Scenario) -> ObjectId {
+        let loam = force_new_card_in_hand(s, 0, LOAM);
+        move_card(s, loam, ZoneType::Graveyard)
+    }
+
+    /// Resolve a spell that runs `effects`, answering each draw-replacement
+    /// order by the first offer whose label contains `prefer` (else the last,
+    /// the decline). Returns the labels of every order asked.
+    fn resolve(
+        s: &mut Scenario,
+        card: ObjectId,
+        effects: Vec<Effect>,
+        prefer: &str,
+    ) -> Vec<Vec<String>> {
+        s.game_mut().state[card].spell_effects = effects.into();
+        s.set_player_mana_pool(0, "2U");
+        cast_card(s, card);
+        let mut asked = Vec::new();
+        for _ in 0..80 {
+            if s.action_space().kind == ActionSpaceKind::Modal
+                && s.action_space()
+                    .actions
+                    .iter()
+                    .any(|a| matches!(a, Action::ChooseMode { .. }))
+            {
+                let labels = offer_labels(s);
+                let mode = labels
+                    .iter()
+                    .position(|label| label.contains(prefer))
+                    .unwrap_or(labels.len() - 1);
+                asked.push(labels);
+                s.step_action(mode);
+            } else if s.game().state.stack_objects.is_empty() {
+                break;
+            } else {
+                s.pass_priority();
+            }
+        }
+        asked
+    }
+
+    fn draw(count: i32) -> Vec<Effect> {
+        vec![Effect::draw_cards(count.into())]
+    }
+
+    /// The Divination whose draw the test rewrites, drawn into hand before
+    /// the library is measured or shortened.
+    fn spell(s: &mut Scenario) -> ObjectId {
+        force_new_card_in_hand(s, 0, "Divination")
+    }
+
+    /// CR 702.52a: instead of a spell's draw, mill three and return Loam.
+    #[test]
+    fn replaces_a_spell_draw_with_mill_three_and_return() {
+        let mut s = five_color_setup(&[LOAM, "Divination"]);
+        let spell_card = spell(&mut s);
+        let loam = loam_in_graveyard(&mut s);
+        let loam_card = loam;
+        let library = s.zone_size(0, ZoneType::Library);
+        let graveyard = s.zone_size(0, ZoneType::Graveyard);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let asked = resolve(&mut s, spell_card, draw(1), "Dredge");
+        assert_eq!(asked.len(), 1, "{asked:?}");
+        assert!(
+            asked[0].iter().any(|label| label.contains("Dredge 3")),
+            "{asked:?}"
+        );
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - 3);
+        // Three milled; Loam left; the spell itself arrived from hand.
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 3);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+        assert_eq!(zone_of(&s, loam_card), Some(ZoneType::Hand));
+    }
+
+    /// The Dredge order offer reaches the viewer's Observation and the
+    /// serialized decision capture, which PolicyInput is built from.
+    #[test]
+    fn dredge_offer_reaches_observation_and_capture() {
+        use managym::{agent::observation::Observation, state::game_object::PlayerId};
+        let mut s = five_color_setup(&[LOAM, "Divination"]);
+        let spell_card = spell(&mut s);
+        loam_in_graveyard(&mut s);
+        s.game_mut().state[spell_card].spell_effects = draw(1).into();
+        s.set_player_mana_pool(0, "2U");
+        cast_card(&mut s, spell_card);
+        for _ in 0..20 {
+            if offer_labels(&s).iter().any(|l| l.contains("Dredge")) {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert!(offer_labels(&s).iter().any(|l| l.contains("Dredge 3")));
+        let observation = Observation::for_player(s.game(), PlayerId(0));
+        assert!(observation.decision.is_some());
+        let capture = s.game().capture_decision(PlayerId(0), 0).unwrap();
+        let json = serde_json::to_string(&capture).unwrap();
+        assert!(json.contains("Dredge"), "capture omits the Dredge offer");
+    }
+
+    /// CR 702.52a: "may" — declining draws the top card normally.
+    #[test]
+    fn declining_draws_normally() {
+        let mut s = five_color_setup(&[LOAM, "Divination"]);
+        let spell_card = spell(&mut s);
+        let loam = loam_in_graveyard(&mut s);
+        let loam_card = loam;
+        let library = s.zone_size(0, ZoneType::Library);
+        let asked = resolve(&mut s, spell_card, draw(1), "no such offer");
+        assert_eq!(asked.len(), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
+        assert_eq!(zone_of(&s, loam_card), Some(ZoneType::Graveyard));
+    }
+
+    /// CR 702.52b: with fewer than three cards in library, Dredge 3 is not offered.
+    #[test]
+    fn needs_at_least_three_cards_in_library() {
+        for keep in [0, 1, 2] {
+            let mut s = five_color_setup(&[LOAM, "Divination"]);
+            let spell_card = spell(&mut s);
+            let loam = loam_in_graveyard(&mut s);
+            let loam_card = loam;
+            shorten_library(&mut s, 0, keep);
+            let asked = resolve(&mut s, spell_card, draw(1), "Dredge");
+            assert!(asked.is_empty(), "keep {keep}: {asked:?}");
+            assert_eq!(zone_of(&s, loam_card), Some(ZoneType::Graveyard));
+        }
+        // Exactly three is enough.
+        let mut s = five_color_setup(&[LOAM, "Divination"]);
+        let spell_card = spell(&mut s);
+        loam_in_graveyard(&mut s);
+        shorten_library(&mut s, 0, 3);
+        let asked = resolve(&mut s, spell_card, draw(1), "Dredge");
+        assert_eq!(asked.len(), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Library), 0);
+    }
+
+    /// Ruling: dredging replaces the one draw, so a second Loam cannot also replace it.
+    #[test]
+    fn one_draw_is_replaced_by_one_dredge_card() {
+        let mut s = five_color_setup(&[LOAM, "Divination"]);
+        let spell_card = spell(&mut s);
+        let first = loam_in_graveyard(&mut s);
+        let second = loam_in_graveyard(&mut s);
+        let library = s.zone_size(0, ZoneType::Library);
+        let asked = resolve(&mut s, spell_card, draw(1), "Dredge");
+        assert_eq!(asked.len(), 1, "{asked:?}");
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - 3);
+        let in_hand = [first, second]
+            .into_iter()
+            .filter(|&loam| zone_of(&s, loam) == Some(ZoneType::Hand))
+            .count();
+        assert_eq!(in_hand, 1);
+    }
+
+    /// Ruling: effects that put a card into hand do not draw, so offer no dredge.
+    #[test]
+    fn a_put_into_hand_effect_does_not_offer_dredge() {
+        use crate::support::play::{cast_owned, select_card, settle, spend_colorless};
+        let mut s = five_color_setup(&[LOAM, "Sleight of Hand", "Craw Wurm", "Gray Ogre"]);
+        let loam = loam_in_graveyard(&mut s);
+        let loam_card = loam;
+        let top = crate::support::game::pin_top(&mut s, &["Craw Wurm", "Gray Ogre"]);
+        cast_owned(&mut s, "Sleight of Hand");
+        spend_colorless(&mut s);
+        s.pass_priority();
+        s.pass_priority();
+        assert!(offer_labels(&s).iter().all(|l| !l.contains("Dredge")));
+        select_card(&mut s, top[1]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, loam_card), Some(ZoneType::Graveyard));
+    }
+
+    /// Ruling: each card of a multi-card draw is its own draw, so a Loam milled
+    /// by the first dredge can replace the second draw.
+    #[test]
+    fn a_loam_milled_by_dredging_replaces_the_next_draw() {
+        let mut s = five_color_setup(&[LOAM, LOAM, "Divination"]);
+        let spell_card = spell(&mut s);
+        let first = loam_in_graveyard(&mut s);
+        // The second Loam sits third from the top: the first dredge mills it.
+        let pinned = pin_library_top(&mut s, 0, &["Forest", "Forest", LOAM]);
+        let second = pinned[2];
+        let second_card = second;
+        let library = s.zone_size(0, ZoneType::Library);
+        let asked = resolve(&mut s, spell_card, draw(2), "Dredge");
+        assert_eq!(asked.len(), 2, "{asked:?}");
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - 6);
+        assert_eq!(zone_of(&s, first), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, second_card), Some(ZoneType::Hand));
+    }
+
+    /// The spell: up to three target land cards from your graveyard to hand.
+    #[test]
+    fn the_spell_returns_up_to_three_lands() {
+        let mut s = five_color_setup(&[LOAM, "Forest", "Gray Ogre"]);
+        let lands: Vec<_> = (0..3)
+            .map(|_| {
+                let land = force_new_card_in_hand(&mut s, 0, "Forest");
+                move_card(&mut s, land, ZoneType::Graveyard)
+            })
+            .collect();
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let ogre = move_card(&mut s, ogre, ZoneType::Graveyard);
+        let spell = force_new_card_in_hand(&mut s, 0, LOAM);
+        s.set_player_mana_pool(0, "1G");
+        cast_card(&mut s, spell);
+        for &land in &lands {
+            assert!(s.choose_target(Target::GraveyardCard(land)));
+        }
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        for land in lands {
+            assert_eq!(zone_of(&s, land), Some(ZoneType::Hand));
+        }
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    }
+
+    /// Ruling 2024-01-12: once a dredge is announced nobody may act until it is done.
+    #[test]
+    fn nobody_may_act_while_the_dredge_offer_is_pending() {
+        let mut s = five_color_setup(&[LOAM, "Divination"]);
+        let spell_card = spell(&mut s);
+        loam_in_graveyard(&mut s);
+        s.game_mut().state[spell_card].spell_effects = draw(1).into();
+        s.set_player_mana_pool(0, "2U");
+        cast_card(&mut s, spell_card);
+        for _ in 0..80 {
+            if s.action_space().kind == ActionSpaceKind::Modal
+                && offer_labels(&s).iter().any(|l| l.contains("Dredge"))
+            {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert_ne!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert!(s
+            .action_space()
+            .actions
+            .iter()
+            .all(|a| matches!(a, Action::ChooseMode { .. } | Action::Decline { .. })));
+    }
+
+    /// Rest in Peace exiles the three milled cards, yet Loam still returns to hand.
+    #[test]
+    fn dredge_under_rest_in_peace_exiles_the_milled_cards() {
+        let mut s = five_color_setup(&[LOAM, "Divination", "Rest in Peace"]);
+        let spell_card = spell(&mut s);
+        let loam = loam_in_graveyard(&mut s);
+        s.force_permanent_on_battlefield(1, "Rest in Peace");
+        let library = s.zone_size(0, ZoneType::Library);
+        let exile = s.zone_size(0, ZoneType::Exile);
+        resolve(&mut s, spell_card, draw(1), "Dredge");
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - 3);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 0);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), exile + 4);
+        assert_eq!(zone_of(&s, loam), Some(ZoneType::Hand));
+    }
 }

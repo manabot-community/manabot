@@ -200,7 +200,7 @@ fn snapshot(game: &Game, object: ObjectId) -> CardSnapshot {
     CardSnapshot {
         copy: object.slot(),
         definition: original.map_or(definition.0, |object| object.definition),
-        name: original.map_or_else(|| data.name.clone(), |object| object.name.clone()),
+        name: original.map_or_else(|| data.name.to_string(), |object| object.name.to_string()),
         incarnation: object.generation(),
         owner: owner.0,
         zone: game.state.zones.zone_of(
@@ -322,7 +322,7 @@ impl Game {
             return None;
         }
         let chooser = space.player.expect("published chooser");
-        let visible = self.visible_objects(chooser);
+        let visible = self.view_for_seat(chooser);
         Some(ExposureChoice {
             revision: self.decision_epoch,
             actor: chooser.0,
@@ -475,7 +475,9 @@ mod tests {
         let (caster, copier) = (PlayerId(0), PlayerId(1));
         let mut game = Game::new_capturing(configs_with_card(name), 17, true);
         let card = game.state.zones.zone_objects(ZoneType::Hand, caster)[0];
-        let indices = (0..targets.len()).collect();
+        let indices = (0..targets.len())
+            .map(|i| managym_state::bound_program::ClauseId::new(0, i as u16))
+            .collect();
         let spell = game
             .push_spell_to_stack(
                 game.latest_appearance(card).unwrap(),
@@ -483,6 +485,7 @@ mod tests {
                 crate::state::stack_object::TargetAnswers {
                     chosen: targets,
                     clauses: indices,
+                    layout: Default::default(),
                     divisions: Vec::new(),
                 },
                 &Default::default(),
@@ -751,6 +754,7 @@ mod tests {
             game.declare_attacker(
                 attacker,
                 Some(crate::flow::combat::AttackTarget::Player(defender)),
+                false,
             )
             .unwrap();
         }
@@ -777,6 +781,7 @@ mod tests {
         game.declare_attacker(
             extra,
             Some(crate::flow::combat::AttackTarget::Player(defender)),
+            false,
         )
         .unwrap();
         let last = game.create_token("token.ally", defender).unwrap();
@@ -922,7 +927,9 @@ mod tests {
             let source = game.state.live(object_id).unwrap();
             game.step(usize::from(outcome == "declined")).unwrap();
             if outcome == "countered" {
-                let batch = game.counter_spells([object_id], None, |_| false);
+                let batch = game.counter_spells([object_id], None, |_| {
+                    crate::flow::resolution::CounterFate::Graveyard
+                });
                 game.run_frame(crate::flow::decision::EffectFrame {
                     batch: Some(batch),
                     completion: crate::flow::decision::FrameCompletion::Continue,
@@ -993,7 +1000,7 @@ mod tests {
         game.state[object].show_transforming_face(crate::state::game_object::TransformingFaces {
             front,
             back: (back, Arc::clone(&content.definition(back).unwrap().printed)),
-            back_up: true,
+            orientation: crate::state::game_object::Orientation::Back,
         });
         let after = snapshot(&game, object);
         assert_eq!(game.state[object].name, "Forest");

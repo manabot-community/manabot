@@ -520,6 +520,7 @@ fn public_facts_step_counters_fold_passes_but_scheduled_end_steps_cut() {
         game.record_public_pass(seat);
         game.record_public_pass(other);
         game.state.turn.history[seat.0].combat_phases += 1;
+        game.state.turn.history[seat.0].postcombat_mains += 1;
         game.state.turn.history[seat.0].end_steps += 1;
         game.state.turn.current_phase = 4;
         game.record_public_pass(seat);
@@ -776,7 +777,7 @@ fn public_facts_modal_cast_commits_after_both_targets() {
     assert_eq!(chosen_spell_modes(announcement).collect::<Vec<_>>(), [0, 1]);
     assert!(
         matches!(game.state.stack_objects.last(), Some(StackObject::Spell(spell))
-        if spell.chosen_modes == [0, 1] && spell.answers.chosen.is_empty())
+        if spell.bound.chosen_modes().as_slice() == [0, 1] && spell.answers.chosen.is_empty())
     );
     assert_eq!(fact_log(&game).cursor(), 0);
 
@@ -1179,7 +1180,7 @@ fn public_facts_sacrificed_source_has_no_commit_board_role() {
     let treasure = game.create_token("token.treasure", player).unwrap();
     let treasure_id = game.permanent_event_ref(treasure).unwrap().entity;
     let mountain = game.battlefield_permanents(player)[0];
-    game.tap_permanent(mountain, false);
+    game.tap_permanent(mountain, false, None);
     game.scenario_force_card_in_hand(player, "Lightning Bolt")
         .unwrap();
     game.scenario_refresh_priority().unwrap();
@@ -1245,6 +1246,8 @@ fn public_facts_resolution_payment_records_waterbend_taps() {
         player,
         vec![Effect::OptionalPayment {
             cost: Box::new(PaymentCost::waterbend(1)),
+            repeat: false,
+            max_times: None,
             if_paid: Vec::new(),
             if_declined: Vec::new(),
         }],
@@ -1299,7 +1302,10 @@ fn public_facts_resolution_sacrifice_records_the_committed_board() {
                 predicate: CardPredicate::creature(),
                 another: false,
                 attached_to_source: false,
+                distinct_names: false,
             })),
+            repeat: false,
+            max_times: None,
             if_paid: Vec::new(),
             if_declined: Vec::new(),
         }],

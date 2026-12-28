@@ -385,3 +385,35 @@ fn terminate_leaves_indestructible_creatures_on_the_battlefield() {
         [colossus]
     );
 }
+
+/// Flametongue Kavu: its enters trigger has a mandatory target.
+mod flametongue_kavu {
+    use crate::support::{
+        game::five_color_setup,
+        play::{enter_and_settle, enter_until_target, settle},
+    };
+
+    #[test]
+    fn four_damage_kills_the_chosen_creature() {
+        let mut s = five_color_setup(&["Flametongue Kavu", "Hill Giant"]);
+        s.force_permanent_on_battlefield(1, "Hill Giant");
+        enter_until_target(&mut s, "Flametongue Kavu");
+        s.choose_target_named("Hill Giant");
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Flametongue Kavu").len(),
+            1
+        );
+    }
+
+    /// With no other creature it must target itself.
+    #[test]
+    fn alone_it_targets_and_kills_itself() {
+        let mut s = five_color_setup(&["Flametongue Kavu"]);
+        enter_and_settle(&mut s, "Flametongue Kavu");
+        assert!(s
+            .battlefield_permanents_named(0, "Flametongue Kavu")
+            .is_empty());
+    }
+}

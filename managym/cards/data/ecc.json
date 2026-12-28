@@ -1,0 +1,62 @@
+[
+  {
+    "key": "ecc.the_reaper_king_no_more",
+    "scryfall_id": "d2119f3f-27d2-4d43-a5ef-35c1b73d182a",
+    "name": "The Reaper, King No More",
+    "mana_cost": "{2/B}{2/R}{2/G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Scarecrow"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 2
+              },
+              "effects": [
+                {
+                  "effect": "ForEachTarget",
+                  "effects": [
+                    {
+                      "effect": "PutCounters",
+                      "on": "Target",
+                      "kind": "minus_one_minus_one",
+                      "amount": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "Opponent"},
+                "predicate": {"with_counter": "minus_one_minus_one", "card_type": "Creature"}
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "MayOnceEachTurn",
+              "effects": [{"effect": "Move", "what": "Triggering", "to": "Battlefield"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When The Reaper enters, put a -1/-1 counter on each of up to two target creatures.\nWhenever a creature an opponent controls with a -1/-1 counter on it dies, you may put that card onto the battlefield under your control. Do this only once each turn."
+  }
+]

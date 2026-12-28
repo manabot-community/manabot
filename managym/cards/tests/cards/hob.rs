@@ -975,7 +975,7 @@ fn glamdring_discounts_by_equipped_power_and_gleam_returns_every_milled_spell() 
     settle(&mut gleam);
     let mut returned: Vec<_> = hand(&gleam, 0)
         .into_iter()
-        .map(|id| gleam.game().state[id].name.clone())
+        .map(|id| gleam.game().state[id].name.to_string())
         .collect();
     returned.sort();
     assert_eq!(returned, ["Counterspell", "Think Twice"]);
@@ -1013,8 +1013,7 @@ fn shown_to(
 
 fn face_down_in_exile(game: &managym::Game, object: managym::state::game_object::ObjectId) -> bool {
     game.state
-        .cast_permissions
-        .face_down
+        .fixture_face_down_exile()
         .iter()
         .any(|record| record.object == object)
 }
@@ -3613,7 +3612,9 @@ fn bard_doubled_twins_enter_together_and_both_leave_at_the_end_step() {
     };
     use managym::flow::event::GameEvent;
     use managym::state::{
-        ability::{Ability, Condition, Effect, ObjectSelector, TriggerCondition, TriggerSubject},
+        ability::{
+            Condition, Effect, ObjectSelector, TriggerCondition, TriggerSubject, TriggeredAbility,
+        },
         player::ManaPayment,
         predicate::CardPredicate,
         zone::ZoneType,
@@ -3628,7 +3629,7 @@ fn bard_doubled_twins_enter_together_and_both_leave_at_the_end_step() {
     inject_ability(
         &mut s,
         bard,
-        Ability::Triggered {
+        TriggeredAbility {
             condition: TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::you_control(tokens.clone()),
                 per: managym_state::ability::Per::Object,
@@ -5797,6 +5798,42 @@ fn balin_draws_and_burns_for_each_discarded_card() {
     }
 }
 
+/// Balin's damage counts the discarded cards, not the cards drawn: a draw
+/// replacement that draws nothing leaves the hand empty and still burns.
+#[test]
+fn balin_damage_counts_discards_when_a_replacement_skips_the_draws() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::hand,
+        play::{choose_mode, resolve_top},
+    };
+    use managym::state::{
+        ability::{Actor, Effect},
+        card::ReplacementEffect,
+    };
+
+    let mut s = five_color_setup(&["Balin, Loremaster", "Gray Ogre"]);
+    s.game_mut().skip_trivial = false;
+    s.game_mut().state.players[0].enduring_story = true;
+    let id = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let object = s.game().state.permanents[id].as_ref().unwrap().object;
+    s.game_mut().state[object].replacement_effects = vec![ReplacementEffect::DrawInstead {
+        who: Actor::You,
+        except_first_in_draw_step: false,
+        effects: vec![Effect::gain_life(1)],
+    }];
+    for _ in 0..2 {
+        force_new_card_in_hand(&mut s, 0, "Mountain");
+    }
+    let (mine, theirs) = (s.life(0), s.life(1));
+    enter_with_triggers(&mut s, "Balin, Loremaster");
+    resolve_top(&mut s);
+    choose_mode(&mut s, 0);
+    assert!(hand(&s, 0).is_empty(), "both draws were replaced");
+    assert_eq!(s.life(0), mine + 2, "each replaced draw ran its effect");
+    assert_eq!(s.life(1), theirs - 2, "damage counts the two discards");
+}
+
 mod attack_tax {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_unfunded_setup, set_counters, Scenario},
@@ -5844,6 +5881,7 @@ mod attack_tax {
             s,
             elves,
             Modification::GrantStatic(Box::new(StaticAbility::Restriction(StaticRestriction {
+                any_zone: false,
                 kind: Restriction::AttacksEachCombat,
                 scope: StaticScope::This,
                 unless: None,
@@ -8320,7 +8358,7 @@ fn supper_for_spiders_and_tom_bert_william_enter_as_noncreature_artifacts() {
         let view = s.game().characteristics(id);
         (
             view.types.types.iter().copied().collect::<Vec<_>>(),
-            view.subtypes.clone(),
+            view.subtypes.to_vec(),
             view.is_legendary,
         )
     };
@@ -8372,7 +8410,7 @@ fn supper_for_spiders_and_tom_bert_william_enter_as_noncreature_artifacts() {
     for id in [ogres[0], thranduil[0]] {
         let (card_types, subtypes, _) = types(&s, id);
         assert_eq!(card_types, vec![CardType::Artifact]);
-        assert_eq!(subtypes, vec!["Food".to_string()]);
+        assert_eq!(subtypes.as_slice(), ["Food"]);
     }
     let elf = thranduil[0];
     let returned = s.game().permanent_object(elf).unwrap();
@@ -9881,7 +9919,8 @@ fn bifur_and_wizards_staff_each_double_linked_exile_without_losing_the_sum() {
     };
     use managym::state::{
         ability::{
-            Ability, Aggregate, Effect, LinkedExile, ObjectProperty, ObjectSelector, TriggerSubject,
+            Aggregate, Effect, LinkedExile, ObjectProperty, ObjectSelector, TriggerSubject,
+            TriggeredAbility,
         },
         card::ActivatedAbilityDefinition,
         predicate::CardPredicate,
@@ -9914,7 +9953,7 @@ fn bifur_and_wizards_staff_each_double_linked_exile_without_losing_the_sum() {
         // Give the Dwarf a linked pair without changing either printed doubler.
         let host_object = card_of(&s, host);
         let dwarf = &mut s.game_mut().state[host_object];
-        dwarf.abilities.push(Ability::when_enters(
+        dwarf.abilities.push(TriggeredAbility::when_enters(
             TriggerSubject::you_control(CardPredicate::creature()),
             vec![Effect::exile_linked(
                 ObjectSelector::LibraryTop(Box::new(1.into())),
@@ -11216,7 +11255,7 @@ fn wizards_staff_doubles_both_prowess_abilities_on_only_its_wearer() {
         inspect::{card_of, permanent},
         play::{cast, spend_colorless},
     };
-    use managym::state::{ability::Ability, game_object::AttachmentTarget};
+    use managym::state::{ability::TriggeredAbility, game_object::AttachmentTarget};
 
     let mut s = combat_priority_setup(&["Wizard's Staff", "High Fae Trickster", "Opt"]);
     let staff = s.force_permanent_on_battlefield(0, "Wizard's Staff");
@@ -11229,7 +11268,7 @@ fn wizards_staff_doubles_both_prowess_abilities_on_only_its_wearer() {
         let object = card_of(&s, wizard);
         s.game_mut().state[object]
             .abilities
-            .push(Ability::prowess());
+            .push(TriggeredAbility::prowess());
     }
 
     let mut equipped_from_start = s.clone();
@@ -11274,7 +11313,7 @@ fn wizards_staff_doubles_equipped_creatures_alliance_trigger() {
         play::{cast, spend_colorless},
     };
     use managym::state::{
-        ability::{Ability, Effect, ObjectSelector, TriggerSubject},
+        ability::{Effect, ObjectSelector, TriggerSubject, TriggeredAbility},
         effect::Modification,
         predicate::CardPredicate,
     };
@@ -11285,7 +11324,7 @@ fn wizards_staff_doubles_equipped_creatures_alliance_trigger() {
     let host_object = card_of(&s, host);
     s.game_mut().state[host_object]
         .abilities
-        .push(Ability::when_enters(
+        .push(TriggeredAbility::when_enters(
             TriggerSubject::another_you_control(CardPredicate::creature()),
             vec![Effect::until_end_of_turn(
                 ObjectSelector::This,
@@ -11323,8 +11362,8 @@ fn check_wizards_staff_dies_damage(simultaneous: bool) {
     use managym::flow::event::{DamageTarget, GameEvent};
     use managym::state::{
         ability::{
-            Ability, Actor, Aggregate, Effect, ObjectClause, ObjectProperty, ObjectSelector,
-            PlayerSelector, TriggerCondition, TriggerSubject,
+            Actor, Aggregate, Effect, ObjectClause, ObjectProperty, ObjectSelector, PlayerSelector,
+            TriggerCondition, TriggerSubject, TriggeredAbility,
         },
         predicate::CardPredicate,
         zone::ZoneType,
@@ -11345,7 +11384,7 @@ fn check_wizards_staff_dies_damage(simultaneous: bool) {
     // Heartfire Hero's two triggered abilities on a 1/1 stand-in.
     s.game_mut().state[host_object]
         .abilities
-        .push(Ability::Triggered {
+        .push(TriggeredAbility {
             condition: TriggerCondition::dies(TriggerSubject::This),
             intervening_if: None,
             program: vec![Effect::deal_damage(
@@ -11356,7 +11395,7 @@ fn check_wizards_staff_dies_damage(simultaneous: bool) {
         });
     s.game_mut().state[host_object]
         .abilities
-        .push(Ability::Triggered {
+        .push(TriggeredAbility {
             condition: TriggerCondition::OnceEachTurn {
                 condition: Box::new(TriggerCondition::BecomesTargeted {
                     subject: TriggerSubject::This,
@@ -11365,7 +11404,9 @@ fn check_wizards_staff_dies_damage(simultaneous: bool) {
                     players: None,
                     spells: false,
                     abilities_only: false,
+                    first_this_turn: false,
                 }),
+                max: 1,
             },
             intervening_if: None,
             program: vec![Effect::put_counters(
@@ -11385,12 +11426,12 @@ fn check_wizards_staff_dies_damage(simultaneous: bool) {
     s.set_player_mana_pool(0, "10WWBB");
     if let Some(wipe) = wipe {
         // Let the World Burn destroys both types in the same event.
-        let mut victims = CardPredicate::creature();
-        victims.card_type = None;
-        victims.card_types_any = vec![
-            managym::state::card::CardType::Artifact,
-            managym::state::card::CardType::Creature,
-        ];
+        let victims = CardPredicate::default().with(|w| {
+            w.card_types_any = vec![
+                managym::state::card::CardType::Artifact,
+                managym::state::card::CardType::Creature,
+            ]
+        });
         s.game_mut().state[wipe].spell_effects = vec![Effect::destroy(ObjectSelector::each(
             ObjectClause::permanent(victims),
         ))]
@@ -12200,14 +12241,14 @@ fn goblin_plate_mail_attaches_to_the_army_even_when_amass_puts_no_counters() {
         inspect::{card_of, counters_of, permanent},
         play::select_card,
     };
-    use managym::state::ability::{Ability, Effect, Program};
+    use managym::state::ability::{Effect, Program, TriggeredAbility};
     let mail = "Goblin Plate Mail";
     let mut s = five_color_setup(&[mail, "Goblin-town Flunkies", "Taurean Mauler"]);
     enter_and_settle(&mut s, "Goblin-town Flunkies");
     let first = s.battlefield_permanents_named(0, ARMY)[0];
     let printed = crate::support::inspect::library_card(&s, 0, mail);
     // Deliberately use X=0 for the real Mail program. It still has to bind the Army.
-    let [Ability::Triggered {
+    let [TriggeredAbility {
         program: Program::Effects(effects),
         ..
     }] = &mut s.game_mut().state[printed].abilities[..]

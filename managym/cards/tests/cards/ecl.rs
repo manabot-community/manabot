@@ -5890,7 +5890,7 @@ fn answer_payments(s: &mut Scenario, pay: bool) {
 }
 
 fn name_of(s: &Scenario, id: PermanentId) -> String {
-    s.game().characteristics(id).name.clone()
+    s.game().characteristics(id).name.to_string()
 }
 
 /// Force `name` onto the battlefield and transform it through its own
@@ -6646,7 +6646,12 @@ fn pump(s: &mut Scenario, id: PermanentId) {
 }
 
 fn subtypes(s: &Scenario, id: PermanentId) -> Vec<String> {
-    s.game().characteristics(id).subtypes.to_vec()
+    s.game()
+        .characteristics(id)
+        .subtypes
+        .iter()
+        .map(ToString::to_string)
+        .collect()
 }
 
 fn on_battlefield(s: &Scenario, player: usize, name: &str) -> usize {
@@ -7746,7 +7751,7 @@ fn sacrificing_eirdu_while_casting_removes_convoke() {
     until_end_of_turn(
         &mut s,
         eirdu,
-        Modification::AddSubtypes(vec!["Goblin".to_string()]),
+        Modification::AddSubtypes(vec!["Goblin".into()]),
     );
     let company = s.force_permanent_on_battlefield(0, "Bolg's Company");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -9669,11 +9674,20 @@ fn oko_shadowmoor_scion_emblem_buffs_the_chosen_type() {
     assert!(view.keywords.has(Keyword::Hexproof));
     assert!(view.keywords.has(Keyword::Vigilance));
     assert_eq!(s.game().characteristics(ogre).power, 2);
+    // The canonical state omits the emblem's choice but records Oko's death as a descend.
+    assert_eq!(
+        s.game().state.deterministic_hash().to_hex(),
+        "91a3458c3333c4a2962b42505ab55ef2025fa41fe4933d544376e12a32278a32"
+    );
     let observation = Observation::new(s.game(), []);
     assert!(observation
         .agent_cards
         .iter()
-        .any(|card| card.chosen_creature_type.as_deref() == Some("Elf")));
+        .any(|card| card.chosen_creature_type.as_deref() == Some("Elf")
+            && card.chosen
+                == Some(managym::state::permanent::ValueChoice::CreatureType(
+                    "Elf".into()
+                ))));
 }
 
 /// Aurora Awakener reveals as many permanent cards as the colors among its
