@@ -355,3 +355,4 @@ Pass 3 (committed): Analyst+Leyline witness. Still owed: Rip tapped-then-untappe
 
 Pass 4 (committed): Analyst left-graveyard + two-Analysts witnesses, Rip untapped-in-response, Tarmogoyf `*/*` CDA library witness; d_g analyst/rip 12/12. Still owed: Analyst observability, Bookworm no-priority-window, record_vocabulary distinct_powers witness, CR 701.40g negative, policy-input/differential tests, then handoff checks (none run). Note: the two-Analysts test only asserts the milled card ends in hand (settle resolves the stack, so no mid-stack count).
 Pass 5 (committed): CR 701.40g Bookworm negative. Still owed: Bookworm no-priority, Analyst observability, record_vocabulary distinct_powers witness, policy-input/differential tests, handoff checks.
+Pass 6 (committed): distinct_powers true witness (observability 122/122). Still owed: Bookworm no-priority, Analyst observability, policy-input/differential, handoff checks.
