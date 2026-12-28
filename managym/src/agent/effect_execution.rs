@@ -44,7 +44,7 @@ use crate::{
         ability::{ContextMask, Effect, EffectValue},
         card::CardDefId,
         effect::CopyException,
-        game_object::{AttachmentTarget, CopiableValues, ObjectId, PermanentLki, PlayerId, Target},
+        game_object::{AttachmentTarget, CopiableValues, ObjectId, PermanentLki, Target},
         mana::Mana,
         payment::{Contribution, How, PaymentReceipt, SpentMana, Toward},
         stack_object::{
@@ -3389,7 +3389,7 @@ mod tests {
         state::{
             ability::{Aggregate, ObjectProperty, ObjectSelector, TriggeredAbility},
             effect::EffectDuration,
-            game_object::{Object, ObjectKind, PublicId},
+            game_object::{Object, ObjectKind, PlayerId, PublicId},
             permanent::CounterKind,
             player::PlayerConfig,
             predicate::CardPredicate,
