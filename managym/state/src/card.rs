@@ -6042,7 +6042,9 @@ impl PrintedCharacteristics {
         self.statics.iter().any(|ability| {
             matches!(
                 ability,
-                StaticAbility::Morph(_) | StaticAbility::Disguise(_) | StaticAbility::Suspend { .. }
+                StaticAbility::Morph(_)
+                    | StaticAbility::Disguise(_)
+                    | StaticAbility::Suspend { .. }
             )
         })
     }

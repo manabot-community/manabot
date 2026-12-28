@@ -3266,11 +3266,9 @@ impl Game {
                 }),
                 CostComponent::CollectEvidence {
                     min_value, value, ..
-                } => {
-                    Some(GraveyardExileNeed::Evidence {
-                        min_value: min_value.saturating_sub(*value),
-                    })
-                }
+                } => Some(GraveyardExileNeed::Evidence {
+                    min_value: min_value.saturating_sub(*value),
+                }),
                 _ => None,
             })
         } else if let Operation::Activation { ability, .. } = operation {
@@ -3281,7 +3279,8 @@ impl Game {
                         count: *count,
                     })
                 }
-                PaymentCost::CollectEvidence(min_value) | PaymentCost::CollectEvidenceLinked(min_value)
+                PaymentCost::CollectEvidence(min_value)
+                | PaymentCost::CollectEvidenceLinked(min_value)
                     if *min_value > 0 =>
                 {
                     Some(GraveyardExileNeed::Evidence {

@@ -562,7 +562,9 @@ fn delney_doubles_ardents_trigger_when_a_manifest_enters() {
     cast(&mut s, "Manifest Dread");
     let giant = pin_top(&mut s, &["Hill Giant", "Forest"])[0];
     resolve_top(&mut s);
+    eprintln!("A {:?}", s.action_space().actions);
     select_card(&mut s, giant);
+    eprintln!("B {:?}", s.action_space().actions);
     settle(&mut s);
     s.assert_life(1, 18);
 }
@@ -3492,7 +3494,10 @@ fn detectives_satchel_makes_a_thopter_only_after_you_sacrifice_an_artifact() {
     resolve_everything(&mut s);
     let clues = s.battlefield_permanents_named(0, "Clue Token");
     assert_eq!(clues.len(), 2, "investigates twice");
-    assert!(!offers_ability(&mut s, satchel, 0), "nothing sacrificed yet");
+    assert!(
+        !offers_ability(&mut s, satchel, 0),
+        "nothing sacrificed yet"
+    );
 
     s.set_player_mana_pool(0, "2");
     activate(&mut s, clues[0], 0);
@@ -3550,7 +3555,11 @@ fn blood_spatter_analysis_counts_deaths_and_returns_a_creature_at_five() {
     assert_eq!(zone_of_permanent(&s, first), None, "sacrificed at five");
     let _ = s.choose_target(Target::GraveyardCard(recruit));
     resolve_everything(&mut s);
-    assert_eq!(zone_of(&s, recruit), Some(ZoneType::Hand), "creature returned");
+    assert_eq!(
+        zone_of(&s, recruit),
+        Some(ZoneType::Hand),
+        "creature returned"
+    );
 }
 
 fn zone_of_permanent(s: &Scenario, id: PermanentId) -> Option<ZoneType> {
@@ -3663,12 +3672,11 @@ fn kylox_s_voltstrider_casts_exiled_spell_during_trigger_and_bottoms_it() {
         assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
     }
     assert_eq!(s.game().state.exile_links.len(), 3);
-    assert!(s
-        .game()
-        .state
-        .exile_links
-        .iter()
-        .all(|link| link.source == s.game().state.permanents[voltstrider].as_ref().unwrap().object));
+    assert!(s.game().state.exile_links.iter().all(|link| link.source
+        == s.game().state.permanents[voltstrider]
+            .as_ref()
+            .unwrap()
+            .object));
 
     s.advance_to_step(StepKind::DeclareAttackers);
     attack_with(&mut s, voltstrider);
@@ -3696,4 +3704,36 @@ fn kylox_s_voltstrider_casts_exiled_spell_during_trigger_and_bottoms_it() {
         .zone_objects(ZoneType::Graveyard, PlayerId(0))
         .iter()
         .all(|&o| s.game().state[o].name != "Lightning Bolt"));
+}
+
+/// Collect evidence 6 needs chosen graveyard cards totalling at least 6 mana
+/// value (CR 701.59a): Gray Ogre (3) and Bear Cub (2), five in all, cannot finish the cost,
+/// adding Lightning Bolt (6) can.
+#[test]
+fn kylox_s_voltstrider_collect_evidence_6_requires_mv6() {
+    use crate::support::game::{clear_summoning_sickness, plant_in_graveyard};
+    let mut s = five_color_setup(&[
+        "Kylox's Voltstrider",
+        "Gray Ogre",
+        "Bear Cub",
+        "Lightning Bolt",
+    ]);
+    let voltstrider = s.force_permanent_on_battlefield(0, "Kylox's Voltstrider");
+    clear_summoning_sickness(&mut s, voltstrider);
+    let giant = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let cub = plant_in_graveyard(&mut s, 0, "Bear Cub");
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let can_finish = |s: &mut Scenario| {
+        s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. }))
+    };
+    activate(&mut s, voltstrider, 0);
+    select_card(&mut s, giant);
+    select_card(&mut s, cub);
+    assert!(!can_finish(&mut s), "mana value 5 < 6");
+    select_card(&mut s, bolt);
+    assert!(can_finish(&mut s), "mana value 6 suffices");
 }

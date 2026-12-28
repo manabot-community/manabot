@@ -1515,7 +1515,10 @@ fn turn_history_at_least_text(
             format!("{subject} sacrificed {}", amount("a Food", "Foods"))
         }
         TurnCount::ArtifactsSacrificed => {
-            format!("{subject} sacrificed {}", amount("an artifact", "artifacts"))
+            format!(
+                "{subject} sacrificed {}",
+                amount("an artifact", "artifacts")
+            )
         }
         TurnCount::CountersPutOnCreatures => format!(
             "{subject} put {}",

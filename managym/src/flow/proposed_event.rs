@@ -5549,9 +5549,8 @@ impl Game {
             }
             use crate::state::permission::LeaveStack;
             if graveyard
-                && spell.is_some_and(|s| {
-                    s.leave_stack == LeaveStack::BottomOfLibraryInsteadOfGraveyard
-                })
+                && spell
+                    .is_some_and(|s| s.leave_stack == LeaveStack::BottomOfLibraryInsteadOfGraveyard)
             {
                 out.push(ReplacementCandidate::rule(
                     object,

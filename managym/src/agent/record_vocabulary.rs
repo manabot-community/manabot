@@ -1424,7 +1424,14 @@ fn register_retained_tokens(out: &mut Vec<RuntimeToken>) {
             ][..],
         ),
         ("ManaExpiry", &["Step", "EndOfCombat", "EndOfTurn"][..]),
-        ("LeaveStack", &["Exile", "ExileInsteadOfGraveyard", "BottomOfLibraryInsteadOfGraveyard"][..]),
+        (
+            "LeaveStack",
+            &[
+                "Exile",
+                "ExileInsteadOfGraveyard",
+                "BottomOfLibraryInsteadOfGraveyard",
+            ][..],
+        ),
     ] {
         for variant in variants {
             add(TokenKind::Structure, &format!("/{owner}::{variant}"));
