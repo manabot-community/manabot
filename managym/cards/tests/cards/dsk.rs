@@ -10670,65 +10670,50 @@ fn malevolent_chandelier_bottoms_a_graveyard_card_at_sorcery_speed() {
     assert_eq!(zone_of(&s, bolt_card), Some(ZoneType::Library));
 }
 
-fn kill_living_phone_over(s: &mut Scenario, top: &[&str]) -> Vec<ObjectId> {
-    let phone = s.force_permanent_on_battlefield(0, "Living Phone");
-    let pinned = pin_top(s, top);
-    bolt(s, phone);
-    pass_until(s, ActionSpaceKind::LookAndSelect);
-    pinned
-}
-
-fn living_phone_setup() -> Scenario {
-    five_color_setup(&[
+fn living_phone_setup() -> (Scenario, Vec<ObjectId>) {
+    let mut s = five_color_setup(&[
         "Living Phone",
         "Lightning Bolt",
         "Gray Ogre",
         "Hill Giant",
         "Forest",
-    ])
+    ]);
+    let phone = s.force_permanent_on_battlefield(0, "Living Phone");
+    let pinned = pin_top(
+        &mut s,
+        &["Hill Giant", "Gray Ogre", "Forest", "Forest", "Forest"],
+    );
+    bolt(&mut s, phone);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    (s, pinned)
 }
-
-const PHONE_TOP: [&str; 5] = ["Hill Giant", "Gray Ogre", "Forest", "Forest", "Forest"];
 
 #[test]
 fn living_phone_offers_only_creatures_with_power_two_or_less_and_bottoms_the_rest() {
-    let mut s = living_phone_setup();
-    let pinned = kill_living_phone_over(&mut s, &PHONE_TOP);
-    let (giant, ogre) = (pinned[0], pinned[1]);
-    let offered = offered_cards(&s);
-    assert!(offered.contains(&ogre), "power 2 is offered");
-    assert!(!offered.contains(&giant), "power 3 is excluded");
-    assert_eq!(offered.len(), 1);
+    let (mut s, pinned) = living_phone_setup();
+    let ogre = pinned[1];
+    assert_eq!(offered_cards(&s), [ogre]);
     let size = library(&s, 0).len();
     select_card(&mut s, ogre);
     settle(&mut s);
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
     let lib = library(&s, 0);
     assert_eq!(lib.len(), size - 1);
-    let bottom: Vec<_> = lib[..4].to_vec();
-    for id in [giant, pinned[2], pinned[3], pinned[4]] {
-        assert!(bottom.contains(&now(&s, id)), "{id:?} not bottomed");
+    for id in pinned.into_iter().filter(|id| *id != ogre) {
+        assert!(lib[..4].contains(&now(&s, id)), "{id:?} not bottomed");
     }
 }
 
 #[test]
 fn living_phone_declined_look_bottoms_all_five_cards() {
-    let mut s = living_phone_setup();
-    let pinned = kill_living_phone_over(&mut s, &PHONE_TOP);
+    let (mut s, pinned) = living_phone_setup();
     let size = library(&s, 0).len();
-    let decline = s
-        .action_space()
-        .actions
-        .iter()
-        .position(|a| matches!(a, Action::Decline { .. }))
-        .expect("the reveal is optional");
-    s.step_action(decline);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     settle(&mut s);
     let lib = library(&s, 0);
     assert_eq!(lib.len(), size);
-    assert!(hand(&s, 0).iter().all(|id| !pinned.contains(id)));
-    for id in &pinned {
-        assert_eq!(zone_of(&s, *id), Some(ZoneType::Library), "{id:?}");
+    for id in pinned {
+        assert!(lib[..5].contains(&now(&s, id)), "{id:?} not bottomed");
     }
 }
 
@@ -10775,21 +10760,20 @@ fn overgrown_zealot_restricted_mana_turns_a_manifested_card_face_up() {
 
 #[test]
 fn overgrown_zealot_restricted_mana_cannot_cast_a_spell() {
-    use crate::support::inspect::can_cast;
-    let mut s = five_color_unfunded_setup(&["Overgrown Zealot", "Gray Ogre"]);
+    let mut s = five_color_unfunded_setup(&["Overgrown Zealot", "Aegis Turtle"]);
     s.allow_priority_floats();
     let zealot = s.force_permanent_on_battlefield(0, "Overgrown Zealot");
     clear_summoning_sickness(&mut s, zealot);
-    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
-    s.set_player_mana_pool(0, "0");
+    let turtle = force_new_card_in_hand(&mut s, 0, "Aegis Turtle");
     activate(&mut s, zealot, 1);
-    choose_mode(&mut s, 2);
+    choose_mode(&mut s, 1);
     settle(&mut s);
     assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
     assert!(
-        !can_cast(&s, ogre),
+        !castable(&mut s, turtle),
         "turn-face-up mana never pays for a spell"
     );
+    assert!(castable_with_pool(&mut s, "UU", turtle));
 }
 
 #[test]
@@ -10859,7 +10843,7 @@ fn unlock_door_directly(s: &mut Scenario, room: PermanentId, door: Designation) 
 }
 
 #[test]
-fn rootwise_survivor_animates_a_land_with_haste() {
+fn rootwise_survivor_land_stays_a_creature_after_haste_expires() {
     let mut s = five_color_unfunded_setup(&["Rootwise Survivor", "Forest"]);
     let survivor = s.force_permanent_on_battlefield(0, "Rootwise Survivor");
     let forest = s.force_permanent_on_battlefield(0, "Forest");
@@ -10873,20 +10857,6 @@ fn rootwise_survivor_animates_a_land_with_haste() {
     assert_eq!(creature_stats(&s, forest), (3, 3));
     assert!(keywords(&s, forest).has(Keyword::Haste));
     assert!(keywords(&s, survivor).has(Keyword::Haste));
-}
-
-#[test]
-fn rootwise_survivor_land_keeps_haste_and_creature_status_on_later_turns() {
-    let mut s = five_color_unfunded_setup(&["Rootwise Survivor", "Forest"]);
-    let survivor = s.force_permanent_on_battlefield(0, "Rootwise Survivor");
-    let forest = s.force_permanent_on_battlefield(0, "Forest");
-    clear_summoning_sickness(&mut s, survivor);
-    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
-    attack_with_group(&mut s, &[survivor]);
-    s.advance_to_active_step(0, StepKind::PostcombatMain);
-    assert!(s.choose_target(Target::Permanent(forest)));
-    settle(&mut s);
-    assert!(keywords(&s, forest).has(Keyword::Haste));
     s.advance_to_active_step(1, StepKind::Upkeep);
     assert!(
         keywords(&s, forest).has(Keyword::Haste),
@@ -11011,14 +10981,7 @@ fn reluctant_role_model_survival_adds_a_chosen_counter() {
     assert_eq!(counters_of(&s, model, CounterKind::Lifelink), 1);
 }
 
-fn sticktwister_delirium(opponent_hand: bool, opponent_permanent: bool) -> Scenario {
-    sticktwister_with_permanent(opponent_hand, opponent_permanent).0
-}
-
-fn sticktwister_with_permanent(
-    opponent_hand: bool,
-    opponent_permanent: bool,
-) -> (Scenario, PermanentId) {
+fn sticktwister_delirium(opponent_permanent: bool) -> (Scenario, PermanentId) {
     let mut s = five_color_unfunded_setup(&[
         "Osseous Sticktwister",
         "Island",
@@ -11035,16 +10998,14 @@ fn sticktwister_with_permanent(
     if opponent_permanent {
         s.force_permanent_on_battlefield(1, "Hill Giant");
     }
-    if opponent_hand {
-        force_new_card_in_hand(&mut s, 1, "Gray Ogre");
-    }
+    force_new_card_in_hand(&mut s, 1, "Gray Ogre");
     s.advance_to_step(StepKind::End);
     (s, stick)
 }
 
 #[test]
 fn osseous_sticktwister_damages_an_opponent_who_declines_and_gains_life() {
-    let mut s = sticktwister_delirium(true, true);
+    let (mut s, _) = sticktwister_delirium(true);
     let before = s.life(0);
     pass_until(&mut s, ActionSpaceKind::Modal);
     choose(&mut s, |a| matches!(a, Action::Decline { .. }));
@@ -11057,14 +11018,12 @@ fn osseous_sticktwister_damages_an_opponent_who_declines_and_gains_life() {
 /// last-known power sets the damage.
 #[test]
 fn osseous_sticktwister_uses_last_known_power_when_it_has_left() {
-    let (mut s, stick) = sticktwister_with_permanent(true, true);
+    let (mut s, stick) = sticktwister_delirium(true);
     let stick = card_of(&s, stick);
-    for _ in 0..30 {
-        if !s.game().state.stack_objects.is_empty() {
-            break;
-        }
-        s.pass_priority();
-    }
+    s.advance_until(
+        |s| !s.game().state.stack_objects.is_empty(),
+        "delirium trigger".into(),
+    );
     assert_eq!(s.game().state.stack_objects.len(), 1, "delirium trigger");
     crate::support::game::move_card(&mut s, stick, ZoneType::Graveyard);
     s.game_mut().scenario_refresh_priority().unwrap();
@@ -11076,7 +11035,7 @@ fn osseous_sticktwister_uses_last_known_power_when_it_has_left() {
 
 #[test]
 fn osseous_sticktwister_spares_an_opponent_who_discards() {
-    let mut s = sticktwister_delirium(true, false);
+    let (mut s, _) = sticktwister_delirium(false);
     pass_until(&mut s, ActionSpaceKind::Modal);
     choose_mode(&mut s, 1);
     choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
@@ -11087,8 +11046,6 @@ fn osseous_sticktwister_spares_an_opponent_who_discards() {
 
 #[test]
 fn osseous_sticktwister_needs_delirium() {
-    let s = sticktwister_delirium(true, true);
-    drop(s);
     let mut s = five_color_unfunded_setup(&["Osseous Sticktwister", "Island"]);
     s.force_permanent_on_battlefield(0, "Osseous Sticktwister");
     plant_in_graveyard(&mut s, 0, "Island");
@@ -11097,65 +11054,19 @@ fn osseous_sticktwister_needs_delirium() {
     assert_eq!(s.life(1), 20);
 }
 
-fn block_attacker(s: &mut Scenario, blocker: PermanentId, attacker: PermanentId) {
-    s.advance_until(
-        |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
-        "blockers".into(),
-    );
-    while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
-        choose(s, |a| match a {
-            Action::DeclareBlocker {
-                blocker: b,
-                attacker: chosen,
-                ..
-            } if *b == blocker => *chosen == Some(attacker),
-            Action::DeclareBlocker { attacker: None, .. } => true,
-            _ => false,
-        });
-    }
-}
-
-#[test]
-fn norin_exiles_a_blocked_creature_before_damage_and_it_is_playable() {
-    let mut s = five_color_unfunded_setup(&["Norin, Swift Survivalist", "Gray Ogre", "Hill Giant"]);
-    s.force_permanent_on_battlefield(0, "Norin, Swift Survivalist");
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
-    clear_summoning_sickness(&mut s, ogre);
-    let ogre_card = card_of(&s, ogre);
-    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
-    attack_with_group(&mut s, &[ogre]);
-    block_attacker(&mut s, giant, ogre);
-    settle_answering_may(&mut s, true);
-    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
-    assert_eq!(s.life(1), 20);
-    assert!(permanent(&s, giant).damage == 0);
-}
-
 fn norin_blocked_ogre(blockers: usize) -> (Scenario, PermanentId) {
     let mut s = five_color_unfunded_setup(&["Norin, Swift Survivalist", "Gray Ogre", "Hill Giant"]);
     s.force_permanent_on_battlefield(0, "Norin, Swift Survivalist");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let giants: Vec<_> = (0..blockers)
-        .map(|_| s.force_permanent_on_battlefield(1, "Hill Giant"))
-        .collect();
+    for _ in 0..blockers {
+        s.force_permanent_on_battlefield(1, "Hill Giant");
+    }
     clear_summoning_sickness(&mut s, ogre);
     pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
     attack_with_group(&mut s, &[ogre]);
-    s.advance_until(
-        |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
-        "blockers".into(),
-    );
-    while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
-        choose(&mut s, |a| match a {
-            Action::DeclareBlocker {
-                blocker,
-                attacker: chosen,
-                ..
-            } if giants.contains(blocker) => *chosen == Some(ogre),
-            Action::DeclareBlocker { attacker: None, .. } => true,
-            _ => false,
-        });
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    for _ in 0..blockers {
+        s.declare_block();
     }
     (s, ogre)
 }
@@ -11166,6 +11077,9 @@ fn norin_exiled_creature_can_be_cast_from_exile_this_turn() {
     let card = card_of(&s, ogre);
     settle_answering_may(&mut s, true);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert_eq!(s.life(1), 20);
+    let giant = s.battlefield_permanents_named(1, "Hill Giant")[0];
+    assert_eq!(permanent(&s, giant).damage, 0);
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     s.set_player_mana_pool(0, "2R");
     let exiled = now(&s, card);
@@ -11211,12 +11125,11 @@ fn norin_triggers_once_when_a_creature_is_blocked_by_two() {
 #[test]
 fn norin_cannot_block() {
     let mut s = five_color_unfunded_setup(&["Norin, Swift Survivalist", "Gray Ogre"]);
-    let norin = s.force_permanent_on_battlefield(1, "Norin, Swift Survivalist");
+    s.force_permanent_on_battlefield(1, "Norin, Swift Survivalist");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     clear_summoning_sickness(&mut s, ogre);
     pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
     attack_with_group(&mut s, &[ogre]);
-    let _ = norin;
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     assert_eq!(s.life(1), 18);
 }
@@ -11259,72 +11172,37 @@ fn marina_vendrell_with_no_enchantments_asks_nothing_and_takes_nothing() {
     assert_eq!(hand(&s, 0).len(), before);
 }
 
-fn miasma_demon_setup(hand_ogres: usize) -> (Scenario, PermanentId, PermanentId) {
+fn miasma_demon_setup() -> (Scenario, PermanentId, PermanentId) {
     let mut s =
         five_color_unfunded_setup(&["Miasma Demon", "Gray Ogre", "Gray Ogre", "Hill Giant"]);
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
-    let ogre = s.force_permanent_on_battlefield(1, "Hill Giant");
-    for _ in 0..hand_ogres {
+    let other = s.force_permanent_on_battlefield(1, "Hill Giant");
+    for _ in 0..2 {
         force_new_card_in_hand(&mut s, 0, "Gray Ogre");
     }
     let demon = library_card(&s, 0, "Miasma Demon");
     move_card(&mut s, demon, ZoneType::Battlefield);
     s.game_mut().scenario_refresh_priority().unwrap();
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-    (s, giant, ogre)
-}
-
-fn miasma_discard(s: &mut Scenario, n: usize) {
-    for _ in 0..n {
-        let pick = s
-            .action_space()
-            .actions
-            .iter()
-            .find_map(|a| match a {
-                Action::SelectCard { object, .. } => Some(*object),
-                _ => None,
-            })
-            .unwrap();
-        select_card(s, pick);
-    }
-}
-
-fn miasma_choose(s: &mut Scenario, target: PermanentId) {
-    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
-    let idx = s
-        .action_space()
-        .actions
-        .iter()
-        .position(|a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == target))
-        .unwrap();
-    s.step_action(idx);
-}
-
-#[test]
-fn miasma_demon_discards_n_then_targets_up_to_n_creatures() {
-    let (mut s, giant, other) = miasma_demon_setup(2);
-    let hand_before = hand(&s, 0).len();
-    miasma_discard(&mut s, 2);
-    assert_eq!(hand(&s, 0).len(), hand_before - 2);
-    miasma_choose(&mut s, giant);
-    miasma_choose(&mut s, other);
-    resolve_top(&mut s);
-    assert_eq!(creature_stats(&s, giant), (1, 1));
-    assert_eq!(creature_stats(&s, other), (1, 1));
+    (s, giant, other)
 }
 
 /// Ruling b218cf2196bf: targets are chosen as the reflexive trigger goes on the
 /// stack, and it waits there (answerable) until it resolves.
 #[test]
 fn miasma_demon_reflexive_trigger_waits_on_the_stack_with_its_targets() {
-    let (mut s, giant, other) = miasma_demon_setup(2);
-    miasma_discard(&mut s, 2);
+    let (mut s, giant, other) = miasma_demon_setup();
+    assert_eq!(hand(&s, 0).len(), 2);
+    for _ in 0..2 {
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    }
+    assert!(hand(&s, 0).is_empty());
     assert!(
         s.game().state.stack_objects.is_empty(),
         "no targets chosen at the first trigger"
     );
-    miasma_choose(&mut s, giant);
-    miasma_choose(&mut s, other);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    assert!(s.choose_target(Target::Permanent(other)));
     assert_eq!(
         s.game().state.stack_objects.len(),
         1,
@@ -11334,15 +11212,16 @@ fn miasma_demon_reflexive_trigger_waits_on_the_stack_with_its_targets() {
     assert_eq!(creature_stats(&s, other), (3, 3));
     resolve_top(&mut s);
     assert_eq!(creature_stats(&s, giant), (1, 1));
+    assert_eq!(creature_stats(&s, other), (1, 1));
 }
 
 #[test]
 fn miasma_demon_discarding_one_allows_one_target() {
-    let (mut s, giant, other) = miasma_demon_setup(2);
-    miasma_discard(&mut s, 1);
+    let (mut s, giant, other) = miasma_demon_setup();
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
     // The "may" ends the selection after one card.
     choose(&mut s, |a| matches!(a, Action::Decline { .. }));
-    miasma_choose(&mut s, giant);
+    assert!(s.choose_target(Target::Permanent(giant)));
     // One discard allows one target: the offer closes without a second.
     assert_ne!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
     resolve_top(&mut s);
@@ -11433,7 +11312,7 @@ fn nashi_with_no_legendary_or_enchantment_milled_gets_a_counter() {
 
 #[test]
 fn miasma_demon_discarding_nothing_creates_no_reflexive_trigger() {
-    let (mut s, giant, other) = miasma_demon_setup(2);
+    let (mut s, giant, other) = miasma_demon_setup();
     choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     settle(&mut s);
     assert_ne!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
