@@ -4576,9 +4576,7 @@ impl Game {
                 None
             }
             Effect::Unsuspect { what } => {
-                for id in self.selected_permanents(what, frame) {
-                    self.unsuspect(id);
-                }
+                self.unsuspect(self.selected_permanents(what, frame));
                 None
             }
             Effect::PhaseOut { what } => {

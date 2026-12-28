@@ -5186,24 +5186,40 @@ fn outrageous_robbery_exiles_x_face_down_and_lets_any_mana_cast_or_land_play() {
 fn eliminate_the_impossible_shrinks_opposing_creatures_and_unsuspects_them() {
     use crate::support::{
         cards::cant_block_sources,
-        inspect::{keywords, pt_modifications},
+        inspect::{keywords, permanent, pt_modifications},
     };
     use managym::state::card::Keyword;
     let mut s = five_color_setup(&["J. Jonah Jameson", "Gray Ogre", "Eliminate the Impossible"]);
     let suspected_ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let second = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let plain_ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let own_ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     jonah_suspects(&mut s, suspected_ogre);
     jonah_suspects(&mut s, own_ogre);
+    jonah_suspects(&mut s, second);
     assert!(keywords(&s, suspected_ogre).has(Keyword::Menace));
     assert_eq!(cant_block_sources(&s, suspected_ogre).len(), 1);
 
+    let original = s.clone();
+    let own_object = permanent(&s, own_ogre).object;
     eliminate_the_impossible(&mut s);
 
-    assert!(!suspected(&s, suspected_ogre));
-    assert!(!keywords(&s, suspected_ogre).has(Keyword::Menace));
-    assert!(cant_block_sources(&s, suspected_ogre).is_empty());
-    assert_eq!(pt_modifications(&s, suspected_ogre), (-2, 0));
+    for id in [suspected_ogre, second] {
+        assert!(suspected(&original, id));
+        assert_eq!(cant_block_sources(&original, id).len(), 1);
+        assert!(!suspected(&s, id));
+        assert!(!keywords(&s, id).has(Keyword::Menace));
+        assert!(cant_block_sources(&s, id).is_empty());
+        assert_eq!(pt_modifications(&s, id), (-2, 0));
+        let object = permanent(&s, id).object;
+        assert_eq!(s.game().state.effects.on(object).count(), 1);
+    }
+    assert!(s
+        .game()
+        .state
+        .effects
+        .on(own_object)
+        .eq(original.game().state.effects.on(own_object)));
     assert_eq!(pt_modifications(&s, plain_ogre), (-2, 0));
     assert_eq!(pt_modifications(&s, own_ogre), (0, 0));
     assert!(suspected(&s, own_ogre), "only opponents' creatures");

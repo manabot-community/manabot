@@ -1219,24 +1219,23 @@ impl Game {
         ]);
     }
 
-    /// CR 701.60a: a permanent that isn't suspected anymore loses menace and
-    /// "can't block" from being suspected, not printed ones. Not suspected
-    /// already does nothing.
-    pub(super) fn unsuspect(&mut self, id: PermanentId) {
-        if !self
-            .live_permanent(id)
-            .has_designation(Designation::Suspected)
-        {
-            return;
+    /// CR 701.60c, 611.2b: end only the grants tied to lost designations.
+    pub(super) fn unsuspect(&mut self, ids: Vec<PermanentId>) {
+        let mut cleared = std::collections::HashSet::new();
+        for id in ids {
+            let permanent = self.live_permanent(id);
+            if permanent.has_designation(Designation::Suspected) {
+                cleared.insert(permanent.object);
+                self.state
+                    .edit_permanent(id, |p| p.set_designation(Designation::Suspected, false));
+            }
         }
-        self.state
-            .edit_permanent(id, |p| p.set_designation(Designation::Suspected, false));
-        let object = self.live_permanent(id).object;
-        // CR 611.2b: effects that last while it's suspected end.
-        self.end_effects(|effect| {
-            effect.duration == EffectDuration::WhileAffectedHasDesignation(Designation::Suspected)
-                && effect.affects_object(object)
-        });
+        if !cleared.is_empty() {
+            self.end_effects(|effect| {
+                effect.duration == EffectDuration::WhileAffectedHasDesignation(Designation::Suspected)
+                    && matches!(effect.affected, Affected::Object(object) if cleared.contains(&object))
+            });
+        }
     }
 
     pub(super) fn remove_prepared_copy(&mut self, source: ObjectId) {
