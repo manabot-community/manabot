@@ -326,9 +326,11 @@ export interface PlayerTurnHistory {
   face_down_permanents_entered?: number;
   /** Permanents turned face up this turn (CR 701.40). */
   permanents_turned_face_up?: number;
-  creatures_exiled?: number;
-  /** Creature cards put into a graveyard from anywhere this turn (CR 700.4). */
+  /** Artifacts put into a graveyard from the battlefield this turn (CR 700.4). */
+  artifacts_died?: number;
+  /** Creature cards put into a graveyard this turn (CR 108.2b). */
   creature_cards_put_into_graveyard?: number;
+  creatures_exiled?: number;
   nontoken_creatures_died?: number;
   permanents_left?: number;
   nonland_permanents_left?: number;

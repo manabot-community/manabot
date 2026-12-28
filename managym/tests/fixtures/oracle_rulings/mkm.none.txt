@@ -32,3 +32,7 @@ mkm.not_on_my_watch
 mkm.agency_outfitter
 mkm.benthic_criminologists
 mkm.crime_novelist
+mkm.break_out
+mkm.call_a_surprise_witness
+mkm.cerebral_confiscation
+mkm.macabre_reconstruction

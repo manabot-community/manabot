@@ -333,9 +333,10 @@ pub(crate) const PLAYER_HISTORY_WITNESS: PlayerTurnHistory = PlayerTurnHistory {
     foods_sacrificed: 1,
     artifacts_sacrificed: 1,
     descended: 1,
-    creature_cards_put_into_graveyard: 1,
     face_down_permanents_entered: 1,
     permanents_turned_face_up: 1,
+    artifacts_died: 1,
+    creature_cards_put_into_graveyard: 1,
 };
 
 fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
@@ -604,8 +605,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         NoncombatDamageTaken, PlaysOutsideHand,
         CardsLeftGraveyard, CardsPutIntoExile, TokensCreated, DilemmasFaced,
         PermanentsReturnedToHand, CreaturesLeft, CreaturesExiled, FoodsSacrificed, ArtifactsSacrificed, Descended,
+        FaceDownPermanentsEntered, PermanentsTurnedFaceUp, ArtifactsDied,
         CreatureCardsPutIntoGraveyard,
-        FaceDownPermanentsEntered, PermanentsTurnedFaceUp,
     );
     witnesses!(out, HistoryTurn; ThisTurn, LastTurn);
     register_rules(
@@ -936,6 +937,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ExileFromGraveyardSymbols { predicate: creature(), color: Color::Black, min_symbols: 15 },
         CollectEvidence(6),
         CollectEvidenceLinked(6),
+        CollectEvidenceValue(Box::new(EffectValue::Fixed(1))),
         ExileFromGraveyardCardTypes { predicate: creature(), min_types: 4 },
         GenericMana(Box::new(EffectValue::Fixed(1))),
     );

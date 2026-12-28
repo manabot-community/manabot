@@ -23,13 +23,13 @@ use crate::state::stack_object::TargetAnswers;
 use std::{borrow::Cow, collections::HashSet, ops::RangeInclusive, sync::Arc};
 
 use crate::compiler::{self, FactMask};
-use crate::state::bound_program::{BoundProgram, CastConditions};
+use crate::state::bound_program::{BoundProgram, CastConditions, ClauseId};
 use crate::{
     agent::action::{Action, AgentError},
     cards::tokens::public_activation,
     flow::{
         cast_permission::{PlayGrant, PlayPermission, PlayRoute},
-        decision::{CastOffer, Frame, RootCompletion},
+        decision::{CastOffer, Frame, ResolutionTarget, RootCompletion},
         event::GameEvent,
         game::{
             ActivatedTargeting, ActivationSource, CastAlternative, CastChoiceStep, CastChoices,
@@ -1521,6 +1521,17 @@ impl Game {
         object: ObjectId,
         cast: &CastChoices,
     ) -> Vec<Vec<CostComponent>> {
+        self.spell_cost_branches_targeting(object, cast, None)
+    }
+
+    /// [`Self::spell_cost_branches`] once `targets` are chosen (CR 601.2c, f);
+    /// before then a cost read from them is owed as zero.
+    pub(crate) fn spell_cost_branches_targeting(
+        &self,
+        object: ObjectId,
+        cast: &CastChoices,
+        targets: Option<&[Target]>,
+    ) -> Vec<Vec<CostComponent>> {
         let spell = cast.spell(&self.state[object]);
         let escalate = spell
             .spell_modes()
@@ -1543,7 +1554,17 @@ impl Game {
             };
             components.extend(CostComponent::resolving_toward(&cost, toward));
         }
-        let mut owe = |cost: &PaymentCost| components.extend(CostComponent::for_cast(cost, cast.x));
+        let mut owe = |cost: &PaymentCost| match cost {
+            // CR 701.59a, 601.2c, f: read once targets are chosen; zero before.
+            PaymentCost::CollectEvidenceValue(value) => {
+                components.push(CostComponent::CollectEvidence {
+                    min_value: self.announced_value(value, object, cast.x.into(), targets) as u16,
+                    value: 0,
+                    linked: false,
+                })
+            }
+            _ => components.extend(CostComponent::for_cast(cost, cast.x)),
+        };
         spell.payment_costs().for_each(&mut owe);
         // Costs lock before payment can move a revealed card out of hand.
         for (_, revealed) in cast.announced_costs.spliced() {
@@ -1682,11 +1703,40 @@ impl Game {
         &self,
         object: ObjectId,
         cast: &CastChoices,
+        targets: Option<&[Target]>,
     ) -> Vec<CostComponent> {
-        self.spell_cost_branches(object, cast)
+        self.spell_cost_branches_targeting(object, cast, targets)
             .into_iter()
             .nth(cast.additional_cost.unwrap_or(0))
             .unwrap_or_default()
+    }
+
+    /// A cost amount read from the spell's chosen `targets` (CR 601.2c, f).
+    fn announced_value(
+        &self,
+        value: &EffectValue,
+        object: ObjectId,
+        x: i32,
+        targets: Option<&[Target]>,
+    ) -> i32 {
+        let mut frame = Frame::at_announcement(
+            self.state[object].owner,
+            Some(AbilitySource::exact(object)),
+            x,
+            false,
+        );
+        frame.targets.slots = targets
+            .unwrap_or_default()
+            .iter()
+            .map(|&target| ResolutionTarget {
+                target,
+                clause: ClauseId::default(),
+                legal: true,
+                division: 0,
+            })
+            .collect();
+        self.effect_value(value, &frame)
+            .clamp(0, i32::from(u16::MAX))
     }
 
     /// The mana obligation before hybrid choices that affect the total cost.
@@ -1696,7 +1746,12 @@ impl Game {
         object: ObjectId,
         cast: &CastChoices,
     ) -> Option<ManaCost> {
-        self.unpriced_spell_cost_with(caster, object, cast, &self.spell_extra_costs(object, cast))
+        self.unpriced_spell_cost_with(
+            caster,
+            object,
+            cast,
+            &self.spell_extra_costs(object, cast, None),
+        )
     }
 
     /// The spell as announced (CR 601.2), with the creature types a global
@@ -2505,7 +2560,7 @@ impl Game {
         // The alternatives are compiled once per query; each branch is
         // tried in printed order and passed through affordability and
         // pricing without being recomputed.
-        let branches = self.spell_cost_branches(object, cast);
+        let branches = self.spell_cost_branches_targeting(object, cast, targets);
         if cast.additional_cost.is_none() && branches.len() > 1 {
             return branches.iter().enumerate().find_map(|(index, extra)| {
                 self.payable_spell_branch(
@@ -5164,19 +5219,57 @@ impl Game {
 
     /// With a target-dependent price, a choice that would leave the
     /// spell's total cost unpayable is not offered (CR 601.2f-h).
-    pub(crate) fn target_leaves_cost_payable(
-        &self,
+    pub(super) fn spell_target_filter<'a>(
+        &'a self,
         player: PlayerId,
         object: ObjectId,
-        cast: &CastChoices,
-        chosen: &[Target],
-        target: Target,
-    ) -> bool {
-        if !self.spell_priced_by_targets(object, cast) && cast.additional_cost.is_none() {
-            return true;
+        cast: &'a CastChoices,
+        chosen: &'a [Target],
+    ) -> Option<impl FnMut(Target) -> bool + 'a> {
+        use crate::state::ability::{Aggregate, ObjectProperty, ObjectSelector};
+
+        if cast.additional_cost.is_none() && !self.spell_priced_by_targets(object, cast) {
+            return None;
         }
-        let targets: Vec<Target> = chosen.iter().copied().chain([target]).collect();
-        self.can_pay_cast_with_targets(player, object, cast, Some(&targets))
+
+        // Only the contribution to the distinct-target sum varies within
+        // this clause. Keep the full payment probe for each new price.
+        let spell = cast.spell(&self.state[object]);
+        let share = match spell.additional_costs.as_slice() {
+            [AdditionalCost::Pay(PaymentCost::CollectEvidenceValue(value))]
+                if cast.additional_cost.is_none()
+                    && cast.route.is_none()
+                    && cast.announced_costs.is_empty()
+                    && !self.has_target_price_modifier(object, cast) =>
+            {
+                match value.as_ref() {
+                    EffectValue::Property {
+                        of,
+                        property: ObjectProperty::ManaValue,
+                        aggregate: Aggregate::Sum,
+                    } if matches!(of.as_ref(), ObjectSelector::AllTargets) => Some(of.as_ref()),
+                    _ => None,
+                }
+            }
+            _ => None,
+        };
+        let mut payable = std::collections::BTreeMap::new();
+        Some(move |target| {
+            let probe = || {
+                let targets: Vec<_> = chosen.iter().copied().chain([target]).collect();
+                self.can_pay_cast_with_targets(player, object, cast, Some(&targets))
+            };
+            if let (Some(selector), Target::Permanent(id)) = (share, target) {
+                let added = if Self::target_contributes(selector, chosen, target) {
+                    self.permanent_mana_value(id)
+                } else {
+                    0
+                };
+                *payable.entry(added).or_insert_with(probe)
+            } else {
+                probe()
+            }
+        })
     }
 
     fn spell_targeting(

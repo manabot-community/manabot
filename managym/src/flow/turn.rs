@@ -361,11 +361,6 @@ pub struct PlayerTurnHistory {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub descended: u16,
-    /// Creature cards put into this player's graveyard from anywhere, tokens
-    /// excluded (CR 111.7, 400.7).
-    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
-    #[schemars(with = "u32")]
-    pub creature_cards_put_into_graveyard: u16,
     /// Permanents that entered face down under this player's control
     /// (CR 708.2).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
@@ -375,6 +370,17 @@ pub struct PlayerTurnHistory {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub permanents_turned_face_up: u16,
+    /// Artifacts put into a graveyard from the battlefield under this
+    /// player's control, tokens included (CR 700.4), by last known
+    /// information (CR 608.2h).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub artifacts_died: u16,
+    /// Creature cards put into this player's graveyard from anywhere, tokens
+    /// excluded (CR 111.7, 400.7).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub creature_cards_put_into_graveyard: u16,
 }
 
 impl PlayerTurnHistory {
@@ -409,11 +415,12 @@ impl PlayerTurnHistory {
             TurnCount::FoodsSacrificed => u32::from(self.foods_sacrificed),
             TurnCount::ArtifactsSacrificed => u32::from(self.artifacts_sacrificed),
             TurnCount::Descended => u32::from(self.descended),
+            TurnCount::FaceDownPermanentsEntered => u32::from(self.face_down_permanents_entered),
+            TurnCount::PermanentsTurnedFaceUp => u32::from(self.permanents_turned_face_up),
+            TurnCount::ArtifactsDied => u32::from(self.artifacts_died),
             TurnCount::CreatureCardsPutIntoGraveyard => {
                 u32::from(self.creature_cards_put_into_graveyard)
             }
-            TurnCount::FaceDownPermanentsEntered => u32::from(self.face_down_permanents_entered),
-            TurnCount::PermanentsTurnedFaceUp => u32::from(self.permanents_turned_face_up),
         })
     }
 

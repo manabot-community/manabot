@@ -516,6 +516,10 @@ impl PermanentLki {
         self.battlefield.types.is_creature()
     }
 
+    pub fn was_artifact(&self) -> bool {
+        self.battlefield.types.is_artifact()
+    }
+
     pub fn was_land(&self) -> bool {
         self.battlefield.types.is_land()
     }

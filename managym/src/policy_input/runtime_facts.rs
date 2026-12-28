@@ -402,9 +402,10 @@ fn player_history(
     count!(FoodsSacrificed);
     count!(ArtifactsSacrificed);
     count!(Descended);
-    count!(CreatureCardsPutIntoGraveyard);
     count!(FaceDownPermanentsEntered);
     count!(PermanentsTurnedFaceUp);
+    count!(ArtifactsDied);
+    count!(CreatureCardsPutIntoGraveyard);
     count!(SpellsCast);
 
     for (fact, enabled, spelling) in [

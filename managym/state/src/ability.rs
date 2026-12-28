@@ -2743,6 +2743,10 @@ pub enum TurnCount {
     /// Permanents the player turned face up (CR 708.8). An instant or sorcery
     /// revealed instead of turned up does not count (CR 701.40g).
     PermanentsTurnedFaceUp,
+    /// Artifacts put into a graveyard from the battlefield under the player's
+    /// control, tokens included (CR 700.4, 400.7), judged by last known
+    /// information (CR 608.2h).
+    ArtifactsDied,
     /// Creature cards put into the player's graveyard from anywhere, tokens
     /// excluded (CR 111.7, 400.7), judged by the face the graveyard shows
     /// (CR 712.8a), whoever put them there.
@@ -3083,6 +3087,11 @@ pub enum PlayerSelector {
     /// inside a `ForPlayer` that has switched `You` to another player ("that
     /// player may have you draw a card", CR 113.8).
     ResolvingController,
+    /// Each player who controls the most permanents matching the predicate,
+    /// ties included ("each player who controls the most creatures", CR 608.2c).
+    /// The maximum is fixed once before any player is acted on, so what the
+    /// instruction does for the first player cannot change who else counts.
+    ControlsMost(Box<CardPredicate>),
 }
 
 /// Which mana types [`Effect::AddManaOfType`] offers.
@@ -3150,12 +3159,14 @@ impl PlayerSelector {
             | Self::ResolvingController
             | Self::DamagedThisWay => Needs::FRAME,
             Self::OwnerOf(what) => Needs::FRAME.union(what.needs()),
+            Self::ControlsMost(predicate) => Needs::FRAME.union(Needs::predicate(predicate)),
         }
     }
 
     fn context_reads(&self) -> ContextMask {
         match self {
             Self::OwnerOf(what) => what.context_reads(),
+            Self::ControlsMost(_) => ContextMask::SOURCE_OBJECT,
             Self::TriggeringController => ContextMask::TRIGGERING_OBJECT,
             Self::TriggeringPlayer | Self::TriggeringPlayersOpponents => {
                 ContextMask::TRIGGERING_EVENT_VALUE
@@ -3211,6 +3222,7 @@ impl PlayerSelector {
             | Self::SourceOwner
             | Self::ChosenPlayer
             | Self::OwnerOf(_)
+            | Self::ControlsMost(_)
             | Self::ResolvingController
             | Self::DamagedThisWay => None,
         }
@@ -4002,6 +4014,9 @@ pub enum PaymentCost {
     /// with total mana value N or greater, chosen one at a time; the payer
     /// may add more once N is reached. All are exiled together.
     CollectEvidence(u16),
+    /// "Collect evidence X, where X is [value]" (CR 701.59a): the value is
+    /// read from the chosen targets and fixed with them (CR 601.2c, f).
+    CollectEvidenceValue(Box<EffectValue>),
     /// Generic mana evaluated when a resolution payment is offered (CR 608.2h).
     GenericMana(Box<EffectValue>),
     /// "Remove [value] [kind] counters from [from]", read when the resolving
@@ -4077,6 +4092,7 @@ impl PaymentCost {
             | Self::ExileFromGraveyardSymbols { .. }
             | Self::ExileFromGraveyardCardTypes { .. }
             | Self::CollectEvidence(_)
+            | Self::CollectEvidenceValue(_)
             | Self::CollectEvidenceLinked(_) => false,
         }
     }
@@ -4254,6 +4270,7 @@ impl PaymentCost {
             | Self::ExileFromGraveyardSymbols { .. }
             | Self::ExileFromGraveyardCardTypes { .. }
             | Self::CollectEvidence(_)
+            | Self::CollectEvidenceValue(_)
             | Self::CollectEvidenceLinked(_)
             | Self::ExileFromGraveyardX { .. }
             | Self::DiscardX
@@ -7936,7 +7953,9 @@ impl Except {
 impl PaymentCost {
     pub(crate) fn context_reads(&self) -> ContextMask {
         match self {
-            Self::LifeValue(value) | Self::GenericMana(value) => value.context_reads(),
+            Self::LifeValue(value)
+            | Self::GenericMana(value)
+            | Self::CollectEvidenceValue(value) => value.context_reads(),
             Self::ObjectManaCost { of, .. } => of.context_reads(),
             Self::RemoveCountersValue { from, count, .. } => {
                 from.context_reads() | count.context_reads()
@@ -8040,6 +8059,7 @@ impl PaymentCost {
             | Self::ExileFromGraveyardSymbols { .. }
             | Self::ExileFromGraveyardCardTypes { .. }
             | Self::CollectEvidence(_)
+            | Self::CollectEvidenceValue(_)
             | Self::CollectEvidenceLinked(_) => false,
         }
     }

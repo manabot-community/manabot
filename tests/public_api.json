@@ -3227,6 +3227,9 @@
       "PlayerTurnHistory": {
         "kind": "class",
         "members": {
+          "artifacts_died": {
+            "kind": "attribute"
+          },
           "artifacts_sacrificed": {
             "kind": "attribute"
           },

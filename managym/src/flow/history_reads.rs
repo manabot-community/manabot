@@ -71,6 +71,7 @@ player_history_facts! {
     Descended,
     FaceDownPermanentsEntered,
     PermanentsTurnedFaceUp,
+    ArtifactsDied,
     CreatureCardsPutIntoGraveyard,
 }
 
@@ -133,6 +134,7 @@ impl PlayerHistoryFact {
             TurnCount::Descended => Self::Descended,
             TurnCount::FaceDownPermanentsEntered => Self::FaceDownPermanentsEntered,
             TurnCount::PermanentsTurnedFaceUp => Self::PermanentsTurnedFaceUp,
+            TurnCount::ArtifactsDied => Self::ArtifactsDied,
             TurnCount::CreatureCardsPutIntoGraveyard => Self::CreatureCardsPutIntoGraveyard,
             TurnCount::DamageTaken => {
                 return Self::CombatDamageTaken
