@@ -407,3 +407,9 @@
 ## Pass 7 result
 - slice-3-disguise built: commit (see git log "Add Disguise"). `StaticAbility::Disguise` appended; `.morph()` renamed `face_down_cost()`; `face_down_face()` picks cloaked (ward {2}) for disguise. Witness `mkm::concealed_weapon_disguise_casts_as_nameless_ward_two_creature` passes (m, observability 122, catalog 68).
 - Not yet: ability-loss turn-up ruling `5208004a2c18`, Assemble-the-Players top-of-library disguise witness, other rulings listed in the Concealed Weapon ledger block; PolicyInput/record_vocabulary unchanged (no new SpellProfile). Next: slices 4–6.
+
+## Pass 9 findings (slice-4 recon, no code written)
+- `CostComponent::CollectEvidence { min_value, value }` (managym/src/flow/payment.rs:321) is a struct variant; add `linked: bool` there (not only `PaymentCost::CollectEvidenceLinked`) — ~25 match sites: payment.rs 357,385,450,617,1979,2188,2286,2482,2584,2644,2696,3084,3223,3238,3359,4510; play.rs 1581,2756; action.rs 778,828,838,934,998,2958; decision.rs 4180,4202,5392,5613.
+- Evidence cards are only reserved as `Toward::GraveyardExile` and exiled in the final batch (payment.rs ~1372, reserved_graveyard_exiles ~5721). Linking: contribute `Toward::LinkedExile` when `linked`, add it to `reserved_graveyard_exiles`.
+- Only existing consumer of `Toward::LinkedExile` is spell cast at zones.rs:~2176 (Behold). Activated abilities have no path that pushes `ExileLink`s (state.exile_links, trigger.rs:252); add one at activation cost commit (source = permanent, ability_set latched).
+- Next pass: implement the above, then LeaveStack::BottomOfLibraryInsteadOfGraveyard (proposed_event.rs:~5225), author Kylox's Voltstrider, run `--test m mkm::kylox_s_voltstrider` + catalog + observability.
