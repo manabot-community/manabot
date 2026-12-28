@@ -2520,23 +2520,28 @@ impl Game {
 
     /// CR 708.8, 603.2. Check triggers on the revealed face, with the
     /// permanent's identity and continuous effects intact.
-    pub(super) fn turn_permanent_face_up(&mut self, object: ObjectId, by: PlayerId, x: u8) -> bool {
+    pub(super) fn turn_permanent_face_up(
+        &mut self,
+        object: ObjectId,
+        by: PlayerId,
+        x: u8,
+    ) -> Result<bool, AgentError> {
         let Some(id) = self.state.permanent_of(object) else {
-            return false;
+            return Ok(false);
         };
         // CR 101.2: "can't" beats the special action and any effect.
         if self.has_restriction(id, crate::state::card::Restriction::CantTurnFaceUp) {
-            return false;
+            return Ok(false);
         }
         // CR 701.40g: an instant or sorcery can't be turned face up; it is
         // revealed and stays face down.
         let printed = self.state[object].retained_base().1;
         if self.state[object].is_face_down() && printed.types.is_instant_or_sorcery() {
             self.reveal_cards(&[object]);
-            return false;
+            return Ok(false);
         }
         if !self.state[object].turn_face_up() {
-            return false;
+            return Ok(false);
         }
         // CR 709.5g: turned face up, a Room has both doors locked.
         if self.state[object].copiable_face().is_room_card() {
@@ -2544,7 +2549,7 @@ impl Game {
         }
         self.renew_permanent_timestamp(id);
         self.refresh_control();
-        self.put_turned_face_up_counters(id);
+        self.put_turned_face_up_counters(id)?;
         super::turn::saturating_bump(
             &mut self
                 .state
@@ -2557,15 +2562,15 @@ impl Game {
             by,
             x,
         });
-        true
+        Ok(true)
     }
 
     /// "As this is turned face up, put counters on it" (CR 614.1c, 708.8):
     /// the face now showing, unless the permanent has lost its abilities
     /// (CR 614.12). Counter modifiers apply to the placement (CR 122.6).
-    fn put_turned_face_up_counters(&mut self, id: PermanentId) {
+    fn put_turned_face_up_counters(&mut self, id: PermanentId) -> Result<(), AgentError> {
         let Some(permanent) = self.state.permanents[id].as_ref() else {
-            return;
+            return Ok(());
         };
         let (object, controller) = (permanent.object, permanent.controller);
         let printed = self.copiable_printed(object);
@@ -2583,7 +2588,7 @@ impl Game {
             || self
                 .with_layer_board(|board| board.view(id).printed_replacements(printed).is_empty())
         {
-            return;
+            return Ok(());
         }
         let events: Vec<ProposedEvent> = placements
             .into_iter()
@@ -2593,7 +2598,8 @@ impl Game {
             })
             .collect();
         let batch = self.event_batch(EventBinding::None, events);
-        let _ = self.complete_immediate_batch(batch);
+        self.complete_immediate_batch(batch)?;
+        Ok(())
     }
 
     /// Install the faces chosen from one layer view. Determine control from

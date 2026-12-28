@@ -3409,7 +3409,7 @@ impl Game {
                 return Ok(None);
             }
             RootCompletion::TurnFaceUp { object, x } => {
-                if self.turn_permanent_face_up(object, frame.actor, x) {
+                if self.turn_permanent_face_up(object, frame.actor, x)? {
                     self.process_game_events();
                 }
                 self.complete_announcement(Announcement::TurnFaceUp);

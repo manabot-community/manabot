@@ -7886,12 +7886,6 @@ mod karlov_creatures_combat_suspect_clues {
             .expect("the Clue enters")
     }
 
-    fn accept_may_and_settle(s: &mut Scenario) {
-        while s.action_space().kind == managym::agent::action::ActionSpaceKind::Modal {
-            crate::support::play::choose_mode(s, 0);
-        }
-    }
-
     #[test]
     fn crime_novelist_grows_and_adds_red_when_you_sacrifice_an_artifact() {
         let mut s = board(&["Crime Novelist"]);
