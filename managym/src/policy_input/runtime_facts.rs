@@ -200,6 +200,20 @@ pub(super) fn player_programs(
         }
         programs.extend(hits);
     }
+    if reads.reads(HistoryMask::DIED_THIS_TURN) {
+        // Each death contributes once, including tokens. Use the creature
+        // types it showed on the battlefield, without exposing its identity.
+        for death in turn
+            .died_this_turn()
+            .iter()
+            .filter(|death| death.controller == seat)
+        {
+            programs.push(fact(
+                TextTerm::CreaturesDiedThisTurn,
+                program(&death.creature_types)?,
+            ));
+        }
+    }
     if reads.reads(HistoryMask::DAMAGE_DEALT_LOG) {
         for (combat, colors, amount) in turn.damage_totals(seat) {
             let colors: crate::state::mana::Colors = crate::state::mana::Color::COLORS
