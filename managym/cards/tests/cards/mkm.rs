@@ -6815,4 +6815,23 @@ mod murders_part_two {
         cast_card(&mut s, spell);
         assert!(!s.choose_target(Target::Permanent(wurm)));
     }
+
+    /// An artifact creature targeted by two clauses counts once toward the
+    /// evidence total (CR 115.3), so a graveyard that covers it once suffices.
+    #[test]
+    fn urgent_necropsy_counts_an_overlapping_target_once() {
+        use crate::support::game::plant_in_graveyard;
+        let mut s = five_color_setup(&["Urgent Necropsy", "Burnished Hart", "Serra Angel"]);
+        let hart = s.force_permanent_on_battlefield(1, "Burnished Hart");
+        let hart_card = crate::support::inspect::card_of(&s, hart);
+        let angel = plant_in_graveyard(&mut s, 0, "Serra Angel");
+        s.set_player_mana_pool(0, "2BG");
+        let spell = force_new_card_in_hand(&mut s, 0, "Urgent Necropsy");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(hart)));
+        assert!(s.choose_target(Target::Permanent(hart)));
+        crate::support::play::select_card(&mut s, angel);
+        settle(&mut s);
+        assert_ne!(zone_of(&s, hart_card), Some(ZoneType::Battlefield));
+    }
 }
