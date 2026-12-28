@@ -6278,7 +6278,8 @@ mod murders_part_two {
     /// makes a Spirit, a larger one does not.
     #[test]
     fn soul_search_makes_a_spirit_only_for_mana_value_one_or_less() {
-        for (card, spirits) in [("Giant Growth", 1), ("Gray Ogre", 0)] {
+        // Living End has no mana cost, so its mana value is 0 (ruling c757b0188d08).
+        for (card, spirits) in [("Giant Growth", 1), ("Living End", 1), ("Gray Ogre", 0)] {
             let mut s = five_color_setup(&["Soul Search", card]);
             s.set_player_mana_pool(0, "WB");
             let target = force_new_card_in_hand(&mut s, 1, card);
@@ -6525,6 +6526,24 @@ mod murders_part_two {
         let ooze = s.battlefield_permanents_named(0, "Ooze Token")[0];
         // 2 + two own copies; the opponent's copy and the resolving spell don't count.
         assert_eq!(crate::support::inspect::counters(&s, ooze), 4);
+    }
+
+    /// A face-down exiled card has no characteristics, so it is not a Slime
+    /// Against Humanity and does not count toward X (ruling c2c6791cb8a0).
+    #[test]
+    fn slime_against_humanity_ignores_a_face_down_exiled_slime() {
+        use crate::support::game::{move_card, plant_in_graveyard};
+        let mut s = five_color_setup(&["Slime Against Humanity"]);
+        let hidden = plant_in_graveyard(&mut s, 0, "Slime Against Humanity");
+        let hidden = move_card(&mut s, hidden, ZoneType::Exile);
+        s.game_mut().state[hidden]
+            .turn_face_down(managym::state::card::PrintedCharacteristics::face_down().clone());
+        s.set_player_mana_pool(0, "2G");
+        let spell = force_new_card_in_hand(&mut s, 0, "Slime Against Humanity");
+        cast_card(&mut s, spell);
+        settle(&mut s);
+        let ooze = s.battlefield_permanents_named(0, "Ooze Token")[0];
+        assert_eq!(crate::support::inspect::counters(&s, ooze), 2);
     }
 
     /// Cease exiles up to two cards from a single graveyard, then the target
@@ -6858,6 +6877,71 @@ mod murders_part_two {
         let spell = force_new_card_in_hand(&mut s, 0, "Urgent Necropsy");
         cast_card(&mut s, spell);
         assert!(!s.choose_target(Target::Permanent(wurm)));
+    }
+
+    /// X is the total mana value of the chosen targets, so X = 0 with no
+    /// targets collects no evidence and the spell resolves (CR 107.3a, 701.59a).
+    #[test]
+    fn urgent_necropsy_with_no_targets_collects_no_evidence() {
+        use managym::agent::action::ActionType;
+        let mut s = five_color_setup(&["Urgent Necropsy"]);
+        s.set_player_mana_pool(0, "2BG");
+        let spell = force_new_card_in_hand(&mut s, 0, "Urgent Necropsy");
+        cast_card(&mut s, spell);
+        for _ in 0..4 {
+            if !s.take_action_by_type(ActionType::DeclineChoice) {
+                break;
+            }
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+    }
+
+    /// CR 601.2f: X is locked in from the targets chosen at announcement; a
+    /// graveyard card too small to cover it cannot pay the evidence, a large
+    /// enough one can (ruling 34f1e6f7b65a).
+    #[test]
+    fn urgent_necropsy_locks_x_from_the_chosen_targets() {
+        use crate::support::game::plant_in_graveyard;
+        let mut s = five_color_setup(&["Urgent Necropsy", "Gray Ogre", "Giant Growth", "Serra Angel"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = crate::support::inspect::card_of(&s, ogre);
+        let growth = plant_in_graveyard(&mut s, 0, "Giant Growth");
+        let angel = plant_in_graveyard(&mut s, 0, "Serra Angel");
+        s.set_player_mana_pool(0, "2BG");
+        let spell = force_new_card_in_hand(&mut s, 0, "Urgent Necropsy");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        crate::support::play::select_card(&mut s, growth);
+        // Giant Growth alone (MV 1) is below X = 3: the evidence is still owed.
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+        crate::support::play::select_card(&mut s, angel);
+        settle(&mut s);
+        assert_ne!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+    }
+
+    /// Every target is destroyed in one batch (CR 701.8a): an artifact
+    /// creature and an enchantment both leave together.
+    #[test]
+    fn urgent_necropsy_destroys_all_targets_simultaneously() {
+        use crate::support::game::plant_in_graveyard;
+        let mut s = five_color_setup(&["Urgent Necropsy", "Burnished Hart", "Pacifism", "Serra Angel"]);
+        let hart = s.force_permanent_on_battlefield(1, "Burnished Hart");
+        let hart_card = crate::support::inspect::card_of(&s, hart);
+        let aura = s.force_permanent_on_battlefield(1, "Pacifism");
+        let aura_card = crate::support::inspect::card_of(&s, aura);
+        let angel = plant_in_graveyard(&mut s, 0, "Serra Angel");
+        s.set_player_mana_pool(0, "2BG");
+        let spell = force_new_card_in_hand(&mut s, 0, "Urgent Necropsy");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(hart)));
+        assert!(s.choose_target(Target::Permanent(hart)));
+        assert!(s.choose_target(Target::Permanent(aura)));
+        crate::support::play::select_card(&mut s, angel);
+        settle(&mut s);
+        assert_ne!(zone_of(&s, hart_card), Some(ZoneType::Battlefield));
+        assert_ne!(zone_of(&s, aura_card), Some(ZoneType::Battlefield));
     }
 
     /// An artifact creature targeted by two clauses counts once toward the
