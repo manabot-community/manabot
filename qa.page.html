@@ -1,0 +1,11 @@
+<h1>QA: MKM 1 (22 ready cards)</h1>
+<p>Rebuilt the extension at HEAD <code>c59fd5fdc</code> (the old .so predated the last commits). Played seeded random games through <code>managym.Env</code> with <code>capture_text_decision</code> and <code>submit_response</code>, using 7 new cards per deck.</p>
+<h2>Results</h2>
+<ul>
+<li>auto and manual payment, seeds 0–29 each: 60/60 games reached a terminal state, 0 exceptions, 0 cap hits.</li>
+<li>A 30-seed auto run chose offers naming all 22 ready cards.</li>
+</ul>
+<h2>Not reached</h2>
+<ul><li>Cryptex and A Killer Among Us are blocked and not in the catalog.</li>
+<li>Random play does not prove specific rulings; those are covered by the Rust witnesses.</li></ul>
+<h2>Still broken</h2><p>Nothing found. No code changes.</p>
