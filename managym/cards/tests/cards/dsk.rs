@@ -11464,6 +11464,68 @@ mod richer_rooms {
         }
     }
 
+    /// The enter trigger deals X to each of up to X targets: with X = 2 both
+    /// creatures are hit, and delirium doubles each hit (CR 614.1a).
+    #[test]
+    fn rollercrusher_ride_with_x_two_hits_each_of_two_targets_and_doubles_each() {
+        for (delirium, giant_dies) in [(false, false), (true, true)] {
+            let mut s = five_color_unfunded_setup(&[
+                RIDE,
+                "Gray Ogre",
+                "Hill Giant",
+                "Walking Ballista",
+                "Lava Dart",
+                "Forest",
+            ]);
+            if delirium {
+                for n in ["Hill Giant", "Walking Ballista", "Lava Dart", "Forest"] {
+                    plant_in_graveyard(&mut s, 0, n);
+                }
+            }
+            s.force_permanent_on_battlefield(1, "Gray Ogre");
+            s.force_permanent_on_battlefield(1, "Hill Giant");
+            let card = move_to_hand(&mut s, RIDE);
+            s.set_player_mana_pool(0, "4R");
+            cast_card(&mut s, card);
+            choose_mode(&mut s, 2);
+            reach_target(&mut s);
+            s.choose_target_named("Gray Ogre");
+            s.choose_target_named("Hill Giant");
+            settle(&mut s);
+            assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+            assert_eq!(
+                s.battlefield_permanents_named(1, "Hill Giant").is_empty(),
+                giant_dies
+            );
+        }
+    }
+
+    /// Delirium doubles noncombat damage only: a source's combat damage is
+    /// dealt as printed.
+    #[test]
+    fn rollercrusher_ride_does_not_double_combat_damage() {
+        use crate::support::{game::clear_summoning_sickness, play::attack_with};
+        let mut s = five_color_unfunded_setup(&[
+            RIDE,
+            "Gray Ogre",
+            "Hill Giant",
+            "Walking Ballista",
+            "Lava Dart",
+            "Forest",
+        ]);
+        for n in ["Hill Giant", "Walking Ballista", "Lava Dart", "Forest"] {
+            plant_in_graveyard(&mut s, 0, n);
+        }
+        s.force_permanent_on_battlefield(0, RIDE);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        s.advance_to_active_step(0, StepKind::CombatDamage);
+        settle(&mut s);
+        s.assert_life(1, 20 - 2);
+    }
+
     /// Wizards ruling: with delirium, damage divided among targets is divided
     /// first and then each part doubles (Fire's 1 + 1 becomes 2 + 2).
     #[test]
