@@ -1,15 +1,23 @@
 at: c59fd5fdc3ecb31f1db00755adf379fd3cd26bee
 first:
-  - path: managym/cards/data/mkm.json
-    why: the 24 MKM card definitions
+  - path: managym/state/src/
+    why: Disguise, linked evidence, bottom-of-library, counters, and sacrifice count
   - path: managym/src/flow/
-    why: engine changes: payment, turn-up, replacements, sampling
-  - path: managym/cards/tests/cards/mkm.rs
-    why: per-card rules witnesses
+    why: Turn-up ability-loss guard, linked exile, sampling, and sacrifice tracking
+  - path: managym/src/policy_input/
+    why: Policy tokens for linked evidence, bottom-of-library, and artifact sacrifices
+  - path: managym/src/agent/
+    why: Ability text, execution notes, and vocabulary witnesses
+  - path: managym/cards/data/
+    why: 21 MKM cards, SOI Magnifying Glass, and Detective token
+  - path: managym/cards/tests/cards/
+    why: Per-card Oracle ruling and observability witnesses
   - path: managym/examples/bench_states/mkm.rs
-    why: MKM benchmark boards
+    why: Nine MKM benchmark boards including Dress Down control
 hide:
-  - path: managym/tests/fixtures/
-    why: regenerated Scryfall and ruling fixtures
+  - path: managym/tests/fixtures/scryfall_cards/
+    why: Regenerated Scryfall card snapshots
+  - path: managym/cards/src/printings/
+    why: Refreshed Scryfall printing tables
   - path: tests/public_api.json
-    why: recorded API snapshot
+    why: Recorded public API snapshot

@@ -1,0 +1,265 @@
+<h1>Ship Review — MKM 1 (22 of 24 Cards Shipped)</h1>
+
+<p><strong>Outcome:</strong> Ship <strong>22 of 24</strong> assigned Murders at Karlov Manor (MKM) cards — 21 in <code>managym/cards/data/mkm.json</code>, reprinted <strong>Magnifying Glass</strong> in <code>managym/cards/data/soi.json</code>, and the new 2/2 Detective token in <code>managym/cards/data/tokens.json</code> — backed by five additive, <code>0.4.x</code>-compatible engine mechanics and a 25&times; hot-path speedup for face-down permanents under <em>Dress Down</em>. Two cards remain explicitly blocked on separate cross-engine contracts: <strong>Cryptex</strong> (evidence collection inside a mana ability) and <strong>A Killer Among Us</strong> (secret permanent choice with viewer redaction and possible-world resampling).</p>
+
+<p><strong>Branch &amp; PR:</strong> <code>jack-heart/124611-mkm-1-murders</code> at <code>c59fd5fdc</code> against base <code>fc923a8e8</code> &middot; <a href="https://github.com/manabot-community/manabot/pull/1311">PR #1311</a> &middot; <a href="tour.yaml">Reading tour (<code>.lf/scratch/tour.yaml</code>)</a> &middot; <a href="concept-review.html">Concept review</a> &middot; <a href="qa.html">QA report</a>.</p>
+
+<h2>What Changes for the Person</h2>
+
+<p>Players and bots can now play all 22 ready MKM 1 cards across Python <code>managym.Env</code>, semantic text play, policy training inputs (<code>PolicyInput</code>), and Academy — including <strong>Disguise</strong> (Comprehensive Rules <em>CR 702.168</em>: casting a card face down for <code>{3}</code> as a nameless 2/2 creature with <code>ward {2}</code>, then turning it face up as a special action), <strong>linked collect evidence</strong> (<em>CR 607.2a</em>: cards exiled from a graveyard as an activation cost stay tied to that permanent), <strong>bottom-of-library spell replacement</strong> (<em>CR 614.1a</em>), per-turn <strong>artifact sacrifice tracking</strong> (<code>artifacts_sacrificed</code>), and <code>bloodstain</code> / <code>impostor</code> counters.</p>
+
+<p><strong>Try it locally</strong> (verifies the 24-card batch ledger and prints slice readiness):</p>
+<pre><code>uv run --no-sync python scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv</code></pre>
+
+<pre><code>## Batch (.lf/scratch/batch.tsv)
+
+| Slice | Assigned | Printed | Eligible | Ready | Blocked |
+|---|---|---|---|---|---|
+| slice-1-compositions | 17 | 17 | 17 | 17 | 0 |
+| slice-2-counters-and-turn-count | 3 | 3 | 3 | 3 | 0 |
+| slice-3-disguise | 1 | 1 | 1 | 1 | 0 |
+| slice-4-linked-evidence-and-bottom-of-library | 1 | 1 | 1 | 1 | 0 |
+| slice-5-mana-collect-evidence | 1 | 0 | 0 | 0 | 1 |
+| slice-6-secret-choice | 1 | 0 | 0 | 0 | 1 |
+
+Blocked:
+- Cryptex — mana-ability-collect-evidence-cost
+- A Killer Among Us — secret-choice-reveal-payment
+
+## Problems
+
+None</code></pre>
+
+<p><strong>Real Disguise visibility output</strong> (casting <em>Concealed Weapon</em> face down for <code>{3}</code> in <code>managym.Env</code> and capturing <code>manabot.semantic.text_observation.capture_text_decision</code> — the opponent sees a nameless 2/2 creature with <code>ward {2}</code>; once turned face up for <code>{2}{R}</code>, it becomes an Equipment artifact with no ward):</p>
+
+<pre><code># Opponent view while face down on battlefield (name, printing, and cost hidden):
+P6 (face-down permanent): owner Opponent; controller Opponent; power/toughness 2/2; ...
+  face down; mana value 0; type flags castable, permanent, non land permanent, creature;
+  ward mana value 2. Rules: (empty)
+
+# After controller turns it face up for its Disguise cost {2}{R}:
+P4 (Concealed Weapon) [D1]: owner You; controller You; power/toughness 0/0; ...
+  mana value 2; type flags castable, permanent, non land permanent, non creature permanent,
+  artifact; ward mana value 0. Rules: Equipped creature gets +3/+0. Disguise {2}{R} ...</code></pre>
+
+<h2>How It Works</h2>
+
+<p>Click any subsystem in the map to inspect its diff hunks, data structures, and performance behavior.</p>
+
+<div class="lf-split">
+  <div class="lf-sticky">
+    <lf-map group="arch">
+      <lf-node key="state" title="State AST &amp; Schema" kicker="managym/state/src/" delta="+6 additive variants/methods" diff="changed">
+        Appends Disguise, linked evidence, bottom-of-library, artifact sacrifice count, and Bloodstain/Impostor counters.
+      </lf-node>
+      <lf-node key="flow" title="Rules Flow &amp; Sampling" kicker="managym/src/flow/" delta="O(1) turn-up guard, linked exile, Disguise slots" diff="changed">
+        Enforces CR 702.168e turn-up under ability loss, linked exile on commit, combined sacrifice reads, and Disguise hidden-slot sampling.
+      </lf-node>
+      <lf-node key="cards" title="Card Catalog &amp; Rulings" kicker="managym/cards/ &amp; fixtures" delta="+22 cards, +1 token, +51 rulings" diff="added">
+        21 MKM cards, SOI Magnifying Glass, Detective token, Oracle ruling witnesses, and refreshed Scryfall printings.
+      </lf-node>
+      <lf-node key="consumers" title="Cross-Consumer Projections" kicker="policy_input, agent, Python, Academy" delta="artifacts_sacrificed + token vocab" diff="changed">
+        Exposes every new variant to PolicyInput, text observation, Experience protocol, Python stubs, and Academy types.
+      </lf-node>
+      <lf-node key="bench" title="Benchmarks &amp; Engine Budget" kicker="bench_states/mkm.rs + paired runs" delta="Dress Down 25x faster; +0.17% steps" diff="changed">
+        9 new MKM benchmark shapes, local mini-heart paired release numbers, and in-progress Linux CI Engine Budget status.
+      </lf-node>
+      <lf-tier label="Data model">state</lf-tier>
+      <lf-tier label="Engine &amp; catalog">flow cards</lf-tier>
+      <lf-tier label="Consumers &amp; perf">consumers bench</lf-tier>
+      <lf-edge from="state" to="flow" diff="changed" />
+      <lf-edge from="state" to="cards" diff="added" />
+      <lf-edge from="flow" to="consumers" diff="changed" />
+      <lf-edge from="flow" to="bench" diff="changed" />
+      <lf-edge from="cards" to="bench" diff="added" />
+    </lf-map>
+  </div>
+
+  <div>
+    <section data-panel="arch:state">
+      <h3>State AST &amp; Additive <code>0.4.x</code> Schema</h3>
+      <p>Every new rules concept is appended to its owning enum or omitted at zero in serde/hash so unaffected cards, replays, and world digests stay byte-identical:</p>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Type</th>
+            <th>Addition</th>
+            <th>Rules Meaning &amp; Wire Impact</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>StaticAbility</code> (<code>card.rs</code>)</td>
+            <td><code>Disguise(ManaCost)</code></td>
+            <td>CR 702.168a: cast face down for <code>{3}</code> as <code>PrintedCharacteristics::cloaked()</code> (2/2 with ward <code>{2}</code>); turn face up for cost.</td>
+          </tr>
+          <tr>
+            <td><code>PaymentCost</code> (<code>ability.rs</code>)</td>
+            <td><code>CollectEvidenceLinked(u16)</code></td>
+            <td>CR 607.2a + 701.59a: preserves existing tuple JSON <code>{"CollectEvidence": N}</code> on <code>0.4.x</code> while routing exiled cards to <code>Toward::LinkedGraveyardExile</code>.</td>
+          </tr>
+          <tr>
+            <td><code>LeaveStack</code> (<code>permission.rs</code>)</td>
+            <td><code>BottomOfLibraryInsteadOfGraveyard</code></td>
+            <td>CR 614.1a: replaces stack&rarr;graveyard with bottom of owner's library whether the spell resolves or is countered (<em>Kylox's Voltstrider</em>).</td>
+          </tr>
+          <tr>
+            <td><code>TurnCount</code> / <code>PlayerTurnHistory</code></td>
+            <td><code>ArtifactsSacrificed</code> / <code>artifacts_sacrificed: u16</code></td>
+            <td>CR 701.21a + 608.2h: counts sacrificed artifacts using last-known information (<em>LKI</em>), omitted from JSON when 0 (<em>Detective's Satchel</em>).</td>
+          </tr>
+          <tr>
+            <td><code>CounterKind</code> (<code>permanent.rs</code>)</td>
+            <td><code>Bloodstain</code>, <code>Impostor</code></td>
+            <td>CR 122.1: appended at end of <code>CounterKind::ALL</code> (83 &rarr; 85) for <em>Blood Spatter Analysis</em> and <em>Illicit Masquerade</em>.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <lf-diff path="managym/state/src/card.rs" lines="6665-6692">
+        <lf-note line="6685">Reuses the existing <code>PrintedCharacteristics::cloaked()</code> static face (2/2 with ward {2}) so Disguise adds zero per-object allocations and inherits ward trigger lowering automatically.</lf-note>
+      </lf-diff>
+
+      <lf-diff path="managym/state/src/game_object.rs" lines="1207-1220">
+        <lf-note line="1210">Explicit <code>#[inline]</code> prevents cross-crate de-inlining into <code>managym-engine</code> (which caused +91.5M retired instructions in <code>cfdd1ac70</code> before being restored in <code>c59fd5fdc</code>).</lf-note>
+      </lf-diff>
+    </section>
+
+    <section data-panel="arch:flow">
+      <h3>Rules Flow, Hot-Path Guard, Linked Exile &amp; Sampling</h3>
+
+      <h4>1. Turn-up ability loss (CR 702.37e, 702.168e)</h4>
+      <p>Turning a face-down permanent face up via Morph or Disguise is judged on its <em>face-up</em> characteristics: a creature-only effect like <em>Dress Down</em> stops a face-down creature (e.g. <em>Grim Haruspex</em>) from turning up, but cannot stop a face-down noncreature Equipment (<em>Concealed Weapon</em>). Ordinary boards skip the preview fork completely; creature-only ability-loss boards read <code>only_creature_ability_loss</code> in O(1) and cross-check the fork in debug builds.</p>
+
+      <lf-diff path="managym/src/flow/action.rs" lines="2145-2214">
+        <lf-note line="2172">O(1) guard: skips cloning <code>Game</code> on every ordinary board with zero ability-removing effects.</lf-note>
+        <lf-note line="2188">Dress Down fast path: avoids O(N&sup2;) preview forks when every layer source only strips creatures; verified by <code>debug_assert_eq!</code> against <code>face_up_loses_abilities</code>.</lf-note>
+      </lf-diff>
+
+      <lf-diff path="managym/src/flow/layers.rs" lines="2014-2052">
+        <lf-note line="2031">Isolated out-of-line (<code>#[cold] #[inline(never)]</code>) and gated on <code>removes_abilities &amp;&amp; !has_effects &amp;&amp; !has_attachments</code> so <code>evaluate_board</code> stays compact on ordinary boards.</lf-note>
+      </lf-diff>
+
+      <h4>2. Linked evidence exile &amp; bottom-of-library stack departure</h4>
+      <lf-diff path="managym/src/flow/decision.rs" lines="3308-3330">
+        <lf-note line="3312">Links each exiled evidence card's arrival <code>ObjectId</code> in Exile to the activating permanent (<em>Kylox's Voltstrider</em>) so <code>CastFrom::ExiledWithSource</code> sees only that instance's exiled cards.</lf-note>
+      </lf-diff>
+
+      <lf-diff path="managym/src/flow/proposed_event.rs" lines="5560-5582">
+        <lf-note line="5564">Emits a standard replacement candidate so competing effects (like <em>Rest in Peace</em>) offer <code>Decision::OrderReplacement</code> to the affected player under CR 616.1.</lf-note>
+      </lf-diff>
+
+      <h4>3. Combined Food/Artifact sacrifice lookup &amp; Disguise hidden-slot sampling</h4>
+      <lf-diff path="managym/src/flow/proposed_event.rs" lines="3641-3678">
+        <lf-note line="3643">Reads live board view or LKI once per sacrifice for both Food subtype and Artifact type, removing a duplicate predicate scan on every sacrifice.</lf-note>
+      </lf-diff>
+
+      <lf-diff path="managym/src/flow/selection_sampling.rs" lines="82-176">
+        <lf-note line="90">Possible-world sampling (<em>hypothesize</em>) draws Disguise slots separately from Morph slots because an opponent can tell a ward-{2} face-down permanent apart from a plain 2/2.</lf-note>
+      </lf-diff>
+    </section>
+
+    <section data-panel="arch:cards">
+      <h3>Card Catalog, Rulings &amp; QA Coverage</h3>
+      <p>22 of the 24 assigned cards ship across 4 slices, plus <code>token.detective_2_2_wu</code> (2/2 white and blue Detective creature token for <em>Chalk Outline</em>):</p>
+      <ul>
+        <li><strong>Slice 1 — 17 pure compositions:</strong> <em>Assemble the Players</em>, <em>Candlestick</em>, <em>Chalk Outline</em>, <em>Connecting the Dots</em>, <em>Expedited Inheritance</em>, <em>Knife</em>, <em>Krovod Haunch</em>, <em>Lead Pipe</em>, <em>Lost in the Maze</em>, <em>Magnifying Glass</em> (first printed in <code>soi.json</code>), <em>Makeshift Binding</em>, <em>Polygraph Orb</em>, <em>Rope</em>, <em>Scene of the Crime</em>, <em>Soul Enervation</em>, <em>Thinking Cap</em>, <em>Wrench</em>.</li>
+        <li><strong>Slice 2 — 3 counter &amp; sacrifice-count cards:</strong> <em>Blood Spatter Analysis</em>, <em>Detective's Satchel</em>, <em>Illicit Masquerade</em>.</li>
+        <li><strong>Slice 3 — Disguise:</strong> <em>Concealed Weapon</em> (plus top-of-library Disguise interaction on <em>Assemble the Players</em> and ability-loss turn-up witnesses).</li>
+        <li><strong>Slice 4 — Linked evidence &amp; bottom-of-library:</strong> <em>Kylox's Voltstrider</em> (including countered-spell bottoming and <em>Rest in Peace</em> CR 616.1 ordering).</li>
+        <li><strong>Seeded QA (<code>qa.html</code>):</strong> 60/60 random games at <code>c59fd5fdc</code> (30 auto-payment + 30 manual-payment seeds) reached terminal states with 0 exceptions and 0 cap hits; all 22 cards were offered and chosen.</li>
+      </ul>
+    </section>
+
+    <section data-panel="arch:consumers">
+      <h3>Cross-Consumer Projections</h3>
+      <p>All public additions propagate through every consumer boundary without changing unrelated digests or frozen schemas:</p>
+      <ul>
+        <li><strong><code>PolicyInput</code>:</strong> <code>choices.rs</code>, <code>mod.rs</code>, <code>replacements.rs</code>, and <code>runtime_facts.rs</code> emit program/fact tokens for <code>CollectEvidenceLinked</code>, <code>BottomOfLibraryInsteadOfGraveyard</code>, and <code>ArtifactsSacrificed</code>.</li>
+        <li><strong><code>Observation</code> / <code>Experience</code> / Python:</strong> <code>PlayerTurnHistory.artifacts_sacrificed</code> is exposed in <code>managym/__init__.pyi</code>, <code>managym/experience.py</code> (omit-zero), <code>managym/experience_projection.py</code>, and <code>tests/public_api.json</code>.</li>
+        <li><strong>Text &amp; Academy:</strong> <code>manabot/semantic/text_observation.py</code> prints <code>sacrificed N artifact(s)</code>; <code>academy/ui/src/lib/types.ts</code> adds optional <code>artifacts_sacrificed?: number</code> on <code>PlayerTurnHistory</code>; <code>ability_description.rs</code> and <code>execution_note.rs</code> describe Disguise, linked evidence, bottom-of-library, and artifact sacrifice counts.</li>
+      </ul>
+    </section>
+
+    <section data-panel="arch:bench">
+      <h3>Engine Budget &amp; Performance Diagnosis</h3>
+      <p><strong>Local paired uninstrumented release benchmark</strong> on <code>mini-heart</code> (arm64, <code>fc923a8e8</code> vs <code>c59fd5fdc</code>, <code>/usr/bin/time -l</code>, raw logs in <code>.lf/scratch/recovery-{base,head}.log</code>):</p>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Workload</th>
+            <th>Base (<code>fc923a8e8</code>)</th>
+            <th>Head (<code>c59fd5fdc</code>)</th>
+            <th>Delta</th>
+            <th>Digests</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>bench_steps</code> (512 games, 119,452 steps)</td>
+            <td>41,200 steps/s (2.899 s) &middot; 26,249.5M instr</td>
+            <td>41,303 steps/s (2.892 s) &middot; 26,295.2M instr</td>
+            <td>+0.25% steps/s &middot; +0.174% instr (+45.8M)</td>
+            <td>Unchanged (<code data-no-check>143573614047661880</code>, 0 capped)</td>
+          </tr>
+          <tr>
+            <td><code>bench_search</code> (3 seeds, 6400/6912/6464 sims)</td>
+            <td>total 36.589 s &middot; worst 0.888 s &middot; 286,693.5M instr</td>
+            <td>total 36.474 s &middot; worst 0.879 s &middot; 286,709.8M instr</td>
+            <td>&minus;0.31% total &middot; &minus;1.0% worst &middot; +0.006% instr (+16.2M)</td>
+            <td>All 3 integer &amp; BLAKE3 score digests unchanged</td>
+          </tr>
+          <tr>
+            <td><code>bench_states</code> <code>mkm-dress-down</code> (16 cards, <code>actions</code>)</td>
+            <td>157.33 &mu;s (pre-opt <code>2710ee16f</code>, 16 preview boards)</td>
+            <td>6.33 &mu;s (0 preview boards; control 6.42 &mu;s)</td>
+            <td><strong>25&times; faster</strong></td>
+            <td>All 175 non-timing records match (<code data-no-check>d46efaaa...</code>)</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <p><strong>Regression diagnosis:</strong> Pass 1 (<code>cfdd1ac70</code>) briefly added +91.5M retired instructions (+0.35%) to <code>bench_steps</code> because refactoring <code>Object::is_face_down</code> without <code>#[inline]</code> caused 68 new cross-crate calls into <code>managym-state</code>. Restoring <code>#[inline]</code> on <code>is_face_down</code> / <code>face_under_mask</code>, isolating <code>only_creature_ability_loss</code> as <code>#[cold] #[inline(never)]</code>, and combining the Food/Artifact sacrifice lookup in <code>c59fd5fdc</code> recovered ~110M instructions in <code>bench_steps</code> and ~559M in <code>bench_search</code>. The remaining +45.8M (+0.174%) in short <code>bench_steps</code> vs flat +16.2M (+0.006%) in 10&times;-longer <code>bench_search</code> reflects one-time catalog/startup growth from 22 new cards and <code>artifacts_sacrificed</code>, not per-step hot-loop overhead.</p>
+
+      <p><strong>Linux CI <code>Engine Budget</code> (deferred to CI):</strong> <a href="https://github.com/manabot-community/manabot/actions/runs/52289441987/job/161709188440">Job 161709188440 on PR #1311</a> was building the reference benchmark binary at review time (PR #1311 CI: 3/22 checks green, 19 still running, 0 failing). Check that artifact on Linux before merging.</p>
+    </section>
+  </div>
+</div>
+
+<h2>Trade-offs &amp; Security</h2>
+
+<ul>
+  <li><strong>Keep <code>PaymentCost::CollectEvidenceLinked(u16)</code> additive instead of modifying <code>CollectEvidence(u16)</code> (settled default):</strong> Changing <code>CollectEvidence(u16)</code> to a struct variant would break <code>0.4.x</code> card JSON (<code>{"CollectEvidence": N}</code>) and violate patch-clean <code>main</code>. A separate tuple variant keeps existing cards and serialized contracts untouched.</li>
+  <li><strong>Reuse <code>SpellProfile::FaceDown</code> + <code>PrintedCharacteristics::cloaked()</code> instead of adding <code>SpellProfile::Disguise</code> (settled default):</strong> Avoids wire/policy-input discriminant churn while keeping Morph, Disguise, and Manifest distinct via <code>EntryFace::played_as</code> and <code>HiddenSlots.disguises</code>. (Only matters if a future card prints both Morph and Disguise on the same face.)</li>
+  <li><strong>Debug-only fork cross-check on <code>only_creature_ability_loss</code> (settled default):</strong> Release builds take the O(1) path on Dress Down boards (25&times; faster), while debug tests assert equality with the full <code>fork_observed()</code> preview. The precondition list in <code>loses_turn_up_ability</code> is conservative and falls back to the fork whenever attachments, temporary effects, or unexpected statics exist.</li>
+  <li><strong>Defer <em>Cryptex</em> and <em>A Killer Among Us</em> instead of forcing cross-engine refactors here:</strong> Both need substantial shared-engine design (inline evidence payment inside the mana solver; permanent secret-choice state, viewer redaction, and possible-world resampling). Shipping the 22 clean cards now avoids bundling unrelated high-risk engine changes into a card-coverage PR.</li>
+  <li><strong>Privacy &amp; follow-up reviews:</strong> Disguise touches viewer privacy (hidden face-down identity) and possible-world sampling; both have directed witnesses (<code>b471580b2</code> and <code>face_down_spells_are_dealt_only_cards_with_their_own_face_down_keyword</code>) and zero external auth/trust-boundary changes, so <code>lf security-review</code> is not needed here. Run <code>lf tech-review</code> before implementing the <em>Cryptex</em> / <em>A Killer Among Us</em> engine contracts (<code>flow/mana.rs</code> solver and <code>ObjectForm</code> secret-choice schema).</li>
+</ul>
+
+<h2>Fixed Here</h2>
+
+<ul>
+  <li>Updated <a href="tour.yaml"><code>.lf/scratch/tour.yaml</code></a> at <code>c59fd5fdc</code>: fixed stale card count (&ldquo;24 MKM card definitions&rdquo; &rarr; 21 MKM + 1 SOI + Detective token), placed <code>managym/state/src/</code> ahead of <code>managym/src/flow/</code> for data-model-first reading, and unhid <code>oracle_rulings/</code> while hiding regenerated <code>printings/</code> and <code>scryfall_cards/</code>.</li>
+  <li>No tracked code edits were needed on <code>c59fd5fdc</code>; PR #1311 CI continues uninterrupted.</li>
+</ul>
+
+<h2>Outside Findings</h2>
+
+<lf-component name="decision" id="deferred-mkm-cards" title="1. File follow-up Task for Cryptex and A Killer Among Us" recommendation="File Task">
+  <p><strong>Cards &amp; dependencies:</strong> <strong>Cryptex</strong> (oracle <code data-no-check>8186a992-9065-4a7f-bb00-1c20e01e8fb6</code>, blocked on <code>mana-ability-collect-evidence-cost</code> across <code>flow/mana.rs</code>, <code>matcher.rs</code>, <code>coupled.rs</code>, <code>preview.rs</code>) and <strong>A Killer Among Us</strong> (oracle <code data-no-check>79d577a8-53c0-4220-bc0e-70764d72d5fd</code>, blocked on <code>secret-choice-reveal-payment</code> across <code>ObjectForm</code>, viewer-redacted <code>Observation</code>/<code>PolicyInput</code>/Academy, <code>PaymentCost::RevealChosen</code>, and possible-world resampling). Concrete designs for both already live in <code>.lf/scratch/plan.md</code> (Shared mechanisms &sect;4&ndash;5).</p>
+  <p><strong>Cost / effect:</strong> Filing one bundled follow-up Task under wave <code>coverage</code> keeps MKM closure accountable without cluttering the backlog (splitting into two mechanic Tasks is also reasonable if you want mana-solver and secret-choice PRs to land independently). Dropping leaves 2 Standard-legal MKM cards unowned.</p>
+  <p><button data-lf='{"kind":"work.create","title":"MKM 1 deferred — Cryptex (mana collect evidence) and A Killer Among Us (secret choice)"}'>File bundled follow-up Task</button></p>
+</lf-component>
+
+<lf-component name="decision" id="collect-evidence-wire-fold" title="2. Keep PaymentCost::CollectEvidenceLinked(u16) vs fold in 0.5.0" recommendation="Drop">
+  <p><strong>Question:</strong> Should we file a <code>0.5.0</code> minor-bump cleanup item to fold <code>PaymentCost::CollectEvidenceLinked(u16)</code> into <code>PaymentCost::CollectEvidence { min_value, linked }</code>, or drop it and keep the additive tuple variant permanently?</p>
+  <p><strong>Cost / effect:</strong> Dropping costs zero migration work and keeps all <code>0.4.x</code> card JSON and checkpoints compatible; the extra variant is 1 line across ~10 match arms. Filing adds a breaking schema migration in <code>0.5.0</code> only worth doing if bundled with a broader <code>0.5.0</code> wire cleanup.</p>
+</lf-component>
+
+<h3>Dropped (one line, no card)</h3>
+<ul>
+  <li><strong>Drop — Disguise cast offer wording (<code>managym/src/flow/action.rs:3570</code>):</strong> <code>face_down_label</code> renders <code>"Cast &lt;name&gt; face down for {3}"</code> for both Morph and Disguise, matching existing Academy tests while <code>PolicyInput</code> and battlefield <code>ward {2}</code> already distinguish Disguise; revisit opportunistically in MKM creature batches only if confusing in play.</li>
+  <li><strong>Drop — Pre-existing global hot loops from <code>card-perf</code> sampling:</strong> <code>Observation::permanent_data</code>, <code>_platform_memmove</code>, <code>priority_actions</code>, and <code>evaluate_board</code> are unrelated to MKM cards and out of scope here.</li>
+</ul>
