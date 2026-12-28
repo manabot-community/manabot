@@ -3847,9 +3847,11 @@ mod branch_of_vitu_ghazi {
         let _ = disguised(&mut s);
         let plains = move_to_hand(&mut s, "Plains");
         s.game_mut().scenario_refresh_priority().unwrap();
-        assert!(s.action_space().actions.iter().any(
-            |a| matches!(a, Action::PlayLand { object, .. } if *object == plains)
-        ));
+        assert!(s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PlayLand { object, .. } if *object == plains)));
     }
 
     /// The `EndOfTurn` mana persists through the turn and empties at cleanup.
@@ -5706,7 +5708,10 @@ mod turn_history_cases {
             }
             let token = s
                 .game_mut()
-                .create_token("token.spirit_1_1_wb_flying", managym::state::game_object::PlayerId(0))
+                .create_token(
+                    "token.spirit_1_1_wb_flying",
+                    managym::state::game_object::PlayerId(0),
+                )
                 .unwrap();
             let object = s.game().state.permanents[token].as_ref().unwrap().object;
             move_card(&mut s, object, ZoneType::Graveyard);
@@ -5776,13 +5781,28 @@ mod turn_history_cases {
         let mut s = five_color_unfunded_setup(&[LAB, "Divination", "Gray Ogre"]);
         let divination = force_new_card_in_hand(&mut s, 0, "Divination");
         let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
-        assert!(!castable_with_pool(&mut s, "1U", divination), "full cost 2U");
+        assert!(
+            !castable_with_pool(&mut s, "1U", divination),
+            "full cost 2U"
+        );
         let case = s.force_permanent_on_battlefield(0, LAB);
-        assert!(castable_with_pool(&mut s, "1U", divination), "unsolved: {{1}} less");
-        assert!(!castable_with_pool(&mut s, "U", divination), "only {{1}} less");
-        assert!(!castable_with_pool(&mut s, "2", ogre), "creatures: no reduction");
+        assert!(
+            castable_with_pool(&mut s, "1U", divination),
+            "unsolved: {{1}} less"
+        );
+        assert!(
+            !castable_with_pool(&mut s, "U", divination),
+            "only {{1}} less"
+        );
+        assert!(
+            !castable_with_pool(&mut s, "2", ogre),
+            "creatures: no reduction"
+        );
         mark_solved(&mut s, case);
-        assert!(castable_with_pool(&mut s, "1U", divination), "solved: still reduced");
+        assert!(
+            castable_with_pool(&mut s, "1U", divination),
+            "solved: still reduced"
+        );
     }
 
     /// Solved, each instant or sorcery you cast draws a card.
