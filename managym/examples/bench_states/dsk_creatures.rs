@@ -2,9 +2,9 @@ use super::{
     actions, advance_to, before_resolution, combat, follow,
     msh::{choose, permanent},
     settle, until, Action, ActionSpaceKind, CounterKind, Env, PlayerId, Recipe, Seat, State,
-    ZoneType,
+    Target, ZoneType,
 };
-use managym::state::{mana::Mana, player::ManaPayment};
+use managym::state::{mana::Mana, permanent::RoomDoor, player::ManaPayment};
 
 pub(super) const STATES: &[State] = &[
     State::new("mindskinner-mill", "N attackers including The Mindskinner mill in one combat damage batch"),
@@ -20,6 +20,14 @@ pub(super) const STATES: &[State] = &[
     State::new("abduction-cradle", "As abduction-scions with Gaea's Cradle reading the number of surviving creatures during payment"),
     State::new("broodspinner-combat", "One Broodspinner per four blockers, each making six Insects under Enduring Courage, then attack with Arabella, Clammy Prowler, Fear of Being Hunted, Cynical Loner and Bedhead Beastie into N blockers"),
     State::new("inspector-manifests", "N Cryptid Inspectors (N >= 2) watching a Bashful Beastie turn up and Defiant Survivor manifest dread beside N manifests"),
+    State::new("exposure-tap-mana", "N alternating Elves and Forests paying for Fear of Exposure alongside two fixed Forests (N >= 4)"),
+    State::new("exposure-cradle", "As exposure-tap-mana plus Gaea's Cradle"),
+    State::new("isolation-bounce-mana", "N Islands, Treasures and Eldrazi Scions competing to pay and return for Fear of Isolation"),
+    State::new("glimmer-unlocks", "N Inquisitive Glimmers pricing both doors of N Rooms beside N Creeping Peepers (N >= 4)"),
+    State::new("glimmer-control", "Gray Ogres replace the Glimmers on the same funded Room board"),
+    State::new("shrieker-manifests", "Hauntwoods Shrieker targets one of N manifests across both seats and attacks beside N Cryptid Inspectors (N >= 4)"),
+    State::new("eerie-graveyard-chain", "N each of Fear of Infinity, Gremlin Tamer and Infernal Phantom see an enchantment enter or the second door unlock"),
+    State::new("gremlin-token-etb", "N Irreverent Gremlins see N Insects enter together, ordering N squared triggers with at most N loots"),
 ];
 
 pub(super) fn seats(name: &str, n: usize, [a, b]: &mut [Seat; 2]) {
@@ -130,6 +138,61 @@ pub(super) fn seats(name: &str, n: usize, [a, b]: &mut [Seat; 2]) {
             .into();
             b.cycle(&["Gray Ogre", "token.glimmer", "Giant Spider"], n);
         }
+        "exposure-tap-mana" | "exposure-cradle" => {
+            a.hand.push("Fear of Exposure".into());
+            a.cycle(&["Llanowar Elves", "Forest"], n);
+            // Three mana, two other taps and a spare source for manual payment at N = 4.
+            a.add("Forest", 2);
+            if name == "exposure-cradle" {
+                a.add("Gaea's Cradle", 1);
+            }
+        }
+        "isolation-bounce-mana" => {
+            a.hand.push("Fear of Isolation".into());
+            a.cycle(
+                &["Island", "token.treasure", "Island", "token.eldrazi_scion"],
+                n,
+            );
+        }
+        "glimmer-unlocks" | "glimmer-control" => {
+            a.add(
+                if name == "glimmer-unlocks" {
+                    "Inquisitive Glimmer"
+                } else {
+                    "Gray Ogre"
+                },
+                n,
+            );
+            a.add("Roaring Furnace // Steaming Sauna", n);
+            a.add("Creeping Peeper", n);
+            a.add("Island", 1);
+        }
+        "shrieker-manifests" => {
+            a.add("Hauntwoods Shrieker", 1);
+            a.hand.extend(vec!["Cryptid Inspector".into(); n]);
+            a.manifests = n.div_ceil(2);
+            b.manifests = n / 2;
+            for seat in [&mut *a, &mut *b] {
+                seat.library_top = ["Gray Ogre", "Lightning Bolt"]
+                    .into_iter()
+                    .cycle()
+                    .take(seat.manifests)
+                    .map(String::from)
+                    .collect();
+            }
+        }
+        "eerie-graveyard-chain" => {
+            a.graveyard = vec!["Fear of Infinity".into(); n];
+            a.add("Gremlin Tamer", n);
+            a.add("Infernal Phantom", n);
+            a.add("Roaring Furnace // Steaming Sauna", 1);
+            a.hand.push("Phyrexian Arena".into());
+        }
+        "gremlin-token-etb" => {
+            a.add("Irreverent Gremlin", n);
+            a.hand.push("Aatchik, Emerald Radian".into());
+            a.graveyard = vec!["Gray Ogre".into(); n];
+        }
         "inspector-manifests" => {
             a.hand.extend(vec!["Cryptid Inspector".into(); n]);
             a.add("Defiant Survivor", 2);
@@ -145,6 +208,12 @@ pub(super) fn seats(name: &str, n: usize, [a, b]: &mut [Seat; 2]) {
             | "mindskinner-mill"
             | "mindskinner-order"
             | "winter-cleanup"
+            | "exposure-tap-mana"
+            | "exposure-cradle"
+            | "isolation-bounce-mana"
+            | "shrieker-manifests"
+            | "eerie-graveyard-chain"
+            | "gremlin-token-etb"
             | "swarmweaver-insects"
             | "sprinter-wipe"
     ) {
@@ -154,12 +223,17 @@ pub(super) fn seats(name: &str, n: usize, [a, b]: &mut [Seat; 2]) {
 }
 
 pub(super) fn prepare(r: &Recipe, env: &mut Env) {
-    if r.state == "inspector-manifests" {
+    if matches!(
+        r.state.as_str(),
+        "inspector-manifests" | "shrieker-manifests"
+    ) {
         // Seed the manifests before any Inspector can see them enter.
         for _ in 0..r.size {
             env.scenario_force_battlefield(0, "Cryptid Inspector", true)
                 .unwrap();
         }
+    }
+    if r.state == "inspector-manifests" {
         let survivor = permanent(env, "Defiant Survivor");
         env.fixture_game_mut().state.permanents[survivor]
             .as_mut()
@@ -171,19 +245,32 @@ pub(super) fn prepare(r: &Recipe, env: &mut Env) {
     let mana = match r.state.as_str() {
         "sprinter-wipe" => "2WW",
         "mindskinner-mill" | "mindskinner-order" | "winter-cleanup" => return,
-        "swarmweaver-insects" => "3BBG",
-        "rescuer-convoke" => {
+        "swarmweaver-insects" | "gremlin-token-etb" => "3BBG",
+        "shrieker-manifests" => "1G",
+        "eerie-graveyard-chain" => "5BBRUU",
+        "glimmer-unlocks" | "glimmer-control" => {
             g.mana_payment[0] = ManaPayment::Manual;
-            return;
+            "3RUU"
         }
-        "abduction-elves" | "abduction-scions" | "abduction-cradle" => {
-            // Keep each possible exile distinct in the decision.
+        "exposure-tap-mana"
+        | "exposure-cradle"
+        | "isolation-bounce-mana"
+        | "abduction-elves"
+        | "abduction-scions"
+        | "abduction-cradle" => {
+            // Distinguish each possible tap, return or exile.
             for (i, p) in g.state.permanents.iter_mut().flatten().enumerate() {
                 p.change_counters(CounterKind::Quest, i as i32 + 1);
             }
+            if matches!(
+                r.state.as_str(),
+                "exposure-tap-mana" | "exposure-cradle" | "isolation-bounce-mana"
+            ) {
+                g.mana_payment[0] = ManaPayment::Manual;
+            }
             return;
         }
-        "peeper-payment" => {
+        "rescuer-convoke" | "peeper-payment" => {
             g.mana_payment[0] = ManaPayment::Manual;
             return;
         }
@@ -383,6 +470,209 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
                 ("attack".into(), attack),
                 ("block".into(), block),
             ];
+        }
+        "exposure-tap-mana" | "exposure-cradle" | "isolation-bounce-mana" => {
+            let mut pick = follow(root, &[("cast", 0)]);
+            assert_eq!(
+                pick.action_count().unwrap(),
+                r.size
+                    + match r.state.as_str() {
+                        "exposure-tap-mana" => 2,
+                        "exposure-cradle" => 3,
+                        _ => 0,
+                    }
+            );
+            if r.state != "isolation-bounce-mana" {
+                points.push(("first-tap".into(), pick.fork().unwrap()));
+                choose(&mut pick, |a| matches!(a, Action::SelectCard { .. }));
+            }
+            let mut pay = follow(&pick, &[("choice", 0)]);
+            assert!(actions(&mut pay)
+                .iter()
+                .any(|a| matches!(a, Action::TapForMana { .. })));
+            points.push(("payment".into(), pay));
+            let mut auto = pick.fork().unwrap();
+            auto.fixture_game_mut().mana_payment[0] = ManaPayment::Auto;
+            let mut paid = follow(&auto, &[("choice", 0)]);
+            assert_eq!(paid.fixture_game_mut().state.stack_objects.len(), 1);
+            points.push(("auto".into(), auto));
+            points.push(("manual".into(), pick));
+        }
+        "glimmer-unlocks" | "glimmer-control" => {
+            assert_eq!(
+                actions(&mut e)
+                    .iter()
+                    .filter(|a| matches!(a, Action::UnlockDoor { .. }))
+                    .count(),
+                2 * r.size
+            );
+            if r.state == "glimmer-unlocks" {
+                let mut peepers = root.fork().unwrap();
+                peepers.fixture_game_mut().state.players[0].mana_pool = Default::default();
+                peepers.scenario_refresh().unwrap();
+                let mut pay = peepers.fork().unwrap();
+                choose(&mut pay, |a| {
+                    matches!(
+                        a,
+                        Action::UnlockDoor {
+                            door: RoomDoor::Right,
+                            ..
+                        }
+                    )
+                });
+                assert!(actions(&mut pay)
+                    .iter()
+                    .any(|a| matches!(a, Action::TapForMana { .. })));
+                points.push(("peepers".into(), peepers));
+                points.push(("payment".into(), pay));
+            }
+            let mut auto = root.fork().unwrap();
+            auto.fixture_game_mut().mana_payment[0] = ManaPayment::Auto;
+            auto.scenario_refresh().unwrap();
+            points.push(("auto".into(), auto));
+        }
+        "shrieker-manifests" => {
+            let mut targets = follow(root, &[("activate", 0)]);
+            assert_eq!(targets.action_count().unwrap(), r.size);
+            let g = targets.fixture_game_mut();
+            let ogre = g
+                .state
+                .permanents
+                .iter()
+                .flatten()
+                .find(|p| {
+                    p.controller == PlayerId(0)
+                        && g.state[p.object].retained_definition().1.name == "Gray Ogre"
+                })
+                .unwrap()
+                .object;
+            let id = g.state.permanent_of(ogre).unwrap();
+            let mut chosen = targets.fork().unwrap();
+            choose(
+                &mut chosen,
+                |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == id),
+            );
+            let reveal = before_resolution(chosen, false);
+            let flip = follow(&reveal, &[("resolve", 0)]);
+            let mut order = follow(&flip, &[("choice", 0)]);
+            assert!(!order.fixture_game_mut().state[ogre].is_face_down());
+            assert_eq!(
+                order.action_space_kind(),
+                Some(ActionSpaceKind::OrderTriggers)
+            );
+            assert_eq!(order.action_count().unwrap(), r.size);
+            let shrieker = permanent(&mut e, "Hauntwoods Shrieker");
+            let attacks = |a: &Action| matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == shrieker);
+            let mut attack = until(root.fork().unwrap(), "Shrieker attack", |e| {
+                actions(e).iter().any(attacks)
+            });
+            choose(&mut attack, attacks);
+            let manifest = until(attack, "manifest dread", |e| {
+                e.action_space_kind() == Some(ActionSpaceKind::LookAndSelect)
+            });
+            let watchers = follow(&manifest, &[("choice", 0)]);
+            assert_eq!(
+                watchers.action_space_kind(),
+                Some(ActionSpaceKind::OrderTriggers)
+            );
+            assert_eq!(watchers.action_count().unwrap(), r.size);
+            points.extend([
+                ("targets".into(), targets),
+                ("resolution".into(), reveal),
+                ("turn-up".into(), flip),
+                ("order".into(), order),
+                ("manifest".into(), manifest),
+            ]);
+        }
+        "eerie-graveyard-chain" => {
+            let entry = before_resolution(follow(root, &[("cast", 0)]), false);
+            let order = follow(&entry, &[("resolve", 0)]);
+            assert_eq!(
+                order.action_space_kind(),
+                Some(ActionSpaceKind::OrderTriggers)
+            );
+            assert_eq!(order.action_count().unwrap(), 3 * r.size);
+            let mut door = root.fork().unwrap();
+            let state = &mut *door.fixture_game_mut().state;
+            let room = state
+                .permanents
+                .iter_mut()
+                .flatten()
+                .find(|p| {
+                    state.objects[p.object.slot()]
+                        .retained_definition()
+                        .1
+                        .is_room_card()
+                })
+                .unwrap();
+            room.set_designation(RoomDoor::Left.designation(), true);
+            state.objects[room.object.slot()].show_room_doors(true, false);
+            door.scenario_refresh().unwrap();
+            let mut unlocked = door.fork().unwrap();
+            choose(&mut unlocked, |a| {
+                matches!(
+                    a,
+                    Action::UnlockDoor {
+                        door: RoomDoor::Right,
+                        ..
+                    }
+                )
+            });
+            assert_eq!(
+                unlocked.action_space_kind(),
+                Some(ActionSpaceKind::OrderTriggers)
+            );
+            assert_eq!(unlocked.action_count().unwrap(), 3 * r.size);
+            let resolve = until(unlocked, "Eerie resolution", |e| {
+                let g = e.fixture_game_mut();
+                g.state.stack_objects.len() == 3 * r.size
+                    && g.state.priority.consecutive_passes == 1
+            });
+            points.extend([
+                ("resolution-entry".into(), entry),
+                ("order".into(), order),
+                ("second-door".into(), door),
+                ("resolution-trigger".into(), resolve),
+            ]);
+        }
+        "gremlin-token-etb" => {
+            let cast = before_resolution(follow(root, &[("cast", 0)]), false);
+            let entry = before_resolution(follow(&cast, &[("resolve", 0)]), false);
+            let order = follow(&entry, &[("resolve", 0)]);
+            assert_eq!(
+                order.action_space_kind(),
+                Some(ActionSpaceKind::OrderTriggers)
+            );
+            assert_eq!(order.action_count().unwrap(), r.size * r.size);
+            let loot = until(order.fork().unwrap(), "first loot", |e| {
+                e.action_space_kind() == Some(ActionSpaceKind::PayOrNot)
+            });
+            let mut accepted = loot.fork().unwrap();
+            choose(&mut accepted, |a| matches!(a, Action::PayCost { .. }));
+            // Accept each source's first loot. Its other queued triggers still resolve.
+            let last = until(accepted, "last Gremlin trigger", |e| {
+                let g = e.fixture_game_mut();
+                g.state.stack_objects.len() == 1
+                    && g.state.priority.consecutive_passes == 1
+                    && e.action_space_kind() == Some(ActionSpaceKind::Priority)
+            });
+            let mut done = follow(&last, &[("resolve", 0)]);
+            assert_eq!(done.action_space_kind(), Some(ActionSpaceKind::Priority));
+            let state = &done.fixture_game_mut().state;
+            assert!(state.stack_objects.is_empty());
+            assert_eq!(
+                state
+                    .zones
+                    .zone_objects(ZoneType::Graveyard, PlayerId(0))
+                    .len(),
+                2 * r.size
+            );
+            points.extend([
+                ("resolution-entry".into(), entry),
+                ("order".into(), order),
+                ("loot".into(), loot),
+                ("resolution-trigger".into(), last),
+            ]);
         }
         "inspector-manifests" => {
             let pick = until(root.fork().unwrap(), "survival", |e| {
