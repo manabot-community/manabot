@@ -15872,6 +15872,55 @@ fn marvin_activation_resolves_after_donor_leaves_battlefield() {
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }
 
+/// CR 613.8a: Marvin reads the donor's layered abilities, so a loss applied
+/// by a later-timestamp Aura is dependency-ordered ahead of Marvin's copy.
+#[test]
+fn marvin_loses_a_donated_ability_when_a_later_aura_strips_the_donor() {
+    use crate::support::play::cast;
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&[
+        "Marvin, Murderous Mimic",
+        "Llanowar Elves",
+        "Unable to Scream",
+    ]);
+    let marvin = s.force_permanent_on_battlefield(0, "Marvin, Murderous Mimic");
+    clear_summoning_sickness(&mut s, marvin);
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    s.set_player_mana_pool(0, "2U");
+    s.allow_priority_floats();
+    assert!(offers_tap_for_mana(&mut s, marvin));
+    cast(&mut s, "Unable to Scream");
+    assert!(s.choose_target(Target::Permanent(elves)));
+    settle(&mut s);
+    assert!(s.game().characteristics(elves).mana_abilities.is_empty());
+    s.allow_priority_floats();
+    assert!(
+        !offers_tap_for_mana(&mut s, marvin),
+        "the donor lost the ability, so Marvin no longer inherits it"
+    );
+}
+
+/// An Aura that strips Marvin removes his static ability, not the donors'.
+#[test]
+fn marvin_stripped_of_abilities_inherits_nothing() {
+    use crate::support::play::cast;
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&[
+        "Marvin, Murderous Mimic",
+        "Llanowar Elves",
+        "Unable to Scream",
+    ]);
+    let marvin = s.force_permanent_on_battlefield(0, "Marvin, Murderous Mimic");
+    clear_summoning_sickness(&mut s, marvin);
+    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    s.set_player_mana_pool(0, "2U");
+    cast(&mut s, "Unable to Scream");
+    assert!(s.choose_target(Target::Permanent(marvin)));
+    settle(&mut s);
+    s.allow_priority_floats();
+    assert!(!offers_tap_for_mana(&mut s, marvin));
+}
+
 fn niko_with_shards(extra: &[&str]) -> (Scenario, PermanentId, Vec<PermanentId>) {
     let mut names = vec!["Niko, Light of Hope"];
     names.extend_from_slice(extra);

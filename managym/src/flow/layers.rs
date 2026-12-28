@@ -1210,6 +1210,10 @@ enum ResolvedValue {
         power: i32,
         toughness: i32,
     },
+    /// Digest of the battlefield donors' layered activated abilities, so a
+    /// dependency probe sees the instruction change when a donor's abilities
+    /// change (CR 613.8a).
+    InheritedFingerprint(u64),
 }
 
 #[derive(Clone, Copy)]
@@ -2465,6 +2469,10 @@ fn operation_reads_affected(op: &Operation) -> bool {
         Operation::Modify(Modification::ModifyPt { power, toughness }) => {
             ValueNeeds::AFFECTED.fits(power.needs()) || ValueNeeds::AFFECTED.fits(toughness.needs())
         }
+        Operation::InheritedActivated {
+            source: InheritedAbilitySource::Battlefield { .. },
+            ..
+        } => true,
         _ => false,
     }
 }
@@ -2499,8 +2507,62 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
                     toughness: t,
                 }
             }
+            Operation::InheritedActivated {
+                source:
+                    InheritedAbilitySource::Battlefield {
+                        who,
+                        different_name,
+                    },
+                predicate,
+            } => ResolvedValue::InheritedFingerprint(self.inherited_fingerprint(
+                *who,
+                *different_name,
+                predicate,
+            )),
             _ => ResolvedValue::None,
         }
+    }
+
+    /// Hashes exactly what `apply` would copy from each matching donor, so
+    /// boards without a battlefield-inheriting ability pay nothing.
+    fn inherited_fingerprint(
+        &self,
+        who: Actor,
+        different_name: bool,
+        predicate: &CardPredicate,
+    ) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let eval = self.eval;
+        let Some(me) = self.affected.and_then(|object| self.permanent_of(object)) else {
+            return 0;
+        };
+        let name = eval.view(me).name;
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        for &donor in eval.live.iter() {
+            if donor == me
+                || !eval.input.phased_in(donor)
+                || !who.includes(self.controller, eval.controller(donor))
+                || !eval.matches(donor, predicate, self.source)
+            {
+                continue;
+            }
+            let view = eval.view(donor);
+            if different_name && !view.name.is_empty() && view.name == name {
+                continue;
+            }
+            donor.0.hash(&mut hasher);
+            let base = view.activated_abilities.len();
+            for ability in view
+                .activated_abilities
+                .iter()
+                .cloned()
+                .chain(fixed_activation(&view.mana_abilities, base))
+                .filter(|ability| ability.zone == ActivationZone::Battlefield)
+            {
+                format!("{ability:?}").hash(&mut hasher);
+            }
+        }
+        hasher.finish()
     }
 
     fn permanent_of(&self, object: ObjectId) -> Option<PermanentId> {
@@ -4271,7 +4333,11 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                             .cloned()
                             .chain(fixed_activation(&view.mana_abilities, base))
                             .filter(|ability| ability.zone == ActivationZone::Battlefield)
-                            .map(|mut ability| {
+                            .enumerate()
+                            .map(|(slot, mut ability)| {
+                                // Printed and granted donor abilities can share
+                                // a slot; the copy's identity is its position.
+                                ability.slot = slot;
                                 ability.acquired = set;
                                 ability
                             }),
