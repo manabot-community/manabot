@@ -2,6 +2,7 @@
 
 ## Review targets
 
+**Pass 5 done:** Concealed Weapon privacy witness (`mkm::concealed_weapon_face_down_visible_only_to_controller`, 7db57e19b0a1 repointed, ledger test passes). Remaining target 4: Assemble the Players (44f6be6c784a), Blood Spatter batched deaths, Expedited Inheritance, Connecting the Dots privacy, Illicit Masquerade token, printed abilities (Candlestick, Lead Pipe, Soul Enervation, Magnifying Glass in soi.rs, Krovod Haunch, Lost in the Maze, Thinking Cap); then target 5 gates.
 **Pass 4 done (commit bf8c5a776):** target 3 met (3 false witnesses replaced; jsonl updated; oracle_rulings ledger test passes; mkm 152 pass). Voltstrider+Rest in Peace ordering case dropped (see questions.md). Remaining: target 4 (missing scenarios, Concealed Weapon Observation privacy 7db57e19b0a1 first), target 5 (rebuild .so, census/judge_qa/python/clippy/fmt gates).
 
 **Pass 3 done:** targets 1 (gates: mkm.json format, public_api record, batch.tsv blocked_on) and 2 (face-up ability-loss check + Dress Down witness) met. Remaining: targets 3 (3 false ruling witnesses), 4 (missing scenarios), 5 (rebuild .so since action.rs changed; rerun gates).
