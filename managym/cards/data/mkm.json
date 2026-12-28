@@ -32,7 +32,6 @@
         "Triggered": {
           "condition": {"when": "Dies", "subject": "This"},
           "program": [
-            {"effect": "GainLife", "amount": 3},
             {
               "effect": "TargetClause",
               "requirement": {
@@ -43,7 +42,10 @@
                 },
                 "max": 1
               },
-              "effects": [{"effect": "Suspect", "what": "Target"}]
+              "effects": [
+                {"effect": "GainLife", "amount": 3},
+                {"effect": "Suspect", "what": "Target"}
+              ]
             }
           ]
         }

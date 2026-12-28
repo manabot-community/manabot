@@ -7714,6 +7714,84 @@ mod karlov_creatures_combat_suspect_clues {
             .set_designation(Designation::Suspected, true);
     }
 
+    /// Ruling 5b63788aec49: the life gain belongs to the ability that targets, so
+    /// an illegal target at resolution means no life; a legal one gives both.
+    #[test]
+    fn absolving_lammasu_gains_life_only_if_its_chosen_target_is_still_legal() {
+        use crate::support::play::{bolt, pass_until};
+        use managym::agent::action::ActionSpaceKind;
+        for legal in [true, false] {
+            let mut s = board(&["Absolving Lammasu", "Hill Giant", "Lightning Bolt"]);
+            enter_and_settle(&mut s, "Absolving Lammasu");
+            let lammasu = s.battlefield_permanents_named(0, "Absolving Lammasu")[0];
+            let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+            bolt(&mut s, lammasu);
+            pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+            assert!(s.choose_target(Target::Permanent(giant)));
+            if !legal {
+                let card = card_of(&s, giant);
+                crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+            }
+            settle(&mut s);
+            s.assert_life(0, if legal { 23 } else { 20 });
+        }
+    }
+
+    /// Ruling 5b63788aec49: choosing no target still gains the life.
+    #[test]
+    fn absolving_lammasu_gains_life_with_no_target_chosen() {
+        use crate::support::play::{bolt, choose, pass_until};
+        use managym::agent::action::{Action, ActionSpaceKind};
+        let mut s = board(&["Absolving Lammasu", "Hill Giant", "Lightning Bolt"]);
+        enter_and_settle(&mut s, "Absolving Lammasu");
+        let lammasu = s.battlefield_permanents_named(0, "Absolving Lammasu")[0];
+        s.force_permanent_on_battlefield(1, "Hill Giant");
+        bolt(&mut s, lammasu);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        s.assert_life(0, 23);
+    }
+
+    /// Ruling e5ee4ba32a3d: damage past toughness still counts for the trigger.
+    #[test]
+    fn barbed_servitor_drains_the_full_damage_dealt_to_it() {
+        use crate::support::play::{bolt, settle_targeting_opponent};
+        let mut s = board(&["Barbed Servitor", "Lightning Bolt"]);
+        enter_and_settle(&mut s, "Barbed Servitor");
+        let id = s.battlefield_permanents_named(0, "Barbed Servitor")[0];
+        bolt(&mut s, id);
+        settle_targeting_opponent(&mut s);
+        s.assert_life(1, 17);
+    }
+
+    /// Ruling e27fafbe5cbc: losing the game at the same moment as the damage
+    /// means the trigger never goes on the stack.
+    #[test]
+    fn barbed_servitor_does_not_trigger_if_you_lose_at_the_same_time() {
+        let mut s = board(&["Barbed Servitor", "Hill Giant"]);
+        let servitor = s.force_permanent_on_battlefield(0, "Barbed Servitor");
+        let first = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let second = s.force_permanent_on_battlefield(1, "Hill Giant");
+        clear_summoning_sickness(&mut s, first);
+        clear_summoning_sickness(&mut s, second);
+        s.game_mut().state.players[0].life = 3;
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[first, second]);
+        s.advance_until(
+            |s| s.action_space().kind == managym::agent::action::ActionSpaceKind::DeclareBlocker,
+            "blockers".into(),
+        );
+        let _ = servitor;
+        crate::support::play::choose(&mut s, |a| {
+            matches!(a, managym::agent::action::Action::DeclareBlocker { attacker: Some(_), .. })
+        });
+        s.advance_to_step(StepKind::CombatDamage);
+        settle(&mut s);
+        s.assert_game_over();
+        s.assert_life(1, 20);
+    }
+
     #[test]
     fn alquist_proft_investigates_when_it_enters() {
         let mut s = board(&["Alquist Proft, Master Sleuth"]);
@@ -8179,6 +8257,159 @@ mod karlov_creatures_disguise_compositions {
         s.assert_life(1, 20);
     }
 
+    /// Fixture: Anzrag attacks and the opponent's blockers each block per `plan`
+    /// (one entry per combat); returns the extra combats that followed.
+    fn anzrag_combats(s: &mut Scenario, anzrag: PermanentId, plan: &[usize]) -> usize {
+        use managym::agent::action::ActionSpaceKind;
+        fn block(s: &mut Scenario, count: usize) {
+            let mut made = 0;
+            while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+                let pick = s.action_space().actions.iter().position(|a| match a {
+                    Action::DeclareBlocker { attacker, .. } => attacker.is_some() == (made < count),
+                    _ => false,
+                });
+                made += 1;
+                s.step_action(pick.expect("blocker action"));
+            }
+        }
+        blockers_offered(s, anzrag);
+        block(s, plan[0]);
+        let mut extra = 0;
+        loop {
+            s.advance_until(
+                |s| {
+                    s.action_space().kind == ActionSpaceKind::DeclareAttacker
+                        || s.current_step() == StepKind::PostcombatMain
+                },
+                "next combat".into(),
+            );
+            if s.current_step() == StepKind::PostcombatMain {
+                return extra;
+            }
+            extra += 1;
+            match plan.get(extra) {
+                Some(&count) => {
+                    attack_with_group(s, &[anzrag]);
+                    s.advance_until(
+                        |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
+                        "blockers".into(),
+                    );
+                    block(s, count);
+                }
+                None => s.decline_attack(),
+            }
+        }
+    }
+
+    fn anzrag_board(blockers: usize) -> (Scenario, PermanentId) {
+        let mut s = board(&["Anzrag, the Quake-Mole", "Wall of Omens"]);
+        let anzrag = s.force_permanent_on_battlefield(0, "Anzrag, the Quake-Mole");
+        for _ in 0..blockers {
+            s.force_permanent_on_battlefield(1, "Wall of Omens");
+        }
+        (s, anzrag)
+    }
+
+    /// Ruling 1e4e439adaa8: each block is a new trigger and a new combat phase.
+    #[test]
+    fn anzrag_adds_a_combat_each_time_it_becomes_blocked() {
+        let (mut s, anzrag) = anzrag_board(2);
+        assert_eq!(anzrag_combats(&mut s, anzrag, &[1, 1]), 2);
+    }
+
+    /// Ruling 4b96b593676b: several blockers are one block, so one trigger.
+    #[test]
+    fn anzrag_triggers_once_when_several_creatures_block_it() {
+        let (mut s, anzrag) = anzrag_board(2);
+        assert_eq!(anzrag_combats(&mut s, anzrag, &[2]), 1);
+    }
+
+    /// Ruling 4a995ec45e38: only one creature must block; others may decline.
+    #[test]
+    fn anzrag_made_to_be_blocked_needs_only_one_blocker() {
+        use crate::support::play::activate;
+        let (mut s, anzrag) = anzrag_board(2);
+        s.set_player_mana_pool(0, "3RRGG");
+        activate(&mut s, anzrag, 0);
+        settle(&mut s);
+        let (decline, blockers) = blockers_offered(&mut s, anzrag);
+        assert!(!decline, "someone must block");
+        assert_eq!(blockers.len(), 1);
+        choose(&mut s, |a| matches!(a, Action::DeclareBlocker { attacker: Some(_), .. }));
+        assert!(
+            s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::DeclareBlocker { attacker: None, .. })),
+            "the other creature may decline"
+        );
+    }
+
+    /// Ruling e8cab6fdba68: if nothing can block, Anzrag simply isn't blocked.
+    #[test]
+    fn anzrag_made_to_be_blocked_connects_when_no_creature_can_block() {
+        use crate::support::play::activate;
+        let (mut s, anzrag) = anzrag_board(1);
+        let wall = s.battlefield_permanents_named(1, "Wall of Omens")[0];
+        crate::support::play::tap(&mut s, wall);
+        s.set_player_mana_pool(0, "3RRGG");
+        activate(&mut s, anzrag, 0);
+        settle(&mut s);
+        clear_summoning_sickness(&mut s, anzrag);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[anzrag]);
+        s.advance_to_step(StepKind::CombatDamage);
+        settle(&mut s);
+        s.assert_life(1, 12);
+    }
+
+    /// Ruling 1324a88f8004: the batch size is fixed when attackers are declared.
+    #[test]
+    fn aurelia_draws_even_if_attackers_leave_in_response() {
+        let mut s = board(&["Aurelia, the Law Above", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Aurelia, the Law Above");
+        let giants: Vec<_> = (0..3)
+            .map(|_| {
+                let id = s.force_permanent_on_battlefield(0, "Hill Giant");
+                clear_summoning_sickness(&mut s, id);
+                id
+            })
+            .collect();
+        let before = s.zone_size(0, ZoneType::Hand);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &giants);
+        for &giant in &giants[1..] {
+            let card = crate::support::inspect::card_of(&s, giant);
+            crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+        }
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+    }
+
+    /// Ruling ed5f9a8225d4: raising the blocker's power after the block doesn't unblock.
+    #[test]
+    fn exit_specialist_stays_blocked_when_the_blocker_gains_power() {
+        use crate::support::{
+            game::force_new_card_in_hand,
+            play::cast_card,
+        };
+        let mut s = board(&["Exit Specialist", "Gray Ogre", "Giant Growth"]);
+        let spec = s.force_permanent_on_battlefield(0, "Exit Specialist");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let (_, blockers) = blockers_offered(&mut s, spec);
+        assert_eq!(blockers, [ogre]);
+        choose(&mut s, |a| matches!(a, Action::DeclareBlocker { attacker: Some(_), .. }));
+        s.set_player_mana_pool(0, "G");
+        let growth = force_new_card_in_hand(&mut s, 0, "Giant Growth");
+        cast_card(&mut s, growth);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(pt(&s, ogre).0, 5);
+        s.advance_to_step(StepKind::CombatDamage);
+        settle(&mut s);
+        s.assert_life(1, 20);
+    }
+
     #[test]
     fn coveted_falcon_takes_back_a_permanent_you_own_when_it_attacks() {
         use crate::support::{
@@ -8323,6 +8554,105 @@ mod karlov_creatures_evidence_and_case_events {
         settle(&mut s);
         assert!(s.battlefield_permanents_named(1, "Clue Token").is_empty());
         assert!(s.battlefield_permanents_named(0, "Clue Token").is_empty());
+    }
+
+    /// Ruling 79c2efc1a0cf: a target already tapped still gets the stun counter.
+    #[test]
+    fn crimestopper_sprite_stuns_a_target_that_is_already_tapped() {
+        use crate::support::{inspect::counters_of, play::tap};
+        use managym::state::{game_object::Target, permanent::CounterKind};
+        let mut s = board(&["Crimestopper Sprite", "Gray Ogre", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        tap(&mut s, giant);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let fodder = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        s.set_player_mana_pool(0, "2U");
+        let spell = force_new_card_in_hand(&mut s, 0, "Crimestopper Sprite");
+        cast_card(&mut s, spell);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        select_card(&mut s, ogre);
+        select_card(&mut s, fodder);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        pay_rest(&mut s);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, giant, CounterKind::Stun), 1);
+    }
+
+    /// Ruling c1ee38726696: Unraveler's alternative evidence is not the
+    /// additional cost, so "if evidence was collected" stays false.
+    #[test]
+    fn conspiracy_unraveler_evidence_does_not_count_as_the_additional_cost() {
+        use crate::support::inspect::counters_of;
+        use managym::state::{game_object::Target, permanent::CounterKind};
+        let mut s = board(&["Conspiracy Unraveler", "Crimestopper Sprite", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Conspiracy Unraveler");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let fodder: Vec<_> = (0..4)
+            .map(|_| plant_in_graveyard(&mut s, 0, "Hill Giant"))
+            .collect();
+        let spell = force_new_card_in_hand(&mut s, 0, "Crimestopper Sprite");
+        cast_card(&mut s, spell);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        for &f in &fodder {
+            select_card(&mut s, f);
+        }
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, giant, CounterKind::Stun), 0);
+    }
+
+    /// Ruling 0d47872d91b7: a spell cast from the graveyard (flashback) can't
+    /// also use the evidence alternative cost.
+    #[test]
+    fn conspiracy_unraveler_does_not_apply_to_a_flashback_cast() {
+        let mut s = board(&["Conspiracy Unraveler", "Faithless Looting", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Conspiracy Unraveler");
+        let fodder: Vec<_> = (0..4)
+            .map(|_| plant_in_graveyard(&mut s, 0, "Hill Giant"))
+            .collect();
+        let looting = plant_in_graveyard(&mut s, 0, "Faithless Looting");
+        s.set_player_mana_pool(0, "2R");
+        cast_card(&mut s, looting);
+        let asked = s
+            .game()
+            .decision_context(managym::state::game_object::PlayerId(0))
+            .map(|c| c.instruction);
+        assert!(
+            !asked.as_ref().is_some_and(|i| i.contains("collect evidence")),
+            "no evidence offer: {asked:?}"
+        );
+        pay_rest(&mut s);
+        for f in fodder {
+            assert_eq!(zone_of(&s, f), Some(ZoneType::Graveyard));
+        }
+    }
+
+    /// Ruling be8119accf86: a mandatory additional cost is still paid with the
+    /// evidence alternative (Demand Answers' discard or sacrifice).
+    #[test]
+    fn conspiracy_unraveler_still_requires_the_spells_additional_cost() {
+        let mut s = board(&["Conspiracy Unraveler", "Demand Answers", "Hill Giant", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Conspiracy Unraveler");
+        let fodder: Vec<_> = (0..4)
+            .map(|_| plant_in_graveyard(&mut s, 0, "Hill Giant"))
+            .collect();
+        let spell = force_new_card_in_hand(&mut s, 0, "Demand Answers");
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        cast_card(&mut s, spell);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        for &f in &fodder {
+            select_card(&mut s, f);
+        }
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
     }
 
     /// Case File Auditor's enters trigger looks at six and may take an enchantment.
@@ -8596,6 +8926,23 @@ mod karlov_creatures_turn_face_up_counters {
             crate::support::inspect::zone_of(&s, object).or_else(|| None),
             Some(managym::state::zone::ZoneType::Exile)
         );
+    }
+
+    /// Ruling 96810f6eb193: even the owner of a cloaked card can't see it.
+    #[test]
+    fn a_cloaked_card_is_hidden_from_its_owner() {
+        use managym::{agent::observation::Observation, state::game_object::PlayerId};
+        let mut s = board(&["Etrata, Deadly Fugitive", "Hill Giant"]);
+        let card = crate::support::inspect::library_card(&s, 1, "Hill Giant");
+        s.game_mut().cloak(card, PlayerId(0));
+        let theirs = Observation::for_player(s.game(), PlayerId(1));
+        let row = &theirs.opponent_permanents[0];
+        assert_eq!(row.registry_key, -1);
+        assert!(row.characteristics.name.is_empty());
+        assert!(theirs
+            .agent_cards
+            .iter()
+            .all(|c| c.zone != managym::state::zone::ZoneType::Battlefield));
     }
 
     /// A cloaked creature turns face up normally and is not exiled.
