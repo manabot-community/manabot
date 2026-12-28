@@ -5928,6 +5928,36 @@ fn expose_the_culprit_dual_mode_turns_face_up_then_cloaks_a_disguise_creature() 
 }
 
 #[test]
+fn expose_the_culprit_cannot_cloak_a_token_that_has_disguise() {
+    use crate::support::play::choose_mode;
+    use managym::state::{card::StaticAbility, mana::ManaCost};
+    let mut s = five_color_setup(&["Expose the Culprit", "Gray Ogre"]);
+    let token = s
+        .game_mut()
+        .create_token("token.ally", PlayerId(0))
+        .expect("the token enters");
+    let object = s.game().state.permanents[token].as_ref().unwrap().object;
+    s.game_mut().state[object]
+        .statics
+        .push(StaticAbility::Disguise(ManaCost::parse("{1}")));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.set_player_mana_pool(0, "1R");
+    cast_owned(&mut s, "Expose the Culprit");
+    choose_mode(&mut s, 1);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, object);
+    settle(&mut s);
+    // CR 111.8: a token that leaves the battlefield ceases to exist, so there
+    // is nothing to return face down.
+    let face_down = (0..s.game().state.permanents.len())
+        .filter_map(|i| s.game().state.permanents[PermanentId(i)].as_ref())
+        .filter(|p| s.game().state[p.object].is_face_down())
+        .count();
+    assert_eq!(face_down, 0);
+    assert!(s.game().state.permanents[token].is_none());
+}
+
+#[test]
 fn reasonable_doubt_lets_the_spell_resolve_when_its_controller_pays_two() {
     use crate::support::inspect::{now, stack_spell_card};
     let mut s = five_color_setup(&["Reasonable Doubt", "Hill Giant", "Gray Ogre"]);
