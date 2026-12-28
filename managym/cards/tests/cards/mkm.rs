@@ -6247,4 +6247,201 @@ mod murders_part_two {
         assert_eq!(crate::support::inspect::counters(&s, back), 0);
         assert!(s.game().characteristics(back).has_subtype("Spirit"));
     }
+
+    /// Bite Down on Crime: collecting evidence 6 makes it cost {2} less; the
+    /// creature gets +2/+0 and bites for its new power.
+    #[test]
+    fn bite_down_on_crime_with_evidence_costs_two_less_and_bites() {
+        use crate::support::game::plant_in_graveyard;
+        let mut s = five_color_setup(&[
+            "Bite Down on Crime",
+            "Gray Ogre",
+            "Craw Wurm",
+            "Serra Angel",
+        ]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let wurm_card = crate::support::inspect::card_of(&s, wurm);
+        let grave: Vec<_> = ["Serra Angel", "Gray Ogre"]
+            .iter()
+            .map(|name| plant_in_graveyard(&mut s, 0, name))
+            .collect();
+        s.set_player_mana_pool(0, "1G");
+        let spell = force_new_card_in_hand(&mut s, 0, "Bite Down on Crime");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        for &card in &grave {
+            crate::support::play::select_card(&mut s, card);
+        }
+        settle(&mut s);
+        // 2 + 2 = 4 damage kills the 6/4.
+        assert_ne!(zone_of(&s, wurm_card), Some(ZoneType::Battlefield));
+    }
+
+    /// Without evidence Bite Down on Crime still costs {3}{G}.
+    #[test]
+    fn bite_down_on_crime_without_evidence_is_not_castable_for_two() {
+        let mut s = five_color_setup(&["Bite Down on Crime", "Gray Ogre", "Craw Wurm"]);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Craw Wurm");
+        s.set_player_mana_pool(0, "1G");
+        let spell = force_new_card_in_hand(&mut s, 0, "Bite Down on Crime");
+        assert!(!crate::support::play::castable(&mut s, spell));
+    }
+
+    /// Break Out puts a cheap revealed creature onto the battlefield with
+    /// haste, and a costly one into hand; the rest go to the bottom.
+    #[test]
+    fn break_out_cheap_creature_enters_hasty_and_costly_goes_to_hand() {
+        use crate::support::game::pin_top;
+        use crate::support::play::select_card;
+        for (card, on_battlefield) in [("Savannah Lions", true), ("Hill Giant", false)] {
+            let mut s = five_color_setup(&["Break Out", card]);
+            let top = pin_top(
+                &mut s,
+                &[card, "Forest", "Forest", "Forest", "Forest", "Forest"],
+            );
+            s.set_player_mana_pool(0, "RG");
+            let spell = force_new_card_in_hand(&mut s, 0, "Break Out");
+            cast_card(&mut s, spell);
+            pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+            select_card(&mut s, top[0]);
+            if on_battlefield {
+                choose_mode(&mut s, 0);
+            }
+            settle(&mut s);
+            let now = crate::support::inspect::now(&s, top[0]);
+            let want = if on_battlefield {
+                ZoneType::Battlefield
+            } else {
+                ZoneType::Hand
+            };
+            assert_eq!(zone_of(&s, now), Some(want), "{card}");
+            for &rest in &top[1..] {
+                let rest = crate::support::inspect::now(&s, rest);
+                assert_eq!(zone_of(&s, rest), Some(ZoneType::Library), "{card}");
+            }
+        }
+    }
+
+    /// Doppelgang makes X copies of each of X targets.
+    #[test]
+    fn doppelgang_makes_x_copies_of_each_of_x_targets() {
+        let mut s = five_color_setup(&["Doppelgang", "Gray Ogre", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        s.set_player_mana_pool(0, "6UG");
+        let spell = force_new_card_in_hand(&mut s, 0, "Doppelgang");
+        cast_card(&mut s, spell);
+        choose_mode(&mut s, 2);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 2);
+        assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 2);
+    }
+
+    /// Extract a Confession: the opponent picks which creature to sacrifice,
+    /// but with evidence collected it must be the greatest-power one.
+    #[test]
+    fn extract_a_confession_evidence_forces_the_greatest_power_sacrifice() {
+        use crate::support::game::plant_in_graveyard;
+        use crate::support::play::{choose, pay_rest, select_card};
+        use managym::agent::action::Action;
+        for evidence in [false, true] {
+            let mut s = five_color_setup(&[
+                "Extract a Confession",
+                "Gray Ogre",
+                "Craw Wurm",
+                "Serra Angel",
+            ]);
+            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+            let ogre_card = crate::support::inspect::card_of(&s, ogre);
+            let wurm_card = crate::support::inspect::card_of(&s, wurm);
+            let grave: Vec<_> = ["Serra Angel", "Gray Ogre"]
+                .iter()
+                .map(|name| plant_in_graveyard(&mut s, 0, name))
+                .collect();
+            s.set_player_mana_pool(0, "1B");
+            let spell = force_new_card_in_hand(&mut s, 0, "Extract a Confession");
+            cast_card(&mut s, spell);
+            choose(&mut s, |a| match a {
+                Action::PayCost { .. } => evidence,
+                Action::Decline { .. } => !evidence,
+                _ => false,
+            });
+            if evidence && s.action_space().kind != ActionSpaceKind::PayOrNot {
+                for &card in &grave {
+                    select_card(&mut s, card);
+                }
+            }
+            pay_rest(&mut s);
+            crate::support::play::resolve_top(&mut s);
+            if !evidence {
+                // The opponent chooses; take the small one.
+                select_card(&mut s, ogre_card);
+            }
+            settle(&mut s);
+            let (gone, kept) = if evidence {
+                (wurm_card, ogre_card)
+            } else {
+                (ogre_card, wurm_card)
+            };
+            assert_ne!(
+                zone_of(&s, gone),
+                Some(ZoneType::Battlefield),
+                "evidence {evidence}"
+            );
+            assert_eq!(
+                zone_of(&s, kept),
+                Some(ZoneType::Battlefield),
+                "evidence {evidence}"
+            );
+        }
+    }
+
+    /// Relive the Past returns an artifact, a land and a non-Aura enchantment
+    /// as 5/5 Elemental creatures in addition to their other types.
+    #[test]
+    fn relive_the_past_returns_three_cards_as_five_five_elementals() {
+        use crate::support::game::plant_in_graveyard;
+        let mut s = five_color_setup(&["Relive the Past", "Sol Ring", "Forest", "Fastbond"]);
+        let artifact = plant_in_graveyard(&mut s, 0, "Sol Ring");
+        let land = plant_in_graveyard(&mut s, 0, "Forest");
+        let enchantment = plant_in_graveyard(&mut s, 0, "Fastbond");
+        s.set_player_mana_pool(0, "5WG");
+        let spell = force_new_card_in_hand(&mut s, 0, "Relive the Past");
+        cast_card(&mut s, spell);
+        for card in [artifact, land, enchantment] {
+            assert!(s.choose_target(Target::GraveyardCard(card)));
+        }
+        settle(&mut s);
+        for name in ["Sol Ring", "Forest", "Fastbond"] {
+            let id = s.battlefield_permanents_named(0, name)[0];
+            let c = s.game().characteristics(id);
+            assert!(c.has_subtype("Elemental"), "{name}");
+            assert_eq!((c.power, c.toughness), (5, 5), "{name}");
+        }
+    }
+
+    /// Slime Against Humanity counts your own Slime copies in graveyard and
+    /// exile (not the opponent's, not itself while resolving).
+    #[test]
+    fn slime_against_humanity_counts_only_your_slimes_in_graveyard_and_exile() {
+        use crate::support::game::{move_card, plant_in_graveyard};
+        let mut s = five_color_setup(&["Slime Against Humanity"]);
+        plant_in_graveyard(&mut s, 0, "Slime Against Humanity");
+        let other = plant_in_graveyard(&mut s, 0, "Slime Against Humanity");
+        move_card(&mut s, other, ZoneType::Exile);
+        plant_in_graveyard(&mut s, 1, "Slime Against Humanity");
+        s.set_player_mana_pool(0, "2G");
+        let spell = force_new_card_in_hand(&mut s, 0, "Slime Against Humanity");
+        cast_card(&mut s, spell);
+        settle(&mut s);
+        let ooze = s.battlefield_permanents_named(0, "Ooze Token")[0];
+        // 2 + two own copies; the opponent's copy and the resolving spell don't count.
+        assert_eq!(crate::support::inspect::counters(&s, ooze), 4);
+    }
 }
