@@ -11837,6 +11837,46 @@ mod richer_rooms {
             |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == ogre),
         ));
     }
+
+    /// Dazzling Theater ruling 647996eebc6b: sacrificing the convoke grantor
+    /// as a cost leaves the spell without convoke, so Plains pays the rest.
+    #[test]
+    fn a_sacrificed_theater_leaves_the_creature_spell_without_convoke() {
+        use crate::support::play::activate;
+        let mut s = five_color_unfunded_setup(&[
+            THEATER,
+            "Zur, Eternal Schemer",
+            "Phyrexian Tower",
+            "Plains",
+            "Savannah Lions",
+            "Death Baron",
+        ]);
+        room(&mut s, SpellProfile::SplitLeft);
+        let zur = put_onto_battlefield(&mut s, 0, "Zur, Eternal Schemer");
+        crate::support::game::clear_summoning_sickness(&mut s, zur);
+        let theater = s.battlefield_permanents_named(0, "Dazzling Theater")[0];
+        s.set_player_mana_pool(0, "1W");
+        activate(&mut s, zur, 0);
+        assert!(s.choose_target(Target::Permanent(theater)));
+        settle(&mut s);
+        let tower = put_onto_battlefield(&mut s, 0, "Phyrexian Tower");
+        let lions = put_onto_battlefield(&mut s, 0, "Savannah Lions");
+        put_onto_battlefield(&mut s, 0, "Plains");
+        let baron = move_to_hand(&mut s, "Death Baron");
+        s.set_player_mana_pool(0, "");
+        s.game_mut().mana_payment[0] = ManaPayment::Manual;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(castable(&mut s, baron));
+        cast_card(&mut s, baron);
+        activate(&mut s, tower, 0);
+        let object = s.game().permanent_object(theater).unwrap();
+        select_card(&mut s, object);
+        assert!(s.game().state.permanents[theater].is_none());
+        assert!(!crate::support::inspect::has_action(
+            &s,
+            |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == lions),
+        ));
+    }
     const LOUNGE: &str = "Smoky Lounge // Misty Salon";
     const FURNACE: &str = "Roaring Furnace // Steaming Sauna";
 
