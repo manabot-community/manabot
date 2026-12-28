@@ -3368,7 +3368,7 @@ impl Game {
                         return Ok(());
                     }
                     RootCompletion::TurnFaceUp(object) => {
-                        if self.turn_permanent_face_up(object) {
+                        if self.turn_permanent_face_up(object, frame.actor) {
                             self.process_game_events();
                         }
                         self.complete_announcement(Announcement::TurnFaceUp);

@@ -273,6 +273,8 @@ pub enum CostSubject {
     ThisActivated { ability: Option<ActivatedKind> },
     /// Plotting a card from hand, a special action (CR 116.2k, 702.170a).
     Plot,
+    /// Unlocking a locked door of a Room, a special action (CR 709.5e, 116.2m).
+    Unlock,
 }
 
 /// A keyword activated ability that cost effects name.

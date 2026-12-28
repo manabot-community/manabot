@@ -1104,6 +1104,7 @@ effect_variants! {
     Harness,
     Solve,
     UnlockDoor,
+    TurnFaceUp,
     Monstrosity,
     Suspect,
     PhaseOut,
@@ -1270,6 +1271,9 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::UnlockDoor {
             what: ObjectSelector::This,
             mode: Default::default(),
+        },
+        Effect::TurnFaceUp {
+            what: ObjectSelector::This,
         },
         Effect::Monstrosity {
             what: ObjectSelector::This,
@@ -1925,7 +1929,10 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             TriggerCondition::dies(this()),
         ]),
         TriggerCondition::YouCycleThis,
-        TriggerCondition::TurnedFaceUp { subject: this() },
+        TriggerCondition::TurnedFaceUp {
+            subject: this(),
+            by: Default::default(),
+        },
         TriggerCondition::BecomesAttached { subject: this() },
         TriggerCondition::Transforms {
             subject: this(),

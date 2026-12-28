@@ -673,6 +673,11 @@ fn static_cost_description(modifier: &CostModification) -> String {
             "costs",
             "plotted",
         ),
+        CostSubject::Unlock => (
+            format!("unlocking doors of {} Rooms", actor_possessive(*who)),
+            "costs",
+            "unlocked",
+        ),
         CostSubject::ThisActivated { ability } => (
             format!("this permanent's {}abilities", activated(ability)),
             "cost",
