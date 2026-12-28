@@ -1,0 +1,312 @@
+<h1>Ship review: fix the four <code>search_exit</code> distillation flaws</h1>
+
+<p><strong>What ships and why.</strong> PR #1155 (<code>b50c34f5ba</code>, task <code>a54a1e</code>) lands all four
+algorithmic and engineering repairs diagnosed in <code>experiments/reports/post_plateau_exit.md</code> into the
+standing closed-deck <strong>Expert Iteration (ExIt)</strong> loop — online policy/value training that distills
+search-improved action targets back into the neural network — at <strong>$0 GPU spend</strong>.
+<strong><code>pure-rl</code> remains the standing Scene training loop</strong> until a measured run validates the new
+defaults; this change makes the standing <code>search_exit</code> machinery leak-free, critic-safe, selective, and
+decoupled whenever we revisit online ExIt.</p>
+
+<p><em>Jargon used below:</em> <strong>determinization</strong> samples a consistent hidden opponent deck and hand
+from what the acting player has publicly seen; <strong>cross-fitting</strong> splits a root's sampled worlds into two
+halves so one half picks the top action and the disjoint half scores it; a <strong>self-KL anchor</strong> trains a
+decision toward its own current prior (with exploration pull masked off) so shared trunk weights do not drift on
+unsearched or rejected decisions.</p>
+
+<h2>What changes for the person</h2>
+
+<table>
+<thead><tr><th>Flaw from <code>post_plateau_exit.md</code></th><th>Before (<code>origin/main</code>)</th><th>After (this branch)</th></tr></thead>
+<tbody>
+<tr>
+  <td>1. Shared-trunk critic rot</td>
+  <td><code>hybrid_rl_steps &gt; 0</code> silently forced <code>value_coef=0.0</code> during search distillation.</td>
+  <td><code>value_coef=0.5</code> applies in pure, hybrid, and auxiliary modes; optional <code>freeze_trunk=True</code> with <code>value_coef=0.0</code> gives bitwise-zero critic drift.</td>
+</tr>
+<tr>
+  <td>2. Open-deck peeking &amp; 1-turn Main 2 tap-out bias</td>
+  <td><code>determinize_search_roots</code> handed the teacher <code>traces[slot].setup[1 - viewer].deck</code>; <code>SearchTeacher</code> defaulted to <code>depth=2, turn_horizon=None</code>.</td>
+  <td>Rust <code>RootRoster::posterior</code> samples opponent decks strictly from the viewer's own roster index and revealed cards, scrubbing deck-hash seat names. Defaults move to <code>turn_horizon=2</code> (covering the opponent's reply) and <code>depth=96</code> safety cap, logged via <code>exit/depth_capped_fraction</code>.</td>
+</tr>
+<tr>
+  <td>3. Contested-entropy smearing</td>
+  <td>Every searched root trained the policy at <code>target_beta=0.10</code>, letting noisy overrides flatten contested distributions.</td>
+  <td><strong>Disagreement gating</strong> retains a root only when both world halves and the pooled target pick the same new top action with cross-fitted gain <code>&gt; min_q_gain</code> (default <code>0.02</code>). Rejected searched roots become self-KL anchors; <code>target_beta=0.05</code> and <code>target_shaping="mirror"|"argmax"</code> sharpen targets.</td>
+</tr>
+<tr>
+  <td>4. Synchronous search stalling RL (~83% active time)</td>
+  <td>Search and RL alternated separate Adam updates; every search generation blocked RL throughput.</td>
+  <td>Opt-in <code>aux_distillation=AuxDistillation()</code> keeps <code>hybrid_rl_steps</code> as the single cadence clock: search generations take no Adam steps and push retained roots into a bounded FIFO <code>SearchTargetBuffer</code> (<code>capacity=4096</code>, <code>max_age_updates=32</code>), consumed as <code>∇L_RL + 0.05·∇L_ExIt</code> inside each RL minibatch's single Adam step.</td>
+</tr>
+</tbody>
+</table>
+
+<p>Try all four invariants locally on CPU in ~11 s (real output from <code>b50c34f5ba</code>):</p>
+
+<pre><code>$ uv run --no-sync python -m pytest tests/training/test_search_exit.py \
+    -k "default_teacher_sees_the_reply or disagreement_requires_reproducible or distillation_preserves_fitted_critic or auxiliary_generations_refill" -v --no-header
+
+tests/training/test_search_exit.py::test_default_teacher_sees_the_reply_without_seeing_the_hidden_deck PASSED [ 25%]
+tests/training/test_search_exit.py::test_disagreement_requires_reproducible_gain_on_disjoint_worlds PASSED [ 50%]
+tests/training/test_search_exit.py::test_auxiliary_generations_refill_without_stepping_and_resume_cold PASSED [ 75%]
+tests/training/test_search_exit.py::test_distillation_preserves_fitted_critic_and_freeze_is_actor_only PASSED [100%]
+================= 4 passed, 23 deselected, 1 warning in 11.08s =================</code></pre>
+
+<h2>Engine Budget &amp; native hot-path audit</h2>
+
+<p>Because the diff touches <code>managym/</code>, here are the paired CI <strong>Engine Budget</strong> numbers
+(run <code>49689627370</code> on GitHub-hosted <code>ubuntu-24.04</code> AMD EPYC 9V74 4 vCPU, release build;
+candidate <code>85fabe0866</code> vs reference <code data-no-check>e57d1d57b</code> rebuilt on the same runner —
+commit <code>b50c34f5ba</code> changed only Python <code>self_play.py</code>, zero Rust edits since
+<code>85fabe0866</code>):</p>
+
+<table>
+<thead><tr><th>Metric</th><th>Reference (<code data-no-check>e57d1d57b</code>)</th><th>Candidate (<code>85fabe0866</code>)</th><th>Delta / Verdict</th></tr></thead>
+<tbody>
+<tr><td>Steps throughput (512 games, 119,452 steps)</td><td>21,369.8 /s</td><td>25,085.3 /s</td><td>+17.4% · ok</td></tr>
+<tr><td>Search total (3 seeds)</td><td>90.120 s</td><td>65.195 s</td><td>−27.7% · ok (s1 25.881 s · s2 23.840 s · s3 15.473 s)</td></tr>
+<tr><td>Search worst reply</td><td>2.211 s</td><td>1.611 s</td><td>−27.1% · ok (s1 1.611 s · s2 1.111 s · s3 1.174 s)</td></tr>
+<tr><td>State &amp; search digests (steps + seeds 1–3)</td><td>4 digests</td><td>4 digests identical</td><td>0 digest changes</td></tr>
+</tbody>
+</table>
+
+<p><strong>Hot-path check:</strong> no game-step loop, priority/layer calculation, or open-world search hot path was
+modified. All Rust edits are confined to <code>RootRoster::opponent_prior</code>, the new
+<code>managym/src/agent/vector_env/closed_deck.rs</code> module (compiled only under
+<code>#[cfg(any(feature = "python", test))]</code> and called only from closed-deck ExIt root sampling), and a
+one-line opponent seat rename inside <code>Game::scrub_hypothesis</code>.</p>
+
+<h2>How it works</h2>
+
+<div class="lf-split">
+<div class="lf-sticky">
+<lf-map group="sub">
+  <lf-node key="closed_deck" title="Roster posterior" kicker="Rust · managym" diff="added">
+    Draws opponent decks from <code>RootRoster</code> pairing law + revealed copies, scrubs seat names.
+  </lf-node>
+  <lf-node key="search_exit" title="ExIt loop &amp; horizon" kicker="Python · search_exit.py" diff="changed">
+    Two-turn rollouts, single cadence clock, pushes retained labels or steps Adam.
+  </lf-node>
+  <lf-node key="search_target" title="Gating &amp; replay buffer" kicker="Python · search_target.py" diff="changed">
+    Split-half <code>assess_target</code>, sharper targets, <code>frozen_trunk</code>, FIFO buffer.
+  </lf-node>
+  <lf-node key="damped_policy" title="Joint RL + aux step" kicker="Python · damped_policy.py" diff="changed">
+    Accumulates <code>∇L_RL + w·∇L_ExIt</code> into one clipped Adam step.
+  </lf-node>
+  <lf-tier label="Rust Engine">closed_deck</lf-tier>
+  <lf-tier label="Search &amp; Labels">search_exit search_target</lf-tier>
+  <lf-tier label="RL Optimizer">damped_policy</lf-tier>
+  <lf-edge from="closed_deck" to="search_exit" diff="changed"></lf-edge>
+  <lf-edge from="search_exit" to="search_target" diff="changed"></lf-edge>
+  <lf-edge from="search_target" to="damped_policy" diff="added"></lf-edge>
+</lf-map>
+</div>
+
+<div>
+<section data-panel="sub:closed_deck">
+  <h3>1. Native roster posterior (<code>closed_deck.rs</code> &amp; <code>vector_env.rs</code>)</h3>
+  <p>Python now sends only <code>(slot, seed, world_seeds)</code> to <code>_sample_closed_deck_worlds</code> — no
+  decklist or candidate pool crosses the boundary. <code>RootRoster::opponent_prior</code> derives the exact
+  conditional deck law from the viewer's own roster index (supporting uniform, distinct, grouped, weighted, and
+  <code>same_group_prob</code> rosters), weights each matching-size deck by <code>∏ C(copies, revealed)</code>,
+  caches one <code>hypothesize_decklist</code> per distinct drawn deck, drops infeasible decks, and retries
+  exhausted deals up to 4 times.</p>
+  <lf-diff path="managym/src/agent/vector_env.rs" lines="118-148">
+    <lf-note line="123">Exchangeable pair law: conditioning on seat 0 or seat 1 gives the identical opponent prior, tested against 16,384 seeds of <code>pair()</code>.</lf-note>
+  </lf-diff>
+  <lf-file path="managym/src/agent/vector_env/closed_deck.rs" lines="50-147"></lf-file>
+  <lf-diff path="managym/src/known_decklist.rs" lines="686-692">
+    <lf-note line="690">Closed a second leak channel found during Pass 1: roster seats are named by deck hash, which would otherwise survive in snapshots and digest comparisons.</lf-note>
+  </lf-diff>
+</section>
+
+<section data-panel="sub:search_exit">
+  <h3>2. ExIt loop, two-turn horizon &amp; single cadence (<code>search_exit.py</code>)</h3>
+  <p><code>SearchTeacher</code> now defaults to <code>turn_horizon=2</code> and <code>depth=96</code> so rollouts
+  stop after the opponent's reply rather than at an artificial ply cutoff; <code>exit/depth_capped_fraction</code>
+  tracks whenever the safety cap binds. In <code>search_exit_step</code>, the silent hybrid
+  <code>value_coef=0.0</code> override is gone. Every completed search root is assessed once via
+  <code>assess_target</code>: in auxiliary mode, retained labels push into <code>SearchTargetBuffer</code> without
+  stepping Adam or advancing <code>learner_transitions</code>; in pure/hybrid mode, rejected searched roots join
+  unsearched anchors as self-KL rows.</p>
+  <lf-diff path="manabot/training/loops/search_exit.py" lines="88-144">
+    <lf-note line="94">Two-turn horizon covers own turn + opponent reply; <code>depth=96</code> is a safety cap.</lf-note>
+    <lf-note line="142"><code>aux_distillation</code> shares <code>hybrid_rl_steps</code> as the one cadence clock — no separate refresh interval.</lf-note>
+  </lf-diff>
+  <lf-diff path="manabot/training/loops/search_exit.py" lines="849-907">
+    <lf-note line="855">Aux mode only refills the replay buffer; pure and hybrid modes anchor gated roots to their original prior.</lf-note>
+  </lf-diff>
+</section>
+
+<section data-panel="sub:search_target">
+  <h3>3. Disagreement gating, target shaping &amp; replay buffer (<code>search_target.py</code>)</h3>
+  <p><code>assess_target</code> is the single definition shared by the gate, <code>labels/*</code> diagnostics, and
+  training. A root is retained only when both disjoint world halves and the pooled target pick the same non-prior
+  action and the two-way cross-fitted top-action gain exceeds <code>min_q_gain</code> (default <code>0.02</code>).
+  <code>SearchTargetBuffer</code> detaches single-row <code>PackedInputs</code> (so sparse retained roots do not pin
+  entire wave tables), stores only <code>(observation, actions, q, value)</code>, and recomputes the mirror target
+  against the <strong>current detached policy</strong> at replay time so stale priors never pull weights backward.</p>
+  <lf-diff path="manabot/training/updates/search_target.py" lines="28-44"></lf-diff>
+  <lf-diff path="manabot/training/updates/search_target.py" lines="226-271">
+    <lf-note line="257">Reproducibility requires both halves and pooled target to agree on the same override of <code>raw_top</code>.</lf-note>
+  </lf-diff>
+  <lf-diff path="manabot/training/updates/search_target.py" lines="443-459">
+    <lf-note line="448">Replay applies stored mean Q to the live policy's detached logits, eliminating stale-prior pull.</lf-note>
+  </lf-diff>
+</section>
+
+<section data-panel="sub:damped_policy">
+  <h3>4. Joint RL + auxiliary gradient step (<code>damped_policy.py</code> &amp; <code>self_play.py</code>)</h3>
+  <p><code>update_damped_iteration</code> accepts an optional <code>search_aux</code> sampler. When the buffer is
+  nonempty, each logical RL minibatch accumulates its RL chunks and then calls
+  <code>accumulate_search_aux_loss</code> (which checks finiteness and respects <code>freeze_trunk</code>) before
+  a single clipped <code>learner.step(..., accumulated=True)</code>. On any non-finite gradient norm,
+  <code>gradient_step</code> now zeros accumulated gradients before raising <code>NumericalError</code>.</p>
+  <lf-diff path="manabot/training/updates/damped_policy.py" lines="598-648">
+    <lf-note line="606">Aux replay accumulates onto the RL gradients inside the same logical minibatch boundary and clip.</lf-note>
+  </lf-diff>
+  <lf-diff path="manabot/training/loops/self_play.py" lines="1772-1803">
+    <lf-note line="1782"><code>search_aux</code> is passed only when the buffer has live entries, matching <code>teacher</code> / <code>deck_belief</code> / <code>hand_belief</code>.</lf-note>
+  </lf-diff>
+</section>
+</div>
+</div>
+
+<h3>Contracts &amp; metrics future work builds on</h3>
+
+<table>
+<thead><tr><th>Mode</th><th><code>hybrid_rl_steps</code></th><th><code>aux_distillation</code></th><th>Adam / EMA clock</th><th>Anchors collected</th></tr></thead>
+<tbody>
+<tr><td>Pure ExIt</td><td><code>0</code> (default)</td><td><code>None</code></td><td>Search updates with retained targets</td><td>Gated roots + capped unsearched anchors</td></tr>
+<tr><td>Hybrid</td><td><code>k &gt; 0</code></td><td><code>None</code></td><td>Successful search updates + RL updates</td><td>Gated roots + capped unsearched anchors</td></tr>
+<tr><td>Auxiliary</td><td><code>k &gt; 0</code></td><td><code>AuxDistillation()</code></td><td>RL updates only (search refills FIFO every <code>k + 1</code> updates)</td><td>None (RL itself supplies on-policy regularization)</td></tr>
+</tbody>
+</table>
+
+<p><strong>New / updated metrics:</strong> <code>exit/disagreement_retained</code>,
+<code>exit/disagreement_gated</code>, <code>exit/disagreement_rate</code>,
+<code>exit/depth_capped_fraction</code>, <code>aux_buffer/size</code>, <code>aux_buffer/exposures</code>,
+<code>aux_buffer/weight</code>. Resume digest (<code>search_exit_sha256</code>) automatically covers all new
+<code>SearchTeacher</code>, <code>SearchTargetLearning</code>, and <code>AuxDistillation</code> fields;
+<code>HostContinuation</code> remains at <code>schema_version=2</code>.</p>
+
+<h2>Trade-offs &amp; security</h2>
+
+<ul>
+  <li><strong>Settled defaults (unmeasured at recipe scale):</strong> <code>turn_horizon=2</code>,
+  <code>depth=96</code>, <code>target_beta=0.05</code>, <code>min_q_gain=0.02</code>,
+  <code>value_coef=0.5</code>, and <code>AuxDistillation(weight=0.05, capacity=4096, max_age_updates=32)</code>.
+  Per <code>manabot/training/AGENTS.md</code>, defaults live at the deepest config layer; frozen historical recipes
+  (<code>experiments/search_exit.py</code>, <code>small_exit*.py</code>, <code>post_plateau_exit.py</code>) remain
+  import-compatible and pass <code>etude check</code>, while unpinned fields inherit the new defaults (reproduce old
+  studies from their writing commit).</li>
+  <li><strong>Conservative label retention:</strong> split-half agreement plus <code>min_q_gain=0.02</code>
+  discards most searched roots (historically ~7% override rate, so cost per retained label rises ~10×; 1 of 204
+  roots passed on the tiny CPU fixture). Passing over cross-fitted gain alone avoided ~50% noise-override leakage;
+  passing over hard-dropping rejected roots in pure/hybrid mode preserved trunk stability via self-KL anchoring.</li>
+  <li><strong>Roster posterior vs Python belief pools:</strong> keeping the opponent-deck law in Rust
+  <code>RootRoster</code> avoids a second owner and GIL overhead, and generalizes to <code>distinct</code>, groups,
+  <code>group_weights</code>, and <code>same_group_prob</code>. Fixed matches remain a point mass on the public
+  opponent deck.</li>
+  <li><strong>Approximate cold resume in auxiliary mode:</strong> <code>SearchTargetBuffer</code> is not persisted
+  into <code>HostContinuation</code>. A resumed run keeps its generation schedule and runs pure RL until the next
+  scheduled refill.</li>
+  <li><strong>Security &amp; architecture reviews:</strong> <code>lf security-review</code> is N/A (local RL math and
+  native game-state sampling; no auth, secrets, network I/O, or untrusted external input). Run
+  <code>lf tech-review</code> if future work extends <code>HostContinuation</code> or promotes
+  <code>SearchExit</code> onto <code>PUBLIC_MODULES</code>.</li>
+</ul>
+
+<h2>Fixed here</h2>
+
+<ul>
+  <li><strong>Fixed CI <code>Integration (training)</code> failure (<code>b50c34f5ba</code>):</strong> in
+  <code>manabot/training/loops/self_play.py</code>, passed <code>search_aux</code> conditionally to
+  <code>step(...)</code> and <code>learn(...)</code> only when active (matching <code>teacher</code>,
+  <code>deck_belief</code>, and <code>hand_belief</code>). Previously passing <code>search_aux=None</code> broke
+  <code>test_stop_keeps_registered_counts_at_the_completed_boundary</code> (the sole failure out of 932 training
+  integration tests). Verified narrowly with pytest and Ruff, updated <code>.lf/scratch/tour.yaml</code>, and
+  republished PR #1155 via <code>lf publish</code>.</li>
+  <li><strong>Cleared remaining built-review deferral:</strong> ran both Rust
+  <code>sample_closed_deck_worlds</code> unit tests (0.06 s) and <code>etude check</code> on all four frozen
+  experiment files locally, and deleted that entry from <code>## Deferred findings</code> in
+  <code>.lf/scratch/plan.md</code>.</li>
+</ul>
+
+<h2>Outside findings &amp; open questions</h2>
+
+<lf-component name="decision" id="f1" title="1. Pre-gate two-turn closed-deck teacher and disagreement gate on local MLX ($0)" recommendation="File Task">
+  <p><strong>Cost / effect:</strong> $0 on M4 Max MLX (~20–40 min local run on 32 deals). Measures
+  <code>turn_horizon=2</code> lift vs <code>u1500-ema</code>, actual <code>exit/depth_capped_fraction</code> at
+  <code>depth=96</code>, and real retained override rate at <code>min_q_gain=0.02</code> before spending GPU dollars
+  on unmeasured defaults. Recommended to file before launching any GPU ExIt comparison.</p>
+  <p><button data-lf='{"kind":"work.create","title":"Pre-gate two-turn closed-deck search teacher and disagreement gate on local MLX"}'>File Task</button></p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="2. Serialize SearchTargetBuffer into HostContinuation for bitwise-exact aux resume" recommendation="Drop">
+  <p><strong>Cost / effect:</strong> Requires bumping <code>HostContinuation</code> past <code>schema_version=2</code>
+  and writing up to ~16 MiB of packed observations per checkpoint. Current cold resume skips only the aux term until
+  the next scheduled search generation without shifting the cadence. Drop unless exact-resume parity is needed for
+  debugging.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. Build an async/background search producer for aux_distillation" recommendation="Drop">
+  <p><strong>Cost / effect:</strong> On our 2-vCPU packed GPU slots (<code>rp-pro6000-s8</code>, Colab G4), a
+  background search thread contends for the same 2 cores and Python GIL. Synchronous <code>aux_distillation</code>
+  already bounds search's active-time share via <code>hybrid_rl_steps</code>
+  (<code>gen_seconds / (gen_seconds + k * rl_update_seconds)</code>). Wait until a multi-core or dual-stream host is
+  available to measure on.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. Expose RootRoster posterior as a manabot.belief DeckBelief for eval-time closed search" recommendation="Drop">
+  <p><strong>Cost / effect:</strong> Training search calls Rust <code>RootRoster::sample_worlds</code> directly;
+  evaluation currently uses format-wide <code>UniformDeckBelief</code>, <code>MixtureDeckBelief</code>, and
+  <code>LearnedDeckBelief</code>. Drop unless roster-conditioned evaluation search is planned soon.</p>
+</lf-component>
+
+<h3>Clear drops</h3>
+
+<ul>
+  <li><strong>Hypergeometric independence approximation in <code>RootRoster::posterior</code>:</strong> treats
+  revealed cards as uniform draws without replacement (same as <code>MixtureDeckBelief</code>); play-order
+  conditioning belongs to learned deck beliefs.</li>
+  <li><strong>Validator for <code>hybrid_rl_steps &gt; aux_distillation.max_age_updates</code>:</strong> legal
+  configuration whose empty-buffer tail is already exposed in <code>aux_buffer/size</code>; wait for measured runs
+  before restricting.</li>
+  <li><strong>Duplicate decklist across multiple groups with <code>same_group_prob &gt; 0</code>:</strong>
+  <code>posterior</code> conditions on the viewer's roster index; no current roster repeats a list across groups,
+  and averaging across matching indices is a localized change if one ever does.</li>
+  <li><strong>Unpinned defaults on frozen historical experiments:</strong> <code>PROBE_INCUMBENT</code> in
+  <code>experiments/search_exit.py</code> and smoke teachers in <code>small_exit*</code> /
+  <code>post_plateau_exit.py</code> now inherit <code>turn_horizon=2</code>; old studies reproduce from their commit.</li>
+</ul>
+
+<h3>Numbered choices</h3>
+
+<div data-choice="q1" data-label="1. Local MLX pre-gate for turn_horizon=2 and min_q_gain=0.02">
+  <p><strong>1.</strong> Should we file a $0 local MLX pre-gate Task to measure <code>turn_horizon=2</code>,
+  <code>depth=96</code> cap rate, and <code>min_q_gain=0.02</code> retention before any GPU ExIt run?</p>
+  <button data-value="1a">1a. File Task (Recommended)</button>
+  <button data-value="1b">1b. Drop for now</button>
+</div>
+
+<div data-choice="q2" data-label="2. Cold resume for SearchTargetBuffer">
+  <p><strong>2.</strong> Keep approximate cold resume for <code>SearchTargetBuffer</code> (no
+  <code>HostContinuation</code> schema bump)?</p>
+  <button data-value="2a">2a. Keep cold resume / Drop persistence (Recommended)</button>
+  <button data-value="2b">2b. File Task to persist buffer in HostContinuation</button>
+</div>
+
+<div data-choice="q3" data-label="3. Async/background search producer">
+  <p><strong>3.</strong> Defer async/background search producer until we have a multi-core/multi-stream host?</p>
+  <button data-value="3a">3a. Drop for now (Recommended)</button>
+  <button data-value="3b">3b. File Task for background search producer</button>
+</div>
+
+<div data-choice="q4" data-label="4. Eval-time RosterDeckBelief wrapper">
+  <p><strong>4.</strong> Skip exposing <code>RootRoster</code> posterior as a <code>manabot.belief.DeckBelief</code>
+  for eval-time closed search?</p>
+  <button data-value="4a">4a. Drop (Recommended)</button>
+  <button data-value="4b">4b. File Task for RosterDeckBelief</button>
+</div>
