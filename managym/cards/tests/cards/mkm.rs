@@ -3839,6 +3839,32 @@ mod branch_of_vitu_ghazi {
         s.pass_priority();
         assert_eq!(pool(&s), 2, "survives the step change");
     }
+
+    /// Casting face down is not playing a land: the land drop stays available.
+    #[test]
+    fn face_down_cast_does_not_use_the_land_drop() {
+        let mut s = five_color_setup(&[BRANCH, "Plains"]);
+        let _ = disguised(&mut s);
+        let plains = move_to_hand(&mut s, "Plains");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(s.action_space().actions.iter().any(
+            |a| matches!(a, Action::PlayLand { object, .. } if *object == plains)
+        ));
+    }
+
+    /// The `EndOfTurn` mana persists through the turn and empties at cleanup.
+    #[test]
+    fn turn_up_mana_empties_at_cleanup() {
+        let mut s = five_color_setup(&[BRANCH]);
+        let _ = disguised(&mut s);
+        turn_face_up(&mut s);
+        settle(&mut s);
+        let pool = |s: &Scenario| s.game().state.players[0].mana_pool.mana().total();
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::BeginningOfCombat);
+        assert_eq!(pool(&s), 2, "survives into combat");
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+        assert_eq!(pool(&s), 0, "gone after cleanup");
+    }
 }
 
 /// Karlov Manor Clue Equipment, Food Equipment, and library-leaving enchantments.
@@ -5785,7 +5811,7 @@ mod kaya_exile_batch {
             five_color_setup, force_new_card_in_hand, move_card, pin_library_top,
             planeswalker_with_loyalty, Scenario,
         },
-        inspect::{keywords, stack_text, zone_of},
+        inspect::{keywords, now, stack_text, zone_of},
         play::{activate, choose, resolve_top, select_card, settle},
     };
     use managym::agent::action::Action;
@@ -5830,6 +5856,36 @@ mod kaya_exile_batch {
         s.advance_to_active_step(0, managym::flow::turn::StepKind::End);
         s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
         assert_eq!(pt(&s, spirit), (1, 1), "reverts to the Spirit");
+    }
+
+    /// The copy outlives Kaya and the copied card leaving exile (XMage
+    /// `test_CopiesOutliveKaya`); it reverts only at cleanup.
+    #[test]
+    fn copy_outlives_kaya_and_the_exiled_card() {
+        use crate::support::game::set_counters;
+        use managym::state::permanent::CounterKind;
+        let mut s = five_color_setup(&[KAYA, "Gray Ogre"]);
+        let kaya = planeswalker_with_loyalty(&mut s, KAYA, 3);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let spirit = token(&mut s);
+        let ogre_object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+        activate(&mut s, kaya, 2);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(spirit)));
+        resolve_top(&mut s);
+        select_card(&mut s, ogre_object);
+        settle(&mut s);
+        assert_eq!(pt(&s, spirit), (2, 2));
+        set_counters(&mut s, kaya, CounterKind::Loyalty, 0);
+        settle(&mut s);
+        assert_eq!(pt(&s, spirit), (2, 2), "Kaya left; copy stays");
+        let exiled = now(&s, ogre_object);
+        move_card(&mut s, exiled, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(pt(&s, spirit), (2, 2), "copied card left exile; copy stays");
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+        assert_eq!(pt(&s, spirit), (1, 1));
     }
 
     /// A batch made only of my token still triggers: a token is put into
