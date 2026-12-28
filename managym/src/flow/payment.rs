@@ -1206,6 +1206,10 @@ pub struct Payment<A = Box<EffectiveActivation>> {
     pub receipt: PaymentReceipt,
     #[serde(skip_serializing_if = "CostStage::mana_abilities_open")]
     pub stage: CostStage,
+    /// Collect evidence components completed so far (CR 701.59a); each
+    /// reports one `CollectedEvidence` when the payment commits.
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub evidence_collected: u8,
 }
 
 /// Legal direct taps from one announced mana decision. A rule-state write
@@ -1538,6 +1542,10 @@ pub struct PaymentProgress {
     /// Repetitions credited to the frame when this payment finishes (CR 118.12).
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub times_paid: u8,
+    /// Collect evidence components completed so far (CR 701.59a); each
+    /// reports one `CollectedEvidence` when the payment commits.
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub evidence_collected: u8,
     /// The once-each-turn ability key paying
     /// spends ("Do this only once each turn").
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1566,6 +1574,15 @@ pub(super) fn miracle_cast_cost(program: &Program) -> Option<&ManaCost> {
 }
 
 impl PaymentProgress {
+    pub(super) fn count_evidence_collected(&mut self) {
+        if matches!(
+            self.owed.first(),
+            Some(CostComponent::CollectEvidence { .. })
+        ) {
+            self.evidence_collected += 1;
+        }
+    }
+
     pub fn new(
         player: PlayerId,
         owed: Vec<CostComponent>,
@@ -1582,6 +1599,7 @@ impl PaymentProgress {
             if_paid,
             if_declined,
             times_paid: 0,
+            evidence_collected: 0,
             spends: None,
             counters_on_decline: None,
             exiles_countered: false,
@@ -2767,6 +2785,7 @@ impl Game {
         if payment.waterbends() {
             payment.waterbend = true;
         }
+        payment.count_evidence_collected();
         payment.owed.remove(0);
         payment.committed = true;
         while !payment.can_decline() {
@@ -2789,6 +2808,14 @@ impl Game {
             self.continue_resolution(frame, Some(payment.decision()))?;
         }
         Ok(())
+    }
+
+    /// CR 701.59a: each completed collect evidence cost is one event, even
+    /// when one spell pays two of them.
+    fn emit_collected_evidence(&mut self, player: PlayerId, count: u8) {
+        for _ in 0..count {
+            self.emit(GameEvent::CollectedEvidence { player });
+        }
     }
 
     /// CR 701.61a: each Food sacrificed, or three cards exiled, is a forage.
@@ -2820,6 +2847,7 @@ impl Game {
         let counters = self.removed_counter_events(payment.player, &payment.receipt);
         debug_assert!(counters.is_ok());
         self.emit_foraged(payment.player, &payment.receipt);
+        self.emit_collected_evidence(payment.player, payment.evidence_collected);
         let exiles = self.reserved_exile_proposals(&payment.receipt);
         debug_assert!(exiles.is_ok());
         let cost_events: Vec<_> = counters
@@ -4015,6 +4043,7 @@ impl Game {
                 owed,
                 receipt,
                 stage: CostStage::default(),
+                evidence_collected: 0,
             },
         )
     }
@@ -4698,6 +4727,12 @@ impl Game {
                     .check_graveyard_threshold()
                     .map_err(|msg| AgentError(msg.into()))?;
                 let mut payment = payment.clone();
+                if matches!(
+                    payment.owed.first(),
+                    Some(CostComponent::CollectEvidence { .. })
+                ) {
+                    payment.evidence_collected += 1;
+                }
                 payment.owed.remove(0);
                 self.advance_payment(player, payment)
             }
@@ -5074,6 +5109,7 @@ impl Game {
         }
         self.commit_announced_taps(player, &payment)?;
         self.emit_foraged(player, &payment.receipt);
+        self.emit_collected_evidence(player, payment.evidence_collected);
         for object in payment.receipt.paid_as(How::Unattached).collect::<Vec<_>>() {
             if let Some(id) = self.state.permanent_of(object) {
                 self.detach_permanent(id);

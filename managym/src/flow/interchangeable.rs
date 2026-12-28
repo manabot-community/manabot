@@ -1161,6 +1161,8 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             | GameEvent::RingTempted { .. }
             | GameEvent::Investigated { .. }
             | GameEvent::Foraged { .. }
+            | GameEvent::CollectedEvidence { .. }
+            | GameEvent::SolvedCase { .. }
             | GameEvent::GaveGift { .. }
             | GameEvent::LibrarySearched { .. }
             | GameEvent::CardsLeftGraveyard { .. }
@@ -1518,6 +1520,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             owed,
             receipt,
             stage: _,
+            evidence_collected: _,
         } = payment;
         match operation {
             Operation::Spell {
@@ -1621,6 +1624,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             if_paid: _,
             if_declined: _,
             times_paid: _,
+            evidence_collected: _,
             entry,
             spends,
             counters_on_decline,

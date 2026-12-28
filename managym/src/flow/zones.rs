@@ -1181,8 +1181,17 @@ impl Game {
 
     /// CR 720.3b: solving an already solved Case does nothing.
     pub(crate) fn solve(&mut self, id: PermanentId) {
+        let permanent = self.live_permanent(id);
+        if permanent.has_designation(Designation::Solved) {
+            return;
+        }
+        let player = permanent.controller;
         self.state
             .edit_permanent(id, |p| p.set_designation(Designation::Solved, true));
+        self.emit(GameEvent::SolvedCase {
+            player,
+            permanent: id,
+        });
     }
 
     /// CR 701.60a, 701.60c: a suspected permanent has menace and can't block,
@@ -3031,6 +3040,7 @@ mod tests {
                 owed: vec![CostComponent::mana(ManaCost::default())],
                 receipt: Default::default(),
                 stage: Default::default(),
+                evidence_collected: 0,
             }),
         });
         let obs_err = Observation::try_new(&game, &[]).unwrap_err();

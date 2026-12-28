@@ -73,6 +73,7 @@ fn announce_activation(game: &mut Game, player: PlayerId, source: PermanentId) {
         owed: game.cost_components(player, &operation).unwrap(),
         operation,
         receipt: Default::default(),
+        evidence_collected: 0,
     };
     game.pending_choice = Some(PendingChoice::Pay {
         player,

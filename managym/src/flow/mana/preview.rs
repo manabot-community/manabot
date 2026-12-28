@@ -339,6 +339,7 @@ impl Game {
                             owed,
                             operation,
                             receipt: Default::default(),
+                            evidence_collected: 0,
                         }),
                     });
                     Some(cost)
@@ -428,6 +429,7 @@ impl Game {
                         owed,
                         operation,
                         receipt: Default::default(),
+                        evidence_collected: 0,
                     }),
                 });
                 Some(cost)

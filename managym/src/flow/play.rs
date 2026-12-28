@@ -2755,10 +2755,18 @@ impl Game {
                 Some(object),
                 Some(object),
             )),
-            CostComponent::CollectEvidence {
-                min_value, value, ..
-            } => Some(GraveyardExile::evidence(
-                min_value.saturating_sub(*value),
+            // CR 701.59a: every collect evidence cost exiles its own cards,
+            // so the graveyard must hold the total of all their thresholds.
+            CostComponent::CollectEvidence { .. } => Some(GraveyardExile::evidence(
+                extra
+                    .iter()
+                    .map(|component| match component {
+                        CostComponent::CollectEvidence {
+                            min_value, value, ..
+                        } => min_value.saturating_sub(*value),
+                        _ => 0,
+                    })
+                    .fold(0, u16::saturating_add),
                 Some(object),
                 Some(object),
             )),

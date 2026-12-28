@@ -1028,6 +1028,82 @@
     "text_box": "Equipped creature gets +1/+1 and has \"Whenever this creature attacks, surveil 2.\" (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)\n{2}, Sacrifice this Equipment: Draw a card.\nEquip {2}"
   },
   {
+    "key": "mkm.case_file_auditor",
+    "scryfall_id": "70a52038-9d1c-4be1-8dbe-6f0ee916ba94",
+    "name": "Case File Auditor",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Detective"],
+    "power": 1,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 6},
+              "predicate": {"card_type": "Enchantment"},
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Hand"},
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ],
+              "if_declined": [
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Performs", "who": "You", "any_of": ["SolveCase"]},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 6},
+              "predicate": {"card_type": "Enchantment"},
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Hand"},
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ],
+              "if_declined": [
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {"static": "PlayerHas", "modification": {"SpendAnyColorToCast": {"subtype": "Case"}}}
+    ],
+    "text_box": "When this creature enters and whenever you solve a Case, look at the top six cards of your library. You may reveal an enchantment card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.\nYou may spend mana as though it were mana of any color to cast Case spells."
+  },
+  {
     "key": "mkm.case_of_the_burning_masks",
     "scryfall_id": "29ee07df-215f-45a6-9a5a-708143d73e45",
     "notes": [
@@ -2180,6 +2256,21 @@
     "text_box": "Whenever a creature you control attacks, exile the top card of your library face down. (You can't look at it.)\n{1}{R}, Discard your hand, Sacrifice this enchantment: Put all cards exiled with this enchantment into their owners' hands."
   },
   {
+    "key": "mkm.conspiracy_unraveler",
+    "scryfall_id": "88e791fc-bf9f-49b6-b5f2-a24d4b3e360e",
+    "name": "Conspiracy Unraveler",
+    "mana_cost": "{5}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Sphinx", "Detective"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["flying"],
+    "statics": [
+      {"static": "SpellsHaveAlternative", "cost": {"Pay": {"cost": {"CollectEvidence": 10}}}}
+    ],
+    "text_box": "Flying\nYou may collect evidence 10 rather than pay the mana cost for spells you cast. (To collect evidence 10, exile cards with total mana value 10 or greater from your graveyard.)"
+  },
+  {
     "key": "mkm.convenient_target",
     "scryfall_id": "2d2cf2ae-9152-41c4-9dc4-a19da5812869",
     "name": "Convenient Target",
@@ -3007,6 +3098,31 @@
     ],
     "statics": [{"Disguise": "{2}{W}"}],
     "text_box": "Disguise {2}{W} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)\nWhen this creature is turned face up, creatures you control gain hexproof until end of turn. Untap them."
+  },
+  {
+    "key": "mkm.evidence_examiner",
+    "scryfall_id": "f53a6ee7-86e1-4d2d-994c-214e0ec08dad",
+    "name": "Evidence Examiner",
+    "mana_cost": "{U}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Detective"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [{"effect": "OptionalPayment", "cost": {"CollectEvidence": 4}}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Performs", "who": "You", "any_of": ["CollectEvidence"]},
+          "program": [{"effect": "Investigate", "token": "token.clue"}]
+        }
+      }
+    ],
+    "text_box": "At the beginning of combat on your turn, you may collect evidence 4. (Exile cards with total mana value 4 or greater from your graveyard.)\nWhenever you collect evidence, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
   },
   {
     "key": "mkm.exit_specialist",

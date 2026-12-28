@@ -4381,6 +4381,7 @@ mod tests {
                     help: Default::default(),
                 }],
                 receipt,
+                evidence_collected: 0,
             }),
         });
 

@@ -4193,6 +4193,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
             },
             owed: Vec::new(),
             receipt: Default::default(),
+            evidence_collected: 0,
         }
     };
     let mut casting = source.clone();
@@ -11226,6 +11227,7 @@ fn preparation_resolution_triggered_sources_create_their_printed_spells() {
                         },
                         owed: Vec::new(),
                         receipt: Default::default(),
+                        evidence_collected: 0,
                     };
                     game.commit_spell_payment(player, payment).unwrap();
                     game.collect_waiting_triggers();

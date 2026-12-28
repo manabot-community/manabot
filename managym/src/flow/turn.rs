@@ -426,6 +426,8 @@ impl PlayerTurnHistory {
             KeywordAction::Connive
             | KeywordAction::Investigate
             | KeywordAction::Forage
+            | KeywordAction::CollectEvidence
+            | KeywordAction::SolveCase
             | KeywordAction::ManifestDread
             | KeywordAction::GiveGift => false,
             KeywordAction::Proliferate => self.proliferated,

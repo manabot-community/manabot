@@ -8226,3 +8226,225 @@ mod karlov_creatures_paid_sacrifice_lki {
         assert_eq!(coroner_sacrifices(false), 1);
     }
 }
+
+/// Collect evidence (CR 701.59) and solving a Case (CR 720.3b) are keyword
+/// actions other permanents trigger on.
+mod karlov_creatures_evidence_and_case_events {
+    use super::{board, FEAST};
+    use crate::support::{
+        game::{force_new_card_in_hand, pin_top, plant_in_graveyard},
+        inspect::{offered_cards, zone_of},
+        play::{cast_card, choose, pass_until, pay_rest, select_card, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::zone::ZoneType,
+    };
+
+    const COVER_UP: &str = "Deadly Cover-Up";
+
+    /// Cast Deadly Cover-Up exiling a Gray Ogre and a Hill Giant as evidence 6.
+    fn cast_cover_up_with_evidence(s: &mut crate::support::game::Scenario) {
+        let ogre = plant_in_graveyard(s, 0, "Gray Ogre");
+        let giant = plant_in_graveyard(s, 0, "Hill Giant");
+        s.set_player_mana_pool(0, "3BB");
+        let spell = force_new_card_in_hand(s, 0, COVER_UP);
+        cast_card(s, spell);
+        choose(s, |a| matches!(a, Action::PayCost { .. }));
+        select_card(s, ogre);
+        select_card(s, giant);
+        choose(s, |a| matches!(a, Action::PayCost { .. }));
+        pay_rest(s);
+    }
+
+    /// CR 701.59a: collecting evidence as a spell's additional cost is a
+    /// collect-evidence event, not just the beginning-of-combat option.
+    #[test]
+    fn evidence_examiner_investigates_for_any_collected_evidence() {
+        let mut s = board(&["Evidence Examiner", COVER_UP, "Gray Ogre", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Evidence Examiner");
+        cast_cover_up_with_evidence(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    }
+
+    #[test]
+    fn evidence_examiner_does_not_investigate_when_no_evidence_is_collected() {
+        let mut s = board(&["Evidence Examiner", COVER_UP]);
+        s.force_permanent_on_battlefield(0, "Evidence Examiner");
+        s.set_player_mana_pool(0, "3BB");
+        let spell = force_new_card_in_hand(&mut s, 0, COVER_UP);
+        cast_card(&mut s, spell);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Clue Token").is_empty());
+    }
+
+    /// An opponent's evidence does not trigger "whenever you collect evidence".
+    #[test]
+    fn evidence_examiner_ignores_the_opponents_evidence() {
+        let mut s = board(&["Evidence Examiner", COVER_UP, "Gray Ogre", "Hill Giant"]);
+        s.force_permanent_on_battlefield(1, "Evidence Examiner");
+        cast_cover_up_with_evidence(&mut s);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Clue Token").is_empty());
+        assert!(s.battlefield_permanents_named(0, "Clue Token").is_empty());
+    }
+
+    /// Case File Auditor's enters trigger looks at six and may take an enchantment.
+    #[test]
+    fn case_file_auditor_takes_an_enchantment_from_the_top_six() {
+        let mut s = board(&[
+            "Case File Auditor",
+            FEAST,
+            "Forest",
+            "Island",
+            "Swamp",
+            "Mountain",
+        ]);
+        let pinned = pin_top(
+            &mut s,
+            &["Forest", "Island", FEAST, "Swamp", "Mountain", "Forest"],
+        );
+        let id = crate::support::inspect::library_card(&s, 0, "Case File Auditor");
+        crate::support::game::move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        assert_eq!(offered_cards(&s), vec![pinned[2]]);
+        select_card(&mut s, pinned[2]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, pinned[2]), Some(ZoneType::Hand));
+        for &rest in pinned.iter().filter(|&&o| o != pinned[2]) {
+            assert_eq!(zone_of(&s, rest), Some(ZoneType::Library));
+        }
+    }
+
+    /// CR 720.3b: solving a Case triggers it; a Case that was already solved
+    /// at the end step does not.
+    #[test]
+    fn case_file_auditor_triggers_when_you_solve_a_case_but_not_an_opponents() {
+        for (mine, triggers) in [(true, true), (false, false)] {
+            let mut s = board(&[
+                "Case File Auditor",
+                FEAST,
+                "Gray Ogre",
+                "Hill Giant",
+                "Forest",
+                "Island",
+                "Swamp",
+                "Mountain",
+            ]);
+            s.force_permanent_on_battlefield(0, "Case File Auditor");
+            s.force_permanent_on_battlefield(if mine { 0 } else { 1 }, FEAST);
+            super::enter_creatures(&mut s, 5);
+            let _ = pin_top(
+                &mut s,
+                &["Forest", FEAST, "Island", "Swamp", "Mountain", "Forest"],
+            );
+            s.advance_to_active_step(0, managym::flow::turn::StepKind::End);
+            for _ in 0..4 {
+                if s.action_space().kind != ActionSpaceKind::Priority
+                    || (s.game().state.stack_objects.is_empty()
+                        && s.game().state.pending_triggers.is_empty())
+                {
+                    break;
+                }
+                s.pass_priority();
+            }
+            let looking = s.action_space().kind == ActionSpaceKind::LookAndSelect;
+            assert_eq!(
+                looking,
+                triggers,
+                "Case controlled by {}",
+                if mine { "you" } else { "opponent" }
+            );
+        }
+    }
+
+    /// CR 118.9: Conspiracy Unraveler offers collect evidence 10 in place of a
+    /// spell's mana cost; no mana is spent and the evidence is exiled.
+    #[test]
+    fn conspiracy_unraveler_casts_a_spell_by_collecting_evidence_10() {
+        let mut s = board(&["Conspiracy Unraveler", "Gray Ogre", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Conspiracy Unraveler");
+        let fodder: Vec<_> = (0..4)
+            .map(|_| plant_in_graveyard(&mut s, 0, "Hill Giant"))
+            .collect();
+        let spell = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        cast_card(&mut s, spell);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        for &f in &fodder {
+            select_card(&mut s, f);
+        }
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+        for f in fodder {
+            assert_eq!(zone_of(&s, f), Some(ZoneType::Exile));
+        }
+    }
+
+    /// Ruling 9c02558d71f4: collecting evidence for the alternative cost and for
+    /// the additional cost are two collections, so Evidence Examiner investigates twice.
+    #[test]
+    fn conspiracy_unraveler_alternative_and_additional_evidence_collect_twice() {
+        let mut s = board(&[
+            "Conspiracy Unraveler",
+            "Evidence Examiner",
+            "Crimestopper Sprite",
+            "Hill Giant",
+            "Gray Ogre",
+        ]);
+        s.force_permanent_on_battlefield(0, "Conspiracy Unraveler");
+        s.force_permanent_on_battlefield(0, "Evidence Examiner");
+        let fodder: Vec<_> = (0..6)
+            .map(|i| plant_in_graveyard(&mut s, 0, if i < 3 { "Hill Giant" } else { "Gray Ogre" }))
+            .collect();
+        let spell = force_new_card_in_hand(&mut s, 0, "Crimestopper Sprite");
+        cast_card(&mut s, spell);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        for &f in &fodder[..4] {
+            select_card(&mut s, f);
+        }
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        eprintln!("B {:?}", s.action_space());
+        for &f in &fodder[4..] {
+            select_card(&mut s, f);
+        }
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 2);
+    }
+
+    /// Ruling 6241b69a09d3: evidence that cannot be met is not offered, even when
+    /// each cost alone could be. A graveyard worth 15 pays evidence 10 or 6 but not
+    /// both; one worth 16 pays both.
+    #[test]
+    fn conspiracy_unraveler_offers_both_evidence_costs_only_when_the_graveyard_holds_both() {
+        for (lions, both) in [(3, false), (4, true)] {
+            let mut s = board(&[
+                "Conspiracy Unraveler",
+                "Crimestopper Sprite",
+                "Gray Ogre",
+                "Savannah Lions",
+            ]);
+            s.force_permanent_on_battlefield(0, "Conspiracy Unraveler");
+            for _ in 0..4 {
+                plant_in_graveyard(&mut s, 0, "Gray Ogre");
+            }
+            for _ in 0..lions {
+                plant_in_graveyard(&mut s, 0, "Savannah Lions");
+            }
+            let spell = force_new_card_in_hand(&mut s, 0, "Crimestopper Sprite");
+            cast_card(&mut s, spell);
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+            let asked = s
+                .game()
+                .decision_context(managym::state::game_object::PlayerId(0))
+                .map(|c| c.instruction);
+            let asks_evidence_6 = asked.is_some_and(|i| i.contains("collect evidence 6"));
+            assert_eq!(asks_evidence_6, both, "{lions} Lions");
+        }
+    }
+}
