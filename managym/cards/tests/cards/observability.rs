@@ -7518,6 +7518,17 @@ fn felling_blow_catalog_tokens_describe_both_instructions() {
 }
 
 #[test]
+fn paranormal_analyst_catalog_tokens_move_the_remembered_card() {
+    let tokens = tokens_of(&card_definition("Paranormal Analyst"));
+    for variant in ["Effect::Move", "ObjectSelector::Remembered"] {
+        assert!(
+            tokens.contains(&(TokenKind::Variant, name_value(variant))),
+            "{variant}"
+        );
+    }
+}
+
+#[test]
 fn drake_hatcher_catalog_tokens_bind_damage_and_price_the_drake() {
     let tokens = tokens_of(&card_definition("Drake Hatcher"));
     for variant in [
