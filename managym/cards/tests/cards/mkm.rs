@@ -6248,7 +6248,12 @@ mod murders_part_two {
     /// three and drains three.
     #[test]
     fn treacherous_greed_sacrifices_a_damage_dealer_and_drains() {
-        let mut s = five_color_setup(&["Treacherous Greed", "Gray Ogre", "Craw Wurm", "Rocky Rebuke"]);
+        let mut s = five_color_setup(&[
+            "Treacherous Greed",
+            "Gray Ogre",
+            "Craw Wurm",
+            "Rocky Rebuke",
+        ]);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
         s.set_player_mana_pool(0, "1G");
@@ -7057,7 +7062,10 @@ mod murders_part_two {
         choose_mode(&mut s, 1);
         assert!(s.choose_target(Target::Permanent(inspector)));
         settle(&mut s);
-        assert_eq!(s.battlefield_permanents_named(0, "Novice Inspector").len(), 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Novice Inspector").len(),
+            1
+        );
         assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
         let token_copy = s.battlefield_permanents_named(0, "Novice Inspector")[0];
         s.set_player_mana_pool(0, "6UG");
@@ -7066,7 +7074,10 @@ mod murders_part_two {
         choose_mode(&mut s, 1);
         assert!(s.choose_target(Target::Permanent(token_copy)));
         settle(&mut s);
-        assert_eq!(s.battlefield_permanents_named(0, "Novice Inspector").len(), 2);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Novice Inspector").len(),
+            2
+        );
         assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 2);
     }
 
@@ -7190,5 +7201,48 @@ mod murders_part_two {
         settle(&mut s);
         assert!(tapped(&s, ogre));
         assert_eq!(s.game().characteristics(copter).pt(), (5, 5));
+    }
+
+    /// Jetsam casts a spell from an opponent's graveyard during its own
+    /// resolution without paying its mana cost, ignoring sorcery timing, but
+    /// still pays the card's mandatory additional cost (rulings
+    /// d265f5ae8361, 4fd0b52f5b63); the spell is exiled afterwards.
+    #[test]
+    fn jetsam_casts_a_sorcery_free_but_still_pays_its_additional_cost() {
+        use crate::support::{
+            game::plant_in_graveyard,
+            play::{cast_profile, choose},
+        };
+        use managym::state::card::SpellProfile;
+        let mut s = five_color_setup(&[
+            "Flotsam // Jetsam",
+            "Treacherous Greed",
+            "Gray Ogre",
+            "Rocky Rebuke",
+        ]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let _ = victim;
+        s.set_player_mana_pool(0, "1G");
+        let rebuke = force_new_card_in_hand(&mut s, 0, "Rocky Rebuke");
+        cast_card(&mut s, rebuke);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::Permanent(victim)));
+        settle(&mut s);
+        let greed = plant_in_graveyard(&mut s, 1, "Treacherous Greed");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let spell = force_new_card_in_hand(&mut s, 0, "Flotsam // Jetsam");
+        s.set_player_mana_pool(0, "4UU");
+        cast_profile(&mut s, spell, SpellProfile::SplitRight);
+        resolve_top(&mut s);
+        choose(&mut s, |_| true);
+        crate::support::play::select_card(&mut s, greed);
+        settle(&mut s);
+        assert!(
+            s.game().state.permanents[ogre].is_none(),
+            "paid the sacrifice"
+        );
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 3, "drew three");
+        assert_eq!(zone_of(&s, greed), Some(ZoneType::Exile));
     }
 }
