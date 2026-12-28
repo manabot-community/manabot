@@ -2,7 +2,7 @@
 // Zone management, card movement, and utility methods on Game.
 
 use super::history_reads::PlayerHistoryFact;
-use crate::state::permanent::{Designation, RoomDoor};
+use crate::state::permanent::{Designation, RoomDoor, RoomDoorMode};
 use crate::state::stack_object::TargetAnswers;
 use std::{collections::VecDeque, sync::Arc};
 
@@ -12,14 +12,13 @@ use crate::{
     cards::content_pack::default_content_pack,
     experience::PresentationRule,
     flow::{
-        cast_permission::{FaceDownExile, FaceDownViewer},
-        decision::{Decision, EffectFrame, FrameCompletion},
+        decision::{Decision, Frame, RootCompletion},
         event::GameEvent,
         game::{CastChoices, Game},
         identity::{DepartedObject, LatestAppearance, Transition},
         proposed_event::{
-            EntryFace, EventBatch, EventBinding, EventResult, LibraryDeparture, MadnessMove,
-            MoveContext, PendingEvent, ProposedEvent, ReplacementId, ZoneEntry,
+            EntryFace, EventBatch, EventBinding, EventNode, EventResult, LibraryDeparture,
+            MadnessMove, MoveContext, ProposedEvent, ReplacementId, ZoneEntry,
         },
         statics::{Asker, BoardFeature, LayerBoard},
         trigger::{DelayedTrigger, DelayedTriggerEvent},
@@ -35,8 +34,8 @@ use crate::{
         },
         effect::{Affected, ContinuousEffect, CopyException, EffectDuration, Modification},
         game_object::{
-            AbilitySource, CardId, Object, ObjectId, PermanentId, PermanentLki, PlayerId, PublicId,
-            Target, TransformingFaces,
+            AbilitySource, CardId, Object, ObjectId, Orientation, PermanentId, PermanentLki,
+            PlayerId, PublicId, Target, TransformingFaces,
         },
         mana::ManaCost,
         payment::{How, Toward},
@@ -162,48 +161,11 @@ fn show_back_face(object: &mut Object) {
     let faces = default_content_pack()
         .transforming_faces(object)
         .expect("offered back face");
-    debug_assert!(!faces.back_up);
+    debug_assert_eq!(faces.orientation, Orientation::Front);
     object.show_transforming_face(faces.turned_over());
 }
 
 impl Game {
-    pub(crate) fn set_known_hand_count(
-        &mut self,
-        player: PlayerId,
-        definition: CardDefId,
-        count: u32,
-    ) {
-        let known = self.state.known_hand_mut(player);
-        if count == 0 {
-            known.remove(&definition);
-        } else {
-            known.insert(definition, count);
-        }
-    }
-
-    /// Retain only independent minima after a hand departure. A definition
-    /// is supplied only when the opponent can identify the departing card.
-    pub(crate) fn forget_hand_card(&mut self, player: PlayerId, definition: Option<CardDefId>) {
-        if self.state.players[player.0].known_hand.is_empty() {
-            return;
-        }
-        self.remember_decklist(player, &[]);
-        let known = self.state.known_hand_mut(player);
-        if let Some(definition) = definition {
-            if let Some(count) = known.get_mut(&definition) {
-                *count = count.saturating_sub(1);
-                if *count == 0 {
-                    known.remove(&definition);
-                }
-            }
-        } else {
-            known.retain(|_, count| {
-                *count = count.saturating_sub(1);
-                *count > 0
-            });
-        }
-    }
-
     /// A melded permanent sums the two front faces (CR 202.3c). A token
     /// copying the result has no constituent cards and keeps mana value zero.
     pub(super) fn meld_mana_value(&self, first: CardId, second: CardId) -> u8 {
@@ -276,43 +238,6 @@ impl Game {
             == Some(object)
     }
 
-    pub(crate) fn shuffle_library(&mut self, player: PlayerId) {
-        self.shuffle_library_excluding(player, &[]);
-    }
-
-    /// Shuffle `player`'s library except `excluded`, which keep their ranks
-    /// and appearances for the instruction to place (CR 701.24b).
-    pub(super) fn shuffle_library_excluding(&mut self, player: PlayerId, excluded: &[ObjectId]) {
-        self.forget_library_order(player);
-        self.state.library_order_pins_mut(player).clear();
-        // CR 701.20d. Retire every shuffled appearance even if its physical
-        // card comes back to the same rank. The surrounding instruction owns
-        // publication of the resulting top, including during announcements.
-        let mut shuffled = Vec::new();
-        if let Some(state) = self.state.library_top_exposures_mut().as_mut() {
-            let seat = &mut state[player.0];
-            for set in [&mut seat.revealed, &mut seat.instruction] {
-                set.retain(|object| {
-                    let kept = excluded.contains(object);
-                    if !kept {
-                        shuffled.push(*object);
-                    }
-                    kept
-                });
-            }
-        }
-        for object in shuffled {
-            // Sampling can deal a previously seen physical card to another
-            // hidden zone without making a rules move.
-            if self.state.zones.zone_of(object) == Some(ZoneType::Library) {
-                let appearance = self.latest_appearance(object).expect("library object");
-                let _ = self.renew_library_appearance(player, appearance);
-            }
-        }
-        self.state.shuffle_library_excluding(player, excluded);
-        self.assert_library_knowledge();
-    }
-
     /// Renew a revealed card that stays in its library (CR 701.20d). Card
     /// capture follows appearances, so it records the new one too.
     pub(super) fn renew_library_appearance(
@@ -368,8 +293,7 @@ impl Game {
             owner: player,
             definition,
         });
-        let before = self.state.players[player.0]
-            .known_hand
+        let before = self.state.knowledge.known_hand[player.0]
             .get(&definition)
             .copied()
             .unwrap_or(0);
@@ -382,67 +306,6 @@ impl Game {
             self.set_known_hand_count(player, definition, before + 1);
         }
         Some(moved)
-    }
-
-    /// `player` reveals their hand: every card in it becomes public
-    /// definition knowledge, as with a card revealed into hand.
-    pub(crate) fn reveal_hand(&mut self, player: PlayerId) {
-        for object in self
-            .state
-            .zones
-            .zone_objects(ZoneType::Hand, player)
-            .to_vec()
-        {
-            self.emit(GameEvent::CardRevealed {
-                owner: player,
-                definition: self.state[object].definition_id,
-            });
-        }
-        self.remember_hand(player);
-    }
-
-    /// Reveal chosen hand cards and retain their public definition minima.
-    pub(crate) fn reveal_hand_cards(&mut self, player: PlayerId, objects: &[ObjectId]) {
-        for &object in objects {
-            self.emit(GameEvent::CardRevealed {
-                owner: player,
-                definition: self.state[object].definition_id,
-            });
-        }
-        self.remember_hand_minima(player, objects);
-    }
-
-    pub(super) fn remember_hand_minima(&mut self, player: PlayerId, objects: &[ObjectId]) {
-        if objects.is_empty() {
-            return;
-        }
-        let mut counts = std::collections::BTreeMap::new();
-        for &object in objects {
-            *counts
-                .entry(self.state[object].definition_id)
-                .or_insert(0_u32) += 1;
-        }
-        let known = self.state.known_hand_mut(player);
-        for (definition, count) in counts {
-            let minimum = known.entry(definition).or_default();
-            *minimum = (*minimum).max(count);
-        }
-        self.remember_decklist(player, objects);
-    }
-
-    /// In a two-player game, inspecting the opponent's hand establishes the
-    /// same definition minima as revealing it, without a reveal event.
-    pub(crate) fn remember_hand(&mut self, player: PlayerId) {
-        let mut counts = std::collections::BTreeMap::new();
-        for object in self.state.zones.zone_objects(ZoneType::Hand, player).iter() {
-            *counts
-                .entry(self.state[*object].definition_id)
-                .or_insert(0_u32) += 1;
-        }
-        for (definition, count) in counts {
-            self.set_known_hand_count(player, definition, count);
-        }
-        self.remember_decklist(player, &[]);
     }
 
     /// The permanents `player` controls, in battlefield order.
@@ -497,7 +360,7 @@ impl Game {
         &mut self,
         player: PlayerId,
     ) -> Option<crate::agent::action::ActionSpace> {
-        use crate::flow::decision::{Decision, EffectFrame, FrameCompletion, SuspendedResolution};
+        use crate::flow::decision::{Decision, Frame, RootCompletion};
         use crate::state::ability::{Effect, ObjectSelector};
         use crate::state::card::Restriction;
         use crate::state::effect::{EffectDuration, Modification};
@@ -517,13 +380,12 @@ impl Game {
                     && !self.cant_become_untapped(*id)
             })
             .find_map(|(id, _)| self.permanent_object(id))?;
-        let mut frame = EffectFrame::new(player, Vec::new());
-        frame.completion = FrameCompletion::Continue;
+        let mut frame = Frame::new(player, Vec::new()).with_root(RootCompletion::Continue);
         frame.bind_source(Some(asked), Some(asked));
         let this = || ObjectSelector::This;
-        *self.state.suspended_decision_mut() = Some(SuspendedResolution {
+        self.suspend_resolution(
             frame,
-            decision: Decision::ChooseOption {
+            Decision::ChooseOption {
                 player,
                 options: vec![
                     vec![Effect::ApplyContinuous {
@@ -534,7 +396,7 @@ impl Game {
                     vec![Effect::Untap { what: this() }],
                 ],
             },
-        });
+        );
         self.suspended_decision_action_space()
     }
 
@@ -545,7 +407,7 @@ impl Game {
         player: PlayerId,
     ) -> Option<crate::agent::action::ActionSpace> {
         use super::statics::Asker;
-        use crate::flow::decision::{Decision, EffectFrame, FrameCompletion, SuspendedResolution};
+        use crate::flow::decision::{Decision, Frame, RootCompletion};
         use crate::state::card::Restriction;
         use crate::state::{
             ability::{Effect, ObjectSelector},
@@ -617,12 +479,11 @@ impl Game {
                 );
                 continue;
             }
-            let mut frame = EffectFrame::new(player, Vec::new());
-            frame.completion = FrameCompletion::Continue;
+            let mut frame = Frame::new(player, Vec::new()).with_root(RootCompletion::Continue);
             frame.bind_source(Some(source), Some(source));
-            *self.state.suspended_decision_mut() = Some(SuspendedResolution {
+            self.suspend_resolution(
                 frame,
-                decision: Decision::SelectObjects {
+                Decision::SelectObjects {
                     origin: crate::flow::decision::SelectionOrigin::UntapLimit,
                     player,
                     from: None,
@@ -644,7 +505,7 @@ impl Game {
                     }],
                     if_declined: Vec::new(),
                 },
-            });
+            );
             return self.suspended_decision_action_space();
         }
         None
@@ -697,23 +558,29 @@ impl Game {
     /// Draw `amount` cards outside a resolving instruction, running each
     /// replacement's instructions as its own frame.
     pub fn draw_cards(&mut self, player: PlayerId, amount: usize) {
-        self.run_draws(player, amount, false);
+        // The public fixture API has no error channel. Stop the draw
+        // sequence on failure. Turn draws propagate errors through tick.
+        let _ = self.run_draws(player, amount, false);
     }
 
     /// Draw `amount` cards one at a time (CR 121.2) as a frame of its own:
     /// the turn-based draw (CR 504.1) and draws outside a resolution.
-    pub(super) fn run_draws(&mut self, player: PlayerId, amount: usize, draw_step: bool) {
-        let mut frame = EffectFrame::new(player, Vec::new());
+    pub(super) fn run_draws(
+        &mut self,
+        player: PlayerId,
+        amount: usize,
+        draw_step: bool,
+    ) -> Result<(), AgentError> {
+        let mut frame = Frame::new(player, Vec::new());
         frame.batch = Some(self.draw_instruction(&frame, [(player, amount)], draw_step));
-        frame.completion = FrameCompletion::Continue;
-        self.run_frame(frame);
+        self.run_execution(frame.with_root(RootCompletion::Continue))
     }
 
     /// CR 702.94a: as `player` draws `card`, the first card they've drawn
     /// this turn, each miracle it has lets them reveal it. The reveal's linked
     /// trigger then offers the cast at that miracle's cost. The returned frame
     /// asks before any further draw.
-    pub(crate) fn miracle_reveals(&self, player: PlayerId, card: ObjectId) -> Option<EffectFrame> {
+    pub(crate) fn miracle_reveals(&self, player: PlayerId, card: ObjectId) -> Option<Frame> {
         let mut reveals = Vec::new();
         let mut offer = |cost: &ManaCost| {
             let cast = CastWindow {
@@ -723,6 +590,7 @@ impl Game {
             reveals.push(Effect::OptionalPayment {
                 cost: Box::new(PaymentCost::Mana(ManaCost::default())),
                 repeat: false,
+                max_times: None,
                 if_paid: vec![
                     Effect::Reveal {
                         what: ObjectSelector::This,
@@ -753,8 +621,8 @@ impl Game {
         if reveals.is_empty() {
             return None;
         }
-        let mut frame = EffectFrame::new(player, reveals);
-        frame.source_identity = Some(AbilitySource::exact(card));
+        let mut frame = Frame::new(player, reveals);
+        frame.env_mut().source_identity = Some(AbilitySource::exact(card));
         Some(frame)
     }
 
@@ -798,11 +666,15 @@ impl Game {
     /// as a whole before its first draw is proposed (CR 121.2a).
     pub(super) fn draw_instruction(
         &self,
-        frame: &EffectFrame,
+        frame: &Frame,
         instruction: impl IntoIterator<Item = (PlayerId, usize)>,
         draw_step: bool,
     ) -> EventBatch {
-        let already = frame.applied_replacements.as_deref().map_or(&[][..], |a| a);
+        let already = frame
+            .env
+            .applied_replacements
+            .as_deref()
+            .unwrap_or_default();
         let (owed, applied) = self.instructed_draws(instruction, already);
         let start = self.cards_drawn_by_seat();
         self.draw_batch(frame, owed, start, applied, draw_step)
@@ -815,7 +687,7 @@ impl Game {
     /// starts from each seat's draws this turn when the instruction began.
     pub(crate) fn draw_batch(
         &self,
-        frame: &EffectFrame,
+        frame: &Frame,
         mut owed: VecDeque<(PlayerId, usize)>,
         start: [u32; 2],
         applied: Vec<(PlayerId, ReplacementId)>,
@@ -1049,6 +921,7 @@ impl Game {
             }],
         );
         self.complete_immediate_batch(batch)
+            .ok()?
             .iter()
             .flat_map(|result| result.arrivals())
             .find_map(|object| self.lookup_current_permanent(object).ok())
@@ -1220,6 +1093,51 @@ impl Game {
             fully_unlocked,
         });
         true
+    }
+
+    /// CR 709.5e: lock an unlocked door. Locking is not unlocking, so no
+    /// unlock trigger fires.
+    pub(crate) fn lock_door(&mut self, id: PermanentId, door: RoomDoor) -> bool {
+        let Some(true) = self
+            .state
+            .edit_permanent(id, |p| p.set_designation(door.designation(), false))
+        else {
+            return false;
+        };
+        self.show_room_doors(id);
+        true
+    }
+
+    /// The doors `mode` may change on this Room, as the actions that change them.
+    pub(crate) fn room_door_actions(
+        &self,
+        player: PlayerId,
+        room: ObjectId,
+        mode: RoomDoorMode,
+    ) -> Vec<crate::agent::action::Action> {
+        let Some(id) = self.state.permanent_of(room) else {
+            return Vec::new();
+        };
+        let permanent = self.live_permanent(id);
+        RoomDoor::ALL
+            .into_iter()
+            .filter_map(|door| {
+                let unlocked = permanent.has_designation(door.designation());
+                mode.changes(unlocked).then_some(if unlocked {
+                    crate::agent::action::Action::LockDoor {
+                        player,
+                        object: room,
+                        door,
+                    }
+                } else {
+                    crate::agent::action::Action::UnlockDoor {
+                        player,
+                        object: room,
+                        door,
+                    }
+                })
+            })
+            .collect()
     }
 
     /// Show the face of a Room's currently unlocked doors (CR 709.5).
@@ -1537,10 +1455,14 @@ impl Game {
             answers,
             x: cast.x,
             storm: 0,
-            cast_condition_met: false,
             gift_recipient: cast.announced_costs.gift_recipient(controller),
             announced_costs: cast.announced_costs.clone(),
-            chosen_modes: Vec::new(),
+            bound: super::spell_program::bind_spell(
+                source_definition_id,
+                self.state[object].front_or_inset(Default::default())?,
+                &[],
+                &cast.announced_costs,
+            )?,
             spent: Default::default(),
             extra_entry_counters: None,
             sneak_defender: None,
@@ -1572,13 +1494,13 @@ impl Game {
     /// member of the simultaneous batch has moved (CR 713.8).
     pub(super) fn meld_order_choice(
         &self,
-        pending: &PendingEvent,
+        pending: &EventNode,
         effect_controller: Option<PlayerId>,
     ) -> Option<Decision> {
         let ProposedEvent::ZoneMove { object_id, to, .. } = pending.event else {
             return None;
         };
-        if pending.second_card_first.is_some() {
+        if pending.extras().second_card_first.is_some() {
             return None;
         }
         let second = self.state.zones.melded_card(object_id)?;
@@ -1669,24 +1591,6 @@ impl Game {
         }
     }
 
-    /// Reposition an arrival both players could follow from its zone move.
-    pub(super) fn place_library_arrival(
-        &mut self,
-        owner: PlayerId,
-        object: ObjectId,
-        index: usize,
-    ) {
-        let from = self
-            .library_from_top(owner)
-            .position(|card| card == object)
-            .expect("arrival in library");
-        let last = self.state.zones.size(ZoneType::Library, owner) - 1;
-        let to = last.saturating_sub(index);
-        self.state.known_library_mut(owner).move_position(from, to);
-        self.state.reposition_library(owner, object, index);
-        self.assert_library_knowledge();
-    }
-
     /// Return the object this move made (CR 400.7j), even if a consequent
     /// event moves it again. A move that does not happen (the object is
     /// already there, or already gone) returns `object` itself.
@@ -1761,6 +1665,7 @@ impl Game {
         let event = self.zone_move_proposal(object, to_zone, entry);
         let batch = self.event_batch(EventBinding::None, [event]);
         self.complete_immediate_batch(batch)
+            .ok()?
             .into_iter()
             .next()
             .and_then(|result| result.transition)
@@ -1834,30 +1739,7 @@ impl Game {
         let owner = self.state.entry_object(prior_object).owner;
         match old_zone {
             Some(ZoneType::Library) => {
-                self.remember_library_decklist(owner);
-                self.state
-                    .library_order_pins_mut(owner)
-                    .remove(&prior_object);
-                let position = (entry.library_departure != LibraryDeparture::Unspecified)
-                    .then(|| {
-                        self.library_from_top(owner)
-                            .position(|object| object == prior_object)
-                    })
-                    .flatten();
-                if let Some(position) = position {
-                    // An earlier card of the batch may stay for a shuffle, so
-                    // the departing card is not always the top.
-                    self.state
-                        .known_library_mut(owner)
-                        .remove_position(position)
-                } else {
-                    debug_assert!(
-                        entry.library_departure == LibraryDeparture::Unspecified,
-                        "departing library card is in its library"
-                    );
-                    self.state.known_library_mut(owner).forget_order();
-                    None
-                }
+                self.forget_library_departure(owner, prior_object, entry.library_departure)
             }
             Some(ZoneType::Hand) if to_zone != ZoneType::Hand => {
                 let seen = ((to_zone != ZoneType::Library || entry.shuffle_library == Some(true))
@@ -2043,12 +1925,17 @@ impl Game {
                     PlayerHistoryFact::CreaturesDied,
                     PlayerHistoryFact::NontokenCreaturesDied,
                     PlayerHistoryFact::CreaturesLeft,
+                    PlayerHistoryFact::CreaturesExiled,
                 ],
             );
             super::turn::saturating_bump(&mut history.permanents_left, 1);
             super::turn::saturating_bump(
                 &mut history.creatures_left,
                 u16::from(lki.was_creature()),
+            );
+            super::turn::saturating_bump(
+                &mut history.creatures_exiled,
+                u16::from(to_zone == ZoneType::Exile && lki.was_creature()),
             );
             super::turn::saturating_bump(
                 &mut history.nonland_permanents_left,
@@ -2070,6 +1957,14 @@ impl Game {
                         .permanents_returned_to_hand,
                     1,
                 );
+            }
+            if to_zone == ZoneType::Graveyard
+                && lki.was_creature()
+                && self
+                    .history_reads()
+                    .reads(super::history_reads::HistoryMask::DIED_THIS_TURN)
+            {
+                self.state.record_creature_died(lki.clone());
             }
             if to_zone == ZoneType::Graveyard && self.state.combat.is_some() {
                 if let Some(exposure) = self.exposure_mut() {
@@ -2160,41 +2055,46 @@ impl Game {
             .and_then(CardDefId::catalog_id)
             .filter(|&shown| shown == entered_definition);
         if to_zone == ZoneType::Library {
-            self.state.library_order_pins_mut(owner).insert(object_id);
             let own = public_printing.or_else(|| {
                 (old_zone == Some(ZoneType::Hand) && entered_definition == definition)
                     .then_some(entered_definition)
             });
-            self.state
-                .known_library_mut(owner)
-                .insert_top(public_printing, own);
+            self.remember_library_arrival(owner, object_id, public_printing, own);
         }
         if to_zone == ZoneType::Hand
             && (known_top == Some(entered_definition)
                 || (shown_printing.and_then(CardDefId::catalog_id) == Some(entered_definition)
                     && self.state[object_id].is_card()))
         {
-            *self
-                .state
-                .known_hand_mut(owner)
-                .entry(entered_definition)
-                .or_default() += 1;
+            self.remember_hand_arrival(owner, entered_definition);
         }
         // CR 400.7k requires a zone change. Re-exile creates a new object
         // within the same zone (CR 406.7).
         let madness_fallback =
             entry.madness == Some(MadnessMove::Fallback) && old_zone != Some(to_zone);
         if to_zone == ZoneType::Graveyard {
+            // CR 700.11: the card's owner descends, from any zone. The face
+            // is the one the graveyard shows (CR 712.8a, 715.4), not the
+            // battlefield or stack face it left.
+            if is_card
+                && old_zone.is_some_and(|zone| zone != to_zone)
+                && self.state[object_id].types.is_permanent()
+            {
+                super::turn::saturating_bump(
+                    &mut self
+                        .state
+                        .record_player(owner, PlayerHistoryFact::Descended)
+                        .descended,
+                    1,
+                );
+            }
             self.state.record_graveyard_arrival(
                 object_id,
                 GraveyardArrival::from_move(old_zone, entry.discard.is_some() || madness_fallback),
             );
         }
         if to_zone == ZoneType::Exile && entry_face_down {
-            self.state
-                .cast_permissions_mut()
-                .face_down
-                .push(FaceDownExile::new(object_id));
+            self.record_face_down_exile(object_id);
         }
         if to_zone == ZoneType::Exile && !entry.counters.is_empty() {
             self.state
@@ -2331,6 +2231,13 @@ impl Game {
             // CR 607.2a, 400.7d: cards exiled to pay the spell's cost stay
             // linked to the permanent it becomes.
             for exiled_object in linked_exiles {
+                // Permanent costs name the battlefield object, behold names
+                // the exile arrival. Only the immediate successor can link.
+                let exiled_object = self
+                    .state
+                    .zones
+                    .successor(exiled_object)
+                    .unwrap_or(exiled_object);
                 if self.state.zones.zone_of(exiled_object) == Some(ZoneType::Exile) {
                     let ability_set = self.linked_to_printed(object_id).set;
                     self.state.link_exile(
@@ -2439,11 +2346,8 @@ impl Game {
                 .arrival;
             let object = arrival.id();
             if to_zone == ZoneType::Library {
-                self.state.library_order_pins_mut(owner).insert(object);
                 let definition = self.state[object].definition_id;
-                self.state
-                    .known_library_mut(owner)
-                    .insert_top(None, Some(definition));
+                self.remember_library_arrival(owner, object, None, Some(definition));
             }
             if to_zone == ZoneType::Graveyard {
                 self.state
@@ -2497,7 +2401,7 @@ impl Game {
     ) -> Option<TransformingFaces> {
         let object = &self.state[self.permanent_object(permanent)?];
         let mut faces = default_content_pack().transforming_faces(object)?;
-        faces.back_up = !faces.back_up;
+        faces.orientation = faces.orientation.opposite();
         if !object.copy_overrides_faces() && faces.shown().1.types.is_instant_or_sorcery() {
             return None;
         }
@@ -2508,8 +2412,12 @@ impl Game {
         let allowed = match cause {
             TransformCause::Instruction => !daybound && !nightbound,
             TransformCause::DayNight => match self.state.turn.day_night {
-                Some(DayNight::Night) => faces.back_up && daybound && !nightbound,
-                Some(DayNight::Day) => !faces.back_up && nightbound && !daybound,
+                Some(DayNight::Night) => {
+                    faces.orientation == Orientation::Back && daybound && !nightbound
+                }
+                Some(DayNight::Day) => {
+                    faces.orientation == Orientation::Front && nightbound && !daybound
+                }
                 None => false,
             },
         };
@@ -2537,12 +2445,19 @@ impl Game {
 
     /// CR 708.8, 603.2. Check triggers on the revealed face, with the
     /// permanent's identity and continuous effects intact.
-    pub(super) fn turn_permanent_face_up(&mut self, object: ObjectId) -> bool {
+    pub(super) fn turn_permanent_face_up(&mut self, object: ObjectId, by: PlayerId) -> bool {
         let Some(id) = self.state.permanent_of(object) else {
             return false;
         };
         // CR 101.2: "can't" beats the special action and any effect.
         if self.has_restriction(id, crate::state::card::Restriction::CantTurnFaceUp) {
+            return false;
+        }
+        // CR 701.40g: an instant or sorcery can't be turned face up; it is
+        // revealed and stays face down.
+        let printed = self.state[object].retained_base().1;
+        if self.state[object].is_face_down() && printed.types.is_instant_or_sorcery() {
+            self.reveal_cards(&[object]);
             return false;
         }
         if !self.state[object].turn_face_up() {
@@ -2554,7 +2469,7 @@ impl Game {
         }
         self.renew_permanent_timestamp(id);
         self.refresh_control();
-        self.emit_trigger_event(GameEvent::PermanentTurnedFaceUp { permanent: id });
+        self.emit_trigger_event(GameEvent::PermanentTurnedFaceUp { permanent: id, by });
         true
     }
 
@@ -2687,15 +2602,7 @@ impl Game {
         permanent.controller = controller;
         permanent.without_continuous_control = true;
         state.place_object(object_id, controller, ZoneType::Battlefield);
-        for record in &mut state.cast_permissions.face_down {
-            if let Some(FaceDownViewer::Source { source, viewers }) = &mut record.viewer {
-                if *source == object_id
-                    && state.zones.zone_of(record.object) == Some(ZoneType::Exile)
-                {
-                    viewers.insert(controller);
-                }
-            }
-        }
+        state.remember_exile_controller(object_id, controller);
         self.remove_permanent_from_combat(permanent_id);
         self.presentation_control_changed(object_id, controller, returned, rule);
         self.emit(GameEvent::ControlChanged {
@@ -3034,9 +2941,11 @@ mod tests {
         let read_err = game.announced_spell(hand_object).unwrap_err();
         assert_eq!(read_err.0, expected);
 
+        #[cfg(debug_assertions)]
         let writes_before = game.state.writes();
         let write_err = game.announced_spell_mut(hand_object).unwrap_err();
         assert_eq!(write_err.0, expected);
+        #[cfg(debug_assertions)]
         assert_eq!(game.state.writes(), writes_before);
 
         let operation = Operation::Spell {

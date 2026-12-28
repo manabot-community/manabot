@@ -11,7 +11,7 @@ use crate::state::{
         PlayerControlDuration, TurnCount, TurnOccurrence,
     },
     card::{ReplacementEffect, Skipped},
-    game_object::{AbilitySource, ObjectId, PlayerId},
+    game_object::{AbilitySource, ObjectId, PermanentLki, PlayerId},
     predicate::{CardPredicate, GraveyardArrival},
 };
 
@@ -299,6 +299,13 @@ pub struct PlayerTurnHistory {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub end_steps: u16,
+    /// Postcombat main phases begun during this player's turn (CR 500.8,
+    /// 500.11, 505.1a): the first is the turn's second main phase and later
+    /// ones are additional main phases, which are not "your second main
+    /// phase".
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub postcombat_mains: u16,
     /// This player has flipped a coin this turn (CR 705), whether or not
     /// their flip was replaced.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -333,11 +340,21 @@ pub struct PlayerTurnHistory {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub creatures_left: u16,
+    /// Creatures that left the battlefield for exile under this player's
+    /// control (CR 406.1).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub creatures_exiled: u16,
     /// Food permanents this player sacrificed (CR 701.21a, 111.10b), by
     /// last known information (CR 608.2h).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub foods_sacrificed: u16,
+    /// Permanent cards put into this player's graveyard from anywhere
+    /// (CR 700.11).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub descended: u16,
 }
 
 impl PlayerTurnHistory {
@@ -368,7 +385,9 @@ impl PlayerTurnHistory {
             TurnCount::DilemmasFaced => u32::from(self.dilemmas_faced),
             TurnCount::PermanentsReturnedToHand => u32::from(self.permanents_returned_to_hand),
             TurnCount::CreaturesLeft => u32::from(self.creatures_left),
+            TurnCount::CreaturesExiled => u32::from(self.creatures_exiled),
             TurnCount::FoodsSacrificed => u32::from(self.foods_sacrificed),
+            TurnCount::Descended => u32::from(self.descended),
         })
     }
 
@@ -577,7 +596,7 @@ impl DamageHistory {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct CombatHitSource {
     pub player: PlayerId,
-    pub source: crate::state::game_object::PermanentLki,
+    pub source: PermanentLki,
 }
 
 /// A source's damage as it was dealt (CR 120.2). "Red sources you controlled
@@ -753,6 +772,15 @@ pub struct TurnState {
         serialize_with = "crate::state::game_object::exact::<[_], _>"
     )]
     pub entered_this_turn: EcoVec<(ObjectId, PlayerId)>,
+    /// Characteristics at entry (CR 603.6a, 400.7), captured only for
+    /// pools that read HistoryMask::ENTERED_PERMANENTS.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub entered_characteristics: Option<Arc<Vec<PermanentLki>>>,
+    /// Each creature that died this turn (CR 700.4), as it last existed on
+    /// the battlefield (CR 603.10a), captured only for pools that read
+    /// HistoryMask::DIED_THIS_TURN.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub died_this_turn: Option<Arc<Vec<PermanentLki>>>,
 
     /// Positive damage one permanent dealt another this turn; combat damage
     /// to players is `combat_hit_sources`.
@@ -776,6 +804,12 @@ pub struct TurnState {
     /// within `TrackedState`'s inline footprint ceiling.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub damage_dealt_this_turn: Option<Arc<Vec<RecordedDamageDealt>>>,
+    /// Total damage each object received this turn (CR 120.3), keyed by exact
+    /// appearance and sorted. Written only for matches whose cards read it
+    /// (`HistoryMask::DAMAGE_RECEIVED_AMOUNT`); unlike marked damage it
+    /// survives regeneration and departure.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub damage_received_this_turn: Option<Arc<Vec<(ObjectId, u32)>>>,
     /// Sorted by exact battlefield appearance, incremented only at declaration commit.
     #[serde(
         skip_serializing_if = "EcoVec::is_empty",
@@ -1154,10 +1188,13 @@ impl TurnState {
             damage_controllers: None,
             combat_hit_sources: EcoVec::new(),
             damage_dealt_this_turn: None,
+            damage_received_this_turn: None,
             history: Default::default(),
             graveyard_arrivals: EcoVec::new(),
             drawn_this_turn: EcoVec::new(),
             entered_this_turn: EcoVec::new(),
+            entered_characteristics: None,
+            died_this_turn: None,
             ability_resolutions_this_turn: TurnAbilityCounts::default(),
             ability_uses_this_turn: TurnAbilityCounts::default(),
             extra_turns: EcoVec::new(),
@@ -1251,10 +1288,49 @@ impl TurnState {
             .map_or(&[], Vec::as_slice)
     }
 
+    pub(crate) fn died_this_turn(&self) -> &[PermanentLki] {
+        self.died_this_turn.as_deref().map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn entered_as(&self, object: ObjectId) -> Option<&PermanentLki> {
+        self.entered_characteristics
+            .as_ref()?
+            .iter()
+            .find(|lki| lki.object == object)
+    }
+
     pub(crate) fn damage_dealt_this_turn(&self) -> &[RecordedDamageDealt] {
         self.damage_dealt_this_turn
             .as_deref()
             .map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn damage_received_this_turn(&self) -> &[(ObjectId, u32)] {
+        self.damage_received_this_turn
+            .as_deref()
+            .map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn damage_received_by(&self, object: ObjectId) -> u32 {
+        self.damage_received_this_turn
+            .as_deref()
+            .and_then(|rows| {
+                rows.binary_search_by_key(&object, |row| row.0)
+                    .ok()
+                    .map(|index| rows[index].1)
+            })
+            .unwrap_or(0)
+    }
+
+    pub(crate) fn add_damage_received(&mut self, object: ObjectId, amount: u32) {
+        let rows = Arc::make_mut(
+            self.damage_received_this_turn
+                .get_or_insert_with(|| Arc::new(Vec::new())),
+        );
+        match rows.binary_search_by_key(&object, |row| row.0) {
+            Ok(index) => rows[index].1 += amount,
+            Err(index) => rows.insert(index, (object, amount)),
+        }
     }
 
     pub(crate) fn push_damage_dealt(&mut self, damage: RecordedDamageDealt) {
@@ -1530,14 +1606,20 @@ impl TurnState {
         self.damage_controllers = None;
         self.combat_hit_sources.clear();
         self.damage_dealt_this_turn = None;
+        self.damage_received_this_turn = None;
         self.attacks_this_turn.clear();
         self.crewed_this_turn.clear();
         self.counters_put_this_turn.clear();
         self.targeted_this_turn.clear();
-        let history = std::mem::take(&mut self.history);
+        let mut history = std::mem::take(&mut self.history);
+        // Only the current turn reads the main-phase count. Keep it out of
+        // completed-turn history so it does not change later replay digests.
+        history[self.active_player.0].postcombat_mains = 0;
         self.graveyard_arrivals.clear();
         self.drawn_this_turn.clear();
         self.entered_this_turn.clear();
+        self.entered_characteristics = None;
+        self.died_this_turn = None;
         let active_player = self.active_player;
         let casts = self.casts_mut();
         for seat in 0..2 {
@@ -1852,10 +1934,7 @@ mod schedule_tests {
                 after_main: false,
             },
             AdditionalCombat {
-                attackers: Some(CardPredicate {
-                    card_type: Some(CardType::Land),
-                    ..Default::default()
-                }),
+                attackers: Some(CardPredicate::card_type(CardType::Land)),
                 followed_by_main: false,
                 after_main: false,
             },

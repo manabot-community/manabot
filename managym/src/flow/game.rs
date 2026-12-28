@@ -1,6 +1,10 @@
 // game.rs
 // Core game structs: GameState and Game.
 
+// Only the knowledge module needs access to the private revision hooks.
+#[path = "knowledge.rs"]
+pub(super) mod knowledge;
+
 use super::history_reads::{HistoryMask, HistoryWrite, PlayerHistoryFact};
 use super::mana::PaymentProfileBuilder;
 use crate::compiler::{FactMask, StateReads};
@@ -27,7 +31,7 @@ use crate::{
         decision::SuspendedResolution,
         event::{EventLedger, GameEvent},
         identity::{LatestAppearance, Transition},
-        knowledge::LibraryTopAnnouncement,
+        knowledge::KnowledgeState,
         payment::Payment,
         priority::PriorityState,
         sba::SbaReads,
@@ -42,7 +46,6 @@ use crate::{
             CardId, CardVec, IdGenerator, ObjectId, ObjectLookupError, ObjectVec, PermanentId,
             PermanentLkiLog, PermanentVec, PlayerId, Target,
         },
-        knowledge::{LibraryExposure, LibraryKnowledge},
         mana::{ManaCost, ManaPool},
         permanent::{CounterKind, Permanent, SpellEntry},
         stack_object::{SpellLki, StackObject, TriggeredAbilityOnStack},
@@ -158,13 +161,7 @@ pub struct GameState {
     pub spell_lki: BTreeMap<ObjectId, SpellLki>,
     pub players: [crate::state::player::Player; 2],
     pub zones: ZoneManager,
-    /// Physical appearances whose library rank was observed or chosen since the
-    /// last rules shuffle. Private branch sampling reads these, rules play does not.
-    pub(crate) library_order_pins: Box<[BTreeSet<ObjectId>; 2]>,
-    pub(crate) library_top_exposure: Option<Box<[LibraryExposure; 2]>>,
-    /// Tops still unchanged since casting, activation, or a special action
-    /// began. A new top stays hidden until the action finishes (CR 401.5).
-    pub(crate) library_top_announcement: Option<LibraryTopAnnouncement>,
+    pub(crate) knowledge: KnowledgeState,
     pub monarch: Option<PlayerId>,
     pub turn: TurnState,
     pub priority: PriorityState,
@@ -231,9 +228,7 @@ impl GameState {
             spell_lki,
             players,
             zones,
-            library_order_pins,
-            library_top_exposure,
-            library_top_announcement,
+            knowledge,
             monarch,
             turn,
             priority,
@@ -271,9 +266,7 @@ impl GameState {
             spell_lki: spell_lki.clone(),
             players: players.clone(),
             zones: zones.clone(),
-            library_order_pins: library_order_pins.clone(),
-            library_top_exposure: library_top_exposure.clone(),
-            library_top_announcement: library_top_announcement.clone(),
+            knowledge: knowledge.clone(),
             monarch: *monarch,
             turn: turn.clone(),
             priority: priority.clone(),
@@ -356,15 +349,16 @@ impl GameState {
     /// Put the same appearance in a zone without a zone change. Callers own
     /// rules events. Ordinary play commits a `ZoneMove` instead.
     pub fn place_object(&mut self, object: ObjectId, holder: PlayerId, zone: ZoneType) {
-        if self.zones.zone_of(object) == Some(ZoneType::Library) {
-            self.library_order_pins[self.objects[object.slot()].owner.0].remove(&object);
-        }
         let from = self.zones.zone_of(object);
+        if from == Some(ZoneType::Library) {
+            self.knowledge
+                .unpin(self.objects[object.slot()].owner, object);
+        }
         self.zones.place(&self.objects, object, holder, zone);
         self.objects[object.slot()].show_zone_face(zone);
         self.track_graveyard_static_entry(object, object, from, zone);
         if zone == ZoneType::Library {
-            self.library_order_pins[holder.0].insert(object);
+            self.knowledge.pin(holder, object);
         }
     }
 
@@ -844,6 +838,8 @@ pub enum CastAlternative {
     /// announcement order (CR 118.9a, 601.2b).
     Cost(usize),
     PayCountersManaValue(CounterKind),
+    /// Discard a card in place of the mana cost (CR 118.9, 701.9a).
+    Discard,
     /// The cost of the keyword that changes the spell's text (CR 702.96a,
     /// 702.148a); the spell profile selects that text.
     #[serde(untagged)]
@@ -905,8 +901,11 @@ impl HybridAnnouncement {
 /// controller and X stay fixed while targets are chosen for each clause.
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct ActivatedTargeting {
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub chosen_modes: Vec<usize>,
+    #[serde(
+        flatten,
+        serialize_with = "crate::state::stack_object::serialize_ability_modes"
+    )]
+    pub bound: crate::state::bound_program::BoundProgram,
     pub player: PlayerId,
     pub source: ActivationSource,
     pub ability_index: usize,
@@ -939,26 +938,9 @@ pub struct SpellTargeting {
         flatten,
         serialize_with = "crate::state::stack_object::serialize_spell_modes"
     )]
-    pub chosen_modes: Vec<usize>,
+    pub bound: crate::state::bound_program::BoundProgram,
     #[serde(flatten, serialize_with = "TargetAnnouncement::serialize_spell")]
     pub targets: TargetAnnouncement,
-}
-
-impl SpellTargeting {
-    pub fn new(
-        player: PlayerId,
-        object: ObjectId,
-        cast: CastChoices,
-        chosen_modes: Vec<usize>,
-    ) -> Self {
-        Self {
-            player,
-            object,
-            cast,
-            chosen_modes,
-            targets: TargetAnnouncement::default(),
-        }
-    }
 }
 
 /// The spell, activation or triggered ability awaiting sequential
@@ -1142,8 +1124,11 @@ pub enum PendingChoice {
     /// before its targets, because its division reads that Equipment's mana
     /// value (CR 602.2b, 601.2d, 701.3d).
     ActivationUnattach {
-        #[serde(skip_serializing_if = "Vec::is_empty")]
-        chosen_modes: Vec<usize>,
+        #[serde(
+            flatten,
+            serialize_with = "crate::state::stack_object::serialize_ability_modes"
+        )]
+        bound: crate::state::bound_program::BoundProgram,
         player: PlayerId,
         source: ActivationSource,
         ability_index: usize,
@@ -1165,7 +1150,7 @@ pub enum PendingChoice {
         #[serde(skip_serializing_if = "Vec::is_empty")]
         chosen_modes: Vec<usize>,
     },
-    /// Choosing targets for requirement `targeting.targets.clause` of the
+    /// Choosing targets at `targeting.targets.cursor` of the
     /// card's `target_requirements()` (CR 601.2c).
     ChooseTargets {
         #[serde(flatten)]
@@ -1581,53 +1566,6 @@ impl TrackedState {
 
     // Fields no cached derivation reads: writing them keeps every revision.
 
-    // Viewer knowledge changes neither legality nor layered characteristics or
-    // mana production. Keep rule caches when only these projections change.
-    pub(crate) fn known_hand_mut(&mut self, player: PlayerId) -> &mut BTreeMap<CardDefId, u32> {
-        self.note_debug_write();
-        &mut self.state.players[player.0].known_hand
-    }
-
-    pub(crate) fn known_library_mut(&mut self, player: PlayerId) -> &mut LibraryKnowledge {
-        self.note_debug_write();
-        &mut self.state.players[player.0].known_library
-    }
-
-    pub(crate) fn library_order_pins_mut(&mut self, owner: PlayerId) -> &mut BTreeSet<ObjectId> {
-        self.note_knowledge_write();
-        &mut self.state.library_order_pins[owner.0]
-    }
-
-    pub(super) fn library_top_exposures_mut(&mut self) -> &mut Option<Box<[LibraryExposure; 2]>> {
-        self.note_knowledge_write();
-        &mut self.state.library_top_exposure
-    }
-
-    pub(super) fn library_top_exposure_mut(&mut self, owner: PlayerId) -> &mut LibraryExposure {
-        self.note_knowledge_write();
-        &mut self
-            .state
-            .library_top_exposure
-            .get_or_insert_with(Default::default)[owner.0]
-    }
-
-    pub(super) fn forget_library_appearance(&mut self, owner: PlayerId, object: ObjectId) {
-        self.note_knowledge_write();
-        if let Some(exposure) = &mut self.state.library_top_exposure {
-            let exposure = &mut exposure[owner.0];
-            exposure.revealed.remove(&object);
-            exposure.instruction.remove(&object);
-            if exposure.current == Some(object) {
-                exposure.current = None;
-            }
-        }
-    }
-
-    pub(super) fn library_top_announcement_mut(&mut self) -> &mut Option<LibraryTopAnnouncement> {
-        self.note_knowledge_write();
-        &mut self.state.library_top_announcement
-    }
-
     pub(super) fn renew_library_appearance(
         &mut self,
         owner: PlayerId,
@@ -1636,7 +1574,7 @@ impl TrackedState {
         let object = appearance.id();
         self.forget_library_appearance(owner, object);
         let renewed = self.state.zones.renew_library_appearance(owner, object);
-        self.state.library_order_pins[owner.0].remove(&object);
+        self.state.knowledge.unpin(owner, object);
         self.state.objects[object.slot()].id = self.state.id_gen.next_id();
         Transition::minted(appearance, renewed)
     }
@@ -1750,6 +1688,15 @@ impl TrackedState {
     pub(crate) fn pending_events_mut(&mut self) -> &mut Vec<GameEvent> {
         self.note_decision_write();
         &mut self.state.pending_events
+    }
+
+    /// Reuse the ordinary trigger queue without recording a rules write.
+    /// A trigger can enqueue another wave while the old one is being read.
+    pub(super) fn recycle_pending_events(&mut self, mut drained: Vec<GameEvent>) {
+        if self.state.pending_events.is_empty() && drained.capacity() <= 4 {
+            drained.clear();
+            self.state.pending_events = drained;
+        }
     }
 
     pub(crate) fn observation_events_mut(&mut self) -> &mut Vec<GameEvent> {
@@ -2018,6 +1965,7 @@ impl TrackedState {
 
     pub(super) fn set_monarch(&mut self, player: PlayerId) {
         self.note_write();
+        self.revisions.speed_and_step += 1;
         self.state.monarch = Some(player);
         self.invalidate_all();
     }
@@ -2305,6 +2253,28 @@ impl TrackedState {
         self.log_history(HistoryWrite::object(HistoryMask::ENTRY));
         self.log_history(HistoryWrite::object(HistoryMask::ENTERED_PERMANENTS));
         self.state.turn.entered_this_turn.push((object, controller));
+    }
+
+    /// Keep what a permanent was as it entered (CR 603.6a, 400.7).
+    pub(crate) fn record_entry_characteristics(
+        &mut self,
+        entries: Vec<crate::state::game_object::PermanentLki>,
+    ) {
+        self.note_turn_or_stack_write();
+        match &mut self.state.turn.entered_characteristics {
+            Some(history) => std::sync::Arc::make_mut(history).extend(entries),
+            slot @ None => *slot = Some(entries.into()),
+        }
+    }
+
+    /// Keep a creature that died as it last existed (CR 700.4, 603.10a).
+    pub(crate) fn record_creature_died(&mut self, lki: crate::state::game_object::PermanentLki) {
+        self.note_turn_or_stack_write();
+        self.log_history(HistoryWrite::object(HistoryMask::DIED_THIS_TURN));
+        match &mut self.state.turn.died_this_turn {
+            Some(history) => std::sync::Arc::make_mut(history).push(lki),
+            slot @ None => *slot = Some(vec![lki].into()),
+        }
     }
 
     pub(crate) fn record_damage_dealt(&mut self, permanent: PermanentId) {
@@ -2714,6 +2684,12 @@ impl TrackedState {
         self.note_turn_or_stack_write();
         self.log_history(HistoryWrite::object(HistoryMask::DAMAGE_DEALT_LOG));
         self.state.turn.push_damage_dealt(damage);
+    }
+
+    pub(crate) fn record_damage_received(&mut self, object: ObjectId, amount: u32) {
+        self.note_turn_or_stack_write();
+        self.log_history(HistoryWrite::object(HistoryMask::DAMAGE_RECEIVED_AMOUNT));
+        self.state.turn.add_damage_received(object, amount);
     }
 
     pub(crate) fn mark_damage(&mut self, permanent_id: PermanentId, amount: i32, deathtouch: bool) {
@@ -3196,7 +3172,7 @@ const _: () = {
     assert!(size_of::<crate::state::card::ActivatedAbilityDefinition>() <= 160);
     assert!(size_of::<crate::state::card::AlternativeCost>() <= 272);
     assert!(size_of::<super::proposed_event::ProposedEvent>() <= 248);
-    assert!(size_of::<super::proposed_event::PendingEvent>() <= 496);
+    assert!(size_of::<super::proposed_event::EventNode>() <= 496);
     assert!(size_of::<crate::state::game_object::PermanentLki>() <= 192);
 };
 

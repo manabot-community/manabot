@@ -3117,7 +3117,7 @@ fn choco_private_look_survives_only_the_choosers_sampled_worlds() {
                 .to_vec();
             library[library.len() - count..]
                 .iter()
-                .map(|object| game.state[*object].name.clone())
+                .map(|object| game.state[*object].name.to_string())
                 .collect()
         };
         let looked = library(s.game());
@@ -5720,6 +5720,40 @@ fn gogo_copies_an_activated_ability_x_times_with_new_targets() {
     assert_eq!((s.life(0), s.life(1)), (19, 18));
 }
 
+/// CR 608.2h. The copy resolves before the Bolt, the original afterwards.
+#[test]
+fn gogo_copies_rowan_scion_of_war_with_independent_discounts() {
+    use managym::state::ability::EffectValue;
+    let mut s = five_color_setup(&[
+        "Gogo, Master of Mimicry",
+        "Rowan, Scion of War",
+        "Lightning Bolt",
+    ]);
+    let gogo = ready_gogo(&mut s);
+    let rowan = s.force_permanent_on_battlefield(0, "Rowan, Scion of War");
+    clear_summoning_sickness(&mut s, rowan);
+    activate(&mut s, rowan, 0);
+    let original = top_ability(&s);
+    mimic(&mut s, gogo, 1, original);
+    resolve_top(&mut s);
+    assert_eq!(top_ability(&s), original);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    s.assert_life(0, 17);
+    let amounts: Vec<_> = s
+        .game()
+        .state
+        .effects
+        .iter()
+        .filter_map(|record| match &record.modification {
+            Modification::SpellCost(modifier) => modifier.amount(),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(amounts, [&EffectValue::Fixed(0), &EffectValue::Fixed(3)]);
+}
+
 #[test]
 fn gogo_copies_abilities_without_repeating_activation_or_triggers() {
     gogo_copies_x_divided_shares_and_the_sacrificed_creatures_power();
@@ -5919,6 +5953,8 @@ fn gogo_copies_the_announced_mode_but_each_trigger_decides_whether_to_pay() {
                     when_kicked: None,
                     costs: Vec::new(),
                     escalate: None,
+                    pawprint_budget: None,
+                    pawprints: Vec::new(),
                     modes: [1, 2]
                         .map(|count| {
                             vec![Effect::TargetClause {
@@ -5928,6 +5964,7 @@ fn gogo_copies_the_announced_mode_but_each_trigger_decides_whether_to_pay() {
                                 effects: vec![Effect::OptionalPayment {
                                     cost: Box::new(PaymentCost::Mana(ManaCost::parse("{1}"))),
                                     repeat: false,
+                                    max_times: None,
                                     if_paid: vec![Effect::put_counters(
                                         ObjectSelector::target(TargetSpec::creature()),
                                         plus_one,
@@ -5962,7 +5999,7 @@ fn gogo_copies_the_announced_mode_but_each_trigger_decides_whether_to_pay() {
         else {
             panic!("expected the two real triggers and just one copy");
         };
-        assert_eq!(copy.chosen_modes, [1]);
+        assert_eq!(copy.bound.chosen_modes().as_slice(), [1]);
         assert_eq!(stacked.answers.chosen, [Target::Permanent(ori)]);
         assert_eq!(copy.answers.chosen, [Target::Permanent(other)]);
 
@@ -10340,7 +10377,7 @@ fn ardyn_replaces_types_color_and_base_pt_in_copiable_values() {
         let face = s.game().characteristics(copy);
         assert_eq!(face.name, "PuPu UFO");
         assert_eq!(face.types.types, [CardType::Creature].into());
-        assert_eq!(face.subtypes, ["Demon"]);
+        assert_eq!(face.subtypes.as_slice(), ["Demon"]);
         assert_eq!(face.colors, Colors::from_iter([Color::Black]));
         assert_eq!(face.pt(), (5, 5));
         assert!(face.keywords.has(Keyword::Flying));
@@ -10614,7 +10651,7 @@ fn fin_permanent_copies_use_a_tokens_created_characteristics() {
         let values = s.game().characteristics(copy);
         assert_eq!(values.name, bird_name, "{source}");
         assert_eq!(values.types.types, [CardType::Creature].into(), "{source}");
-        assert_eq!(values.subtypes, ["Bird"], "{source}");
+        assert_eq!(values.subtypes.as_slice(), ["Bird"], "{source}");
         assert_eq!(values.colors, [Color::Green].into(), "{source}");
         assert_eq!(values.pt(), (2, 2), "{source}");
         assert_eq!(
@@ -10774,7 +10811,12 @@ fn fin_double_faced_cards_use_the_shown_face_and_front_mana_value() {
                 });
                 assert_eq!(view.name, face.name);
                 assert_eq!(view.types, face.types, "{}", face.name);
-                assert_eq!(view.subtypes, face.subtypes, "{}", face.name);
+                assert_eq!(
+                    view.subtypes.as_slice(),
+                    face.subtypes.as_slice(),
+                    "{}",
+                    face.name
+                );
                 assert_eq!(view.colors, colors, "{}", face.name);
             }
         };
@@ -10908,10 +10950,9 @@ fn ragnarok_enters_as_a_new_object_with_only_the_combined_face() {
         entry.game_mut().state[source]
             .replacement_effects
             .push(ReplacementEffect::EntersTapped {
-                on: EntryScope::all(CardPredicate {
-                    named: Some(name.into()),
-                    ..Default::default()
-                }),
+                on: EntryScope::all(
+                    CardPredicate::default().with(|fields| fields.named = Some(name.into())),
+                ),
             });
         pay_for_meld(&mut entry);
         assert_eq!(
@@ -11939,10 +11980,8 @@ fn cloud_discount_with_a_false_condition_prices_every_host_untargeted() {
             CostModification::reduce(CostSubject::equip(), 2)
                 .if_targets(CostTarget::This)
                 .when(Condition::SourceMatches(
-                    managym::state::predicate::CardPredicate {
-                        equipped: true,
-                        ..Default::default()
-                    },
+                    managym::state::predicate::CardPredicate::default()
+                        .with(|fields| fields.equipped = true),
                 )),
         )];
         s.set_player_mana_pool(0, pool);
@@ -20483,9 +20522,17 @@ fn modal_activated_copy_keeps_repeated_bullets_without_reannouncement() {
     choose_mode(&mut s, 0);
     choose_mode(&mut s, 0);
     let original = top_ability(&s);
+    let bound = top_activation(&s).bound.clone();
     mimic(&mut s, gogo, 1, original);
     assert_ne!(top_ability(&s), original);
-    assert_eq!(top_activation(&s).chosen_modes, [0, 0]);
+    let copy = &top_activation(&s).bound;
+    assert_eq!(copy.chosen_modes().as_slice(), [0, 0]);
+    for segment in copy.segments() {
+        assert!(std::ptr::eq(
+            segment.effects(),
+            bound.segments()[0].effects()
+        ));
+    }
     settle(&mut s);
     assert_eq!(s.life(0), life + 4);
 }

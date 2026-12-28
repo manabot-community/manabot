@@ -242,7 +242,7 @@ fn sanar_makes_treasure_after_an_instant_and_wild_idea_finds_one() {
     assert_eq!(s.game().state[found].name, "Lightning Bolt");
     let definition = s.game().state[found].definition_id;
     assert_eq!(
-        s.game().state.players[0].known_hand.get(&definition),
+        s.game().state.fixture_hand(0).get(&definition),
         Some(&1),
         "the found card is revealed"
     );
@@ -576,10 +576,9 @@ fn spell_cost_modifiers_read_the_prepared_spell() {
     let source = card_of(&reduced, laureate);
     reduced.game_mut().state[source].statics.push(
         CostModification::reduce(
-            CostSubject::spells(CardPredicate {
-                colors_any: vec![Color::White],
-                ..Default::default()
-            }),
+            CostSubject::spells(
+                CardPredicate::default().with(|fields| fields.colors_any = vec![Color::White]),
+            ),
             1,
         )
         .into(),
@@ -999,10 +998,7 @@ fn copying_a_prepare_spell_preserves_its_rules_identity() {
         TriggeredAbility {
             condition: TriggerCondition::casts(
                 Actor::You,
-                CardPredicate {
-                    card_type: Some(CardType::Sorcery),
-                    ..Default::default()
-                },
+                CardPredicate::card_type(CardType::Sorcery),
             ),
             intervening_if: None,
             program: vec![Effect::CopyTriggeringObject].into(),
@@ -4387,8 +4383,9 @@ fn infusion_spells_efflorescence_follow_foolish_fate_withering_curse() {
     assert_eq!(zone_of(&s, lib_forest), Some(ZoneType::Hand));
     // Revealed card is recorded in player 0's known_hand (visible to opponent)!
     assert!(
-        s.game().state.players[0]
-            .known_hand
+        s.game()
+            .state
+            .fixture_hand(0)
             .get(&forest_def)
             .copied()
             .unwrap_or(0)
@@ -4460,8 +4457,9 @@ fn infusion_spells_efflorescence_follow_foolish_fate_withering_curse() {
     assert_eq!(zone_of(&s, f2_forest), Some(ZoneType::Hand));
     assert_eq!(zone_of(&s, f2_bear), Some(ZoneType::Hand));
     assert!(
-        s.game().state.players[0]
-            .known_hand
+        s.game()
+            .state
+            .fixture_hand(0)
             .get(&bear_def)
             .copied()
             .unwrap_or(0)
@@ -4926,7 +4924,8 @@ fn moment_of_reckoning_can_choose_zero_modes_without_targets() {
     let mut s = five_color_setup(&["Moment of Reckoning"]);
     cast_moment_of_reckoning(&mut s);
     assert!(crate::support::inspect::top_spell(&s)
-        .chosen_modes
+        .bound
+        .chosen_modes()
         .is_empty());
     settle(&mut s);
     s.assert_zone_size(0, ZoneType::Graveyard, 1);
@@ -4972,7 +4971,7 @@ fn moment_of_reckoning_repeated_modes_resolve_in_announced_order() {
         let mut s = s.clone();
         assert!(s.choose_target(Target::GraveyardCard(first)));
         assert!(s.choose_target(Target::GraveyardCard(second)));
-        assert_eq!(top_spell(&s).chosen_modes, [0, 0, 1, 1]);
+        assert_eq!(top_spell(&s).bound.chosen_modes().as_slice(), [0, 0, 1, 1]);
         // Targeting the Administrator also triggers its repartee ability.
         assert_eq!(s.game().state.stack_objects.len(), 2);
         resolve_top(&mut s);
@@ -5080,7 +5079,7 @@ fn moment_of_reckoning_copy_keeps_repeated_modes_and_retargets_each() {
     for target in [bear, angel] {
         assert!(s.choose_target(Target::Permanent(target)));
     }
-    assert_eq!(top_spell(&s).chosen_modes, [0, 0]);
+    assert_eq!(top_spell(&s).bound.chosen_modes().as_slice(), [0, 0]);
     resolve_top(&mut s);
     assert!(s.game().permanent_object(bear).is_none());
     assert!(s.game().permanent_object(angel).is_none());
@@ -5145,9 +5144,7 @@ fn geometers_arthropod_reads_stack_x_and_lki_when_countered() {
         assert!(hand(&branch, 0)
             .iter()
             .any(|id| branch.game().state[*id].name == "Forest"));
-        assert!(!branch.game().state.players[0]
-            .known_hand
-            .contains_key(&private));
+        assert!(!branch.game().state.fixture_hand(0).contains_key(&private));
         let library = library(&branch, 0);
         assert_eq!(library.last(), Some(&top[3]));
         assert!(library[..2].contains(&top[0]) && library[..2].contains(&top[2]));
@@ -5254,10 +5251,7 @@ fn paradox_surveyor_uses_the_library_face_mana_cost() {
     assert!(hand(&s, 0)
         .iter()
         .any(|id| s.game().state[*id].name == "Fblthp, Knows the Way"));
-    assert_eq!(
-        s.game().state.players[0].known_hand.get(&revealed),
-        Some(&1)
-    );
+    assert_eq!(s.game().state.fixture_hand(0).get(&revealed), Some(&1));
     let library = library(&s, 0);
     assert_eq!(library.last(), Some(&top[5]));
     assert!(top[..5]
@@ -6275,7 +6269,7 @@ fn visionarys_dance_casts_for_two_tokens_or_discards_for_a_private_pick() {
     select_card(&mut s, selected);
     assert_eq!(zone_of(&s, selected), Some(ZoneType::Hand));
     assert_eq!(zone_of(&s, other), Some(ZoneType::Graveyard));
-    assert!(!s.game().state.players[0].known_hand.contains_key(&def));
+    assert!(!s.game().state.fixture_hand(0).contains_key(&def));
 }
 
 #[test]
@@ -6823,7 +6817,7 @@ fn dinas_guidance_reveals_before_destination_and_shuffles_even_on_miss() {
         assert_eq!(library(&branch, 0).len(), remaining.len());
         if destination == ZoneType::Hand {
             assert_eq!(
-                branch.game().state.players[0].known_hand.get(&definition),
+                branch.game().state.fixture_hand(0).get(&definition),
                 Some(&1)
             );
         }
@@ -6889,7 +6883,7 @@ fn flow_state_takes_two_only_with_both_types_and_orders_the_private_remainder() 
             select_card(&mut s, top[2]);
             assert_eq!(hand(&s, 0).len(), 1);
         }
-        assert!(s.game().state.players[0].known_hand.is_empty());
+        assert!(s.game().state.fixture_hand(0).is_empty());
         assert_eq!(library(&s, 0).last(), Some(&top[3]));
     }
 }
@@ -7013,7 +7007,7 @@ fn mind_into_matter_draws_x_and_puts_mv_at_most_x_including_x_card() {
     let mut declined = s.clone();
     choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
     assert_eq!(hand(&declined, 0).len(), 5);
-    assert!(declined.game().state.players[0].known_hand.is_empty());
+    assert!(declined.game().state.fixture_hand(0).is_empty());
 
     let command = selection_command(&s, now(&s, artifact));
     s.assert_exact_restore(|s| {
@@ -7076,10 +7070,7 @@ fn page_loose_leaf_discards_a_namesake_and_reveals_to_the_first_spell() {
             let revealed = now(&s, pinned[2]);
             assert_eq!(zone_of(&s, revealed), Some(ZoneType::Hand));
             let definition = s.game().state[revealed].definition_id;
-            assert_eq!(
-                s.game().state.players[0].known_hand.get(&definition),
-                Some(&1)
-            );
+            assert_eq!(s.game().state.fixture_hand(0).get(&definition), Some(&1));
             assert!(after[..2].contains(&now(&s, pinned[0])));
             assert!(after[..2].contains(&now(&s, pinned[1])));
             assert_eq!(&after[2..], &before[..before.len() - 3]);
@@ -7323,10 +7314,7 @@ fn zimones_experiment_reveals_up_to_two_and_puts_creature_land_in_play_once() {
     assert_eq!(zone_of(&s, arbor), Some(ZoneType::Battlefield));
     assert_eq!(zone_of(&s, bear), Some(ZoneType::Hand));
     let definition = s.game().state[now(&s, bear)].definition_id;
-    assert_eq!(
-        s.game().state.players[0].known_hand.get(&definition),
-        Some(&1)
-    );
+    assert_eq!(s.game().state.fixture_hand(0).get(&definition), Some(&1));
     let remaining = library(&s, 0);
     for card in [island, instant, mountain] {
         assert!(remaining[..3].contains(&now(&s, card)));
@@ -10673,7 +10661,7 @@ fn composition_applied_geometry_ruling_copies_printed_token_and_copy_values() {
     let clone = permanent_of(&s, crate::support::inspect::now(&s, clone)).unwrap();
     let third = geometry(&mut s, clone);
     assert_eq!(composition_pt(&s, third), (6, 6));
-    let name = s.game().characteristics(third).name.clone();
+    let name = s.game().characteristics(third).name.to_string();
     assert_eq!(name.as_str(), "Gray Ogre");
 }
 
@@ -11698,7 +11686,7 @@ fn lorehold_miracle_declined_or_discarded_casts_nothing() {
     assert!(declined.game().state.stack_objects.is_empty());
     assert_eq!(hand(&declined, 0).len(), 2);
     // An unrevealed card stays unknown to the opponent.
-    assert!(declined.game().state.players[0].known_hand.is_empty());
+    assert!(declined.game().state.fixture_hand(0).is_empty());
     // {2} is left, which is no longer a price for the Bolt.
     let bolt = hand(&declined, 0)
         .into_iter()
@@ -11712,7 +11700,7 @@ fn lorehold_miracle_declined_or_discarded_casts_nothing() {
         .into_iter()
         .find(|&card| discarded.game().state[card].name == "Lightning Bolt")
         .unwrap();
-    assert_eq!(discarded.game().state.players[0].known_hand.len(), 1);
+    assert_eq!(discarded.game().state.fixture_hand(0).len(), 1);
     move_card(&mut discarded, bolt, ZoneType::Graveyard);
     resolve_top(&mut discarded);
     assert_eq!(discarded.action_space().kind, ActionSpaceKind::Priority);
@@ -12323,10 +12311,10 @@ fn petrified_hamlet_forgets_its_name_across_zones_and_copies() {
     abilities.push(ActivatedAbilityDefinition {
         effects: vec![Effect::BecomeCopy {
             what: ObjectSelector::This,
-            of: ObjectSelector::target(TargetSpec::permanent(CardPredicate {
-                named: Some("Petrified Hamlet".into()),
-                ..CardPredicate::default()
-            })),
+            of: ObjectSelector::target(TargetSpec::permanent(
+                CardPredicate::default()
+                    .with(|fields| fields.named = Some("Petrified Hamlet".into())),
+            )),
             exceptions: Vec::new(),
             retain_ability: false,
             duration: None,

@@ -185,6 +185,10 @@ pub enum CounterKind {
     Skewer,
     /// CR 122.1: no rules meaning of its own; Eluge makes a land an Island while it has one.
     Flood,
+    /// CR 122.1: no rules meaning of its own; Stocking the Pantry adds and removes it.
+    Supply,
+    /// CR 122.1: no rules meaning of its own; Unwilling Vessel adds it and counts every counter on it.
+    Possession,
 }
 
 impl CounterKind {
@@ -272,6 +276,8 @@ impl CounterKind {
             CounterKind::Saurian => "saurian",
             CounterKind::Skewer => "skewer",
             CounterKind::Flood => "flood",
+            CounterKind::Supply => "supply",
+            CounterKind::Possession => "possession",
         }
     }
 
@@ -310,7 +316,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 81] = [
+    pub const ALL: [CounterKind; 83] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -392,6 +398,8 @@ impl CounterKind {
         CounterKind::Saurian,
         CounterKind::Skewer,
         CounterKind::Flood,
+        CounterKind::Supply,
+        CounterKind::Possession,
     ];
 }
 
@@ -778,6 +786,44 @@ pub enum RoomDoor {
     #[serde(rename = "right_door_unlocked")]
     #[author(rename = "right_door_unlocked")]
     Right,
+}
+
+/// Which doors of a Room an effect may change (CR 709.5e): unlock a locked
+/// door, lock an unlocked door, or either ("lock or unlock a door").
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
+)]
+pub enum RoomDoorMode {
+    #[default]
+    Unlock,
+    Lock,
+    LockOrUnlock,
+}
+
+impl RoomDoorMode {
+    pub fn is_unlock(&self) -> bool {
+        *self == Self::Unlock
+    }
+
+    /// Whether this mode may change a door that is `unlocked` now.
+    pub fn changes(self, unlocked: bool) -> bool {
+        match self {
+            Self::Unlock => !unlocked,
+            Self::Lock => unlocked,
+            Self::LockOrUnlock => true,
+        }
+    }
 }
 
 impl RoomDoor {

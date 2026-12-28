@@ -254,7 +254,7 @@ fn cast_named(env: &mut Env, name: &str) {
                 .zones
                 .zone_objects(managym::state::zone::ZoneType::Hand, PlayerId(0))
                 .iter()
-                .map(|&o| g.state[o].name.clone())
+                .map(|&o| g.state[o].name.to_string())
                 .collect();
             panic!(
                 "no cast offer for {name}; step={:?}, pool={:?}, hand={hand:?}, offered={names:?}",

@@ -560,7 +560,7 @@ pub fn assert_sets_juggernaut_characteristics(
         vec![CardType::Creature],
         "{aura}: no longer an artifact"
     );
-    assert_eq!(set.subtypes, vec![subtype.to_string()], "{aura}");
+    assert_eq!(set.subtypes.as_slice(), [subtype], "{aura}");
     assert_eq!(set.colors, colors.iter().copied().collect(), "{aura}");
     assert_eq!(set.pt(), (1, 1), "{aura}");
     assert!(
@@ -633,7 +633,10 @@ pub fn assert_vehicle_subtype_replaced(aura: &str, subtype: &str) {
     cast(&mut s, aura);
     assert!(s.choose_target(Target::Permanent(vehicle)));
     settle(&mut s);
-    assert_eq!(s.game().characteristics(vehicle).subtypes, [subtype]);
+    assert_eq!(
+        s.game().characteristics(vehicle).subtypes.as_slice(),
+        [subtype]
+    );
 }
 
 pub fn assert_optional_revealed_search(name: &str, eligible: &[&str], excluded: &[&str]) {
@@ -676,10 +679,7 @@ pub fn assert_optional_revealed_search(name: &str, eligible: &[&str], excluded: 
             event,
             GameEvent::CardRevealed { owner: PlayerId(0), definition: shown } if *shown == definition
         )));
-        assert_eq!(
-            fork.game().state.players[0].known_hand.get(&definition),
-            Some(&1)
-        );
+        assert_eq!(fork.game().state.fixture_hand(0).get(&definition), Some(&1));
     }
 
     // Finding nothing still shuffles, without asking for a choice.
@@ -726,9 +726,7 @@ pub fn assert_required_library_search(name: &str, destination: managym::state::z
             assert!(!fork.game().state.events.iter().skip(event_cursor).any(|event|
                 matches!(event,GameEvent::CardRevealed {definition:shown,..} if *shown==definition)
             ));
-            assert!(!fork.game().state.players[0]
-                .known_hand
-                .contains_key(&definition));
+            assert!(!fork.game().state.fixture_hand(0).contains_key(&definition));
         }
     }
 }
@@ -760,9 +758,7 @@ pub fn assert_revealed_discard(spell: &str, eligible: &[&str]) {
     for id in hand {
         let face = &s.game().state[id];
         assert_eq!(
-            s.game().state.players[1]
-                .known_hand
-                .get(&face.definition_id),
+            s.game().state.fixture_hand(1).get(&face.definition_id),
             Some(&1)
         );
         assert_eq!(

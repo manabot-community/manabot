@@ -480,6 +480,10 @@ def _turn_history(player: managym.Player) -> str:
         parts.append(f"attacked with up to {power} total power at once")
     if count := history.combat_phases:
         parts.append(f"began {count} combat phase{'' if count == 1 else 's'}")
+    if count := history.postcombat_mains:
+        parts.append(
+            f"began {count} postcombat main phase{'' if count == 1 else 's'}"
+        )
     if count := history.end_steps:
         parts.append(f"began {count} end step{'' if count == 1 else 's'}")
     if count := history.loyalty_abilities_activated:
@@ -518,8 +522,12 @@ def _turn_history(player: managym.Player) -> str:
         )
     if count := history.creatures_left:
         parts.append(f"had {count} creature{'' if count == 1 else 's'} leave the battlefield")
+    if count := history.creatures_exiled:
+        parts.append(f"had {count} creature{'' if count == 1 else 's'} exiled from the battlefield")
     if count := history.foods_sacrificed:
         parts.append(f"sacrificed {count} Food{'' if count == 1 else 's'}")
+    if count := history.descended:
+        parts.append(f"descended {count} time{'' if count == 1 else 's'}")
     if count := history.plus_one_counters_put_on_creatures:
         parts.append(
             f"put {count} +1/+1 counter{'' if count == 1 else 's'} on creatures"
@@ -1136,6 +1144,8 @@ class _Renderer:
                 if relation.this_turn
                 else "waiting ends at your next turn"
                 if getattr(relation, "until_next_turn", False)
+                else "waiting ends at the end of your next turn"
+                if getattr(relation, "until_end_of_next_turn", False)
                 else "no stated expiry"
             )
         if relation.cost is not None:
@@ -1772,6 +1782,8 @@ class _Renderer:
             parts.append(f"chose {self.name(chosen)}")
         if permanent.dealt_damage_this_turn:
             parts.append("dealt damage this turn")
+        if permanent.damage_received_this_turn:
+            parts.append(f"was dealt {permanent.damage_received_this_turn} damage this turn")
         if permanent.has_dealt_damage:
             parts.append("has dealt damage")
         if permanent.has_dealt_damage_this_turn:

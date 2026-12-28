@@ -569,7 +569,10 @@ fn delney_doubles_ardents_trigger_when_a_manifest_enters() {
 
 fn face_up_trigger(subject: TriggerSubject, program: impl Into<Program>) -> TriggeredAbility {
     TriggeredAbility {
-        condition: TriggerCondition::TurnedFaceUp { subject },
+        condition: TriggerCondition::TurnedFaceUp {
+            subject,
+            by: Default::default(),
+        },
         intervening_if: None,
         program: program.into(),
     }
@@ -2643,10 +2646,9 @@ fn a_static_gated_on_a_solved_case_applies_only_while_solved() {
         .statics
         .push(StaticAbility::continuous(
             StaticScope::you_control(CardPredicate::creature()),
-            Some(Condition::SourceMatches(CardPredicate {
-                designation: Some(managym::state::permanent::Designation::Solved),
-                ..CardPredicate::default()
-            })),
+            Some(Condition::SourceMatches(CardPredicate::default().with(
+                |fields| fields.designation = Some(managym::state::permanent::Designation::Solved),
+            ))),
             vec![Modification::pump(1, 1)],
         ));
     enter_creatures(&mut s, 5);

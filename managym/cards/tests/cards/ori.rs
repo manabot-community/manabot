@@ -689,7 +689,7 @@ fn tutelage_opponent_top(s: &mut Scenario, names: &[&str]) -> Vec<ObjectId> {
             .unwrap_or_else(|| panic!("no remaining library copy of {name}"));
         top.push(object);
     }
-    state.players[player.0].known_library.forget_order();
+    state.fixture_library_mut(player.0).forget_order();
     for &object in top.iter().rev() {
         state
             .zones
@@ -2167,4 +2167,75 @@ fn dark_petition_adds_bbb_only_with_two_instants_or_sorceries_in_the_graveyard()
             "{spells}"
         );
     }
+}
+
+#[test]
+fn whirler_rogue_makes_thopters_that_tap_for_unblockability_while_summoning_sick() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{permanent_of, tapped},
+        play::{activate, enter_and_settle, select_cost_cards, settle},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Whirler Rogue", "Gray Ogre"]);
+    let rogue = enter_and_settle(&mut s, "Whirler Rogue");
+    let rogue = permanent_of(&s, rogue).unwrap();
+    let thopters = s.battlefield_permanents_named(0, "Thopter Token");
+    assert_eq!(thopters.len(), 2);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    activate(&mut s, rogue, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    select_cost_cards(&mut s);
+    settle(&mut s);
+    assert!(thopters.iter().all(|t| tapped(&s, *t)));
+}
+
+/// Oracle ruling: making a creature unblockable after it was blocked does not
+/// remove the blocker.
+#[test]
+fn whirler_rogue_unblockable_after_blockers_leaves_the_attacker_blocked() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        inspect::permanent_of,
+        play::{
+            activate, attack_with, choose, enter_and_settle, pass_until, select_cost_cards, settle,
+        },
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::game_object::Target,
+    };
+
+    let mut s = combat_priority_setup(&["Whirler Rogue", "Gray Ogre", "Hill Giant"]);
+    let rogue = enter_and_settle(&mut s, "Whirler Rogue");
+    let rogue = permanent_of(&s, rogue).unwrap();
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    choose(&mut s, |a| {
+        matches!(
+            a,
+            Action::DeclareBlocker {
+                attacker: Some(_),
+                ..
+            }
+        )
+    });
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, rogue, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    select_cost_cards(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(
+        s.life(1),
+        20,
+        "the blocked Ogre deals no damage to the player"
+    );
 }

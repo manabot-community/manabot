@@ -1973,7 +1973,7 @@ mod tests {
         let land_names: Vec<String> = format::eligible_cards()
             .filter(|card| card.types.is_land() && card.back_face.is_none())
             .take(70)
-            .map(|card| card.name.clone())
+            .map(|card| card.name.to_string())
             .collect();
         assert_eq!(land_names.len(), 70);
         let mut deck: BTreeMap<String, usize> =
@@ -2626,44 +2626,56 @@ mod tests {
 
     #[test]
     fn empty_non_terminal_action_space_is_a_slot_error() {
+        use crate::agent::action::Action;
         use crate::flow::decision::{Decision, ManaProduction};
 
         for skip_trivial in [false, true] {
             let prepared_vector = || {
                 let mut vector = VectorEnv::new(2, 7, skip_trivial, [PlayerPolicy::Agent; 2]);
                 vector.reset_all(sample_player_configs()).unwrap();
-                // Advance to the second keep, which will enter the malformed mana decision.
+                // Finish opening choices before injecting the next rules decision.
                 vector.step(&[0, 0]).unwrap();
-                vector.envs[0]
-                    .fixture_game_mut()
-                    .suspend_rule_decision(Decision::ManaChoice {
-                        player: PlayerId(0),
-                        choices: Vec::new(),
-                        production: ManaProduction::Output {
-                            source: None,
-                            tapped: None,
-                            then: vec![],
-                        },
-                        resume: None,
-                    });
-                vector
+                vector.step(&[0, 0]).unwrap();
+                let game = vector.envs[0].fixture_game_mut();
+                let (pass, player) = game
+                    .action_space()
+                    .unwrap()
+                    .actions
+                    .iter()
+                    .enumerate()
+                    .find_map(|(index, action)| match action {
+                        Action::PassPriority { player } => Some((index, *player)),
+                        _ => None,
+                    })
+                    .unwrap();
+                game.suspend_rule_decision(Decision::ManaChoice {
+                    player,
+                    choices: Vec::new(),
+                    production: ManaProduction::Output {
+                        source: None,
+                        tapped: None,
+                        then: vec![],
+                    },
+                    resume: None,
+                });
+                (vector, [pass as i64, 0])
             };
 
             let expected = "empty non-terminal action space: Modal";
-            let mut strict = prepared_vector();
+            let (mut strict, actions) = prepared_vector();
             let pre_step_frame = frame_json(&strict.envs[0]);
             let error = strict
-                .step_into(&[0, 0], None, |_, _, _, _, _| {
+                .step_into(&actions, None, |_, _, _, _, _| {
                     panic!("strict step must return the first slot error")
                 })
                 .unwrap_err();
             assert!(error.0.starts_with(expected), "{error}");
             assert!(!strict.envs[0].is_game_over());
 
-            let mut isolated = prepared_vector();
+            let (mut isolated, actions) = prepared_vector();
             let writes = Mutex::new(Vec::new());
             let outcomes = isolated
-                .step_isolated_into(&[0, 0], &[true; 2], |slot, obs, _, done, _| {
+                .step_isolated_into(&actions, &[true; 2], |slot, obs, _, done, _| {
                     writes.lock().unwrap().push(slot);
                     assert!(!done);
                     assert!(!obs.action_space.actions.is_empty());

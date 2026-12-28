@@ -200,6 +200,20 @@ pub(super) fn player_programs(
         }
         programs.extend(hits);
     }
+    if reads.reads(HistoryMask::DIED_THIS_TURN) {
+        // Each death contributes once, including tokens. Use the creature
+        // types it showed on the battlefield, without exposing its identity.
+        for death in turn
+            .died_this_turn()
+            .iter()
+            .filter(|death| death.controller == seat)
+        {
+            programs.push(fact(
+                TextTerm::CreaturesDiedThisTurn,
+                program(&death.creature_types)?,
+            ));
+        }
+    }
     if reads.reads(HistoryMask::DAMAGE_DEALT_LOG) {
         for (combat, colors, amount) in turn.damage_totals(seat) {
             let colors: crate::state::mana::Colors = crate::state::mana::Color::COLORS
@@ -367,6 +381,7 @@ fn player_history(
     count!(MaxAttackBatchPower, max_attack_batch_power);
     count!(CombatPhases, combat_phases);
     count!(EndSteps, end_steps);
+    count!(PostcombatMains, postcombat_mains);
     count!(PlaysOutsideHand);
     count!(CardsLeftGraveyard);
     count!(CardsPutIntoExile);
@@ -374,7 +389,9 @@ fn player_history(
     count!(DilemmasFaced);
     count!(PermanentsReturnedToHand);
     count!(CreaturesLeft);
+    count!(CreaturesExiled);
     count!(FoodsSacrificed);
+    count!(Descended);
     count!(SpellsCast);
 
     for (fact, enabled, spelling) in [
@@ -487,6 +504,15 @@ pub(super) fn permanent_programs(
             }
         }
     }
+    if reads.reads(HistoryMask::DAMAGE_RECEIVED_AMOUNT) {
+        let received = turn.damage_received_by(permanent.object);
+        if received > 0 {
+            programs.push(fact(
+                TextTerm::DamageReceivedThisTurn,
+                number(i32::try_from(received).unwrap_or(i32::MAX)),
+            ));
+        }
+    }
     flag(
         programs,
         reads.reads(HistoryMask::ATTACKS) && turn.attack_count(permanent.object) > 0,
@@ -560,6 +586,15 @@ pub(super) fn permanent_programs(
                     .filter(|_| current && term == TextTerm::AbilityResolved)
                 {
                     ability_use(programs, term, count as i32, &public_activation(ability))?;
+                }
+                continue;
+            }
+            if let AbilitySlot::Static(index) = key.slot {
+                let current = key.set
+                    == AbilitySet::Printed(game.state[permanent.object].definition_id)
+                    && !game.state[permanent.object].is_face_down();
+                if let Some(ability) = view.static_abilities.get(index).filter(|_| current) {
+                    ability_use(programs, term, count as i32, ability)?;
                 }
                 continue;
             }
@@ -638,7 +673,7 @@ fn ability_use(
 
 impl Projection<'_> {
     pub(super) fn combat_history_edges(&mut self) {
-        let game = self.game;
+        let game = self.view.game;
         let turn = &game.state.turn;
         let mut hits = BTreeSet::new();
         if self.reads.reads(HistoryMask::COMBAT_HITS) {
@@ -665,8 +700,8 @@ impl Projection<'_> {
     ) {
         let mut targets: Vec<_> = objects
             .filter_map(|object| {
-                let id = self.game.state.permanent_of(object)?;
-                let permanent = self.game.state.permanents[id].as_ref()?;
+                let id = self.view.game.state.permanent_of(object)?;
+                let permanent = self.view.game.state.permanents[id].as_ref()?;
                 let &node = self.cards.get(&object)?;
                 Some((permanent.id, node))
             })

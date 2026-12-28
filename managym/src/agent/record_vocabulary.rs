@@ -313,6 +313,7 @@ pub(crate) const PLAYER_HISTORY_WITNESS: PlayerTurnHistory = PlayerTurnHistory {
     max_attack_batch_power: 1,
     combat_phases: 1,
     end_steps: 1,
+    postcombat_mains: 1,
     flipped_coin: true,
     plays_outside_hand: 1,
     cards_left_graveyard: 1,
@@ -321,7 +322,9 @@ pub(crate) const PLAYER_HISTORY_WITNESS: PlayerTurnHistory = PlayerTurnHistory {
     dilemmas_faced: 1,
     permanents_returned_to_hand: 1,
     creatures_left: 1,
+    creatures_exiled: 1,
     foods_sacrificed: 1,
+    descended: 1,
 };
 
 fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
@@ -545,13 +548,13 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         EndOfCombat, WhileYouControlAffected, WhileAttached,
     );
     let two = OfferedMana::new(&ManaCost::parse("{2}")).expect("plain cost");
-    witnesses!(out, CastAlternative; PayCountersManaValue(counter), Free, Permission, Warp, FaceDown, Cost(0), Mana(two), TextSwap(TextSwap::Cleave));
+    witnesses!(out, CastAlternative; PayCountersManaValue(counter), Discard, Free, Permission, Warp, FaceDown, Cost(0), Mana(two), TextSwap(TextSwap::Cleave));
     register_rules::<CastAlternative>(out, &CastAlternative::TextSwap(TextSwap::Overload));
     witnesses!(out, CastChoiceStep; Alternative(0), Additional(0), Casualty(0), Conspire(0));
     witnesses!(out, SpellProfile; Front, Adventure, Omen, BackFace, FaceDown, SplitLeft, SplitRight, Prototype, Swapped(TextSwap::Cleave));
     register_rules::<SpellProfile>(out, &SpellProfile::Swapped(TextSwap::Overload));
     witnesses!(out, ZoneType; Library, Hand, Battlefield, Graveyard, Stack, Exile, Command);
-    witnesses!(out, How; Tapped, Sacrificed, Exiled, Discarded, Returned, Beheld, Blighted, Exerted, Chosen, LibraryBottom, CounterRemoved(counter), Unattached);
+    witnesses!(out, How; Tapped, Sacrificed, Exiled, Discarded, Returned, Beheld, Blighted, Exerted, Chosen, LibraryBottom, CounterRemoved(counter), Unattached, Revealed);
     witnesses!(out, Toward;
         Printed, Waterbend, Crew, Alternative, Convoke, Improvise, Delve, Bargain,
         Forage, Saddle, Station, GraveyardExile, Teamwork, LinkedExile, Casualty, Conspire,
@@ -588,13 +591,13 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         SpellsCast, PlusOneCountersPutOnCreatures, CountersPutOnCreatures, DamageTaken, CombatDamageTaken,
         NoncombatDamageTaken, PlaysOutsideHand,
         CardsLeftGraveyard, CardsPutIntoExile, TokensCreated, DilemmasFaced,
-        PermanentsReturnedToHand, CreaturesLeft, FoodsSacrificed,
+        PermanentsReturnedToHand, CreaturesLeft, CreaturesExiled, FoodsSacrificed, Descended,
     );
     witnesses!(out, HistoryTurn; ThisTurn, LastTurn);
     register_rules(
         out,
         &AdditionalCombat {
-            attackers: Some(CardPredicate::creature()),
+            attackers: Some(creature().with(|fields| fields.face_down = true)),
             followed_by_main: true,
             after_main: true,
         },
@@ -622,6 +625,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, SpendPredicate;
         Spell(CardPredicate::subtype("Lesson")),
         Activated { source: CardPredicate::subtype("Wizard"), equip: false, permanent: false },
+        UnlockDoor, TurnFaceUp,
     );
     register_rules(out, &SpendPredicate::equip());
     let whose = Whose {
@@ -631,6 +635,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, StaticScope;
         Matching { whose, predicate: predicate(), another: true },
         This, Attached, AttachedToThis(predicate()), SpellsYouControl(creature()), AllObjects,
+        YourCreaturesAndCreatureCards,
         AttackingYou(creature()), AttackingOpponent(creature()), AttackingEnchantedPlayer,
     );
     witnesses!(out, EntryScope;
@@ -739,6 +744,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         PreventNext { then: vec![] },
         PreventNextAmount(1),
         PreventAndRetaliate,
+        PreventAndMill { who: Actor::Opponent },
         ReplaceWithCounters(counter),
         RedirectNext { amount: 1, to: RedirectTarget::Selected },
     );
@@ -750,7 +756,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, PlayFace; Any, FrontOnly, TransformedBack, AdventureOnly, BestowOnly);
     witnesses!(out, PlayCost;
         Normal, OwnManaCost, WithoutPayingManaCost, Mana(ManaCost::parse("{1}")),
-        Sneak(Some(ManaCost::parse("{1}"))), WaterbendManaValue, Foretell, PayLifeManaValue, PayCountersManaValue(counter),
+        Sneak(Some(ManaCost::parse("{1}"))), WaterbendManaValue, Foretell, PayLifeManaValue, PayCountersManaValue(counter), Discard,
         BeamMeUp(ManaCost::parse("{1}")), GrantedBeamMeUp,
         Miracle(ManaCost::parse("{1}")),
     );
@@ -827,7 +833,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Tap(tap(), toward),
         Discard,
         AnyOf(vec![vec![CostComponent::Life(1)]]),
-        Exile { what: this.clone() },
+        Exile { what: this.clone(), linked: true },
         Behold { predicate: predicate(), remaining: 1, exile: false, creature_type: None },
         BeholdChosenType { predicate: predicate(), count: 1, scope: None },
         Choose(Box::new(ObjectClause::creature_you_control())),
@@ -893,7 +899,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ReturnToHand(sacrifice()),
         RemoveCounters { from: this.clone(), kind: Some(counter), count: 1 },
         RemoveCountersX { from: this.clone(), kind: counter },
-        Exile { what: this.clone() },
+        Exile { what: this.clone(), linked: true },
         Behold { predicate: creature(), count: 1, exile: false },
         Choose(Box::new(ObjectClause::creature_you_control())),
         DiscardAtRandom,
@@ -1291,6 +1297,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         out,
         &TriggerCondition::TurnedFaceUp {
             subject: TriggerSubject::This,
+            by: Actor::AnyPlayer,
         },
     );
     register_rules(

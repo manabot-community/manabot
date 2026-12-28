@@ -1,4 +1,4 @@
-//! Price spells and activated abilities during announcement (CR 601.2f, 602.2b, 606.5).
+//! Price spells, activated abilities and special actions (CR 601.2f, 602.2b, 606.5, 116.2).
 
 use super::{
     game::{ActivationSource, CastChoices, Game},
@@ -6,8 +6,8 @@ use super::{
     statics::{Asker, LayerBoard},
 };
 use crate::state::{
-    ability::EffectValue,
-    card::{ActivatedAbilityDefinition, StaticAbility},
+    ability::{clause_requirements, EffectValue, TargetRequirement},
+    card::{ActivatedAbilityDefinition, PrintedCharacteristics, StaticAbility},
     cost_modification::{
         CastOrigin, CostChange, CostModification, CostSubject, CostTarget, ManaAmount,
     },
@@ -18,7 +18,7 @@ use crate::state::{
     zone::ZoneType,
 };
 use smallvec::SmallVec;
-use std::sync::Arc;
+use std::{borrow::Cow, cell::LazyCell, sync::Arc};
 
 /// A functioning battlefield or command-zone modifier, indexed by the payer.
 #[derive(Clone, Debug, PartialEq)]
@@ -26,6 +26,65 @@ pub(super) struct CostModifierSource {
     pub object: ObjectId,
     pub controller: PlayerId,
     pub modifier: Arc<CostModification>,
+}
+
+/// All doors a player can unlock share that player’s modifiers.
+/// Combine unfloored, fixed generic reductions (CR 118.7b, 601.2f).
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum UnlockCosts {
+    GenericReduction(u8),
+    Modifiers(Vec<CostModifierSource>),
+}
+
+impl Default for UnlockCosts {
+    fn default() -> Self {
+        Self::GenericReduction(0)
+    }
+}
+
+impl UnlockCosts {
+    pub(super) fn from_sources(sources: Vec<CostModifierSource>) -> Self {
+        let total = sources
+            .iter()
+            .try_fold(0u8, |sum, source| match source.modifier.as_ref() {
+                CostModification {
+                    change:
+                        CostChange::Reduce {
+                            amount: ManaAmount::Generic(EffectValue::Fixed(value)),
+                            minimum_mana: 0,
+                        },
+                    condition: None,
+                    target: None,
+                    ..
+                } => Some(sum.saturating_add(generic_amount(*value))),
+                _ => None,
+            });
+        match total {
+            Some(amount) => Self::GenericReduction(amount),
+            None => Self::Modifiers(sources),
+        }
+    }
+
+    pub(super) fn price(&self, game: &Game, cost: ManaCost) -> ManaCost {
+        match self {
+            Self::GenericReduction(0) => cost,
+            Self::GenericReduction(amount) => {
+                cost.reduced_by(&ManaCost::default().with_generic(*amount))
+            }
+            Self::Modifiers(sources) => game.price_special_action(cost, sources),
+        }
+    }
+}
+
+fn price_requirements<'a>(
+    face: &'a PrintedCharacteristics,
+    cast: &CastChoices,
+) -> Cow<'a, [TargetRequirement]> {
+    clause_requirements(super::spell_program::candidate_clauses(
+        face,
+        &[],
+        &cast.announced_costs,
+    ))
 }
 
 fn cost_modification(ability: &StaticAbility) -> Option<&CostModification> {
@@ -255,10 +314,11 @@ impl Game {
             })
             || self.with_layer_board(|board| {
                 board.play_rules.iter().any(|rules| {
-                    rules.spell_cost_modifiers.iter().any(|source| {
-                        source.modifier.target.is_some()
-                            && matches!(source.modifier.subject, CostSubject::Spells { .. })
-                    })
+                    !rules.target_life_costs.is_empty()
+                        || rules.spell_cost_modifiers.iter().any(|source| {
+                            source.modifier.target.is_some()
+                                && matches!(source.modifier.subject, CostSubject::Spells { .. })
+                        })
                 })
             })
     }
@@ -319,7 +379,7 @@ impl Game {
         asker: Asker<'_>,
     ) -> bool {
         origin.matches(self.casting_zone(object))
-            && cast.matches_spell(self, object, predicate, asker)
+            && (predicate.is_default() || cast.matches_spell(self, object, predicate, asker))
     }
 
     /// Spell price changes recorded on `player` by resolved effects ("artifact
@@ -432,6 +492,108 @@ impl Game {
         complete.then(|| self.price_spell_cost(player, object, cast, targets, cost))
     }
 
+    /// Life the spell's caster must also pay from static additional life costs
+    /// ("spells your opponents cast that target this creature cost an
+    /// additional 3 life", CR 118.8, 601.2f). Each source counts once. Before
+    /// targets are chosen, a target-dependent cost counts only if every
+    /// candidate would owe it, so a spell stays castable at other targets.
+    pub(crate) fn effective_spell_life_cost(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: &CastChoices,
+        targets: Option<&[Target]>,
+    ) -> u32 {
+        if self.with_layer_board(|board| {
+            let rules = &board.play_rules[player.0];
+            rules.spell_cost_modifiers.is_empty() && rules.target_life_costs.is_empty()
+        }) {
+            return 0;
+        }
+        let board = self.layer_board();
+        let rules = &board.play_rules[player.0];
+        let card_ref = cast.spell(&self.state[object]);
+        let requirements = LazyCell::new(|| price_requirements(card_ref, cast));
+        let mut life = 0u32;
+        let mut charge = |source: &CostModifierSource, target: Option<&CostTarget>| {
+            let modifier = &*source.modifier;
+            let CostChange::IncreaseLife(value) = &modifier.change else {
+                return;
+            };
+            if !self.spell_modifier_applies(
+                modifier,
+                source.controller,
+                Some(source.object),
+                object,
+                cast,
+            ) {
+                return;
+            }
+            if let Some(test) = target {
+                let taxed = |target| {
+                    self.target_multiplier(
+                        test,
+                        source.controller,
+                        source.object,
+                        std::iter::once(target),
+                    ) > 0
+                };
+                let owed = match targets {
+                    Some(chosen) => chosen.iter().copied().any(taxed),
+                    // Before selection, only a required clause with no untaxed
+                    // legal choice can force payment.
+                    None => requirements.iter().filter(|req| req.min > 0).any(|req| {
+                        let mut legal = self
+                            .legal_spell_targets(player, object, card_ref, req)
+                            .peekable();
+                        legal.peek().is_some() && legal.all(taxed)
+                    }),
+                };
+                if !owed {
+                    return;
+                }
+            }
+            let amount = self.spell_cost_value(
+                value,
+                source.controller,
+                Some(source.object),
+                card_ref,
+                &cast.announced_costs,
+            );
+            life = life.saturating_add(amount.max(0) as u32);
+        };
+        for source in &rules.spell_cost_modifiers {
+            charge(source, source.modifier.target.as_ref());
+        }
+        if !rules.target_life_costs.is_empty() {
+            if let Some(chosen) = targets {
+                // CR 115.3 allows repeated targets across clauses. Each ability
+                // applies once even when its source is targeted more than once.
+                let mut objects: SmallVec<[_; 4]> = chosen
+                    .iter()
+                    .filter_map(|target| match target {
+                        Target::Permanent(id) => Some(self.live_permanent(*id).object),
+                        _ => None,
+                    })
+                    .collect();
+                objects.sort_unstable();
+                objects.dedup();
+                for id in objects {
+                    if let Some(costs) = rules.target_life_costs.get(&id) {
+                        for source in costs {
+                            charge(source, None);
+                        }
+                    }
+                }
+            } else {
+                for source in rules.target_life_costs.values().flatten() {
+                    charge(source, source.modifier.target.as_ref());
+                }
+            }
+        }
+        life
+    }
+
     pub(super) fn price_spell_cost(
         &self,
         player: PlayerId,
@@ -461,10 +623,7 @@ impl Game {
         let board = self.layer_board();
         let battlefield = &board.play_rules[player.0].spell_cost_modifiers;
         let permission = self.cast_play_permission(object, cast);
-        let requirements = std::cell::LazyCell::new(|| {
-            super::spell_program::SpellProgram::new(card_ref, &[], &cast.announced_costs)
-                .requirements()
-        });
+        let requirements = LazyCell::new(|| price_requirements(card_ref, cast));
         let candidates = || {
             requirements.iter().flat_map(|requirement| {
                 self.legal_spell_targets(player, object, card_ref, requirement)
@@ -714,13 +873,19 @@ impl Game {
             })
     }
 
-    /// The mana paid to plot `object` from hand: increases, then generic-only
-    /// reductions (CR 601.2f, 118.7b, 702.170a).
     pub(crate) fn plot_cost(&self, player: PlayerId, object: ObjectId) -> Option<ManaCost> {
         let cost = self.state.object(object).ok()?.plot()?;
         let board = self.layer_board();
-        let prices = board.play_rules[player.0]
-            .plot_cost_modifiers
+        Some(self.price_special_action(
+            cost.clone(),
+            &board.play_rules[player.0].plot_cost_modifiers,
+        ))
+    }
+
+    /// Plotting and unlocking apply increases before generic reductions
+    /// (CR 601.2f, 118.7b, 702.170a, 709.5e).
+    fn price_special_action(&self, cost: ManaCost, modifiers: &[CostModifierSource]) -> ManaCost {
+        let prices = modifiers
             .iter()
             .filter(|source| {
                 self.modifier_condition(
@@ -735,7 +900,7 @@ impl Game {
                     self.bound_value(value, source.controller, Some(source.object), None)
                 })
             });
-        Some(apply_activation_prices(cost.clone(), prices))
+        apply_activation_prices(cost, prices)
     }
 
     pub(super) fn price_card_activation_cost(
@@ -815,7 +980,10 @@ impl Game {
                     CostSubject::ThisActivated { ability: kind } => {
                         source.object == object && kind.is_none_or(|kind| ability.is_kind(kind))
                     }
-                    CostSubject::This | CostSubject::Spells { .. } | CostSubject::Plot => false,
+                    CostSubject::This
+                    | CostSubject::Spells { .. }
+                    | CostSubject::Plot
+                    | CostSubject::Unlock => false,
                 };
                 if !subject
                     || !self.modifier_condition(
@@ -906,7 +1074,10 @@ impl Game {
             CostSubject::ThisActivated { ability: kind } => {
                 source.object == object && kind.is_none_or(|kind| ability.is_kind(kind))
             }
-            CostSubject::This | CostSubject::Spells { .. } | CostSubject::Plot => false,
+            CostSubject::This
+            | CostSubject::Spells { .. }
+            | CostSubject::Plot
+            | CostSubject::Unlock => false,
         };
         subject
             && source
@@ -1103,6 +1274,54 @@ fn activation_increases_precede_even_earlier_reductions_with_floors() {
 #[cfg(test)]
 mod activation_price_tests {
     use super::*;
+
+    #[test]
+    fn unlock_costs_match_ordered_pricing() {
+        use crate::state::{ability::Condition, mana::SpendingContext, player::PlayerConfig};
+        let players =
+            ["a", "b"].map(|name| PlayerConfig::new(name, [("Island".into(), 40)].into()));
+        let mut game = Game::new(Vec::from(players), 244, true);
+        game.keep_opening_hands();
+        let controller = game.active_player();
+        let id = game
+            .scenario_force_battlefield(controller, "Island", true)
+            .unwrap();
+        let object = game.permanent_object(id).unwrap();
+        let check = |modifiers: Vec<CostModification>| {
+            let sources: Vec<_> = modifiers
+                .into_iter()
+                .map(|modifier| CostModifierSource {
+                    object,
+                    controller,
+                    modifier: Arc::new(modifier),
+                })
+                .collect();
+            let unlock = UnlockCosts::from_sources(sources.clone());
+            for printed in ["0", "2", "U", "3UB"] {
+                let cost = ManaCost {
+                    purpose: SpendingContext::UnlockDoor,
+                    ..ManaCost::parse(printed)
+                };
+                assert_eq!(
+                    unlock.price(&game, cost.clone()),
+                    game.price_special_action(cost, &sources)
+                );
+            }
+        };
+        let reduce = |n: i32| CostModification::reduce(CostSubject::Unlock, n);
+        check(vec![]);
+        check(vec![reduce(1), reduce(1)]);
+        check(vec![reduce(-1), reduce(300), reduce(1)]);
+        for other in [
+            CostModification::increase(CostSubject::Unlock, 2),
+            CostModification::reduce_with_floor(CostSubject::Unlock, 3, 2),
+            CostModification::reduce(CostSubject::Unlock, ManaCost::parse("U")),
+            reduce(2).when(Condition::DuringCombat),
+        ] {
+            check(vec![other.clone(), reduce(1)]);
+            check(vec![reduce(1), other]);
+        }
+    }
 
     /// CR 601.2f: Agatha's floored reduction and Blossoming Tortoise's
     /// unfloored one give {0} from {2} in either entry order.

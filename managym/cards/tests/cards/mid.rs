@@ -1147,7 +1147,7 @@ fn cr_611_2c_sungold_sentinel_binds_each_named_color_when_it_resolves() {
         assert!(abilities.contains(&StaticAbility::HexproofFrom(SourceQuality::Color(color))));
         assert!(abilities.iter().any(|a| matches!(a,
             StaticAbility::BlockRestriction(rule) if matches!(rule.restriction.as_ref(), BlockRestriction::CantBeBlockedBy(p)
-                if p.colors_any == vec![color] && p.source_relation.is_none()))));
+                if p.wire().colors_any == vec![color] && p.source_relation().is_none()))));
     }
     assert_eq!(
         abilities
@@ -1231,8 +1231,8 @@ fn cr_509_1b_sungold_sentinel_bound_red_cant_be_blocked_by_red_creatures_only() 
     clear_summoning_sickness(&mut s, sentinel);
     let red = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let green = s.force_permanent_on_battlefield(1, "Llanowar Elves");
-    let mut restriction = managym::state::predicate::CardPredicate::default();
-    restriction.colors_any = vec![Color::Red];
+    let restriction = managym::state::predicate::CardPredicate::default()
+        .with(|w| w.colors_any = vec![Color::Red]);
     until_end_of_turn(
         &mut s,
         sentinel,
@@ -1799,8 +1799,9 @@ fn siphon_insight_keeps_the_owners_library_knowledge_the_same_either_way() {
         let mut s = five_color_setup(&["Siphon Insight", "Forest", "Hill Giant"]);
         let top = pin_library_top(&mut s, 1, &["Forest", "Hill Giant", "Forest"]);
         let known = s.game().state[top[0]].definition_id;
-        s.game_mut().state.players[1]
-            .known_library
+        s.game_mut()
+            .state
+            .fixture_library_mut(1)
             .own
             .insert(0, known);
         cast(&mut s, "Siphon Insight");
@@ -1809,7 +1810,7 @@ fn siphon_insight_keeps_the_owners_library_knowledge_the_same_either_way() {
         pass_until(&mut s, ActionSpaceKind::LookAndSelect);
         select_card(&mut s, top[pick]);
         settle(&mut s);
-        let knowledge = &s.game().state.players[1].known_library;
+        let knowledge = s.game().state.fixture_library(1);
         assert!(knowledge.own.is_empty(), "pick {pick}: {knowledge:?}");
         assert!(knowledge.public.is_empty(), "pick {pick}");
         // CR 401.2: the caster alone remembers the card they bottomed.

@@ -48,7 +48,7 @@ ROOT_ITEM = re.compile(
     r"(?://[^\n]*\n\s*)*mod\s+(?P<module>\w+)\s*;)"
 )
 # The files in `data/` that hold no set of cards.
-SHARED_DATA = {"emblems.json", "meld_results.json", "tokens.json"}
+SHARED_DATA = {"dungeons.json", "emblems.json", "meld_results.json", "tokens.json"}
 
 
 @dataclass(frozen=True)

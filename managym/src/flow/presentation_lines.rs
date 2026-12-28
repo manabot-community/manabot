@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::flow::view::View;
 use crate::{
     cards::content_pack::default_content_pack,
     experience::{
@@ -92,19 +93,19 @@ impl Game {
         (name, key)
     }
 
-    fn can_name_object(&self, object: ObjectId, viewer: PlayerId) -> bool {
+    fn can_name_object(&self, object: ObjectId, view: &View<'_>) -> bool {
         self.object_lki(object).is_some()
-            || self.visible_reference(object, viewer).object.is_some()
+            || view.reference(object).object.is_some()
             || self.public_spell_lki(object).is_some()
     }
 
     fn named_object(
         &self,
         object: ObjectId,
-        viewer: PlayerId,
+        view: &View<'_>,
         labels: &mut PresentationLabels,
     ) -> Option<ObjectRenderId> {
-        if !self.can_name_object(object, viewer) {
+        if !self.can_name_object(object, view) {
             return None;
         }
         let id = self.object_event_ref(object)?.into();
@@ -161,10 +162,10 @@ impl Game {
         &self,
         object: ObjectId,
         stack: StackRenderId,
-        viewer: PlayerId,
+        view: &View<'_>,
         labels: &mut PresentationLabels,
     ) {
-        if self.can_name_object(object, viewer) && self.object_event_ref(object).is_some() {
+        if self.can_name_object(object, view) && self.object_event_ref(object).is_some() {
             let (name, key) = self.object_label(object);
             labels.stack(stack, name, key);
         }
@@ -182,16 +183,16 @@ impl Game {
     fn named_target(
         &self,
         target: Target,
-        viewer: PlayerId,
+        view: &View<'_>,
         labels: &mut PresentationLabels,
     ) -> Option<SubjectRef> {
         Some(match target {
             Target::Player(player) => SubjectRef::Player { id: seat(player) },
             Target::Permanent(p) => SubjectRef::Object {
-                id: self.named_object(self.permanent_or_lki_object(p)?, viewer, labels)?,
+                id: self.named_object(self.permanent_or_lki_object(p)?, view, labels)?,
             },
             Target::GraveyardCard(card) | Target::ExiledCard(card) => SubjectRef::Object {
-                id: self.named_object(card, viewer, labels)?,
+                id: self.named_object(card, view, labels)?,
             },
             Target::StackSpell(spell) => SubjectRef::Stack {
                 id: self.named_spell(spell, labels)?,
@@ -199,7 +200,7 @@ impl Game {
             Target::StackAbility(id) => {
                 let source = self.stack_ability_source(id)?;
                 let stack = StackRenderId(id.0.into());
-                self.name_stack_source(source, stack, viewer, labels);
+                self.name_stack_source(source, stack, view, labels);
                 SubjectRef::Stack { id: stack }
             }
         })
@@ -212,7 +213,7 @@ impl Game {
         targets: &[Target],
         stack: StackRenderId,
         source: &PresentationLabels,
-        viewer: PlayerId,
+        view: &View<'_>,
     ) -> Vec<PresentationLine> {
         let id = stack.0.to_string();
         let name = source.stacks.get(&id);
@@ -230,7 +231,7 @@ impl Game {
             .iter()
             .filter_map(|target| {
                 let mut labels = PresentationLabels::default();
-                let target = self.named_target(*target, viewer, &mut labels)?;
+                let target = self.named_target(*target, view, &mut labels)?;
                 if let Some(name) = name {
                     labels.stack(stack, name.clone(), key);
                 }
@@ -286,12 +287,12 @@ impl Game {
         objects: &[ObjectId],
         power: i32,
         toughness: i32,
-        viewer: PlayerId,
+        view: &View<'_>,
     ) -> Vec<PresentationLine> {
         let mut labels = PresentationLabels::default();
         let objects: Vec<ObjectRenderId> = objects
             .iter()
-            .filter_map(|object| self.named_object(*object, viewer, &mut labels))
+            .filter_map(|object| self.named_object(*object, view, &mut labels))
             .collect();
         if objects.is_empty() {
             return vec![];
@@ -308,10 +309,10 @@ impl Game {
         object: ObjectId,
         controller: PlayerId,
         returned: bool,
-        viewer: PlayerId,
+        view: &View<'_>,
     ) -> Vec<PresentationLine> {
         let mut labels = PresentationLabels::default();
-        let Some(object) = self.named_object(object, viewer, &mut labels) else {
+        let Some(object) = self.named_object(object, view, &mut labels) else {
             return vec![];
         };
         vec![labels.line(Kind::ControlChanged {
@@ -325,12 +326,12 @@ impl Game {
         &self,
         player: PlayerId,
         card: ObjectId,
-        viewer: PlayerId,
+        view: &View<'_>,
     ) -> Vec<PresentationLine> {
         let mut labels = PresentationLabels::default();
-        let object = (self.shares_information(viewer, player)
+        let object = (view.shares(player)
             && self.state.zones.zone_of(card) == Some(ZoneType::Hand))
-        .then(|| self.named_object(card, viewer, &mut labels))
+        .then(|| self.named_object(card, view, &mut labels))
         .flatten();
         vec![labels.line(Kind::Drew {
             player: seat(player),
@@ -341,7 +342,7 @@ impl Game {
     pub(super) fn stack_line(
         &self,
         stacked: &StackObject,
-        viewer: PlayerId,
+        view: &View<'_>,
         resolving: bool,
     ) -> Vec<PresentationLine> {
         let mut labels = PresentationLabels::default();
@@ -354,7 +355,7 @@ impl Game {
             };
             Kind::Resolved { stack }
         } else {
-            let Some(source) = self.named_object(object, viewer, &mut labels) else {
+            let Some(source) = self.named_object(object, view, &mut labels) else {
                 return vec![];
             };
             let stack = StackRenderId(stacked.id().0.into());
@@ -363,7 +364,7 @@ impl Game {
             if resolving {
                 Kind::AbilityResolved { source, stack }
             } else {
-                let targets = self.target_lines(stacked.targets(), stack, &labels, viewer);
+                let targets = self.target_lines(stacked.targets(), stack, &labels, view);
                 let mut lines = vec![labels.line(Kind::Activated {
                     source,
                     controller: seat(stacked.controller()),
@@ -379,17 +380,17 @@ impl Game {
     pub(super) fn ability_fizzled_line(
         &self,
         stacked: &StackObject,
-        viewer: PlayerId,
+        view: &View<'_>,
     ) -> Vec<PresentationLine> {
         let mut labels = PresentationLabels::default();
         let stack = StackRenderId(stacked.id().0.into());
         if let Some(object) = stacked.source_object() {
-            self.name_stack_source(object, stack, viewer, &mut labels);
+            self.name_stack_source(object, stack, view, &mut labels);
         }
         vec![labels.line(Kind::Countered { stack })]
     }
 
-    pub(super) fn event_lines(&self, event: &GameEvent, viewer: PlayerId) -> Vec<PresentationLine> {
+    pub(super) fn event_lines(&self, event: &GameEvent, view: &View<'_>) -> Vec<PresentationLine> {
         use GameEvent::*;
         let mut labels = PresentationLabels::default();
         let kind = match event {
@@ -400,12 +401,12 @@ impl Game {
                 ..
             } => {
                 let (Some(object), Some(stack)) = (
-                    self.named_object(*object_id, viewer, &mut labels),
+                    self.named_object(*object_id, view, &mut labels),
                     self.named_spell(*object_id, &mut labels),
                 ) else {
                     return vec![];
                 };
-                let targets = self.target_lines(targets, stack, &labels, viewer);
+                let targets = self.target_lines(targets, stack, &labels, view);
                 let mut lines = vec![labels.line(Kind::Cast {
                     object,
                     stack,
@@ -431,7 +432,7 @@ impl Game {
                     DamageTarget::Player(p) => Target::Player(*p),
                     DamageTarget::Permanent(p) => Target::Permanent(*p),
                 };
-                let Some(target) = self.named_target(target, viewer, &mut labels) else {
+                let Some(target) = self.named_target(target, view, &mut labels) else {
                     return vec![];
                 };
                 let source = source.and_then(|id| {
@@ -439,7 +440,7 @@ impl Game {
                         self.named_spell(id, &mut labels)
                             .map(|id| SubjectRef::Stack { id })
                     } else {
-                        self.named_object(id, viewer, &mut labels)
+                        self.named_object(id, view, &mut labels)
                             .map(|id| SubjectRef::Object { id })
                     }
                 });
@@ -559,7 +560,7 @@ impl Game {
                 controller,
                 ..
             } => {
-                let Some(object) = self.named_object(*object_id, viewer, &mut labels) else {
+                let Some(object) = self.named_object(*object_id, view, &mut labels) else {
                     return vec![];
                 };
                 Kind::Sacrificed {
@@ -577,7 +578,7 @@ impl Game {
             Proliferated { .. } => return vec![],
             FacedDilemma { .. } => return vec![],
             Voted { player, object } => {
-                let Some(object) = self.named_object(*object, viewer, &mut labels) else {
+                let Some(object) = self.named_object(*object, view, &mut labels) else {
                     return vec![];
                 };
                 Kind::Voted {
@@ -620,7 +621,7 @@ impl Game {
                     if self.state[*object_id].kind() != ObjectKind::Token {
                         return vec![];
                     }
-                    let Some(object) = self.named_object(*object_id, viewer, &mut labels) else {
+                    let Some(object) = self.named_object(*object_id, view, &mut labels) else {
                         return vec![];
                     };
                     Kind::TokenCreated {
@@ -637,7 +638,7 @@ impl Game {
                     } else {
                         *object_id
                     };
-                    let Some(object) = self.named_object(subject, viewer, &mut labels) else {
+                    let Some(object) = self.named_object(subject, view, &mut labels) else {
                         return vec![];
                     };
                     Kind::Exiled {
@@ -653,7 +654,7 @@ impl Game {
                     if !played && !discarded && !milled {
                         return vec![];
                     }
-                    let Some(object) = self.named_object(*object_id, viewer, &mut labels) else {
+                    let Some(object) = self.named_object(*object_id, view, &mut labels) else {
                         return vec![];
                     };
                     if played {
@@ -682,7 +683,7 @@ impl Game {
                 };
                 Kind::Revealed {
                     player: seat(*owner),
-                    cards: vec![card.printed.name.clone()],
+                    cards: vec![card.printed.name.to_string()],
                 }
             }
             AbilityTriggered {
@@ -694,7 +695,7 @@ impl Game {
                 let Some(source_object) = source_object else {
                     return vec![];
                 };
-                let Some(source) = self.named_object(*source_object, viewer, &mut labels) else {
+                let Some(source) = self.named_object(*source_object, view, &mut labels) else {
                     return vec![];
                 };
                 let stack = StackRenderId(ability.0.into());
@@ -703,7 +704,7 @@ impl Game {
                 let targets = self
                     .stack_index_of(Target::StackAbility(*ability))
                     .map_or(&[][..], |index| self.state.stack_objects[index].targets());
-                let targets = self.target_lines(targets, stack, &labels, viewer);
+                let targets = self.target_lines(targets, stack, &labels, view);
                 let mut lines = vec![labels.line(Kind::Triggered {
                     source,
                     controller: seat(*controller),
@@ -721,7 +722,7 @@ impl Game {
             } => {
                 let Some(object) = self
                     .permanent_or_lki_object(*permanent)
-                    .and_then(|o| self.named_object(o, viewer, &mut labels))
+                    .and_then(|o| self.named_object(o, view, &mut labels))
                 else {
                     return vec![];
                 };

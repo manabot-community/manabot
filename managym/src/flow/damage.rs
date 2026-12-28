@@ -3,6 +3,7 @@
 
 use super::history_reads::{HistoryMask, PlayerHistoryFact};
 use crate::{
+    agent::action::AgentError,
     flow::{
         event::{CombatPlayerHit, DamageTarget, EventSubject, GameEvent},
         game::Game,
@@ -37,11 +38,11 @@ impl Game {
     /// apply, and a gain's replacement choice also suspends the damage.
     pub(super) fn damage_consequences(
         &self,
-        events: &[super::proposed_event::PendingEvent],
+        events: &super::proposed_event::EventGraph,
     ) -> Vec<ProposedEvent> {
         let mut counters = Vec::new();
         let mut gains: Vec<(ObjectId, PlayerId, i32)> = Vec::new();
-        for event in events {
+        for event in events.iter() {
             let ProposedEvent::Damage {
                 source: Some(source),
                 target,
@@ -306,6 +307,12 @@ impl Game {
                     source_has_deathtouch,
                 ));
                 let event_target = self.object_event_ref(object_ref);
+                if self
+                    .pool_history_reads
+                    .reads(HistoryMask::DAMAGE_RECEIVED_AMOUNT)
+                {
+                    self.state.record_damage_received(object_ref, amount as u32);
+                }
                 if let Some(source) = source {
                     self.state.damage_history_mut().record(source, object_ref);
                     if self
@@ -397,7 +404,7 @@ impl Game {
             });
     }
 
-    pub(crate) fn change_life(&mut self, player: PlayerId, delta: i32) -> bool {
+    pub(crate) fn change_life(&mut self, player: PlayerId, delta: i32) -> Result<bool, AgentError> {
         self.apply_immediate_event(ProposedEvent::LifeChange {
             player,
             delta,
@@ -535,8 +542,8 @@ impl Game {
                     let current = self.state.object_of(card);
                     match self.state.zones.zone_of(current) {
                         Some(ZoneType::Graveyard | ZoneType::Exile | ZoneType::Command)
-                            if !self.hides_face_down_exile(current, PlayerId(0))
-                                && !self.hides_face_down_exile(current, PlayerId(1)) =>
+                            if !self.view_for_seat(PlayerId(0)).hides_exiled_card(current)
+                                && !self.view_for_seat(PlayerId(1)).hides_exiled_card(current) =>
                         {
                             current
                         }
@@ -605,7 +612,7 @@ impl Game {
     #[cfg(test)]
     pub(crate) fn gain_life(&mut self, player: PlayerId, amount: i32) {
         if amount > 0 {
-            self.change_life(player, amount);
+            self.change_life(player, amount).unwrap();
         }
     }
 

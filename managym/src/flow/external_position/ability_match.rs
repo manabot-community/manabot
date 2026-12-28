@@ -113,7 +113,7 @@ fn trigger_mode(condition: &TriggerCondition) -> Option<&'static str> {
             TurnStep::Draw => "Draw",
             TurnStep::FirstMain => "Main1",
             TurnStep::Combat => "BeginCombat",
-            TurnStep::SecondMain => "Main2",
+            TurnStep::SecondMain | TurnStep::PostcombatMain => "Main2",
             TurnStep::Cleanup => "Cleanup",
             TurnStep::End => "End of Turn",
             TurnStep::EndOfCombat => "EndCombat",
@@ -218,7 +218,7 @@ impl StackItem {
         &self,
         source: CardDefId,
         zone: Option<ZoneType>,
-    ) -> Option<(&'static PrintedCharacteristics, usize)> {
+    ) -> Option<(&'static std::sync::Arc<PrintedCharacteristics>, usize)> {
         let identity = self.ability.as_ref()?;
         let announced = &self.announced;
         if identity.kind != self.kind

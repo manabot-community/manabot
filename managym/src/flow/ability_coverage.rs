@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use super::{
     cast_permission::PlayRoute,
-    decision::{EffectFrame, FrameCompletion},
+    decision::{Execution, RootCompletion},
     game::Game,
     proposed_event::{ProposedEvent, ReplacementId},
 };
@@ -142,10 +142,10 @@ impl AbilityCoverageSink {
         counts.resolved += 1;
     }
 
-    pub(crate) fn resolve(&mut self, frame: &EffectFrame) {
-        let key = match frame.completion.root() {
-            FrameCompletion::Ability(id) => self.abilities.remove(id),
-            FrameCompletion::Spell { object, .. } => self.spells.remove(object),
+    pub(crate) fn resolve(&mut self, frame: &Execution) {
+        let key = match frame.current().resolution_root() {
+            Some(RootCompletion::Ability(id)) => self.abilities.remove(id),
+            Some(RootCompletion::Spell { object, .. }) => self.spells.remove(object),
             _ => None,
         };
         if let Some(key) = key {
@@ -427,6 +427,7 @@ impl Game {
 
 #[cfg(test)]
 mod tests {
+    use crate::flow::decision::{Frame, ReturnAction};
     use std::sync::Arc;
 
     use super::*;
@@ -444,10 +445,14 @@ mod tests {
         let key = CoverageKey(CardDefId(1), AbilityKind::Triggered, 0);
         sink.abilities.insert(PublicId(7), key);
         let player = PlayerId(0);
-        let mut frame = EffectFrame::new(player, vec![]);
-        frame.completion = FrameCompletion::Ability(PublicId(7));
+        let mut frame = Frame::new(player, vec![]).with_root(RootCompletion::Ability(PublicId(7)));
         let parent = frame.clone();
         frame.complete_with_event(crate::flow::event::GameEvent::Connived { player });
+        let mut payment = frame.clone();
+        payment.push(Frame::new(player, vec![]), ReturnAction::ResolutionPayment);
+        payment.complete_with_event(crate::flow::event::GameEvent::Scried { player });
+        sink.resolve(&payment);
+        assert!(sink.abilities.contains_key(&PublicId(7)));
         sink.resolve(&frame);
         assert_eq!(sink.counts[&key].resolved, 1);
         sink.resolve(&parent);
@@ -577,8 +582,11 @@ mod tests {
             Some(AttachmentTarget::Permanent(source));
         game.ability_coverage = Some(Box::default());
         let ability = game.characteristics(ogre).activated_abilities[0].clone();
+        let bound =
+            crate::state::bound_program::BoundProgram::captured(ability.effects.clone(), &[])
+                .unwrap();
         let stacked = game
-            .prepare_activated_ability(player, ogre, 0, ability, vec![], 0, false)
+            .prepare_activated_ability(player, ogre, 0, ability, bound, 0, false)
             .unwrap();
         let original = Target::StackAbility(stacked.id);
         game.push_to_stack(StackObject::ActivatedAbility(stacked));
@@ -613,8 +621,16 @@ mod tests {
             program: vec![Effect::WinGame].into(),
         });
         let id = game.state.id_gen_mut().next_id();
+        let printing = Arc::new(printing);
         game.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
-            source_face: Some(Arc::new(printing)),
+            bound: crate::state::bound_program::BoundProgram::printed_trigger(
+                &printing,
+                0,
+                &[],
+                None,
+            )
+            .unwrap(),
+            source_face: Some(printing),
             source_transforms: 0,
             id,
             source_definition_id: Some(face),
@@ -624,7 +640,7 @@ mod tests {
                 ..TriggerOccurrence::new(player, Some(AbilitySource::exact(source)), 0)
             },
         }));
-        game.resolve_top_of_stack();
+        game.resolve_top_of_stack().unwrap();
         assert!(game.is_game_over());
         let counts = game.ability_coverage.as_ref().unwrap().counts[&key];
         assert_eq!((counts.stacked, counts.resolved), (1, 1));
@@ -658,8 +674,16 @@ mod tests {
                 program: vec![Effect::gain_life(1)].into(),
             });
             let id = game.state.id_gen_mut().next_id();
+            let printing = Arc::new(printing);
             game.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
-                source_face: Some(Arc::new(printing)),
+                bound: crate::state::bound_program::BoundProgram::printed_trigger(
+                    &printing,
+                    0,
+                    &[],
+                    None,
+                )
+                .unwrap(),
+                source_face: Some(printing),
                 source_transforms: 0,
                 id,
                 source_definition_id: Some(face),
@@ -669,7 +693,7 @@ mod tests {
                     ..TriggerOccurrence::new(player, Some(AbilitySource::exact(source)), 0)
                 },
             }));
-            game.resolve_top_of_stack();
+            game.resolve_top_of_stack().unwrap();
             let counts = game.ability_coverage.as_ref().unwrap().counts[&key];
             assert_eq!(counts.resolved, counts.stacked - 1);
         }

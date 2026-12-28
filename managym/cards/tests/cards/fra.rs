@@ -514,10 +514,7 @@ fn theorist_loyalty_timing_permission_preserves_quota_and_targets() {
         player_effect(
             &mut s,
             0,
-            Modification::LoyaltyAtInstantSpeed(Box::new(CardPredicate {
-                subtype: Some(subtype.into()),
-                ..Default::default()
-            })),
+            Modification::LoyaltyAtInstantSpeed(Box::new(CardPredicate::subtype(subtype))),
             EffectDuration::EndOfTurn,
         );
         assert_eq!(offers_ability(&mut s, jace, 1), allowed);
@@ -878,7 +875,7 @@ fn empower_choices_survive_doubling_and_spend_loyalty() {
     for id in candidates {
         let jace = s.game().characteristics(id);
         assert!(jace.types.is_planeswalker());
-        assert_eq!(jace.subtypes, ["Jace"]);
+        assert_eq!(jace.subtypes.as_slice(), ["Jace"]);
         assert_eq!(jace.colors, [Color::Blue].into_iter().collect());
         assert_eq!(counters_of(&s, id, CounterKind::Loyalty), 0);
 
@@ -2016,7 +2013,7 @@ fn cryomancer_copy_keeps_the_announced_mode_when_retargeted() {
     resolve_top(&mut s);
     assert!(s.choose_target(Target::Permanent(dragon)));
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
-    assert_eq!(top_spell(&s).chosen_modes, [2]);
+    assert_eq!(top_spell(&s).bound.chosen_modes().as_slice(), [2]);
     resolve_top(&mut s);
     assert!(!keywords(&s, dragon).has(Keyword::Flying));
     assert!(keywords(&s, angel).has(Keyword::Flying));
@@ -4090,7 +4087,7 @@ fn loyal_tutor_reveals_shuffles_and_puts_on_top() {
     // Revealed from a search, then shuffled and put on top: the opponent
     // knows only that Vivien is on top.
     let definition = s.game().state[top].definition_id;
-    let public = &s.game().state.players[0].known_library.public;
+    let public = &s.game().state.fixture_library(0).public;
     assert_eq!(public.len(), 1, "{public:?}");
     assert_eq!(public.get(&0), Some(&definition));
 }
@@ -6684,7 +6681,7 @@ fn insurgent_draws_for_a_legendary_enchantment_even_if_it_survives() {
         let permanent = s.force_permanent_on_battlefield(1, "Doubling Season");
         let object = s.game().permanent_object(permanent).unwrap();
         let printed = &mut s.game_mut().state[object];
-        printed.supertypes = vec!["Legendary".into()];
+        printed.supertypes = ["Legendary".into()].into_iter().collect();
         printed.keywords = if indestructible {
             Keywords::of(&[Keyword::Indestructible])
         } else {
@@ -7040,7 +7037,7 @@ fn invigorator_searches_after_lethal_damage() {
     resolve_top(&mut s);
     choose_mode(&mut s, 0);
     let land = offered_cards(&s)[0];
-    let name = s.game().state[land].name.clone();
+    let name = s.game().state[land].name.to_string();
     select_card(&mut s, land);
     choose(&mut s, |action| matches!(action, Action::Decline { .. }));
     settle(&mut s);
@@ -13765,7 +13762,7 @@ fn aerid_konstraris_heartwood_produces_red_or_green_not_both() {
     };
     let view = s.game().characteristics(wood);
     assert_eq!(view.types.types, [CardType::Artifact].into());
-    assert_eq!(view.subtypes, ["Heartwood"]);
+    assert_eq!(view.subtypes.as_slice(), ["Heartwood"]);
     assert_eq!(view.activated_abilities.len(), 1);
     assert_eq!(s.game().state[card_of(&s, wood)].kind(), ObjectKind::Token);
     assert_eq!(

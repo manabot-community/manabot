@@ -6,12 +6,12 @@ use super::statics::BoardFeature;
 use std::collections::BTreeMap;
 
 #[cfg(any(test, feature = "python"))]
-use crate::{agent::observation::visit_visible_cards, state::stack_object::StackObject};
+use crate::{flow::view::View, state::stack_object::StackObject};
 
 use crate::{
     agent::action::ActionSpace,
     cards::content_pack::default_content_pack,
-    flow::{decision::Decision, event::ObjectEventRef, game::Game},
+    flow::{event::ObjectEventRef, game::Game},
     state::{
         card::{CardDefId, ObjectDefinition, SpellProfile},
         effect::Modification,
@@ -104,6 +104,34 @@ pub(crate) struct ObservedIdentity {
     pub visible_slot: Option<u32>,
 }
 
+#[cfg(any(test, feature = "python"))]
+impl View<'_> {
+    pub(crate) fn board_definition_keys(&self) -> BTreeMap<u32, String> {
+        let mut keys = BTreeMap::new();
+        let mut insert = |id: PublicId, object| {
+            if let Some(key) = self.game.observed_definition_key(object) {
+                keys.insert(id.0, key.to_owned());
+            }
+        };
+        for player in [self.viewer, self.game.next_player(self.viewer)] {
+            for id in self.game.iter_battlefield_including_phased_out(player) {
+                if let Some(permanent) = &self.game.state.permanents[id] {
+                    insert(permanent.id, permanent.object);
+                }
+            }
+        }
+        self.visit_visible_cards(|object, _| {
+            insert(self.game.state[object].id, object);
+        });
+        for stacked in &self.game.state.stack_objects {
+            if let StackObject::Spell(spell) = stacked {
+                insert(self.game.observed_object_id(spell.object), spell.object);
+            }
+        }
+        keys
+    }
+}
+
 impl Game {
     pub(crate) fn latest_appearance(&self, object: ObjectId) -> Option<LatestAppearance> {
         self.state
@@ -175,33 +203,6 @@ impl Game {
                         .is_some_and(|permanent| permanent.object == object)
             })
             .ok_or(ObjectLookupError::WrongZone)
-    }
-
-    /// The definition `viewer` may learn for a battlefield permanent: what
-    /// `observed_source_definition` publishes, plus the printing behind a
-    /// face-down permanent when the viewer may look at it (CR 708.5), while
-    /// turning it face up shows it, or after the game ends (CR 708.9).
-    pub(crate) fn observed_permanent_definition(
-        &self,
-        viewer: PlayerId,
-        permanent: &crate::state::permanent::Permanent,
-    ) -> Option<CardDefId> {
-        let object = &self.state[permanent.object];
-        if !object.is_face_down() {
-            return self.observed_source_definition(permanent.object);
-        }
-        if self.is_game_over() {
-            return object.retained_base().0.catalog_id();
-        }
-        // Announcing the special action shows the creature and its cost
-        // before the controller chooses which mana to spend.
-        use super::decision::{FrameCompletion, ResolutionRef};
-        let showing = self.state.suspended_decision.as_ref().is_some_and(|pending| {
-            pending.continuation().into_iter().any(|part| matches!(part, ResolutionRef::Frame(frame)
-                if matches!(frame.completion, FrameCompletion::TurnFaceUp(id) if id == permanent.object)))
-        });
-        (showing || self.shares_information(viewer, permanent.controller))
-            .then(|| object.retained_base().0)
     }
 
     /// A permanent's alias survives departure in last-known information. Each
@@ -310,32 +311,6 @@ impl Game {
         (!definition.key.is_empty()).then_some(definition.key)
     }
 
-    #[cfg(any(test, feature = "python"))]
-    pub(crate) fn board_definition_keys(&self, viewer: PlayerId) -> BTreeMap<u32, String> {
-        let mut keys = BTreeMap::new();
-        let mut insert = |id: PublicId, object| {
-            if let Some(key) = self.observed_definition_key(object) {
-                keys.insert(id.0, key.to_owned());
-            }
-        };
-        for player in [viewer, self.next_player(viewer)] {
-            for id in self.iter_battlefield_including_phased_out(player) {
-                if let Some(permanent) = &self.state.permanents[id] {
-                    insert(permanent.id, permanent.object);
-                }
-            }
-        }
-        visit_visible_cards(self, &self.visible_objects(viewer), |object, _| {
-            insert(self.state[object].id, object);
-        });
-        for stacked in &self.state.stack_objects {
-            if let StackObject::Spell(spell) = stacked {
-                insert(self.observed_object_id(spell.object), spell.object);
-            }
-        }
-        keys
-    }
-
     /// Whether an object is face down now, or was when it left the
     /// battlefield or stack (CR 708.2, 708.4).
     pub(crate) fn observed_face_down(&self, object: ObjectId) -> bool {
@@ -383,14 +358,14 @@ impl Game {
     /// one, which reads as a nameless permanent.
     pub(crate) fn observed_object_name(&self, object: ObjectId) -> String {
         let name = if let Ok(permanent) = self.lookup_current_permanent(object) {
-            Some(self.characteristics(permanent).name.clone())
+            Some(self.characteristics(permanent).name)
         } else if self.state.live(object).is_none() {
-            self.object_lki(object)
-                .map(|lki| lki.battlefield.name.clone())
+            self.object_lki(object).map(|lki| lki.battlefield.name)
         } else {
             None
         };
         name.filter(|name| !name.is_empty())
+            .map(|name| name.to_string())
             .or_else(|| {
                 let definition = self.observed_source_definition(object)?;
                 default_content_pack()
@@ -442,10 +417,10 @@ impl Game {
             permanent: permanent_id,
             battlefield: std::sync::Arc::new(BattlefieldFacts {
                 types: characteristics.types,
-                subtypes: characteristics.subtypes.clone(),
+                subtypes: characteristics.subtypes.to_vec(),
                 supertypes: definition.supertypes.clone(),
                 colors: characteristics.colors.clone(),
-                name: characteristics.name.clone(),
+                name: characteristics.name,
                 mana_value: self.object_mana_value(object),
                 has_no_abilities: !characteristics.has_abilities(None, &definition),
                 has_adventure: self.copiable_printed(object).has_adventure(),
@@ -592,36 +567,11 @@ impl Game {
             .then_some(controller)
     }
 
-    /// A library search may include public cards. Neither references nor
-    /// grouping of identical copies may disclose picks while it is pending.
-    pub(crate) fn hides_search_picks(&self, viewer: PlayerId, decision: &Decision) -> bool {
-        matches!(decision, Decision::SelectObjects { from: Some(domain), .. }
-            if domain.whole_zones().len() > 1 && domain.library_zone().is_some())
-            && !self.can_inspect_selection(viewer, decision)
-    }
-
-    /// Controlling a search grants the controller its private inspection.
-    pub(crate) fn can_inspect_selection(&self, viewer: PlayerId, decision: &Decision) -> bool {
-        match decision
-            .own_library_searcher()
-            .and_then(|searcher| self.library_search_controller(searcher))
-        {
-            Some(controller) => viewer == controller,
-            None => self.shares_information(viewer, decision.player()),
-        }
-    }
-
     pub(crate) fn action_space_chooser(&self, space: &ActionSpace) -> Option<PlayerId> {
         space
             .actions
             .first()
             .map(|action| self.decision_controller(action.player()))
-    }
-
-    /// A controller sees what the controlled player may see in the game.
-    /// Outside-game cards are deliberately excluded at their own authority.
-    pub(crate) fn shares_information(&self, viewer: PlayerId, player: PlayerId) -> bool {
-        viewer == player || self.decision_controller(player) == viewer
     }
 
     pub fn players_starting_with_active(&self) -> [PlayerId; 2] {
@@ -654,6 +604,26 @@ impl Game {
             }
             _ => None,
         }
+    }
+}
+
+impl crate::state::predicate::CombatRelations for Game {
+    fn blocked_by(&self, blocker: ObjectId, attacker: ObjectId) -> bool {
+        let Some(combat) = &self.state.combat else {
+            return false;
+        };
+        let Some(attacker) = self.state.permanent_of(attacker) else {
+            return false;
+        };
+        // Permanent IDs are never reused, so a sacrificed blocker still
+        // matches its entry in this combat (CR 608.2h).
+        let Some(blocker) = self.permanent_or_lki(blocker) else {
+            return false;
+        };
+        combat
+            .attacker_to_blockers
+            .get(&attacker)
+            .is_some_and(|blockers| blockers.contains(&blocker))
     }
 }
 
@@ -691,7 +661,7 @@ mod tests {
         let token_id = game.state.permanents[token].as_ref().unwrap().id.0;
 
         for (index, seat) in seats.into_iter().enumerate() {
-            let keys = game.board_definition_keys(seat);
+            let keys = game.view(seat).unwrap().board_definition_keys();
             assert_eq!(keys[&token_id], "token.spirit");
             assert!(keys.contains_key(&hand[index]));
             assert!(!keys.contains_key(&hand[1 - index]));

@@ -7,9 +7,9 @@ use crate::state::cost_modification::{CostModification, CostSubject};
 use crate::{
     agent::action::Action,
     flow::{
-        decision::{Decision, EffectFrame},
+        decision::{Decision, Frame},
         game::Game,
-        mana::PaymentMask,
+        mana::{PaymentMask, PaymentModel},
         payment::{
             CostComponent, CostPermissionContext, CostPip, Help, PaymentProgress, TapPayment,
         },
@@ -82,9 +82,10 @@ fn pay_during_resolution(game: &mut Game, mana: &str, life: u32) {
     let mut payment = PaymentProgress::new(PAYER, owed, Vec::new(), Vec::new());
     payment.committed = true;
     game.continue_resolution(
-        EffectFrame::new(PAYER, Vec::new()),
+        Frame::new(PAYER, Vec::new()),
         Some(Decision::Payment(payment)),
-    );
+    )
+    .unwrap();
     game.tick().unwrap();
 }
 
@@ -168,7 +169,7 @@ fn lone_plain_tap_still_pays_activation_taxes() {
             CostSubject::ThisActivated { ability: None },
             1,
         )));
-    let model = game.payment_model(PAYER, None);
+    let model = PaymentModel::current(&game, PAYER, None);
     assert!(model.sources[0].fixed.is_none());
     assert_eq!(model.sources[0].abilities.len(), 1);
     assert!(!game.can_pay_with_mana_abilities(PAYER, &ManaCost::parse("1"), None));
@@ -248,16 +249,14 @@ fn announced_counted_taps_cannot_spend_the_same_tap_as_mana() {
     let source_object = game.permanent_object(source).unwrap();
     game.state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::tap(
-            CardPredicate {
-                any_of: ["Mountain", "Gray Ogre"]
+            CardPredicate::default().with(|fields| {
+                fields.any_of = ["Mountain", "Gray Ogre"]
                     .into_iter()
-                    .map(|name| CardPredicate {
-                        named: Some(name.into()),
-                        ..Default::default()
+                    .map(|name| {
+                        CardPredicate::default().with(|fields| fields.named = Some(name.into()))
                     })
-                    .collect(),
-                ..Default::default()
-            },
+                    .collect()
+            }),
             2,
         )],
         mana_cost: ManaCost::parse("R"),
@@ -298,10 +297,9 @@ fn announced_counted_taps_cannot_spend_the_same_tap_as_mana() {
 fn coupled_payer_replacement_requires_the_completing_order() {
     let output = Effect::If {
         condition: Box::new(Condition::at_least(
-            ObjectSelector::each_you_control(CardPredicate {
-                min_power: Some(6),
-                ..CardPredicate::creature()
-            })
+            ObjectSelector::each_you_control(
+                CardPredicate::creature().with(|fields| fields.min_power = Some(6)),
+            )
             .count(),
             1,
         )),
@@ -588,10 +586,8 @@ fn coupled_counted_tap_reads_counters_removed_by_mana() {
     game.state.change_counters(payer, kind, 1);
     game.state[counted_object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::tap(
-            CardPredicate {
-                with_counter: Some(CounterKind::PlusOnePlusOne),
-                ..CardPredicate::creature()
-            },
+            CardPredicate::creature()
+                .with(|fields| fields.with_counter = Some(CounterKind::PlusOnePlusOne)),
             1,
         )],
         effects: vec![Effect::add_mana(Mana::parse("G"))].into(),
@@ -696,10 +692,10 @@ fn check_counter_discount(tap_source: bool, life_cost: u32) {
     game.state[discount_object].activated_abilities.clear();
     game.state[discount_object].statics.push(
         CostModification::reduce_with_floor(
-            CostSubject::activated(CardPredicate {
-                with_counter: Some(CounterKind::PlusOnePlusOne),
-                ..CardPredicate::creature()
-            }),
+            CostSubject::activated(
+                CardPredicate::creature()
+                    .with(|fields| fields.with_counter = Some(CounterKind::PlusOnePlusOne)),
+            ),
             1,
             1,
         )
@@ -789,11 +785,10 @@ fn coupled_per_permanent_fee_discount_reads_tapped_lands() {
         },
         cost_modifications: vec![CostModification::reduce(
             CostSubject::This,
-            ObjectSelector::each_you_control(CardPredicate {
-                named: Some("Forest".into()),
-                tapped: true,
-                ..Default::default()
-            })
+            ObjectSelector::each_you_control(CardPredicate::default().with(|fields| {
+                fields.named = Some("Forest".into());
+                fields.tapped = true;
+            }))
             .count(),
         )]
         .into_boxed_slice(),
@@ -845,8 +840,6 @@ fn forced_druid_taps_skip_the_payment_decision() {
 
 #[test]
 fn wolfrider_feasibility_finds_red_before_searching_another_sacrifice() {
-    use crate::flow::mana::PaymentQuery;
-
     let mut game = payment_game(
         545,
         [("Kessig Wolfrider", 1), ("Gray Ogre", 4), ("Swamp", 35)],
@@ -868,10 +861,12 @@ fn wolfrider_feasibility_finds_red_before_searching_another_sacrifice() {
     }
     super::announce_activation(&mut game, PAYER, rider);
 
-    let model = game.payment_model(PAYER, None);
+    let model = PaymentModel::current(&game, PAYER, None);
     let obligations = game.payment_obligations_for(PAYER, &model);
     let before = game.payment_cache.borrow().coupled.source_models;
-    assert!(model.payable(PaymentQuery::new(&game.pooled_mana(PAYER), &obligations)));
+    assert!(model
+        .problem(&game.pooled_mana(PAYER), &obligations)
+        .is_feasible());
     assert_eq!(
         game.payment_cache.borrow().coupled.source_models - before,
         2,
@@ -917,7 +912,7 @@ fn wolfrider_alternate_mana_output_still_spends_the_activation_fee() {
 
 #[test]
 fn food_chain_finds_red_early_but_keeps_the_first_legal_witness() {
-    use crate::flow::mana::{PaymentStep, SourcePolicy};
+    use crate::flow::mana::PaymentStep;
 
     let mut game = payment_game(
         546,
@@ -938,16 +933,16 @@ fn food_chain_finds_red_early_but_keeps_the_first_legal_witness() {
     game.scenario_refresh_priority().unwrap();
     game.step(cast_offer(&game, spell).unwrap()).unwrap();
 
-    let model = game.payment_model(PAYER, None);
-    let coupled = model.coupled.as_ref().unwrap();
+    let model = PaymentModel::current(&game, PAYER, None);
+    assert!(model.coupled.is_some());
     let owed = game.payment_obligations_for(PAYER, &model);
     let pool = game.pooled_mana(PAYER);
     let states = || game.payment_cache.borrow().coupled.states;
     let before = states();
-    assert!(coupled.payable(pool.clone(), owed.clone(), SourcePolicy::All));
+    assert!(model.problem(&pool, &owed).is_feasible());
     let feasible = states() - before;
     let before = states();
-    let path = coupled.plan(pool, owed, SourcePolicy::All, None).unwrap();
+    let path = model.problem(&pool, &owed).witness().unwrap();
     // Two Ogres suffice if either makes red. Printed order tries white
     // until the final Ogre, which must supply both red pips.
     let outputs: Vec<_> = path
@@ -963,7 +958,7 @@ fn food_chain_finds_red_early_but_keeps_the_first_legal_witness() {
 
 #[test]
 fn wolfrider_witness_keeps_the_first_output_until_the_last_sacrifice_needs_red() {
-    use crate::flow::mana::{PaymentStep, SourcePolicy};
+    use crate::flow::mana::PaymentStep;
 
     let mut game = payment_game(
         545,
@@ -990,11 +985,13 @@ fn wolfrider_witness_keeps_the_first_output_until_the_last_sacrifice_needs_red()
     game.scenario_refresh_priority().unwrap();
     step_action(&mut game, activate(rider, 0)).unwrap();
 
-    let model = game.payment_model(PAYER, None);
+    let model = PaymentModel::current(&game, PAYER, None);
     let obligations = game.payment_obligations_for(PAYER, &model);
     let [first, last] = sources;
     assert_eq!(
-        model.plan(game.pooled_mana(PAYER), obligations, SourcePolicy::All),
+        model
+            .problem(&game.pooled_mana(PAYER), &obligations)
+            .witness(),
         Some(vec![
             PaymentStep::Activate(first, 0),
             PaymentStep::Spend,
@@ -1093,11 +1090,8 @@ fn coupled_activation_offers_distinguish_a_hexproof_mana_source() {
             restrictions: ActivationRestrictions {
                 condition: needs_hexproof.then_some(
                     Condition::at_least(
-                        ObjectSelector::each_you_control(CardPredicate {
-                            keyword: Some(Keyword::Hexproof),
-                            ..Default::default()
-                        })
-                        .count(),
+                        ObjectSelector::each_you_control(CardPredicate::keyword(Keyword::Hexproof))
+                            .count(),
                         1,
                     )
                     .into(),
@@ -1163,10 +1157,8 @@ fn coupled_counted_tap_leaves_the_pre_payment_board_for_mana() {
     game.mana_floats[PAYER.0] = ManaFloats::All;
     let forest_object = game.permanent_object(forest).unwrap();
     let source_object = game.permanent_object(source).unwrap();
-    let named = |name: &str| CardPredicate {
-        named: Some(name.into()),
-        ..Default::default()
-    };
+    let named =
+        |name: &str| CardPredicate::default().with(|fields| fields.named = Some(name.into()));
     game.state[forest_object].statics = vec![StaticAbility::continuous(
         StaticScope::all(named("Mountain")),
         Some(Condition::SourceTapped),
@@ -1174,10 +1166,8 @@ fn coupled_counted_tap_leaves_the_pre_payment_board_for_mana() {
     )];
     game.state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::tap(
-            CardPredicate {
-                any_of: vec![named("Forest"), named("Island")],
-                ..Default::default()
-            },
+            CardPredicate::default()
+                .with(|fields| fields.any_of = vec![named("Forest"), named("Island")]),
             1,
         )],
         mana_cost: ManaCost::parse("R"),
@@ -1322,7 +1312,9 @@ fn coupled_resolution_payment_keeps_choice_taps_beside_pay() {
         ..Default::default()
     }];
     // A source with no native writes needs no coupled payment or reservations.
-    assert!(game.payment_model(PAYER, Some(choice)).coupled.is_none());
+    assert!(PaymentModel::current(&game, PAYER, Some(choice))
+        .coupled
+        .is_none());
     let mutator = put(&mut game, "Gray Ogre");
     let mutator_object = game.permanent_object(mutator).unwrap();
     game.state[mutator_object].activated_abilities = vec![ActivatedAbilityDefinition {
@@ -1394,8 +1386,6 @@ fn sacrifice_for_two(game: &mut Game, name: &str, fee: &str) -> PermanentId {
 
 #[test]
 fn mana_departure_requires_tapping_before_the_only_match_leaves() {
-    use crate::flow::mana::PaymentQuery;
-
     for (reader, index, mana, source) in [
         ("Bleachbone Verge", 1, "W", "Plains"),
         ("Bleachbone Verge", 1, "W", "Crystal Vein"),
@@ -1438,7 +1428,7 @@ fn mana_departure_requires_tapping_before_the_only_match_leaves() {
         assert!(!offer(&game, &activate(sacrifice, 0)), "{source}");
 
         // A frozen model would still count the conditional output after the sacrifice.
-        let mut model = game.payment_model(PAYER, None);
+        let mut model = PaymentModel::current(&game, PAYER, None);
         let pos = model
             .sources
             .iter()
@@ -1447,9 +1437,9 @@ fn mana_departure_requires_tapping_before_the_only_match_leaves() {
         model.coupled = None;
         let obligations = game.payment_obligations_for(PAYER, &model);
         assert!(
-            model.payable(
-                PaymentQuery::new(&game.pooled_mana(PAYER), &obligations).activating(pos, 0)
-            ),
+            model
+                .problem(&game.pooled_mana(PAYER), &obligations)
+                .activation_is_legal(pos, 0),
             "{source}"
         );
 
@@ -1480,7 +1470,10 @@ fn mana_departure_upfront_fee_checks_the_pending_sacrifice() {
         // Only the saved activation can now report the pending departure.
         let object = game.permanent_object(sacrifice).unwrap();
         game.state[object].activated_abilities.clear();
-        assert_eq!(game.payment_model(PAYER, None).coupled.is_some(), matching);
+        assert_eq!(
+            PaymentModel::current(&game, PAYER, None).coupled.is_some(),
+            matching
+        );
         game.payment_cache.borrow_mut().coupled.searches = 0;
         assert_eq!(game.can_pay_mana_upfront(PAYER), !matching);
         assert_eq!(game.payment_cache.borrow().coupled.searches > 0, matching);
@@ -1600,9 +1593,9 @@ fn delve_with_combat_and_cast_rules_uses_the_pure_solver() {
     game.keep_opening_hands();
     put(&mut game, "Teval, Arbiter of Virtue");
     let ovika = put(&mut game, "Ovika, Enigma Goliath");
-    let mut spirits = EffectFrame::new(PAYER, vec![Effect::create_tokens("token.spirit", 1)]);
-    spirits.completion = crate::flow::decision::FrameCompletion::Continue;
-    game.run_frame(spirits);
+    let spirits = Frame::new(PAYER, vec![Effect::create_tokens("token.spirit", 1)]);
+    game.run_execution(spirits.with_root(crate::flow::decision::RootCompletion::Continue))
+        .unwrap();
     for _ in 0..10 {
         put(&mut game, "Forest");
         put_in_graveyard(&mut game, "Forest");
@@ -1894,10 +1887,7 @@ fn improvise_with_delve_and_threshold_uses_the_pure_solver() {
     }
     let theorix = game.permanent_object(theorix).unwrap();
     game.state[theorix].statics.push(StaticAbility::continuous(
-        StaticScope::you_control(CardPredicate {
-            card_type: Some(CardType::Land),
-            ..Default::default()
-        }),
+        StaticScope::you_control(CardPredicate::card_type(CardType::Land)),
         Some(Condition::at_least(
             ObjectSelector::Zone(ZoneType::Graveyard).count(),
             15,
@@ -2075,16 +2065,9 @@ fn counted_mana_tap_commits_after_funding_and_before_output() {
     let funder = put(&mut game, "Mountain");
     let filter = put(&mut game, "Gray Ogre");
     let payer_object = game.permanent_object(payer).unwrap();
-    let island = CardPredicate {
-        named: Some("Island".into()),
-        ..Default::default()
-    };
+    let island = CardPredicate::default().with(|fields| fields.named = Some("Island".into()));
     let island_tapped = Condition::at_least(
-        ObjectSelector::each_you_control(CardPredicate {
-            tapped: true,
-            ..island.clone()
-        })
-        .count(),
+        ObjectSelector::each_you_control(island.with(|fields| fields.tapped = true)).count(),
         1,
     );
     let funder_object = game.permanent_object(funder).unwrap();
@@ -2134,7 +2117,7 @@ fn counted_mana_tap_commits_after_funding_and_before_output() {
     assert!(game.continuation_frames(PAYER).iter().any(|frame| {
         frame
             .effect_execution_references
-            .contains(&game.visible_reference(payer_object, PAYER))
+            .contains(&game.view_for_seat(PAYER).reference(payer_object))
     }));
     let mut fork = game.clone();
     step_action(&mut fork, activate(funder, 0)).unwrap();
@@ -2211,11 +2194,10 @@ fn help_tap_cannot_enable_the_mana_for_a_colored_pip() {
             costs: vec![PaymentCost::source(How::Tapped)],
             effects: vec![Effect::If {
                 condition: Box::new(Condition::at_least(
-                    ObjectSelector::each_you_control(CardPredicate {
-                        named: Some(helper_name.into()),
-                        tapped: true,
-                        ..Default::default()
-                    })
+                    ObjectSelector::each_you_control(CardPredicate::default().with(|fields| {
+                        fields.named = Some(helper_name.into());
+                        fields.tapped = true;
+                    }))
                     .count(),
                     1,
                 )),
@@ -2468,7 +2450,7 @@ fn convoke_tap_ends_the_mana_abilities_but_keeps_land_taps() {
 
 #[test]
 fn delve_witness_can_tap_a_sacrifice_but_skips_an_owed_tap() {
-    use crate::flow::mana::{PaymentStep, SourcePolicy, SourceReservation};
+    use crate::flow::mana::{PaymentStep, SourceReservation};
 
     let mut game = payment_game(371, [("Forest", 38), ("Gray Ogre", 2)]);
     game.keep_opening_hands();
@@ -2503,10 +2485,12 @@ fn delve_witness_can_tap_a_sacrifice_but_skips_an_owed_tap() {
         (SourceReservation::owed(first, false, true), first),
         (SourceReservation::tap(first), second),
     ] {
-        let mut model = game.payment_model_with_help(
+        let mut model = PaymentModel::for_cost(
+            &game,
             PAYER,
             None,
             crate::flow::payment::HelpSource::Fixed(help),
+            game.current_hand_mana(PAYER),
             None,
             None,
             false,
@@ -2520,7 +2504,9 @@ fn delve_witness_can_tap_a_sacrifice_but_skips_an_owed_tap() {
             model.coupled.is_some(),
         );
         assert_eq!(
-            model.plan(game.pooled_mana(PAYER), obligations, SourcePolicy::All),
+            model
+                .problem(&game.pooled_mana(PAYER), &obligations)
+                .witness(),
             Some(vec![PaymentStep::Fixed(payer), PaymentStep::Spend])
         );
     }
@@ -2544,7 +2530,7 @@ fn reserving_delve_cannot_unlock_a_convoke_color() {
     let forest = put_in_graveyard(&mut game, "Forest");
     let ogre = put(&mut game, "Gray Ogre");
     let ogre = game.move_object(game.permanent_object(ogre).unwrap(), ZoneType::Graveyard);
-    assert_eq!(game.graveyard_payers(PAYER, spell), [forest, ogre]);
+    assert!(game.graveyard_payers(PAYER, spell).eq([forest, ogre]));
     game.state[spell].mana_cost = Some(ManaCost::parse("1R"));
     game.state[spell].mana_assists =
         ManaPaymentAssists::new([ManaPaymentAssist::Delve, ManaPaymentAssist::Convoke]);
@@ -2683,10 +2669,11 @@ fn coupled_sacrifice_history_counts_a_treasure_token() {
         .into(),
         ..Default::default()
     }];
-    game.run_frame(EffectFrame::new(
+    game.run_execution(Frame::new(
         PAYER,
         vec![Effect::create_tokens("token.treasure", 1)],
-    ));
+    ))
+    .unwrap();
     let treasure = game
         .iter_battlefield_permanents(PAYER)
         .find(|id| *id != ogre)
@@ -3090,10 +3077,9 @@ fn tapped_keyword_grant_orders_taps_only_for_a_keyword_reader() {
             restrictions: ActivationRestrictions {
                 condition: reads_keyword.then_some(
                     Condition::at_least(
-                        ObjectSelector::each_you_control(CardPredicate {
-                            keyword: Some(Keyword::Indestructible),
-                            ..Default::default()
-                        })
+                        ObjectSelector::each_you_control(CardPredicate::keyword(
+                            Keyword::Indestructible,
+                        ))
                         .count(),
                         1,
                     )
@@ -3192,9 +3178,10 @@ fn coupled_resolution_waterbend_offers_fixed_taps_in_both_modes() {
         );
         payment.committed = true;
         game.continue_resolution(
-            EffectFrame::new(PAYER, Vec::new()),
+            Frame::new(PAYER, Vec::new()),
             Some(Decision::Payment(payment)),
-        );
+        )
+        .unwrap();
         game.tick().unwrap();
 
         for _ in 0..16 {
@@ -3278,7 +3265,7 @@ fn coupled_waterbend_fixed_tap_previews_as_needs_choice() {
 
 #[test]
 fn channel_x_and_pinned_payments_match_exact_witnesses() {
-    use crate::flow::mana::{ManaActivationKind, Obligation, PaymentCandidate, SourcePolicy};
+    use crate::flow::mana::{ManaActivationKind, Obligation, PaymentCandidate};
     use crate::state::effect::Affected;
 
     let mut game = payment_game(365, [("Forest", 40)]);
@@ -3297,28 +3284,22 @@ fn channel_x_and_pinned_payments_match_exact_witnesses() {
             modification,
             EffectDuration::EndOfTurn,
         );
-        let model = game.payment_model(PAYER, None);
-        let coupled = model.coupled.as_ref().unwrap();
+        let model = PaymentModel::current(&game, PAYER, None);
+        assert!(model.coupled.is_some());
         let pool = game.pooled_mana(PAYER);
         for x in 0..=5 {
             let owed = vec![Obligation::mana(ManaCost::parse("{X}{X}").with_x(x))];
-            let exact = |step| {
-                coupled
-                    .plan(pool.clone(), owed.clone(), SourcePolicy::All, step)
-                    .is_some()
-            };
-            assert_eq!(exact(None), x == 0 || !locked && x <= 4);
-            assert_eq!(
-                coupled.payable(pool.clone(), owed.clone(), SourcePolicy::All),
-                exact(None)
-            );
+            let problem = model.problem(&pool, &owed);
+            let payable = x == 0 || !locked && x <= 4;
+            assert_eq!(problem.witness().is_some(), payable);
+            assert_eq!(problem.is_feasible(), payable);
             for step in [
                 PaymentCandidate::PayLifeToAddMana,
-                PaymentCandidate::Produce((forest, ManaActivationKind::FixedTap)),
+                PaymentCandidate::Produce(forest, ManaActivationKind::FixedTap),
             ] {
                 assert_eq!(
-                    coupled.payable_after(pool.clone(), owed.clone(), step.clone()),
-                    exact(Some(step))
+                    problem.step_is_legal(step.clone()),
+                    problem.witness_after(step).is_some()
                 );
             }
         }
@@ -3438,7 +3419,7 @@ fn leyline_of_the_guildpact_with_crystal_vein_publishes_full_walking_ballista_x_
     let profile = game.with_layer_board(|board| board.arithmetic);
     assert!(profile.flags.has(PaymentMask::WRITES_NON_PT));
     assert!(!profile.flags.has(PaymentMask::DYNAMIC_WRITES_NON_PT));
-    assert!(game.payment_model(PAYER, None).coupled.is_none());
+    assert!(PaymentModel::current(&game, PAYER, None).coupled.is_none());
 
     game.payment_cache.borrow_mut().coupled.searches = 0;
     game.scenario_refresh_priority().unwrap();
@@ -3597,7 +3578,8 @@ fn ironworks_choices_preserve_distinct_artifacts_and_required_opal_mana() {
         let ironworks = put(&mut game, "Krark-Clan Ironworks");
         let first = put(&mut game, "Campus Guide");
         let second = put(&mut game, "Campus Guide");
-        game.change_counters(second, CounterKind::Charge, 1);
+        game.change_counters(second, CounterKind::Charge, 1)
+            .unwrap();
         let opal = put(&mut game, "Mox Opal");
         pay_during_resolution(&mut game, cost, 0);
         game.begin_mana_activation(PAYER, ironworks, 0);
@@ -3635,11 +3617,10 @@ fn spending_the_last_mana_can_remove_the_only_tapped_return() {
             mana_cost: ManaCost::parse("G"),
             costs: vec![PaymentCost::ReturnToHand(
                 crate::state::card::SacrificeCost {
-                    predicate: CardPredicate {
-                        tapped: true,
-                        keyword: Some(Keyword::Lifelink),
-                        ..CardPredicate::creature()
-                    },
+                    predicate: CardPredicate::creature().with(|fields| {
+                        fields.tapped = true;
+                        fields.keyword = Some(Keyword::Lifelink);
+                    }),
                     another: false,
                     count: 1,
                     attached_to_source: false,
@@ -3657,6 +3638,70 @@ fn spending_the_last_mana_can_remove_the_only_tapped_return() {
         game.scenario_refresh_priority().unwrap();
         assert_eq!(offer(&game, &activate(id, 0)), legal, "{pool}");
     }
+}
+
+#[test]
+fn fear_of_abduction_rechecks_the_selected_exile_before_reserving_it() {
+    let mut game = payment_game(
+        365,
+        [
+            ("Fear of Abduction", 4),
+            ("Gray Ogre", 4),
+            ("Hill Giant", 4),
+            ("Plains", 28),
+        ],
+    );
+    game.keep_opening_hands();
+    let spell = only_card_in_main(&mut game, PAYER, "Fear of Abduction");
+    let [ogre, copy, giant] = ["Gray Ogre", "Gray Ogre", "Hill Giant"].map(|name| {
+        let id = put(&mut game, name);
+        game.live_permanent(id).object
+    });
+    let scion = game.create_token("token.eldrazi_scion", PAYER).unwrap();
+    let foreign = game.create_token("token.soldier", PlayerId(1)).unwrap();
+    game.state
+        .mana_pool_mut(PAYER)
+        .add(&Mana::parse("3WW"), None);
+    game.mana_payment[PAYER.0] = ManaPayment::Auto;
+    game.scenario_refresh_priority().unwrap();
+    game.step(cast_offer(&game, spell).unwrap()).unwrap();
+
+    // CR 601.2g-h. Only the Scion can fund the last mana.
+    let select = |object| Action::SelectCard {
+        player: PAYER,
+        object,
+    };
+    assert_eq!(
+        game.action_space().unwrap().actions,
+        [select(ogre), select(giant)]
+    );
+    assert_eq!(game.action_aliases(), &[(0, copy)]);
+    let mut replay = game.fork_unobserved();
+    for id in [scion, foreign] {
+        assert!(game
+            .pay_with_object(PAYER, game.live_permanent(id).object)
+            .is_err());
+    }
+    let mut stale = game.fork_unobserved();
+    stale.move_object(giant, ZoneType::Hand);
+    assert!(stale.pay_with_object(PAYER, giant).is_err());
+    assert_eq!(game.action_aliases(), replay.action_aliases());
+
+    let paid = |game: &mut Game| {
+        step_action(game, select(giant)).unwrap();
+        let Some(StackObject::Spell(spell)) = game.state.stack_objects.last() else {
+            panic!("expected Fear of Abduction on the stack");
+        };
+        assert!(spell
+            .spent
+            .contributed(How::Exiled, Toward::LinkedExile)
+            .eq([giant]));
+        let arrival = game.state.zones.successor(giant).unwrap();
+        assert_eq!(game.state.zones.zone_of(arrival), Some(ZoneType::Exile));
+        assert!(game.state.permanents[scion].is_none());
+        spell.spent.clone()
+    };
+    assert_eq!(paid(&mut game), paid(&mut replay));
 }
 
 #[test]
@@ -4118,10 +4163,7 @@ fn coupled_colors_include_an_island_unlocked_by_mana_or_departure() {
                 scope: StaticScope::Matching {
                     another: false,
                     whose: Default::default(),
-                    predicate: Box::new(CardPredicate {
-                        subtype: Some("Island".into()),
-                        ..Default::default()
-                    }),
+                    predicate: Box::new(CardPredicate::subtype("Island")),
                 },
                 kind: Restriction::CantActivateAbilities,
                 unless,
@@ -4150,10 +4192,7 @@ fn coupled_colors_include_treasure_after_a_sacrifice_lock_leaves() {
                 StaticScope::Matching {
                     another: false,
                     whose: Default::default(),
-                    predicate: Box::new(CardPredicate {
-                        subtype: Some("Treasure".into()),
-                        ..Default::default()
-                    }),
+                    predicate: Box::new(CardPredicate::subtype("Treasure")),
                 },
                 kind,
             ));
@@ -4348,7 +4387,7 @@ fn bind_mine_effect(game: &mut Game, mine: PermanentId, land: PermanentId) {
         Modification::pump(1, 1),
         EffectDuration::WhileYouControlSource,
     );
-    assert!(game.payment_model(PAYER, None).coupled.is_some());
+    assert!(PaymentModel::current(&game, PAYER, None).coupled.is_some());
 }
 
 #[test]
@@ -4506,28 +4545,32 @@ fn jeweled_amulet_reserves_charges_and_couples_with_counter_rules() {
     game.state.change_counters(amulet, CounterKind::Charge, 1);
     let mut replacements = game.clone();
     put(&mut replacements, "Doubling Season");
-    assert!(replacements.payment_model(PAYER, None).coupled.is_some());
+    assert!(PaymentModel::current(&replacements, PAYER, None)
+        .coupled
+        .is_some());
 
     let mut reader = game.clone();
     let forest = put(&mut reader, "Forest");
     let object = reader.permanent_object(forest).unwrap();
     reader.state[object].statics.push(
         CostModification::reduce_with_floor(
-            CostSubject::activated(CardPredicate {
-                with_counter: Some(CounterKind::Charge),
-                ..Default::default()
-            }),
+            CostSubject::activated(
+                CardPredicate::default()
+                    .with(|fields| fields.with_counter = Some(CounterKind::Charge)),
+            ),
             1,
             1,
         )
         .into(),
     );
-    assert!(reader.payment_model(PAYER, None).coupled.is_some());
+    assert!(PaymentModel::current(&reader, PAYER, None)
+        .coupled
+        .is_some());
 
     put(&mut game, "Lotus Petal");
-    assert!(game.payment_model(PAYER, None).coupled.is_none());
+    assert!(PaymentModel::current(&game, PAYER, None).coupled.is_none());
     game.state.change_counters(amulet, CounterKind::Charge, 1);
-    let mut model = game.payment_model(PAYER, None);
+    let mut model = PaymentModel::current(&game, PAYER, None);
     assert!(model.coupled.is_none());
     model.reserve(SourceReservation::owed(amulet, false, true));
     model.reserve(SourceReservation::Counters {
@@ -4551,7 +4594,7 @@ fn coupled_filter_reserves_the_mine_only_on_its_last_counter() {
     let mine = put(&mut game, "Gemstone Mine");
     for last in [true, false] {
         game.state.change_counters(mine, CounterKind::Mining, 1);
-        let mut model = game.payment_model(PAYER, None);
+        let mut model = PaymentModel::current(&game, PAYER, None);
         assert!(model.coupled.is_none());
         model.reserve(crate::flow::mana::SourceReservation::owed(
             mine, false, true,
@@ -4565,12 +4608,12 @@ fn coupled_filter_reserves_the_mine_only_on_its_last_counter() {
         );
     }
     put(&mut game, "Doubling Season");
-    assert!(game.payment_model(PAYER, None).coupled.is_some());
+    assert!(PaymentModel::current(&game, PAYER, None).coupled.is_some());
 }
 
 #[test]
 fn coupled_filter_allows_life_to_cover_a_missing_pip() {
-    use crate::flow::mana::{Obligation, PaymentQuery};
+    use crate::flow::mana::Obligation;
     use crate::state::effect::Affected;
 
     let mut game = payment_game(370, [("Forest", 39), ("Gemstone Mine", 1)]);
@@ -4584,17 +4627,16 @@ fn coupled_filter_allows_life_to_cover_a_missing_pip() {
         Modification::PayLifeForMana(Color::Black),
         EffectDuration::EndOfTurn,
     );
-    let model = game.payment_model(PAYER, None);
+    let model = PaymentModel::current(&game, PAYER, None);
     assert!(model.coupled.is_none());
-    assert!(model.payable(PaymentQuery::new(
-        &Mana::default(),
-        &[Obligation::mana(ManaCost::parse("1B"))]
-    )));
+    assert!(model
+        .problem(&Mana::default(), &[Obligation::mana(ManaCost::parse("1B"))])
+        .is_feasible());
 }
 
 #[test]
 fn coupled_filter_mine_reservations_change_the_last_usable_counter() {
-    use crate::flow::mana::{Obligation, PaymentQuery, SourceReservation};
+    use crate::flow::mana::{Obligation, SourceReservation};
 
     let mut game = payment_game(371, [("Forest", 39), ("Gemstone Mine", 1)]);
     game.keep_opening_hands();
@@ -4607,13 +4649,13 @@ fn coupled_filter_mine_reservations_change_the_last_usable_counter() {
     });
     for available in 1..=3 {
         game.state.change_counters(mine, CounterKind::Mining, 1);
-        let model = game.payment_model(PAYER, None);
+        let model = PaymentModel::current(&game, PAYER, None);
         assert!(model.coupled.is_none());
         let payable = |reservations| {
-            model.payable(PaymentQuery {
-                reservations,
-                ..PaymentQuery::new(&Mana::default(), &[Obligation::mana(ManaCost::parse("1"))])
-            })
+            model
+                .problem(&Mana::default(), &[Obligation::mana(ManaCost::parse("1"))])
+                .reserving(reservations, None)
+                .is_feasible()
         };
         assert_eq!(payable([owed, None]), available > 1);
         assert_eq!(payable([counter, owed]), available > 2);
@@ -4623,7 +4665,7 @@ fn coupled_filter_mine_reservations_change_the_last_usable_counter() {
 
 #[test]
 fn coupled_filter_reserved_mine_keeps_its_swamp_tap() {
-    use crate::flow::mana::{Obligation, PaymentQuery, SourceReservation};
+    use crate::flow::mana::{Obligation, SourceReservation};
 
     let mut game = payment_game(
         372,
@@ -4639,19 +4681,19 @@ fn coupled_filter_reserved_mine_keeps_its_swamp_tap() {
     let urborg = put(&mut game, "Urborg, Tomb of Yawgmoth");
     assert!(game.tap_permanent(urborg, false, None));
     let reservations = [Some(SourceReservation::owed(mine, false, true)), None];
-    let model = game.payment_model(PAYER, None);
+    let model = PaymentModel::current(&game, PAYER, None);
     assert!(model.coupled.is_none());
     let payable = |cost| {
-        model.payable(PaymentQuery {
-            reservations,
-            ..PaymentQuery::new(&Mana::default(), &[Obligation::mana(ManaCost::parse(cost))])
-        })
+        model
+            .problem(&Mana::default(), &[Obligation::mana(ManaCost::parse(cost))])
+            .reserving(reservations, None)
+            .is_feasible()
     };
     assert!(payable("B"));
     assert!(!payable("G"));
 
     let forest = put(&mut game, "Forest");
-    let model = game.payment_model(PAYER, None);
+    let model = PaymentModel::current(&game, PAYER, None);
     let index = model
         .sources
         .iter()
@@ -4659,12 +4701,11 @@ fn coupled_filter_reserved_mine_keeps_its_swamp_tap() {
         .unwrap();
     let pool = Mana::default();
     let cost = [Obligation::mana(ManaCost::parse("1R"))];
-    let query = PaymentQuery::new(&pool, &cost).activating(index, 0);
-    assert!(model.payable(query.clone()));
-    assert!(!model.payable(PaymentQuery {
-        reservations,
-        ..query
-    }));
+    let query = model.problem(&pool, &cost);
+    assert!(query.activation_is_legal(index, 0));
+    assert!(!query
+        .reserving(reservations, None)
+        .activation_is_legal(index, 0));
 }
 
 #[test]
@@ -4680,4 +4721,72 @@ fn grand_abolisher_marks_the_layer_board_as_writing_non_pt() {
         .with_layer_board(|board| board.arithmetic)
         .flags
         .has(PaymentMask::WRITES_NON_PT));
+}
+
+#[test]
+fn repeated_sacrifices_still_require_forage_and_distinct_departures() {
+    let mut game = payment_game(372, [("Forest", 36), ("Gray Ogre", 4)]);
+    game.keep_opening_hands();
+    let first = put(&mut game, "Gray Ogre");
+    let source = game.permanent_object(first).unwrap();
+    let sacrifice = CostComponent::Sacrifice(
+        crate::state::card::SacrificeCost {
+            predicate: CardPredicate::creature(),
+            count: 1,
+            another: false,
+            attached_to_source: false,
+            distinct_names: false,
+        },
+        Toward::Printed,
+    );
+    let mut costs = vec![
+        CostComponent::Forage { exiled: 0 },
+        sacrifice.clone(),
+        sacrifice,
+    ];
+    put(&mut game, "Gray Ogre");
+    for _ in 0..2 {
+        put_in_graveyard(&mut game, "Forest");
+    }
+    assert!(!game.nonmana_parts_payable(PAYER, source, &costs, None));
+    put_in_graveyard(&mut game, "Forest");
+    assert!(game.nonmana_parts_payable(PAYER, source, &costs, None));
+    costs.push(costs[1].clone());
+    assert!(!game.nonmana_parts_payable(PAYER, source, &costs, None));
+    costs[3] = CostComponent::Source(How::Sacrificed);
+    assert!(!game.nonmana_parts_payable(PAYER, source, &costs, None));
+    put(&mut game, "Gray Ogre");
+    assert!(game.nonmana_parts_payable(PAYER, source, &costs, None));
+}
+
+#[test]
+fn forage_availability_tracks_reserved_food_and_partial_exile() {
+    use crate::state::payment::PaymentReceipt;
+
+    let mut game = payment_game(373, [("Forest", 39), ("Gingerbrute", 1)]);
+    game.keep_opening_hands();
+    let food = put(&mut game, "Gingerbrute");
+    let food = game.permanent_object(food).unwrap();
+    let first = put_in_graveyard(&mut game, "Forest");
+    put_in_graveyard(&mut game, "Forest");
+    let frame = Frame::new(PAYER, Vec::new());
+    let payable = |game: &Game, exiled, receipt: &PaymentReceipt| {
+        game.can_pay_component(
+            PAYER,
+            None,
+            &frame,
+            &CostComponent::Forage { exiled },
+            receipt,
+        )
+    };
+    let mut spent = PaymentReceipt::default();
+    assert!(payable(&game, 0, &spent));
+    spent.contribute(food, How::Sacrificed, Toward::Printed);
+    assert!(!payable(&game, 0, &spent));
+    let mut partial = PaymentReceipt::default();
+    partial.contribute(first, How::Exiled, Toward::Forage);
+    assert!(!payable(&game, 1, &partial));
+    put_in_graveyard(&mut game, "Forest");
+    assert!(payable(&game, 1, &partial));
+    assert!(payable(&game, 0, &spent));
 }

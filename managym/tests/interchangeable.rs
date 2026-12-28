@@ -209,7 +209,7 @@ fn manual_payment_eight_forests_and_one_mountain_folds_to_two_taps() {
         .filter_map(|a| match a {
             Action::TapForMana { permanent, .. } => {
                 let obj = game.permanent_object(*permanent).unwrap();
-                Some(game.state[obj].name.clone())
+                Some(game.state[obj].name.to_string())
             }
             _ => None,
         })
@@ -1803,6 +1803,7 @@ fn action_key(game: &Game, label: &str, action: &Action) -> String {
         | Action::LearnTakeLesson { object, .. }
         | Action::LearnDiscard { object, .. }
         | Action::UnlockDoor { object, .. }
+        | Action::LockDoor { object, .. }
         | Action::SelectCard { object, .. }
         | Action::TakeCompanion { object, .. } => object_signature(game, object),
         Action::ActivateAbility { permanent, .. }
@@ -1880,7 +1881,7 @@ fn snapshot_trace(game: &Game) -> TraceStep {
             .zones
             .zone_objects(ZoneType::Library, seat)
             .iter()
-            .map(|&o| game.state[o].name.clone())
+            .map(|&o| game.state[o].name.to_string())
             .collect();
         zones.push(lib);
     }
@@ -3155,7 +3156,7 @@ fn lands_that_paid_a_resolved_spell_stay_interchangeable() {
         .filter_map(|a| match a {
             Action::TapForMana { permanent, .. } => {
                 let obj = game.permanent_object(*permanent).unwrap();
-                Some(game.state[obj].name.clone())
+                Some(game.state[obj].name.to_string())
             }
             _ => None,
         })

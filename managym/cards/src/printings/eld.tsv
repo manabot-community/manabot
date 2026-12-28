@@ -47,6 +47,7 @@ eld.wicked_wolf	19cede61-1982-47d1-9e0e-49ac6de00798	j22 peld	eld j22
 eld.witch_s_oven	8fa0fe02-2452-4386-8e0c-165757b0f0a3	plst sld	eld
 eld.oko_thief_of_crowns	60c60923-ff1b-43f7-8768-731499fcffc9	otp peld prm	eld
 eld.gingerbrute	10b8d4c7-7553-4d76-b643-d98b80701e13	j25 jmp pmei woe	eld jmp woe
+eld.fires_of_invention	27e27681-9221-4e64-8c78-e153a86bc6e0	peld	eld
 eld.stonecoil_serpent	78124cd1-2658-43f3-a339-0755d84154d2	cmm peld plst sld soc	eld
 eld.the_royal_scions	4ecde8d1-e4ec-4bd9-8a80-49885b032557	peld plst prm sld	eld
 eld.embereth_shieldbreaker	52e439d0-a263-4d53-9ae3-fa1f8aa8293e	clb plst prm	eld
@@ -54,3 +55,4 @@ eld.emry_lurker_of_the_loch	da3e7d3d-2ca0-40c3-9602-fca37c92f507	brc eoc mul nec
 eld.korvold_fae_cursed_king	9ae669dd-7e60-4649-b96e-35da28be641a	eoc pl24 plst sld	-
 eld.glass_casket	d9167046-7908-4d16-8cc1-3eb02d1ba547	woe	eld woe
 eld.mystical_dispute	48390b8d-db41-48a5-9bac-316660ab7252	mb2 pr23 pwcs sld	eld
+eld.charmed_sleep	cb33edaf-b604-48b8-8b9c-d6e462a8bebb	afr blb hbg plst	afr eld

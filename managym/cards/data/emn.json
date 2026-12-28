@@ -460,6 +460,56 @@
     "text_box": "Flying\nSacrifice this creature: Creatures you control gain indestructible until end of turn."
   },
   {
+    "key": "emn.spell_queller",
+    "scryfall_id": "9b76bcd4-580a-4435-afe9-290940b1837f",
+    "name": "Spell Queller",
+    "mana_cost": "{1}{W}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Spirit"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["flying", "flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Stack"], "max_mana_value": 4},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "WithSource"}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "LeavesTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": {"OwnerOf": "ExiledWithSource"},
+              "effects": [
+                {
+                  "effect": "MayCast",
+                  "from": {"ExiledWithSource": {"owner": "You"}},
+                  "cost": "WithoutPayingManaCost"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nFlying\nWhen this creature enters, exile target spell with mana value 4 or less.\nWhen this creature leaves the battlefield, the exiled card's owner may cast that card without paying its mana cost."
+  },
+  {
     "key": "emn.splendid_reclamation",
     "scryfall_id": "7e17e172-3a46-4957-b711-edc53f70a284",
     "name": "Splendid Reclamation",

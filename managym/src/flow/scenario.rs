@@ -23,6 +23,21 @@ use crate::{
     },
 };
 
+#[cfg(test)]
+pub(crate) fn exile_card(game: &mut Game, object: ObjectId, face_down: bool) -> ObjectId {
+    game.move_object_with_entry(
+        game.latest_appearance(object).unwrap(),
+        ZoneType::Exile,
+        ZoneEntry {
+            face_down,
+            ..Default::default()
+        },
+    )
+    .unwrap()
+    .arrival
+    .into_id()
+}
+
 /// The checked-in, provenance-bearing name fixture adds no playable definitions.
 /// Shared by native, policy and Academy proofs; never installed by game setup.
 pub(crate) fn naming_fixture_vocabulary() -> Arc<NameVocabulary> {
@@ -123,13 +138,6 @@ impl Game {
         self.policy_history = Default::default();
         self.decision_memory = Default::default();
         self.set_day_night(to);
-    }
-
-    /// Direct placement bypasses the knowledge hooks of ordinary zone moves;
-    /// drop every fact about `player`'s hidden zones it could falsify.
-    fn scenario_forget_knowledge(&mut self, player: PlayerId) {
-        self.state.known_library_mut(player).forget_order();
-        self.state.known_hand_mut(player).clear();
     }
 
     /// Move every card in `player`'s hand to the bottom of their library.

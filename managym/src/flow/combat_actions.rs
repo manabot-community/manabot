@@ -6,7 +6,7 @@ use crate::{
     agent::action::AgentError,
     flow::{
         combat::{AttackTarget, CombatState, DeclarationKind},
-        decision::{Decision, EffectFrame, FrameCompletion, SuspendedResolution},
+        decision::{Decision, Frame, RootCompletion},
         event::{BlockAssignment, BlockerStatus, GameEvent},
         functioning_abilities::StaticSource,
         game::{CombatDamagePass, Game},
@@ -641,12 +641,7 @@ impl Game {
             Vec::new(),
         );
         payment.committed = true;
-        let mut frame = EffectFrame::new(active, Vec::new());
-        frame.completion = FrameCompletion::Continue;
-        *self.state.suspended_decision_mut() = Some(SuspendedResolution {
-            frame,
-            decision: payment.decision(),
-        });
+        self.suspend_rule_decision(payment.decision());
         true
     }
 
@@ -687,9 +682,9 @@ impl Game {
                 self.state.record_enlist_questions(attacker, remaining);
                 continue;
             };
-            let mut frame = EffectFrame::new(active, Vec::new());
+            let mut frame = Frame::new(active, Vec::new());
             frame.bind_source(Some(object), Some(object));
-            frame.completion = FrameCompletion::Continue;
+            let frame = frame.with_root(RootCompletion::Continue);
             let decision = Decision::ChooseObject {
                 player: active,
                 clause: crate::state::ability::ObjectClause::creature_you_control(),
@@ -709,7 +704,7 @@ impl Game {
                 continue;
             }
             self.state.record_enlist_questions(attacker, 1);
-            *self.state.suspended_decision_mut() = Some(SuspendedResolution { frame, decision });
+            self.suspend_resolution(frame, decision);
             return true;
         }
         false
@@ -1051,9 +1046,9 @@ impl Game {
             })
     }
 
-    pub(crate) fn resolve_combat_damage(&mut self) {
+    pub(crate) fn resolve_combat_damage(&mut self) -> Result<(), AgentError> {
         let Some(combat) = &self.state.combat else {
-            return;
+            return Ok(());
         };
         let pass = if combat.regular_damage_step {
             CombatDamagePass::NormalWithFirstStrike
@@ -1066,18 +1061,18 @@ impl Game {
                 CombatDamagePass::FirstStrike
             }
         };
-        let mut frame = EffectFrame::new(self.active_player(), Vec::new());
-        frame.completion = FrameCompletion::Continue;
-        self.assign_combat_damage(frame, pass, Vec::new(), None);
+        let frame =
+            Frame::new(self.active_player(), Vec::new()).with_root(RootCompletion::Continue);
+        self.assign_combat_damage(frame, pass, Vec::new(), None)
     }
 
     pub(crate) fn assign_combat_damage(
         &mut self,
-        mut frame: EffectFrame,
+        mut frame: super::decision::Execution,
         pass: CombatDamagePass,
         assigned: Vec<i32>,
         unblocked_answer: Option<ObjectId>,
-    ) {
+    ) -> Result<(), AgentError> {
         // The binary choice is always this attacker's first assignment. A
         // decline can still prompt for a split on the very same attacker.
         let start = unblocked_answer.and_then(|attacker| {
@@ -1101,7 +1096,7 @@ impl Game {
             );
             if let Some(split) = next {
                 self.suspend_combat_damage(frame, pass, assigned, split);
-                return;
+                return Ok(());
             }
         }
 
@@ -1119,22 +1114,23 @@ impl Game {
         match result {
             None => {
                 frame.batch = Some(self.event_batch(EventBinding::Combat, events));
-                self.run_frame(frame);
+                self.run_execution(frame)?;
             }
             Some(split) => self.suspend_combat_damage(frame, pass, assigned, split),
         }
+        Ok(())
     }
 
     fn suspend_combat_damage(
         &mut self,
-        frame: EffectFrame,
+        frame: super::decision::Execution,
         pass: CombatDamagePass,
         assigned: Vec<i32>,
         split: CombatDamageSplit,
     ) {
-        *self.state.suspended_decision_mut() = Some(SuspendedResolution {
+        self.suspend_resolution(
             frame,
-            decision: Decision::AssignCombatDamage {
+            Decision::AssignCombatDamage {
                 player: self.active_player(),
                 attacker: split.attacker,
                 blocker: split.blocker,
@@ -1144,7 +1140,7 @@ impl Game {
                 pass,
                 assigned,
             },
-        });
+        );
     }
 
     /// Whether a creature recorded in combat still takes part: one that

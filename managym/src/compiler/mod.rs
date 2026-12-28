@@ -14,17 +14,24 @@ pub(crate) use lower::lower;
 use crate::state::ability::{Condition, ContextMask};
 
 #[derive(Clone)]
+pub(crate) struct CompiledTrigger {
+    pub(crate) reads: ContextMask,
+    pub(crate) segment: Option<crate::state::bound_program::SegmentFacts>,
+}
+
+#[derive(Clone)]
 pub(crate) struct CompiledFace {
     /// Modal spells depend on the bullets chosen at cast time.
-    pub(crate) spell: Option<ContextMask>,
+    pub(crate) spell: Option<crate::state::bound_program::SegmentFacts>,
     /// Before mode selection, in printed ability slot order.
-    pub(crate) triggers: Box<[ContextMask]>,
+    pub(crate) triggers: Box<[CompiledTrigger]>,
     pub(crate) history: crate::flow::history_reads::HistoryMask,
     pub(crate) spent: Option<SpentManaRead>,
     pub(crate) payment: Option<crate::flow::mana::PaymentProfileBuilder>,
     pub(crate) board: crate::flow::statics::BoardFeatures,
     pub(crate) references: Box<[deps::Reference]>,
-    pub(crate) as_cast: Option<Box<Condition>>,
+    /// CR 601.2i. Version 61 has room for one distinct predicate.
+    pub(crate) cast_completed: Option<Box<Condition>>,
     /// Includes inset spells, e.g. the Adventure on Fae of Wishes.
     #[cfg(any(feature = "python", test))]
     pub(crate) accesses_outside_game: bool,

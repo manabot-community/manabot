@@ -55,6 +55,7 @@ player_history_facts! {
     MaxAttackBatchPower,
     CombatPhases,
     EndSteps,
+    PostcombatMains,
     FlippedCoin,
     SpellsCast,
     PlaysOutsideHand,
@@ -64,7 +65,9 @@ player_history_facts! {
     DilemmasFaced,
     PermanentsReturnedToHand,
     CreaturesLeft,
+    CreaturesExiled,
     FoodsSacrificed,
+    Descended,
 }
 
 impl PlayerHistoryFact {
@@ -120,7 +123,9 @@ impl PlayerHistoryFact {
             TurnCount::DilemmasFaced => Self::DilemmasFaced,
             TurnCount::PermanentsReturnedToHand => Self::PermanentsReturnedToHand,
             TurnCount::CreaturesLeft => Self::CreaturesLeft,
+            TurnCount::CreaturesExiled => Self::CreaturesExiled,
             TurnCount::FoodsSacrificed => Self::FoodsSacrificed,
+            TurnCount::Descended => Self::Descended,
             TurnCount::DamageTaken => {
                 return Self::CombatDamageTaken
                     .bit(turn)
@@ -246,6 +251,8 @@ object_history_bits! {
     GRAVEYARD_ORDER = 19,
     DAMAGE_CONTROLLERS = 20,
     DAMAGE_DEALT_LOG = 21,
+    DAMAGE_RECEIVED_AMOUNT = 22,
+    DIED_THIS_TURN = 23,
 }
 
 impl HistoryMask {
@@ -461,6 +468,7 @@ mod tests {
             (HistoryMask::DAMAGE_CONTROLLERS, "neo.kumano_faces_kakkazan"),
             (HistoryMask::COMBAT_HITS, "fin.blitzball"),
             (HistoryMask::CREWED, "fin.balthier_and_fran"),
+            (HistoryMask::DAMAGE_RECEIVED_AMOUNT, "woe.tangled_colony"),
             (
                 HistoryMask::GRAVEYARD_ARRIVAL,
                 "msh.night_nurse_healer_of_heroes",
@@ -474,6 +482,7 @@ mod tests {
                 HistoryMask::ENTERED_PERMANENTS,
                 "msh.iron_man_master_of_machines",
             ),
+            (HistoryMask::DIED_THIS_TURN, "dsk.undead_sprinter"),
             (HistoryMask::DISCARDED, "spm.spider_islanders"),
             (HistoryMask::DISCARDED, "spm.norman_osborn"),
             (HistoryMask::MANA_SPENT, "tle.toph_greatest_earthbender"),
@@ -537,7 +546,7 @@ mod tests {
         assert!(
             HistoryMask::mana_source_predicates()
                 .iter()
-                .all(|predicate| !predicate.reads_source()),
+                .all(|predicate| !predicate.reads(crate::state::predicate::PredicateDomain::SOURCE)),
             "mana_source_predicates() is evaluated without a source in same_mana_source_reads"
         );
 
@@ -565,6 +574,8 @@ mod tests {
             // FirstOfTurn
             ("Genji Glove", Player::CombatPhases, ThisTurn),
             ("Y'shtola Rhul", Player::EndSteps, ThisTurn),
+            // BeginningOf SecondMain
+            ("Acrobatic Cheerleader", Player::PostcombatMains, ThisTurn),
             // SetDayNight, Daybound and Nightbound
             ("Into the Night", Player::SpellsCast, LastTurn),
             ("Fearful Villager", Player::SpellsCast, LastTurn),

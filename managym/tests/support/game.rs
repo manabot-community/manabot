@@ -369,10 +369,10 @@ fn forget_injected_knowledge(s: &mut Scenario, object: ObjectId, to: ZoneType) {
     let owner = s.game.state[object].owner;
     let from = s.game.state.zones.zone_of(object);
     if from == Some(ZoneType::Library) || to == ZoneType::Library {
-        s.game.state.players[owner.0].known_library.forget_order();
+        s.game.state.fixture_library_mut(owner.0).forget_order();
     }
     if from == Some(ZoneType::Hand) && to != ZoneType::Hand {
-        s.game.state.players[owner.0].known_hand.clear();
+        s.game.state.fixture_hand_mut(owner.0).clear();
     }
 }
 
@@ -463,8 +463,9 @@ pub fn pin_library_top(s: &mut Scenario, player: usize, names: &[&str]) -> Vec<O
             .unwrap();
         objects.push(next);
     }
-    s.game_mut().state.players[player]
-        .known_library
+    s.game_mut()
+        .state
+        .fixture_library_mut(player)
         .forget_order();
     for object in objects.iter().rev() {
         s.game_mut().state.zones.reposition(
@@ -645,10 +646,9 @@ pub fn set_counters(s: &mut Scenario, id: PermanentId, kind: CounterKind, count:
 }
 
 pub fn controlled_permanents_named(name: &str) -> ObjectSelector {
-    ObjectSelector::each_you_control(CardPredicate {
-        named: Some(name.into()),
-        ..Default::default()
-    })
+    ObjectSelector::each_you_control(
+        CardPredicate::default().with(|fields| fields.named = Some(name.into())),
+    )
 }
 
 pub fn inject_ability(s: &mut Scenario, object_id: ObjectId, ability: TriggeredAbility) {

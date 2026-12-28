@@ -4,8 +4,10 @@ use crate::{
     decision_view::{OpeningSeat, OpeningStatus, OpeningStep},
     flow::{
         card_capture::CaptureMode,
+        decision::{Frame, RootCompletion},
         game::{Game, GameProcedure},
-        proposed_event::ZoneEntry,
+        knowledge::Audience,
+        proposed_event::{EventBinding, ZoneEntry},
         trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent},
     },
     state::{
@@ -327,6 +329,9 @@ impl Game {
 
     pub(crate) fn opening_actions(&self) -> Option<ActionSpace> {
         let opening = self.state.opening()?;
+        if self.state.suspended_decision.is_some() {
+            return None;
+        }
         let player = PlayerId(usize::from(opening.seat));
         let (kind, actions) = match opening.stage {
             Stage::Companion => (
@@ -450,7 +455,7 @@ impl Game {
                     .take(usize::from(opening.bottomed))
                     .copied()
                     .collect();
-                self.remember_library_objects(player, &bottom);
+                self.remember_library_objects(player, &bottom, Audience::Owner);
                 if opening.bottomed < opening.mulligans[seat]
                     && self.state.zones.size(ZoneType::Hand, player) > 0
                 {
@@ -495,9 +500,22 @@ impl Game {
                     entry.counters.change(kind, 1);
                 }
                 if let Some(appearance) = self.latest_appearance(object) {
-                    let _ = self.move_object_with_entry(appearance, ZoneType::Battlefield, entry);
+                    // The entry runs as a frame so an "as this enters" choice
+                    // (CR 614.12) can suspend it before the next pregame action.
+                    let object = appearance.into_id();
+                    let event = self.zone_move_proposal(object, ZoneType::Battlefield, entry);
+                    let mut frame =
+                        Frame::new(player, Vec::new()).with_root(RootCompletion::Continue);
+                    frame.batch = Some(self.event_batch(EventBinding::None, [event]));
+                    self.run_execution(frame)?;
                 }
                 self.remember_opening_hand_reveals(player, &opening);
+                // CR 614.12: an "as this enters" choice resolves before any
+                // further pregame action.
+                if self.state.suspended_decision.is_some() {
+                    self.state.procedure = GameProcedure::OpeningHands(opening);
+                    return Ok(());
+                }
                 // "If you do": with an empty hand there is nothing to exile.
                 if exile_from_hand && self.state.zones.size(ZoneType::Hand, player) > 0 {
                     opening.stage = Stage::Exile;
@@ -602,7 +620,10 @@ mod tests {
             printing.mana_cost = cost.map(ManaCost::parse);
             if cost.is_none() {
                 printing.types = CardTypes::new([CardType::Land]);
-                printing.subtypes = land_type.into_iter().map(str::to_owned).collect();
+                printing.subtypes = land_type
+                    .into_iter()
+                    .map(crate::state::symbol::SubtypeId::from)
+                    .collect();
             }
             game.assign_sampled_printing(probe, id, Arc::new(printing));
 

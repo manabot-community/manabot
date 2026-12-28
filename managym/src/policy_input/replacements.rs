@@ -13,7 +13,7 @@ use crate::{
         tokens::{copiable_definition_tokens_unchecked, name_value, TokenKind},
     },
     flow::{
-        decision::{AfterNaming, Decision, EffectFrame, FrameCompletion},
+        decision::{AfterNaming, Decision, Execution, RootCompletion},
         proposed_event::{
             CandidateEffect, DiscardCause, EventBatch, EventBinding, MemberQuestion,
             ProposedDamageTarget, ProposedEvent, ReplacementCandidate, ReplacementFocus,
@@ -152,7 +152,7 @@ impl Projection<'_> {
     /// The answers of a simultaneous move belong to their own public
     /// entrants, including tokens that have not acquired a zone yet.
     fn answered_entries(&mut self, batch: &EventBatch) -> Result<(), PolicyInputError> {
-        for pending in &batch.events {
+        for pending in batch.events.iter() {
             if let ProposedEvent::ZoneMove {
                 object_id,
                 from,
@@ -179,7 +179,7 @@ impl Projection<'_> {
         if let Some(&node) = self.cards.get(&object) {
             return Some(node);
         }
-        let reference = self.game.visible_reference(object, self.viewer);
+        let reference = self.view.reference(object);
         reference.definition?;
         let node = self.reference_node(object, reference);
         self.cards.insert(object, node);
@@ -200,7 +200,7 @@ impl Projection<'_> {
         if let Some(&node) = self.cards.get(&object) {
             return Some(node);
         }
-        let record = self.game.state.entry_object(object);
+        let record = self.view.game.state.entry_object(object);
         let node = self.node(
             NodeData::Object(self.live_frame(object, record, record.keywords)),
             Some(record.definition_id),
@@ -239,14 +239,14 @@ impl Projection<'_> {
         }
         if let Some(defender) = entry
             .attack_target
-            .and_then(|t| self.game.attack_target_subject(t))
+            .and_then(|t| self.view.game.attack_target_subject(t))
         {
             let node = self.target(defender);
             self.context.push(((EdgeKind::Attacks, None), node));
         }
         if let Some(attacker) = entry.blocked_attacker {
             terms.push(EventWord::EntersBlocking.word());
-            if let Ok(attacker) = self.game.lookup_current_permanent(attacker) {
+            if let Ok(attacker) = self.view.game.lookup_current_permanent(attacker) {
                 let node = self.target(Target::Permanent(attacker));
                 self.context.push(((EdgeKind::Blocks, None), node));
             }
@@ -264,7 +264,7 @@ impl Projection<'_> {
     /// both during a replacement order and while choosing a resolving mode.
     pub(super) fn event_prompt<'frame>(
         &mut self,
-        frame: &'frame EffectFrame,
+        frame: &'frame Execution,
     ) -> Result<&'frame ProposedEvent, PolicyInputError> {
         let batch = frame
             .batch
@@ -353,17 +353,18 @@ impl Projection<'_> {
                 let mut source = frame.source();
                 if let Some(discard) = entry.discard {
                     let (cause, player) = discard.cause_and_player();
-                    source = match (discard, &frame.completion) {
+                    source = match (discard, frame.active_root()) {
                         (DiscardCause::Effect { source, .. }, _) => source,
-                        (DiscardCause::Cost(_), FrameCompletion::CostStep { payment, .. }) => {
-                            self.game.payment_source_object(&payment.operation)
+                        (DiscardCause::Cost(_), Some(RootCompletion::CostStep { payment, .. })) => {
+                            self.view.game.payment_source_object(&payment.operation)
                         }
-                        (DiscardCause::Cost(_), FrameCompletion::Paid { payment, .. }) => {
-                            self.game.payment_source_object(&payment.operation)
+                        (DiscardCause::Cost(_), Some(RootCompletion::Paid { payment, .. })) => {
+                            self.view.game.payment_source_object(&payment.operation)
                         }
-                        (DiscardCause::Cost(_), FrameCompletion::Activated { ability, .. }) => {
-                            Some(ability.source_object)
-                        }
+                        (
+                            DiscardCause::Cost(_),
+                            Some(RootCompletion::Activated { ability, .. }),
+                        ) => Some(ability.source_object),
                         _ => source,
                     };
                     terms.push(EventWord::Discard.word());
@@ -400,6 +401,7 @@ impl Projection<'_> {
                 }
                 self.entry_terms(entry, &mut terms)?;
                 if self
+                    .view
                     .game
                     .tokens_enter_attacking(&batch.binding, *controller, entry)
                 {
@@ -471,7 +473,7 @@ impl Projection<'_> {
 
     pub(super) fn entry_copy(
         &mut self,
-        frame: &EffectFrame,
+        frame: &Execution,
         replacement_index: usize,
         actions: &[Action],
     ) -> Result<(), PolicyInputError> {
@@ -481,6 +483,7 @@ impl Projection<'_> {
         };
         self.ask_term = Some(AskTerm::EntersAsCopy);
         let replacement = self
+            .view
             .game
             .entry_copy_replacement(event, replacement_index)
             .ok_or_else(|| PolicyInputError::projection("missing entry copy replacement"))?;
@@ -500,7 +503,7 @@ impl Projection<'_> {
 
     pub(super) fn entry_attack(
         &mut self,
-        frame: &EffectFrame,
+        frame: &Execution,
         actions: &[Action],
     ) -> Result<(), PolicyInputError> {
         self.event_prompt(frame)?;
@@ -516,7 +519,7 @@ impl Projection<'_> {
 
     pub(super) fn entry_order(
         &mut self,
-        frame: &EffectFrame,
+        frame: &Execution,
         questions: &[MemberQuestion],
         actions: &[Action],
     ) -> Result<(), PolicyInputError> {
@@ -568,7 +571,7 @@ impl Projection<'_> {
     ) -> Result<(), PolicyInputError> {
         self.ask_term = Some(AskTerm::Chosen);
         self.ask_text.extend(program(&kind)?);
-        self.offers(actions, |view, action| {
+        self.offers(actions, |projection, action| {
             let Action::ChooseMode { mode, player } = action else {
                 return Err(unsupported(action));
             };
@@ -594,16 +597,20 @@ impl Projection<'_> {
                     program(&crate::state::subtype::LORWYN_CREATURE_TYPES[row])?
                 }
                 (ValueChoiceKind::Opponent, Some(NameOption::Name(_))) => {
-                    let opponent = view.target(Target::Player(view.game.next_player(*player)));
+                    let opponent = projection
+                        .target(Target::Player(projection.view.game.next_player(*player)));
                     return Ok((Program::new(), Some(opponent)));
                 }
                 (ValueChoiceKind::Player, Some(NameOption::Name(row))) => {
                     let seat = if row == 0 {
                         *player
                     } else {
-                        view.game.next_player(*player)
+                        projection.view.game.next_player(*player)
                     };
-                    return Ok((Program::new(), Some(view.target(Target::Player(seat)))));
+                    return Ok((
+                        Program::new(),
+                        Some(projection.target(Target::Player(seat))),
+                    ));
                 }
                 (ValueChoiceKind::Number { min, .. }, Some(NameOption::Name(row))) => {
                     number(i32::from(*min) + row as i32)
@@ -644,7 +651,7 @@ impl Projection<'_> {
 
     pub(super) fn name_card(
         &mut self,
-        frame: &EffectFrame,
+        frame: &Execution,
         decision: &Decision,
         actions: &[Action],
     ) -> Result<(), PolicyInputError> {
@@ -675,7 +682,7 @@ impl Projection<'_> {
                     filter: scope.filter,
                 }])?;
                 let span = self.instruction_span(node, text);
-                if let Some(target) = self.game.selected_player(player, frame) {
+                if let Some(target) = self.view.game.selected_player(player, frame) {
                     let target = self.target(Target::Player(target));
                     self.instruction_edge(node, span, answer(AnswerLabel::Target), target, 0);
                 }
@@ -713,7 +720,7 @@ impl Projection<'_> {
     /// stack by now, so recipients and destination carry the choice.
     pub(super) fn redirection_allocation(
         &mut self,
-        frame: &EffectFrame,
+        frame: &Execution,
         allocation: &crate::flow::proposed_event::RedirectionAllocation,
         actions: &[Action],
     ) -> Result<(), PolicyInputError> {
@@ -728,8 +735,8 @@ impl Projection<'_> {
             .batch
             .as_ref()
             .ok_or_else(|| PolicyInputError::projection("missing replacement batch"))?;
-        let damage_source = |member: usize| match batch.events.get(member).map(|e| &e.event) {
-            Some(ProposedEvent::Damage { source, .. }) => *source,
+        let damage_source = |member| match &batch.events.by_id(member).event {
+            ProposedEvent::Damage { source, .. } => *source,
             _ => None,
         };
         for recipient in &allocation.recipients {
@@ -776,7 +783,7 @@ impl Projection<'_> {
     /// Only published actions are offers: a payment can exclude some candidates.
     pub(super) fn replacement_order(
         &mut self,
-        frame: &EffectFrame,
+        frame: &Execution,
         candidates: &[ReplacementCandidate],
         actions: &[Action],
     ) -> Result<(), PolicyInputError> {
