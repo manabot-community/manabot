@@ -4009,6 +4009,47 @@ fn concealed_weapon_disguise_casts_as_nameless_ward_two_creature() {
     assert_eq!(s.game().characteristics(weapon).name, "Concealed Weapon");
 }
 
+/// CR 708.2/708.5: the opponent's `Observation` of a face-down Concealed Weapon
+/// shows no name, printing, mana cost or disguise cost, on the stack and on the
+/// battlefield; only the controller's view carries the printing.
+#[test]
+fn concealed_weapon_face_down_visible_only_to_controller() {
+    use crate::support::{
+        game::move_to_hand,
+        play::{cast_profile, spend_colorless},
+    };
+    use managym::{agent::observation::Observation, state::card::SpellProfile};
+
+    let mut s = five_color_setup(&["Concealed Weapon"]);
+    let card = move_to_hand(&mut s, "Concealed Weapon");
+    let printing = s.game().state[card].definition_id.0 as i32;
+    s.set_player_mana_pool(0, "3");
+    cast_profile(&mut s, card, SpellProfile::FaceDown);
+    spend_colorless(&mut s);
+
+    let theirs = Observation::for_player(s.game(), PlayerId(1));
+    let spell = theirs.stack_objects[0].spell.as_ref().expect("spell row");
+    assert_eq!(spell.registry_key, -1);
+    assert!(spell.characteristics.name.is_empty());
+    assert_eq!(spell.effective_mana_value, 0);
+    assert_eq!(spell.characteristics.mana_cost.mana_value, 0);
+    let mine = Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(
+        mine.stack_objects[0].spell.as_ref().unwrap().registry_key,
+        printing
+    );
+
+    settle(&mut s);
+    let theirs = Observation::for_player(s.game(), PlayerId(1));
+    let row = &theirs.opponent_permanents[0];
+    assert_eq!(row.registry_key, -1);
+    assert!(row.characteristics.name.is_empty());
+    assert_eq!(row.characteristics.mana_cost.mana_value, 0);
+    assert_eq!(row.characteristics.ward_cost, 2, "ward {{2}} is public");
+    let mine = Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(mine.agent_permanents[0].registry_key, printing);
+}
+
 /// A face-down Concealed Weapon that lost all abilities cannot turn up for its
 /// disguise cost (CR 702.168e); a cloaked one can (CR 701.58b, ruling 68f0e811c54a).
 #[test]
