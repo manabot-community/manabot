@@ -3538,6 +3538,8 @@ fn run(
         let batch = (checkpoint == "resolve-batch" && layer == "step:resolve").then(|| {
             if recipe.state == "woe-hylda" {
                 woe_creatures::hylda_path(&mut root.fork().unwrap(), recipe.size)
+            } else if matches!(recipe.state.as_str(), "miasma-discard" | "role-model-wipe") {
+                dsk_creatures::target_path(root, recipe.size)
             } else if recipe.state == "mindskinner-order" {
                 // Choose the first replacement for each attacking source.
                 let mut path = vec![index.unwrap() as i64];
