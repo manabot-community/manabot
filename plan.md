@@ -2,6 +2,8 @@
 
 ## Review targets
 
+**Pass 3 done (commit: HEAD):** targets 1 (gates: mkm.json format, public_api record, batch.tsv blocked_on) and 2 (face-up ability-loss check + Dress Down witness) met. Remaining: targets 3 (3 false ruling witnesses), 4 (missing scenarios), 5 (rebuild .so since action.rs changed; rerun gates).
+
 Updated from `card-review` pass 2 (`concept-review.page.html`). Pass 1 targets 1 (Disguise vs. Manifest/Morph separation) and 5-code (alloc-free sacrifice facts, Voltstrider `#215`, `PaymentReceipt::without_mana`, `__init__.pyi`/`types.ts`/`test_text_observation.py`, debug `eprintln!` cleanup) are **met**. All remaining items below must pass before returning `advance`:
 
 1. **Fix 3 failing CI / handoff gates (required before `advance`)**
