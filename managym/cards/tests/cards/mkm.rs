@@ -8448,3 +8448,114 @@ mod karlov_creatures_evidence_and_case_events {
         }
     }
 }
+
+/// As-turned-face-up counters (CR 614.1c, 708.8, 122.6) and a turn-up that
+/// reports whether it happened (CR 701.40g).
+mod karlov_creatures_turn_face_up_counters {
+    use super::{board, pt};
+    use crate::support::{
+        game::{force_new_card_in_hand, move_to_hand, Scenario},
+        inspect::counters_of,
+        play::{cast_profile, choose, enter_and_settle, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{card::SpellProfile, game_object::PermanentId, permanent::CounterKind},
+    };
+
+    fn face_down(s: &mut Scenario, name: &str) -> PermanentId {
+        let card = move_to_hand(s, name);
+        s.set_player_mana_pool(0, "3");
+        cast_profile(s, card, SpellProfile::FaceDown);
+        spend_colorless(s);
+        settle(s);
+        s.battlefield_permanents_named(0, "").pop().expect("face-down permanent")
+    }
+
+    fn unmask(s: &mut Scenario, cost: &str) {
+        s.set_player_mana_pool(0, cost);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(s, |a| matches!(a, Action::TurnFaceUp { .. }));
+    }
+
+    #[test]
+    fn bubble_smuggler_gets_four_counters_as_it_is_turned_face_up() {
+        let mut s = board(&["Bubble Smuggler"]);
+        let id = face_down(&mut s, "Bubble Smuggler");
+        unmask(&mut s, "5U");
+        let id = s.battlefield_permanents_named(0, "Bubble Smuggler").first().copied().unwrap_or(id);
+        assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), 4);
+        assert_eq!(pt(&s, id), (6, 5));
+    }
+
+    #[test]
+    fn bubble_smuggler_cast_face_up_gets_no_counters() {
+        let mut s = board(&["Bubble Smuggler"]);
+        enter_and_settle(&mut s, "Bubble Smuggler");
+        let id = s.battlefield_permanents_named(0, "Bubble Smuggler")[0];
+        assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), 0);
+        assert_eq!(pt(&s, id), (2, 1));
+    }
+
+    #[test]
+    fn crowd_control_warden_counts_other_creatures_on_entering_and_on_turning_up() {
+        let mut s = board(&["Crowd-Control Warden", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.force_permanent_on_battlefield(0, "Hill Giant");
+        enter_and_settle(&mut s, "Crowd-Control Warden");
+        let id = s.battlefield_permanents_named(0, "Crowd-Control Warden")[0];
+        assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), 2);
+        assert_eq!(pt(&s, id), (6, 6));
+
+        let mut s = board(&["Crowd-Control Warden", "Hill Giant"]);
+        let down = face_down(&mut s, "Crowd-Control Warden");
+        assert_eq!(counters_of(&s, down, CounterKind::PlusOnePlusOne), 0);
+        s.force_permanent_on_battlefield(0, "Hill Giant");
+        unmask(&mut s, "3GW");
+        let id = s.battlefield_permanents_named(0, "Crowd-Control Warden")[0];
+        // The face-down creature itself never counts as "other".
+        assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), 1);
+        let _ = force_new_card_in_hand;
+    }
+
+    /// Cloak the top library card named `name` for seat 0 and return its permanent.
+    fn cloak(s: &mut Scenario, name: &str) -> (managym::state::game_object::ObjectId, PermanentId) {
+        let card = crate::support::inspect::library_card(s, 0, name);
+        let object = s.game_mut().cloak(card, managym::state::game_object::PlayerId(0));
+        let id = s.game().state.permanent_of(object).expect("cloaked permanent");
+        (object, id)
+    }
+
+    fn turn_up_with_etrata(s: &mut Scenario, id: PermanentId) {
+        s.set_player_mana_pool(0, "2UB");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(s, |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == id));
+    }
+
+    /// Ruling 98548842886e / CR 701.40g: an instant can't be turned face up, so
+    /// Etrata's granted ability exiles it and offers a free cast.
+    #[test]
+    fn etrata_exiles_a_cloaked_instant_that_cannot_turn_face_up() {
+        let mut s = board(&["Etrata, Deadly Fugitive", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Etrata, Deadly Fugitive");
+        let (object, id) = cloak(&mut s, "Lightning Bolt");
+        turn_up_with_etrata(&mut s, id);
+        settle(&mut s);
+        assert!(s.game().state.permanent_of(object).is_none());
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, object).or_else(|| None),
+            Some(managym::state::zone::ZoneType::Exile)
+        );
+    }
+
+    /// A cloaked creature turns face up normally and is not exiled.
+    #[test]
+    fn etrata_turns_a_cloaked_creature_face_up_without_exiling_it() {
+        let mut s = board(&["Etrata, Deadly Fugitive", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Etrata, Deadly Fugitive");
+        let (_, id) = cloak(&mut s, "Hill Giant");
+        turn_up_with_etrata(&mut s, id);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+    }
+}

@@ -886,6 +886,21 @@
     "text_box": "{T}: Add {C}.\nDisguise {3} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)\nWhen this land is turned face up, add two mana of any one color. Until end of turn, you don't lose this mana as steps and phases end."
   },
   {
+    "key": "mkm.bubble_smuggler",
+    "scryfall_id": "6b863ee0-d9f3-4b1e-993d-5212731d9353",
+    "name": "Bubble Smuggler",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Octopus", "Fish"],
+    "power": 2,
+    "toughness": 1,
+    "statics": [{"Disguise": "{5}{U}"}],
+    "replacement_effects": [
+      {"replace": "TurnedFaceUpWithCounters", "kind": "plus_one_plus_one", "count": 4}
+    ],
+    "text_box": "Disguise {5}{U} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)\nAs this creature is turned face up, put four +1/+1 counters on it."
+  },
+  {
     "key": "mkm.burden_of_proof",
     "scryfall_id": "4ea29c34-4b55-4170-9120-0a8dda61f2eb",
     "name": "Burden of Proof",
@@ -2496,6 +2511,53 @@
     "text_box": "As an additional cost to cast this spell, you may collect evidence 6. (Exile cards with total mana value 6 or greater from your graveyard.)\nFlying\nWhen this creature enters, tap target creature. If evidence was collected, put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)"
   },
   {
+    "key": "mkm.crowd_control_warden",
+    "scryfall_id": "cdf0578f-4966-4ecd-81e1-83ae13126f13",
+    "name": "Crowd-Control Warden",
+    "mana_cost": "{3}{W}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Centaur", "Soldier"],
+    "power": 4,
+    "toughness": 4,
+    "statics": [{"Disguise": "{3}{G/W}{G/W}"}],
+    "replacement_effects": [
+      {
+        "replace": "EntersWithCounters",
+        "on": "This",
+        "kind": "plus_one_plus_one",
+        "count": {
+          "value": "Objects",
+          "of": {
+            "select": "Each",
+            "clause": {
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            },
+            "except": "This"
+          }
+        }
+      },
+      {
+        "replace": "TurnedFaceUpWithCounters",
+        "kind": "plus_one_plus_one",
+        "count": {
+          "value": "Objects",
+          "of": {
+            "select": "Each",
+            "clause": {
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            },
+            "except": "This"
+          }
+        }
+      }
+    ],
+    "text_box": "As this creature enters or is turned face up, put X +1/+1 counters on it, where X is the number of other creatures you control.\nDisguise {3}{G/W}{G/W} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)"
+  },
+  {
     "key": "mkm.cryptic_coat",
     "scryfall_id": "c3faa376-7391-4084-8b57-15d71ab07cbd",
     "name": "Cryptic Coat",
@@ -3098,6 +3160,77 @@
     ],
     "statics": [{"Disguise": "{2}{W}"}],
     "text_box": "Disguise {2}{W} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)\nWhen this creature is turned face up, creatures you control gain hexproof until end of turn. Untap them."
+  },
+  {
+    "key": "mkm.etrata_deadly_fugitive",
+    "scryfall_id": "4410db5a-62af-43ac-979d-88a7c975f7bd",
+    "name": "Etrata, Deadly Fugitive",
+    "mana_cost": "{1}{U}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Assassin"],
+    "power": 1,
+    "toughness": 4,
+    "keywords": ["deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature", "subtype": "Assassin"}
+              }
+            },
+            "to": "Opponent",
+            "per": "Object"
+          },
+          "program": [
+            {
+              "effect": "Move",
+              "cloaked": true,
+              "what": {"select": "LibraryTopOf", "player": "TriggeringPlayer", "count": 1},
+              "to": "Battlefield"
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"face_down": true, "card_type": "Creature"}
+          }
+        },
+        "modifications": [
+          {
+            "GrantActivated": {
+              "mana_cost": "{2}{U}{B}",
+              "effects": [
+                {"effect": "TurnFaceUp", "what": "This"},
+                {
+                  "effect": "If",
+                  "condition": {"Not": "Moved"},
+                  "then": [
+                    {"effect": "Move", "what": "This", "to": "Exile"},
+                    {
+                      "effect": "MayCast",
+                      "from": {"Objects": "Moved"},
+                      "cost": "WithoutPayingManaCost"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Deathtouch\nFace-down creatures you control have \"{2}{U}{B}: Turn this creature face up. If you can't, exile it, then you may cast the exiled card without paying its mana cost.\"\nWhenever an Assassin you control deals combat damage to an opponent, cloak the top card of that player's library."
   },
   {
     "key": "mkm.evidence_examiner",

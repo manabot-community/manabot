@@ -6624,6 +6624,11 @@ fn continuous_replacement_description(
                 format!(" and enters tapped if {}", condition_text_in(triggering, condition))
             })
         ),
+        ReplacementEffect::TurnedFaceUpWithCounters { kind, count } => format!(
+            "As {subject} is turned face up, put {} {} counters on it",
+            value_description(triggering, count),
+            kind.name()
+        ),
         ReplacementEffect::Riot { .. } => format!(
             "{subject} enters with your choice of a +1/+1 counter or haste"
         ),

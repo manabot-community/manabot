@@ -25,7 +25,7 @@ use crate::{
     },
     state::{
         ability::{
-            CastFrom, CastWindow, DayNight, Effect, InlineTrigger, LibraryEnd, ObjectSelector,
+            CastFrom, CastWindow, DayNight, Effect, EffectValue, InlineTrigger, LibraryEnd, ObjectSelector,
             PaymentCost, TriggerCarrier,
         },
         card::{
@@ -2539,6 +2539,7 @@ impl Game {
         }
         self.renew_permanent_timestamp(id);
         self.refresh_control();
+        self.put_turned_face_up_counters(id);
         super::turn::saturating_bump(
             &mut self
                 .state
@@ -2548,6 +2549,41 @@ impl Game {
         );
         self.emit_trigger_event(GameEvent::PermanentTurnedFaceUp { permanent: id, by });
         true
+    }
+
+    /// "As this is turned face up, put counters on it" (CR 614.1c, 708.8):
+    /// the face now showing, unless the permanent has lost its abilities
+    /// (CR 614.12). Counter modifiers apply to the placement (CR 122.6).
+    fn put_turned_face_up_counters(&mut self, id: PermanentId) {
+        let Some(permanent) = self.state.permanents[id].as_ref() else {
+            return;
+        };
+        let (object, controller) = (permanent.object, permanent.controller);
+        let printed = self.copiable_printed(object);
+        let placements: Vec<(CounterKind, EffectValue)> = printed
+            .replacement_effects
+            .iter()
+            .filter_map(|effect| match effect {
+                ReplacementEffect::TurnedFaceUpWithCounters { kind, count } => {
+                    Some((*kind, count.clone()))
+                }
+                _ => None,
+            })
+            .collect();
+        if placements.is_empty()
+            || self.with_layer_board(|board| board.view(id).printed_replacements(printed).is_empty())
+        {
+            return;
+        }
+        let events: Vec<ProposedEvent> = placements
+            .into_iter()
+            .filter_map(|(kind, count)| {
+                let amount = self.bound_value(&count, controller, Some(object), None);
+                ProposedEvent::put_counters(Affected::Object(object), kind, amount, controller)
+            })
+            .collect();
+        let batch = self.event_batch(EventBinding::None, events);
+        let _ = self.complete_immediate_batch(batch);
     }
 
     /// Install the faces chosen from one layer view. Determine control from

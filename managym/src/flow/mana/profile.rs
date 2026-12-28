@@ -648,6 +648,7 @@ impl PaymentProfileBuilder {
             | ReplacementEffect::EntersWithCounters { .. }
             | ReplacementEffect::UnspentManaBecomesRed
             | ReplacementEffect::AsTransforms(_)
+            | ReplacementEffect::TurnedFaceUpWithCounters { .. }
             | ReplacementEffect::MultiplyTokens { .. }
             | ReplacementEffect::AddTokens { .. }
             | ReplacementEffect::ReplaceTokenCreation { .. }
