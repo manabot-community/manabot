@@ -1,0 +1,26 @@
+--- .lf/scratch/perf/original.rs	2026-12-28 03:59:53
++++ managym/examples/bench_states/dsk_survivors.rs	2026-12-28 03:59:53
+@@ -46,8 +46,8 @@
+     match name {
+         "marvin-donors" | "marvin-dependencies" => {
+             let multiple = name == "marvin-dependencies";
+-            a.add(MARVIN, if multiple { 4 } else { 1 });
+-            a.add("Llanowar Elves", n);
++            a.add(MARVIN, if multiple { n } else { 1 });
++            a.add("Llanowar Elves", 16);
+             if multiple {
+                 a.add("Unable to Scream", 1);
+             }
+@@ -104,10 +104,10 @@
+             .map(|p| p.object)
+             .filter(|&o| g.state[o].name == MARVIN)
+             .collect();
+-        assert_eq!(hosts.len(), 4);
++        assert_eq!(hosts.len(), r.size);
+         for (object, name) in hosts
+             .into_iter()
+-            .zip(["Gray Ogre", "Hill Giant", "Serra Angel"])
++            .take(r.size - 1).zip(["Gray Ogre", "Hill Giant", "Serra Angel"])
+         {
+             g.apply_continuous(
+                 None,
