@@ -8778,6 +8778,25 @@ mod murders_part_two {
         assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
     }
 
+    /// X = 0 with cards in the graveyard still collects nothing: no card is
+    /// exiled and the spell resolves (CR 701.59a).
+    #[test]
+    fn urgent_necropsy_with_x_zero_leaves_a_nonempty_graveyard_alone() {
+        use crate::support::game::plant_in_graveyard;
+        use managym::agent::action::ActionType;
+        let mut s = five_color_setup(&["Urgent Necropsy", "Serra Angel"]);
+        let angel = plant_in_graveyard(&mut s, 0, "Serra Angel");
+        s.set_player_mana_pool(0, "2BG");
+        let spell = force_new_card_in_hand(&mut s, 0, "Urgent Necropsy");
+        cast_card(&mut s, spell);
+        // X = 0: no card is needed, so the evidence is paid with nothing selected.
+        assert!(s.take_action_by_type(ActionType::PayCost));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+        let angel = crate::support::inspect::now(&s, angel);
+        assert_eq!(zone_of(&s, angel), Some(ZoneType::Graveyard));
+    }
+
     /// CR 601.2f: X is locked in from the targets chosen at announcement; a
     /// graveyard card too small to cover it cannot pay the evidence, a large
     /// enough one can (ruling 34f1e6f7b65a).
