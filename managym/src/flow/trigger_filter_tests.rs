@@ -382,6 +382,7 @@ fn coarse_filter_admits_trigger_occurrences() {
         E::PermanentTurnedFaceUp {
             permanent,
             by: PlayerId(0),
+            x: 0,
         },
     );
 
