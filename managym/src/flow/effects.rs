@@ -134,6 +134,15 @@ impl Game {
                     _ => false,
                 })
                 .collect(),
+            // CR 611.2b: likewise for a designation.
+            EffectDuration::WhileAffectedHasDesignation(designation) => affected
+                .into_iter()
+                .filter(|affected| match *affected {
+                    Affected::Object(object) => present_permanent(object)
+                        .is_some_and(|permanent| permanent.has_designation(designation)),
+                    _ => false,
+                })
+                .collect(),
             _ => affected.into_iter().collect(),
         };
         let source_object = match duration {

@@ -2249,7 +2249,7 @@
     "scryfall_id": "a433ca4c-82d0-4e49-bc8e-98e18dd174e9",
     "name": "Officious Interrogation",
     "mana_cost": "{W}{U}",
-    "types": ["Sorcery"],
+    "types": ["Instant"],
     "spell_effects": [
       {
         "effect": "TargetClause",

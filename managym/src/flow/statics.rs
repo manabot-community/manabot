@@ -373,7 +373,7 @@ impl Characteristics {
     }
 
     /// Disguise (CR 702.168a) among the abilities it has now (CR 613.1f).
-    pub(super) fn has_disguise(&self, _printing: &PrintedCharacteristics) -> bool {
+    pub(super) fn has_disguise(&self) -> bool {
         self.details
             .static_abilities
             .iter()

@@ -1300,7 +1300,6 @@ impl TargetAudit {
                 | Effect::Monstrosity { .. }
                 | Effect::Suspect { .. }
                 | Effect::Unsuspect { .. }
-                | Effect::Unsuspect { .. }
                 | Effect::PhaseOut { .. }
                 | Effect::Untap { .. }
                 | Effect::RemoveAllCounters { .. }

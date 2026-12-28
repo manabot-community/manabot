@@ -5328,10 +5328,7 @@ impl DerivedStatus<'_> {
 
     fn has_disguise(&self) -> bool {
         match self {
-            Self::Live {
-                game, object, view, ..
-            } => view.has_disguise(&game.state[*object]),
-            Self::Entering { entry, view } => view.has_disguise(&entry.record),
+            Self::Live { view, .. } | Self::Entering { view, .. } => view.has_disguise(),
             Self::Departed { .. } => false,
         }
     }
