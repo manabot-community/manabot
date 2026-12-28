@@ -3635,6 +3635,57 @@ fn concealed_weapon_disguise_casts_as_nameless_ward_two_creature() {
     assert_eq!(s.game().characteristics(weapon).name, "Concealed Weapon");
 }
 
+/// A face-down Concealed Weapon that lost all abilities cannot turn up for its
+/// disguise cost (CR 702.168e); a cloaked one can (CR 701.58b, ruling 68f0e811c54a).
+#[test]
+fn concealed_weapon_without_abilities_cannot_turn_up_but_cloaked_one_can() {
+    use crate::support::{
+        game::{move_to_hand, pin_top},
+        inspect::now,
+        play::{cast, cast_profile, resolve_top, spend_colorless},
+    };
+    use managym::{state::card::SpellProfile, state::game_object::Target};
+
+    let mut s = five_color_setup(&["Concealed Weapon", "Witness Protection"]);
+    let card = move_to_hand(&mut s, "Concealed Weapon");
+    s.set_player_mana_pool(0, "3");
+    cast_profile(&mut s, card, SpellProfile::FaceDown);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let object = now(&s, card);
+    let id = s.game().state.permanent_of(object).expect("entered");
+    s.set_player_mana_pool(0, "2WU");
+    cast(&mut s, "Witness Protection");
+    assert!(s.choose_target(Target::Permanent(id)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.game().characteristics(id).abilities_lost);
+    s.set_player_mana_pool(0, "RRR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let offered = s
+        .game_mut()
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::TurnFaceUp { .. }));
+    assert!(!offered, "disguise ability lost with all abilities");
+
+    let mut s = five_color_setup(&["Cryptic Coat", "Concealed Weapon"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let card = pin_top(&mut s, &["Concealed Weapon"])[0];
+    cast(&mut s, "Cryptic Coat");
+    settle(&mut s);
+    let object = now(&s, card);
+    s.set_player_mana_pool(0, "RRR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TurnFaceUp { object: o, .. } if *o == object),
+    );
+    assert!(!s.game().state[object].is_face_down());
+}
+
 /// A manifested Concealed Weapon is a plain 2/2 (CR 701.40a); only a card cast
 /// face down for its disguise cost carries ward {2} (CR 702.168a).
 #[test]
