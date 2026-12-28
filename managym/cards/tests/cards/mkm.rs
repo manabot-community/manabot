@@ -6873,4 +6873,200 @@ mod murders_part_two {
         settle(&mut s);
         assert_ne!(zone_of(&s, hart_card), Some(ZoneType::Battlefield));
     }
+
+    /// CR 608.2b: a spell whose only target became illegal does not resolve,
+    /// so Unauthorized Exit's surveil never happens (ruling e90b4196b93e).
+    #[test]
+    fn unauthorized_exit_with_an_illegal_target_does_not_surveil() {
+        let mut s = five_color_setup(&["Unauthorized Exit", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = crate::support::inspect::card_of(&s, ogre);
+        s.set_player_mana_pool(0, "1U");
+        let spell = force_new_card_in_hand(&mut s, 0, "Unauthorized Exit");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        crate::support::game::move_card(&mut s, ogre_card, ZoneType::Graveyard);
+        let library = s.zone_size(0, ZoneType::Library);
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert_eq!(s.zone_size(0, ZoneType::Library), library);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+    }
+
+    /// CR 608.2b: with either target illegal, Bite Down on Crime's creature
+    /// deals no damage (ruling 1d24954c7cc4).
+    #[test]
+    fn bite_down_on_crime_deals_no_damage_when_a_target_is_illegal() {
+        use crate::support::game::plant_in_graveyard;
+        let mut s = five_color_setup(&[
+            "Bite Down on Crime",
+            "Gray Ogre",
+            "Craw Wurm",
+            "Serra Angel",
+        ]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let ogre_card = crate::support::inspect::card_of(&s, ogre);
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let grave: Vec<_> = ["Serra Angel", "Gray Ogre"]
+            .iter()
+            .map(|name| plant_in_graveyard(&mut s, 0, name))
+            .collect();
+        s.set_player_mana_pool(0, "1G");
+        let spell = force_new_card_in_hand(&mut s, 0, "Bite Down on Crime");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        for &card in &grave {
+            crate::support::play::select_card(&mut s, card);
+        }
+        crate::support::game::move_card(&mut s, ogre_card, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(crate::support::inspect::permanent(&s, wurm).damage, 0);
+    }
+
+    /// Distinct English token names count once each: a second Plant token adds
+    /// nothing, a differently named Ooze token does (rulings 8dd71da2dc0e,
+    /// afe20a317d92).
+    #[test]
+    fn audience_with_trostani_counts_each_distinct_token_name_once() {
+        let mut s = five_color_setup(&["Audience with Trostani", "Slime Against Humanity"]);
+        s.set_player_mana_pool(0, "2G");
+        let first = force_new_card_in_hand(&mut s, 0, "Audience with Trostani");
+        cast_card(&mut s, first);
+        settle(&mut s);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.set_player_mana_pool(0, "2G");
+        let spell = force_new_card_in_hand(&mut s, 0, "Audience with Trostani");
+        cast_card(&mut s, spell);
+        settle(&mut s);
+        // Two Plant tokens are one name.
+        assert_eq!(s.battlefield_permanents_named(0, "Plant Token").len(), 2);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+
+        s.set_player_mana_pool(0, "2G");
+        let slime = force_new_card_in_hand(&mut s, 0, "Slime Against Humanity");
+        cast_card(&mut s, slime);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Ooze Token").len(), 1);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.set_player_mana_pool(0, "2G");
+        let spell = force_new_card_in_hand(&mut s, 0, "Audience with Trostani");
+        cast_card(&mut s, spell);
+        settle(&mut s);
+        // Plant Token and Ooze Token: two names.
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+    }
+
+    /// A tapped creature is not forced to attack by Hustle (ruling 2bfa7a4bff8c).
+    #[test]
+    fn hustle_does_not_force_a_tapped_creature_to_attack() {
+        use crate::support::{
+            game::clear_summoning_sickness,
+            play::{attack_requirements, cast_profile},
+        };
+        use managym::state::card::SpellProfile;
+        let mut s = five_color_setup(&["Hustle // Bustle", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        let spell = force_new_card_in_hand(&mut s, 0, "Hustle // Bustle");
+        s.set_player_mana_pool(0, "U");
+        cast_profile(&mut s, spell, SpellProfile::SplitLeft);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_top(&mut s);
+        crate::support::play::tap(&mut s, ogre);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        let (forced, optional) = attack_requirements(&mut s);
+        assert_eq!((forced, optional), (vec![], vec![]));
+    }
+
+    /// Excess damage is measured against the damage still needed: a creature
+    /// already carrying 2 damage is dealt excess by a 4-damage Torch, while a
+    /// fresh one is dealt exactly lethal (ruling d6d4a85bf61c).
+    #[test]
+    fn torch_the_witness_counts_prior_damage_toward_excess() {
+        let mut s = five_color_setup(&["Torch the Witness", "Craw Wurm"]);
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm"); // 6/4
+        for (x, clues) in [(1, 0), (2, 1)] {
+            s.set_player_mana_pool(0, &format!("{x}R"));
+            let spell = force_new_card_in_hand(&mut s, 0, "Torch the Witness");
+            cast_card(&mut s, spell);
+            choose_mode(&mut s, x);
+            assert!(s.choose_target(Target::Permanent(wurm)));
+            settle(&mut s);
+            assert_eq!(
+                s.battlefield_permanents_named(0, "Clue Token").len(),
+                clues,
+                "X = {x}"
+            );
+        }
+    }
+
+    /// Suspicious Detonation can't be countered, including by ward: declining
+    /// the ward payment still deals the damage (ruling e280d219939f).
+    #[test]
+    fn suspicious_detonation_ignores_ward() {
+        use managym::agent::action::ActionType;
+        let mut s = five_color_setup(&["Suspicious Detonation", "Tolarian Terror"]);
+        let terror = s.force_permanent_on_battlefield(1, "Tolarian Terror");
+        s.set_player_mana_pool(0, "4R");
+        let spell = force_new_card_in_hand(&mut s, 0, "Suspicious Detonation");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(terror)));
+        s.pass_priority();
+        s.pass_priority();
+        if s.action_space().kind == ActionSpaceKind::PayOrNot {
+            assert!(s.take_action_by_type(ActionType::DeclineChoice));
+            s.pass_priority();
+            s.pass_priority();
+        }
+        assert_eq!(crate::support::inspect::permanent(&s, terror).damage, 4);
+    }
+
+    /// Doppelgang's copies take only the printed values: not tapped state or
+    /// counters; enters-the-battlefield triggers fire for each token; a copy
+    /// of a copy is what the first copied (rulings 50c738a0af27,
+    /// 7d931a935f3f, 83e84614faf9).
+    #[test]
+    fn doppelgang_copies_printed_values_and_triggers_etb_for_each_token() {
+        use crate::support::{
+            game::set_counters,
+            inspect::{counters, tapped},
+        };
+        use managym::state::permanent::CounterKind;
+        let mut s = five_color_setup(&["Doppelgang", "Gray Ogre", "Novice Inspector"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+        crate::support::play::tap(&mut s, ogre);
+        s.force_permanent_on_battlefield(1, "Novice Inspector");
+        s.set_player_mana_pool(0, "6UG");
+        let spell = force_new_card_in_hand(&mut s, 0, "Doppelgang");
+        cast_card(&mut s, spell);
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        let copy = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+        assert!(!tapped(&s, copy));
+        assert_eq!(counters(&s, copy), 0);
+        assert_eq!(s.game().characteristics(copy).power, 2);
+
+        // Copying a copy yields the original, and its ETB trigger fires.
+        let inspector = s.battlefield_permanents_named(1, "Novice Inspector")[0];
+        s.set_player_mana_pool(0, "6UG");
+        let spell = force_new_card_in_hand(&mut s, 0, "Doppelgang");
+        cast_card(&mut s, spell);
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::Permanent(inspector)));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Novice Inspector").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+        let token_copy = s.battlefield_permanents_named(0, "Novice Inspector")[0];
+        s.set_player_mana_pool(0, "6UG");
+        let spell = force_new_card_in_hand(&mut s, 0, "Doppelgang");
+        cast_card(&mut s, spell);
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::Permanent(token_copy)));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Novice Inspector").len(), 2);
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 2);
+    }
 }
