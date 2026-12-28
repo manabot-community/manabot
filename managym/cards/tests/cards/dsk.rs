@@ -11981,6 +11981,45 @@ mod richer_rooms {
         assert!(tapped(&s, frozen));
     }
 
+    /// CR 613.1f: Prop Room's untap belongs to the Room, so a creature that
+    /// lost all abilities still untaps, while a Room that lost all abilities
+    /// untaps nothing.
+    #[test]
+    fn prop_room_untaps_a_creature_without_abilities_but_not_after_the_room_loses_them() {
+        let mut s = five_color_unfunded_setup(&[THEATER, "Gray Ogre"]);
+        room(&mut s, SpellProfile::SplitRight);
+        let mine = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        let indefinite = managym::state::effect::EffectDuration::Indefinite;
+        let affected = s.game().affected_permanent(mine).unwrap();
+        s.game_mut().apply_continuous(
+            None,
+            PlayerId(0),
+            [affected],
+            Modification::LoseAllAbilities,
+            indefinite,
+        );
+        set_tapped(&mut s, mine);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert!(
+            !tapped(&s, mine),
+            "the creature's own abilities don't matter"
+        );
+
+        let theater = s.battlefield_permanents_named(0, "Prop Room")[0];
+        let affected = s.game().affected_permanent(theater).unwrap();
+        s.game_mut().apply_continuous(
+            None,
+            PlayerId(0),
+            [affected],
+            Modification::LoseAllAbilities,
+            indefinite,
+        );
+        s.advance_to_active_step(0, StepKind::Main);
+        set_tapped(&mut s, mine);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert!(tapped(&s, mine), "a Room without abilities untaps nothing");
+    }
+
     #[test]
     fn a_locked_prop_room_untaps_nothing() {
         let mut s = five_color_unfunded_setup(&[THEATER, "Gray Ogre"]);
@@ -12146,6 +12185,28 @@ mod richer_rooms {
         );
     }
 
+    /// Wizards ruling: only unlocked doors among Rooms you control count, so
+    /// an opponent's Room leaves the Spirit at 1/1.
+    #[test]
+    fn misty_salon_ignores_an_opponents_unlocked_doors() {
+        let mut s = five_color_unfunded_setup(&[LOUNGE, STUDIO]);
+        let theirs = s.force_permanent_on_battlefield(1, STUDIO);
+        s.game_mut().state.permanents[theirs]
+            .as_mut()
+            .unwrap()
+            .set_designation(
+                managym::state::permanent::Designation::LeftDoorUnlocked,
+                true,
+            );
+        let lounge = move_to_hand(&mut s, LOUNGE);
+        s.set_player_mana_pool(0, "3U");
+        cast_profile(&mut s, lounge, SpellProfile::SplitRight);
+        settle(&mut s);
+        let spirits = s.battlefield_permanents_named(0, "Spirit Token");
+        assert_eq!(spirits.len(), 1);
+        assert_eq!(pt_of(&s, spirits[0]), (1, 1));
+    }
+
     const TALE: &str = "The Tale of Tamiyo";
 
     /// Cast the Saga over a library whose top cards are `top`, in order, and
@@ -12233,6 +12294,108 @@ mod richer_rooms {
         reach_target(&mut s);
         let offered = crate::support::inspect::offered_targets(&s);
         assert_eq!(offered, vec![Target::GraveyardCard(dart)], "{giant:?}");
+    }
+
+    /// Cast the Saga with only `keep` left in the library; everything else is
+    /// exiled so the mill has fewer than two cards to take.
+    fn tale_chapter_one_with_library(keep: &[&str], extra: &[&str]) -> (Scenario, usize) {
+        let mut deck = vec![TALE, "Forest"];
+        deck.extend_from_slice(keep);
+        deck.extend_from_slice(extra);
+        let mut s = five_color_unfunded_setup(&deck);
+        let top = pin_library_top(&mut s, 0, keep);
+        let card = move_to_hand(&mut s, TALE);
+        let rest: Vec<_> = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, PlayerId(0))
+            .iter()
+            .copied()
+            .filter(|id| !top.contains(id))
+            .collect();
+        for object in rest {
+            s.game_mut().move_object(object, ZoneType::Exile);
+        }
+        let hand = s.zone_size(0, ZoneType::Hand) - 1;
+        s.set_player_mana_pool(0, "2U");
+        cast_card(&mut s, card);
+        settle(&mut s);
+        (s, hand)
+    }
+
+    /// Wizards ruling: chapters I-III end when you mill one or fewer cards.
+    #[test]
+    fn tale_of_tamiyo_stops_when_the_library_has_one_card() {
+        let (s, hand) = tale_chapter_one_with_library(&["Hill Giant"], &[]);
+        assert_eq!(graveyard(&s), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+        assert_eq!(s.zone_size(0, ZoneType::Library), 0);
+    }
+
+    #[test]
+    fn tale_of_tamiyo_stops_when_the_library_is_empty() {
+        let (s, hand) = tale_chapter_one_with_library(&[], &[]);
+        assert_eq!(graveyard(&s), 0);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+        assert_eq!(s.battlefield_permanents_named(0, TALE).len(), 1);
+    }
+
+    /// Rest in Peace exiles the milled cards instead, so nothing is milled:
+    /// no pair is found, nothing is drawn, and the chapter stops.
+    #[test]
+    #[ignore = "dsk.the_tale_of_tamiyo: the Milled binding follows cards into any public zone (decision.rs EventBinding::Milled), so Rest in Peace exiles still count as milled and draw; CR 701.17a says only cards put into a graveyard are milled"]
+    fn tale_of_tamiyo_mills_nothing_under_rest_in_peace() {
+        let mut s = five_color_unfunded_setup(&[
+            TALE,
+            "Forest",
+            "Rest in Peace",
+            "Hill Giant",
+            "Gray Ogre",
+            "Gray Ogre",
+            "Gray Ogre",
+        ]);
+        pin_library_top(
+            &mut s,
+            0,
+            &["Hill Giant", "Gray Ogre", "Gray Ogre", "Gray Ogre"],
+        );
+        s.force_permanent_on_battlefield(1, "Rest in Peace");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let card = move_to_hand(&mut s, TALE);
+        s.set_player_mana_pool(0, "2U");
+        cast_card(&mut s, card);
+        settle(&mut s);
+        let names: Vec<_> = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Graveyard, PlayerId(0))
+            .iter()
+            .map(|id| s.game().state[*id].name.clone())
+            .collect();
+        assert_eq!(graveyard(&s), 0, "{names:?}");
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+    }
+
+    /// Chapter IV also targets Tamiyo planeswalker cards, and only those
+    /// planeswalkers: a creature named Tamiyo is not offered.
+    #[test]
+    fn tale_of_tamiyo_chapter_four_offers_tamiyo_planeswalker_cards() {
+        let mut s = five_color_unfunded_setup(&[
+            TALE,
+            "Tamiyo, Collector of Tales",
+            "Tamiyo, Inquisitive Student",
+        ]);
+        let walker = plant_in_graveyard(&mut s, 0, "Tamiyo, Collector of Tales");
+        let student = plant_in_graveyard(&mut s, 0, "Tamiyo, Inquisitive Student");
+        let saga = s.force_permanent_on_battlefield(0, TALE);
+        set_counters(&mut s, saga, CounterKind::Lore, 3);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        reach_target(&mut s);
+        let offered = crate::support::inspect::offered_targets(&s);
+        assert_eq!(offered, vec![Target::GraveyardCard(walker)], "{student:?}");
     }
 
     /// Drive Chapter IV over `names` in the graveyard (two Tale-ready
