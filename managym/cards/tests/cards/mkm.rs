@@ -3317,7 +3317,6 @@ mod part_1_compositions {
             resolve_top(&mut s);
             (s, giant)
         };
-        let (mut s, _) = setup();
         let (mut s, giant) = setup();
         let hand = s.zone_size(1, ZoneType::Hand);
         assert!(hand > 0, "the opponent holds cards to discard");
