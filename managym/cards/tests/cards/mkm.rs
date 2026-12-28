@@ -5802,6 +5802,30 @@ mod turn_history_cases {
         settle(&mut s);
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
     }
+
+    /// CR 707.10: a copy of a spell is not cast, so two Bolts, Fork and its
+    /// copy are three casts, not four.
+    #[test]
+    fn ransacked_lab_does_not_count_a_spell_copy() {
+        use crate::support::play::{cast, cast_card};
+        let mut s = five_color_setup(&[LAB, "Lightning Bolt", "Fork", "Craw Wurm"]);
+        let case = s.force_permanent_on_battlefield(0, LAB);
+        let wurms: Vec<_> = (0..3)
+            .map(|_| s.force_permanent_on_battlefield(1, "Craw Wurm"))
+            .collect();
+        bolt(&mut s, wurms[0]);
+        settle(&mut s);
+        let second = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, second);
+        assert!(s.choose_target(Target::Permanent(wurms[1])));
+        let stacked = crate::support::inspect::top_spell(&s).object;
+        cast(&mut s, "Fork");
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::StackSpell(stacked)));
+        }
+        settle(&mut s);
+        assert!(!solved(&s, case), "the Fork copy is not a cast");
+    }
 }
 
 /// Kaya, Spirits' Justice: the filtered, token-inclusive exile batch (CR 603.10a).
