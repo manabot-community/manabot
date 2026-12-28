@@ -7784,7 +7784,13 @@ mod karlov_creatures_combat_suspect_clues {
         );
         let _ = servitor;
         crate::support::play::choose(&mut s, |a| {
-            matches!(a, managym::agent::action::Action::DeclareBlocker { attacker: Some(_), .. })
+            matches!(
+                a,
+                managym::agent::action::Action::DeclareBlocker {
+                    attacker: Some(_),
+                    ..
+                }
+            )
         });
         s.advance_to_step(StepKind::CombatDamage);
         settle(&mut s);
@@ -8248,7 +8254,15 @@ mod karlov_creatures_disguise_compositions {
         let spec = face_down(&mut s, "Exit Specialist");
         let (_, blockers) = blockers_offered(&mut s, spec);
         assert_eq!(blockers.len(), 1, "a 3-power creature may block a 2/2");
-        choose(&mut s, |a| matches!(a, Action::DeclareBlocker { attacker: Some(_), .. }));
+        choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::DeclareBlocker {
+                    attacker: Some(_),
+                    ..
+                }
+            )
+        });
         unmask(&mut s, "1U");
         assert!(s.choose_target(Target::Permanent(blockers[0])));
         settle(&mut s);
@@ -8335,7 +8349,15 @@ mod karlov_creatures_disguise_compositions {
         let (decline, blockers) = blockers_offered(&mut s, anzrag);
         assert!(!decline, "someone must block");
         assert_eq!(blockers.len(), 1);
-        choose(&mut s, |a| matches!(a, Action::DeclareBlocker { attacker: Some(_), .. }));
+        choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::DeclareBlocker {
+                    attacker: Some(_),
+                    ..
+                }
+            )
+        });
         assert!(
             s.action_space()
                 .actions
@@ -8389,16 +8411,21 @@ mod karlov_creatures_disguise_compositions {
     /// Ruling ed5f9a8225d4: raising the blocker's power after the block doesn't unblock.
     #[test]
     fn exit_specialist_stays_blocked_when_the_blocker_gains_power() {
-        use crate::support::{
-            game::force_new_card_in_hand,
-            play::cast_card,
-        };
+        use crate::support::{game::force_new_card_in_hand, play::cast_card};
         let mut s = board(&["Exit Specialist", "Gray Ogre", "Giant Growth"]);
         let spec = s.force_permanent_on_battlefield(0, "Exit Specialist");
         let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
         let (_, blockers) = blockers_offered(&mut s, spec);
         assert_eq!(blockers, [ogre]);
-        choose(&mut s, |a| matches!(a, Action::DeclareBlocker { attacker: Some(_), .. }));
+        choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::DeclareBlocker {
+                    attacker: Some(_),
+                    ..
+                }
+            )
+        });
         s.set_player_mana_pool(0, "G");
         let growth = force_new_card_in_hand(&mut s, 0, "Giant Growth");
         cast_card(&mut s, growth);
@@ -8623,7 +8650,9 @@ mod karlov_creatures_evidence_and_case_events {
             .decision_context(managym::state::game_object::PlayerId(0))
             .map(|c| c.instruction);
         assert!(
-            !asked.as_ref().is_some_and(|i| i.contains("collect evidence")),
+            !asked
+                .as_ref()
+                .is_some_and(|i| i.contains("collect evidence")),
             "no evidence offer: {asked:?}"
         );
         pay_rest(&mut s);
@@ -8636,7 +8665,12 @@ mod karlov_creatures_evidence_and_case_events {
     /// evidence alternative (Demand Answers' discard or sacrifice).
     #[test]
     fn conspiracy_unraveler_still_requires_the_spells_additional_cost() {
-        let mut s = board(&["Conspiracy Unraveler", "Demand Answers", "Hill Giant", "Gray Ogre"]);
+        let mut s = board(&[
+            "Conspiracy Unraveler",
+            "Demand Answers",
+            "Hill Giant",
+            "Gray Ogre",
+        ]);
         s.force_permanent_on_battlefield(0, "Conspiracy Unraveler");
         let fodder: Vec<_> = (0..4)
             .map(|_| plant_in_graveyard(&mut s, 0, "Hill Giant"))
@@ -8967,8 +9001,8 @@ mod karlov_creatures_disguise_x {
     use managym::{
         agent::action::{Action, ActionSpaceKind},
         state::{
-            card::SpellProfile, game_object::ObjectId, game_object::PermanentId, game_object::Target,
-            zone::ZoneType,
+            card::SpellProfile, game_object::ObjectId, game_object::PermanentId,
+            game_object::Target, zone::ZoneType,
         },
     };
 
@@ -9040,7 +9074,10 @@ mod karlov_creatures_disguise_x {
 
         // CR 603.10a: when the Vindicator leaves, the exiled cards go to
         // their owners' hands.
-        let vindicator = s.game().state.permanents[vindicator].as_ref().unwrap().object;
+        let vindicator = s.game().state.permanents[vindicator]
+            .as_ref()
+            .unwrap()
+            .object;
         move_card(&mut s, vindicator, ZoneType::Graveyard);
         crate::support::play::resolve_everything(&mut s);
         assert_eq!(zone_of(&s, giant_object), Some(ZoneType::Hand));
@@ -9111,7 +9148,10 @@ mod karlov_creatures_disguise_x {
     fn leaving_before_the_turn_up_trigger_resolves_exiles_indefinitely() {
         let mut s = board(&["Aurelia's Vindicator", "Hill Giant"]);
         let (vindicator, giant_object) = turn_up_targeting_giant(&mut s);
-        let vindicator = s.game().state.permanents[vindicator].as_ref().unwrap().object;
+        let vindicator = s.game().state.permanents[vindicator]
+            .as_ref()
+            .unwrap()
+            .object;
         move_card(&mut s, vindicator, ZoneType::Graveyard);
         crate::support::play::resolve_everything(&mut s);
         assert_eq!(zone_of(&s, giant_object), Some(ZoneType::Exile));
