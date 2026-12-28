@@ -8585,7 +8585,8 @@ mod karlov_creatures_disguise_x {
     use managym::{
         agent::action::{Action, ActionSpaceKind},
         state::{
-            card::SpellProfile, game_object::PermanentId, game_object::Target, zone::ZoneType,
+            card::SpellProfile, game_object::ObjectId, game_object::PermanentId, game_object::Target,
+            zone::ZoneType,
         },
     };
 
@@ -8662,5 +8663,50 @@ mod karlov_creatures_disguise_x {
         crate::support::play::resolve_everything(&mut s);
         assert_eq!(zone_of(&s, giant_object), Some(ZoneType::Hand));
         assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+    }
+
+    /// Turn up with X = 1 targeting the Hill Giant; the trigger is left on
+    /// the stack. Returns (vindicator permanent, giant object).
+    fn turn_up_targeting_giant(s: &mut Scenario) -> (PermanentId, ObjectId) {
+        let vindicator = face_down(s);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        start_turn_up(s, "W5");
+        choose_mode(s, 1);
+        let giant_object = s.game().state.permanents[giant].as_ref().unwrap().object;
+        assert!(s.choose_target(Target::Permanent(giant)));
+        if let Some(done) = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::Decline { .. } | Action::PassPriority { .. }))
+        {
+            s.step_action(done);
+        }
+        (vindicator, giant_object)
+    }
+
+    /// Ruling 85f4ca947fbb (CR 400.7, 608.2b): a targeted battlefield creature
+    /// that dies before the trigger resolves is a new object, so the target is
+    /// illegal even though a creature card in a graveyard is also allowed.
+    #[test]
+    fn target_that_dies_before_the_turn_up_trigger_resolves_is_not_exiled() {
+        let mut s = board(&["Aurelia's Vindicator", "Hill Giant"]);
+        let (_, giant_object) = turn_up_targeting_giant(&mut s);
+        move_card(&mut s, giant_object, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, giant_object), Some(ZoneType::Graveyard));
+    }
+
+    /// Ruling f4a95b04a4da: if the Vindicator leaves before the turn-up
+    /// trigger resolves, its leave trigger finds nothing, so the exiled card
+    /// stays exiled.
+    #[test]
+    fn leaving_before_the_turn_up_trigger_resolves_exiles_indefinitely() {
+        let mut s = board(&["Aurelia's Vindicator", "Hill Giant"]);
+        let (vindicator, giant_object) = turn_up_targeting_giant(&mut s);
+        let vindicator = s.game().state.permanents[vindicator].as_ref().unwrap().object;
+        move_card(&mut s, vindicator, ZoneType::Graveyard);
+        crate::support::play::resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, giant_object), Some(ZoneType::Exile));
     }
 }
