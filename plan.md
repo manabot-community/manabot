@@ -224,6 +224,7 @@ No symbols are deleted in any slice (`Deleted symbols: None`).
 - **Deleted symbols:** None.
 
 ### `slice-2` — Niko, Light of Hope (`EffectDuration::UntilNextEndStep`, `Target` LKI in `BecomeCopy`, `token.shard`)
+**DONE (pass 2, commit follows in git log).** 4 tests `dsk::niko_*` pass (scry/draw Shard, copy+revert before end-step triggers+return, fizzle, end-step activation survives cleanup); catalog passes (added Niko to `definitions.rs` delayed-trigger v11 list). Still owed: stolen-creature returns to owner, creature-token exile, Clone-LKI ruling, counters-not-copied; observability witness for UntilNextEndStep; Cranial `4298#q3` test goes in slice-3 with Bookworm.
 - **Engine edits:** `managym/state/src/effect.rs` (`EffectDuration::UntilNextEndStep`), `managym/src/flow/effects.rs` (`end_next_end_step_effects`), `managym/src/flow/tick.rs` (expire `UntilNextEndStep` at start of `StepKind::End` before `StepStarted`), `managym/src/flow/resolution.rs` (`select_one_or_lki` handles `ObjectSelector::Target(_)` via `departed_permanent_lki`), `managym/src/agent/ability_description.rs`, `managym/src/agent/record_vocabulary.rs`, `managym/src/agent/observation.rs` (verify `IntoStaticStr` projection).
 - **Card edits:** Add `token.shard` to `managym/cards/data/tokens.json` (verify exact `text_box` vs Scryfall `tdsk #2`) and `dsk.niko_light_of_hope` to `managym/cards/data/dsk.json`.
 - **Tests:**
