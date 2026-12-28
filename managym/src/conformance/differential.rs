@@ -911,6 +911,7 @@ mod tests {
                 g.state.turn.damage_pairs = DamageHistory::default()
             }),
             ("turn.damage_dealt_this_turn", |g| {
+                let source = g.permanent_object(PermanentId(0)).unwrap();
                 g.state
                     .turn
                     .push_damage_dealt(crate::flow::turn::RecordedDamageDealt {
@@ -918,7 +919,7 @@ mod tests {
                         combat: false,
                         amount: 99,
                         colors: 0,
-                        source: crate::state::game_object::ObjectId::in_slot(0, 0),
+                        source,
                     })
             }),
             ("turn.combat_hit_sources", |g| {

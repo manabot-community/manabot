@@ -56,7 +56,7 @@ impl ObjectId {
     /// they hold. Rules code takes ids from the game, never from numbers.
     #[doc(hidden)]
     #[inline]
-    pub fn in_slot(slot: usize, generation: u32) -> Self {
+    pub(crate) fn in_slot(slot: usize, generation: u32) -> Self {
         Self {
             slot: u32::try_from(slot).expect("object store exceeds u32"),
             generation,

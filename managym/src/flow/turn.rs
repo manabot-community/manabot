@@ -1751,13 +1751,15 @@ mod schedule_tests {
     #[test]
     fn damage_sources_count_each_object_once() {
         let mut turn = TurnState::new(PlayerId(0));
-        for (seat, slot) in [(0, 1), (0, 1), (0, 2), (1, 1), (1, 3)] {
+        let mut zones = ZoneManager::default();
+        let [a, b, c] = [(); 3].map(|_| zones.allocate());
+        for (seat, source) in [(0, a), (0, a), (0, b), (1, a), (1, c)] {
             turn.push_damage_dealt(RecordedDamageDealt {
                 controller: PlayerId(seat),
                 combat: false,
                 amount: 1,
                 colors: 0,
-                source: ObjectId::in_slot(slot, 0),
+                source,
             });
         }
         assert_eq!(turn.damage_sources(&[PlayerId(0)]), 2);
@@ -1767,6 +1769,7 @@ mod schedule_tests {
     #[test]
     fn damage_dealt_totals_group_by_player_combat_and_color_mask() {
         let mut turn = TurnState::new(PlayerId(0));
+        let source = ZoneManager::default().allocate();
         for (seat, combat, colors, amount) in [
             (0, true, 31, 2),
             (0, false, 9, 4),
@@ -1780,7 +1783,7 @@ mod schedule_tests {
                 combat,
                 colors,
                 amount,
-                source: ObjectId::in_slot(seat, 0),
+                source,
             });
         }
         assert_eq!(

@@ -6147,6 +6147,8 @@ fn input_projects_damage_dealt_this_turn_when_the_roster_reads_it() {
     };
     for (roster_card, reads) in [("Island", false), ("Ojer Axonil, Deepest Might", true)] {
         let mut game = priority_fixture_with_decklists(&[roster_card], DecklistMode::Open);
+        let [source, opponent] = [player, PlayerId(1)]
+            .map(|seat| game.state.zones.zone_objects(ZoneType::Library, seat)[0]);
         for (combat, amount, colors) in [
             (false, 3, Color::Red.bit()),
             (false, 1, Color::Red.bit()),
@@ -6157,7 +6159,7 @@ fn input_projects_damage_dealt_this_turn_when_the_roster_reads_it() {
                 combat,
                 amount,
                 colors,
-                source: crate::state::game_object::ObjectId::in_slot(0, 0),
+                source,
             });
         }
         game.state.record_damage_dealt_log(RecordedDamageDealt {
@@ -6165,7 +6167,7 @@ fn input_projects_damage_dealt_this_turn_when_the_roster_reads_it() {
             combat: false,
             amount: 9,
             colors: Color::Black.bit(),
-            source: crate::state::game_object::ObjectId::in_slot(1, 0),
+            source: opponent,
         });
         game.scenario_refresh_priority().unwrap();
         let fork = game.fork_unobserved();

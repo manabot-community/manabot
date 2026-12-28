@@ -6007,10 +6007,11 @@ fn damage_dealt_log_invalidates_the_layer_board() {
     let ogre = game
         .scenario_force_battlefield(player, "Gray Ogre", true)
         .unwrap();
+    let source = game.permanent_object(ogre).unwrap();
     game.apply_continuous(
         None,
         player,
-        [Affected::Object(game.permanent_object(ogre).unwrap())],
+        [Affected::Object(source)],
         Modification::GrantStatic(Box::new(StaticAbility::continuous(
             StaticScope::This,
             None,
@@ -6032,7 +6033,7 @@ fn damage_dealt_log_invalidates_the_layer_board() {
             combat: false,
             amount: 3,
             colors: Color::Red.bit(),
-            source: ObjectId::in_slot(0, 0),
+            source,
         });
     assert_eq!(game.characteristics(ogre).pt(), (5, 2));
 }

@@ -2973,9 +2973,31 @@ mod deadly_cover_up {
     }
 }
 
+fn board(names: &[&str]) -> Scenario {
+    let mut s = five_color_setup(names);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s
+}
+
+fn pt(s: &Scenario, id: PermanentId) -> (i32, i32) {
+    s.game().characteristics(id).pt()
+}
+
+fn enchant(s: &mut Scenario, aura: &str, target: PermanentId) {
+    crate::support::play::cast(s, aura);
+    assert!(s.choose_target(Target::Permanent(target)));
+    settle(s);
+}
+
+fn end_step(s: &mut Scenario) {
+    s.advance_to_active_step(0, StepKind::End);
+    settle(s);
+}
+
 mod auras_and_lands_part_2 {
+    use super::{board, enchant, pt};
     use crate::support::{
-        game::{clear_summoning_sickness, five_color_setup, move_card, Scenario},
+        game::{clear_summoning_sickness, move_card},
         inspect::{card_of, keywords, permanent, permanent_named, tapped, zone_of},
         play::{activate, attack_with_group, cast, pass_until, play_land, resolve_top, settle},
     };
@@ -2984,29 +3006,10 @@ mod auras_and_lands_part_2 {
         flow::turn::StepKind,
         state::{
             card::Keyword,
-            game_object::{PermanentId, PlayerId, Target},
-            player::ManaPayment,
+            game_object::{PlayerId, Target},
             zone::ZoneType,
         },
     };
-
-    fn board(names: &[&str]) -> Scenario {
-        let mut s = five_color_setup(names);
-        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
-        s
-    }
-
-    fn pt(s: &Scenario, id: PermanentId) -> (i32, i32) {
-        let c = s.game().characteristics(id);
-        (c.power, c.toughness)
-    }
-
-    /// Cast `aura` on `target` and let it resolve with its entry trigger.
-    fn enchant(s: &mut Scenario, aura: &str, target: PermanentId) {
-        cast(s, aura);
-        assert!(s.choose_target(Target::Permanent(target)));
-        settle(s);
-    }
 
     #[test]
     fn fae_flight_grants_hexproof_only_until_end_of_turn() {
@@ -3187,11 +3190,11 @@ mod auras_and_lands_part_2 {
 }
 
 mod cases_part_2 {
-    use super::{mark_solved, solved};
+    use super::{board, end_step, mark_solved, pt, solved};
     use crate::support::{
         game::{
-            clear_hand, clear_summoning_sickness, five_color_setup, five_color_unfunded_setup,
-            force_lands, force_new_card_in_hand, move_card, pin_library_top, Scenario,
+            clear_hand, clear_summoning_sickness, five_color_unfunded_setup, force_lands,
+            force_new_card_in_hand, move_card, pin_library_top,
         },
         inspect::{
             can_cast, can_play_land, card_of, counters, hand, keywords, permanent_named,
@@ -3202,12 +3205,7 @@ mod cases_part_2 {
     use managym::{
         agent::action::ActionSpaceKind,
         flow::turn::StepKind,
-        state::{
-            card::Keyword,
-            game_object::{PermanentId, Target},
-            player::ManaPayment,
-            zone::ZoneType,
-        },
+        state::{card::Keyword, game_object::Target, zone::ZoneType},
     };
 
     const PULSE: &str = "Case of the Crimson Pulse";
@@ -3217,22 +3215,6 @@ mod cases_part_2 {
     const PACT: &str = "Case of the Shattered Pact";
     const SKELETON: &str = "Case of the Stashed Skeleton";
     const GARDEN: &str = "Case of the Trampled Garden";
-
-    fn board(names: &[&str]) -> Scenario {
-        let mut s = five_color_setup(names);
-        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
-        s
-    }
-
-    fn end_step(s: &mut Scenario) {
-        s.advance_to_active_step(0, StepKind::End);
-        settle(s);
-    }
-
-    fn pt(s: &Scenario, id: PermanentId) -> (i32, i32) {
-        let c = s.game().characteristics(id);
-        (c.power, c.toughness)
-    }
 
     #[test]
     fn crimson_pulse_discards_one_card_then_draws_two() {
@@ -3540,8 +3522,9 @@ mod cases_part_2 {
 }
 
 mod suspect_and_mana_auras {
+    use super::{board, enchant};
     use crate::support::{
-        game::{five_color_setup, five_color_unfunded_setup, move_card, Scenario},
+        game::{five_color_unfunded_setup, move_card, Scenario},
         inspect::{card_of, keywords, permanent, permanent_named},
         play::{cast, choose, choose_mode, resolve_top, settle},
     };
@@ -3552,25 +3535,13 @@ mod suspect_and_mana_auras {
             game_object::{AttachmentTarget, PermanentId, Target},
             mana::Mana,
             permanent::Designation,
-            player::{ManaFloats, ManaPayment},
+            player::ManaFloats,
             zone::ZoneType,
         },
     };
 
     const ALIBI: &str = "Airtight Alibi";
     const TARGET: &str = "Convenient Target";
-
-    fn board(names: &[&str]) -> Scenario {
-        let mut s = five_color_setup(names);
-        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
-        s
-    }
-
-    fn enchant(s: &mut Scenario, aura: &str, target: PermanentId) {
-        cast(s, aura);
-        assert!(s.choose_target(Target::Permanent(target)));
-        settle(s);
-    }
 
     fn suspected(s: &Scenario, id: PermanentId) -> bool {
         permanent(s, id).has_designation(Designation::Suspected)
@@ -3886,6 +3857,7 @@ mod branch_of_vitu_ghazi {
 
 /// Karlov Manor Clue Equipment, Food Equipment, and library-leaving enchantments.
 mod part_1_compositions {
+    use super::{board, pt};
     use crate::support::{
         game::{five_color_setup, move_card, plant_in_graveyard, put_onto_battlefield, Scenario},
         inspect::{keywords, permanent_named, zone_of},
@@ -3897,17 +3869,6 @@ mod part_1_compositions {
         player::ManaPayment,
         zone::ZoneType,
     };
-
-    fn board(names: &[&str]) -> Scenario {
-        let mut s = five_color_setup(names);
-        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
-        s
-    }
-
-    fn pt(s: &Scenario, id: PermanentId) -> (i32, i32) {
-        let c = s.game().characteristics(id);
-        (c.power, c.toughness)
-    }
 
     fn equip(s: &mut Scenario, gear: PermanentId, index: usize, to: PermanentId) {
         activate(s, gear, index);
@@ -5627,7 +5588,7 @@ fn kylox_s_voltstrider_and_rest_in_peace_follow_the_owners_chosen_order() {
 
 /// Turn-history Cases: Burning Masks, Gorgon's Kiss and Ransacked Lab.
 mod turn_history_cases {
-    use super::{mark_solved, solved};
+    use super::{end_step, mark_solved, solved};
     use crate::support::{
         game::{five_color_setup, force_new_card_in_hand, move_card, pin_library_top},
         inspect::zone_of,
@@ -5635,16 +5596,11 @@ mod turn_history_cases {
             activate, bolt, enter_and_settle, enter_until_target, resolve_top, select_card, settle,
         },
     };
-    use managym::{flow::turn::StepKind, state::game_object::Target, state::zone::ZoneType};
+    use managym::{state::game_object::Target, state::zone::ZoneType};
 
     const MASKS: &str = "Case of the Burning Masks";
     const KISS: &str = "Case of the Gorgon's Kiss";
     const LAB: &str = "Case of the Ransacked Lab";
-
-    fn end_step(s: &mut crate::support::game::Scenario) {
-        s.advance_to_active_step(0, StepKind::End);
-        settle(s);
-    }
 
     /// CR 120.2, 608.2h: sources, not damage events, are counted: the Case's own
     /// enters trigger and two Bolts are three sources; two are not enough.
@@ -5865,6 +5821,7 @@ mod turn_history_cases {
 
 /// Kaya, Spirits' Justice: the filtered, token-inclusive exile batch (CR 603.10a).
 mod kaya_exile_batch {
+    use super::pt;
     use crate::support::{
         game::{
             five_color_setup, force_new_card_in_hand, move_card, pin_library_top,
@@ -5881,10 +5838,6 @@ mod kaya_exile_batch {
     };
 
     const KAYA: &str = "Kaya, Spirits' Justice";
-
-    fn pt(s: &Scenario, id: PermanentId) -> (i32, i32) {
-        s.game().characteristics(id).pt()
-    }
 
     fn token(s: &mut Scenario) -> PermanentId {
         s.game_mut()
@@ -6025,45 +5978,27 @@ mod kaya_exile_batch {
 
 /// Review witnesses for rulings on MKM Auras, Cases, lands and Kaya.
 mod ruling_witnesses {
-    use super::{mark_solved, solved};
+    use super::{board, end_step, mark_solved, pt, solved};
     use crate::support::{
         game::{
             clear_summoning_sickness, five_color_setup, five_color_unfunded_setup,
-            force_new_card_in_hand, move_card, planeswalker_with_loyalty, Scenario,
+            force_new_card_in_hand, move_card, planeswalker_with_loyalty,
         },
-        inspect::{
-            can_play_land, card_of, keywords, now, permanent_named, stack_text, tapped, zone_of,
-        },
+        inspect::{can_play_land, card_of, now, permanent_named, stack_text, tapped, zone_of},
         play::{
-            activate, attack_with_group, bolt, cast, choose, enchant_with, flicker_permanent,
-            pass_until, play_land, resolve_top, select_card, settle,
+            activate, attack_with_group, bolt, cast, enchant_with, flicker_permanent, pass_until,
+            play_land, resolve_top, select_card, settle,
         },
     };
     use managym::{
         agent::action::{Action, ActionSpaceKind},
         flow::turn::StepKind,
         state::{
-            card::Keyword,
-            game_object::{AttachmentTarget, PermanentId, PlayerId, Target},
+            game_object::{AttachmentTarget, PlayerId, Target},
             player::ManaPayment,
             zone::ZoneType,
         },
     };
-
-    fn board(names: &[&str]) -> Scenario {
-        let mut s = five_color_setup(names);
-        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
-        s
-    }
-
-    fn pt(s: &Scenario, id: PermanentId) -> (i32, i32) {
-        s.game().characteristics(id).pt()
-    }
-
-    fn end_step(s: &mut Scenario) {
-        s.advance_to_active_step(0, StepKind::End);
-        settle(s);
-    }
 
     /// Two Locked Hothouses stack: three land plays in one turn, not four.
     #[test]
