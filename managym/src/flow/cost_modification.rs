@@ -1,4 +1,4 @@
-//! Price spells and activated abilities during announcement (CR 601.2f, 602.2b, 606.5).
+//! Price spells, activated abilities and special actions (CR 601.2f, 602.2b, 606.5, 116.2).
 
 use super::{
     game::{ActivationSource, CastChoices, Game},
@@ -825,36 +825,23 @@ impl Game {
             })
     }
 
-    /// The mana paid to plot `object` from hand: increases, then generic-only
-    /// reductions (CR 601.2f, 118.7b, 702.170a).
     pub(crate) fn plot_cost(&self, player: PlayerId, object: ObjectId) -> Option<ManaCost> {
         let cost = self.state.object(object).ok()?.plot()?;
         let board = self.layer_board();
-        let prices = board.play_rules[player.0]
-            .plot_cost_modifiers
-            .iter()
-            .filter(|source| {
-                self.modifier_condition(
-                    &source.modifier,
-                    source.controller,
-                    Some(source.object),
-                    None,
-                )
-            })
-            .filter_map(|source| {
-                activation_price(&source.modifier.change, |value| {
-                    self.bound_value(value, source.controller, Some(source.object), None)
-                })
-            });
-        Some(apply_activation_prices(cost.clone(), prices))
+        Some(self.price_special_action(
+            cost.clone(),
+            &board.play_rules[player.0].plot_cost_modifiers,
+        ))
     }
 
-    /// A locked door's printed cost after increases, then generic-only
-    /// reductions (CR 709.5e, 601.2f, 118.7b).
-    pub(super) fn unlock_door_price(&self, player: PlayerId, cost: ManaCost) -> ManaCost {
-        let board = self.layer_board();
-        let prices = board.play_rules[player.0]
-            .unlock_cost_modifiers
+    /// Plotting and unlocking apply increases before generic reductions
+    /// (CR 601.2f, 118.7b, 702.170a, 709.5e).
+    pub(super) fn price_special_action(
+        &self,
+        cost: ManaCost,
+        modifiers: &[CostModifierSource],
+    ) -> ManaCost {
+        let prices = modifiers
             .iter()
             .filter(|source| {
                 self.modifier_condition(

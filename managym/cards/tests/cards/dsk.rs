@@ -14,9 +14,9 @@ use crate::support::{
     play::{
         activate, activate_card, attack_with_group, bolt, cast, cast_card, cast_clone_as,
         cast_profile, castable, castable_with_pool, choose, choose_mode, enter_and_settle,
-        move_and_settle, pass_until, pay_rest, resolve_top, select_card, select_cost_cards, settle,
-        settle_answering_may, settle_targeting_opponent, spend_colorless, tap, tap_for_mana,
-        target_opponent,
+        enter_until_target, move_and_settle, pass_until, pay_rest, resolve_top, select_card,
+        select_cost_cards, settle, settle_answering_may, settle_targeting_opponent,
+        spend_colorless, tap, tap_for_mana, target_opponent,
     },
 };
 use managym::{
@@ -3236,9 +3236,9 @@ mod rooms {
         permanent::{Designation, RoomDoor},
     };
 
-    const ANNEX: &str = "Unholy Annex // Ritual Chamber";
+    pub(super) const ANNEX: &str = "Unholy Annex // Ritual Chamber";
 
-    fn unlock_offers(s: &mut Scenario) -> Vec<RoomDoor> {
+    pub(super) fn unlock_offers(s: &Scenario) -> Vec<RoomDoor> {
         s.action_space()
             .actions
             .iter()
@@ -3282,7 +3282,7 @@ mod rooms {
         let room = permanent_of(&s, card).unwrap();
         assert_eq!(shown(&s, room), ("Unholy Annex".into(), 3));
         assert_eq!(demons(&s), 0);
-        assert_eq!(unlock_offers(&mut s), vec![RoomDoor::Right]);
+        assert_eq!(unlock_offers(&s), vec![RoomDoor::Right]);
         choose(&mut s, |a| matches!(a, Action::UnlockDoor { .. }));
         pay_rest(&mut s);
         // Unlocking used no stack object; only its "when you unlock" trigger waits.
@@ -3291,7 +3291,7 @@ mod rooms {
         assert_eq!(demons(&s), 0, "the trigger has not resolved");
         settle(&mut s);
         assert_eq!(demons(&s), 1);
-        assert!(unlock_offers(&mut s).is_empty());
+        assert!(unlock_offers(&s).is_empty());
     }
 
     #[test]
@@ -3302,7 +3302,7 @@ mod rooms {
         s.game_mut().scenario_refresh_priority().unwrap();
         let room = permanent_of(&s, card).unwrap();
         assert_eq!(shown(&s, room), (String::new(), 0));
-        assert_eq!(unlock_offers(&mut s), vec![RoomDoor::Left, RoomDoor::Right]);
+        assert_eq!(unlock_offers(&s), vec![RoomDoor::Left, RoomDoor::Right]);
         choose(&mut s, |a| {
             matches!(
                 a,
@@ -3420,7 +3420,7 @@ mod rooms {
             1,
             "entering with Ritual Chamber unlocked is one unlock"
         );
-        assert!(unlock_offers(&mut s).contains(&RoomDoor::Left));
+        assert!(unlock_offers(&s).contains(&RoomDoor::Left));
     }
 
     /// CR 709.5g: a manifested Room is a face-down 2/2 creature and offers no door.
@@ -3447,7 +3447,7 @@ mod rooms {
         assert!(view.types.is_creature());
         assert!(!view.types.is_enchantment());
         assert_eq!((view.power, view.toughness), (4, 4));
-        assert!(unlock_offers(&mut s).is_empty());
+        assert!(unlock_offers(&s).is_empty());
     }
 
     /// Ruling: a copy of a Room spell keeps the cast door and ignores the other.
@@ -11619,11 +11619,13 @@ fn the_wandering_rescuer_convoke_taps_no_more_creatures_than_its_cost_needs() {
     }
 }
 
-// ---------------------------------------------------------------------------
-// DSK creatures part 2 of 4
-// ---------------------------------------------------------------------------
+fn cast_at(s: &mut Scenario, name: &str, target: Target) {
+    cast(s, name);
+    assert!(s.choose_target(target));
+    spend_colorless(s);
+}
 
-fn dsk5_attack(s: &mut Scenario, attacker: PermanentId) {
+fn attack_alone(s: &mut Scenario, attacker: PermanentId) {
     clear_summoning_sickness(s, attacker);
     pass_until(s, ActionSpaceKind::DeclareAttacker);
     attack_with_group(s, &[attacker]);
@@ -11668,6 +11670,23 @@ fn fear_of_lost_teeth_pings_and_gains_life() {
     assert_eq!((s.life(0), s.life(1)), (before.0 + 1, before.1 - 1));
 }
 
+/// Ruling 1e57b378fd2d: an illegal target fizzles the whole ability.
+#[test]
+fn fear_of_lost_teeth_fizzles_without_its_target() {
+    let mut s = five_color_setup(&["Fear of Lost Teeth", "Gray Ogre", "Lightning Bolt"]);
+    let id = s.force_permanent_on_battlefield(0, "Fear of Lost Teeth");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let before = s.life(0);
+    bolt(&mut s, id);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.set_player_mana_pool(0, "R");
+    cast_at(&mut s, "Lightning Bolt", Target::Permanent(ogre));
+    settle(&mut s);
+    assert_eq!(s.life(0), before);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
+
 #[test]
 fn infernal_phantom_deals_its_pumped_power_when_it_dies() {
     for pumped in [false, true] {
@@ -11698,7 +11717,7 @@ fn gremlin_tamer_makes_a_gremlin_per_eerie_trigger() {
 fn fear_of_surveillance_surveils_when_attacking() {
     let mut s = five_color_setup(&["Fear of Surveillance"]);
     let id = s.force_permanent_on_battlefield(0, "Fear of Surveillance");
-    dsk5_attack(&mut s, id);
+    attack_alone(&mut s, id);
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
 }
 
@@ -11707,7 +11726,7 @@ fn fear_of_failed_tests_draws_for_combat_damage() {
     let mut s = five_color_setup(&["Fear of Failed Tests"]);
     let id = s.force_permanent_on_battlefield(0, "Fear of Failed Tests");
     let before = hand(&s, 0).len();
-    dsk5_attack(&mut s, id);
+    attack_alone(&mut s, id);
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     settle(&mut s);
     assert_eq!(hand(&s, 0).len(), before + 2);
@@ -11718,7 +11737,7 @@ fn fear_of_failed_tests_draws_for_combat_damage() {
 fn friendly_ghost_pumps_any_creature() {
     let mut s = five_color_setup(&["Friendly Ghost", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    crate::support::play::enter_until_target(&mut s, "Friendly Ghost");
+    enter_until_target(&mut s, "Friendly Ghost");
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     assert_eq!(creature_stats(&s, ogre), (4, 6));
@@ -11734,7 +11753,7 @@ fn hardened_escort_and_flesh_burrower_cannot_target_themselves() {
         let id = s.force_permanent_on_battlefield(0, name);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         clear_summoning_sickness(&mut s, ogre);
-        dsk5_attack(&mut s, id);
+        attack_alone(&mut s, id);
         assert_eq!(offered_targets_with_aliases(&s), [Target::Permanent(ogre)]);
         assert!(s.choose_target(Target::Permanent(ogre)));
         settle(&mut s);
@@ -11747,66 +11766,41 @@ fn hardened_escort_and_flesh_burrower_cannot_target_themselves() {
 
 #[test]
 fn fear_of_the_dark_needs_no_opposing_glimmer() {
-    for glimmer in [false, true] {
+    for controller in [None, Some(0), Some(1)] {
         let mut s = five_color_setup(&["Fear of the Dark", "Enduring Courage"]);
         let id = s.force_permanent_on_battlefield(0, "Fear of the Dark");
-        if glimmer {
-            s.force_permanent_on_battlefield(1, "Enduring Courage");
+        if let Some(player) = controller {
+            s.force_permanent_on_battlefield(player, "Enduring Courage");
         }
-        dsk5_attack(&mut s, id);
+        attack_alone(&mut s, id);
         settle(&mut s);
-        assert_eq!(keywords(&s, id).has(Keyword::Menace), !glimmer);
-        assert_eq!(keywords(&s, id).has(Keyword::Deathtouch), !glimmer);
+        let gets_keywords = controller != Some(1);
+        assert_eq!(keywords(&s, id).has(Keyword::Menace), gets_keywords);
+        assert_eq!(keywords(&s, id).has(Keyword::Deathtouch), gets_keywords);
     }
 }
 
+/// CR 700.8 requires four distinct card types.
 #[test]
 fn hand_that_feeds_needs_delirium_when_it_attacks() {
-    for delirium in [false, true] {
-        let mut s = five_color_setup(&[
-            "Hand That Feeds",
-            "Gray Ogre",
-            "Forest",
-            "Colossus Hammer",
-            "Manifest Dread",
-        ]);
+    let cards = [
+        "Gray Ogre",
+        "Forest",
+        "Colossus Hammer",
+        "Manifest Dread",
+        "Hand That Feeds",
+    ];
+    for types in [0, 3, 4] {
+        let mut s = five_color_setup(&cards);
         let id = s.force_permanent_on_battlefield(0, "Hand That Feeds");
-        if delirium {
-            for card in ["Gray Ogre", "Forest", "Colossus Hammer", "Manifest Dread"] {
-                plant_in_graveyard(&mut s, 0, card);
-            }
+        for card in &cards[..types] {
+            plant_in_graveyard(&mut s, 0, card);
         }
-        dsk5_attack(&mut s, id);
+        attack_alone(&mut s, id);
         settle(&mut s);
-        assert_eq!(creature_stats(&s, id), (if delirium { 4 } else { 2 }, 2));
-        assert_eq!(keywords(&s, id).has(Keyword::Menace), delirium);
+        assert_eq!(creature_stats(&s, id), (if types == 4 { 4 } else { 2 }, 2));
+        assert_eq!(keywords(&s, id).has(Keyword::Menace), types == 4);
     }
-}
-
-/// CR 700.8: three card types in the graveyard are not delirium.
-#[test]
-fn hand_that_feeds_needs_four_card_types_not_three() {
-    let mut s = five_color_setup(&["Hand That Feeds", "Gray Ogre", "Forest", "Colossus Hammer"]);
-    let id = s.force_permanent_on_battlefield(0, "Hand That Feeds");
-    for card in ["Gray Ogre", "Forest", "Colossus Hammer"] {
-        plant_in_graveyard(&mut s, 0, card);
-    }
-    dsk5_attack(&mut s, id);
-    settle(&mut s);
-    assert_eq!(creature_stats(&s, id), (2, 2));
-    assert!(!keywords(&s, id).has(Keyword::Menace));
-}
-
-/// Only the defending player's Glimmer matters; the attacker's own does not.
-#[test]
-fn fear_of_the_dark_ignores_its_controllers_own_glimmer() {
-    let mut s = five_color_setup(&["Fear of the Dark", "Enduring Courage"]);
-    let id = s.force_permanent_on_battlefield(0, "Fear of the Dark");
-    s.force_permanent_on_battlefield(0, "Enduring Courage");
-    dsk5_attack(&mut s, id);
-    settle(&mut s);
-    assert!(keywords(&s, id).has(Keyword::Menace));
-    assert!(keywords(&s, id).has(Keyword::Deathtouch));
 }
 
 #[test]
@@ -11814,7 +11808,7 @@ fn fear_of_immobility_stuns_only_opposing_creatures() {
     for opposing in [false, true] {
         let mut s = five_color_setup(&["Fear of Immobility", "Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(usize::from(opposing), "Gray Ogre");
-        crate::support::play::enter_until_target(&mut s, "Fear of Immobility");
+        enter_until_target(&mut s, "Fear of Immobility");
         assert!(s.choose_target(Target::Permanent(ogre)));
         settle(&mut s);
         assert!(tapped(&s, ogre));
@@ -11827,10 +11821,10 @@ fn fear_of_immobility_stuns_only_opposing_creatures() {
 
 #[test]
 fn fear_of_falling_shrinks_and_grounds_an_attacked_creature() {
-    let mut s = five_color_setup(&["Fear of Falling", "Fear of Falling"]);
+    let mut s = five_color_setup(&["Fear of Falling"]);
     let id = s.force_permanent_on_battlefield(0, "Fear of Falling");
     let flyer = s.force_permanent_on_battlefield(1, "Fear of Falling");
-    dsk5_attack(&mut s, id);
+    attack_alone(&mut s, id);
     assert!(s.choose_target(Target::Permanent(flyer)));
     settle(&mut s);
     assert_eq!(creature_stats(&s, flyer), (2, 4));
@@ -11841,6 +11835,22 @@ fn fear_of_falling_shrinks_and_grounds_an_attacked_creature() {
     assert!(keywords(&s, flyer).has(Keyword::Flying));
 }
 
+/// Ruling cc689f72c5e0: a creature that lost flying can gain it again.
+#[test]
+fn a_grounded_creature_can_gain_flying_from_another_effect() {
+    let mut s = five_color_setup(&["Fear of Falling", "Jump Scare"]);
+    let id = s.force_permanent_on_battlefield(0, "Fear of Falling");
+    let flyer = s.force_permanent_on_battlefield(1, "Fear of Falling");
+    attack_alone(&mut s, id);
+    assert!(s.choose_target(Target::Permanent(flyer)));
+    settle(&mut s);
+    assert!(!keywords(&s, flyer).has(Keyword::Flying));
+    s.set_player_mana_pool(0, "W");
+    cast_at(&mut s, "Jump Scare", Target::Permanent(flyer));
+    settle(&mut s);
+    assert!(keywords(&s, flyer).has(Keyword::Flying));
+}
+
 #[test]
 fn intruding_soulrager_sacrifices_a_room_to_drain_and_draw() {
     const FURNACE: &str = "Roaring Furnace // Steaming Sauna";
@@ -11848,9 +11858,7 @@ fn intruding_soulrager_sacrifices_a_room_to_drain_and_draw() {
     let id = s.force_permanent_on_battlefield(0, "Intruding Soulrager");
     clear_summoning_sickness(&mut s, id);
     assert!(!can_activate(&s, id));
-    let card = move_to_hand(&mut s, FURNACE);
-    s.game_mut().move_object(card, ZoneType::Battlefield);
-    s.game_mut().scenario_refresh_priority().unwrap();
+    enter_and_settle(&mut s, FURNACE);
     assert!(
         can_activate(&s, id),
         "a Room with both doors locked is still a Room"
@@ -11867,30 +11875,18 @@ fn fear_of_exposure_taps_two_more_untapped_permanents() {
     let mut s = five_color_unfunded_setup(&["Fear of Exposure", "Gray Ogre"]);
     let card = move_to_hand(&mut s, "Fear of Exposure");
     assert!(!castable_with_pool(&mut s, "2G", card));
-    let ogres = [
-        s.force_permanent_on_battlefield(0, "Gray Ogre"),
-        s.force_permanent_on_battlefield(0, "Forest"),
-    ];
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(!castable_with_pool(&mut s, "2G", card));
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
     assert!(castable_with_pool(&mut s, "2G", card));
     cast_card(&mut s, card);
     select_cost_cards(&mut s);
     spend_colorless(&mut s);
     settle(&mut s);
-    assert!(ogres.iter().all(|id| tapped(&s, *id)));
+    assert!(tapped(&s, ogre) && tapped(&s, forest));
     assert_eq!(
         s.battlefield_permanents_named(0, "Fear of Exposure").len(),
         1
-    );
-}
-
-#[test]
-fn fear_of_exposure_needs_two_additional_untapped_permanents() {
-    let mut s = five_color_unfunded_setup(&["Fear of Exposure", "Gray Ogre"]);
-    let card = move_to_hand(&mut s, "Fear of Exposure");
-    s.force_permanent_on_battlefield(0, "Gray Ogre");
-    assert!(
-        !castable_with_pool(&mut s, "2G", card),
-        "one untapped permanent cannot pay the two-permanent tap cost"
     );
 }
 
@@ -11917,8 +11913,8 @@ fn fear_of_infinity_returns_from_the_graveyard_on_eerie() {
     for accept in [true, false] {
         let mut s = five_color_setup(&["Fear of Infinity", "Phyrexian Arena"]);
         let fear = plant_in_graveyard(&mut s, 0, "Fear of Infinity");
-        enter_and_settle_may(&mut s, accept);
-        let fear = now(&s, fear);
+        enter_unsettled(&mut s, "Phyrexian Arena");
+        settle_answering_may(&mut s, accept);
         assert_eq!(
             zone_of(&s, fear),
             Some(if accept {
@@ -11934,7 +11930,7 @@ fn fear_of_infinity_returns_from_the_graveyard_on_eerie() {
 /// and Fear of Infinity triggers from the graveyard.
 #[test]
 fn fear_of_infinity_triggers_on_the_second_door_of_a_room() {
-    const ANNEX: &str = "Unholy Annex // Ritual Chamber";
+    use rooms::ANNEX;
     let mut s = five_color_setup(&["Fear of Infinity", ANNEX]);
     enter_and_settle(&mut s, ANNEX);
     let fear = plant_in_graveyard(&mut s, 0, "Fear of Infinity");
@@ -11948,15 +11944,8 @@ fn fear_of_infinity_triggers_on_the_second_door_of_a_room() {
         );
         pay_rest(&mut s);
         settle_answering_may(&mut s, true);
-        assert_eq!(zone_of(&s, now(&s, fear)), Some(home), "{door:?}");
+        assert_eq!(zone_of(&s, fear), Some(home), "{door:?}");
     }
-}
-
-fn enter_and_settle_may(s: &mut Scenario, accept: bool) {
-    let id = library_card(s, 0, "Phyrexian Arena");
-    move_card(s, id, ZoneType::Battlefield);
-    s.game_mut().scenario_refresh_priority().unwrap();
-    settle_answering_may(s, accept);
 }
 
 #[test]
@@ -11964,11 +11953,9 @@ fn ghostly_keybearer_unlocks_a_door_of_a_room_on_combat_damage() {
     const FURNACE: &str = "Roaring Furnace // Steaming Sauna";
     let mut s = five_color_setup(&["Ghostly Keybearer", FURNACE]);
     let id = s.force_permanent_on_battlefield(0, "Ghostly Keybearer");
-    let room_card = move_to_hand(&mut s, FURNACE);
-    s.game_mut().move_object(room_card, ZoneType::Battlefield);
-    s.game_mut().scenario_refresh_priority().unwrap();
+    let room_card = enter_and_settle(&mut s, FURNACE);
     let room = permanent_of(&s, room_card).unwrap();
-    dsk5_attack(&mut s, id);
+    attack_alone(&mut s, id);
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     assert!(s.choose_target(Target::Permanent(room)));
     settle(&mut s);
@@ -11984,10 +11971,10 @@ fn ghostly_keybearer_unlocks_a_door_of_a_room_on_combat_damage() {
 fn ghostly_keybearer_without_a_room_has_no_target() {
     let mut s = five_color_setup(&["Ghostly Keybearer"]);
     let id = s.force_permanent_on_battlefield(0, "Ghostly Keybearer");
-    dsk5_attack(&mut s, id);
-    settle(&mut s);
+    attack_alone(&mut s, id);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(s.life(1), 17);
     assert!(s.game().state.stack_objects.is_empty());
-    assert!(!s.action_space().actions.is_empty());
 }
 
 #[test]
@@ -11998,9 +11985,7 @@ fn glimmer_seeker_draws_with_a_glimmer_and_makes_one_without() {
         if glimmer {
             s.force_permanent_on_battlefield(0, "Enduring Courage");
         }
-        clear_summoning_sickness(&mut s, id);
-        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
-        attack_with_group(&mut s, &[id]);
+        attack_alone(&mut s, id);
         s.advance_to_active_step(0, StepKind::PostcombatMain);
         let before = hand(&s, 0).len();
         settle(&mut s);
@@ -12017,15 +12002,32 @@ fn glimmer_seeker_draws_with_a_glimmer_and_makes_one_without() {
 fn house_cartographer_puts_the_first_land_in_hand() {
     let mut s = five_color_setup(&["House Cartographer", "Gray Ogre", "Forest"]);
     let id = s.force_permanent_on_battlefield(0, "House Cartographer");
-    pin_top(&mut s, &["Gray Ogre", "Gray Ogre", "Forest"]);
-    clear_summoning_sickness(&mut s, id);
-    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
-    attack_with_group(&mut s, &[id]);
+    let forest = pin_top(&mut s, &["Gray Ogre", "Gray Ogre", "Forest"])[2];
+    attack_alone(&mut s, id);
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     let before = (hand(&s, 0).len(), library(&s, 0).len());
     settle(&mut s);
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Hand));
     assert_eq!(hand(&s, 0).len(), before.0 + 1);
     assert_eq!(library(&s, 0).len(), before.1 - 1);
+}
+
+/// Ruling bf90f4146481: revealing a library with no land puts every card
+/// back; nothing is drawn or lost.
+#[test]
+fn house_cartographer_with_no_land_keeps_the_library_intact() {
+    let mut s = five_color_setup(&["House Cartographer", "Gray Ogre"]);
+    let id = s.force_permanent_on_battlefield(0, "House Cartographer");
+    for card in library(&s, 0) {
+        if s.game().state[card].types.is_land() {
+            move_card(&mut s, card, ZoneType::Graveyard);
+        }
+    }
+    attack_alone(&mut s, id);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    let before = (hand(&s, 0).len(), library(&s, 0).len());
+    settle(&mut s);
+    assert_eq!((hand(&s, 0).len(), library(&s, 0).len()), before);
 }
 
 #[test]
@@ -12033,9 +12035,7 @@ fn kona_puts_a_permanent_card_from_hand_onto_the_battlefield() {
     let mut s = five_color_setup(&["Kona, Rescue Beastie", "Gray Ogre"]);
     let id = s.force_permanent_on_battlefield(0, "Kona, Rescue Beastie");
     let ogre = move_to_hand(&mut s, "Gray Ogre");
-    clear_summoning_sickness(&mut s, id);
-    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
-    attack_with_group(&mut s, &[id]);
+    attack_alone(&mut s, id);
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     select_card(&mut s, ogre);
@@ -12043,19 +12043,38 @@ fn kona_puts_a_permanent_card_from_hand_onto_the_battlefield() {
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
 }
 
+/// Ruling 2a800feec3d6. Putting a land onto the battlefield uses no land play.
+#[test]
+fn insidious_fungus_puts_a_land_after_the_land_drop() {
+    for played in [0, 1] {
+        let mut s = five_color_setup(&["Insidious Fungus"]);
+        let id = s.force_permanent_on_battlefield(0, "Insidious Fungus");
+        s.game_mut().state.turn.lands_played = played;
+        let forest = pin_top(&mut s, &["Forest"])[0];
+        activate(&mut s, id, 0);
+        choose_mode(&mut s, 2);
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, forest);
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Insidious Fungus")
+            .is_empty());
+        assert!(tapped(&s, permanent_of(&s, forest).unwrap()));
+        assert_eq!(s.game().state.turn.lands_played, played);
+    }
+}
+
 #[test]
 fn fear_of_impostors_counters_a_spell_and_manifests_for_its_controller() {
     let mut s = five_color_setup(&["Fear of Impostors", "Lightning Bolt", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let bolt_card = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
-    cast_card(&mut s, bolt_card);
+    let bolt_card = cast(&mut s, "Lightning Bolt");
     assert!(s.choose_target(Target::Permanent(ogre)));
     cast(&mut s, "Fear of Impostors");
     spend_colorless(&mut s);
-    s.pass_priority();
-    s.pass_priority();
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-    s.step_action(0);
+    assert!(s.choose_target(Target::StackSpell(now(&s, bolt_card))));
     settle(&mut s);
     assert_eq!(permanent(&s, ogre).damage, 0);
     assert_eq!(zone_of(&s, bolt_card), Some(ZoneType::Graveyard));
@@ -12066,106 +12085,112 @@ fn fear_of_impostors_counters_a_spell_and_manifests_for_its_controller() {
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
 }
 
+/// Ruling 7e5ec97cfae0: an uncounterable spell is a legal target and
+/// survives, yet its controller still manifests dread.
 #[test]
-fn insidious_fungus_draws_and_puts_a_land_tapped() {
-    let mut s = five_color_setup(&["Insidious Fungus", "Forest"]);
-    let id = s.force_permanent_on_battlefield(0, "Insidious Fungus");
-    clear_summoning_sickness(&mut s, id);
-    let forest = pin_top(&mut s, &["Forest"])[0];
-    activate(&mut s, id, 0);
-    choose_mode(&mut s, 2);
+fn an_uncounterable_spell_is_not_countered_but_its_controller_manifests() {
+    let mut s = five_color_setup(&[
+        "Fear of Impostors",
+        "Lightning Bolt",
+        "Dovin's Veto",
+        "Gray Ogre",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let bolt_card = cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.set_player_mana_pool(0, "WU");
+    let veto = cast(&mut s, "Dovin's Veto");
+    assert!(s.choose_target(Target::StackSpell(now(&s, bolt_card))));
+    s.set_player_mana_pool(0, "1UU");
+    cast(&mut s, "Fear of Impostors");
     spend_colorless(&mut s);
-    for _ in 0..20 {
-        if s.action_space().kind == ActionSpaceKind::Priority
-            && s.game().state.stack_objects.is_empty()
-        {
-            break;
-        }
-        if s.action_space().kind == ActionSpaceKind::LookAndSelect
-            || s.action_space().kind == ActionSpaceKind::Discard
-        {
-            select_card(&mut s, forest);
-        } else {
-            s.pass_priority();
-        }
-    }
-    assert!(s
-        .battlefield_permanents_named(0, "Insidious Fungus")
-        .is_empty());
-    let forests = s.battlefield_permanents_named(0, "Forest");
-    assert!(forests.iter().any(|f| tapped(&s, *f)));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    let veto_spell = now(&s, veto);
+    assert!(
+        s.choose_target(Target::StackSpell(veto_spell)),
+        "Veto is a legal target for Fear of Impostors"
+    );
+    settle(&mut s);
+    assert_eq!(zone_of(&s, veto), Some(ZoneType::Graveyard));
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Fear of Impostors").len(),
+        1
+    );
+    assert_eq!(
+        permanent(&s, ogre).damage,
+        0,
+        "Veto still countered the Bolt"
+    );
+    assert_eq!(
+        s.zone_size(0, ZoneType::Graveyard),
+        3,
+        "Bolt, Veto and the unmanifested dread card"
+    );
+}
+
+fn accept_gremlin_loot(s: &mut Scenario) {
+    pass_until(s, ActionSpaceKind::PayOrNot);
+    choose(s, |a| matches!(a, Action::PayCost { .. }));
+    settle(s);
 }
 
 #[test]
 fn irreverent_gremlin_loots_only_for_small_creatures() {
     for (entering, loots) in [("Irreverent Gremlin", true), ("Fear of Exposure", false)] {
-        let mut s = five_color_setup(&["Irreverent Gremlin", "Fear of Exposure", "Forest"]);
+        let mut s = five_color_setup(&["Irreverent Gremlin", "Fear of Exposure"]);
         s.force_permanent_on_battlefield(0, "Irreverent Gremlin");
         move_to_hand(&mut s, "Forest");
-        let id = library_card(&s, 0, entering);
-        move_card(&mut s, id, ZoneType::Battlefield);
-        s.game_mut().scenario_refresh_priority().unwrap();
-        for _ in 0..20 {
-            match s.action_space().kind {
-                ActionSpaceKind::Priority
-                    if s.game().state.stack_objects.is_empty()
-                        && s.game().state.pending_triggers.is_empty() =>
-                {
-                    break
-                }
-                ActionSpaceKind::Modal => choose_mode(&mut s, 0),
-                ActionSpaceKind::PayOrNot => {
-                    choose(&mut s, |a| matches!(a, Action::PayCost { .. }))
-                }
-                ActionSpaceKind::Discard => s.step_action(0),
-                _ => s.pass_priority(),
-            }
+        enter_unsettled(&mut s, entering);
+        if loots {
+            accept_gremlin_loot(&mut s);
+        } else {
+            assert!(s.game().state.stack_objects.is_empty());
         }
         assert_eq!(s.zone_size(0, ZoneType::Graveyard), usize::from(loots));
+        assert_eq!(hand(&s, 0).len(), 1);
     }
 }
 
 #[test]
 fn irreverent_gremlin_loots_once_each_turn() {
-    let mut s = five_color_setup(&["Irreverent Gremlin", "Gray Ogre", "Forest"]);
+    let mut s = five_color_setup(&["Irreverent Gremlin", "Gray Ogre"]);
     s.force_permanent_on_battlefield(0, "Irreverent Gremlin");
     move_to_hand(&mut s, "Forest");
+    enter_unsettled(&mut s, "Gray Ogre");
+    accept_gremlin_loot(&mut s);
+    enter_unsettled(&mut s, "Gray Ogre");
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+}
+
+/// Ruling 128d9124e53d: power is checked on entry only; growing past 2
+/// with the trigger on the stack still allows the loot.
+#[test]
+fn irreverent_gremlin_loots_when_the_creature_grows_in_response() {
+    let mut s = five_color_setup(&["Irreverent Gremlin", "Gray Ogre", "Giant Growth"]);
+    s.force_permanent_on_battlefield(0, "Irreverent Gremlin");
     move_to_hand(&mut s, "Forest");
-    for _ in 0..2 {
-        let id = library_card(&s, 0, "Gray Ogre");
-        move_card(&mut s, id, ZoneType::Battlefield);
-        s.game_mut().scenario_refresh_priority().unwrap();
-        for _ in 0..20 {
-            match s.action_space().kind {
-                ActionSpaceKind::Priority
-                    if s.game().state.stack_objects.is_empty()
-                        && s.game().state.pending_triggers.is_empty() =>
-                {
-                    break
-                }
-                ActionSpaceKind::Modal => choose_mode(&mut s, 0),
-                ActionSpaceKind::PayOrNot => {
-                    choose(&mut s, |a| matches!(a, Action::PayCost { .. }))
-                }
-                ActionSpaceKind::Discard => s.step_action(0),
-                _ => s.pass_priority(),
-            }
-        }
-    }
-    assert_eq!(
-        s.zone_size(0, ZoneType::Graveyard),
-        1,
-        "a second small creature the same turn does not loot again"
-    );
+    let card = cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let ogre = permanent_of(&s, card).unwrap();
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    s.set_player_mana_pool(0, "G");
+    cast_at(&mut s, "Giant Growth", Target::Permanent(ogre));
+    resolve_top(&mut s);
+    assert_eq!(creature_stats(&s, ogre).0, 5);
+    accept_gremlin_loot(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
+    assert_eq!(hand(&s, 0).len(), 1);
 }
 
 /// Inquisitive Glimmer — Enchantment spells you cast and unlock costs you pay
 /// cost {1} less (CR 709.5e, 118.7b).
 mod inquisitive_glimmer {
     use super::*;
-    use crate::support::play::enter_and_settle;
+    use crate::support::inspect::offer_labels;
+    use rooms::ANNEX;
 
-    const ANNEX: &str = "Unholy Annex // Ritual Chamber";
     const GLIMMER: &str = "Inquisitive Glimmer";
     const DECK: [&str; 3] = [GLIMMER, ANNEX, "Phyrexian Arena"];
 
@@ -12173,14 +12198,7 @@ mod inquisitive_glimmer {
     fn unlockable(s: &mut Scenario, pool: &str) -> Vec<RoomDoor> {
         s.set_player_mana_pool(0, pool);
         s.game_mut().scenario_refresh_priority().unwrap();
-        s.action_space()
-            .actions
-            .iter()
-            .filter_map(|a| match a {
-                Action::UnlockDoor { door, .. } => Some(*door),
-                _ => None,
-            })
-            .collect()
+        rooms::unlock_offers(s)
     }
 
     fn room_with_glimmers(glimmers: usize) -> Scenario {
@@ -12198,42 +12216,24 @@ mod inquisitive_glimmer {
     fn unlock_costs_one_less() {
         let mut s = room_with_glimmers(0);
         assert!(unlockable(&mut s, "1B").is_empty());
-        let mut s = room_with_glimmers(1);
-        assert_eq!(unlockable(&mut s, "1B"), vec![RoomDoor::Left]);
-        assert_eq!(
-            unlockable(&mut s, "2BB"),
-            vec![RoomDoor::Left, RoomDoor::Right]
-        );
-        assert_eq!(unlockable(&mut s, "1BB"), vec![RoomDoor::Left]);
-    }
-
-    /// Every consumer prices the unlock after cost modifiers, and paying it
-    /// unlocks the door.
-    #[test]
-    fn the_reduced_unlock_is_labelled_and_paid_at_the_reduced_price() {
-        let mut s = room_with_glimmers(1);
-        s.set_player_mana_pool(0, "1B");
-        s.game_mut().scenario_refresh_priority().unwrap();
-        let labels = crate::support::inspect::offer_labels(&s);
-        assert!(
-            labels.iter().any(|l| l == "Unlock Unholy Annex for {1}{B}"),
-            "{labels:?}"
-        );
-        let mut s2 = room_with_glimmers(0);
-        s2.set_player_mana_pool(0, "2B");
-        s2.game_mut().scenario_refresh_priority().unwrap();
-        assert!(crate::support::inspect::offer_labels(&s2)
+        assert_eq!(unlockable(&mut s, "2B"), [RoomDoor::Left]);
+        assert!(offer_labels(&s)
             .iter()
             .any(|l| l == "Unlock Unholy Annex for {2}{B}"));
-        crate::support::play::choose(&mut s, |a| {
-            matches!(
-                a,
-                Action::UnlockDoor {
-                    door: RoomDoor::Left,
-                    ..
-                }
-            )
-        });
+        let mut s = room_with_glimmers(1);
+        assert_eq!(unlockable(&mut s, "1B"), [RoomDoor::Left]);
+        assert_eq!(unlockable(&mut s, "2BB"), [RoomDoor::Left, RoomDoor::Right]);
+        assert_eq!(unlockable(&mut s, "1BB"), [RoomDoor::Left]);
+    }
+
+    #[test]
+    fn unlock_label_and_payment_agree() {
+        let mut s = room_with_glimmers(1);
+        assert_eq!(unlockable(&mut s, "1B"), [RoomDoor::Left]);
+        assert!(offer_labels(&s)
+            .iter()
+            .any(|l| l == "Unlock Unholy Annex for {1}{B}"));
+        choose(&mut s, |a| matches!(a, Action::UnlockDoor { .. }));
         pay_rest(&mut s);
         settle(&mut s);
         assert_eq!(
@@ -12241,7 +12241,7 @@ mod inquisitive_glimmer {
             0,
             "paid {{1}}{{B}} exactly"
         );
-        assert_eq!(unlockable(&mut s, "2BB"), vec![RoomDoor::Right]);
+        assert_eq!(unlockable(&mut s, "2BB"), [RoomDoor::Right]);
     }
 
     /// The reduction affects only generic mana (ruling 6b55988853b7): it never
@@ -12249,17 +12249,11 @@ mod inquisitive_glimmer {
     #[test]
     fn reduction_is_generic_only_and_stacks() {
         let mut s = room_with_glimmers(2);
-        assert_eq!(unlockable(&mut s, "B"), vec![RoomDoor::Left]);
-        assert_eq!(
-            unlockable(&mut s, "BB1"),
-            vec![RoomDoor::Left, RoomDoor::Right]
-        );
-        let mut s = room_with_glimmers(5);
+        assert_eq!(unlockable(&mut s, "B"), [RoomDoor::Left]);
+        assert_eq!(unlockable(&mut s, "BB1"), [RoomDoor::Left, RoomDoor::Right]);
+        let mut s = room_with_glimmers(4);
         assert!(unlockable(&mut s, "1").is_empty(), "{{B}} is never reduced");
-        assert_eq!(
-            unlockable(&mut s, "BB"),
-            vec![RoomDoor::Left, RoomDoor::Right]
-        );
+        assert_eq!(unlockable(&mut s, "BB"), [RoomDoor::Left, RoomDoor::Right]);
     }
 
     /// Only the Glimmer's controller pays less.
@@ -12276,17 +12270,10 @@ mod inquisitive_glimmer {
     #[test]
     fn an_enchantment_spell_costs_one_less_independently() {
         let mut s = five_color_unfunded_setup(&DECK);
+        let arena = move_to_hand(&mut s, "Phyrexian Arena");
+        assert!(!castable_with_pool(&mut s, "BB", arena));
         s.force_permanent_on_battlefield(0, GLIMMER);
-        let arena = move_to_hand(&mut s, "Phyrexian Arena");
-        s.set_player_mana_pool(0, "BB");
-        assert!(
-            crate::support::play::castable(&mut s, arena),
-            "{{1}}{{B}}{{B}} less {{1}}"
-        );
-        let mut s = five_color_unfunded_setup(&DECK);
-        let arena = move_to_hand(&mut s, "Phyrexian Arena");
-        s.set_player_mana_pool(0, "BB");
-        assert!(!crate::support::play::castable(&mut s, arena));
+        assert!(castable_with_pool(&mut s, "BB", arena));
     }
 }
 
@@ -12296,7 +12283,7 @@ mod hauntwoods_shrieker {
 
     /// A manifest of `name` under player 0, and Shrieker's `{1}{G}` ability
     /// activated at it.
-    fn reveal(name: &str, extra: &[&str], accept: bool) -> (Scenario, ObjectId, PermanentId) {
+    fn reveal(name: &str, extra: &[&str], accept: bool) -> (Scenario, ObjectId) {
         let mut decks = vec!["Hauntwoods Shrieker", name];
         decks.extend_from_slice(extra);
         let mut s = five_color_setup(&decks);
@@ -12308,11 +12295,15 @@ mod hauntwoods_shrieker {
         let object = s.game_mut().manifest(card, PlayerId(0));
         let target = s.game().lookup_current_permanent(object).unwrap();
         s.game_mut().take_observation_events();
+        reveal_target(&mut s, shrieker, target, accept);
+        (s, object)
+    }
+
+    fn reveal_target(s: &mut Scenario, shrieker: PermanentId, target: PermanentId, accept: bool) {
         s.set_player_mana_pool(0, "1G");
-        activate(&mut s, shrieker, 0);
+        activate(s, shrieker, 0);
         assert!(s.choose_target(Target::Permanent(target)));
-        settle_answering_may(&mut s, accept);
-        (s, object, target)
+        settle_answering_may(s, accept);
     }
 
     fn revealed(s: &mut Scenario, object: ObjectId) -> bool {
@@ -12327,7 +12318,7 @@ mod hauntwoods_shrieker {
     /// without paying its mana cost.
     #[test]
     fn a_creature_card_can_be_turned_face_up() {
-        let (mut s, object, _) = reveal("Gray Ogre", &["Cryptid Inspector"], true);
+        let (mut s, object) = reveal("Gray Ogre", &["Cryptid Inspector"], true);
         assert!(!s.game().state[object].is_face_down());
         assert_eq!(s.game().state[object].name, "Gray Ogre");
         assert!(revealed(&mut s, object));
@@ -12336,8 +12327,7 @@ mod hauntwoods_shrieker {
         assert_eq!(counters_of(&s, inspector, CounterKind::PlusOnePlusOne), 2);
     }
 
-    /// CR 708.8: "you turn a permanent face up" follows the player who turned
-    /// it, "a permanent you control is turned face up" its controller.
+    /// CR 708.8 distinguishes who turns the card face up from who controls it.
     #[test]
     fn the_turning_player_and_the_controller_are_distinguished() {
         let mut s = five_color_setup(&[
@@ -12348,20 +12338,15 @@ mod hauntwoods_shrieker {
         ]);
         let shrieker = s.force_permanent_on_battlefield(0, "Hauntwoods Shrieker");
         s.force_permanent_on_battlefield(0, "Growing Dread");
-        // The controller's own Growing Dread does not fire for P0's turn-up.
         s.force_permanent_on_battlefield(1, "Growing Dread");
         let mine = s.force_permanent_on_battlefield(0, "Cryptid Inspector");
         let theirs = s.force_permanent_on_battlefield(1, "Cryptid Inspector");
-        let card = crate::support::game::pin_library_top(&mut s, 1, &["Gray Ogre"])[0];
+        let card = pin_library_top(&mut s, 1, &["Gray Ogre"])[0];
         let object = s.game_mut().manifest(card, PlayerId(1));
         let target = s.game().lookup_current_permanent(object).unwrap();
-        s.set_player_mana_pool(0, "1G");
-        activate(&mut s, shrieker, 0);
-        assert!(s.choose_target(Target::Permanent(target)));
-        settle_answering_may(&mut s, true);
+        reveal_target(&mut s, shrieker, target, true);
         assert!(!s.game().state[object].is_face_down());
-        // Player 0 turned it face up, so only their Growing Dread triggers;
-        // player 1 controls it, so only their Inspector counts it.
+        // Only player 0's Growing Dread and player 1's Inspector trigger.
         assert_eq!(counters_of(&s, target, CounterKind::PlusOnePlusOne), 1);
         assert_eq!(counters_of(&s, mine, CounterKind::PlusOnePlusOne), 0);
         assert_eq!(counters_of(&s, theirs, CounterKind::PlusOnePlusOne), 2);
@@ -12378,49 +12363,35 @@ mod hauntwoods_shrieker {
         let card = pin_top(&mut s, &["Gray Ogre"])[0];
         let object = s.game_mut().manifest(card, PlayerId(0));
         let target = s.game().lookup_current_permanent(object).unwrap();
-        let aura = force_new_card_in_hand(&mut s, 0, "Swift Reconfiguration");
-        cast_card(&mut s, aura);
-        assert!(s.choose_target(Target::Permanent(target)));
-        spend_colorless(&mut s);
+        cast_at(&mut s, "Swift Reconfiguration", Target::Permanent(target));
         settle(&mut s);
         assert!(
             !s.game().characteristics(target).types.is_creature(),
             "Swift Reconfiguration stripped Creature before the turn-up"
         );
-        s.set_player_mana_pool(0, "1G");
-        activate(&mut s, shrieker, 0);
-        assert!(s.choose_target(Target::Permanent(target)));
-        settle_answering_may(&mut s, true);
+        reveal_target(&mut s, shrieker, target, true);
         assert!(!s.game().state[object].is_face_down());
 
-        let (s, object, _) = reveal("Forest", &[], true);
+        let (mut s, object) = reveal("Forest", &[], true);
         assert!(
             s.game().state[object].is_face_down(),
             "a 2/2 manifested land stays down"
         );
+        assert!(revealed(&mut s, object));
     }
 
     /// Declining leaves the revealed creature face down.
     #[test]
     fn declining_leaves_the_creature_face_down() {
-        let (mut s, object, _) = reveal("Gray Ogre", &[], false);
+        let (mut s, object) = reveal("Gray Ogre", &[], false);
         assert!(s.game().state[object].is_face_down());
         assert!(revealed(&mut s, object));
     }
 
-    /// A noncreature card is revealed and offers no choice.
-    #[test]
-    fn a_noncreature_card_is_revealed_and_stays_face_down() {
-        let (mut s, object, _) = reveal("Forest", &[], true);
-        assert!(s.game().state[object].is_face_down());
-        assert!(revealed(&mut s, object));
-    }
-
-    /// CR 701.40g, ruling 98548842886e: an instant can't be turned face up by
-    /// an effect; it is revealed and stays face down.
+    /// Shrieker reveals an instant but skips the optional turn-up.
     #[test]
     fn an_instant_card_is_revealed_and_stays_face_down() {
-        let (mut s, object, _) = reveal("Lightning Bolt", &["Cryptid Inspector"], true);
+        let (mut s, object) = reveal("Lightning Bolt", &["Cryptid Inspector"], true);
         assert!(s.game().state[object].is_face_down());
         assert!(revealed(&mut s, object));
         // Only the manifest entering counted; nothing was turned face up.
@@ -12428,11 +12399,16 @@ mod hauntwoods_shrieker {
         assert_eq!(counters_of(&s, inspector, CounterKind::PlusOnePlusOne), 1);
     }
 
-    /// CR 701.40g, ruling 98548842886e: a `Effect::TurnFaceUp` instruction
-    /// aimed at a manifested instant reveals it, leaves it face down and
-    /// raises no turned-face-up event.
+    /// CR 701.40g, ruling 98548842886e. A direct turn-up instruction
+    /// must reveal the instant even without Shrieker's explicit reveal.
     #[test]
     fn a_turn_face_up_effect_reveals_a_manifested_instant() {
+        use managym::state::{
+            ability::{
+                Actor, Effect, ObjectSelector, TriggerCondition, TriggeredAbility, TurnStep,
+            },
+            predicate::CardPredicate,
+        };
         let mut s = five_color_setup(&["Gray Ogre", "Lightning Bolt", "Cryptid Inspector"]);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let inspector = s.force_permanent_on_battlefield(0, "Cryptid Inspector");
@@ -12440,16 +12416,11 @@ mod hauntwoods_shrieker {
         crate::support::game::inject_ability(
             &mut s,
             ogre_card,
-            managym::state::ability::TriggeredAbility {
-                condition: managym::state::ability::TriggerCondition::beginning_of(
-                    managym::state::ability::TurnStep::Upkeep,
-                    managym::state::ability::Actor::You,
-                ),
+            TriggeredAbility {
+                condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
                 intervening_if: None,
-                program: vec![managym::state::ability::Effect::TurnFaceUp {
-                    what: managym::state::ability::ObjectSelector::each_you_control(
-                        managym::state::predicate::CardPredicate::creature(),
-                    ),
+                program: vec![Effect::TurnFaceUp {
+                    what: ObjectSelector::each_you_control(CardPredicate::creature()),
                 }]
                 .into(),
             },
@@ -12464,200 +12435,5 @@ mod hauntwoods_shrieker {
         assert!(revealed(&mut s, object));
         // Only the manifest entering counted; no turn-up was announced.
         assert_eq!(counters_of(&s, inspector, CounterKind::PlusOnePlusOne), 1);
-    }
-}
-
-/// Oracle ruling witnesses for DSK creatures part 2.
-mod part_two_rulings {
-    use super::*;
-
-    fn cast_at(s: &mut Scenario, name: &str, target: Target) {
-        let card = force_new_card_in_hand(s, 0, name);
-        cast_card(s, card);
-        assert!(s.choose_target(target));
-        spend_colorless(s);
-    }
-
-    /// Ruling cc689f72c5e0: a creature that lost flying can gain it again.
-    #[test]
-    fn a_grounded_creature_can_gain_flying_from_another_effect() {
-        let mut s = five_color_setup(&["Fear of Falling", "Jump Scare"]);
-        let id = s.force_permanent_on_battlefield(0, "Fear of Falling");
-        let flyer = s.force_permanent_on_battlefield(1, "Fear of Falling");
-        dsk5_attack(&mut s, id);
-        assert!(s.choose_target(Target::Permanent(flyer)));
-        settle(&mut s);
-        assert!(!keywords(&s, flyer).has(Keyword::Flying));
-        s.set_player_mana_pool(0, "W");
-        cast_at(&mut s, "Jump Scare", Target::Permanent(flyer));
-        settle(&mut s);
-        assert!(keywords(&s, flyer).has(Keyword::Flying));
-    }
-
-    /// Ruling 7e5ec97cfae0: an uncounterable spell is a legal target and
-    /// survives, yet its controller still manifests dread.
-    #[test]
-    fn an_uncounterable_spell_is_not_countered_but_its_controller_manifests() {
-        let mut s = five_color_setup(&[
-            "Fear of Impostors",
-            "Lightning Bolt",
-            "Dovin's Veto",
-            "Gray Ogre",
-        ]);
-        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        let bolt_card = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
-        cast_card(&mut s, bolt_card);
-        assert!(s.choose_target(Target::Permanent(ogre)));
-        let veto = force_new_card_in_hand(&mut s, 0, "Dovin's Veto");
-        s.set_player_mana_pool(0, "WU");
-        cast_card(&mut s, veto);
-        assert!(s.choose_target(Target::StackSpell(now(&s, bolt_card))));
-        s.set_player_mana_pool(0, "1UU");
-        cast(&mut s, "Fear of Impostors");
-        spend_colorless(&mut s);
-        s.pass_priority();
-        s.pass_priority();
-        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-        let veto_spell = now(&s, veto);
-        assert!(
-            s.choose_target(Target::StackSpell(veto_spell)),
-            "Veto is a legal target for Fear of Impostors"
-        );
-        settle(&mut s);
-        assert_eq!(zone_of(&s, veto), Some(ZoneType::Graveyard));
-        assert_eq!(
-            s.battlefield_permanents_named(0, "Fear of Impostors").len(),
-            1
-        );
-        assert_eq!(
-            permanent(&s, ogre).damage,
-            0,
-            "Veto still countered the Bolt"
-        );
-        assert_eq!(
-            s.zone_size(0, ZoneType::Graveyard),
-            3,
-            "Bolt, Veto and the unmanifested dread card"
-        );
-    }
-
-    /// Ruling 1e57b378fd2d: an illegal target fizzles the whole ability.
-    #[test]
-    fn fear_of_lost_teeth_fizzles_without_its_target() {
-        let mut s = five_color_setup(&["Fear of Lost Teeth", "Gray Ogre", "Lightning Bolt"]);
-        let id = s.force_permanent_on_battlefield(0, "Fear of Lost Teeth");
-        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        let before = s.life(0);
-        bolt(&mut s, id);
-        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-        assert!(s.choose_target(Target::Permanent(ogre)));
-        s.set_player_mana_pool(0, "R");
-        cast_at(&mut s, "Lightning Bolt", Target::Permanent(ogre));
-        settle(&mut s);
-        assert_eq!(s.life(0), before);
-        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
-    }
-
-    /// Ruling bf90f4146481: revealing a library with no land puts every card
-    /// back; nothing is drawn or lost.
-    #[test]
-    fn house_cartographer_with_no_land_keeps_the_library_intact() {
-        let mut s = five_color_setup(&["House Cartographer", "Gray Ogre"]);
-        let id = s.force_permanent_on_battlefield(0, "House Cartographer");
-        clear_summoning_sickness(&mut s, id);
-        for card in library(&s, 0) {
-            if ["Forest", "Island", "Swamp", "Mountain", "Plains"]
-                .contains(&s.game().state[card].name.as_str())
-            {
-                move_card(&mut s, card, ZoneType::Graveyard);
-            }
-        }
-        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
-        attack_with_group(&mut s, &[id]);
-        s.advance_to_active_step(0, StepKind::PostcombatMain);
-        let before = (hand(&s, 0).len(), library(&s, 0).len());
-        settle(&mut s);
-        assert_eq!((hand(&s, 0).len(), library(&s, 0).len()), before);
-    }
-
-    /// Ruling 2a800feec3d6: the put-onto-the-battlefield mode is not a land
-    /// play, so it works after the turn's land drop.
-    #[test]
-    fn insidious_fungus_puts_a_land_after_the_land_drop() {
-        let mut s = five_color_setup(&["Insidious Fungus", "Forest"]);
-        let id = s.force_permanent_on_battlefield(0, "Insidious Fungus");
-        clear_summoning_sickness(&mut s, id);
-        s.game_mut().state.turn.lands_played = 1;
-        let forest = pin_top(&mut s, &["Forest"])[0];
-        activate(&mut s, id, 0);
-        choose_mode(&mut s, 2);
-        spend_colorless(&mut s);
-        for _ in 0..20 {
-            if s.action_space().kind == ActionSpaceKind::Priority
-                && s.game().state.stack_objects.is_empty()
-            {
-                break;
-            }
-            if matches!(
-                s.action_space().kind,
-                ActionSpaceKind::LookAndSelect | ActionSpaceKind::Discard
-            ) {
-                select_card(&mut s, forest);
-            } else {
-                s.pass_priority();
-            }
-        }
-        assert!(s
-            .battlefield_permanents_named(0, "Forest")
-            .iter()
-            .any(|f| tapped(&s, *f)));
-        assert_eq!(s.game().state.turn.lands_played, 1);
-    }
-
-    /// Ruling 128d9124e53d: power is checked on entry only; growing past 2
-    /// with the trigger on the stack still allows the loot.
-    #[test]
-    fn irreverent_gremlin_loots_when_the_creature_grows_in_response() {
-        let mut s =
-            five_color_setup(&["Irreverent Gremlin", "Gray Ogre", "Forest", "Giant Growth"]);
-        s.force_permanent_on_battlefield(0, "Irreverent Gremlin");
-        move_to_hand(&mut s, "Forest");
-        let id = library_card(&s, 0, "Gray Ogre");
-        move_card(&mut s, id, ZoneType::Battlefield);
-        s.game_mut().scenario_refresh_priority().unwrap();
-        for _ in 0..20 {
-            if !s.game().state.stack_objects.is_empty()
-                && s.action_space().player == Some(PlayerId(0))
-            {
-                break;
-            }
-            if s.action_space().kind == ActionSpaceKind::OrderTriggers {
-                s.step_action(0);
-            } else {
-                s.pass_priority();
-            }
-        }
-        let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
-        s.set_player_mana_pool(0, "G");
-        cast_at(&mut s, "Giant Growth", Target::Permanent(ogre));
-        assert_eq!(creature_stats(&s, ogre).0, 2);
-        for _ in 0..20 {
-            match s.action_space().kind {
-                ActionSpaceKind::Priority
-                    if s.game().state.stack_objects.is_empty()
-                        && s.game().state.pending_triggers.is_empty() =>
-                {
-                    break
-                }
-                ActionSpaceKind::Modal => choose_mode(&mut s, 0),
-                ActionSpaceKind::PayOrNot => {
-                    choose(&mut s, |a| matches!(a, Action::PayCost { .. }))
-                }
-                ActionSpaceKind::Discard => s.step_action(0),
-                _ => s.pass_priority(),
-            }
-        }
-        assert_eq!(creature_stats(&s, ogre).0, 5);
-        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
     }
 }

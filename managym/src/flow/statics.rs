@@ -563,8 +563,7 @@ pub(super) struct PlayerPlayRules {
     /// Additional life for targeting the source itself, keyed by its current appearance.
     pub target_life_costs: BTreeMap<ObjectId, Vec<CostModifierSource>>,
     pub activation_cost_modifiers: Vec<CostModifierSource>,
-    /// Plotting is a special action, not an activated ability (CR 116.2k), so
-    /// activation reducers never touch it.
+    /// Each special action has its own modifiers (CR 116.2, 709.5e, 702.170a).
     pub plot_cost_modifiers: Vec<CostModifierSource>,
     pub unlock_cost_modifiers: Vec<CostModifierSource>,
     /// "Cast [predicate] spells as though they had flash" from each source,
@@ -2650,7 +2649,11 @@ impl Game {
             return *predicate == CardPredicate::default();
         }
         // "Revealed this way" reads the printed card, not the face-down mask.
-        if self.state[object].is_face_down() {
+        if self
+            .state
+            .object(object)
+            .is_ok_and(|card| card.is_face_down())
+        {
             return self.printing_matches_predicate(object, predicate, asker);
         }
         self.recorded_object_matches_predicate(object, predicate, asker)

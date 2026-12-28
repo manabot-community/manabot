@@ -2820,13 +2820,7 @@
             {
               "effect": "ApplyContinuous",
               "affected": "This",
-              "modification": {"AddKeywords": ["menace"]},
-              "duration": "EndOfTurn"
-            },
-            {
-              "effect": "ApplyContinuous",
-              "affected": "This",
-              "modification": {"AddKeywords": ["deathtouch"]},
+              "modification": {"AddKeywords": ["deathtouch", "menace"]},
               "duration": "EndOfTurn"
             }
           ]
@@ -4186,7 +4180,7 @@
                     {"effect": "Discard"},
                     {
                       "effect": "If",
-                      "condition": "Moved",
+                      "condition": {"if": "CardsThisWayMatch"},
                       "then": [{"effect": "DrawCards", "count": 1}]
                     }
                   ]

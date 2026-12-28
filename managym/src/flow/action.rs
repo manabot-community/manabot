@@ -673,7 +673,7 @@ impl Game {
                     .collect::<Vec<_>>()
                     .join(" or ")
             )),
-            Action::UnlockDoor { player, object, door } => {
+            Action::UnlockDoor { object, door, .. } => {
                 let (left, right) = self.state[*object].copiable_face().split_halves()?;
                 let half = if *door == RoomDoor::Left { left } else { right };
                 // An unlock instruction opens the door without paying its cost.
@@ -683,8 +683,7 @@ impl Game {
                 ) {
                     return Some(format!("Unlock {}", half.name));
                 }
-                // The price after cost modifiers, as `PolicyInput` and payment read it.
-                let cost = self.locked_door_cost(*player, *object, *door)?;
+                let cost = self.locked_door_cost(*object, *door)?;
                 Some(format!("Unlock {} for {}", half.name, cost_description(&cost)))
             }
             Action::LockDoor { object, door, .. } => {
@@ -2120,12 +2119,8 @@ impl Game {
                         spends(&self.card_activation_cost(player, card, &ability))
                     })
             }),
-            Action::UnlockDoor {
-                player,
-                object,
-                door,
-            } => self
-                .locked_door_cost(player, object, door)
+            Action::UnlockDoor { object, door, .. } => self
+                .locked_door_cost(object, door)
                 .is_some_and(|cost| cost.mana_value > 0),
             Action::TurnFaceUp { object, .. } => self
                 .turn_up_mana_costs(object)
@@ -2168,14 +2163,8 @@ impl Game {
         })
     }
 
-    /// The mana cost of a Room's locked `door` (CR 709.5, 116.2k), read from
-    /// the combined card; `None` when the door is not a locked half.
-    pub(crate) fn locked_door_cost(
-        &self,
-        player: PlayerId,
-        object: ObjectId,
-        door: RoomDoor,
-    ) -> Option<ManaCost> {
+    /// Only the Room's controller can pay to unlock a door (CR 709.5e).
+    pub(crate) fn locked_door_cost(&self, object: ObjectId, door: RoomDoor) -> Option<ManaCost> {
         let permanent = self.state.permanents[self.state.permanent_of(object)?].as_ref()?;
         if permanent.has_designation(door.designation()) {
             return None;
@@ -2189,10 +2178,12 @@ impl Game {
             purpose: SpendingContext::UnlockDoor,
             ..half.mana_cost.clone()?
         };
-        Some(self.unlock_door_price(player, cost))
+        let board = self.layer_board();
+        let rules = &board.play_rules[permanent.controller.0];
+        Some(self.price_special_action(cost, &rules.unlock_cost_modifiers))
     }
 
-    /// CR 116.2k: offer each affordable locked door of the player's Rooms.
+    /// CR 709.5e: offer each affordable locked door of the player's Rooms.
     fn append_door_unlocks(&self, player: PlayerId, actions: &mut Vec<Action>) {
         for id in self.iter_battlefield_permanents(player) {
             let object = self.live_permanent(id).object;
@@ -2201,7 +2192,7 @@ impl Game {
             }
             for door in RoomDoor::ALL {
                 if self
-                    .locked_door_cost(player, object, door)
+                    .locked_door_cost(object, door)
                     .is_some_and(|cost| self.can_pay_mana_cost(player, &cost))
                 {
                     actions.push(Action::UnlockDoor {
@@ -3190,7 +3181,7 @@ impl Game {
                     return Err(AgentError("cannot unlock a door now".into()));
                 }
                 let cost = self
-                    .locked_door_cost(*player, *object, *door)
+                    .locked_door_cost(*object, *door)
                     .ok_or_else(|| AgentError("that door is not locked".into()))?;
                 self.begin_special_action_payment(
                     *player,
