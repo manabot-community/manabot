@@ -14,7 +14,10 @@ use crate::state::card::CardDefId;
 #[cfg(test)]
 use crate::state::permission::{PlayDuration, PlayTerms};
 
-use super::{cast_permission::StaticPlaySource, cost_modification::CostModifierSource};
+use super::{
+    cast_permission::StaticPlaySource,
+    cost_modification::{CostModifierSource, UnlockCosts},
+};
 use crate::{
     compiler::{FactMask, StateReads},
     flow::{
@@ -563,9 +566,9 @@ pub(super) struct PlayerPlayRules {
     /// Additional life for targeting the source itself, keyed by its current appearance.
     pub target_life_costs: BTreeMap<ObjectId, Vec<CostModifierSource>>,
     pub activation_cost_modifiers: Vec<CostModifierSource>,
-    /// Plotting is a special action, not an activated ability (CR 116.2k), so
-    /// activation reducers never touch it.
+    /// Each special action has its own modifiers (CR 116.2, 709.5e, 702.170a).
     pub plot_cost_modifiers: Vec<CostModifierSource>,
+    pub unlock_costs: UnlockCosts,
     /// "Cast [predicate] spells as though they had flash" from each source,
     /// with the condition that source asks as the spell is announced.
     pub flash_spells: Vec<FlashPermission>,
@@ -1064,6 +1067,7 @@ impl Game {
             let mut control_changes = Vec::new();
             let mut player_modifications: [Vec<PlayerRule>; 2] = Default::default();
             let mut play_rules: [PlayerPlayRules; 2] = Default::default();
+            let mut unlock_modifiers: [Vec<CostModifierSource>; 2] = Default::default();
             let mut dynamic_activations = false;
             let mut static_kinds = StaticMask::default();
             let mut arithmetic = PaymentProfileBuilder::default();
@@ -1207,6 +1211,7 @@ impl Game {
                                         &mut rules.activation_cost_modifiers
                                     }
                                     CostSubject::Plot => &mut rules.plot_cost_modifiers,
+                                    CostSubject::Unlock => &mut unlock_modifiers[seat],
                                     CostSubject::This => continue,
                                 };
                                 modifiers.push(CostModifierSource {
@@ -1426,6 +1431,11 @@ impl Game {
             let arithmetic = arithmetic.finish(evaluated.reads, evaluated.keyword_reads);
             let mut reads = evaluated.reads;
             reads.merge_state(evaluated.keyword_reads);
+            for (rules, sources) in play_rules.iter_mut().zip(unlock_modifiers) {
+                if !sources.is_empty() {
+                    rules.unlock_costs = UnlockCosts::from_sources(sources);
+                }
+            }
             let activation_modifiers = std::array::from_fn(|seat| {
                 play_rules[seat].has_activation_price_modifiers()
                     || player_modifications[seat].iter().any(|rule| {
@@ -2646,6 +2656,14 @@ impl Game {
         // An unrevealed discard to a hidden zone has no known characteristics (CR 701.9c).
         if frame.hidden_this_way.contains(&object) {
             return *predicate == CardPredicate::default();
+        }
+        // "Revealed this way" reads the printed card, not the face-down mask.
+        if self
+            .state
+            .object(object)
+            .is_ok_and(|card| card.is_face_down())
+        {
+            return self.printing_matches_predicate(object, predicate, asker);
         }
         self.recorded_object_matches_predicate(object, predicate, asker)
     }

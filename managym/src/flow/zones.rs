@@ -2428,12 +2428,19 @@ impl Game {
 
     /// CR 708.8, 603.2. Check triggers on the revealed face, with the
     /// permanent's identity and continuous effects intact.
-    pub(super) fn turn_permanent_face_up(&mut self, object: ObjectId) -> bool {
+    pub(super) fn turn_permanent_face_up(&mut self, object: ObjectId, by: PlayerId) -> bool {
         let Some(id) = self.state.permanent_of(object) else {
             return false;
         };
         // CR 101.2: "can't" beats the special action and any effect.
         if self.has_restriction(id, crate::state::card::Restriction::CantTurnFaceUp) {
+            return false;
+        }
+        // CR 701.40g: an instant or sorcery can't be turned face up; it is
+        // revealed and stays face down.
+        let printed = self.state[object].retained_base().1;
+        if self.state[object].is_face_down() && printed.types.is_instant_or_sorcery() {
+            self.reveal_cards(&[object]);
             return false;
         }
         if !self.state[object].turn_face_up() {
@@ -2445,7 +2452,7 @@ impl Game {
         }
         self.renew_permanent_timestamp(id);
         self.refresh_control();
-        self.emit_trigger_event(GameEvent::PermanentTurnedFaceUp { permanent: id });
+        self.emit_trigger_event(GameEvent::PermanentTurnedFaceUp { permanent: id, by });
         true
     }
 
