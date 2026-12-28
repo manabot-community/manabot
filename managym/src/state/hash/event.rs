@@ -3,7 +3,7 @@ use crate::flow::proposed_event::EventGraph;
 use crate::state::game_object::Exact;
 use serde::{ser::SerializeMap, Serialize};
 
-// compatibility: remove in 0.5.0 (v61 stores only live proposals in execution order).
+// compatibility: remove in 0.5.0 (v61 stores only live proposals in execution order)
 impl Serialize for EventGraph {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.collect_seq((0..self.len()).map(|position| CanonicalEvent {
@@ -13,7 +13,7 @@ impl Serialize for EventGraph {
     }
 }
 
-// compatibility: remove in 0.5.0 (v61 interleaves entry terms and prevention).
+// compatibility: remove in 0.5.0 (v61 interleaves entry terms and prevention)
 struct CanonicalEvent<'a> {
     graph: &'a EventGraph,
     position: usize,

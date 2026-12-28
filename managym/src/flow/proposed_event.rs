@@ -1764,7 +1764,7 @@ pub(crate) struct EventBatch {
 pub struct RedirectionRecipient {
     #[serde(skip)]
     pub(crate) member: EventId,
-    // compatibility: remove in 0.5.0 (v61 records positions at offer time).
+    // compatibility: remove in 0.5.0 (v61 records positions at offer time)
     #[serde(rename = "member")]
     position: usize,
     pub(crate) target: ProposedDamageTarget,
@@ -9567,7 +9567,7 @@ mod tests {
             .iter()
             .map(|r| r.member)
             .eq(allocation.recipients.iter().map(|r| r.member)));
-        // compatibility: remove in 0.5.0 (v61 serializes positions, not slots).
+        // compatibility: remove in 0.5.0 (v61 serializes positions, not slots)
         assert_eq!(
             blake3::hash(&serde_json::to_vec(&(&batch, &second)).unwrap()).to_string(),
             "55d6500178538e242a0dbc647649eabdaac87a264e4a179fd295b3c2ee7cdc92"
