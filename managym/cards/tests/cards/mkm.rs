@@ -3560,6 +3560,36 @@ fn blood_spatter_analysis_counts_deaths_and_returns_a_creature_at_five() {
     );
 }
 
+/// Blood Spatter Analysis leaving play while its death trigger is on the stack
+/// (CR 603.12): the trigger no longer finds it, so nothing is milled, no
+/// counter is added and no reflexive return trigger fires (ruling 418e87304f46).
+#[test]
+fn blood_spatter_analysis_removed_before_its_trigger_resolves_returns_nothing() {
+    use crate::support::{
+        game::{enter_battlefield, move_card, pin_top, plant_in_graveyard},
+        inspect::card_of,
+        play::resolve_everything,
+    };
+
+    let mut s = five_color_setup(&["Blood Spatter Analysis", "Hill Giant"]);
+    pin_top(&mut s, &["Forest", "Forest", "Forest"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let spatter = enter_battlefield(&mut s, "Blood Spatter Analysis");
+    set_counters(&mut s, spatter, CounterKind::Bloodstain, 4);
+    let recruit = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    s.pass_priority(); // put the enters trigger on the stack
+    let _ = s.choose_target(Target::Permanent(giant));
+    s.pass_priority();
+    let spatter_card = card_of(&s, spatter);
+    move_card(&mut s, spatter_card, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    assert_ne!(
+        zone_of(&s, recruit),
+        Some(ZoneType::Hand),
+        "no reflexive return"
+    );
+}
+
 fn zone_of_permanent(s: &Scenario, id: PermanentId) -> Option<ZoneType> {
     s.game().state.permanents[id]
         .as_ref()
