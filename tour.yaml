@@ -1,17 +1,29 @@
-at: 4ad0a82c0fcbc6bc656d64ccb37643a49eb55415
+at: a3fe9517d9792e86b46bd854dde856bfd0c5a68b
 first:
-  - path: managym/cards/data/mkm.json
-    why: the 25 new MKM card definitions
   - path: managym/state/src/
-    why: new ability, effect and predicate data types
+    why: new effect, duration, cost target, and disguise predicate types
   - path: managym/src/flow/
-    why: engine logic for new primitives
-  - path: managym/cards/tests/cards/mkm.rs
-    why: per-card behavior tests
+    why: rules execution, batch evidence, and visibility fast paths
+  - path: managym/src/agent/
+    why: observation, text description, vocabulary, and heuristic projections
+  - path: manabot/semantic/text_observation.py
+    why: Python text rendering for designation durations
+  - path: academy/ui/src/lib/board/inspect.ts
+    why: Academy UI label for designation durations
+  - path: managym/cards/data/mkm.json
+    why: 25 new MKM instants and sorceries
   - path: managym/cards/data/grn.json
-    why: Assassin's Trophy
+    why: Assassin's Trophy (GRN first printing)
+  - path: managym/cards/tests/cards/mkm.rs
+    why: per-card rules, ruling, and privacy witnesses
+  - path: managym/cards/tests/cards/grn.rs
+    why: Assassin's Trophy tests
+  - path: managym/src/known_decklist/tests.rs
+    why: simultaneous face-down cloak evidence parity tests
+  - path: managym/examples/bench_states/mkm.rs
+    why: five MKM board stress benchmarks
 hide:
-  - path: managym/tests/fixtures/
-    why: generated Scryfall and ruling fixtures
+  - path: managym/tests/fixtures/scryfall_cards/
+    why: generated Scryfall card snapshots
   - path: managym/cards/src/printings/
     why: generated printing indexes
