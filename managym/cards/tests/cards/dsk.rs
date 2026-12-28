@@ -10752,6 +10752,27 @@ fn overgrown_zealot_makes_one_free_color_or_two_restricted() {
     }
 }
 
+/// CR 106.6 and Oracle ruling b6e5ac59acab: the restricted mana pays the
+/// cost to turn a manifested permanent face up.
+#[test]
+fn overgrown_zealot_restricted_mana_turns_a_manifested_card_face_up() {
+    let mut s = five_color_unfunded_setup(&["Overgrown Zealot", "Manifest Dread", "Aegis Turtle"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let zealot = s.force_permanent_on_battlefield(0, "Overgrown Zealot");
+    clear_summoning_sickness(&mut s, zealot);
+    s.allow_priority_floats();
+    let object = manifest(&mut s, 0, "Aegis Turtle");
+    assert!(s.game().state[object].is_face_down());
+    s.set_player_mana_pool(0, "0");
+    activate(&mut s, zealot, 1);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
+    turn_up(&mut s, object);
+    assert!(!s.game().state[object].is_face_down());
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+}
+
 #[test]
 fn overgrown_zealot_restricted_mana_cannot_cast_a_spell() {
     use crate::support::inspect::can_cast;
@@ -10991,6 +11012,13 @@ fn reluctant_role_model_survival_adds_a_chosen_counter() {
 }
 
 fn sticktwister_delirium(opponent_hand: bool, opponent_permanent: bool) -> Scenario {
+    sticktwister_with_permanent(opponent_hand, opponent_permanent).0
+}
+
+fn sticktwister_with_permanent(
+    opponent_hand: bool,
+    opponent_permanent: bool,
+) -> (Scenario, PermanentId) {
     let mut s = five_color_unfunded_setup(&[
         "Osseous Sticktwister",
         "Island",
@@ -10999,7 +11027,7 @@ fn sticktwister_delirium(opponent_hand: bool, opponent_permanent: bool) -> Scena
         "Gray Ogre",
         "Hill Giant",
     ]);
-    s.force_permanent_on_battlefield(0, "Osseous Sticktwister");
+    let stick = s.force_permanent_on_battlefield(0, "Osseous Sticktwister");
     for name in ["Island", "Lightning Bolt", "Mind Stone", "Gray Ogre"] {
         plant_in_graveyard(&mut s, 0, name);
     }
@@ -11011,7 +11039,7 @@ fn sticktwister_delirium(opponent_hand: bool, opponent_permanent: bool) -> Scena
         force_new_card_in_hand(&mut s, 1, "Gray Ogre");
     }
     s.advance_to_step(StepKind::End);
-    s
+    (s, stick)
 }
 
 #[test]
@@ -11023,6 +11051,27 @@ fn osseous_sticktwister_damages_an_opponent_who_declines_and_gains_life() {
     settle(&mut s);
     assert_eq!(s.life(1), 18);
     assert_eq!(s.life(0), before + 2, "lifelink");
+}
+
+/// Ruling a0629951ded1: if Sticktwister is gone when its trigger resolves, its
+/// last-known power sets the damage.
+#[test]
+fn osseous_sticktwister_uses_last_known_power_when_it_has_left() {
+    let (mut s, stick) = sticktwister_with_permanent(true, true);
+    let stick = card_of(&s, stick);
+    for _ in 0..30 {
+        if !s.game().state.stack_objects.is_empty() {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(s.game().state.stack_objects.len(), 1, "delirium trigger");
+    crate::support::game::move_card(&mut s, stick, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(s.life(1), 18);
 }
 
 #[test]
@@ -11264,6 +11313,29 @@ fn miasma_demon_discards_n_then_targets_up_to_n_creatures() {
     assert_eq!(creature_stats(&s, other), (1, 1));
 }
 
+/// Ruling b218cf2196bf: targets are chosen as the reflexive trigger goes on the
+/// stack, and it waits there (answerable) until it resolves.
+#[test]
+fn miasma_demon_reflexive_trigger_waits_on_the_stack_with_its_targets() {
+    let (mut s, giant, other) = miasma_demon_setup(2);
+    miasma_discard(&mut s, 2);
+    assert!(
+        s.game().state.stack_objects.is_empty(),
+        "no targets chosen at the first trigger"
+    );
+    miasma_choose(&mut s, giant);
+    miasma_choose(&mut s, other);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "the reflexive trigger"
+    );
+    assert_eq!(creature_stats(&s, giant), (3, 3), "nothing resolved yet");
+    assert_eq!(creature_stats(&s, other), (3, 3));
+    resolve_top(&mut s);
+    assert_eq!(creature_stats(&s, giant), (1, 1));
+}
+
 #[test]
 fn miasma_demon_discarding_one_allows_one_target() {
     let (mut s, giant, other) = miasma_demon_setup(2);
@@ -11398,6 +11470,56 @@ fn orphans_of_the_wheat_tapping_nothing_grows_nothing() {
         "summoning-sick Ogre stays untapped"
     );
     assert_eq!(creature_stats(&s, orphans), (2, 1));
+}
+
+/// Ruling 491976c3a8fd: a sacrifice paid as a spell's cost triggers Popular
+/// Egotist above the spell, and the drain still happens when the spell is countered.
+#[test]
+fn popular_egotist_drains_even_when_the_spell_it_paid_for_is_countered() {
+    let mut s = five_color_unfunded_setup(&[
+        "Popular Egotist",
+        "Gray Ogre",
+        "Arbiter of Woe",
+        "Counterspell",
+    ]);
+    s.force_permanent_on_battlefield(0, "Popular Egotist");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    let arbiter = force_new_card_in_hand(&mut s, 0, "Arbiter of Woe");
+    s.set_player_mana_pool(0, "4BB");
+    let (mine, theirs) = (s.life(0), s.life(1));
+    cast_card(&mut s, arbiter);
+    select_card(&mut s, ogre_card);
+    pay_rest(&mut s);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+    assert_eq!((s.life(0), s.life(1)), (mine, theirs));
+    s.set_player_mana_pool(1, "UU");
+    crate::support::cards::counter_pending_spell(&mut s, arbiter, 1);
+    resolve_top(&mut s);
+    assert_eq!(s.life(0), mine + 1);
+    assert_eq!(s.life(1), theirs - 1);
+}
+
+/// Ruling 0599ccb2f336: the dying creature's -1/-1 counters can kill the target.
+#[test]
+fn reluctant_role_model_lethal_minus_one_counters_kill_the_target() {
+    let mut s = five_color_unfunded_setup(&[
+        "Reluctant Role Model",
+        "Gray Ogre",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Reluctant Role Model");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let ogre_card = card_of(&s, ogre);
+    set_counters(&mut s, giant, CounterKind::MinusOneMinusOne, 2);
+    bolt(&mut s, giant);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
 }
 
 #[test]
