@@ -1,0 +1,183 @@
+<header>
+  <h1>MKM 3 Concept &amp; Card Review — Murders at Karlov Manor Instants &amp; Sorceries (Part 1 of 2, 27 Cards)</h1>
+  <p><strong>Area &amp; setup:</strong> Task <code>9399de</code> covering 27 MKM/GRN/M13 instants and sorceries plus three local engine primitives (<code>Effect::Unsuspect</code> / <code>EffectDuration::WhileAffectedHasDesignation</code>, <code>CostTarget::BeyondFirst</code> / multi-target <code>BoundController::TargetPlayer</code>, and <code>CardPredicate.has_disguise</code> / <code>Effect::Move { cloaked, shuffled }</code>), serving local <code>mini-heart</code> native builds, Python <code>managym</code> / <code>manabot</code> (<code>PolicyInput</code>, <code>text_observation</code>), and the <code>Academy</code> UI.</p>
+  <p><strong>Pass 1 verdict:</strong> <code>iterate</code> — five hard handoff gates fail right now (broken <code>managym-engine --lib</code> build, wrong card type on <code>mkm.officious_interrogation</code>, 52 stale Oracle ruling dates, 1 newly qualified Cranial Insertion Q&amp;A row, and incomplete cross-consumer projection for <code>WhileAffectedHasDesignation</code>), alongside missing cross-engine edge-case witnesses.</p>
+</header>
+
+<section>
+  <h2>Handoff Verification Status (Pass 1)</h2>
+  <table>
+    <thead>
+      <tr><th>Gate</th><th>Status</th><th>Evidence</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>coverage.py report --batch .lf/scratch/batch.tsv</code></td>
+        <td><strong>Met</strong></td>
+        <td>27/27 assigned identities admitted, indexed, verified, ready; 0 blocked; 0 problems.</td>
+      </tr>
+      <tr>
+        <td><code>public_api.py check</code></td>
+        <td><strong>Met</strong></td>
+        <td>Matches <code>tests/public_api.json</code> (exit 0).</td>
+      </tr>
+      <tr>
+        <td><code>test_pinned_pilot.py</code>, <code>test_input_readings.py</code>, <code>test_admission.py</code>, <code>test_text_observation.py</code></td>
+        <td><strong>Met</strong></td>
+        <td>30/30 passed on existing assertions (but <code>WhileAffectedHasDesignation</code> has no text-observation or Academy coverage yet).</td>
+      </tr>
+      <tr>
+        <td><code>cargo fmt --check</code>, <code>printings::</code>, <code>conformance_tests</code></td>
+        <td><strong>Met</strong></td>
+        <td><code>fmt</code> clean; 4/4 printings tests passed; 6/6 conformance tests passed.</td>
+      </tr>
+      <tr>
+        <td><code>tests/infra/test_check_scryfall.py</code></td>
+        <td><strong>Unmet</strong></td>
+        <td>FAILS: <code>mkm.officious_interrogation: type_line is 'Sorcery', Scryfall has 'Instant'</code>.</td>
+      </tr>
+      <tr>
+        <td><code>cargo test -p managym-engine --lib</code> (<code>state_edit</code>, <code>record_vocabulary</code>, <code>effect_execution</code>)</td>
+        <td><strong>Unmet</strong></td>
+        <td>FAILS TO COMPILE: <code>error[E0063]: missing fields cloaked and shuffled</code> at <code>managym/src/agent/ability_description.rs:8249</code>.</td>
+      </tr>
+      <tr>
+        <td><code>scripts/rulings_census.py --set mkm --set grn</code></td>
+        <td><strong>Unmet</strong></td>
+        <td>EXIT 1: <code>stale rows: 52</code> — copied shared rulings in <code>mkm.jsonl</code> kept source-set <code>published_at</code> dates instead of <code>2024-02-02</code>.</td>
+      </tr>
+      <tr>
+        <td><code>scripts/judge_qa_census.py check</code></td>
+        <td><strong>Unmet</strong></td>
+        <td>EXIT 1: <code>missing ledger rows: 1</code> — <code>https://www.cranial-insertion.com/article/4365#q4</code> (<code>Leyline Axe</code> + <code>Behind the Mask</code>, newly qualified by this batch).</td>
+      </tr>
+      <tr>
+        <td><code>rules_tests</code> ledgers, clippy, both <code>card_frames</code>, sampled worlds/forks/replay, bounded QA</td>
+        <td><strong>Pending</strong></td>
+        <td>Deferred to the next pass once the compile error, card type, projections, and ledgers are fixed.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>Domain vs Code Concepts &amp; Noun Inventory</h2>
+  <table>
+    <thead>
+      <tr><th>CR Concept</th><th>Code Noun</th><th>Alignment</th><th>Verdict</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>CR 701.60a–d Suspected designation &amp; CR 611.2b designation-bound duration</td>
+        <td><code>Effect::Unsuspect</code> &amp; <code>EffectDuration::WhileAffectedHasDesignation(Designation)</code></td>
+        <td><strong>Mismatch across consumers &amp; start guard:</strong> parameterized by <code>Designation</code>, but <code>observation.rs:1024</code> drops the inner <code>Designation</code>, <code>text_observation.py</code> &amp; <code>Academy</code> ignore it, <code>ability_description.rs:5552</code> hardcodes <code>"suspected"</code>, and <code>flow/effects.rs:126</code> skips the CR 611.2b start check.</td>
+        <td>Keep both nouns; fix all 5 projection/rules sites in this work.</td>
+      </tr>
+      <tr>
+        <td>CR 601.2f Per-target-beyond-first spell tax (Strive, CR 702.104a)</td>
+        <td><code>CostTarget::BeyondFirst</code> + multi-target <code>BoundController::TargetPlayer</code></td>
+        <td><strong>Good fit, minor cleanup:</strong> avoids ad-hoc <code>Object</code> fields and composes cleanly with cost preview and <code>target_leaves_cost_payable</code>. Missing <code>observability.rs</code> token witness; dead fallback branch in <code>resolution.rs:637-641</code>; card authored with wrong type <code>Sorcery</code>.</td>
+        <td>Keep <code>CostTarget::BeyondFirst</code>; fix card type, add observability witness, delete dead fallback.</td>
+      </tr>
+      <tr>
+        <td>CR 702.168a Disguise ability check (Layer 6 aware)</td>
+        <td><code>CardPredicate.has_disguise</code> / <code>FastFlag::Disguise</code></td>
+        <td><strong>Aligned:</strong> checks printed statics off-battlefield and functioning layered <code>details.static_abilities</code> on battlefield (drops under <code>LoseAllAbilities</code>). Unused <code>_printing</code> parameter on <code>Characteristics::has_disguise</code>.</td>
+        <td>Keep; drop unused parameter and add <code>LoseAllAbilities</code> witness.</td>
+      </tr>
+      <tr>
+        <td>CR 701.58a Cloak + CR 701.24a Shuffle of exiled pile</td>
+        <td><code>Effect::Move { cloaked, shuffled }</code></td>
+        <td><strong>Patch-line trade:</strong> reuses <code>Effect::Move</code>'s CR 111.7 token non-return and simultaneous batching, avoiding a duplicate move verb. Adds a third mutually exclusive face boolean beside <code>face_down</code> and <code>transformed</code> (acceptable on <code>0.4.x</code> to stay patch-clean; unify on <code>0.5.0</code>). Missing Phase's 4 Mode 2 witnesses and dual-mode test.</td>
+        <td>Keep on <code>0.4.x</code>; fix compile site at <code>ability_description.rs:8249</code> and add missing tests; defer <code>EntryFace</code> unification to <code>0.5.0</code>.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>Biggest Mismatch &amp; Recommendation: <code>WhileAffectedHasDesignation</code> Drops Its Payload</h2>
+  <p><code>EffectDuration::WhileAffectedHasDesignation(Designation)</code> was designed to parallel <code>EffectDuration::WhileAffectedHasCounter(CounterKind)</code>, so suspected's Layer 6 menace and <code>CantBlock</code> effects expire when the designation is removed while surviving phasing out (CR 702.26d). However, every consumer outside <code>Game::suspect</code>/<code>Game::unsuspect</code> either strips the inner <code>Designation</code> or ignores the variant:</p>
+  <ul>
+    <li><code>managym/src/agent/observation.rs:1024</code> formats only <code>WhileAffectedHasCounter(_)</code> with <code>format!("{:?}", ...)</code>; <code>WhileAffectedHasDesignation(Suspected)</code> falls through to <code>&lt;&amp;'static str&gt;::from(duration)</code>, emitting bare <code>"WhileAffectedHasDesignation"</code> (and breaking <code>shared_effects</code>).</li>
+    <li><code>manabot/semantic/text_observation.py:1864</code> and <code>academy/ui/src/lib/board/inspect.ts:39</code> match <code>WhileAffectedHasCounter(\w+)</code> but have no branch for <code>WhileAffectedHasDesignation(\w+)</code>, silently omitting the duration label.</li>
+    <li><code>managym/src/agent/ability_description.rs:5552</code> hardcodes <code>" for as long as it is suspected"</code> for every <code>Designation</code>.</li>
+    <li><code>managym/src/flow/effects.rs:129</code> enforces CR 611.2b's start check for <code>WhileAffectedHasCounter</code> but lets <code>WhileAffectedHasDesignation</code> start on an object without that designation.</li>
+  </ul>
+
+  <lf-component name="before-after">
+    <div slot="before">
+      <h4>Current: payload dropped in observation, hardcoded in description, unchecked on start</h4>
+      <lf-file path="managym/src/agent/observation.rs" lines="1019-1033"></lf-file>
+      <lf-diff path="managym/src/agent/ability_description.rs" lines="5548-5556">
+        <lf-note line="5552">Ignores the inner Designation; breaks for any second caller.</lf-note>
+      </lf-diff>
+      <lf-file path="managym/src/flow/effects.rs" lines="125-141"></lf-file>
+    </div>
+    <div slot="after">
+      <h4>Recommended: full parity with <code>WhileAffectedHasCounter</code> across engine, observation, text, and Academy</h4>
+      <pre><code>// managym/src/agent/observation.rs:1024
+match effect.duration {
+    EffectDuration::WhileAffectedHasCounter(_)
+    | EffectDuration::WhileAffectedHasDesignation(_) =&gt; format!("{:?}", effect.duration),
+    duration =&gt; &lt;&amp;'static str&gt;::from(duration).to_owned(),
+}
+
+// managym/src/flow/effects.rs:126 (CR 611.2b)
+EffectDuration::WhileAffectedHasDesignation(designation) =&gt; affected
+    .into_iter()
+    .filter(|a| matches!(*a, Affected::Object(o)
+        if present_permanent(o).is_some_and(|p| p.has_designation(designation))))
+    .collect(),
+
+// managym/src/agent/ability_description.rs:5552
+EffectDuration::WhileAffectedHasDesignation(d) =&gt; match d {
+    Designation::Suspected =&gt; " for as long as it is suspected",
+    Designation::Monstrous =&gt; " for as long as it is monstrous",
+    ...
+}
+
+// Plus regex branch for WhileAffectedHasDesignation(\w+) in:
+// - manabot/semantic/text_observation.py:1864 (+ test_text_observation.py)
+// - academy/ui/src/lib/board/inspect.ts:39 (+ inspect.test.ts)</code></pre>
+    </div>
+  </lf-component>
+</section>
+
+<section>
+  <h2>Other Concrete Diff Excerpts</h2>
+  <lf-diff path="managym/cards/data/mkm.json" lines="2247-2257">
+    <lf-note line="2252">Scryfall type_line is Instant, not Sorcery — fails test_check_scryfall.py.</lf-note>
+  </lf-diff>
+  <lf-diff path="managym/src/flow/resolution.rs" lines="626-645">
+    <lf-note line="637">Dead branch: present_primary_target() reads active_targets().next(), which is guaranteed None here.</lf-note>
+  </lf-diff>
+</section>
+
+<section>
+  <h2>Findings &amp; Open Questions</h2>
+
+  <lf-component name="decision" id="f1" title="Fix Officious Interrogation card type (Sorcery -> Instant)" recommendation="Fix here">
+    <p><strong>Scope:</strong> This work (trivial, ~5 min). <code>mkm.officious_interrogation</code> in <code>managym/cards/data/mkm.json:2252</code> is authored as <code>Sorcery</code> instead of <code>Instant</code>, failing <code>tests/infra/test_check_scryfall.py</code>. Fix to <code>Instant</code>, rebuild extension, and add an instant-speed cast test.</p>
+  </lf-component>
+
+  <lf-component name="decision" id="f2" title="Fix managym-engine --lib compile error at ability_description.rs:8249" recommendation="Fix here">
+    <p><strong>Scope:</strong> This work (trivial, ~5 min). Adding <code>cloaked</code> and <code>shuffled</code> to <code>Effect::Move</code> broke the struct literal in <code>managym/src/agent/ability_description.rs:8249</code>, blocking <code>state_edit</code>, <code>record_vocabulary</code>, and <code>effect_execution</code> tests. Also remove duplicate <code>Effect::Unsuspect</code> arm in <code>definitions.rs:1301</code>, dead fallback in <code>resolution.rs:637-641</code>, and unused <code>_printing</code> parameter in <code>statics.rs:381</code>.</p>
+  </lf-component>
+
+  <lf-component name="decision" id="f3" title="Complete WhileAffectedHasDesignation projection and CR 611.2b start check" recommendation="Fix here">
+    <p><strong>Scope:</strong> This work (small, ~20 min). Format <code>WhileAffectedHasDesignation(_)</code> via <code>Debug</code> in <code>observation.rs:1024</code>, add rendering and unit tests in <code>manabot/semantic/text_observation.py</code> and <code>academy/ui/src/lib/board/inspect.ts</code>, match the inner <code>Designation</code> in <code>ability_description.rs:5552</code>, and enforce CR 611.2b in <code>flow/effects.rs:126</code>.</p>
+  </lf-component>
+
+  <lf-component name="decision" id="f4" title="Fix 52 stale Oracle ruling dates and add newly qualified Judge Q&amp;A 4365#q4" recommendation="Fix here">
+    <p><strong>Scope:</strong> This work (small, ~15 min). Update all 52 shared rulings in <code>managym/tests/fixtures/oracle_rulings/mkm.jsonl</code> to <code>"published_at":"2024-02-02"</code> so <code>rulings_census.py</code> exits 0. Add a Rust witness for Cranial Insertion <code>4365#q4</code> (<code>Leyline Axe</code> opening-hand battlefield start + <code>Behind the Mask</code> turn-1 attack as a 4/3 without Equipment bonuses; CR 103.6 / 302.6 / 301.5c) and record it in <code>managym/tests/fixtures/judge_qa.jsonl</code> so <code>judge_qa_census.py check</code> exits 0.</p>
+  </lf-component>
+
+  <lf-component name="decision" id="f5" title="Close missing cross-engine &amp; privacy witnesses across the 3 primitives and slice-1 cards" recommendation="Fix here">
+    <p><strong>Scope:</strong> This work (medium, ~30 min). Add missing witnesses listed in <code>## Review targets</code>: Phase's 4 Mode 2 scenarios on <code>Expose the Culprit</code> (two distinct disguise creatures shuffled across seeds + fork/replay determinism + opponent privacy across <code>Observation</code>/<code>PolicyInput</code>/<code>text_observation</code>/<code>recent_events</code>, object reset dropping counters/Auras, stolen opponent disguise creature CR 110.2a, token CR 111.8) + <code>LoseAllAbilities</code> + both modes together; <code>Eliminate the Impossible</code> printed menace survival, CR 613.7d suspect-&gt;LoseAllAbilities-&gt;unsuspect-&gt;resuspect timestamp, and phase-in verification; <code>CostTarget::BeyondFirst</code> in <code>observability.rs:7560</code>; plus <code>Sudden Setback</code> on a stack spell &amp; stolen permanent, <code>Reenact the Crime</code> permanent-as-token (CR 111.12) &amp; prior-turn rejection, <code>Archdruid's Charm</code> creature-to-hand &amp; Mode 3, <code>Outrageous Robbery</code> paying <code>{C}</code> with colored mana &amp; X=0, and <code>Reasonable Doubt</code> paying <code>{2}</code> still suspecting.</p>
+  </lf-component>
+
+  <lf-component name="decision" id="f6" title="Unify Effect::Move face booleans into an EntryFace-aligned field on 0.5.0" recommendation="File Task">
+    <p><strong>Scope:</strong> Separate outcome (0.5.0 minor cut; medium cost). <code>Effect::Move</code> now carries three mutually exclusive face booleans (<code>face_down</code>, <code>transformed</code>, <code>cloaked</code>). Keeping <code>cloaked: bool</code> omitted-by-default preserves <code>0.4.x</code> wire/JSON compatibility; collapse on <code>0.5.0</code>. Similarly, centralizing <code>WhileAffectedHasDesignation</code> expiration into a shared designation-clearing helper can wait until a second designation needs it.</p>
+  </lf-component>
+</section>
