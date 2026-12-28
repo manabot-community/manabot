@@ -279,43 +279,31 @@ Boards in this batch that can grow copies, grants, or choices (for `card-perf`):
 
 | Noun | Kind | Distinct behavior / CR rule | Verdict |
 |---|---|---|---|
-| `Effect::Unsuspect` | `Effect` variant | Removes `Designation::Suspected` and expires its `WhileAffectedHasDesignation` Layer 6 records (CR 701.60a, 611.2b); mirrors `Effect::Unprepare`. | **Keep** (fix duplicate arm in `definitions.rs:1301`). |
-| `EffectDuration::WhileAffectedHasDesignation(Designation)` | `EffectDuration` variant | Ends for good when the affected permanent loses that designation (CR 611.2b), surviving phase-out (CR 702.26d). | **Keep** (fix `observation.rs`, `text_observation.py`, `Academy`, `ability_description.rs`, and `flow/effects.rs` start check). |
-| `CostTarget::BeyondFirst` | `CostTarget` variant | Repeats spell cost increase for each target beyond the first (CR 601.2f; Strive, CR 702.104a) without adding ad-hoc `Object` fields. | **Keep** (add `observability.rs:7560` witness). |
-| `CardPredicate.has_disguise` / `FastFlag::Disguise` | Predicate flag | Checks printed statics off-battlefield and functioning Layer 6 statics on battlefield (CR 702.168a, 613.1f). | **Keep** (drop unused `_printing` param in `statics.rs:381`). |
-| `Effect::Move { cloaked, shuffled }` | `Effect::Move` flags | Reuses `Effect::Move` simultaneous batches and CR 111.7 token non-return for shuffled cloaked entry (CR 701.58a, 701.24a) without breaking `0.4.x` `Effect::Move` JSON. | **Keep on `0.4.x`** (fix compile site at `ability_description.rs:8249`; defer `EntryFace` unification to `0.5.0`). |
+| `Effect::Unsuspect` | `Effect` variant | Removes `Designation::Suspected` and expires its `WhileAffectedHasDesignation` Layer 6 records (CR 701.60a, 611.2b); mirrors `Effect::Unprepare`. | **Keep** (duplicate arm in `definitions.rs` fixed). |
+| `EffectDuration::WhileAffectedHasDesignation(Designation)` | `EffectDuration` variant | Ends for good when the affected permanent loses that designation (CR 611.2b), surviving phase-out (CR 702.26d). | **Keep** (`observation.rs`, `text_observation.py`, `Academy`, `ability_description.rs`, and `flow/effects.rs` start check all fixed). |
+| `CostTarget::BeyondFirst` | `CostTarget` variant | Repeats spell cost increase for each target beyond the first (CR 601.2f; Strive, CR 702.104a) without adding ad-hoc `Object` fields. | **Keep** (`observability.rs:7611` witness added). |
+| `CardPredicate.has_disguise` / `FastFlag::Disguise` | Predicate flag | Checks printed statics off-battlefield and functioning Layer 6 statics on battlefield (CR 702.168a, 613.1f). | **Keep** (unused `_printing` param dropped). |
+| `Effect::Move { cloaked, shuffled }` | `Effect::Move` flags | Reuses `Effect::Move` simultaneous batches and CR 111.7 token non-return for shuffled cloaked entry (CR 701.58a, 701.24a) without breaking `0.4.x` `Effect::Move` JSON. | **Keep on `0.4.x`** (compile site at `ability_description.rs:8271` fixed; defer `EntryFace` unification to `0.5.0`). |
 
 ## Review targets
 
-All targets below must hold before re-reviewing (recorded in pass 1; see `.lf/scratch/concept-review.html`):
+Pass 1 Targets 1–4a and 6 (except `judge_qa` ledger order) are met at HEAD (`409c67f7e`). Remaining targets for pass 2 (see `.lf/scratch/concept-review.html`):
 
-1. **Fix `mkm.officious_interrogation` card type (`Sorcery` → `Instant`):**
-   - Change `"types": ["Sorcery"]` to `"types": ["Instant"]` in `managym/cards/data/mkm.json`, rebuild the native extension, confirm `uv run --extra dev python -m pytest tests/infra/test_check_scryfall.py tests/infra/test_card_coverage_audit.py -q` exits 0, and add a witness casting `Officious Interrogation` at instant speed (on the opponent's turn).
-2. **Fix `managym-engine --lib` compilation and small diff hygiene issues:**
-   - Add `cloaked: false, shuffled: false` to the `Effect::Move` struct literal at `managym/src/agent/ability_description.rs:8249`.
-   - Remove the duplicate `| Effect::Unsuspect { .. }` arm at `managym/cards/tests/cards/definitions.rs:1301-1302`.
-   - Delete the unreachable `if frame.active_targets().next().is_none()` fallback in `managym/src/flow/resolution.rs:637-641`.
-   - Drop the unused `_printing: &PrintedCharacteristics` parameter on `Characteristics::has_disguise` (`managym/src/flow/statics.rs:381`, `managym/src/flow/layers.rs:5199-5200`).
-3. **Complete `EffectDuration::WhileAffectedHasDesignation` cross-consumer projection and CR 611.2b start check:**
-   - `managym/src/agent/observation.rs:1024`: format `EffectDuration::WhileAffectedHasCounter(_) | EffectDuration::WhileAffectedHasDesignation(_)` with `format!("{:?}", effect.duration)` (emitting `"WhileAffectedHasDesignation(Suspected)"` across `Observation` and `shared_effects`).
-   - `manabot/semantic/text_observation.py:1864`: parse `WhileAffectedHasDesignation(\w+)` cleanly (e.g. `"while it is suspected: "`) and add a unit test in `tests/semantic/test_text_observation.py`.
-   - `academy/ui/src/lib/board/inspect.ts:39`: parse `WhileAffectedHasDesignation(\w+)` cleanly and add a case in `academy/ui/src/lib/board/inspect.test.ts` (verify Academy unit test passes).
-   - `managym/src/agent/ability_description.rs:5552`: dispatch on the inner `Designation` instead of hardcoding `" for as long as it is suspected"`.
-   - `managym/src/flow/effects.rs:126` (`record_continuous`): filter `WhileAffectedHasDesignation(designation)` so effects cannot start on permanents lacking that designation (CR 611.2b).
-4. **Make Oracle rulings census and Judge Q&A census exit 0:**
-   - Update all 52 stale `published_at` dates on MKM shared rows in `managym/tests/fixtures/oracle_rulings/mkm.jsonl` to `"2024-02-02"` so `uv run --no-project python scripts/rulings_census.py --set mkm --set grn` exits 0 with 0 missing and 0 stale rows.
-   - Add a Rust witness for Cranial Insertion `https://www.cranial-insertion.com/article/4365#q4` (`Leyline Axe` starts the game on the battlefield via opening-hand action, `Behind the Mask` animates it on turn 1 → it can legally attack on turn 1 as a 4/3 without +1/+1, double strike, or trample; CR 103.6, 302.6, 301.5c) and add the `tested` row to `managym/tests/fixtures/judge_qa.jsonl` so `uv run --no-project python scripts/judge_qa_census.py check` exits 0.
-5. **Close missing cross-engine, observability, and privacy witnesses:**
-   - `observability.rs:7560`: add `("Officious Interrogation", &["CostTarget::BeyondFirst"])`.
-   - `Eliminate the Impossible` / Suspected: (a) printed menace survives `Unsuspect`; (b) CR 613.7d timestamp interaction `suspect → LoseAllAbilities → unsuspect → re-suspect`; (c) phase back in after `phase_out` and assert menace + `CantBlock` persist (CR 702.26d).
-   - `Expose the Culprit` (Phase's 4 Mode 2 scenarios + dual mode + `LoseAllAbilities`): (a) two *distinct* disguise creatures (e.g. `Gray Ogre` and `Hill Giant` with disguise) shuffled via game RNG — verify order varies across seeds, deterministic under fork/replay, library order unchanged, and opponent `Observation`, `PolicyInput`, `text_observation`, and `recent_events` leak neither identity nor permutation; (b) +1/+1 counters and attached Auras dropped on exile/cloak (CR 400.7, 704.5m); (c) stolen opponent-owned disguise creature enters cloaked under cloaking player's control (CR 110.2a); (d) token copy of a disguise creature stays in exile and ceases on SBA (CR 111.8); (e) face-up disguise creature under `LoseAllAbilities` is excluded from Mode 2; (f) choosing both modes turns a face-down disguise creature face up in Mode 1 and immediately offers it in Mode 2.
-   - Slice-1 gaps: (a) `Sudden Setback` targeting a **spell on the stack**, targeting a **stolen permanent** (proving owner ≠ controller chooses top/bottom, ruling `e1faf5700f57`), and rejecting a land; (b) `Reenact the Crime` copying a **permanent card** enters as a token (CR 111.12) and rejecting a prior-turn graveyard card; (c) `Archdruid's Charm` Mode 1 creature-to-hand path (plus land-creature entering tapped) and Mode 3 exile artifact/enchantment; (d) `Outrageous Robbery` paying `{C}` colorless mana cost with colored mana (`ManaSpending::AnyType`) and `X = 0`; (e) `Reasonable Doubt` still suspecting when opponent pays `{2}`.
-6. **Run and pass the full handoff suite at HEAD (under shared locks + `perl -e 'alarm 290; exec @ARGV' --`):**
+1. **Fix `judge_qa_ledger_is_valid` CI failure in `managym/tests/fixtures/judge_qa.jsonl`:**
+   - Move line 18 (`https://www.cranial-insertion.com/article/4365#q4`, `"rule":"302.6"`) between line 14 (`"rule":"205.3m"`) and line 15 (`"rule":"305.7"`) so the ledger is sorted by `(rule, url)` (`tests/rules/judge_qa_ledger.rs:72`).
+   - In `behind_the_mask_animates_leyline_axe_to_attack_on_turn_one_as_a_plain_four_three`, also assert `!keywords(&s, axe).has(Keyword::DoubleStrike)` and `!keywords(&s, axe).has(Keyword::Trample)` so the witness proves the full summary.
+   - Verify `cargo test --manifest-path managym/Cargo.toml -p managym --features managym-test-support/fixtures --test rules_tests -- oracle_rulings mechanic_rulings cr_citations judge_qa` exits 0 (all 7 tests pass) and `uv run --no-project python scripts/judge_qa_census.py check` exits 0.
+2. **Close the remaining unmet cross-engine and privacy witnesses from Pass 1 (`managym/cards/tests/cards/mkm.rs`):**
+   - Note: `Caught Red-Handed` is already in this batch (`mkm.json`), so no new control-change support helper is needed.
+   - `Expose the Culprit` (CR 110.2a, Phase Mode 2 stolen-creature scenario): steal opponent's face-up disguise creature via `Caught Red-Handed`, then exile and cloak it with `Expose the Culprit` Mode 2 → enters cloaked under player 0's (the cloaking player's) control.
+   - `Expose the Culprit` (Phase Mode 2 distinct-creature shuffle, library invariance, fork determinism, and opponent privacy): cloak two **distinct** face-up disguise creatures (`Gray Ogre` and `Hill Giant`) via Mode 2 → verify library order is unchanged, different seeds produce both permutations (confirming `state.rng` shuffle), cloning/forking reproduces identical state hash, and opponent's `Observation` (`opponent_permanents` and `recent_events`) leaks neither creature's identity nor permutation.
+   - `Sudden Setback` on a stolen permanent (ruling `e1faf5700f57`): steal opponent's `Hill Giant` via `Caught Red-Handed`, then cast `Sudden Setback` targeting it → verify **owner** (`PlayerId(1)`), not controller (`PlayerId(0)`), receives the top/bottom `Modal` choice and puts it into player 1's library.
+   - `Reenact the Crime` permanent-copy token check (CR 111.12): in `reenact_the_crime_can_target_a_nonland_permanent_card`, assert the resolved `Hill Giant` copy is a token (`!s.game().state[card_of(&s, copy_id)].is_card()`).
+3. **Re-run affected checks at HEAD (under shared locks + `perl -e 'alarm 290; exec @ARGV' --`):**
    - `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`
-   - `cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets --features managym-test-support/fixtures` (confirm zero new warnings in changed files)
-   - Rebuild extension (`uv run python scripts/build_managym_extension.py`) and re-run `refresh_card_fixture.py` if needed (zero drift on unrelated files)
-   - Rust tests: `m` (`mkm::`), `d_g` (`grn::assassins_trophy`), `catalog`, `observability`, `printings::`, `conformance_tests`, `rules_tests` (`oracle_rulings`, `mechanic_rulings -- --nocapture`, `cr_citations`, `judge_qa`), and `managym-engine --lib` (`state_edit`, `record_vocabulary`, `effect_execution`)
-   - Python & Academy tests: `test_check_scryfall.py`, `test_card_coverage_audit.py`, `coverage.py report --batch`, `rulings_census.py --set mkm --set grn`, `judge_qa_census.py check`, `test_text_observation.py`, `test_input_readings.py`, `test_admission.py`, `test_pinned_pilot.py`, `public_api.py check`, Academy `inspect.test.ts`, plus both `card_frames` settings, sampled worlds/forks/replay, and bounded seeded QA.
+   - `cargo test --manifest-path managym/Cargo.toml -p managym --features managym-test-support/fixtures --test rules_tests -- oracle_rulings mechanic_rulings cr_citations judge_qa`
+   - `cargo test --manifest-path managym/Cargo.toml -p managym-cards --test m mkm::`
+   - `uv run --no-project python scripts/judge_qa_census.py check`
 
 ## Deferred findings
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MKM 3 Concept &amp; Card Review — Murders at Karlov Manor Instants &amp; Sorceries (Part 1 of 2, 27 Cards)</title>
+<title>MKM 3 Concept &amp; Card Review (Pass 2) — Murders at Karlov Manor Instants &amp; Sorceries (Part 1 of 2, 27 Cards)</title>
 <style>
 /* Written by scripts/theme_catalogue.py from Loopflow Light and Loopflow Dark. Do not edit.
  * Override individual properties in .lf/theme.css. */
@@ -1152,62 +1152,52 @@ button.lf-mark-number {
 <body>
 <main class="lf-page">
 <header>
-  <h1>MKM 3 Concept &amp; Card Review — Murders at Karlov Manor Instants &amp; Sorceries (Part 1 of 2, 27 Cards)</h1>
+  <h1>MKM 3 Concept &amp; Card Review (Pass 2) — Murders at Karlov Manor Instants &amp; Sorceries (Part 1 of 2, 27 Cards)</h1>
   <p><strong>Area &amp; setup:</strong> Task <code>9399de</code> covering 27 MKM/GRN/M13 instants and sorceries plus three local engine primitives (<code>Effect::Unsuspect</code> / <code>EffectDuration::WhileAffectedHasDesignation</code>, <code>CostTarget::BeyondFirst</code> / multi-target <code>BoundController::TargetPlayer</code>, and <code>CardPredicate.has_disguise</code> / <code>Effect::Move { cloaked, shuffled }</code>), serving local <code>mini-heart</code> native builds, Python <code>managym</code> / <code>manabot</code> (<code>PolicyInput</code>, <code>text_observation</code>), and the <code>Academy</code> UI.</p>
-  <p><strong>Pass 1 verdict:</strong> <code>iterate</code> — five hard handoff gates fail right now (broken <code>managym-engine --lib</code> build, wrong card type on <code>mkm.officious_interrogation</code>, 52 stale Oracle ruling dates, 1 newly qualified Cranial Insertion Q&amp;A row, and incomplete cross-consumer projection for <code>WhileAffectedHasDesignation</code>), alongside missing cross-engine edge-case witnesses.</p>
+  <p><strong>Pass 2 verdict:</strong> <code>iterate</code> — Pass 1's five major defects (wrong card type, broken <code>managym-engine --lib</code> build, incomplete <code>WhileAffectedHasDesignation</code> projection &amp; CR 611.2b start check, 52 stale Oracle ruling dates, and missing Cranial Insertion <code>4365#q4</code>) are fixed and verified, but a hard Rust CI gate fails at HEAD (<code>rules::judge_qa_ledger::judge_qa_ledger_is_valid</code>: line 18 out of rule order) and two stolen-creature / distinct-creature shuffle witnesses from Pass 1 Target 5 remain unmet (unnecessarily skipped despite <code>Caught Red-Handed</code> being in this batch).</p>
 </header>
 
 <section>
-  <h2>Handoff Verification Status (Pass 1)</h2>
+  <h2>Pass 1 Review Targets &amp; Handoff Verification Status (Pass 2 at HEAD <code>409c67f7e</code>)</h2>
   <table>
     <thead>
-      <tr><th>Gate</th><th>Status</th><th>Evidence</th></tr>
+      <tr><th>Gate / Pass 1 Target</th><th>Status</th><th>Evidence</th></tr>
     </thead>
     <tbody>
       <tr>
-        <td><code>coverage.py report --batch .lf/scratch/batch.tsv</code></td>
+        <td>T1: <code>mkm.officious_interrogation</code> Instant type + Scryfall check</td>
         <td><strong>Met</strong></td>
-        <td>27/27 assigned identities admitted, indexed, verified, ready; 0 blocked; 0 problems.</td>
+        <td>Changed to <code>Instant</code> in <code>managym/cards/data/mkm.json:2252</code>; extension rebuilt; instant-speed witness added; <code>test_check_scryfall.py</code> &amp; <code>test_card_coverage_audit.py</code> passed.</td>
       </tr>
       <tr>
-        <td><code>public_api.py check</code></td>
+        <td>T2: <code>managym-engine --lib</code> compile &amp; hygiene cleanup</td>
         <td><strong>Met</strong></td>
-        <td>Matches <code>tests/public_api.json</code> (exit 0).</td>
+        <td><code>ability_description.rs:8271</code>, duplicate <code>Unsuspect</code> arm, dead fallback in <code>resolution.rs</code>, and unused <code>_printing</code> param all fixed. <code>managym-engine --lib</code> (<code>state_edit</code>, <code>record_vocabulary</code>, <code>effect_execution</code>): 60/60 passed.</td>
       </tr>
       <tr>
-        <td><code>test_pinned_pilot.py</code>, <code>test_input_readings.py</code>, <code>test_admission.py</code>, <code>test_text_observation.py</code></td>
+        <td>T3: <code>WhileAffectedHasDesignation</code> projection &amp; CR 611.2b start check</td>
         <td><strong>Met</strong></td>
-        <td>30/30 passed on existing assertions (but <code>WhileAffectedHasDesignation</code> has no text-observation or Academy coverage yet).</td>
+        <td>Fixed across <code>observation.rs:1024</code>, <code>text_observation.py:1879</code> (+ unit test), <code>academy/ui/src/lib/board/inspect.ts:46</code> (+ <code>inspect.test.ts</code>, deferred to CI because <code>node_modules</code> is absent locally), <code>ability_description.rs:5571</code>, and <code>flow/effects.rs:138</code>.</td>
       </tr>
       <tr>
-        <td><code>cargo fmt --check</code>, <code>printings::</code>, <code>conformance_tests</code></td>
+        <td>T4a: Oracle rulings census &amp; ledger</td>
         <td><strong>Met</strong></td>
-        <td><code>fmt</code> clean; 4/4 printings tests passed; 6/6 conformance tests passed.</td>
+        <td><code>rulings_census.py --set mkm --set grn</code>: exit 0 (0 missing, 0 stale; 312 tested, 11 needs, 25 out-of-scope). <code>oracle_rulings_ledger_is_valid</code>, <code>mechanic_rulings_ledger_is_valid</code>, and <code>cr_citations</code> all passed.</td>
       </tr>
       <tr>
-        <td><code>tests/infra/test_check_scryfall.py</code></td>
-        <td><strong>Unmet</strong></td>
-        <td>FAILS: <code>mkm.officious_interrogation: type_line is 'Sorcery', Scryfall has 'Instant'</code>.</td>
+        <td>T4b: Judge Q&amp;A census &amp; <strong>Rust ledger order guard</strong></td>
+        <td><strong>Unmet (CI failure)</strong></td>
+        <td><code>judge_qa_census.py check</code> exits 0 (0 missing, 0 stale), <strong>but</strong> <code>rules::judge_qa_ledger::judge_qa_ledger_is_valid</code> <strong>FAILS</strong> at <code>tests/rules/judge_qa_ledger.rs:72</code>: <code>judge Q&amp;A ledger line 18: question is out of order</code> (<code>rule:"302.6"</code> placed after <code>rule:"506.4a"</code> instead of between <code>205.3m</code> and <code>305.7</code>).</td>
       </tr>
       <tr>
-        <td><code>cargo test -p managym-engine --lib</code> (<code>state_edit</code>, <code>record_vocabulary</code>, <code>effect_execution</code>)</td>
-        <td><strong>Unmet</strong></td>
-        <td>FAILS TO COMPILE: <code>error[E0063]: missing fields cloaked and shuffled</code> at <code>managym/src/agent/ability_description.rs:8249</code>.</td>
+        <td>T5: Cross-engine, observability &amp; privacy witnesses</td>
+        <td><strong>Partially unmet</strong></td>
+        <td><code>observability.rs:7611</code>, all 3 <code>Eliminate the Impossible</code> witnesses, <code>Expose the Culprit</code> counters / <code>LoseAllAbilities</code> / dual-mode / CR 111.8 token, and most slice-1 gaps are met. Still unmet: stolen disguise creature (CR 110.2a) &amp; distinct-creature RNG shuffle/privacy/fork witness on <code>Expose the Culprit</code>, stolen permanent owner-choice on <code>Sudden Setback</code> (both skipped claiming no control-change helper even though <code>Caught Red-Handed</code> is in this batch), plus <code>is_token</code> check on <code>Reenact the Crime</code> and no-DoubleStrike/Trample check on <code>Leyline Axe</code>.</td>
       </tr>
       <tr>
-        <td><code>scripts/rulings_census.py --set mkm --set grn</code></td>
-        <td><strong>Unmet</strong></td>
-        <td>EXIT 1: <code>stale rows: 52</code> — copied shared rulings in <code>mkm.jsonl</code> kept source-set <code>published_at</code> dates instead of <code>2024-02-02</code>.</td>
-      </tr>
-      <tr>
-        <td><code>scripts/judge_qa_census.py check</code></td>
-        <td><strong>Unmet</strong></td>
-        <td>EXIT 1: <code>missing ledger rows: 1</code> — <code>https://www.cranial-insertion.com/article/4365#q4</code> (<code>Leyline Axe</code> + <code>Behind the Mask</code>, newly qualified by this batch).</td>
-      </tr>
-      <tr>
-        <td><code>rules_tests</code> ledgers, clippy, both <code>card_frames</code>, sampled worlds/forks/replay, bounded QA</td>
-        <td><strong>Pending</strong></td>
-        <td>Deferred to the next pass once the compile error, card type, projections, and ledgers are fixed.</td>
+        <td>T6: Cross-consumer &amp; Rust/Python handoff suite</td>
+        <td><strong>Met (except <code>judge_qa</code>)</strong></td>
+        <td><code>coverage.py report --batch</code> (27/27 ready, 0 blocked), <code>public_api.py check</code> (exit 0), <code>cargo fmt --check</code> (exit 0), <code>clippy</code> (0 new warnings in changed files), <code>conformance_tests</code> (6/6), <code>printings::</code> (4/4), <code>catalog</code> (68/68), <code>observability</code> (123/123), <code>d_g assassins_trophy</code> (2/2), <code>m mkm::</code> (227/227), Python pytest suite (352 + 38 passed), and bounded 4-seed QA across all 27 cards with both <code>card_frames</code> settings + <code>text_observation</code> + exact replay all passed.</td>
       </tr>
     </tbody>
   </table>
@@ -1215,131 +1205,68 @@ button.lf-mark-number {
 
 <section>
   <h2>Domain vs Code Concepts &amp; Noun Inventory</h2>
+  <p>No new conceptual splits were introduced since Pass 1. All 27 cards compose cleanly from orthogonal CR-aligned primitives, and all five introduced nouns remain justified:</p>
   <table>
     <thead>
-      <tr><th>CR Concept</th><th>Code Noun</th><th>Alignment</th><th>Verdict</th></tr>
+      <tr><th>CR Concept</th><th>Code Noun</th><th>Pass 2 Alignment</th><th>Verdict</th></tr>
     </thead>
     <tbody>
       <tr>
-        <td>CR 701.60a–d Suspected designation &amp; CR 611.2b designation-bound duration</td>
+        <td>CR 701.60a–d Suspected &amp; CR 611.2b / 702.26d duration</td>
         <td><code>Effect::Unsuspect</code> &amp; <code>EffectDuration::WhileAffectedHasDesignation(Designation)</code></td>
-        <td><strong>Mismatch across consumers &amp; start guard:</strong> parameterized by <code>Designation</code>, but <code>observation.rs:1024</code> drops the inner <code>Designation</code>, <code>text_observation.py</code> &amp; <code>Academy</code> ignore it, <code>ability_description.rs:5552</code> hardcodes <code>"suspected"</code>, and <code>flow/effects.rs:126</code> skips the CR 611.2b start check.</td>
-        <td>Keep both nouns; fix all 5 projection/rules sites in this work.</td>
+        <td>Aligned across engine, <code>Observation</code>, <code>PolicyInput</code>, <code>text_observation</code>, and <code>Academy</code>.</td>
+        <td><strong>Keep</strong></td>
       </tr>
       <tr>
-        <td>CR 601.2f Per-target-beyond-first spell tax (Strive, CR 702.104a)</td>
+        <td>CR 601.2f Per-target-beyond-first tax (Strive, CR 702.104a)</td>
         <td><code>CostTarget::BeyondFirst</code> + multi-target <code>BoundController::TargetPlayer</code></td>
-        <td><strong>Good fit, minor cleanup:</strong> avoids ad-hoc <code>Object</code> fields and composes cleanly with cost preview and <code>target_leaves_cost_payable</code>. Missing <code>observability.rs</code> token witness; dead fallback branch in <code>resolution.rs:637-641</code>; card authored with wrong type <code>Sorcery</code>.</td>
-        <td>Keep <code>CostTarget::BeyondFirst</code>; fix card type, add observability witness, delete dead fallback.</td>
+        <td>Aligned; <code>Officious Interrogation</code> now authored as <code>Instant</code> with <code>observability.rs</code> witness.</td>
+        <td><strong>Keep</strong></td>
       </tr>
       <tr>
-        <td>CR 702.168a Disguise ability check (Layer 6 aware)</td>
+        <td>CR 702.168a Layer-aware Disguise check</td>
         <td><code>CardPredicate.has_disguise</code> / <code>FastFlag::Disguise</code></td>
-        <td><strong>Aligned:</strong> checks printed statics off-battlefield and functioning layered <code>details.static_abilities</code> on battlefield (drops under <code>LoseAllAbilities</code>). Unused <code>_printing</code> parameter on <code>Characteristics::has_disguise</code>.</td>
-        <td>Keep; drop unused parameter and add <code>LoseAllAbilities</code> witness.</td>
+        <td>Aligned; drops under <code>LoseAllAbilities</code>, unused param removed.</td>
+        <td><strong>Keep</strong></td>
       </tr>
       <tr>
-        <td>CR 701.58a Cloak + CR 701.24a Shuffle of exiled pile</td>
+        <td>CR 701.58a Cloak + CR 701.24a Shuffle</td>
         <td><code>Effect::Move { cloaked, shuffled }</code></td>
-        <td><strong>Patch-line trade:</strong> reuses <code>Effect::Move</code>'s CR 111.7 token non-return and simultaneous batching, avoiding a duplicate move verb. Adds a third mutually exclusive face boolean beside <code>face_down</code> and <code>transformed</code> (acceptable on <code>0.4.x</code> to stay patch-clean; unify on <code>0.5.0</code>). Missing Phase's 4 Mode 2 witnesses and dual-mode test.</td>
-        <td>Keep on <code>0.4.x</code>; fix compile site at <code>ability_description.rs:8249</code> and add missing tests; defer <code>EntryFace</code> unification to <code>0.5.0</code>.</td>
+        <td>Patch-clean on <code>0.4.x</code>; <code>EntryFace::Cloaked</code> sets <code>is_face_down()</code> so <code>recent_events</code> and presentation lines hide identity, and default <code>under: None</code> enters under <code>frame.actor</code> (CR 110.2a). Defer <code>EntryFace</code> unification to <code>0.5.0</code>.</td>
+        <td><strong>Keep on <code>0.4.x</code></strong></td>
       </tr>
     </tbody>
   </table>
 </section>
 
 <section>
-  <h2>Biggest Mismatch &amp; Recommendation: <code>WhileAffectedHasDesignation</code> Drops Its Payload</h2>
-  <p><code>EffectDuration::WhileAffectedHasDesignation(Designation)</code> was designed to parallel <code>EffectDuration::WhileAffectedHasCounter(CounterKind)</code>, so suspected's Layer 6 menace and <code>CantBlock</code> effects expire when the designation is removed while surviving phasing out (CR 702.26d). However, every consumer outside <code>Game::suspect</code>/<code>Game::unsuspect</code> either strips the inner <code>Designation</code> or ignores the variant:</p>
-  <ul>
-    <li><code>managym/src/agent/observation.rs:1024</code> formats only <code>WhileAffectedHasCounter(_)</code> with <code>format!("{:?}", ...)</code>; <code>WhileAffectedHasDesignation(Suspected)</code> falls through to <code>&lt;&amp;'static str&gt;::from(duration)</code>, emitting bare <code>"WhileAffectedHasDesignation"</code> (and breaking <code>shared_effects</code>).</li>
-    <li><code>manabot/semantic/text_observation.py:1864</code> and <code>academy/ui/src/lib/board/inspect.ts:39</code> match <code>WhileAffectedHasCounter(\w+)</code> but have no branch for <code>WhileAffectedHasDesignation(\w+)</code>, silently omitting the duration label.</li>
-    <li><code>managym/src/agent/ability_description.rs:5552</code> hardcodes <code>" for as long as it is suspected"</code> for every <code>Designation</code>.</li>
-    <li><code>managym/src/flow/effects.rs:129</code> enforces CR 611.2b's start check for <code>WhileAffectedHasCounter</code> but lets <code>WhileAffectedHasDesignation</code> start on an object without that designation.</li>
-  </ul>
+  <h2>Biggest Blocking Issue &amp; Recommendation: Out-of-Order <code>judge_qa.jsonl</code> Entry</h2>
+  <p><code>managym/tests/rules/judge_qa_ledger.rs:72</code> requires <code>judge_qa.jsonl</code> to stay strictly sorted by <code>(rule_number, url)</code>. Line 18 inserted <code>4365#q4</code> (<code>"rule":"302.6"</code>) right above <code>4365#q5</code> (<code>"rule":"508.3a"</code>) and after <code>"rule":"506.4a"</code>, breaking <code>rules_tests</code>.</p>
 
   <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-      <h4>Current: payload dropped in observation, hardcoded in description, unchecked on start</h4>
-      <div class="lf-codeblock" data-path="managym/src/agent/observation.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/agent/observation.rs</span><span class="lf-codeblock-range">:1019-1033</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1019"><td class="lf-ln lf-ln-single">1019</td><td>        };</td></tr>
-<tr class="lf-code-row" data-line="1020"><td class="lf-ln lf-ln-single">1020</td><td>        let mut data = Self::of_modification(</td></tr>
-<tr class="lf-code-row" data-line="1021"><td class="lf-ln lf-ln-single">1021</td><td>            &amp;effect.modification,</td></tr>
-<tr class="lf-code-row" data-line="1022"><td class="lf-ln lf-ln-single">1022</td><td>            &amp;subject,</td></tr>
-<tr class="lf-code-row" data-line="1023"><td class="lf-ln lf-ln-single">1023</td><td>            match effect.duration {</td></tr>
-<tr class="lf-code-row" data-line="1024"><td class="lf-ln lf-ln-single">1024</td><td>                crate::state::effect::EffectDuration::WhileAffectedHasCounter(_) =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="1025"><td class="lf-ln lf-ln-single">1025</td><td>                    format!(&quot;{:?}&quot;, effect.duration)</td></tr>
-<tr class="lf-code-row" data-line="1026"><td class="lf-ln lf-ln-single">1026</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="1027"><td class="lf-ln lf-ln-single">1027</td><td>                duration =&gt; &lt;&amp;&#39;static str&gt;::from(duration).to_owned(),</td></tr>
-<tr class="lf-code-row" data-line="1028"><td class="lf-ln lf-ln-single">1028</td><td>            },</td></tr>
-<tr class="lf-code-row" data-line="1029"><td class="lf-ln lf-ln-single">1029</td><td>            effect.source,</td></tr>
-<tr class="lf-code-row" data-line="1030"><td class="lf-ln lf-ln-single">1030</td><td>            effect.timestamp.0 as i32,</td></tr>
-<tr class="lf-code-row" data-line="1031"><td class="lf-ln lf-ln-single">1031</td><td>        );</td></tr>
-<tr class="lf-code-row" data-line="1032"><td class="lf-ln lf-ln-single">1032</td><td>        if let Some(selector) = effect.affected.next_spell_selector() {</td></tr>
-<tr class="lf-code-row" data-line="1033"><td class="lf-ln lf-ln-single">1033</td><td>            let mut program = crate::cards::tokens::rules_tokens(&amp;selector, default_content_pack())</td></tr>
-</tbody></table></div></div>
-      <div class="lf-codeblock" data-path="managym/src/agent/ability_description.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/agent/ability_description.rs</span><span class="lf-codeblock-range">:5548-5556</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -5540,6 +5549,7 @@ fn duration_text(duration: EffectDuration) -&gt; &amp;&#39;static str {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5540" data-line="5549"><td class="lf-ln lf-ln-old">5540</td><td class="lf-ln lf-ln-new">5549</td><td class="lf-sign"> </td><td>        }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5541" data-line="5550"><td class="lf-ln lf-ln-old">5541</td><td class="lf-ln lf-ln-new">5550</td><td class="lf-sign"> </td><td>        EffectDuration::WhileSourceTapped =&gt; &quot; for as long as this remains tapped&quot;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5542" data-line="5551"><td class="lf-ln lf-ln-old">5542</td><td class="lf-ln lf-ln-new">5551</td><td class="lf-sign"> </td><td>        EffectDuration::WhileAffectedHasCounter(_) =&gt; &quot; for as long as it has such a counter&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="5552"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5552</td><td class="lf-sign">+</td><td>        EffectDuration::WhileAffectedHasDesignation(_) =&gt; &quot; for as long as it is suspected&quot;,</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Ignores the inner Designation; breaks for any second caller.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5543" data-line="5553"><td class="lf-ln lf-ln-old">5543</td><td class="lf-ln lf-ln-new">5553</td><td class="lf-sign"> </td><td>        EffectDuration::EndOfCombat =&gt; &quot; until end of combat&quot;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5544" data-line="5554"><td class="lf-ln lf-ln-old">5544</td><td class="lf-ln lf-ln-new">5554</td><td class="lf-sign"> </td><td>        EffectDuration::WhileYouControlAffected =&gt; &quot; until you lose control of it&quot;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5545" data-line="5555"><td class="lf-ln lf-ln-old">5545</td><td class="lf-ln lf-ln-new">5555</td><td class="lf-sign"> </td><td>    }</td></tr>
-</tbody></table></div></div>
-      <div class="lf-codeblock" data-path="managym/src/flow/effects.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/effects.rs</span><span class="lf-codeblock-range">:125-141</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="125"><td class="lf-ln lf-ln-single">125</td><td>        let effect_source = source_object.or(source);</td></tr>
-<tr class="lf-code-row" data-line="126"><td class="lf-ln lf-ln-single">126</td><td>        let affected: Vec&lt;Affected&gt; = match duration {</td></tr>
-<tr class="lf-code-row" data-line="127"><td class="lf-ln lf-ln-single">127</td><td>            // CR 611.2b: an effect bound to a counter never starts on an</td></tr>
-<tr class="lf-code-row" data-line="128"><td class="lf-ln lf-ln-single">128</td><td>            // object that has none.</td></tr>
-<tr class="lf-code-row" data-line="129"><td class="lf-ln lf-ln-single">129</td><td>            EffectDuration::WhileAffectedHasCounter(kind) =&gt; affected</td></tr>
-<tr class="lf-code-row" data-line="130"><td class="lf-ln lf-ln-single">130</td><td>                .into_iter()</td></tr>
-<tr class="lf-code-row" data-line="131"><td class="lf-ln lf-ln-single">131</td><td>                .filter(|affected| match *affected {</td></tr>
-<tr class="lf-code-row" data-line="132"><td class="lf-ln lf-ln-single">132</td><td>                    Affected::Object(object) =&gt; present_permanent(object)</td></tr>
-<tr class="lf-code-row" data-line="133"><td class="lf-ln lf-ln-single">133</td><td>                        .is_some_and(|permanent| permanent.counter_count(kind) &gt; 0),</td></tr>
-<tr class="lf-code-row" data-line="134"><td class="lf-ln lf-ln-single">134</td><td>                    _ =&gt; false,</td></tr>
-<tr class="lf-code-row" data-line="135"><td class="lf-ln lf-ln-single">135</td><td>                })</td></tr>
-<tr class="lf-code-row" data-line="136"><td class="lf-ln lf-ln-single">136</td><td>                .collect(),</td></tr>
-<tr class="lf-code-row" data-line="137"><td class="lf-ln lf-ln-single">137</td><td>            _ =&gt; affected.into_iter().collect(),</td></tr>
-<tr class="lf-code-row" data-line="138"><td class="lf-ln lf-ln-single">138</td><td>        };</td></tr>
-<tr class="lf-code-row" data-line="139"><td class="lf-ln lf-ln-single">139</td><td>        let source_object = match duration {</td></tr>
-<tr class="lf-code-row" data-line="140"><td class="lf-ln lf-ln-single">140</td><td>            EffectDuration::WhileYouControlSource</td></tr>
-<tr class="lf-code-row" data-line="141"><td class="lf-ln lf-ln-single">141</td><td>            | EffectDuration::WhileSourceOnBattlefield</td></tr>
+      <h4>Current (fails <code>judge_qa_ledger_is_valid</code> at line 18)</h4>
+      <div class="lf-codeblock" data-path="managym/tests/fixtures/judge_qa.jsonl"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/tests/fixtures/judge_qa.jsonl</span><span class="lf-codeblock-range">:14-19</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="14"><td class="lf-ln lf-ln-single">14</td><td>{&quot;url&quot;:&quot;https://www.cranial-insertion.com/article/3742#q1&quot;,&quot;date&quot;:&quot;2022-03-21&quot;,&quot;rule&quot;:&quot;205.3m&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;rules::cr_205_types::cr_205_3e_choose_one_actual_creature_type&quot;,&quot;summary&quot;:&quot;Food and Vehicle are artifact subtypes, and Shrine is an enchantment subtype. None is a creature type.&quot;}</td></tr>
+<tr class="lf-code-row" data-line="15"><td class="lf-ln lf-ln-single">15</td><td>{&quot;url&quot;:&quot;https://www.cranial-insertion.com/article/3686#q6&quot;,&quot;date&quot;:&quot;2021-12-13&quot;,&quot;rule&quot;:&quot;305.7&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::plc::farseek_ignores_urborg_when_searching_the_library&quot;,&quot;summary&quot;:&quot;Urborg makes only lands on the battlefield Swamps, so Farseek&#39;s library search still ignores a Forest and finds a card with a printed Swamp type.&quot;}</td></tr>
+<tr class="lf-code-row" data-line="16"><td class="lf-ln lf-ln-single">16</td><td>{&quot;url&quot;:&quot;https://www.cranial-insertion.com/article/4318#q9&quot;,&quot;date&quot;:&quot;2024-11-18&quot;,&quot;rule&quot;:&quot;400.7&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;rules::cr_603_triggers::demonic_pact_keeps_three_used_modes_when_harmless_offering_gives_it_away&quot;,&quot;summary&quot;:&quot;Harmless Offering does not make Demonic Pact a new object, so after three used modes its new controller must choose the losing mode.&quot;}</td></tr>
+<tr class="lf-code-row" data-line="17"><td class="lf-ln lf-ln-single">17</td><td>{&quot;url&quot;:&quot;https://www.cranial-insertion.com/article/4314#q8&quot;,&quot;date&quot;:&quot;2024-11-11&quot;,&quot;rule&quot;:&quot;506.4a&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;rules::cr_510_combat_damage::threshold_after_blocks_does_not_free_cephalid_inkmage&quot;,&quot;summary&quot;:&quot;Adding the seventh graveyard card after Bear Cub blocks Cephalid Inkmage does not undo the block.&quot;}</td></tr>
+<tr class="lf-code-row" data-line="18"><td class="lf-ln lf-ln-single">18</td><td>{&quot;url&quot;:&quot;https://www.cranial-insertion.com/article/4365#q4&quot;,&quot;date&quot;:&quot;2025-03-03&quot;,&quot;rule&quot;:&quot;302.6&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::mkm::behind_the_mask_animates_leyline_axe_to_attack_on_turn_one_as_a_plain_four_three&quot;,&quot;summary&quot;:&quot;Leyline Axe begins the game on the battlefield; Behind the Mask turns it into a 4/3 artifact creature that can attack on turn 1, without the double strike, trample or +1/+1 it grants to a creature it equips.&quot;}</td></tr>
+<tr class="lf-code-row" data-line="19"><td class="lf-ln lf-ln-single">19</td><td>{&quot;url&quot;:&quot;https://www.cranial-insertion.com/article/4365#q5&quot;,&quot;date&quot;:&quot;2025-03-03&quot;,&quot;rule&quot;:&quot;508.3a&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::woe::ruby_checks_ferocious_before_the_battlesong_berserker_trigger_resolves&quot;,&quot;summary&quot;:&quot;Battlesong Berserker pumping itself to four after attacking is too late to make Ruby, Daring Tracker’s attack ability trigger.&quot;}</td></tr>
 </tbody></table></div></div>
     
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-      <h4>Recommended: full parity with <code>WhileAffectedHasCounter</code> across engine, observation, text, and Academy</h4>
-      <pre><code>// managym/src/agent/observation.rs:1024
-match effect.duration {
-    EffectDuration::WhileAffectedHasCounter(_)
-    | EffectDuration::WhileAffectedHasDesignation(_) =&gt; format!("{:?}", effect.duration),
-    duration =&gt; &lt;&amp;'static str&gt;::from(duration).to_owned(),
-}
-
-// managym/src/flow/effects.rs:126 (CR 611.2b)
-EffectDuration::WhileAffectedHasDesignation(designation) =&gt; affected
-    .into_iter()
-    .filter(|a| matches!(*a, Affected::Object(o)
-        if present_permanent(o).is_some_and(|p| p.has_designation(designation))))
-    .collect(),
-
-// managym/src/agent/ability_description.rs:5552
-EffectDuration::WhileAffectedHasDesignation(d) =&gt; match d {
-    Designation::Suspected =&gt; " for as long as it is suspected",
-    Designation::Monstrous =&gt; " for as long as it is monstrous",
-    ...
-}
-
-// Plus regex branch for WhileAffectedHasDesignation(\w+) in:
-// - manabot/semantic/text_observation.py:1864 (+ test_text_observation.py)
-// - academy/ui/src/lib/board/inspect.ts:39 (+ inspect.test.ts)</code></pre>
+      <h4>Recommended: place <code>"rule":"302.6"</code> between <code>"205.3m"</code> (line 14) and <code>"305.7"</code> (line 15)</h4>
+      <pre><code>line 14: ... "rule":"205.3m" ... (article/3742#q1)
+line 15: ... "rule":"302.6"  ... (article/4365#q4 — Behind the Mask + Leyline Axe)
+line 16: ... "rule":"305.7"  ... (article/3686#q6)
+line 17: ... "rule":"400.7"  ... (article/4318#q9)
+line 18: ... "rule":"506.4a" ... (article/4314#q8)</code></pre>
     
   </div>
 </div>
@@ -1347,62 +1274,17 @@ EffectDuration::WhileAffectedHasDesignation(d) =&gt; match d {
 </section>
 
 <section>
-  <h2>Other Concrete Diff Excerpts</h2>
-  <div class="lf-codeblock" data-path="managym/cards/data/mkm.json"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/data/mkm.json</span><span class="lf-codeblock-range">:2247-2257</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1713,6 +2244,115 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="2247"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2247</td><td class="lf-sign">+</td><td>  {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2248"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2248</td><td class="lf-sign">+</td><td>    &quot;key&quot;: &quot;mkm.officious_interrogation&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2249"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2249</td><td class="lf-sign">+</td><td>    &quot;scryfall_id&quot;: &quot;a433ca4c-82d0-4e49-bc8e-98e18dd174e9&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2250"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2250</td><td class="lf-sign">+</td><td>    &quot;name&quot;: &quot;Officious Interrogation&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2251"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2251</td><td class="lf-sign">+</td><td>    &quot;mana_cost&quot;: &quot;{W}{U}&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2252"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2252</td><td class="lf-sign">+</td><td>    &quot;types&quot;: [&quot;Sorcery&quot;],</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Scryfall type_line is Instant, not Sorcery — fails test_check_scryfall.py.</td></tr>
-<tr class="lf-add lf-code-row" data-line="2253"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2253</td><td class="lf-sign">+</td><td>    &quot;spell_effects&quot;: [</td></tr>
-<tr class="lf-add lf-code-row" data-line="2254"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2254</td><td class="lf-sign">+</td><td>      {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2255"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2255</td><td class="lf-sign">+</td><td>        &quot;effect&quot;: &quot;TargetClause&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2256"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2256</td><td class="lf-sign">+</td><td>        &quot;requirement&quot;: {&quot;spec&quot;: {&quot;players&quot;: &quot;AnyPlayer&quot;}, &quot;max&quot;: 2},</td></tr>
-<tr class="lf-add lf-code-row" data-line="2257"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2257</td><td class="lf-sign">+</td><td>        &quot;effects&quot;: [</td></tr>
-</tbody></table></div></div>
-  <div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/resolution.rs</span><span class="lf-codeblock-range">:626-645</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -626,8 +626,20 @@ impl&lt;&#39;a&gt; GameValueEnv&lt;&#39;a&gt; {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="626" data-line="626"><td class="lf-ln lf-ln-old">626</td><td class="lf-ln lf-ln-new">626</td><td class="lf-sign"> </td><td>                        [PlayerId(0), PlayerId(1)].map(|seat| seat == player)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="627" data-line="627"><td class="lf-ln lf-ln-old">627</td><td class="lf-ln lf-ln-new">627</td><td class="lf-sign"> </td><td>                    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="628" data-line="628"><td class="lf-ln lf-ln-old">628</td><td class="lf-ln lf-ln-new">628</td><td class="lf-sign"> </td><td>                    Some(BoundController::TargetPlayer) =&gt; {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="629"><td class="lf-ln lf-ln-old">629</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        let target = game.present_primary_target(frame?);</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="630"><td class="lf-ln lf-ln-old">630</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        [PlayerId(0), PlayerId(1)].map(|seat| target == Some(Target::Player(seat)))</td></tr>
-<tr class="lf-add lf-code-row" data-line="629"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">629</td><td class="lf-sign">+</td><td>                        // CR 608.2b: every still-legal target player of the clause.</td></tr>
-<tr class="lf-add lf-code-row" data-line="630"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">630</td><td class="lf-sign">+</td><td>                        let frame = frame?;</td></tr>
-<tr class="lf-add lf-code-row" data-line="631"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">631</td><td class="lf-sign">+</td><td>                        let mut seats = [false; 2];</td></tr>
-<tr class="lf-add lf-code-row" data-line="632"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">632</td><td class="lf-sign">+</td><td>                        for slot in frame.active_targets() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="633"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">633</td><td class="lf-sign">+</td><td>                            if let Target::Player(seat) = slot.target {</td></tr>
-<tr class="lf-add lf-code-row" data-line="634"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">634</td><td class="lf-sign">+</td><td>                                seats[seat.0] |= game.target_is_present(slot.target);</td></tr>
-<tr class="lf-add lf-code-row" data-line="635"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">635</td><td class="lf-sign">+</td><td>                            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="636"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">636</td><td class="lf-sign">+</td><td>                        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="637"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">637</td><td class="lf-sign">+</td><td>                        if frame.active_targets().next().is_none() {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Dead branch: present_primary_target() reads active_targets().next(), which is guaranteed None here.</td></tr>
-<tr class="lf-add lf-code-row" data-line="638"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">638</td><td class="lf-sign">+</td><td>                            let target = game.present_primary_target(frame);</td></tr>
-<tr class="lf-add lf-code-row" data-line="639"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">639</td><td class="lf-sign">+</td><td>                            seats = [PlayerId(0), PlayerId(1)]</td></tr>
-<tr class="lf-add lf-code-row" data-line="640"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">640</td><td class="lf-sign">+</td><td>                                .map(|seat| target == Some(Target::Player(seat)));</td></tr>
-<tr class="lf-add lf-code-row" data-line="641"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">641</td><td class="lf-sign">+</td><td>                        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="642"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">642</td><td class="lf-sign">+</td><td>                        seats</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="631" data-line="643"><td class="lf-ln lf-ln-old">631</td><td class="lf-ln lf-ln-new">643</td><td class="lf-sign"> </td><td>                    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="632" data-line="644"><td class="lf-ln lf-ln-old">632</td><td class="lf-ln lf-ln-new">644</td><td class="lf-sign"> </td><td>                    Some(BoundController::ChosenPlayer) =&gt; {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="633" data-line="645"><td class="lf-ln lf-ln-old">633</td><td class="lf-ln lf-ln-new">645</td><td class="lf-sign"> </td><td>                        let chosen = self</td></tr>
-</tbody></table></div></div>
-</section>
+  <h2>Pass 2 Findings</h2>
 
-<section>
-  <h2>Findings &amp; Open Questions</h2>
-
-  <div class="lf-decision" data-decision-id="f1">
+  <div class="lf-decision" data-decision-id="p2-f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Fix Officious Interrogation card type (Sorcery -&gt; Instant)</span>
+    <span class="lf-decision-title">Sort judge_qa.jsonl by (rule, url) so judge_qa_ledger_is_valid passes</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-    <p><strong>Scope:</strong> This work (trivial, ~5 min). <code>mkm.officious_interrogation</code> in <code>managym/cards/data/mkm.json:2252</code> is authored as <code>Sorcery</code> instead of <code>Instant</code>, failing <code>tests/infra/test_check_scryfall.py</code>. Fix to <code>Instant</code>, rebuild extension, and add an instant-speed cast test.</p>
+    <p><strong>Scope:</strong> This work (trivial, ~2 min). Move line 18 (<code>4365#q4</code>, <code>rule:"302.6"</code>) between line 14 (<code>205.3m</code>) and line 15 (<code>305.7</code>) in <code>managym/tests/fixtures/judge_qa.jsonl</code>, and assert <code>!keywords(&amp;s, axe).has(Keyword::DoubleStrike)</code> and <code>!keywords(&amp;s, axe).has(Keyword::Trample)</code> in <code>behind_the_mask_animates_leyline_axe_to_attack_on_turn_one_as_a_plain_four_three</code>.</p>
   </div>
-  <div data-choice="f1" data-label="Fix Officious Interrogation card type (Sorcery -&gt; Instant)">
+  <div data-choice="p2-f1" data-label="Sort judge_qa.jsonl by (rule, url) so judge_qa_ledger_is_valid passes">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1410,15 +1292,15 @@ EffectDuration::WhileAffectedHasDesignation(d) =&gt; match d {
 </div>
 
 
-  <div class="lf-decision" data-decision-id="f2">
+  <div class="lf-decision" data-decision-id="p2-f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Fix managym-engine --lib compile error at ability_description.rs:8249</span>
+    <span class="lf-decision-title">Close stolen-creature and distinct-creature shuffle/privacy witnesses using Caught Red-Handed</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-    <p><strong>Scope:</strong> This work (trivial, ~5 min). Adding <code>cloaked</code> and <code>shuffled</code> to <code>Effect::Move</code> broke the struct literal in <code>managym/src/agent/ability_description.rs:8249</code>, blocking <code>state_edit</code>, <code>record_vocabulary</code>, and <code>effect_execution</code> tests. Also remove duplicate <code>Effect::Unsuspect</code> arm in <code>definitions.rs:1301</code>, dead fallback in <code>resolution.rs:637-641</code>, and unused <code>_printing</code> parameter in <code>statics.rs:381</code>.</p>
+    <p><strong>Scope:</strong> This work (small, ~15 min). Pass 14–19 skipped the stolen-creature witnesses for <code>Expose the Culprit</code> (CR 110.2a, Phase Mode 2 scenario) and <code>Sudden Setback</code> (ruling <code data-no-check>e1faf5700f57</code>) claiming no control-change helper existed — but <code>Caught Red-Handed</code> is authored in this very batch. Add those two witnesses, upgrade the <code>Expose the Culprit</code> shuffle/privacy/fork test to use two <em>distinct</em> disguise creatures (<code>Gray Ogre</code> + <code>Hill Giant</code>) checking library invariance, seed-dependent permutation, fork hash equality, and <code>recent_events</code> privacy, and assert <code>!is_card()</code> (CR 111.12 token) in <code>reenact_the_crime_can_target_a_nonland_permanent_card</code>.</p>
   </div>
-  <div data-choice="f2" data-label="Fix managym-engine --lib compile error at ability_description.rs:8249">
+  <div data-choice="p2-f2" data-label="Close stolen-creature and distinct-creature shuffle/privacy witnesses using Caught Red-Handed">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1426,63 +1308,15 @@ EffectDuration::WhileAffectedHasDesignation(d) =&gt; match d {
 </div>
 
 
-  <div class="lf-decision" data-decision-id="f3">
+  <div class="lf-decision" data-decision-id="p2-f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Complete WhileAffectedHasDesignation projection and CR 611.2b start check</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">Deferred items for separate outcomes / CI</span>
+    <span class="lf-decision-rec">Recommended: Keep deferred</span>
   </div>
   <div class="lf-decision-body">
-    <p><strong>Scope:</strong> This work (small, ~20 min). Format <code>WhileAffectedHasDesignation(_)</code> via <code>Debug</code> in <code>observation.rs:1024</code>, add rendering and unit tests in <code>manabot/semantic/text_observation.py</code> and <code>academy/ui/src/lib/board/inspect.ts</code>, match the inner <code>Designation</code> in <code>ability_description.rs:5552</code>, and enforce CR 611.2b in <code>flow/effects.rs:126</code>.</p>
+    <p><strong>Scope:</strong> Separate outcome / CI. Unifying <code>Effect::Move</code>'s <code>face_down</code> / <code>transformed</code> / <code>cloaked</code> booleans stays deferred to <code>0.5.0</code> to preserve <code>0.4.x</code> compatibility; centralizing <code>WhileAffectedHasDesignation</code> expiry waits for a second designation caller; <code>academy/ui/src/lib/board/inspect.test.ts</code> runs in CI because <code>academy/ui/node_modules</code> is not installed in this checkout.</p>
   </div>
-  <div data-choice="f3" data-label="Complete WhileAffectedHasDesignation projection and CR 611.2b start check">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-  <div class="lf-decision" data-decision-id="f4">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Fix 52 stale Oracle ruling dates and add newly qualified Judge Q&amp;A 4365#q4</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-    <p><strong>Scope:</strong> This work (small, ~15 min). Update all 52 shared rulings in <code>managym/tests/fixtures/oracle_rulings/mkm.jsonl</code> to <code>"published_at":"2024-02-02"</code> so <code>rulings_census.py</code> exits 0. Add a Rust witness for Cranial Insertion <code>4365#q4</code> (<code>Leyline Axe</code> opening-hand battlefield start + <code>Behind the Mask</code> turn-1 attack as a 4/3 without Equipment bonuses; CR 103.6 / 302.6 / 301.5c) and record it in <code>managym/tests/fixtures/judge_qa.jsonl</code> so <code>judge_qa_census.py check</code> exits 0.</p>
-  </div>
-  <div data-choice="f4" data-label="Fix 52 stale Oracle ruling dates and add newly qualified Judge Q&amp;A 4365#q4">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-  <div class="lf-decision" data-decision-id="f5">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Close missing cross-engine &amp; privacy witnesses across the 3 primitives and slice-1 cards</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-    <p><strong>Scope:</strong> This work (medium, ~30 min). Add missing witnesses listed in <code>## Review targets</code>: Phase's 4 Mode 2 scenarios on <code>Expose the Culprit</code> (two distinct disguise creatures shuffled across seeds + fork/replay determinism + opponent privacy across <code>Observation</code>/<code>PolicyInput</code>/<code>text_observation</code>/<code>recent_events</code>, object reset dropping counters/Auras, stolen opponent disguise creature CR 110.2a, token CR 111.8) + <code>LoseAllAbilities</code> + both modes together; <code>Eliminate the Impossible</code> printed menace survival, CR 613.7d suspect-&gt;LoseAllAbilities-&gt;unsuspect-&gt;resuspect timestamp, and phase-in verification; <code>CostTarget::BeyondFirst</code> in <code>observability.rs:7560</code>; plus <code>Sudden Setback</code> on a stack spell &amp; stolen permanent, <code>Reenact the Crime</code> permanent-as-token (CR 111.12) &amp; prior-turn rejection, <code>Archdruid's Charm</code> creature-to-hand &amp; Mode 3, <code>Outrageous Robbery</code> paying <code>{C}</code> with colored mana &amp; X=0, and <code>Reasonable Doubt</code> paying <code>{2}</code> still suspecting.</p>
-  </div>
-  <div data-choice="f5" data-label="Close missing cross-engine &amp; privacy witnesses across the 3 primitives and slice-1 cards">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-  <div class="lf-decision" data-decision-id="f6">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Unify Effect::Move face booleans into an EntryFace-aligned field on 0.5.0</span>
-    <span class="lf-decision-rec">Recommended: File Task</span>
-  </div>
-  <div class="lf-decision-body">
-    <p><strong>Scope:</strong> Separate outcome (0.5.0 minor cut; medium cost). <code>Effect::Move</code> now carries three mutually exclusive face booleans (<code>face_down</code>, <code>transformed</code>, <code>cloaked</code>). Keeping <code>cloaked: bool</code> omitted-by-default preserves <code>0.4.x</code> wire/JSON compatibility; collapse on <code>0.5.0</code>. Similarly, centralizing <code>WhileAffectedHasDesignation</code> expiration into a shared designation-clearing helper can wait until a second designation needs it.</p>
-  </div>
-  <div data-choice="f6" data-label="Unify Effect::Move face booleans into an EntryFace-aligned field on 0.5.0">
+  <div data-choice="p2-f3" data-label="Deferred items for separate outcomes / CI">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1491,7 +1325,7 @@ EffectDuration::WhileAffectedHasDesignation(d) =&gt; match d {
 
 </section>
 </main>
-<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-02381722/9399de-mkm-3-murders","work":{"kind":"task","issue":"9399de"},"steer":{"kind":"work","work_id":"9399de82-eea4-81ba-8cdb-85226c667700"},"operations":[],"images":[],"base":"8ae88e2fb6ea3bae6dc6693d6b0006665ae2cef7","head":"1a7c90fd1","path":".lf/scratch/concept-review.html","build_id":"86ef38d67d8def2a","controls":[{"kind":"choice","id":"f1","label":"Fix Officious Interrogation card type (Sorcery -> Instant)","reference":"`.lf/scratch/concept-review.html` § Fix Officious Interrogation card type (Sorcery -> Instant): ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f2","label":"Fix managym-engine --lib compile error at ability_description.rs:8249","reference":"`.lf/scratch/concept-review.html` § Fix managym-engine --lib compile error at ability_description.rs:8249: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"Complete WhileAffectedHasDesignation projection and CR 611.2b start check","reference":"`.lf/scratch/concept-review.html` § Complete WhileAffectedHasDesignation projection and CR 611.2b start check: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f4","label":"Fix 52 stale Oracle ruling dates and add newly qualified Judge Q&A 4365#q4","reference":"`.lf/scratch/concept-review.html` § Fix 52 stale Oracle ruling dates and add newly qualified Judge Q&A 4365#q4: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f5","label":"Close missing cross-engine & privacy witnesses across the 3 primitives and slice-1 cards","reference":"`.lf/scratch/concept-review.html` § Close missing cross-engine & privacy witnesses across the 3 primitives and slice-1 cards: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f6","label":"Unify Effect::Move face booleans into an EntryFace-aligned field on 0.5.0","reference":"`.lf/scratch/concept-review.html` § Unify Effect::Move face booleans into an EntryFace-aligned field on 0.5.0: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":51,"min_revision":51}}</script>
+<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-02381722/9399de-mkm-3-murders","work":{"kind":"task","issue":"9399de"},"steer":{"kind":"work","work_id":"9399de82-eea4-81ba-8cdb-85226c667700"},"operations":[],"images":[],"base":"36bb6fa6e48c1d9f075f377cbaec0920d8ee7fe2","head":"409c67f7e","path":".lf/scratch/concept-review.html","build_id":"736b6b14d4756507","controls":[{"kind":"choice","id":"p2-f1","label":"Sort judge_qa.jsonl by (rule, url) so judge_qa_ledger_is_valid passes","reference":"`.lf/scratch/concept-review.html` § Sort judge_qa.jsonl by (rule, url) so judge_qa_ledger_is_valid passes: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"p2-f2","label":"Close stolen-creature and distinct-creature shuffle/privacy witnesses using Caught Red-Handed","reference":"`.lf/scratch/concept-review.html` § Close stolen-creature and distinct-creature shuffle/privacy witnesses using Caught Red-Handed: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"p2-f3","label":"Deferred items for separate outcomes / CI","reference":"`.lf/scratch/concept-review.html` § Deferred items for separate outcomes / CI: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":51,"min_revision":51}}</script>
 <script>
 (function () {
   "use strict";
