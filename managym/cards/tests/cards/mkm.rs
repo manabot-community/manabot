@@ -5538,3 +5538,155 @@ fn kylox_s_voltstrider_and_rest_in_peace_follow_the_owners_chosen_order() {
     }
     assert_ne!(outcomes[0], outcomes[1], "the two picks differ");
 }
+
+/// Turn-history Cases: Burning Masks, Gorgon's Kiss and Ransacked Lab.
+mod turn_history_cases {
+    use super::{mark_solved, solved};
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, move_card, pin_library_top},
+        inspect::zone_of,
+        play::{
+            activate, bolt, enter_and_settle, enter_until_target, resolve_top, select_card, settle,
+        },
+    };
+    use managym::{flow::turn::StepKind, state::game_object::Target, state::zone::ZoneType};
+
+    const MASKS: &str = "Case of the Burning Masks";
+    const KISS: &str = "Case of the Gorgon's Kiss";
+    const LAB: &str = "Case of the Ransacked Lab";
+
+    fn end_step(s: &mut crate::support::game::Scenario) {
+        s.advance_to_active_step(0, StepKind::End);
+        settle(s);
+    }
+
+    /// CR 120.2, 608.2h: sources, not damage events, are counted: the Case's own
+    /// enters trigger and two Bolts are three sources; two are not enough.
+    #[test]
+    fn burning_masks_counts_distinct_damage_sources() {
+        for (bolts, solves) in [(1, false), (2, true)] {
+            let mut s = five_color_setup(&[MASKS, "Lightning Bolt", "Gray Ogre", "Hill Giant"]);
+            let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+            let ogres: Vec<_> = (0..2)
+                .map(|_| s.force_permanent_on_battlefield(1, "Gray Ogre"))
+                .collect();
+            let case = {
+                enter_until_target(&mut s, MASKS);
+                assert!(s.choose_target(Target::Permanent(theirs)));
+                settle(&mut s);
+                assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+                s.battlefield_permanents_named(0, MASKS)[0]
+            };
+            for ogre in &ogres[..bolts] {
+                bolt(&mut s, *ogre);
+            }
+            end_step(&mut s);
+            assert_eq!(solved(&s, case), solves, "{bolts} bolts");
+        }
+    }
+
+    /// Solved: sacrifice, exile the top three, choose one and play it this turn.
+    #[test]
+    fn burning_masks_solved_plays_one_of_the_top_three() {
+        use crate::support::play::castable;
+        let mut s = five_color_setup(&[MASKS, "Gray Ogre", "Hill Giant", "Lightning Bolt"]);
+        let case = s.force_permanent_on_battlefield(0, MASKS);
+        mark_solved(&mut s, case);
+        let top = pin_library_top(&mut s, 0, &["Gray Ogre", "Hill Giant", "Lightning Bolt"]);
+        activate(&mut s, case, 0);
+        resolve_top(&mut s);
+        select_card(&mut s, top[0]);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, MASKS).is_empty());
+        for card in &top {
+            assert_eq!(zone_of(&s, *card), Some(ZoneType::Exile));
+        }
+        assert!(castable(&mut s, top[0]), "the chosen card");
+        assert!(!castable(&mut s, top[1]), "the others stay exiled");
+    }
+
+    /// CR 111.7: three creature cards, wherever they came from, solve it;
+    /// two do not.
+    #[test]
+    fn gorgons_kiss_counts_creature_cards_put_into_graveyards() {
+        for (cards, solves) in [(2, false), (3, true)] {
+            let mut s = five_color_setup(&[KISS, "Gray Ogre", "Lightning Bolt"]);
+            let case = s.force_permanent_on_battlefield(0, KISS);
+            for _ in 0..cards {
+                let card = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+                move_card(&mut s, card, ZoneType::Graveyard);
+            }
+            let spell = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+            move_card(&mut s, spell, ZoneType::Graveyard);
+            end_step(&mut s);
+            assert_eq!(solved(&s, case), solves, "{cards} creature cards");
+        }
+    }
+
+    /// When it enters, destroy up to one creature that was dealt damage this turn.
+    #[test]
+    fn gorgons_kiss_destroys_only_a_creature_dealt_damage_this_turn() {
+        let mut s = five_color_setup(&[KISS, "Craw Wurm", "Lightning Bolt"]);
+        let hurt = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let whole = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        bolt(&mut s, hurt);
+        enter_until_target(&mut s, KISS);
+        assert!(!s.choose_target(Target::Permanent(whole)), "undamaged");
+        assert!(s.choose_target(Target::Permanent(hurt)));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Craw Wurm").len(), 1);
+    }
+
+    /// Solved, the Case is a 4/4 Gorgon creature with deathtouch and lifelink
+    /// in addition to its other types.
+    #[test]
+    fn gorgons_kiss_solved_is_a_4_4_gorgon_creature() {
+        let mut s = five_color_setup(&[KISS]);
+        let case = s.force_permanent_on_battlefield(0, KISS);
+        let before = s.game().characteristics(case);
+        assert!(!before.types.is_creature());
+        mark_solved(&mut s, case);
+        let after = s.game().characteristics(case);
+        assert!(after.types.is_creature() && after.types.is_enchantment());
+        assert_eq!(after.pt(), (4, 4));
+    }
+
+    /// CR 601.2i: four instant and sorcery casts solve it; creature spells and
+    /// three casts do not.
+    #[test]
+    fn ransacked_lab_counts_instant_and_sorcery_casts() {
+        for (bolts, creature, solves) in [(3, true, false), (4, false, true)] {
+            let mut s = five_color_setup(&[LAB, "Lightning Bolt", "Craw Wurm", "Gray Ogre"]);
+            let case = s.force_permanent_on_battlefield(0, LAB);
+            let targets: Vec<_> = (0..bolts)
+                .map(|_| s.force_permanent_on_battlefield(1, "Craw Wurm"))
+                .collect();
+            if creature {
+                enter_and_settle(&mut s, "Gray Ogre");
+            }
+            for target in targets {
+                bolt(&mut s, target);
+            }
+            end_step(&mut s);
+            assert_eq!(solved(&s, case), solves, "{bolts} bolts");
+        }
+    }
+
+    /// Solved, each instant or sorcery you cast draws a card.
+    #[test]
+    fn ransacked_lab_solved_draws_on_each_cast() {
+        let mut s = five_color_setup(&[LAB, "Lightning Bolt", "Craw Wurm"]);
+        let case = s.force_permanent_on_battlefield(0, LAB);
+        let target = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        bolt(&mut s, target);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand, "unsolved: no draw");
+        mark_solved(&mut s, case);
+        let other = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        bolt(&mut s, other);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    }
+}

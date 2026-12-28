@@ -1494,6 +1494,16 @@ fn turn_history_at_least_text(
             amount("a permanent card was", "permanent cards were"),
             possessive
         ),
+        TurnCount::CreatureCardsPutIntoGraveyard => format!(
+            "{} put into {} graveyard from anywhere",
+            amount("a creature card was", "creature cards were"),
+            match who {
+                PlayerSelector::You => "your",
+                PlayerSelector::EachPlayer => "a",
+                PlayerSelector::EachOpponent => "an opponent's",
+                _ => "that player's",
+            }
+        ),
         TurnCount::PermanentsReturnedToHand => format!(
             "{} returned to {} hand from the battlefield",
             amount("a permanent was", "permanents were"),
@@ -3353,6 +3363,19 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 Actor::AnyPlayer => "that attacked",
             },
         ),
+        EffectValue::DamageSourcesThisTurn { who } => format!(
+            "the number of sources controlled by {} that dealt damage this turn",
+            player_description(triggering, who)
+        ),
+        EffectValue::SpellsCastThisTurn { who, predicate } => format!(
+            "the number of {}{} cast this turn",
+            predicate_description(predicate, "spells"),
+            match who {
+                Actor::You => " you",
+                Actor::Opponent => " your opponents",
+                Actor::AnyPlayer => "",
+            }
+        ),
         EffectValue::CreaturesDiedThisTurn { predicate, who } => format!(
             "the number of {} {} died this turn",
             predicate_description(predicate, "creatures"),
@@ -3722,6 +3745,9 @@ fn turn_history_description(
         TurnCount::ArtifactsSacrificed => by_player("the number of artifacts sacrificed"),
         TurnCount::Descended => {
             by_player("the number of permanent cards put into a graveyard from anywhere")
+        }
+        TurnCount::CreatureCardsPutIntoGraveyard => {
+            by_player("the number of creature cards put into a graveyard from anywhere")
         }
         TurnCount::PermanentsReturnedToHand => {
             by_player("the number of permanents returned to hand from the battlefield")

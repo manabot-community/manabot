@@ -326,6 +326,7 @@ impl StateReads {
             EffectValue::PermanentsEnteredThisTurn { predicate, .. }
             | EffectValue::AttackedThisTurn(predicate)
             | EffectValue::AttackedThisTurnBy { predicate, .. }
+            | EffectValue::SpellsCastThisTurn { predicate, .. }
             | EffectValue::CreaturesDiedThisTurn { predicate, .. } => self.predicate(predicate),
             EffectValue::Devotion { .. } => self.facts.include_fields(CONTROL),
             EffectValue::Player { quantity, .. } => match quantity {

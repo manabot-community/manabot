@@ -371,6 +371,7 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "foods_sacrificed": history.foods_sacrificed,
         "artifacts_sacrificed": history.artifacts_sacrificed,
         "descended": history.descended,
+        "creature_cards_put_into_graveyard": history.creature_cards_put_into_graveyard,
         "plus_one_counters_put_on_creatures": history.plus_one_counters_put_on_creatures,
         "counters_put_on_creatures": history.counters_put_on_creatures,
         "searched_library": history.searched_library,

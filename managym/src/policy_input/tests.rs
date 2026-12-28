@@ -6066,6 +6066,7 @@ fn input_projects_damage_dealt_this_turn_when_the_roster_reads_it() {
                 combat,
                 amount,
                 colors,
+                source: crate::state::game_object::ObjectId::in_slot(0, 0),
             });
         }
         game.state.record_damage_dealt_log(RecordedDamageDealt {
@@ -6073,6 +6074,7 @@ fn input_projects_damage_dealt_this_turn_when_the_roster_reads_it() {
             combat: false,
             amount: 9,
             colors: Color::Black.bit(),
+            source: crate::state::game_object::ObjectId::in_slot(1, 0),
         });
         game.scenario_refresh_priority().unwrap();
         let fork = game.fork_unobserved();

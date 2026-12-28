@@ -2403,6 +2403,12 @@
           "format": "uint32",
           "minimum": 0
         },
+        "creature_cards_put_into_graveyard": {
+          "description": "Creature cards put into this player's graveyard from anywhere, tokens\nexcluded (CR 111.7, 400.7).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "creatures_died": {
           "type": "integer",
           "format": "uint32",

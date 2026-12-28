@@ -530,6 +530,8 @@ def _turn_history(player: managym.Player) -> str:
         parts.append(f"sacrificed {count} artifact{'' if count == 1 else 's'}")
     if count := history.descended:
         parts.append(f"descended {count} time{'' if count == 1 else 's'}")
+    if count := history.creature_cards_put_into_graveyard:
+        parts.append(f"put {count} creature card{'' if count == 1 else 's'} into graveyards")
     if count := history.plus_one_counters_put_on_creatures:
         parts.append(
             f"put {count} +1/+1 counter{'' if count == 1 else 's'} on creatures"

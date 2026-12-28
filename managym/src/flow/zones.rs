@@ -2123,6 +2123,18 @@ impl Game {
                     1,
                 );
             }
+            if is_card
+                && old_zone.is_some_and(|zone| zone != to_zone)
+                && self.state[object_id].types.is_creature()
+            {
+                super::turn::saturating_bump(
+                    &mut self
+                        .state
+                        .record_player(owner, PlayerHistoryFact::CreatureCardsPutIntoGraveyard)
+                        .creature_cards_put_into_graveyard,
+                    1,
+                );
+            }
             self.state.record_graveyard_arrival(
                 object_id,
                 GraveyardArrival::from_move(old_zone, entry.discard.is_some() || madness_fallback),

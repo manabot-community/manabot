@@ -230,6 +230,13 @@ pub(super) fn player_programs(
             text.extend(program(&(kind, &colors))?);
             programs.push(text);
         }
+        let sources = turn.damage_sources(&[seat]);
+        if sources > 0 {
+            programs.push(fact(
+                TextTerm::DamageSourcesThisTurn,
+                number(sources as i32),
+            ));
+        }
     }
     if turn.extra_turns_begun[seat.0] > 0 {
         programs.push(fact(
@@ -393,6 +400,7 @@ fn player_history(
     count!(FoodsSacrificed);
     count!(ArtifactsSacrificed);
     count!(Descended);
+    count!(CreatureCardsPutIntoGraveyard);
     count!(SpellsCast);
 
     for (fact, enabled, spelling) in [

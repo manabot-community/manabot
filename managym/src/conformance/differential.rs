@@ -291,6 +291,11 @@ impl HistoryFold {
                             && from.is_some_and(|zone| zone != to)
                             && game.state.objects[object_id.slot()].types.is_permanent(),
                     );
+                    history[owner.0].creature_cards_put_into_graveyard += u16::from(
+                        card.is_card()
+                            && from.is_some_and(|zone| zone != to)
+                            && game.state.objects[object_id.slot()].types.is_creature(),
+                    );
                     self.graveyard.push((
                         object_id,
                         GraveyardArrival::from_move(from, discarded || madness_fallback),
@@ -636,6 +641,7 @@ impl TurnHistory {
                 foods_sacrificed: actual.foods_sacrificed,
                 artifacts_sacrificed: actual.artifacts_sacrificed,
                 descended: actual.descended,
+                creature_cards_put_into_graveyard: actual.creature_cards_put_into_graveyard,
                 land_entered: false,
                 plus_one_counters_put_on_creatures: 0,
                 counters_put_on_creatures: 0,
@@ -817,12 +823,14 @@ mod tests {
                     combat: false,
                     amount: 2,
                     colors: Color::White.bit(),
+                    source: knight,
                 },
                 RecordedDamageDealt {
                     controller: PlayerId(1),
                     combat: true,
                     amount: 2,
                     colors: Color::Green.bit(),
+                    source: elves,
                 },
             ]
         );
@@ -907,6 +915,7 @@ mod tests {
                         combat: false,
                         amount: 99,
                         colors: 0,
+                        source: crate::state::game_object::ObjectId::in_slot(0, 0),
                     })
             }),
             ("turn.combat_hit_sources", |g| {

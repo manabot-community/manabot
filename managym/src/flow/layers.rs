@@ -2940,6 +2940,15 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
             .count()
     }
 
+    fn spells_cast(&self, predicate: &CardPredicate, who: Actor) -> usize {
+        self.eval.input.game().spells_cast_this_turn(
+            self.controller,
+            who,
+            predicate,
+            Asker::if_present(self.source.map(|source| source.object)),
+        )
+    }
+
     fn attacked_creatures(&self, predicate: &CardPredicate, who: Actor) -> usize {
         let turn = &self.eval.input.game().state.turn;
         if !who.includes(self.controller, turn.active_player) {
@@ -5864,6 +5873,7 @@ fn damage_dealt_log_invalidates_the_layer_board() {
             combat: false,
             amount: 3,
             colors: Color::Red.bit(),
+            source: ObjectId::in_slot(0, 0),
         });
     assert_eq!(game.characteristics(ogre).pt(), (5, 2));
 }

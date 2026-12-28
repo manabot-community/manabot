@@ -752,6 +752,8 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Field, "listed", None),
     (Variant, "EffectValue::CreaturesAttackedThisTurn", None),
     (Variant, "EffectValue::CreaturesDiedThisTurn", None),
+    (Variant, "EffectValue::DamageSourcesThisTurn", None),
+    (Variant, "EffectValue::SpellsCastThisTurn", None),
     (Variant, "Condition::CreatureDiedThisTurn", None),
     (Variant, "EffectValue::Sum", None),
     (Structure, "/EffectValue::Sum", None),

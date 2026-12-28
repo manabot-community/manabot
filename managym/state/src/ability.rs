@@ -2722,6 +2722,10 @@ pub enum TurnCount {
     /// Times the player descended: permanent cards they own put into their
     /// graveyard from anywhere, tokens excluded (CR 700.11).
     Descended,
+    /// Creature cards put into the player's graveyard from anywhere, tokens
+    /// excluded (CR 111.7, 400.7), judged by the face the graveyard shows
+    /// (CR 712.8a), whoever put them there.
+    CreatureCardsPutIntoGraveyard,
 }
 
 /// A phase or step that can occur more than once in a turn (CR 500.8).
@@ -3732,6 +3736,17 @@ pub enum EffectValue {
         #[author(default = Box::<CardPredicate>::default())]
         predicate: Box<CardPredicate>,
         who: Actor,
+    },
+    /// Distinct sources `who` controlled when they dealt damage this turn
+    /// (CR 120.2, 608.2h). A source that leaves and returns is a new object
+    /// (CR 400.7) and counts again.
+    DamageSourcesThisTurn { who: PlayerSelector },
+    /// Matching spells `who` cast this turn, read as cast (CR 601.2i); copies
+    /// are never cast (CR 707.10).
+    SpellsCastThisTurn {
+        who: Actor,
+        #[author(default = Box::<CardPredicate>::default())]
+        predicate: Box<CardPredicate>,
     },
 }
 
@@ -10448,6 +10463,7 @@ impl EffectValue {
             Self::Player { who, .. }
             | Self::TurnHistory { who, .. }
             | Self::DamageDealtThisTurn { who, .. }
+            | Self::DamageSourcesThisTurn { who }
             | Self::Devotion { who, .. } => who.context_reads(),
             Self::Arithmetic { left, right, .. } => left.context_reads() | right.context_reads(),
             Self::Objects { of, .. } => of.context_reads(),
@@ -10468,6 +10484,7 @@ impl EffectValue {
             | Self::PermanentsEnteredThisTurn { .. }
             | Self::AttackedThisTurn(_)
             | Self::AttackedThisTurnBy { .. }
+            | Self::SpellsCastThisTurn { .. }
             | Self::CreaturesDiedThisTurn { .. } => ContextMask::NONE,
         }
     }
@@ -10480,6 +10497,7 @@ impl EffectValue {
             | Self::MostPermanentsSharingName(predicate)
             | Self::AttackedThisTurn(predicate)
             | Self::AttackedThisTurnBy { predicate, .. }
+            | Self::SpellsCastThisTurn { predicate, .. }
             | Self::CreaturesDiedThisTurn { predicate, .. } => Needs::predicate(predicate),
             Self::PermanentsEnteredThisTurn { predicate, another } => {
                 let needs = Needs::predicate(predicate);
@@ -10493,6 +10511,7 @@ impl EffectValue {
             Self::Player { who, .. }
             | Self::TurnHistory { who, .. }
             | Self::DamageDealtThisTurn { who, .. }
+            | Self::DamageSourcesThisTurn { who }
             | Self::Devotion { who, .. } => who.needs(),
             Self::Property { of, .. } | Self::Objects { of, .. } => of.needs(),
             Self::SpellsCastBeforeTriggering { spells, .. } => Needs::FRAME

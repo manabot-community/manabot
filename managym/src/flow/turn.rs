@@ -360,6 +360,11 @@ pub struct PlayerTurnHistory {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub descended: u16,
+    /// Creature cards put into this player's graveyard from anywhere, tokens
+    /// excluded (CR 111.7, 400.7).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub creature_cards_put_into_graveyard: u16,
 }
 
 impl PlayerTurnHistory {
@@ -394,6 +399,9 @@ impl PlayerTurnHistory {
             TurnCount::FoodsSacrificed => u32::from(self.foods_sacrificed),
             TurnCount::ArtifactsSacrificed => u32::from(self.artifacts_sacrificed),
             TurnCount::Descended => u32::from(self.descended),
+            TurnCount::CreatureCardsPutIntoGraveyard => {
+                u32::from(self.creature_cards_put_into_graveyard)
+            }
         })
     }
 
@@ -615,6 +623,9 @@ pub struct RecordedDamageDealt {
     pub amount: u32,
     /// Bit set over [`Color::bit`] of the source when it dealt the damage.
     pub colors: u8,
+    /// The object that dealt it: a new incarnation after a zone change counts
+    /// as another source (CR 400.7).
+    pub source: ObjectId,
 }
 
 /// One cast this turn: the spell's stack appearance and the printed profile
@@ -1035,6 +1046,19 @@ impl TurnState {
                 .enumerate()
                 .any(|(seat, history)| who.includes(you, PlayerId(seat)) && done(history))
         })
+    }
+
+    /// Distinct sources `player` controlled when they dealt damage this turn.
+    pub(crate) fn damage_sources(&self, players: &[PlayerId]) -> usize {
+        let mut sources: Vec<ObjectId> = self
+            .damage_dealt_this_turn()
+            .iter()
+            .filter(|dealt| players.contains(&dealt.controller))
+            .map(|dealt| dealt.source)
+            .collect();
+        sources.sort_unstable();
+        sources.dedup();
+        sources.len()
     }
 
     /// Public damage totals in stable (combat, source colors) order.
@@ -1711,6 +1735,23 @@ mod schedule_tests {
         zone::{ZoneManager, ZoneType},
     };
 
+    /// CR 120.2: one source dealing damage repeatedly is one source, per controller.
+    #[test]
+    fn damage_sources_count_each_object_once() {
+        let mut turn = TurnState::new(PlayerId(0));
+        for (seat, slot) in [(0, 1), (0, 1), (0, 2), (1, 1), (1, 3)] {
+            turn.push_damage_dealt(RecordedDamageDealt {
+                controller: PlayerId(seat),
+                combat: false,
+                amount: 1,
+                colors: 0,
+                source: ObjectId::in_slot(slot, 0),
+            });
+        }
+        assert_eq!(turn.damage_sources(&[PlayerId(0)]), 2);
+        assert_eq!(turn.damage_sources(&[PlayerId(0), PlayerId(1)]), 3);
+    }
+
     #[test]
     fn damage_dealt_totals_group_by_player_combat_and_color_mask() {
         let mut turn = TurnState::new(PlayerId(0));
@@ -1727,6 +1768,7 @@ mod schedule_tests {
                 combat,
                 colors,
                 amount,
+                source: ObjectId::in_slot(seat, 0),
             });
         }
         assert_eq!(

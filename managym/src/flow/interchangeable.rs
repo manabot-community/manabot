@@ -603,7 +603,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             damage_pairs,
             damage_controllers,
             combat_hit_sources,
-            damage_dealt_this_turn: _, // seats and colors only, no object identities
+            damage_dealt_this_turn,
             damage_received_this_turn,
             attacks_this_turn: _, // per-object count compared in `same_permanent_state_cheap`
             crewed_this_turn,
@@ -659,6 +659,12 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                 }) {
                     self.mark_object(object);
                 }
+            }
+        }
+        if reads.reads(HistoryMask::DAMAGE_DEALT_LOG) {
+            // Distinct sources are counted by identity.
+            for dealt in damage_dealt_this_turn.iter().flat_map(|log| log.iter()) {
+                self.mark_object(dealt.source);
             }
         }
         if reads.reads(HistoryMask::DAMAGE_PAIRS) {

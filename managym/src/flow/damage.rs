@@ -401,6 +401,7 @@ impl Game {
                 combat,
                 amount,
                 colors,
+                source,
             });
     }
 

@@ -396,6 +396,81 @@
     "text_box": "Equipped creature gets +1/+1 and has \"Whenever this creature attacks, surveil 2.\" (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)\n{2}, Sacrifice this Equipment: Draw a card.\nEquip {2}"
   },
   {
+    "key": "mkm.case_of_the_burning_masks",
+    "scryfall_id": "29ee07df-215f-45a6-9a5a-708143d73e45",
+    "notes": [
+      "CR 720.3b: solved is a designation of the permanent, not a copiable value; it ends when the Case leaves the battlefield."
+    ],
+    "name": "Case of the Burning Masks",
+    "mana_cost": "{1}{R}{R}",
+    "types": ["Enchantment"],
+    "subtypes": ["Case"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "DealDamage", "amount": 3, "what": "Target"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "AllOf": [
+              {"Not": {"if": "SourceMatches", "designation": "solved"}},
+              {
+                "if": "Compare",
+                "left": {"value": "DamageSourcesThisTurn", "who": "You"},
+                "op": "Ge",
+                "right": 3
+              }
+            ]
+          },
+          "program": [{"effect": "Solve", "what": "This"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{0}",
+        "restrictions": {"condition": {"if": "SourceMatches", "designation": "solved"}},
+        "effects": [
+          {"effect": "Move", "what": {"LibraryTop": 3}, "to": "Exile"},
+          {
+            "effect": "SelectCards",
+            "from": "Moved",
+            "min": 1,
+            "max": 1,
+            "effects": [
+              {
+                "effect": "GrantPlay",
+                "what": "Selected",
+                "until": "ThisTurn",
+                "terms": {"play_lands": true}
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "When this Case enters, it deals 3 damage to target creature an opponent controls.\nTo solve — Three or more sources you controlled dealt damage this turn. (If unsolved, solve at the beginning of your end step.)\nSolved — Sacrifice this Case: Exile the top three cards of your library. Choose one of them. You may play that card this turn."
+  },
+  {
     "key": "mkm.case_of_the_crimson_pulse",
     "scryfall_id": "bb18b1de-bc08-4522-b891-6117a8271534",
     "name": "Case of the Crimson Pulse",
@@ -599,6 +674,73 @@
     "text_box": "When this Case enters, choose target creature you don't control. Each creature you control deals 1 damage to that creature.\nTo solve — Three or more creatures attacked this turn. (If unsolved, solve at the beginning of your end step.)\nSolved — Creatures you control get +1/+0."
   },
   {
+    "key": "mkm.case_of_the_gorgons_kiss",
+    "scryfall_id": "45e4c07a-3205-4193-8163-b0e63e6242a4",
+    "notes": [
+      "CR 720.3b: solved is a designation of the permanent, not a copiable value; it ends when the Case leaves the battlefield."
+    ],
+    "name": "Case of the Gorgon's Kiss",
+    "mana_cost": "{B}",
+    "types": ["Enchantment"],
+    "subtypes": ["Case"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "card_type": "Creature",
+                  "dealt_damage_this_turn": true
+                },
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": "Target"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "AllOf": [
+              {"Not": {"if": "SourceMatches", "designation": "solved"}},
+              {
+                "if": "Compare",
+                "left": {
+                  "value": "TurnHistory",
+                  "who": "EachPlayer",
+                  "count": "CreatureCardsPutIntoGraveyard"
+                },
+                "op": "Ge",
+                "right": 3
+              }
+            ]
+          },
+          "program": [{"effect": "Solve", "what": "This"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {"if": "SourceMatches", "designation": "solved"},
+        "modifications": [
+          {"AddTypes": ["Creature"]},
+          {"AddSubtypes": ["Gorgon"]},
+          {"SetBasePt": {"power": 4, "toughness": 4}},
+          {"AddKeywords": ["deathtouch", "lifelink"]}
+        ]
+      }
+    ],
+    "text_box": "When this Case enters, destroy up to one target creature that was dealt damage this turn.\nTo solve — Three or more creature cards were put into graveyards from anywhere this turn. (If unsolved, solve at the beginning of your end step.)\nSolved — This Case is a 4/4 Gorgon creature with deathtouch and lifelink in addition to its other types."
+  },
+  {
     "key": "mkm.case_of_the_locked_hothouse",
     "scryfall_id": "0929a1bd-e35c-4ca5-8c8c-dd304cf4b830",
     "name": "Case of the Locked Hothouse",
@@ -736,6 +878,63 @@
       }
     ],
     "text_box": "Whenever a Detective you control enters and whenever you turn a Detective you control face up, put a +1/+1 counter on it.\nTo solve — You control three or more Detectives. (If unsolved, solve at the beginning of your end step.)\nSolved — If one or more tokens would be created under your control, those tokens plus a Clue token are created instead."
+  },
+  {
+    "key": "mkm.case_of_the_ransacked_lab",
+    "scryfall_id": "16a9a596-61de-4fcf-aae0-41836c3deca5",
+    "notes": [
+      "CR 720.3b: solved is a designation of the permanent, not a copiable value; it ends when the Case leaves the battlefield."
+    ],
+    "name": "Case of the Ransacked Lab",
+    "mana_cost": "{2}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Case"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "AllOf": [
+              {"Not": {"if": "SourceMatches", "designation": "solved"}},
+              {
+                "if": "Compare",
+                "left": {
+                  "value": "SpellsCastThisTurn",
+                  "who": "You",
+                  "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+                },
+                "op": "Ge",
+                "right": 4
+              }
+            ]
+          },
+          "program": [{"effect": "Solve", "what": "This"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+          },
+          "intervening_if": {"if": "SourceMatches", "designation": "solved"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {
+          "subject": "Spells",
+          "predicate": {"card_types_any": ["Instant", "Sorcery"]},
+          "origin": "Any"
+        },
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      }
+    ],
+    "text_box": "Instant and sorcery spells you cast cost {1} less to cast.\nTo solve — You've cast four or more instant and sorcery spells this turn. (If unsolved, solve at the beginning of your end step.)\nSolved — Whenever you cast an instant or sorcery spell, draw a card."
   },
   {
     "key": "mkm.case_of_the_shattered_pact",

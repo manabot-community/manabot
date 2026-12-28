@@ -326,6 +326,7 @@ pub(crate) const PLAYER_HISTORY_WITNESS: PlayerTurnHistory = PlayerTurnHistory {
     foods_sacrificed: 1,
     artifacts_sacrificed: 1,
     descended: 1,
+    creature_cards_put_into_graveyard: 1,
 };
 
 fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
@@ -593,6 +594,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         NoncombatDamageTaken, PlaysOutsideHand,
         CardsLeftGraveyard, CardsPutIntoExile, TokensCreated, DilemmasFaced,
         PermanentsReturnedToHand, CreaturesLeft, CreaturesExiled, FoodsSacrificed, ArtifactsSacrificed, Descended,
+        CreatureCardsPutIntoGraveyard,
     );
     witnesses!(out, HistoryTurn; ThisTurn, LastTurn);
     register_rules(

@@ -322,6 +322,7 @@ class PlayerTurnHistoryView(ProtocolModel):
     foods_sacrificed: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     artifacts_sacrificed: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     descended: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    creature_cards_put_into_graveyard: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     proliferated: bool = Field(default=False, exclude_if=lambda value: not value)
     counters_put_on_creatures: UInt32 = Field(
         default=0, exclude_if=lambda value: not value

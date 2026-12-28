@@ -3257,6 +3257,9 @@
           "counters_put_on_creatures": {
             "kind": "attribute"
           },
+          "creature_cards_put_into_graveyard": {
+            "kind": "attribute"
+          },
           "creatures_died": {
             "kind": "attribute"
           },
