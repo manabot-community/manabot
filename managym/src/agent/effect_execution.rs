@@ -1472,7 +1472,7 @@ impl<'a, 'game> Projection<'a, 'game> {
                 batch.cursor,
             )
         });
-        for pending in &batch.events {
+        for pending in batch.events.iter() {
             self.field(field::EVENT_ORDINAL, &pending.ordinal);
             match &pending.event {
                 ProposedEvent::Damage {
@@ -1767,10 +1767,10 @@ impl<'a, 'game> Projection<'a, 'game> {
                     format!("from {}", sources.join(", "))
                 });
             }
-            if pending.riot_owed > 0 {
-                self.field(field::RIOT_CHOICES_REMAINING, &pending.riot_owed);
+            if pending.extras().riot_owed > 0 {
+                self.field(field::RIOT_CHOICES_REMAINING, &pending.extras().riot_owed);
             }
-            for &(kind, count) in pending.copy_counters.iter().flat_map(|c| c.iter()) {
+            for &(kind, count) in pending.extras().copy_counters.iter().flat_map(|c| c.iter()) {
                 self.field_with_note(field::COPY_ENTRY_COUNTERS, &(kind, count), || {
                     counted_counters(kind, count as i64)
                 });

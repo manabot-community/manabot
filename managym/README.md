@@ -349,12 +349,11 @@ compute the requested facts from the actual face.
   `ForEachColor` and Endure save just the program suffix and the binding
   to restore. They share the enclosing scope and results. See
   [execution frames](../docs/engine.md#resolution-contracts).
-- **Event-graph batches** in [`flow/proposed_event.rs`](src/flow/proposed_event.rs)
-  keep an append-only `SmallVec<[EventNode; 1]>` and execution
-  `order: SmallVec<[EventId; 1]>` with boxed `EventExtras` and
-  `BatchResources`. Replacements return `Rewrite::{Keep, Replace, Split,
-  Suppress, Ask}`, keeping `EventId` handles stable across splits and running
-  ordinary single-event commits on the stack with no heap allocation.
+- **Event batches** in [`flow/proposed_event.rs`](src/flow/proposed_event.rs)
+  keep proposals in an append-only `EventGraph`. Each `EventId` stays valid
+  when a replacement splits a hit or expands a token creation into entries.
+  The first node, its place in execution order and its first applied
+  replacement all fit inline.
 - **Unified payment solver** in [`flow/mana/problem.rs`](src/flow/mana/problem.rs)
   pairs a borrowed `PaymentModel` supply snapshot with one candidate demand in
   `PaymentProblem<'a>`, owning the five-tier dispatch (`direct` →
@@ -2067,14 +2066,14 @@ frame hands results back to its parent, resumes a saved caller decision, or
 finishes a state-based batch. Completion events fire before the caller's suffix;
 Scry and Surveil wait for every partition and ordering choice. `run_execution`
 drains any pending `EventBatch` on the active frame before exposing the next
-decision. Each `EventBatch` holds an append-only list of `EventNode`s keyed by
-stable `EventId`, their execution `order`, boxed mechanic-specific `EventExtras`,
-and optional `BatchResources` (redirection shield budgets and taken entry
-objects) until replacement choices and consequent linked returns finish. The
-affected player chooses each replacement; replacements return
-`Rewrite::{Keep, Replace, Split, Suppress, Ask}` and applicability is recomputed
-after every transformation. No member commits until the complete batch is ready.
-Native obligation code 29 names this choice, with source-specific labels and focus.
+decision. Each `EventBatch` visits its `EventNode`s in execution order.
+Nodes allocate `EventExtras` only for rules that need them. The batch shares
+`BatchResources` across entrants reserving objects and across damage splits
+waiting for their parent hit to finish its replacement round.
+`Rewrite::{Keep, Replace, Split, Suppress, Ask}` tells the engine when to
+recheck applicability or ask for a choice. The affected player chooses the
+replacement order (native obligation code 29), with source-specific labels
+and focus. No member commits until the complete batch is ready.
 
 Entry replacement filters apply continuous effects to the proposed permanent
 while battlefield counts still describe the position before the batch.
@@ -2098,8 +2097,8 @@ entry and Surveil movement use this owner. SBA progress distinguishes stable,
 changed and pending; a pending turn action cannot enter priority stabilization.
 Caller-less immediate batches (`complete_immediate_batch`,
 `apply_immediate_event`) auto-decline optional entry copies and declinable
-replacements and return `Err(AgentError)` if a mandatory choice is required
-without a retained caller. Sacrifice facts match their
+replacements. Mandatory choices require a retained caller.
+Sacrifice facts match their
 pre-move subjects after replacement choices and before any batch member leaves;
 trigger placement still waits for resolution. Policy inputs link visible
 results and proposals to the resolving program. Each frame that reads a departed

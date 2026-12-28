@@ -6396,23 +6396,30 @@ each source. Angels of Vitality replace that source's gain before the damage
 batch commits.
 
 Inside [`flow/proposed_event.rs`](../managym/src/flow/proposed_event.rs), an
-`EventBatch` stores an append-only `SmallVec<[EventNode; 1]>` alongside its
-execution `order: SmallVec<[EventId; 1]>` and optional boxed `BatchResources`.
-Each `EventNode` carries a stable batch-local `EventId`, its source proposal
-`ordinal` (shared by split siblings), and boxed `EventExtras` for cold entry,
-damage, destroy, draw, and move fields. Replacements return
-`Rewrite::{Keep, Replace, Split, Suppress, Ask}`: doubling a single Lightning
-Bolt with Twinflame Tyrant edits that node in place (`Rewrite::Replace`) with
-zero heap allocation via `try_commit_single_event`, while redirecting 2 of 4
-damage with Harm's Way or splitting damage with Nomads en-Kor appends child
-`EventNode`s (`Rewrite::Split`), inserts their `EventId`s into `order`, and
-deducts the shield's remaining budget from `BatchResources` without
-invalidating other `RedirectionRecipient` `EventId`s. Caller-less immediate
-batches (`complete_immediate_batch`, `apply_immediate_event`) continue to
-decline optional entry copies and declinable replacements and return
-`Err(AgentError)` instead of panicking if they reach a mandatory choice.
-[`state/hash.rs`](../managym/src/state/hash.rs) preserves the v61 layout of
-suspended batches and redirections.
+`EventBatch` owns an `EventGraph` with append-only `nodes` and a separate
+execution `order`. An `EventId` identifies a node by its slot. Its `ordinal`
+identifies the original proposal, which split siblings share. Only the
+position in `order` determines which result belongs to each live node.
+Token creation and milling replace a proposal in that order with its entries
+or moves. Retired proposals stay out of decisions, observations and replay
+hashes.
+
+Doubling one Lightning Bolt with Twinflame Tyrant edits its node in place
+(`Rewrite::Replace`). The node, order and applied replacement stay inline.
+Harm's Way and Nomads en-Kor can redirect part of a hit (`Rewrite::Split`).
+The new node inherits exactly the replacements applied at the split.
+`BatchResources` holds redirected portions until their parent finishes its
+round and records the objects reserved by simultaneous entrants.
+`RedirectionAllocation` tracks the remaining shield as its controller
+divides it. The engine spends the shield once for the division and visits
+recipients in order by stable ID.
+
+Caller-less immediate batches (`complete_immediate_batch`,
+`apply_immediate_event`) decline optional entry copies and declinable
+replacements. Mandatory choices require a retained caller.
+[`state/hash/event.rs`](../managym/src/state/hash/event.rs) preserves the
+v61 layout of suspended batches. Redirection recipients serialize the
+positions they had when the choice was offered.
 
 `Effect::Connive { what, count }` evaluates N once as the instruction resolves
 (CR 608.2h). For N ≤ 0, there is no event to replace or trigger on
@@ -7046,7 +7053,7 @@ shuffles.
 | Turn, priority, stack, combat | [`managym/src/flow/`](../managym/src/flow/) |
 | Decisions and forced play | `Game::tick`, `publish_action_space` in [`flow/tick.rs`](../managym/src/flow/tick.rs) |
 | Execution frames | `Execution`, `Frame`, `FrameEnv`, `ReturnAction` in [`flow/decision.rs`](../managym/src/flow/decision.rs) |
-| Proposed event batches | `EventBatch`, `EventNode`, `EventId`, `Rewrite` in [`flow/proposed_event.rs`](../managym/src/flow/proposed_event.rs) |
+| Proposed event batches | `EventBatch`, `EventGraph`, `EventNode`, `EventId`, `Rewrite` in [`flow/proposed_event.rs`](../managym/src/flow/proposed_event.rs) |
 | Payment solver | `PaymentProblem`, `PaymentModel` in [`flow/mana/problem.rs`](../managym/src/flow/mana/problem.rs) and [`flow/mana.rs`](../managym/src/flow/mana.rs) |
 | Decision view | `Game::try_decision_view` in [`decision_view.rs`](../managym/src/decision_view.rs) |
 | Hidden information | `KnowledgeState`, `Audience` in [`flow/knowledge.rs`](../managym/src/flow/knowledge.rs) |

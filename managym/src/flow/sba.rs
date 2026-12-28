@@ -393,7 +393,7 @@ impl Game {
             // the batch says what happens.
             let batch = self.event_batch(EventBinding::Deaths, events);
             if !batch.events.is_empty() {
-                for pending in &batch.events {
+                for pending in batch.events.iter() {
                     // Chapter sacrifices follow the candidates and carry no rule.
                     if let Some(&(object, rule)) = candidates.get(pending.ordinal) {
                         self.presentation_rule(object, rule);

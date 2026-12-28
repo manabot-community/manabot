@@ -3752,12 +3752,12 @@ impl Game {
                 }
             }
             EventBinding::Moved { .. } => {
-                let is_discard = |event: &super::proposed_event::PendingEvent| matches!(&event.event, super::proposed_event::ProposedEvent::ZoneMove { entry, .. } if entry.discard.is_some());
+                let is_discard = |event: &super::proposed_event::EventNode| matches!(&event.event, super::proposed_event::ProposedEvent::ZoneMove { entry, .. } if entry.discard.is_some());
                 if batch.events.iter().any(is_discard) {
                     frame.results_mut().hidden_this_way = batch.discards_into_library(results);
                     frame.results_mut().this_way = results
                         .iter()
-                        .zip(&batch.events)
+                        .zip(batch.events.iter())
                         .filter(|(_, event)| is_discard(event))
                         .flat_map(|(result, _)| result.arrivals())
                         .collect();
@@ -3798,11 +3798,11 @@ impl Game {
                 let miracle =
                     batch
                         .events
-                        .first()
+                        .get(0)
                         .zip(results.first())
                         .and_then(|(draw, result)| match draw.event {
                             ProposedEvent::Draw { player, .. }
-                                if draw.instead.is_none()
+                                if draw.extras().instead.is_none()
                                     && self.state.turn.history[player.0].cards_drawn == 1 =>
                             {
                                 self.miracle_reveals(player, result.arrivals().into_iter().next()?)
@@ -3810,14 +3810,14 @@ impl Game {
                             _ => None,
                         });
                 let instead =
-                    batch.events.into_iter().next().and_then(|draw| {
+                    batch.events.into_first().and_then(|draw| {
                         if let (None, ProposedEvent::Draw { player, .. }, Some(&(next, _))) =
-                            (&draw.instead, draw.event, owed.front())
+                            (&draw.extras().instead, &draw.event, owed.front())
                         {
-                            if next == player
+                            if next == *player
                                 && self.state.players[player.0].drew_when_empty
-                                && self.state.zones.size(ZoneType::Library, player) == 0
-                                && !self.draw_replacements(player).any(|candidate| {
+                                && self.state.zones.size(ZoneType::Library, *player) == 0
+                                && !self.draw_replacements(*player).any(|candidate| {
                                     !frame.env.applied_replacements.as_ref().is_some_and(
                                         |applied| applied.contains(&candidate.identity),
                                     )
@@ -3827,7 +3827,7 @@ impl Game {
                                 owed.pop_front();
                             }
                         }
-                        draw.instead
+                        draw.extras.and_then(|extras| extras.instead)
                     });
                 // A replaced draw runs its replacement's instructions first
                 // (CR 614.6), then the draws still owed; the batch after them
@@ -3841,12 +3841,12 @@ impl Game {
                 }
             }
             EventBinding::Connive => {
-                let Some(pending) = batch.events.into_iter().next() else {
+                let Some(pending) = batch.events.into_first() else {
                     return;
                 };
                 // This event was replaced (CR 614.6). The replacement's
                 // own connive, if any, announces its own completion.
-                if let Some(instead) = pending.instead {
+                if let Some(instead) = pending.extras.and_then(|extras| extras.instead) {
                     frame.push(*instead, ReturnAction::Return);
                 } else if let ProposedEvent::Connive {
                     count,
@@ -5064,7 +5064,10 @@ impl Game {
                     .batch
                     .as_mut()
                     .expect("retained meld departure");
-                batch.events[batch.cursor].second_card_first = Some(*mode == 1);
+                batch.events[batch.cursor]
+                    .extras
+                    .get_or_insert_default()
+                    .second_card_first = Some(*mode == 1);
                 self.run_frame(suspended.execution);
                 Ok(())
             }

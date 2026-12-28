@@ -7969,23 +7969,7 @@ impl Game {
                     match &mut merged {
                         None => merged = Some(batch),
                         Some(merged) => {
-                            // Instructions binding differently read nothing back.
-                            if merged.binding != batch.binding {
-                                merged.binding = super::proposed_event::EventBinding::None;
-                            }
-                            // Proposal ordinals stay distinct across instructions.
-                            let offset = merged
-                                .events
-                                .iter()
-                                .map(|event| event.ordinal + 1)
-                                .max()
-                                .unwrap_or(0);
-                            merged
-                                .events
-                                .extend(batch.events.into_iter().map(|mut event| {
-                                    event.ordinal += offset;
-                                    event
-                                }));
+                            merged.merge_proposals(batch);
                         }
                     }
                 }

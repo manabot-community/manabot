@@ -14481,6 +14481,11 @@ fn harms_way_allocation_projects_to_its_controller_only() {
         game.action_space()
     );
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    // compatibility: remove in 0.5.0 (v61 suspended allocation).
+    assert_eq!(
+        blake3::hash(&serde_json::to_vec(&game.state.suspended_decision).unwrap()).to_string(),
+        "4a0211ac9b326a926701bdb492ca2e807643f641d3284044b7b96b6060ed130b"
+    );
     let definition = game.state[ogres[0]].definition_id.0;
 
     for card_frames in [false, true] {

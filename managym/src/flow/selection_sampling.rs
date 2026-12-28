@@ -1223,11 +1223,11 @@ impl Game {
             {
                 rebind(reordered.iter_mut(), objects);
             }
-            for pending in &mut batch.events {
+            batch.events.for_each_mut(|pending| {
                 if let ProposedEvent::ZoneMove { object_id, .. } = &mut pending.event {
                     rebind(std::iter::once(object_id), objects);
                 }
-            }
+            });
         }
         if let Some(scope) = &mut frame.scope {
             rebind(scope.selected.iter_mut(), objects);

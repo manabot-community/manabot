@@ -35,7 +35,7 @@ use crate::{
         payment::{CostComponent, Help, Operation, Payment, PaymentProgress},
         priority::PriorityState,
         proposed_event::{
-            DiscardCause, EntryFace, EntryQuestion, EventBatch, EventBinding, PendingEvent,
+            DiscardCause, EntryFace, EntryQuestion, EventBatch, EventBinding, EventNode,
             ProposedDamageTarget, ProposedEvent, ReplacementId, ZoneEntry,
         },
         statics::{CharacteristicDetails, Characteristics},
@@ -1864,15 +1864,14 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             cursor: _,
             binding,
         } = batch;
-        for pending in events {
-            let PendingEvent {
+        for pending in events.iter() {
+            let EventNode {
                 event,
                 sacrifice,
                 applied,
-                instead,
                 ..
             } = pending;
-            if let Some(instead) = instead {
+            if let Some(instead) = &pending.extras().instead {
                 self.walk_effect_frame(instead);
             }
             match event {

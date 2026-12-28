@@ -8,7 +8,7 @@ use crate::{
         decision::Decision,
         game::Game,
         proposed_event::{
-            BatchProgress, CounterProvenance, EventBinding, EventCause, PendingEvent,
+            BatchProgress, CounterProvenance, EventBinding, EventCause, EventNode,
             ProposedDamageTarget, ProposedEvent, ReplacementCandidate, ReplacementId, TokenSource,
             ZoneEntry,
         },
@@ -217,7 +217,7 @@ fn unique_ids(ids: impl IntoIterator<Item = ReplacementId>, kind: &str) -> Resul
     Ok(())
 }
 
-fn audit_round(pending: &PendingEvent, raw: &[ReplacementCandidate]) -> Result<(), String> {
+fn audit_round(pending: &EventNode, raw: &[ReplacementCandidate]) -> Result<(), String> {
     unique_ids(raw.iter().map(|c| c.identity), "candidate")?;
     unique_ids(pending.applied.iter().copied(), "applied")
 }
@@ -242,23 +242,16 @@ fn audit_proposal(
     // Inspect the real replacement loop, including singleton effects that
     // never produce a decision. Do not commit these exploratory proposals.
     loop {
-        let question = game.member_question::<true>(
-            0,
-            &mut batch.events[0],
-            &batch.binding,
-            None,
-            &[],
-            |pending, raw| {
-                rounds += 1;
-                checked.candidates += raw.len();
-                fault = if rounds > MAX_ROUNDS {
-                    Some(format!("exceeded {MAX_ROUNDS} replacement rounds"))
-                } else {
-                    audit_round(pending, raw).err()
-                };
-                fault.is_none()
-            },
-        );
+        let question = game.member_question::<true>(0, &mut batch, None, |pending, raw| {
+            rounds += 1;
+            checked.candidates += raw.len();
+            fault = if rounds > MAX_ROUNDS {
+                Some(format!("exceeded {MAX_ROUNDS} replacement rounds"))
+            } else {
+                audit_round(pending, raw).err()
+            };
+            fault.is_none()
+        });
         let pending = &batch.events[0];
         if let Some(error) = fault {
             return Err(format!("{name} at {:?}: {error}", pending.event));

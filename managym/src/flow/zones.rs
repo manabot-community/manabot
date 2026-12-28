@@ -17,8 +17,8 @@ use crate::{
         game::{CastChoices, Game},
         identity::{DepartedObject, LatestAppearance, Transition},
         proposed_event::{
-            EntryFace, EventBatch, EventBinding, EventResult, LibraryDeparture, MadnessMove,
-            MoveContext, PendingEvent, ProposedEvent, ReplacementId, ZoneEntry,
+            EntryFace, EventBatch, EventBinding, EventNode, EventResult, LibraryDeparture,
+            MadnessMove, MoveContext, ProposedEvent, ReplacementId, ZoneEntry,
         },
         statics::{Asker, BoardFeature, LayerBoard},
         trigger::{DelayedTrigger, DelayedTriggerEvent},
@@ -1479,13 +1479,13 @@ impl Game {
     /// member of the simultaneous batch has moved (CR 713.8).
     pub(super) fn meld_order_choice(
         &self,
-        pending: &PendingEvent,
+        pending: &EventNode,
         effect_controller: Option<PlayerId>,
     ) -> Option<Decision> {
         let ProposedEvent::ZoneMove { object_id, to, .. } = pending.event else {
             return None;
         };
-        if pending.second_card_first.is_some() {
+        if pending.extras().second_card_first.is_some() {
             return None;
         }
         let second = self.state.zones.melded_card(object_id)?;

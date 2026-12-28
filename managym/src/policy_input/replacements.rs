@@ -152,7 +152,7 @@ impl Projection<'_> {
     /// The answers of a simultaneous move belong to their own public
     /// entrants, including tokens that have not acquired a zone yet.
     fn answered_entries(&mut self, batch: &EventBatch) -> Result<(), PolicyInputError> {
-        for pending in &batch.events {
+        for pending in batch.events.iter() {
             if let ProposedEvent::ZoneMove {
                 object_id,
                 from,
@@ -735,8 +735,8 @@ impl Projection<'_> {
             .batch
             .as_ref()
             .ok_or_else(|| PolicyInputError::projection("missing replacement batch"))?;
-        let damage_source = |member: usize| match batch.events.get(member).map(|e| &e.event) {
-            Some(ProposedEvent::Damage { source, .. }) => *source,
+        let damage_source = |member| match &batch.events.by_id(member).event {
+            ProposedEvent::Damage { source, .. } => *source,
             _ => None,
         };
         for recipient in &allocation.recipients {

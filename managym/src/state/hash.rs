@@ -37,6 +37,7 @@ use crate::{
 };
 
 mod card_keys;
+mod event;
 mod frame;
 pub(crate) use card_keys::CardKeys;
 
