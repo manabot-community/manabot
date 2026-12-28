@@ -1830,6 +1830,26 @@
     "text_box": "({T}: Add {G} or {U}.)\nThis land enters tapped.\nWhen this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
   },
   {
+    "key": "mkm.hide_in_plain_sight",
+    "scryfall_id": "1d2c69f3-3c83-41e9-b389-21235a2dc5cd",
+    "name": "Hide in Plain Sight",
+    "mana_cost": "{3}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": 5},
+        "min": 2,
+        "max": 2,
+        "effects": [
+          {"effect": "Move", "cloaked": true, "what": "Selected", "to": "Battlefield"},
+          {"effect": "Move", "library_end": "BottomRandom", "what": "Unselected", "to": "Library"}
+        ]
+      }
+    ],
+    "text_box": "Look at the top five cards of your library, cloak two of them, and put the rest on the bottom of your library in a random order. (To cloak a card, put it onto the battlefield face down as a 2/2 creature with ward {2}. Turn it face up any time for its mana cost if it's a creature card.)"
+  },
+  {
     "key": "mkm.hustle_bustle",
     "scryfall_id": "5f664827-e22e-43af-82f1-861b3c7607f1",
     "name": "Hustle // Bustle",

@@ -6117,6 +6117,44 @@ mod murders_part_two {
         crate::assert_surveil_one(&mut s);
     }
 
+    /// Hide in Plain Sight cloaks the two chosen cards of the top five: they
+    /// enter face down, and the other three go to the bottom of the library.
+    #[test]
+    fn hide_in_plain_sight_cloaks_two_of_the_top_five() {
+        use crate::support::{game::pin_library_top, inspect::now, play::select_card};
+        let mut s = five_color_setup(&["Hide in Plain Sight", "Gray Ogre"]);
+        let top = pin_library_top(
+            &mut s,
+            0,
+            &["Gray Ogre", "Forest", "Island", "Swamp", "Mountain"],
+        );
+        s.set_player_mana_pool(0, "3G");
+        let spell = force_new_card_in_hand(&mut s, 0, "Hide in Plain Sight");
+        let library = s.zone_size(0, ZoneType::Library);
+        let battlefield = s.zone_size(0, ZoneType::Battlefield);
+        cast_card(&mut s, spell);
+        resolve_top(&mut s);
+        select_card(&mut s, top[0]);
+        select_card(&mut s, top[3]);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Battlefield), battlefield + 2);
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - 2);
+        for card in [top[0], top[3]] {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+            assert!(s.game().state[now(&s, card)].is_face_down());
+        }
+        let library_cards = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, managym::state::game_object::PlayerId(0))
+            .to_vec();
+        let bottom: Vec<_> = library_cards.iter().take(3).copied().collect();
+        for card in [top[1], top[2], top[4]] {
+            assert!(bottom.contains(&now(&s, card)));
+        }
+    }
+
     /// They Went This Way fetches a basic tapped, then investigates; declining
     /// the search still investigates.
     #[test]
