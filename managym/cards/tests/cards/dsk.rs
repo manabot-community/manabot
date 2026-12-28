@@ -16065,6 +16065,25 @@ fn oblivious_bookworm_skips_the_discard_after_you_turned_a_permanent_face_up() {
     assert_eq!(bookworm_end_step_result(&mut s, true), (1, 0));
 }
 
+/// CR 701.40g: a manifested instant can't be turned face up, so Bookworm's
+/// face-up condition stays unmet and the discard happens.
+#[test]
+fn oblivious_bookworm_is_not_satisfied_by_a_manifested_instant() {
+    let mut s = bookworm_end_step(&["Lightning Bolt"]);
+    let card = pin_top(&mut s, &["Lightning Bolt"])[0];
+    s.game_mut().manifest(card, PlayerId(0));
+    s.game_mut().state.turn.history[0].face_down_permanents_entered = 0;
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "3R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!crate::support::inspect::has_action(&s, |a| matches!(
+        a,
+        Action::TurnFaceUp { .. }
+    )));
+    assert_eq!(s.game().state.turn.history[0].permanents_turned_face_up, 0);
+    assert_eq!(bookworm_end_step_result(&mut s, true), (0, 1));
+}
+
 /// Cranial Insertion 4298#q3: Shards that became copies of Oblivious Bookworm
 /// stop being copies as the end step begins, before "at the beginning of your
 /// end step" triggers look for them. The returned Bookworm enters after the
