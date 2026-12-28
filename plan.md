@@ -484,3 +484,4 @@ For `ship-review` (below the `## Review targets` bar for this Task):
 - Pass D: sampling morph/disguise test committed (`face_down_spells_are_dealt_only_cards_with_their_own_face_down_keyword`, engine lib, passes). Open: ability-loss disguise turn-up witness + mkm.jsonl rulings 5208004a2c18/68f0e811c54a, Illicit Masquerade x3, target 6 rest, target 7.
 - Pass E: ability-loss/cloaked turn-up witness + rulings committed. Open: Illicit Masquerade x3, target 6 rest, target 7.
 - Pass F: Illicit Masquerade witnesses (external counter, no-counter creature) committed, fmt clean. Token/leaves-graveyard witnesses skipped (no token helper; leaving-graveyard covered by no-target test). Open: target 6 rest (Blood Spatter external sacrifice), target 7.
+- Pass G: Blood Spatter external-removal witness committed (target 6 done). Open: target 7 (rebuild, printings/fixture/census, rulings mkm+soi, fmt/clippy/coverage).
