@@ -1167,13 +1167,14 @@ def report() -> Report:
     return Report(
         title="Stage 2.1 Deckbuilder Sprint: Two-Stage ExIt + Deck-to-Board JEPA vs. BC Control",
         summary=(
-            "Pre-committed Stage 2.1 study comparing zero-human-data Self-Supervised "
-            "ExIt (Arm 1), Self-Supervised ExIt + Matchup-Conditioned Deck-to-Board "
-            "JEPA at T4/T6/T8 (Arm 2), and disjoint 5-set Human-BC -> ExIt control "
-            "(Arm 3) using a two-stage CatalogTokens deckbuilder on frozen geo-fast u2500."
+            "Two-stage nonbasic/basic separation eliminated greedy basic flooding "
+            "(stop@40 = 100%, bc-kickstart = 17.1 lands), but Stage 2 basic-land CE "
+            "stayed pinned at ln(5) = 1.609 (uniform 5-color basics) under 5! WUBRG "
+            "symmetry and unmasked full-pool attention, capping all arms at 16.9-24.7% "
+            "vs 7-win human builds (~$4.50 Colab, ~25.5k paired MLX games)."
         ),
         tier="experiment",
-        verdict="open",
+        verdict="inconclusive",
         baseline="bc-exit",
         clock="training_seconds",
         score=Score(table="plays", value="score", reference=0.5, range=(0, 1)),
