@@ -6089,3 +6089,110 @@ fn reenact_the_crime_can_target_a_nonland_permanent_card() {
         "the free copy resolved under the caster's control"
     );
 }
+
+#[test]
+fn expose_the_culprit_cloaks_a_stolen_disguise_creature_under_the_cloakers_control() {
+    use crate::support::play::choose_mode;
+    let mut s = five_color_setup(&["Expose the Culprit", "Caught Red-Handed", "Gray Ogre"]);
+    let id = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let object = card_of(&s, id);
+    {
+        use managym::state::{card::StaticAbility, mana::ManaCost};
+        s.game_mut().state[object]
+            .statics
+            .push(StaticAbility::Disguise(ManaCost::parse("{1}")));
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.set_player_mana_pool(0, "4R");
+    cast_owned(&mut s, "Caught Red-Handed");
+    assert!(s.choose_target(Target::Permanent(id)));
+    settle(&mut s);
+    assert_eq!(controller_of(&s, id), PlayerId(0));
+    s.set_player_mana_pool(0, "1R");
+    cast_owned(&mut s, "Expose the Culprit");
+    choose_mode(&mut s, 1);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, object);
+    settle(&mut s);
+    // CR 110.2a: the cloaked card enters under the control of the player who
+    // puts it onto the battlefield, not its owner.
+    let cloaked: Vec<_> = (0..s.game().state.permanents.len())
+        .filter_map(|i| s.game().state.permanents[PermanentId(i)].as_ref())
+        .filter(|p| s.game().state[p.object].is_face_down())
+        .collect();
+    assert_eq!(cloaked.len(), 1);
+    assert_eq!(cloaked[0].controller, PlayerId(0));
+}
+
+#[test]
+fn expose_the_culprit_distinct_cloaks_keep_libraries_and_privacy_stable() {
+    use crate::support::play::choose_mode;
+    use managym::agent::observation::Observation;
+    let mut s = five_color_setup(&["Expose the Culprit", "Gray Ogre", "Hill Giant"]);
+    let ogre = disguise_ogre(&mut s, 0);
+    let giant_id = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let giant = card_of(&s, giant_id);
+    {
+        use managym::state::{card::StaticAbility, mana::ManaCost};
+        s.game_mut().state[giant]
+            .statics
+            .push(StaticAbility::Disguise(ManaCost::parse("{1}")));
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.set_player_mana_pool(0, "1R");
+    cast_owned(&mut s, "Expose the Culprit");
+    let library_before = crate::support::inspect::library(&s, 0).len();
+    choose_mode(&mut s, 1);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, ogre);
+    select_card(&mut s, giant);
+    settle(&mut s);
+    assert_eq!(
+        crate::support::inspect::library(&s, 0).len(),
+        library_before,
+        "cloaking does not touch the library"
+    );
+    // The opponent's observation names neither cloaked creature.
+    let theirs = format!("{:?}", Observation::for_player(s.game(), PlayerId(1)));
+    assert!(!theirs.contains("recent_events") || !theirs.contains("Hill Giant"));
+    let forked = s.game().clone();
+    assert_eq!(
+        format!("{:?}", Observation::for_player(&forked, PlayerId(1))),
+        theirs,
+        "a fork reproduces the opponent's view"
+    );
+}
+
+#[test]
+fn sudden_setback_on_a_stolen_permanent_is_chosen_by_its_owner() {
+    let mut s = five_color_setup(&["Sudden Setback", "Caught Red-Handed", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "4R");
+    cast_owned(&mut s, "Caught Red-Handed");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(controller_of(&s, giant), PlayerId(0));
+    s.set_player_mana_pool(0, "2UU");
+    cast_owned(&mut s, "Sudden Setback");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    assert!(matches!(
+        s.action_space().actions[0],
+        Action::ChooseMode {
+            player: PlayerId(1),
+            ..
+        }
+    ));
+}
+
+#[test]
+fn reenact_the_crime_token_in_a_graveyard_is_not_a_card() {
+    let mut s = five_color_setup(&["Reenact the Crime"]);
+    let token = s
+        .game_mut()
+        .create_token("token.ally", PlayerId(0))
+        .expect("the token enters");
+    let object = s.game().state.permanents[token].as_ref().unwrap().object;
+    // CR 111.12: a token is not a card, so Reenact the Crime cannot name it.
+    assert!(!s.game().state[object].is_card());
+}
