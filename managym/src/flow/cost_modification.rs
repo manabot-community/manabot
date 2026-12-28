@@ -307,7 +307,7 @@ impl Game {
         cast.spell(&self.state[object]).payment_costs().any(|cost| {
             matches!(
                 cost,
-                crate::state::ability::PaymentCost::CollectEvidenceTargets
+                crate::state::ability::PaymentCost::CollectEvidenceValue(_)
             )
         }) || cast
             .spell(&self.state[object])

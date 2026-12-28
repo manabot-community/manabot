@@ -23,13 +23,13 @@ use crate::state::stack_object::TargetAnswers;
 use std::{borrow::Cow, collections::HashSet, ops::RangeInclusive, sync::Arc};
 
 use crate::compiler::{self, FactMask};
-use crate::state::bound_program::{BoundProgram, CastConditions};
+use crate::state::bound_program::{BoundProgram, CastConditions, ClauseId};
 use crate::{
     agent::action::{Action, AgentError},
     cards::tokens::public_activation,
     flow::{
         cast_permission::{PlayGrant, PlayPermission, PlayRoute},
-        decision::{CastOffer, Frame, RootCompletion},
+        decision::{CastOffer, Frame, ResolutionTarget, RootCompletion},
         event::GameEvent,
         game::{
             ActivatedTargeting, ActivationSource, CastAlternative, CastChoiceStep, CastChoices,
@@ -1554,17 +1554,17 @@ impl Game {
             };
             components.extend(CostComponent::resolving_toward(&cost, toward));
         }
-        if spell
-            .payment_costs()
-            .any(|cost| matches!(cost, PaymentCost::CollectEvidenceTargets))
-        {
-            components.push(CostComponent::CollectEvidence {
-                min_value: self.targeted_mana_value(targets.unwrap_or_default()),
-                value: 0,
-                linked: false,
-            });
-        }
-        let mut owe = |cost: &PaymentCost| components.extend(CostComponent::for_cast(cost, cast.x));
+        let mut owe = |cost: &PaymentCost| match cost {
+            // CR 701.59a, 601.2c, f: read once targets are chosen; zero before.
+            PaymentCost::CollectEvidenceValue(value) => {
+                components.push(CostComponent::CollectEvidence {
+                    min_value: self.announced_value(value, object, cast.x.into(), targets) as u16,
+                    value: 0,
+                    linked: false,
+                })
+            }
+            _ => components.extend(CostComponent::for_cast(cost, cast.x)),
+        };
         spell.payment_costs().for_each(&mut owe);
         // Costs lock before payment can move a revealed card out of hand.
         for (_, revealed) in cast.announced_costs.spliced() {
@@ -1711,19 +1711,31 @@ impl Game {
             .unwrap_or_default()
     }
 
-    /// Total mana value of the distinct permanents among `targets` (CR 115.3).
-    fn targeted_mana_value(&self, targets: &[Target]) -> u16 {
-        let mut seen = Vec::new();
-        targets
+    /// A cost amount read from the spell's chosen `targets` (CR 601.2c, f).
+    fn announced_value(
+        &self,
+        value: &EffectValue,
+        object: ObjectId,
+        x: i32,
+        targets: Option<&[Target]>,
+    ) -> i32 {
+        let mut frame = Frame::at_announcement(
+            self.state[object].owner,
+            Some(AbilitySource::exact(object)),
+            x,
+            false,
+        );
+        frame.targets.slots = targets
+            .unwrap_or_default()
             .iter()
-            .filter_map(|target| match target {
-                Target::Permanent(id) if !seen.contains(id) => {
-                    seen.push(*id);
-                    Some(self.permanent_mana_value(*id).max(0) as u16)
-                }
-                _ => None,
+            .map(|&target| ResolutionTarget {
+                target,
+                clause: ClauseId::default(),
+                legal: true,
+                division: 0,
             })
-            .sum()
+            .collect();
+        self.effect_value(value, &frame).clamp(0, i32::from(u16::MAX))
     }
 
     /// The mana obligation before hybrid choices that affect the total cost.

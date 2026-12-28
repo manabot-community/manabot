@@ -596,7 +596,7 @@ impl CostComponent {
             | PaymentCost::RemoveCountersValue { .. }
             | PaymentCost::ObjectManaCost { .. } => Vec::new(),
             // Owed from the spell's targets by `spell_cost_branches_targeting`.
-            PaymentCost::CollectEvidenceTargets => Vec::new(),
+            PaymentCost::CollectEvidenceValue(_) => Vec::new(),
             PaymentCost::GetCounters { kind, count } => vec![Self::GetCounters(*kind, *count)],
             PaymentCost::Discard => vec![Self::Discard],
             PaymentCost::DiscardAtRandom => vec![Self::DiscardAtRandom],

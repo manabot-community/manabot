@@ -7208,11 +7208,8 @@ mod murders_part_two {
     /// still pays the card's mandatory additional cost (rulings
     /// d265f5ae8361, 4fd0b52f5b63); the spell is exiled afterwards.
     #[test]
-    fn jetsam_casts_a_sorcery_free_but_still_pays_its_additional_cost() {
-        use crate::support::{
-            game::plant_in_graveyard,
-            play::{cast_profile, choose},
-        };
+    fn jetsam_casts_an_instant_but_still_pays_its_additional_cost() {
+        use crate::support::{game::plant_in_graveyard, play::cast_profile};
         use managym::state::card::SpellProfile;
         let mut s = five_color_setup(&[
             "Flotsam // Jetsam",
@@ -7235,7 +7232,6 @@ mod murders_part_two {
         s.set_player_mana_pool(0, "4UU");
         cast_profile(&mut s, spell, SpellProfile::SplitRight);
         resolve_top(&mut s);
-        choose(&mut s, |_| true);
         crate::support::play::select_card(&mut s, greed);
         settle(&mut s);
         assert!(
@@ -7244,5 +7240,27 @@ mod murders_part_two {
         );
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 3, "drew three");
         assert_eq!(zone_of(&s, greed), Some(ZoneType::Exile));
+    }
+
+    /// A sorcery cast during Jetsam's resolution ignores timing (ruling
+    /// d265f5ae8361) while the stack is occupied by Jetsam itself.
+    #[test]
+    fn jetsam_casts_an_opponents_sorcery_during_resolution() {
+        use crate::support::{
+            game::plant_in_graveyard,
+            play::{cast_profile, select_card},
+        };
+        use managym::state::card::SpellProfile;
+        let mut s = five_color_setup(&["Flotsam // Jetsam", "Divination"]);
+        let divination = plant_in_graveyard(&mut s, 1, "Divination");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let spell = force_new_card_in_hand(&mut s, 0, "Flotsam // Jetsam");
+        s.set_player_mana_pool(0, "4UU");
+        cast_profile(&mut s, spell, SpellProfile::SplitRight);
+        resolve_top(&mut s);
+        select_card(&mut s, divination);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2, "drew two");
+        assert_eq!(zone_of(&s, divination), Some(ZoneType::Exile));
     }
 }

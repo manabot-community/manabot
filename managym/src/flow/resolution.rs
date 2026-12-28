@@ -970,10 +970,19 @@ impl ValueEnv for GameValueEnv<'_> {
                 ) {
                     return Some(aggregate.properties(target(slot.target).into_iter()));
                 }
-                Some(
-                    aggregate
-                        .properties(frame.slots(targets)?.filter_map(|slot| target(slot.target))),
-                )
+                // CR 115.3: one object targeted by several clauses is one
+                // member of the group ("the permanents targeted this way").
+                let mut seen = Vec::new();
+                let all = matches!(targets, ObjectSelector::AllTargets);
+                Some(aggregate.properties(frame.slots(targets)?.filter_map(|slot| {
+                    if all {
+                        if seen.contains(&slot.target) {
+                            return None;
+                        }
+                        seen.push(slot.target);
+                    }
+                    target(slot.target)
+                })))
             }
             ObjectSelector::Paid(how) => Some(
                 aggregate.properties(

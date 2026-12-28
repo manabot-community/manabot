@@ -1242,7 +1242,7 @@
     "spell_effects": [
       {
         "effect": "TargetClause",
-        "requirement": {"spec": {"zones": ["Battlefield"]}, "max": 1, "max_x": true},
+        "requirement": {"spec": {"zones": ["Battlefield"]}, "min": 1, "max": 1, "max_x": true},
         "effects": [{"effect": "CreateTokenCopy", "count": "X", "of": "Targets"}]
       }
     ],
@@ -1632,20 +1632,15 @@
           "spell_effects": [
             {"effect": "MillCards", "player": "EachOpponent", "count": 3},
             {
-              "effect": "May",
-              "effects": [
-                {
-                  "effect": "MayCast",
-                  "from": {
-                    "Objects": {
-                      "select": "Each",
-                      "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "Opponent"}}
-                    }
-                  },
-                  "cost": "WithoutPayingManaCost",
-                  "leave_stack": "ExileInsteadOfGraveyard"
+              "effect": "MayCast",
+              "from": {
+                "Objects": {
+                  "select": "Each",
+                  "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "Opponent"}}
                 }
-              ]
+              },
+              "cost": "WithoutPayingManaCost",
+              "leave_stack": "ExileInsteadOfGraveyard"
             }
           ],
           "text_box": "Each opponent mills three cards, then you may cast a spell from each opponent's graveyard without paying its mana cost. If a spell cast this way would be put into a graveyard, exile it instead."
@@ -3673,9 +3668,14 @@
         "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
         "effects": [
           {
+            "effect": "Reveal",
+            "what": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"}
+          },
+          {
             "effect": "SelectCards",
             "from": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"},
             "predicate": {"none_of": [{"card_type": "Land"}]},
+            "min": 1,
             "max": 1,
             "effects": [
               {"effect": "Move", "what": "Selected", "to": "Exile"},
@@ -4115,28 +4115,25 @@
     "name": "Urgent Necropsy",
     "mana_cost": "{2}{B}{G}",
     "types": ["Instant"],
-    "additional_costs": [{"Pay": "CollectEvidenceTargets"}],
+    "additional_costs": [{"Pay": {"CollectEvidenceValue": {"value": "Property", "of": "AllTargets", "property": "ManaValue", "aggregate": "Sum"}}}],
     "spell_effects": [
       {
         "effect": "TargetClause",
-        "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Artifact"}, "max": 1},
-        "effects": [{"effect": "Destroy", "what": "Target"}]
+        "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Artifact"}, "max": 1}
       },
       {
         "effect": "TargetClause",
-        "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "max": 1},
-        "effects": [{"effect": "Destroy", "what": "Target"}]
+        "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "max": 1}
       },
       {
         "effect": "TargetClause",
-        "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Enchantment"}, "max": 1},
-        "effects": [{"effect": "Destroy", "what": "Target"}]
+        "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Enchantment"}, "max": 1}
       },
       {
         "effect": "TargetClause",
-        "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Planeswalker"}, "max": 1},
-        "effects": [{"effect": "Destroy", "what": "Target"}]
-      }
+        "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Planeswalker"}, "max": 1}
+      },
+      {"effect": "Destroy", "what": "AllTargets"}
     ],
     "text_box": "As an additional cost to cast this spell, collect evidence X, where X is the total mana value of the permanents this spell targets.\nDestroy up to one target artifact, up to one target creature, up to one target enchantment, and up to one target planeswalker."
   },
