@@ -396,3 +396,33 @@ Not done: Equipment-granted-later and hand-only (cycling) Marvin witnesses; Defe
 
 ## Compression 2f5309fe0
 Shared layer-6 donor traversal, reused manifest dread results and consolidated scenario setup. Replaced the misleading nameless-creature test name with marvin_does_not_inherit_from_a_same_named_copy. Fresh checks passed under both locks with one build job and sccache. d_g cohort plus manifest dread and Dissection Tools 47/47, conformance_tests 6/6, rules_tests oracle_rulings / mechanic_rulings / cr_citations 6/6, managym-engine --lib state_edit layers:: 41/41. Package-only rules_tests lacked Scenario snapshot/restore, rerun with -p managym -p managym-test-support --features managym-test-support/fixtures. Changed-file rustfmt and git diff --check passed. Retained 3eac0afbd handoff results for unchanged catalog, printing, observability, batch, censuses and Python surfaces. No extension rebuild for Rust-only cuts.
+
+## Card-perf — optimize Marvin dependency probes
+
+Compared fc923a8e8 (merge base, local archive) with 2f5309fe0 on mini-heart. Only benchmark recipes changed. Release workspace defaults, sccache, both locks in Work order, CARGO_BUILD_JOBS=1. Direct /usr/bin/time -l on uninstrumented binaries, no benchmark feature. Single paired sample, Linux paired timing remains with CI Engine Budget.
+
+| Workload | Base | Branch | Retired instructions, base → branch |
+| --- | ---: | ---: | --- |
+| bench_steps | 39,316.6 steps/s | 41,045.4 steps/s | 26,258,352,387 → 26,370,217,209 (+0.43%) |
+| bench_search | 37.324 s | 36.663 s | 286,771,273,887 → 286,474,776,064 (−0.10%) |
+
+512 games, 119452 steps, zero caps, digest 143573614047661880. Search seeds 1–3 matched 315857608085864485, 4742163620004439216, 17561986124750677614 including full score digests, action counts and simulation counts. No consistent general regression established. Battlefield fingerprinting is gated by the inherited source. Added end-step expiry checks active effect records once, returning before mutation on misses. Check this scan if investigating the small steps delta. No evidence attributing it to history counter layout. Keep the two independent CR events and counts.
+
+Ran cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- marvin-donors marvin-dependencies niko-shards rip-powers analyst-dread --sizes 4,8,16 --layers actions,step:choice,step:resolve,characteristics,observe,triggers and repeated with --allocations. All 284 work rows matched, digest c152c46de2fbc953c3dca5adae70927c23886f6f000824745e60fdaff1f66602. Additional planned sizes used the same binary. Median microseconds per operation follow.
+
+| Operation | 4 / 8 / 16 | Larger sizes |
+| --- | --- | --- |
+| Marvin cold characteristics | 14.92 / 20.96 / 36.50 | 32 / 64 → 69.21 / 131.08 |
+| Four differently named Marvins + Unable to Scream, cold characteristics | 1127 / 2044 / 3867 | 32 / 64 → 7518 / 15524 |
+| Same four, priority actions | 15.17 / 19.58 / 22.88 | 32 / 64 → 35.67 / 54.96 |
+| Niko resolution (2 boards) | 35.92 / 44.21 / 65.29 | 32 / 64 → 103.25 / 191.00 |
+| Copied Shard characteristics | 1.38 / 1.92 / 3.46 | 32 / 64 → 5.54 / 11.38 |
+| End-step expiry (1 board) | 24.71 / 27.92 / 37.58 | 32 / 64 → 52.88 / 92.88 |
+| Rip first pick | 18.25 / 19.71 / 25.79 | 10 / 30 / 50 → 23.08 / 37.08 / 53.92 |
+| Rip second pick | 16.96 / 20.29 / 25.12 | 10 / 30 / 50 → 21.79 / 36.54 / 52.79 |
+| Analyst first and repeated manifest | 24.21 / 27.12 / 40.08 and 24.00 / 28.46 / 36.79 | 32 → 47.29 and 46.62 |
+| Last Analyst resolution, first cast | 14.75 / 15.00 / 17.42 | 32 → 19.46 |
+
+Fixed-host donor growth and other measured operations look roughly linear or flatter. Rip cycles eight cards through sequential picks with bounded distinct powers. This does not establish linear total cost for unbounded picks. Observe measured native projection only, no Python policy-viewers. SetName supplies three alternate Marvin names without Mirror Box. Large recipes correct skipped opening turns. Shard effect counts, Rip offers including aliases and both Analyst order counts are asserted. Workspace fmt and git diff --check passed.
+
+Scope engine-measure to managym/src/flow/layers.rs LayerValueEnv::inherited_fingerprint and for_each_battlefield_donor. With four hosts, 36 comparisons at each size, one cold rebuild allocates 4705 / 8994 / 17556 / 34662 / 68856 times and 1776404 / 3191420 / 6021708 / 11682284 / 23003436 bytes for 4 / 8 / 16 / 32 / 64 donors. One host at 16 uses 240 allocations and 78797 bytes. These are whole-operation totals. Isolate the contribution of formatting each EffectiveActivation into an owned Debug string in the dependency probe. Measure a structural fingerprint or equivalent comparison preserving donor identity, slots, grants, attachments, mana and layered ability changes under CR 613.8a. Keep both Aura order witnesses and compare the same boards and controls. No CR concepts need merging. No engine edits in this step.
