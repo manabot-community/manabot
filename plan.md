@@ -362,3 +362,46 @@ Still owed: AskTerm::DistinctPowers policy test (policy_input is private; needs 
 Pass 8 (committed): AskTerm::DistinctPowers policy_input test added and passing. Still owed: Analyst observability witness; handoff checks (public_api.py check, clippy, text_observation + tests/model pytest, engine lib tests record_vocabulary/effect_execution/state_edit, rules_tests oracle_rulings/mechanic_rulings/cr_citations, catalog/printings/observability/conformance, infra pytest, changed-card semantic conformance).
 
 Pass 9 (committed): Analyst catalog-token witness; Shard token text now "this enchantment" (conformance fix); managym/__init__.pyi declares face_down_permanents_entered/permanents_turned_face_up (public_api check clean). Green: observability 123, d_g niko, rules_tests oracle/mechanic/cr_citations (needs --features managym-test-support/fixtures), conformance_tests, printings, catalog, engine lib record_vocabulary/effect_execution/state_edit/policy_input 283, test_pinned_pilot. Deferred to CI: tests/semantic/test_text_observation.py (venv lacks fastapi), infra pytest, clippy (pre-existing style warnings).
+
+---
+
+## Review targets
+
+Recorded by `card-review` pass 1 (`.lf/scratch/concept-review.html`). All four targets are concrete, checkable requirements that must hold before `advance`:
+
+1. **Fix `dsk.oblivious_bookworm` printed face (`tests/infra/test_check_scryfall.py` currently fails):**
+   - Update `managym/cards/data/dsk.json` for `dsk.oblivious_bookworm` from `Elf Wizard`, `1/4`, `"{U}{G}"` to printed Scryfall values: `subtypes: ["Human", "Wizard"]`, `power: 2`, `toughness: 3`, `mana_cost: "{G}{U}"` (`c7b4c50b-fe76-430d-8f96-208f15ca4cd7`).
+   - Format catalog (`MANAGYM_CARDS_FORMAT=write`), rebuild the native extension (`uv run python scripts/build_managym_extension.py`), and verify `uv run --no-sync python -m pytest tests/infra/test_check_scryfall.py tests/infra/test_card_coverage_audit.py -q` passes with 0 failures.
+
+2. **Fix Marvin, Murderous Mimic Layer 6 dependency ordering (CR 613.8) and same-donor `AbilityKey` slot collisions (`managym/src/flow/layers.rs`):**
+   - Add `ResolvedValue::InheritedFingerprint(u64)` in `managym/src/flow/layers.rs`, return `true` from `operation_reads_affected` for `Operation::InheritedActivated { source: InheritedAbilitySource::Battlefield { .. }, .. }`, and compute the fingerprint in `LayerValueEnv::resolve_operation` over the matching battlefield donors' layered battlefield `activated_abilities` + fixed `mana_abilities` (zero extra work on boards without `HasActivatedAbilitiesOf(Battlefield)`).
+   - In `layers.rs::apply` for `Operation::InheritedActivated` (`Battlefield`), assign sequential slots (`.enumerate().map(|(slot, mut ability)| { ability.slot = slot; ability.acquired = set; ability })`) so a donor's printed slot 0 and Equipment/Aura-granted slot 0 never collide on `AbilityKey`.
+   - Add directed Rust tests (in `layers::` and `dsk::marvin_*`) covering:
+     - `Unable to Scream` attached to a donor *after* Marvin entered (later timestamp) removes the ability from Marvin too (CR 613.8a).
+     - Equipment/Aura granting an activated ability attached to a donor *after* Marvin entered (later timestamp) is inherited by Marvin, including when the donor also has a printed slot-0 activated ability (no `AbilityKey` collision on once-each-turn / activation identity).
+     - `Unable to Scream` / `Dress Down` on Marvin removes Marvin's static ability.
+     - Animated noncreature permanent (Layer 4) donates its activated ability to Marvin.
+     - Two identical donors with a once-each-turn activated ability grant Marvin two independent instances (Phase's `marvin_two_identical_donors_grant_two_independent_abilities`), and activating a donor does not spend Marvin's copy.
+     - CR 201.2a same-name exclusion (second Marvin via Mirror Box + Clone does not donate) vs nameless face-down creature with a granted activated ability (DOES donate).
+     - Hand/graveyard-only activated abilities (e.g., cycling/unearth) are NOT inherited on the battlefield (CR 113.6).
+
+3. **Complete outward consumer projections for `UntilNextEndStep`, `PlayerTurnHistory`, and `distinct_powers`:**
+   - Add `"UntilNextEndStep": "until the next end step: "` to `_effect()` in `manabot/semantic/text_observation.py` (with a focused pytest assertion in `tests/semantic/test_text_observation.py`).
+   - Add `UntilNextEndStep: 'until the next end step'` to `DURATIONS` in `academy/ui/src/lib/board/inspect.ts` (with a focused Vitest check if run, or verified in `inspect.ts`) and declare `face_down_permanents_entered?: number` and `permanents_turned_face_up?: number` on `PlayerTurnHistory` in `academy/ui/src/lib/types.ts`.
+   - Fix `managym/src/policy_input/choices.rs:1802` so a `distinct_powers` selection with `selected.is_empty()` and non-empty `if_declined` encodes `if_declined` on the `Decline` offer (matching `decision.rs:7232`), and assert that in `managym/src/policy_input/tests.rs`.
+
+4. **Repair Oracle ruling witnesses, add missing Niko scenarios, and finish handoff checks:**
+   - **Marvin Ruling `d1eb069ca1dd`:** In `marvin_gains_only_activated_abilities_of_differently_named_controlled_creatures`, explicitly assert Marvin does NOT gain `Eyetwitch`'s Flying (static) or death trigger (triggered), and add a keyword activated ability check.
+   - **Paranormal Analyst Ruling `2341bf1c3af0`:** Update `managym/tests/fixtures/oracle_rulings/dsk.jsonl` to point `2341bf1c3af0` at `cards::dsk::paranormal_analyst_triggers_on_a_short_library_and_returns_nothing` (not the triggerless `manifest_dread_resolves_with_one_or_zero_library_cards`).
+   - **Paranormal Analyst Ruling `7ba80c11d6e6`:** In `paranormal_analyst_returns_nothing_when_leyline_exiles_the_milled_card`, assert that Analyst's trigger actually goes on the stack (`stack_objects.len() == 1`) before resolving for nothing (and keep the left-graveyard witness).
+   - **Niko, Light of Hope missing scenarios:** Add `dsk::niko_*` tests for (a) exiling a stolen opponent-owned creature returns it under its **owner's** control (`under: Owner`, CR 400.7), (b) exiling a creature token makes Shards copy the token's LKI until next end step while the token does not return, and (c) copying a Clone of a creature with `{X}` in its mana cost has `X = 0` (Ruling `80c0abd3f8dd`).
+   - **Handoff verification:** After rebuilding the extension and committing fixes, re-run all affected Rust/Python checks including `tests/infra/test_check_scryfall.py`, `tests/semantic/test_text_observation.py -k "label or every_observed_field"`, `tests/model/test_input_readings.py`, `tests/model/test_pinned_pilot.py`, `scripts/public_api.py check`, `scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv`, `scripts/rulings_census.py --set dsk`, `scripts/judge_qa_census.py check`, and changed-card semantic conformance (`semantic_conformance coverage --cards dsk.marvin_murderous_mimic,dsk.niko_light_of_hope,dsk.oblivious_bookworm,dsk.paranormal_analyst,dsk.rip_spawn_hunter --seed 24301 --max-commands 128`).
+
+## Deferred findings
+
+For `ship-review` (non-blocking in this Task):
+- **`SelectionOrigin::Milled` on Rip's revealed-library selection (`managym/src/flow/resolution.rs:5246`):** `ObjectSelector::CardsThisWay` sets `origin: SelectionOrigin::Milled` even when `look == Some(LibraryLook::Revealed)`. Benign today because `decision_context.rs:1410` matches `library_look()` before `origin` and `selection_present` checks only `OutsideGame`; deriving `SelectionOrigin::Library` when `look.is_some()` is cleaner if touched later.
+- **Paranormal Analyst `"a card"` vs `Move { what: Remembered }` (`managym/cards/data/dsk.json:7093`):** Equivalent to `SelectCards(min: 1, max: 1)` under current CR 701.62a (at most 1 card enters graveyard per manifest dread); only diverges if a future card modifies manifest dread to mill 2+ cards.
+- **`PlayerTurnHistory::performed_action` for `KeywordAction::ManifestDread` (`managym/src/flow/turn.rs:414`):** Returns `false` matching sibling actions `Connive`/`Investigate`/`Forage`/`GiveGift`; add a turn-history flag only if a card checks `"if you manifested dread this turn"`.
+- **Heuristic temporary-duration check (`managym/src/agent/heuristic/{combat,knowledge}.rs`):** Treats `UntilNextEndStep` as lasting rather than ephemeral like `EndOfTurn | EndOfCombat`; minor heuristic polish, no rules impact.
+- **Cranial Insertion `4298#q3` Judge Q&A ledger row:** Properly omitted from `managym/tests/fixtures/judge_qa.jsonl` while `dsk` is outside `judge_qa_census.py::SETS`; witness `cards::dsk::niko_exiling_oblivious_bookworm_does_not_trigger_shards_at_end_step` is already committed and green.

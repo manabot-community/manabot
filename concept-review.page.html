@@ -1,0 +1,172 @@
+<h1>Concept &amp; Card Coverage Review — DSK 6b (5 Engine-Primitive Creatures)</h1>
+
+<p>
+  <strong>Area &amp; setup:</strong> Five Duskmourn engine-primitive creatures
+  (<em>Marvin, Murderous Mimic</em>; <em>Niko, Light of Hope</em> + <code>token.shard</code>;
+  <em>Oblivious Bookworm</em>; <em>Paranormal Analyst</em>; <em>Rip, Spawn Hunter</em>)
+  and their five shared rules/projection primitives across <code>managym-state</code>,
+  <code>managym-engine</code>, <code>managym-cards</code>, <code>PolicyInput</code>,
+  <code>text_observation</code>, and Academy UI, validated on <code>mini-heart</code>
+  (single native build slot + local Scryfall snapshot).
+</p>
+
+<h2>Review Targets (Pass 1)</h2>
+<p>
+  <code>plan.md</code> had no prior <code>## Review targets</code> section. This review
+  verifies the built branch against CR fidelity, other engines' scenarios (Phase, Forge, XMage),
+  Scryfall printing agreement, Oracle ruling witnesses, and cross-consumer projections, and
+  records four concrete blocking targets in <code>.lf/scratch/plan.md</code>.
+  <strong>Decision: <code>iterate</code>.</strong>
+</p>
+
+<ul>
+  <li><strong>Unmet — Scryfall printing agreement:</strong> <code>tests/infra/test_check_scryfall.py::test_native_catalog_face_join_and_snapshot_agreement</code> <strong>fails</strong> — <code>dsk.oblivious_bookworm</code> is authored as <code>1/4 Elf Wizard</code> instead of printed <code>2/3 Human Wizard</code>.</li>
+  <li><strong>Unmet — Marvin CR 613.8 Layer 6 dependency &amp; slot uniqueness:</strong> <code>Operation::InheritedActivated</code> (Battlefield) resolves to <code>ResolvedValue::None</code>, so <code>next_effects()</code> never detects dependencies on Layer 6 ability losses or grants; same-donor printed + granted abilities also collide on <code>AbilityKey</code> slot 0.</li>
+  <li><strong>Unmet — Cross-consumer projection:</strong> <code>EffectDuration::UntilNextEndStep</code> is missing from <code>manabot/semantic/text_observation.py</code> and <code>academy/ui/src/lib/board/inspect.ts</code> (rendering Niko's temporary Shard copies as permanent), and <code>PolicyInput</code> mislabels Rip's zero-selected <code>Decline</code> edge as running <code>effects</code> instead of <code>if_declined</code>.</li>
+  <li><strong>Unmet — Oracle ruling witnesses &amp; other-engine scenarios:</strong> Three ruling witnesses are hollow or mispointed (Marvin <code data-no-check>d1eb069ca1dd</code> never checks non-inheritance of Eyetwitch's static/triggered abilities; Analyst <code data-no-check>2341bf1c3af0</code> points at a triggerless test; Analyst <code data-no-check>7ba80c11d6e6</code> doesn't assert the stack trigger), and key Marvin/Niko scenarios (Layer 6 dependency order, two identical donors, same-name/face-down, stolen creature returned to owner, creature token exile, Clone copying X=0) are untested.</li>
+</ul>
+
+<h2>Domain vs Code Concepts</h2>
+<table>
+  <thead>
+    <tr>
+      <th>CR / Domain Concept</th>
+      <th>Code Owner</th>
+      <th>Alignment</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>CR 613.1f / 613.8 / 201.2a:</strong> Battlefield activated-ability sharing with Layer 6 dependency ordering and per-donor independent instances (Marvin)</td>
+      <td><code>InheritedAbilitySource::Battlefield</code> in <code>managym/state/src/card.rs</code>; <code>Operation::InheritedActivated</code> in <code>managym/src/flow/layers.rs</code></td>
+      <td><strong>Mismatch (blocking):</strong> Noun and static owner match cleanly, but <code>resolve_operation</code> returns <code>ResolvedValue::None</code> so <code>next_effects()</code> compares identical instructions and drops all Layer 6 dependencies (CR 613.8). Also preserves donor <code>ability.slot</code> instead of assigning sequential slots under <code>donated_by</code>, colliding printed + granted slot 0 on one donor.</td>
+    </tr>
+    <tr>
+      <td><strong>CR 611.2a / 513.1a / 608.2h / 111.10g:</strong> Temporary copy expiring at next end step before triggers check, reading target LKI, and predefined Shard token (Niko)</td>
+      <td><code>EffectDuration::UntilNextEndStep</code> in <code>effect.rs</code> / <code>effects.rs</code> / <code>tick.rs</code>; <code>select_one_or_lki</code> in <code>resolution.rs</code>; <code>token.shard</code></td>
+      <td><strong>Engine aligned; consumer mismatch (blocking):</strong> Engine timing (including end-step activation surviving cleanup and Cranial 4298#q3) and LKI copy reading match CR. Missing from <code>text_observation.py</code> and <code>academy/ui/src/lib/board/inspect.ts</code>, where Shard copies silently display as permanent.</td>
+    </tr>
+    <tr>
+      <td><strong>CR 708.2 / 708.8 / 701.40g:</strong> Per-turn counts of permanents entering face down under your control and permanents you turned face up (Oblivious Bookworm)</td>
+      <td><code>TurnCount::{FaceDownPermanentsEntered, PermanentsTurnedFaceUp}</code>, <code>PlayerTurnHistory</code>, <code>PlayerHistoryFact</code>, <code>zones.rs</code></td>
+      <td><strong>Engine aligned; card printing mismatch (blocking):</strong> Turn-history primitive, policy runtime facts, protocol schema, and text observation match CR cleanly. The authored card in <code>dsk.json</code> has wrong printed stats (<code>1/4 Elf Wizard</code> vs Scryfall <code>2/3 Human Wizard</code>), failing <code>test_check_scryfall.py</code>.</td>
+    </tr>
+    <tr>
+      <td><strong>CR 701.62 / 701.62b / 400.7:</strong> Manifest dread keyword action event carrying cards that actually arrived in graveyard (Paranormal Analyst)</td>
+      <td><code>KeywordAction::ManifestDread</code>, <code>GameEvent::ManifestedDread</code>, <code>ReturnAction::Event</code> in <code>decision.rs</code>, <code>triggers.rs</code></td>
+      <td><strong>Aligned (witnesses need repair):</strong> Completion frame cleanly captures actual graveyard arrivals (excluding replacements like Leyline of the Void), preserves caller <code>moved</code> bindings (<code>Dissection Tools</code>), and fires on 0/1-card libraries. Two ruling rows in <code>oracle_rulings/dsk.jsonl</code> cite hollow/wrong tests.</td>
+    </tr>
+    <tr>
+      <td><strong>CR 208.3 / 604.3 / 301.7b / 701.20a:</strong> Selection of cards with distinct powers using contextual off-battlefield power (Rip, Spawn Hunter)</td>
+      <td><code>SelectObjects.distinct_powers</code> in <code>ability.rs</code> / <code>resolution.rs</code> / <code>decision.rs</code>; <code>AskTerm::DistinctPowers</code></td>
+      <td><strong>Engine aligned; policy edge mismatch (blocking):</strong> Correctly uses <code>Game::object_pt(object).0</code> (handling Vehicles and <code>*/*</code> CDAs). However, <code>policy_input/choices.rs:1802</code> treats <code>!distinct_powers</code> like <code>!distinct_names</code>, mislabeling the zero-selected <code>Decline</code> edge as running <code>effects</code> instead of <code>if_declined</code>.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Biggest Mismatch &amp; Recommendation: Marvin's Layer 6 Dependency Probe</h2>
+<p>
+  <code>managym/src/flow/layers.rs</code> documents that CR 613.8 orders Marvin's
+  <code>Operation::InheritedActivated</code> by read/write masks, but read/write masks
+  in <code>next_effects()</code> are only a conservative pre-filter (<code>plausible(a, b)</code>).
+  Actual dependency edges come from comparing <code>instructions[ranges[a]] != *probe</code>
+  after applying writer <code>b</code>. Because <code>resolve_operation</code> leaves
+  <code>Operation::InheritedActivated</code> at <code>ResolvedValue::None</code>, the instruction
+  before and after <code>Unable to Scream</code> or an Equipment's <code>GrantActivated</code>
+  is byte-identical, so Marvin always applies in raw timestamp order.
+</p>
+
+<lf-component name="before-after">
+  <div slot="before">
+    <h4>Current: <code>ResolvedValue::None</code> hides Layer 6 changes &amp; keeps donor slot numbers</h4>
+    <lf-file path="managym/src/flow/layers.rs" lines="2473-2504"></lf-file>
+    <lf-diff path="managym/src/flow/layers.rs" lines="4237-4285"></lf-diff>
+  </div>
+  <div slot="after">
+    <h4>Recommended: <code>ResolvedValue::InheritedFingerprint(u64)</code> + sequential per-donor slots</h4>
+    <p>
+      1. Mark <code>Operation::InheritedActivated { source: InheritedAbilitySource::Battlefield { .. }, .. }</code>
+      in <code>operation_reads_affected</code> so <code>resolve_operation</code> runs per host with
+      <code>affected: Some(host_object)</code>.<br>
+      2. Compute <code>ResolvedValue::InheritedFingerprint(hash)</code> over the host's matching
+      battlefield donors' layered battlefield activations + fixed mana abilities. Non-Marvin boards
+      incur zero work; Layer 6 probes detect any ability removal (<code>Unable to Scream</code>,
+      <code>Dress Down</code>) or grant (Equipment/Aura) regardless of timestamp (CR 613.8a) and
+      resolve mutual loops in timestamp order (CR 613.8b).<br>
+      3. In <code>apply</code>, assign sequential slots via <code>.enumerate()</code> under
+      <code>key.donated_by(donor_obj)</code> so a donor's printed slot 0 and granted slot 0 never
+      collide on <code>AbilityKey</code>.
+    </p>
+  </div>
+</lf-component>
+
+<h2>Additional Code Excerpts for Blocking Findings</h2>
+
+<h3>1. Oblivious Bookworm printed face mismatch (fails <code>test_check_scryfall.py</code>)</h3>
+<lf-diff path="managym/cards/data/dsk.json" lines="6226-6237"></lf-diff>
+
+<h3>2. Missing <code>UntilNextEndStep</code> in <code>text_observation.py</code> and Academy <code>inspect.ts</code></h3>
+<lf-file path="manabot/semantic/text_observation.py" lines="1852-1868"></lf-file>
+<lf-file path="academy/ui/src/lib/board/inspect.ts" lines="24-36"></lf-file>
+
+<h3>3. Mislabelled zero-selected <code>Decline</code> edge in <code>PolicyInput</code> for <code>distinct_powers</code></h3>
+<lf-diff path="managym/src/policy_input/choices.rs" lines="1798-1806"></lf-diff>
+
+<h2>Findings &amp; Open Questions</h2>
+
+<lf-component name="decision" id="f1" title="Oblivious Bookworm authored as 1/4 Elf Wizard instead of printed 2/3 Human Wizard" recommendation="Fix here">
+  <p>
+    <strong>Scope:</strong> This work (low cost — 4-line JSON fix + extension rebuild).<br>
+    <strong>Evidence:</strong> <code>tests/infra/test_check_scryfall.py::test_native_catalog_face_join_and_snapshot_agreement</code>
+    fails with 3 mismatches against Scryfall snapshot <code data-no-check>c7b4c50b-fe76-430d-8f96-208f15ca4cd7</code>
+    (<code>Human Wizard</code>, <code>2/3</code>, <code>{G}{U}</code>).
+  </p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="Marvin Layer 6 CR 613.8 dependency probe and same-donor AbilityKey slot collision" recommendation="Fix here">
+  <p>
+    <strong>Scope:</strong> This work (medium cost — localized to <code>managym/src/flow/layers.rs</code> + directed tests).<br>
+    <strong>Evidence:</strong> <code>layers.rs::resolve_operation</code> returns <code>ResolvedValue::None</code>
+    for <code>InheritedActivated</code>, so <code>next_effects()</code> never sees Layer 6 dependencies
+    on <code>Unable to Scream</code> or Equipment/Aura grants; <code>layers.rs:4274</code> rewrites
+    <code>ability.acquired</code> without renumbering <code>ability.slot</code>. Also add Phase/CR scenarios
+    (two identical donors granting independent once-each-turn instances, same-name vs nameless face-down,
+    animated noncreature donor, hand/graveyard-only exclusion).
+  </p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="Missing UntilNextEndStep projection in text_observation / Academy UI and PolicyInput Decline edge for distinct_powers" recommendation="Fix here">
+  <p>
+    <strong>Scope:</strong> This work (low cost — 3 small consumer edits + unit tests).<br>
+    <strong>Evidence:</strong> <code>manabot/semantic/text_observation.py:1854</code> and
+    <code>academy/ui/src/lib/board/inspect.ts:24</code> omit <code>UntilNextEndStep</code>;
+    <code>academy/ui/src/lib/types.ts</code> omits the two new <code>PlayerTurnHistory</code> fields;
+    <code>managym/src/policy_input/choices.rs:1802</code> encodes Rip's zero-selected <code>Decline</code>
+    action as <code>effects</code> instead of <code>if_declined</code>.
+  </p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="Hollow/mispointed Oracle ruling witnesses and missing Niko scenarios" recommendation="Fix here">
+  <p>
+    <strong>Scope:</strong> This work (low-medium cost — test additions and 2 JSONL pointer fixes).<br>
+    <strong>Evidence:</strong> Marvin's <code data-no-check>d1eb069ca1dd</code> test never checks Eyetwitch's static/triggered
+    abilities; Analyst's <code data-no-check>2341bf1c3af0</code> points at triggerless <code>manifest_dread_resolves_with_one_or_zero_library_cards</code>
+    instead of <code>paranormal_analyst_triggers_on_a_short_library_and_returns_nothing</code>; Analyst's
+    <code data-no-check>7ba80c11d6e6</code> test doesn't assert the trigger went on the stack; Niko lacks tests for
+    returning a stolen creature to its owner, exiling a creature token, and copying a permanent with <code>{X}</code> = 0.
+  </p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="Deferred polish notes (SelectionOrigin::Milled on Rip, Analyst single-card selector, heuristic duration)" recommendation="Drop">
+  <p>
+    <strong>Scope:</strong> Note / separate outcome if ever needed (zero blocking impact today).<br>
+    <strong>Details:</strong> (a) <code>resolution.rs:5246</code> marks Rip's <code>CardsThisWay</code> selection
+    with <code>SelectionOrigin::Milled</code> even when <code>look == Some(LibraryLook::Revealed)</code>
+    (benign today because <code>decision_context.rs</code> checks <code>library_look()</code> first);
+    (b) Analyst's <code>Move { what: Remembered, to: Hand }</code> matches CR 701.62a's single milled card
+    today (would need <code>SelectCards(1..=1)</code> only if a future effect ever mills 2+ cards during
+    manifest dread); (c) <code>PlayerTurnHistory::performed_action</code> returns <code>false</code> for
+    <code>ManifestDread</code> like <code>Connive</code>/<code>Forage</code>; (d) heuristic combat/knowledge
+    checks treat <code>UntilNextEndStep</code> as lasting.
+  </p>
+</lf-component>
