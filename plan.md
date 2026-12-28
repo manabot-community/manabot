@@ -418,3 +418,7 @@
 - Done, committed: `CostComponent::CollectEvidence.linked`, `PaymentCost::CollectEvidenceLinked`, `Toward::LinkedGraveyardExile` (new Toward instead of overloading LinkedExile, which is already-exiled; reserved list needs graveyard-only), activation-commit `ExileLink` in decision.rs `FrameCompletion::Activated`, `LeaveStack::BottomOfLibraryInsteadOfGraveyard` (reuses `GraveyardInstead{OwnerLibrary Bottom}` candidate), policy_input/description/vocabulary consumers, `mkm.kylox_s_voltstrider` + witness `mkm::kylox_s_voltstrider_casts_exiled_spell_during_trigger_and_bottoms_it`.
 - Passed: `--test m mkm::kylox_s_voltstrider`, `--test catalog`, `--test observability`, engine lib `execution_field`/`record_vocabulary`/`collect_evidence`.
 - Not yet: countered-spell bottoming witness, Rest in Peace ordering witness, ruling `51513c97d58d`/`6241b69a09d3` MV6 witness named in plan ledger, Python `text_observation` tests. Final handoff checks (clippy, .so, printings/fixtures, judge_qa_census, coverage report, rulings census) still deferred.
+
+## Pass 11
+- Added `mkm::kylox_s_voltstrider_collect_evidence_6_requires_mv6` (rulings 51513c97d58d/6241b69a09d3); `--test m kylox` 2/2. Trap: Hill Giant is MV4, use Gray Ogre (3).
+- Still open: countered-spell bottom + Rest in Peace witnesses (low priority), slice 5 Cryptex (inline CollectEvidence mana cost), slice 6 A Killer Among Us, Illicit Masquerade (blocked_on targets-exclude-triggering), final handoff checks.
