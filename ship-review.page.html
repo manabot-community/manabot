@@ -1,0 +1,242 @@
+<header>
+  <h1>Ship Review — MKM 3: 26 Instants &amp; Sorceries (Part 1 of 2)</h1>
+  <p><strong>Outcome to ship:</strong> PR <a href="https://github.com/manabot-community/manabot/pull/1314">#1314</a> (HEAD <code>a3fe9517d</code> against base <code>36bb6fa6e</code>, Task <code>9399de</code>) adds all 26 missing Murders at Karlov Manor (MKM) and Guilds of Ravnica (GRN) instants and sorceries from the 27-card cohort (<code>m13.murder</code> was already admitted and verified), pins every WotC Oracle ruling and newly in-scope Judge Q&amp;A to directed Rust tests, adds three additive Comprehensive Rules (CR) primitives on <code>0.4.x</code>, and eliminates two superlinear scaling paths found on 64-permanent boards.</p>
+  <p><strong>Recommendation:</strong> <code>advance</code> — all 27 assigned cards are ready with zero missing rulings, the one missing CR 111.12 token assertion in <code>## Deferred findings</code> was fixed and verified here, and local release benchmarks are flat on whole-game workloads while cutting 64-card MKM board latency by 26–69%. Paired Linux <code>CI/Engine Budget</code> and <code>CI/Academy UI</code> (<code>inspect.test.ts</code>) are running on <code>a3fe9517d</code> and remain deferred to CI.</p>
+</header>
+
+<section>
+  <h2>What Changes for the Person</h2>
+  <p>All 27 MKM cohort instants and sorceries are now castable in <code>managym</code>, rendered cleanly in <code>manabot</code> text observations and <code>Academy</code> (the local browser UI), and backed by Scryfall printings and Oracle ruling tests. Twenty-three new cards compose from existing primitives; three cards (<code>Eliminate the Impossible</code>, <code>Officious Interrogation</code>, <code>Expose the Culprit</code>) add reusable rules primitives that stay wire-compatible on <code>0.4.x</code>.</p>
+  <ul>
+    <li><strong>Added (26 new definitions):</strong> 25 in <code>managym/cards/data/mkm.json</code> (<code>Archdruid's Charm</code>, <code>Auspicious Arrival</code>, <code>Behind the Mask</code>, <code>Caught Red-Handed</code>, <code>Demand Answers</code>, <code>Drag the Canal</code>, <code>Eliminate the Impossible</code>, <code>Expose the Culprit</code>, <code>Fanatical Strength</code>, <code>Felonious Rage</code>, <code>Galvanize</code>, <code>Get a Leg Up</code>, <code>It Doesn't Add Up</code>, <code>Not on My Watch</code>, <code>Officious Interrogation</code>, <code>On the Job</code>, <code>Out Cold</code>, <code>Outrageous Robbery</code>, <code>Presumed Dead</code>, <code>Reasonable Doubt</code>, <code>Reenact the Crime</code>, <code>Slice from the Shadows</code>, <code>Sudden Setback</code>, <code>The Chase Is On</code>, <code>Toxin Analysis</code>) plus <code>grn.assassins_trophy</code> in <code>managym/cards/data/grn.json</code>.</li>
+    <li><strong>Human-readable suspected duration:</strong> Continuous effects tied to a permanent's designation now render as <code>"while it is suspected: can't block"</code> in <code>text_observation.py</code> and <code>"An effect, while it is suspected"</code> in Academy's permanent inspector.</li>
+    <li><strong>Viewer privacy on shuffled cloaks:</strong> When <code>Expose the Culprit</code> exiles face-up disguise creatures and returns them cloaked, opponents see only anonymous 2/2 ward {2} permanents across <code>Observation</code>, <code>PolicyInput</code>, <code>text_observation</code>, and <code>recent_events</code>, while the controller sees the underlying faces and can turn them face up.</li>
+  </ul>
+  <p><strong>Try it locally:</strong></p>
+  <pre><code># Verify 27/27 cohort coverage against the local Scryfall snapshot
+uv run python scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv \
+  --bulk "/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"
+
+# Run the five new MKM stress boards (Expose, Officious, Robbery, Reenact, Eliminate)
+cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- \
+  mkm-expose mkm-officious mkm-robbery mkm-reenact mkm-eliminate --sizes 4,8,16 --layers actions,step,observe,characteristics</code></pre>
+</section>
+
+<section>
+  <h2>How It Works</h2>
+  <p>Select a node to inspect the real diff hunks and invariants for each layer.</p>
+  <div class="lf-split">
+    <div class="lf-sticky">
+      <lf-map group="sub">
+        <lf-node key="state" title="State &amp; Predicates" kicker="managym/state" delta="+54 lines" diff="changed">Additive enum variants and omitted-by-default flags on 0.4.x</lf-node>
+        <lf-node key="rules" title="Rules &amp; Costs" kicker="managym/src/flow" delta="4 primitives" diff="changed">Unsuspect, BeyondFirst, multi-player TargetPlayer, shuffled cloak</lf-node>
+        <lf-node key="batch" title="Batch &amp; Perf" kicker="flow/proposed_event" delta="−69% / −30%" diff="changed">Single-pass unsuspect + per-owner face-down deck evidence</lf-node>
+        <lf-node key="projections" title="Text &amp; Academy" kicker="agent / py / ui" delta="3 consumers" diff="changed">Observation, record vocabulary, text_observation, Academy label</lf-node>
+        <lf-node key="cards" title="26 Cards &amp; Rulings" kicker="cards/data + tests" delta="312 rulings" diff="added">25 MKM + GRN Assassin's Trophy, witnesses, 5 bench recipes</lf-node>
+        <lf-tier label="Data Model">state</lf-tier>
+        <lf-tier label="Engine">rules batch</lf-tier>
+        <lf-tier label="Surfaces">projections cards</lf-tier>
+        <lf-edge from="state" to="rules"/>
+        <lf-edge from="state" to="batch"/>
+        <lf-edge from="rules" to="projections"/>
+        <lf-edge from="batch" to="cards"/>
+      </lf-map>
+    </div>
+
+    <div>
+      <section data-panel="sub:state">
+        <h3>State Types &amp; Wire Compatibility (<code>0.4.x</code>)</h3>
+        <p>Every new AST addition is appended or omitted-by-default so existing serialized cards, replays, and policy checkpoints parse unchanged:</p>
+        <table>
+          <thead>
+            <tr><th>Type / Field</th><th>CR Rule</th><th>Wire / Default</th><th>Primary Card</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>Effect::Unsuspect { what }</code></td>
+              <td>CR 701.60a–c</td>
+              <td>Appended enum variant</td>
+              <td><code>Eliminate the Impossible</code></td>
+            </tr>
+            <tr>
+              <td><code>EffectDuration::WhileAffectedHasDesignation(Designation)</code></td>
+              <td>CR 611.2b, 702.26d</td>
+              <td>Appended enum variant</td>
+              <td><code>Eliminate the Impossible</code></td>
+            </tr>
+            <tr>
+              <td><code>CostTarget::BeyondFirst</code></td>
+              <td>CR 601.2f, 702.104a (Strive)</td>
+              <td>Appended enum variant</td>
+              <td><code>Officious Interrogation</code></td>
+            </tr>
+            <tr>
+              <td><code>CardPredicate.has_disguise</code> / <code>FastFlag::Disguise</code></td>
+              <td>CR 702.168a, 613.1f</td>
+              <td><code>false</code>, skipped in JSON</td>
+              <td><code>Expose the Culprit</code></td>
+            </tr>
+            <tr>
+              <td><code>Effect::Move { cloaked, shuffled }</code></td>
+              <td>CR 701.58a, 701.24a</td>
+              <td><code>false</code>, skipped in JSON</td>
+              <td><code>Expose the Culprit</code></td>
+            </tr>
+          </tbody>
+        </table>
+        <lf-diff path="managym/state/src/effect.rs" lines="1334-1344"></lf-diff>
+        <lf-diff path="managym/state/src/cost_modification.rs" lines="393-401"></lf-diff>
+        <lf-diff path="managym/state/src/predicate/wire.rs" lines="124-133"></lf-diff>
+      </section>
+
+      <section data-panel="sub:rules">
+        <h3>Engine Rules Execution</h3>
+        <p><strong>1. Unsuspecting &amp; designation duration:</strong> Suspecting pushes its Layer 6 menace and can't-block records with <code>WhileAffectedHasDesignation(Suspected)</code> so timestamps remain accurate under <code>LoseAllAbilities</code> (CR 613.7d) and survive phase-out (CR 702.26d), while <code>Game::unsuspect</code> clears the designation and retires those grants in one retention pass.</p>
+        <lf-diff path="managym/src/flow/zones.rs" lines="1200-1244">
+          <lf-note line="1206">Replaces Indefinite so removing Suspected retires menace and CantBlock without touching printed abilities or expiring on phase-out.</lf-note>
+          <lf-note line="1234">Single end_effects retention pass across all cleared objects (commit 592b4facb), fixing O(N^2) record remapping on mass unsuspect.</lf-note>
+        </lf-diff>
+        <p><strong>2. Per-target-beyond-first tax &amp; multi-player controller:</strong> <code>CostTarget::BeyondFirst</code> adds <code>{W}{U}</code> per target past the first (using clause minimums before targets are declared), and <code>BoundController::TargetPlayer</code> now collects every still-legal target player (CR 608.2b).</p>
+        <lf-diff path="managym/src/flow/cost_modification.rs" lines="672-691">
+          <lf-note line="680">Pre-target castability uses the sum of clause minimums (0 for Officious Interrogation), so base cost stays {W}{U}.</lf-note>
+        </lf-diff>
+        <lf-diff path="managym/src/flow/resolution.rs" lines="626-640">
+          <lf-note line="634">Any target player who gained hexproof or left becomes illegal and is excluded at resolution.</lf-note>
+        </lf-diff>
+        <p><strong>3. Shuffled cloaked entry:</strong> <code>Effect::Move</code> shuffles <code>selected</code> with <code>self.state.rng</code> before proposing moves or minting battlefield IDs/timestamps, then enters each surviving card under <code>EntryFace::Cloaked</code> (tokens still fail to return under CR 111.7/111.8).</p>
+        <lf-diff path="managym/src/flow/resolution.rs" lines="4350-4360">
+          <lf-note line="4355">Shuffling before move proposals prevents permutation leaks via ObjectId, PermanentId, or timestamp order.</lf-note>
+        </lf-diff>
+        <lf-diff path="managym/src/flow/resolution.rs" lines="4474-4484">
+          <lf-note line="4477">If both cloaked and transformed are set, cloaked silently wins; tracked in Outside Finding #1 for 0.5.0 cleanup.</lf-note>
+        </lf-diff>
+      </section>
+
+      <section data-panel="sub:batch">
+        <h3>Batch Decklist Evidence &amp; Visibility Fast Paths</h3>
+        <p>Profiled 64-creature <code>Expose the Culprit</code> cloaks previously rebuilt the layered board <code>2N = 128</code> times because each simultaneous face-down departure/arrival re-ran decklist evidence capture. Commit <code>4ad0a82c0</code> adds early returns on <code>BoardFeature::Visibility</code> for hand/library-top queries and reuses the first departure's per-owner evidence capture for uniform face-down batches — falling back to individual checks whenever replacements, stolen returns, shared control, or any visibility/control source is present.</p>
+        <lf-diff path="managym/src/flow/statics/board_features.rs" lines="353-366">
+          <lf-note line="358">Scans all board sources conservatively (ignoring ability loss) so a dormant visibility or control rule turning on mid-batch cannot be missed.</lf-note>
+        </lf-diff>
+        <lf-diff path="managym/src/flow/proposed_event.rs" lines="4677-4728">
+          <lf-note line="4725">Any replacement, non-card, stolen return (holder != owner), or Visibility/Control/SearchControl source drops out of batching.</lf-note>
+        </lf-diff>
+      </section>
+
+      <section data-panel="sub:projections">
+        <h3>Cross-Consumer Projections</h3>
+        <p><code>WhileAffectedHasDesignation</code> and the new move/predicate flags are projected consistently into <code>Observation</code>, <code>record_vocabulary</code> (learning tokens), <code>ability_description</code>, <code>heuristic/knowledge.rs</code>, Python <code>text_observation.py</code>, and Academy's <code>inspect.ts</code>:</p>
+        <lf-diff path="manabot/semantic/text_observation.py" lines="1876-1884"></lf-diff>
+        <lf-diff path="academy/ui/src/lib/board/inspect.ts" lines="43-52"></lf-diff>
+      </section>
+
+      <section data-panel="sub:cards">
+        <h3>Catalog Definitions, Rulings &amp; Benchmarks</h3>
+        <p>All 26 new cards live in <code>managym/cards/data/mkm.json</code> (25) and <code>managym/cards/data/grn.json</code> (1), with 312 tested Oracle rulings across <code>mkm</code>+<code>grn</code> (0 missing, 0 stale), the newly in-scope Cranial Insertion Q&amp;A (<code>4365#q4</code>, <code>Behind the Mask</code> + <code>Leyline Axe</code>), and five stress recipes in <code>managym/examples/bench_states/mkm.rs</code>. Sample definition for <code>Expose the Culprit</code>:</p>
+        <lf-file path="managym/cards/data/mkm.json" lines="1087-1152"></lf-file>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Engine Budget &amp; Performance</h2>
+  <p><strong>CI <code>Engine Budget</code> (paired Linux runner):</strong> Currently queued/running on HEAD <code>a3fe9517d</code> (the prior run on <code>4ad0a82c0</code> was cancelled by concurrency when the test-assertion commit pushed; runtime code is byte-identical between <code>4ad0a82c0</code> and <code>a3fe9517d</code>). Paired Linux wall-clock checks remain deferred to CI.</p>
+  <p><strong>Local uninstrumented release benchmarks on <code>mini-heart</code></strong> (base <code>36bb6fa6e</code> vs HEAD runtime <code>4ad0a82c0</code>, exact game and search digests across all runs):</p>
+  <table>
+    <thead>
+      <tr><th>Benchmark</th><th>Metric</th><th>Base (<code>36bb6fa6e</code>)</th><th>Branch (<code>4ad0a82c0</code>)</th><th>Delta / Notes</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>bench_steps</code> (512 games, 119,452 steps)</td>
+        <td>Retired instructions</td>
+        <td>26,325,684,158</td>
+        <td>26,274,040,997 (rerun: 26,266,841,597)</td>
+        <td><strong>−0.20% to −0.22%</strong>; exact digest <code data-no-check>143573614047661880</code></td>
+      </tr>
+      <tr>
+        <td><code>bench_steps</code> (shared-host wall clock)</td>
+        <td>Elapsed / throughput</td>
+        <td>3.120 s (38,288 steps/s)</td>
+        <td>3.506 s / rerun 3.379 s (35,351 steps/s)</td>
+        <td>Shared-host contention; retired instructions improved slightly</td>
+      </tr>
+      <tr>
+        <td><code>bench_search</code> (3 seeds, 19,776 sims, 0 cap hits)</td>
+        <td>Retired instructions</td>
+        <td>286,572,666,057</td>
+        <td>287,210,388,040 (rerun: 287,162,224,347)</td>
+        <td><strong>+0.21% to +0.22%</strong>; exact digests &amp; <code>score_digest_blake3</code> on all 3 seeds</td>
+      </tr>
+      <tr>
+        <td><code>bench_search</code> (shared-host wall clock)</td>
+        <td>Total / worst reply</td>
+        <td>36.515 s / 0.879 s (1,738 inv. ctx sw)</td>
+        <td>41.481 s / 0.914 s (35,291 inv. ctx sw)</td>
+        <td>20× involuntary context switches on shared macOS host; verify on Linux <code>Engine Budget</code></td>
+      </tr>
+      <tr>
+        <td><code>mkm-expose</code> final cloak pick (N = 4..64)</td>
+        <td>Median µs / board builds</td>
+        <td>41 / 63 / 126 / 291 / 815 µs (2N = 8..128)</td>
+        <td>35 / 53 / 75 / 132 / 257 µs (1 board)</td>
+        <td><strong>−68.5% at N=64</strong>, linear 1.95× doubling, exact digest</td>
+      </tr>
+      <tr>
+        <td><code>mkm-eliminate</code> resolution (N = 4..64)</td>
+        <td>Median µs / allocations</td>
+        <td>34 / 38 / 55 / 97 / 208 µs (648 KB at 64)</td>
+        <td>32 / 36 / 52 / 82 / 144–153 µs (586 KB)</td>
+        <td><strong>−26% to −30% at N=64</strong>, −9.6% bytes, constant 3 boards</td>
+      </tr>
+    </tbody>
+  </table>
+  <p><strong>Diagnosis:</strong> All four whole-game digests and every per-seed simulation count, action count, and score hash are identical to base — there is zero trajectory shift. Retired instructions are flat within ±0.22%, and non-mechanic boards do not pay for disguise lookups, extra-target pricing, or shuffled moves. Pre-existing global hotspots sampled on <code>bench_steps</code> / <code>bench_search</code> (<code>permanent_data</code>, <code>priority_actions</code>, <code>evaluate_board</code>) remain under existing <code>engine-performance</code> items <code>acb5d1</code> and <code>da4582</code>.</p>
+</section>
+
+<section>
+  <h2>Trade-offs &amp; Security</h2>
+  <ul>
+    <li><strong><code>Effect::Move</code> face booleans vs unified <code>EntryFace</code> field (settled for <code>0.4.x</code>):</strong> Appending omitted-by-default <code>cloaked: bool</code> and <code>shuffled: bool</code> keeps <code>main</code> patch-clean on <code>0.4.x</code> and avoids rewriting existing flicker/reanimate JSON. The cost is three mutually exclusive booleans (<code>face_down</code>, <code>transformed</code>, <code>cloaked</code>) where <code>cloaked</code> silently takes precedence over <code>transformed</code>; see Outside Finding #1 for a <code>0.5.0</code> cleanup.</li>
+    <li><strong>Layer 6 suspected records vs pre-layer derivation (settled):</strong> Keeping suspected's menace and can't-block as timestamped Layer 6 records with <code>WhileAffectedHasDesignation(Suspected)</code> preserves CR 613.7d ordering when a creature becomes suspected after <code>Dress Down</code> / <code>Humility</code> enters, and survives phasing out (CR 702.26d).</li>
+    <li><strong><code>CostTarget::BeyondFirst</code> on <code>CostModification</code> (settled):</strong> Avoids adding an ad-hoc Strive field onto <code>Object</code> (zero <code>size_of::&lt;Object&gt;()</code> growth) and reuses existing target-cost offer pruning so unaffordable second targets are never offered.</li>
+    <li><strong>Hidden-information integrity:</strong> Shuffling <code>selected</code> via <code>self.state.rng</code> before proposing moves prevents leaking cloak identities through ID/timestamp ordering. The riskiest runtime edit is <code>plain_face_down_moves</code> in <code>managym/src/flow/proposed_event.rs</code>, which mitigates missed reveals via a conservative <code>Visibility | Control | SearchControl</code> source scan and direct ledger-parity tests against single-card cloaks (<code>simultaneous_cloaks_keep_evidence_learned_between_arrivals</code>). No authentication, network, or secret surfaces changed, so <code>lf security-review</code> is unnecessary; consider <code>lf tech-review</code> only when collapsing <code>Effect::Move</code>'s entry-face schema in <code>0.5.0</code>.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Fixed Here</h2>
+  <ul>
+    <li>Added direct CR 111.12 token assertion (<code>!is_card()</code>) on the resolved <code>Hill Giant</code> copy in <code>reenact_the_crime_can_target_a_nonland_permanent_card</code> (<code>managym/cards/tests/cards/mkm.rs:6029</code>, commit <code>a3fe9517d</code>), verified narrowly (<code>1 passed</code>), refreshed <code>.lf/scratch/tour.yaml</code>, and republished PR #1314.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Outside Findings &amp; Open Choices</h2>
+  <p>Question numbers match the summary reply so short answers like <code>1a, 2b</code> work unambiguously.</p>
+
+  <lf-component name="decision" id="f1" title="1. Unify Effect::Move face booleans into one EntryFace field in 0.5.0" recommendation="File Task">
+    <p><code>Effect::Move</code> now holds three mutually exclusive booleans (<code>face_down</code>, <code>transformed</code>, <code>cloaked</code>), with <code>cloaked</code> silently overriding <code>transformed</code> at <code>managym/src/flow/resolution.rs:4477</code>. Keeping booleans was the right <code>0.4.x</code> patch-clean choice, but leaving them split means every new <code>Effect::Move</code> caller must thread three flags and can silently combine invalid ones.</p>
+    <p><strong>Options:</strong> <strong>1a (Recommended — File Task):</strong> Track collapsing <code>face_down</code> / <code>transformed</code> / <code>cloaked</code> into one <code>EntryFace</code> field for the <code>0.5.0</code> minor cut (small mechanical refactor across card JSON + AST). <strong>1b (Drop):</strong> Keep the three booleans indefinitely and add a catalog lint rejecting conflicting flags instead.</p>
+    <p><button data-lf='{"kind":"work.create","title":"Unify Effect::Move face booleans into one EntryFace field in 0.5.0"}'>File 0.5.0 cleanup Task</button></p>
+  </lf-component>
+
+  <lf-component name="decision" id="f2" title="2. Centralize WhileAffectedHasDesignation expiry via Game::clear_designation" recommendation="Drop">
+    <p>Today only <code>Game::unsuspect</code> clears a designation that has <code>WhileAffectedHasDesignation</code> continuous effects; <code>RingBearer</code>, <code>Prepared</code>, and <code>Door</code> clear sites (<code>resolution.rs:4655</code>, <code>zones.rs:1119,1261,2651</code>) do not bind continuous effects yet.</p>
+    <p><strong>Options:</strong> <strong>2a (Recommended — Drop):</strong> Wait until a second designation actually binds continuous effects, avoiding speculative churn across 5 call sites. <strong>2b (File Task):</strong> Route all <code>set_designation(..., false)</code> call sites through one <code>Game::clear_designation</code> helper now so future cards cannot forget to expire designation-bound effects.</p>
+    <p><button data-lf='{"kind":"work.create","title":"Route designation clearing through Game::clear_designation to expire WhileAffectedHasDesignation effects"}'>File helper Task</button></p>
+  </lf-component>
+
+  <h3>Dropped (no action needed)</h3>
+  <ul>
+    <li><strong><code>CostTarget::BeyondFirst</code> with <code>CostChange::Reduce</code>:</strong> No Magic card reduces spell cost per target beyond the first, and <code>managym/cards/tests/cards/definitions.rs:2440</code> already restricts <code>BeyondFirst</code> to own-spell increases.</li>
+    <li><strong>Multi-seed permutation loop in <code>expose_the_culprit_cloaks_hide_which_creature_is_which_from_opponents</code>:</strong> Full library-order invariance, opponent hiding, cold snapshot restore, and replay equality are already asserted; <code>selected.shuffle(&amp;mut self.state.rng)</code> is a direct one-line <code>rand</code> call.</li>
+  </ul>
+
+  <h3>Deferred to CI</h3>
+  <ul>
+    <li><strong><code>CI/Engine Budget</code>:</strong> Paired Linux throughput and search latency check on <code>a3fe9517d</code> (still running).</li>
+    <li><strong><code>CI/Academy UI</code>:</strong> Runs <code>academy/ui/src/lib/board/inspect.test.ts</code> (<code>academy/ui/node_modules</code> is absent on this host).</li>
+  </ul>
+</section>
