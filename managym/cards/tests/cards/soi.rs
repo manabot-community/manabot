@@ -925,3 +925,25 @@ fn magnifying_glass_adds_colorless_and_investigates() {
     settle(&mut s);
     let _ = permanent_named(&s, "Clue Token");
 }
+
+#[test]
+fn magnifying_glass_taps_for_one_colorless_mana() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{permanent_named, tapped},
+        play::{cast_card, settle},
+    };
+    // No lands: the Glass is the only source of the {1} Thinking Cap costs.
+    let mut s = five_color_unfunded_setup(&["Magnifying Glass", "Thinking Cap"]);
+    let glass = s.force_permanent_on_battlefield(0, "Magnifying Glass");
+    s.game_mut().state.permanents[glass]
+        .as_mut()
+        .unwrap()
+        .tapped = false;
+    let cap = force_new_card_in_hand(&mut s, 0, "Thinking Cap");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, cap);
+    settle(&mut s);
+    let _ = permanent_named(&s, "Thinking Cap");
+    assert!(tapped(&s, glass));
+}

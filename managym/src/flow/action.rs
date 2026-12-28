@@ -2151,20 +2151,22 @@ impl Game {
             // (CR 702.37e, 702.168e); a manifested creature card still turns
             // up for its mana cost (CR 701.40b).
             // Ability loss is judged on the face-up characteristics: a
-            // noncreature turns up under a creature-only effect.
-            let abilities_lost = self.state.permanent_of(object).is_some_and(|id| {
-                let mut face_up = self.fork_observed();
-                face_up.state[object].turn_face_up();
-                face_up.characteristics(id).abilities_lost
+            // noncreature turns up under a creature-only effect. Only a
+            // printing with a morph or disguise cost can lose it, so other
+            // face-down permanents never fork.
+            let face_down_cost = printing.face_down_cost().filter(|_| {
+                !self.state.permanent_of(object).is_some_and(|id| {
+                    let mut face_up = self.fork_observed();
+                    face_up.state[object].turn_face_up();
+                    face_up.characteristics(id).abilities_lost
+                })
             });
             // A permanent cast face down was not manifested.
             let manifest = printing
                 .mana_cost
                 .as_ref()
                 .filter(|_| permanent.spell_entry.is_none() && printing.types.is_creature());
-            printing
-                .face_down_cost()
-                .filter(|_| !abilities_lost)
+            face_down_cost
                 .into_iter()
                 .chain(manifest)
                 .map(|cost| ManaCost {

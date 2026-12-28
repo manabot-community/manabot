@@ -3080,6 +3080,117 @@ mod part_1_compositions {
     }
 
     #[test]
+    fn thinking_cap_equip_three_attaches_to_a_non_detective() {
+        let mut s = board(&["Thinking Cap", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.set_player_mana_pool(0, "1");
+        cast(&mut s, "Thinking Cap");
+        settle(&mut s);
+        let cap = permanent_named(&s, "Thinking Cap");
+        s.set_player_mana_pool(0, "3");
+        equip(&mut s, cap, 1, giant);
+        assert_eq!(pt(&s, giant), (4, 5));
+    }
+
+    #[test]
+    fn candlestick_gives_plus_one_and_surveils_two_when_the_creature_attacks() {
+        use crate::support::{
+            game::clear_summoning_sickness,
+            play::{attack_with, resolve_everything},
+        };
+        use managym::flow::{event::GameEvent, turn::StepKind};
+        let (mut s, gear, giant) = deploy("Candlestick");
+        equip(&mut s, gear, 1, giant);
+        assert_eq!(pt(&s, giant), (4, 4));
+        clear_summoning_sickness(&mut s, giant);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        let _ = s.drain_events();
+        attack_with(&mut s, giant);
+        resolve_everything(&mut s);
+        let surveils = s
+            .drain_events()
+            .iter()
+            .filter(|event| matches!(event, GameEvent::Surveilled { .. }))
+            .count();
+        assert_eq!(surveils, 1);
+    }
+
+    #[test]
+    fn lead_pipe_drains_the_opponent_when_the_equipped_creature_dies() {
+        let mut s = board(&["Lead Pipe", "Hill Giant", "Lightning Bolt"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        cast(&mut s, "Lead Pipe");
+        settle(&mut s);
+        let gear = permanent_named(&s, "Lead Pipe");
+        equip(&mut s, gear, 1, giant);
+        s.assert_life(1, 20);
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Battlefield),
+            1,
+            "only the Pipe remains"
+        );
+        s.assert_life(1, 19);
+        s.assert_life(0, 20);
+    }
+
+    #[test]
+    fn soul_enervation_gives_a_creature_minus_four_minus_four_when_it_enters() {
+        let mut s = board(&["Soul Enervation", "Hill Giant"]);
+        let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let object = s.game().permanent_object(theirs).unwrap();
+        cast(&mut s, "Soul Enervation");
+        resolve_top(&mut s);
+        let _ = s.choose_target(Target::Permanent(theirs)); // lone legal target is chosen for you
+        settle(&mut s);
+        assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+        s.assert_life(1, 20);
+    }
+
+    #[test]
+    fn lost_in_the_maze_with_x_zero_taps_nothing_and_untapped_creatures_lose_hexproof() {
+        use crate::support::inspect::tapped;
+        let mut s = board(&["Lost in the Maze", "Hill Giant"]);
+        let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.game_mut().state.permanents[mine].as_mut().unwrap().tapped = false;
+        s.set_player_mana_pool(0, "UU");
+        cast(&mut s, "Lost in the Maze");
+        crate::support::play::choose_mode(&mut s, 0);
+        resolve_top(&mut s);
+        settle(&mut s);
+        let _ = permanent_named(&s, "Lost in the Maze");
+        assert!(!tapped(&s, mine));
+        assert!(!keywords(&s, mine).has(Keyword::Hexproof), "untapped");
+        s.game_mut().state.permanents[mine].as_mut().unwrap().tapped = true;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(keywords(&s, mine).has(Keyword::Hexproof), "tapped");
+        s.game_mut().state.permanents[mine].as_mut().unwrap().tapped = false;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!keywords(&s, mine).has(Keyword::Hexproof), "untapped again");
+    }
+
+    #[test]
+    fn krovod_haunch_sacrifices_itself_for_three_life_and_counts_as_a_food() {
+        use crate::support::play::settle_answering_may;
+        let mut s = board(&["Krovod Haunch"]);
+        let haunch = put_onto_battlefield(&mut s, 0, "Krovod Haunch");
+        s.game_mut().state.permanents[haunch]
+            .as_mut()
+            .unwrap()
+            .tapped = false;
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, haunch, 0);
+        spend_colorless(&mut s);
+        settle_answering_may(&mut s, false);
+        s.assert_life(0, 23);
+        assert_eq!(s.game().state.turn.history[0].foods_sacrificed, 1);
+        assert_eq!(s.zone_size(0, ZoneType::Battlefield), 0);
+        assert_eq!(s.battlefield_permanents_named(0, "Dog Token").len(), 0);
+    }
+
+    #[test]
     fn makeshift_binding_exiles_until_it_leaves_and_gains_two() {
         let mut s = board(&["Makeshift Binding", "Hill Giant"]);
         let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
@@ -3924,7 +4035,7 @@ fn blood_spatter_analysis_counts_deaths_and_returns_a_creature_at_five() {
 /// Blood Spatter Analysis leaving play while its death trigger is on the stack
 /// (CR 603.12): the trigger still mills a card, but the enchantment is gone, so
 /// it is not sacrificed by its own ability and no reflexive return trigger
-/// fires (rulings 418e87304f46, 41350cdb9450).
+/// fires (ruling 418e87304f46).
 #[test]
 fn blood_spatter_analysis_removed_before_its_trigger_resolves_returns_nothing() {
     use crate::support::{
@@ -4550,4 +4661,31 @@ fn connecting_the_dots_discard_hand_cost_is_payable_with_an_empty_hand() {
     assert!(s
         .battlefield_permanents_named(0, "Connecting the Dots")
         .is_empty());
+}
+
+/// CR 616.1: Rest in Peace and the Voltstrider both replace the cast spell
+/// going to the graveyard, so its owner chooses library bottom or exile.
+#[test]
+fn kylox_s_voltstrider_and_rest_in_peace_follow_the_owners_chosen_order() {
+    use crate::support::{
+        inspect::library,
+        play::{choose_replacement, resolve_top, spend_colorless},
+    };
+    let mut outcomes = Vec::new();
+    for pick in 0..2 {
+        let (mut s, offered) = voltstrider_cast_offer(&["Rest in Peace"]);
+        s.force_permanent_on_battlefield(1, "Rest in Peace");
+        select_card(&mut s, offered);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        choose_replacement(&mut s, pick);
+        settle(&mut s);
+        s.assert_zone_size(0, ZoneType::Graveyard, 0);
+        let bottom = library(&s, 0)[0];
+        let in_library = s.game().state[bottom].name == "Divination";
+        let exiled = zone_of(&s, offered) == Some(ZoneType::Exile);
+        assert!(in_library != exiled, "exactly one replacement applies");
+        outcomes.push((in_library, exiled));
+    }
+    assert_ne!(outcomes[0], outcomes[1], "the two picks differ");
 }
