@@ -181,14 +181,14 @@ ACTIVE_SECONDS = ACTIVE_HOURS * HOUR
 CHECKPOINT_SECONDS = float(HOUR)
 MIDPOINT_HOUR = 2
 
-# Colab ONLY (zero RunPod). Full 8-set W384L12_P6 peaks at 17-24 GiB reserved VRAM
-# (`big_scene_9set_geometric_expansion`), and `colab-g4-s8` exposes 80 GiB usable VRAM
-# (up to 2 hosts). Reserve 25 GiB VRAM / 20 GiB RAM / 5 vCPUs so the 6 runs pack
-# symmetrically 3+3 across two `colab-g4-s8` hosts (zero OOM risk and matched
-# hardware contention) instead of an asymmetric 5+1 split. Keep max_hours=11.9 so no
-# job shortens a scarce G4 lease; max_training_seconds + max_usd bound spend.
+# Colab ONLY (zero RunPod). Full-pool W384L12_P6 peaked at 18.32 GiB VRAM on L4 in
+# `big_scene_9set_geometric_expansion` (5.44 GiB RAM). Reserve 20 GiB VRAM / 20 GiB
+# RAM / 5 vCPUs so runs pack either 3+3 symmetrically on `colab-g4-s8` (80 GiB VRAM,
+# 16 vCPUs) or 1 run/host on the `colab-l4-4x-s2` fallback (21 GiB usable VRAM, up to
+# 4 concurrent L4s). Keep max_hours=11.9 so no job shortens a Colab lease;
+# max_training_seconds + max_usd bound spend.
 COLAB_LEASE_HOURS = 11.9
-TRAIN_RESOURCES: Resources = Resources(vram_gb=25, ram_gb=20, vcpus=5)
+TRAIN_RESOURCES: Resources = Resources(vram_gb=20, ram_gb=20, vcpus=5)
 MAX_USD_PER_RUN = Decimal("2.40")  # 6 x $2.40 = $14.40 <= $15.00 hard cap
 COLAB_MAX_ATTEMPTS = 10
 
@@ -941,10 +941,15 @@ def _fetch_checkpoint(ref: CheckpointRef, cache_dir: Path) -> Path:
     from manabot.infra.artifacts import fetch_etude_checkpoint
 
     cache_dir.mkdir(parents=True, exist_ok=True)
+    prefix = (
+        f"{ref.policy.job}_{ref.policy.seed}"
+        if ref.policy is not None
+        else (ref.address or "checkpoint")
+    )
     safe = re.sub(
         r"[^a-zA-Z0-9._-]+",
         "_",
-        f"{ref.job}_{ref.seed}_{Path(ref.name or ref.artifact.uri).name}",
+        f"{prefix}_{Path(ref.name or ref.artifact.uri).name}",
     )
     return fetch_etude_checkpoint(ref.artifact, cache_dir / safe)
 
@@ -1126,7 +1131,7 @@ def run_card_role_probe(
                 seen_cards.update(pool.cards.keys())
                 seen_cards.update(pool.human_build.keys())
 
-    catalog = managym.card_catalog()
+    catalog = json.loads(managym.card_definitions_json())
     defs: list[int] = []
     labels: list[int] = []
     role_names = tuple(_ROLE_PATTERNS)

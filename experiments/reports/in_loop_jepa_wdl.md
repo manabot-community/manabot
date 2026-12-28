@@ -21,5 +21,14 @@ Does adding an **in-loop neural Action-Effect Play-Dynamics JEPA** auxiliary hea
 ## Operational Log
 
 - **2026-12-26 (pre-launch G4 packing fix):** `colab-g4-s8` exposes `80 GiB` usable VRAM (`up to 2` hosts), so `16 GiB` reservations quoted an asymmetric `5+1` split across 2 G4s (giving `wdl-3bin-ac@94002` a solo GPU while risking CUDA OOM on the 5-run host, since full-pool `W384L12_P6` peaks at `17–24 GiB` reserved VRAM in `big_scene_9set_geometric_expansion`). Updated `TRAIN_RESOURCES` to `Resources(vram_gb=25, ram_gb=20, vcpus=5)` before launching any runs so all 6 runs pack symmetrically `3+3` across 2 `colab-g4-s8` hosts (`75 GiB <= 80 GiB` VRAM, `15 <= 16` vCPUs per host) at the same `~$1.00/hr/G4` cost (`~$9–10` expected total).
+- **2026-12-26 20:21 UTC (launch):** Set `$15.00` experiment cap and launched all 6 runs on `colab-g4-s8` from committed revision `97eb0ee2617bf07b2ef87193142d9083e2713d2f`:
+  - `control@94001`: `6b0c45c2f93d41c09961ef4d3aafabf5`
+  - `control@94002`: `5f68ec4eb32e4552b08eefec39e0a7a8`
+  - `action-effect-jepa@94001`: `3953e3d3560b407182ddc63e0c97eef9`
+  - `action-effect-jepa@94002`: `9141a368c0f6405ca797aa7693f3dc4f`
+  - `wdl-3bin-ac@94001`: `563cfe7955934d9d82f2965c6aeb7201`
+  - `wdl-3bin-ac@94002`: `809ef8b7f2ba4b56ac1c29bbc52c396b`
+- **2026-12-28 07:55 UTC (re-launch after cancellation):** Prior 6 queued runs had been cancelled at `$0.00` (zero records in R2) while `stage2_1_deckbuilder_jepa` (`1f4df5`) held Colab capacity. Resumed all 6 runs under the same run IDs on `colab-g4-s8` from `97eb0ee2617bf07b2ef87193142d9083e2713d2f` (`$14.40` in flight under `$15.00` cap).
+- **2026-12-28 12:40 UTC (`colab-l4-4x-s2` fallback after G4 HTTP 503):** After ~4.7 hours and 365+ consecutive `Colab has no G4 capacity right now (HTTP 503)` refusals at `$0.00` spent, switched all 6 runs cleanly to the pre-approved `colab-l4-4x-s2` fallback (1 dedicated L4 per run, `Resources(vram_gb=20, ram_gb=20, vcpus=5)`, up to 4 concurrent L4s, matching `flat-9set` `W384L12_P6` L4 peak `18.32 GiB` VRAM / `5.44 GiB` RAM, `~$5–6` expected total <= `$15.00` cap; same 3 arms, 2 seeds, 4.0 active hours, 8 non-`MSH` sets). Also fixed two local-eval CLI bugs (`CheckpointRef.policy.{job,seed}` and `managym.card_definitions_json()`) before any evals ran.
 
 *Results pending execution (`experiment-run`).*
