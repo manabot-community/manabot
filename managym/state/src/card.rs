@@ -6058,7 +6058,7 @@ impl PrintedCharacteristics {
             };
         }
         if profile == SpellProfile::FaceDown {
-            return self.face_down_cost().map(|_| self.face_down_face());
+            return self.face_down_cost().map(|_| self.cast_face_down_face());
         }
         self.inset
             .as_ref()
@@ -6650,22 +6650,33 @@ impl PrintedCharacteristics {
             })
     }
 
-    /// The morph or disguise cost (CR 702.37a, 702.168a): the card may be
-    /// cast face down, and the permanent turned face up for this cost.
-    pub fn face_down_cost(&self) -> Option<&ManaCost> {
+    /// The morph cost (CR 702.37a): the card may be cast face down as a plain
+    /// 2/2 and turned face up for this cost.
+    pub fn morph(&self) -> Option<&ManaCost> {
         self.statics.iter().find_map(|ability| match ability {
-            StaticAbility::Morph(cost) | StaticAbility::Disguise(cost) => Some(cost),
+            StaticAbility::Morph(cost) => Some(cost),
             _ => None,
         })
     }
 
-    /// What this card shows face down: disguise adds ward {2} (CR 702.168a).
-    pub fn face_down_face(&self) -> &'static Arc<Self> {
-        if self
-            .statics
-            .iter()
-            .any(|ability| matches!(ability, StaticAbility::Disguise(_)))
-        {
+    /// The disguise cost (CR 702.168a): the card may be cast face down as a
+    /// 2/2 with ward {2} and turned face up for this cost.
+    pub fn disguise(&self) -> Option<&ManaCost> {
+        self.statics.iter().find_map(|ability| match ability {
+            StaticAbility::Disguise(cost) => Some(cost),
+            _ => None,
+        })
+    }
+
+    /// The morph or disguise cost (CR 702.37a, 702.168a).
+    pub fn face_down_cost(&self) -> Option<&ManaCost> {
+        self.morph().or_else(|| self.disguise())
+    }
+
+    /// What this card shows when cast face down: disguise adds ward {2}
+    /// (CR 702.168a). A manifested card never does (CR 701.40a).
+    pub fn cast_face_down_face(&self) -> &'static Arc<Self> {
+        if self.disguise().is_some() {
             Self::cloaked()
         } else {
             Self::face_down()

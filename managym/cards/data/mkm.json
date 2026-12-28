@@ -948,6 +948,67 @@
     "text_box": "Draw two cards. Then you may discard two cards. When you do, Ill-Timed Explosion deals X damage to each creature, where X is the greatest mana value among cards discarded this way."
   },
   {
+    "key": "mkm.illicit_masquerade",
+    "scryfall_id": "2a7a3ec4-afaa-45e1-8cde-f15bf4bd7379",
+    "name": "Illicit Masquerade",
+    "mana_cost": "{3}{B}",
+    "types": ["Enchantment"],
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "kind": "impostor",
+              "amount": 1
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"with_counter": "impostor", "card_type": "Creature"}
+              }
+            }
+          },
+          "program": [
+            {"effect": "Move", "what": "Triggering", "to": "Exile"},
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 0,
+                "max": 1,
+                "relation": "OtherThanTriggering"
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nWhen this enchantment enters, put an impostor counter on each creature you control.\nWhenever a creature you control with an impostor counter on it dies, exile it. Return up to one other target creature card from your graveyard to the battlefield."
+  },
+  {
     "key": "mkm.insidious_roots",
     "scryfall_id": "0bb91a22-2040-4a37-85f8-5f22de8c5907",
     "name": "Insidious Roots",

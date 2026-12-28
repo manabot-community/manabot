@@ -2132,7 +2132,7 @@ impl Game {
     }
 
     /// The mana costs that turn this face-down permanent face up, cheapest
-    /// rule first: its morph cost (CR 702.37e) and, for a manifested creature
+    /// rule first: its morph or disguise cost (CR 702.37e, 702.168e) and, for a manifested creature
     /// card, its mana cost (CR 701.40b). A manifested morph card has both
     /// (CR 701.40c).
     pub(crate) fn turn_up_mana_costs(
@@ -2147,6 +2147,13 @@ impl Game {
             .filter(|_| card.is_face_down());
         permanent.into_iter().flat_map(move |permanent| {
             let (_, printing) = card.retained_base();
+            // The morph or disguise ability is lost with all abilities
+            // (CR 702.37e, 702.168e); a manifested creature card still turns
+            // up for its mana cost (CR 701.40b).
+            let abilities_lost = self
+                .state
+                .permanent_of(object)
+                .is_some_and(|id| self.characteristics(id).abilities_lost);
             // A permanent cast face down was not manifested.
             let manifest = printing
                 .mana_cost
@@ -2154,6 +2161,7 @@ impl Game {
                 .filter(|_| permanent.spell_entry.is_none() && printing.types.is_creature());
             printing
                 .face_down_cost()
+                .filter(|_| !abilities_lost)
                 .into_iter()
                 .chain(manifest)
                 .map(|cost| ManaCost {

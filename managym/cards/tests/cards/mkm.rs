@@ -3735,3 +3735,52 @@ fn kylox_s_voltstrider_collect_evidence_6_requires_mv6() {
     select_card(&mut s, bolt);
     assert!(can_finish(&mut s), "mana value 6 suffices");
 }
+
+fn impostor_ogre() -> (Scenario, PermanentId, ObjectId) {
+    use crate::support::game::{enter_battlefield, plant_in_graveyard};
+    let mut s = five_color_setup(&[
+        "Illicit Masquerade",
+        "Gray Ogre",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    enter_battlefield(&mut s, "Illicit Masquerade");
+    crate::support::play::resolve_everything(&mut s);
+    (s, ogre, giant)
+}
+
+/// Illicit Masquerade puts an impostor counter on each creature you control as
+/// it enters; a creature with one dying is exiled and returns another creature
+/// card from your graveyard (ruling 3fb6bf1849e7).
+#[test]
+fn illicit_masquerade_exiles_the_dying_creature_and_returns_another_card() {
+    use crate::support::{
+        inspect::counters_of,
+        play::{bolt, resolve_everything},
+    };
+    let (mut s, ogre, giant) = impostor_ogre();
+    assert_eq!(counters_of(&s, ogre, CounterKind::Impostor), 1);
+    let ogre_card = s.game().state.permanents[ogre].as_ref().unwrap().object;
+    bolt(&mut s, ogre);
+    resolve_everything(&mut s);
+    let _ = s.choose_target(Target::GraveyardCard(giant)); // a lone legal target may be chosen for you
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+}
+
+/// The dying creature is never a legal target for its own trigger, so with no
+/// other creature card the trigger has no target and the creature is exiled.
+#[test]
+fn illicit_masquerade_cannot_return_the_dying_creature() {
+    use crate::support::play::{bolt, resolve_everything};
+    let (mut s, ogre, giant) = impostor_ogre();
+    let ogre_card = s.game().state.permanents[ogre].as_ref().unwrap().object;
+    move_card(&mut s, giant, ZoneType::Exile);
+    bolt(&mut s, ogre);
+    resolve_everything(&mut s);
+    assert_ne!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+}

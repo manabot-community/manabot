@@ -82,12 +82,19 @@ pub(crate) struct HiddenSlots {
     /// Face-down spells and permanents that were cast that way, so only a
     /// morph card can back them (CR 702.37c).
     morphs: Vec<ObjectId>,
+    /// Face-down spells and permanents cast with ward {2}, which only a
+    /// disguise card can back (CR 702.168a).
+    disguises: Vec<ObjectId>,
     manifests: Vec<ObjectId>,
 }
 
 impl HiddenSlots {
     pub(super) fn len(&self) -> usize {
-        self.foretold.len() + self.face_down_exile.len() + self.morphs.len() + self.manifests.len()
+        self.foretold.len()
+            + self.face_down_exile.len()
+            + self.morphs.len()
+            + self.disguises.len()
+            + self.manifests.len()
     }
 
     pub(super) fn cards(&self) -> impl Iterator<Item = ObjectId> + '_ {
@@ -95,6 +102,7 @@ impl HiddenSlots {
             .iter()
             .chain(&self.face_down_exile)
             .chain(&self.morphs)
+            .chain(&self.disguises)
             .chain(&self.manifests)
             .copied()
     }
@@ -109,7 +117,7 @@ impl HiddenSlots {
     /// Give equivalent unseen pools the same starting order. A previous deal
     /// may have swapped printings between a manifest and other hidden slots.
     pub(super) fn shuffle_pool(&self, game: &Game, pool: &mut [ObjectId], rng: &mut impl Rng) {
-        if !self.morphs.is_empty() || !self.manifests.is_empty() {
+        if !self.morphs.is_empty() || !self.disguises.is_empty() || !self.manifests.is_empty() {
             pool.sort_unstable_by_key(|object| {
                 (game.state[*object].retained_base().0, object.slot())
             });
@@ -132,13 +140,10 @@ impl HiddenSlots {
         let bears_foretell =
             |object: ObjectId| game.state[object].retained_base().1.foretell().is_some();
         let morph_count = self.morphs.len();
-        let bears_morph = |object: ObjectId| {
-            game.state[object]
-                .retained_base()
-                .1
-                .face_down_cost()
-                .is_some()
-        };
+        let bears_morph = |object: ObjectId| game.state[object].retained_base().1.morph().is_some();
+        let disguise_count = self.disguises.len();
+        let bears_disguise =
+            |object: ObjectId| game.state[object].retained_base().1.disguise().is_some();
         let holds = |bears: &dyn Fn(ObjectId) -> bool, count: usize| {
             pool.iter()
                 .filter(|&&object| bears(object))
@@ -151,6 +156,7 @@ impl HiddenSlots {
         if pool.len() < self.len()
             || !holds(&bears_foretell, foretold_count)
             || !holds(&bears_morph, morph_count)
+            || !holds(&bears_disguise, disguise_count)
         {
             return None;
         }
@@ -170,9 +176,17 @@ impl HiddenSlots {
         if morph_count > 0 {
             pool.shuffle(rng);
         }
+        let disguises = pool
+            .extract_if(.., |object| bears_disguise(*object))
+            .take(disguise_count)
+            .collect();
+        if disguise_count > 0 {
+            pool.shuffle(rng);
+        }
         Some(Self {
             foretold,
             morphs,
+            disguises,
             face_down_exile: pool.drain(..self.face_down_exile.len()).collect(),
             manifests: pool.drain(..self.manifests.len()).collect(),
         })
@@ -189,8 +203,8 @@ impl HiddenSlots {
         hand: &mut [ObjectId],
         reserved: &mut [(usize, ObjectId)],
     ) {
-        let face_down: Vec<_> = [&self.morphs[..], &self.manifests].concat();
-        let dealt: Vec<_> = [&deal.morphs[..], &deal.manifests].concat();
+        let face_down: Vec<_> = [&self.morphs[..], &self.disguises, &self.manifests].concat();
+        let dealt: Vec<_> = [&deal.morphs[..], &deal.disguises, &deal.manifests].concat();
         if !dealt.is_empty() {
             let mapping = game.replace_face_down_backings(owner, &face_down, &dealt);
             rebind(
@@ -263,6 +277,7 @@ struct InspectionSlot {
 struct HiddenAllocation {
     foretold: BTreeMap<String, u32>,
     morphs: BTreeMap<String, u32>,
+    disguises: BTreeMap<String, u32>,
     unrestricted: BTreeMap<String, u32>,
     ways: u128,
 }
@@ -739,6 +754,7 @@ impl Game {
         };
         let foretold = take(allocation.foretold);
         let morphs = take(allocation.morphs);
+        let disguises = take(allocation.disguises);
         let mut manifests = take(allocation.unrestricted);
         if slots.len() > 0 {
             // Name-based removal can bias the remaining library order.
@@ -749,6 +765,7 @@ impl Game {
             foretold,
             face_down_exile,
             morphs,
+            disguises,
             manifests,
         })
     }
@@ -796,6 +813,7 @@ impl Game {
         };
         let foretold = hidden.foretold.len() as u32;
         let morphs = hidden.morphs.len() as u32;
+        let disguises = hidden.disguises.len() as u32;
         let unrestricted = (hidden.face_down_exile.len() + hidden.manifests.len()) as u32;
         let mut foretold_fills = Vec::new();
         enumerate_names(
@@ -809,50 +827,69 @@ impl Game {
         for (foretold, ways) in foretold_fills {
             let mut morph_fills = Vec::new();
             enumerate_names(
-                &bearers(|card| card.face_down_cost().is_some(), &[hand, &foretold]),
+                &bearers(|card| card.morph().is_some(), &[hand, &foretold]),
                 morphs,
                 ways,
                 &mut BTreeMap::new(),
                 &mut morph_fills,
             );
             for (morphs, ways) in morph_fills {
-                // Other hidden exile slots and manifests take any remaining
-                // printing.
-                let residual: Vec<_> = pool
-                    .iter()
-                    .map(|(name, objects)| {
-                        let used = hand.get(name).copied().unwrap_or(0)
-                            + foretold.get(name).copied().unwrap_or(0)
-                            + morphs.get(name).copied().unwrap_or(0);
-                        (name.clone(), objects.len() as u32 - used)
-                    })
-                    .collect();
-                let mut unrestricted_fills = Vec::new();
+                let mut disguise_fills = Vec::new();
                 enumerate_names(
-                    &residual,
-                    unrestricted,
+                    &bearers(
+                        |card| card.disguise().is_some(),
+                        &[hand, &foretold, &morphs],
+                    ),
+                    disguises,
                     ways,
                     &mut BTreeMap::new(),
-                    &mut unrestricted_fills,
+                    &mut disguise_fills,
                 );
-                allocations.extend(unrestricted_fills.into_iter().map(|(unrestricted, ways)| {
-                    HiddenAllocation {
-                        foretold: foretold.clone(),
-                        morphs: morphs.clone(),
+                for (disguises, ways) in disguise_fills {
+                    // Other hidden exile slots and manifests take any
+                    // remaining printing.
+                    let residual: Vec<_> = pool
+                        .iter()
+                        .map(|(name, objects)| {
+                            let used = hand.get(name).copied().unwrap_or(0)
+                                + foretold.get(name).copied().unwrap_or(0)
+                                + morphs.get(name).copied().unwrap_or(0)
+                                + disguises.get(name).copied().unwrap_or(0);
+                            (name.clone(), objects.len() as u32 - used)
+                        })
+                        .collect();
+                    let mut unrestricted_fills = Vec::new();
+                    enumerate_names(
+                        &residual,
                         unrestricted,
                         ways,
-                    }
-                }));
+                        &mut BTreeMap::new(),
+                        &mut unrestricted_fills,
+                    );
+                    allocations.extend(unrestricted_fills.into_iter().map(
+                        |(unrestricted, ways)| HiddenAllocation {
+                            foretold: foretold.clone(),
+                            morphs: morphs.clone(),
+                            disguises: disguises.clone(),
+                            unrestricted,
+                            ways,
+                        },
+                    ));
+                }
             }
         }
         let factorial = |n: u32| (1..=n).map(u128::from).product::<u128>();
-        let orders = factorial(foretold) * factorial(morphs) * factorial(unrestricted);
+        let orders = factorial(foretold)
+            * factorial(morphs)
+            * factorial(disguises)
+            * factorial(unrestricted);
         allocations.retain_mut(|allocation| {
             let mut slots = Vec::new();
             for (name, objects) in &pool {
                 let in_hand = hand.get(name).copied().unwrap_or(0) as usize;
                 let hidden_fill = (allocation.foretold.get(name).copied().unwrap_or(0)
                     + allocation.morphs.get(name).copied().unwrap_or(0)
+                    + allocation.disguises.get(name).copied().unwrap_or(0)
                     + allocation.unrestricted.get(name).copied().unwrap_or(0))
                     as usize;
                 let pinned_hand = objects
@@ -1029,7 +1066,8 @@ impl Game {
         let hidden = view.hidden_slots(owner, commitments);
         let foretold = hidden.foretold.len();
         let morphs = hidden.morphs.len();
-        if slots.len() + foretold + morphs > pool.len() {
+        let disguises = hidden.disguises.len();
+        if slots.len() + foretold + morphs + disguises > pool.len() {
             return false;
         }
         let bearers: Vec<_> = free
@@ -1047,19 +1085,25 @@ impl Game {
         let morph_bearers: Vec<_> = free
             .iter()
             .copied()
-            .filter(|object| {
-                self.state[*object]
-                    .retained_base()
-                    .1
-                    .face_down_cost()
-                    .is_some()
-            })
+            .filter(|object| self.state[*object].retained_base().1.morph().is_some())
             .collect();
         for _ in 0..morphs {
             slots.push(DealSlot {
                 zone: ZoneType::Exile,
                 rank: None,
                 eligible: morph_bearers.clone(),
+            });
+        }
+        let disguise_bearers: Vec<_> = free
+            .iter()
+            .copied()
+            .filter(|object| self.state[*object].retained_base().1.disguise().is_some())
+            .collect();
+        for _ in 0..disguises {
+            slots.push(DealSlot {
+                zone: ZoneType::Exile,
+                rank: None,
+                eligible: disguise_bearers.clone(),
             });
         }
         // Remaining exile and manifest slots accept every unpinned printing.
@@ -1735,12 +1779,15 @@ impl<'a> View<'a> {
             .filter(unpinned)
             .partition(|object| self.game.is_foretold(*object));
         let mut morphs = Vec::new();
+        let mut disguises = Vec::new();
         let mut manifests = Vec::new();
         for (object, cast) in self
             .hidden_face_down(owner)
             .filter(|(object, _)| unpinned(object))
         {
-            if cast {
+            if cast && self.game.state[object].is_cloaked() {
+                disguises.push(object);
+            } else if cast {
                 morphs.push(object);
             } else {
                 manifests.push(object);
@@ -1750,6 +1797,7 @@ impl<'a> View<'a> {
             foretold,
             face_down_exile,
             morphs,
+            disguises,
             manifests,
         }
     }

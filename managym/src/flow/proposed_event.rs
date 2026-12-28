@@ -283,9 +283,10 @@ pub(crate) enum EntryFace {
     /// with that face up (CR 712.9, 712.10). It never transforms.
     ModalBack,
     /// A face-down nameless 2/2 creature (CR 708.2a): a manifest
-    /// (CR 701.40a) or a resolving face-down spell (CR 702.37c).
+    /// (CR 701.40a) or a resolving face-down morph spell (CR 702.37c).
     FaceDown,
-    /// A face-down 2/2 creature with ward {2}: a cloaked card (CR 701.58a).
+    /// A face-down 2/2 creature with ward {2}: a cloaked card (CR 701.58a) or a
+    /// resolving face-down disguise spell (CR 702.168a).
     Cloaked,
     /// This card and `partner` enter melded as the `result` card
     /// (CR 701.42a, 713.6).
@@ -308,6 +309,7 @@ impl EntryFace {
         match profile {
             SpellProfile::BackFace if card.retained_base().1.modal_back => Self::ModalBack,
             SpellProfile::BackFace => Self::Transformed,
+            SpellProfile::FaceDown if card.retained_base().1.disguise().is_some() => Self::Cloaked,
             SpellProfile::FaceDown => Self::FaceDown,
             _ => Self::Front,
         }
