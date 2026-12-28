@@ -12,13 +12,13 @@ use crate::{
     cards::content_pack::default_content_pack,
     experience::PresentationRule,
     flow::{
-        decision::{Decision, EffectFrame, FrameCompletion},
+        decision::{Decision, Frame, RootCompletion},
         event::GameEvent,
         game::{CastChoices, Game},
         identity::{DepartedObject, LatestAppearance, Transition},
         proposed_event::{
-            EntryFace, EventBatch, EventBinding, EventResult, LibraryDeparture, MadnessMove,
-            MoveContext, PendingEvent, ProposedEvent, ReplacementId, ZoneEntry,
+            EntryFace, EventBatch, EventBinding, EventNode, EventResult, LibraryDeparture,
+            MadnessMove, MoveContext, ProposedEvent, ReplacementId, ZoneEntry,
         },
         statics::{Asker, BoardFeature, LayerBoard},
         trigger::{DelayedTrigger, DelayedTriggerEvent},
@@ -360,7 +360,7 @@ impl Game {
         &mut self,
         player: PlayerId,
     ) -> Option<crate::agent::action::ActionSpace> {
-        use crate::flow::decision::{Decision, EffectFrame, FrameCompletion, SuspendedResolution};
+        use crate::flow::decision::{Decision, Frame, RootCompletion};
         use crate::state::ability::{Effect, ObjectSelector};
         use crate::state::card::Restriction;
         use crate::state::effect::{EffectDuration, Modification};
@@ -380,13 +380,12 @@ impl Game {
                     && !self.cant_become_untapped(*id)
             })
             .find_map(|(id, _)| self.permanent_object(id))?;
-        let mut frame = EffectFrame::new(player, Vec::new());
-        frame.completion = FrameCompletion::Continue;
+        let mut frame = Frame::new(player, Vec::new()).with_root(RootCompletion::Continue);
         frame.bind_source(Some(asked), Some(asked));
         let this = || ObjectSelector::This;
-        *self.state.suspended_decision_mut() = Some(SuspendedResolution {
+        self.suspend_resolution(
             frame,
-            decision: Decision::ChooseOption {
+            Decision::ChooseOption {
                 player,
                 options: vec![
                     vec![Effect::ApplyContinuous {
@@ -397,7 +396,7 @@ impl Game {
                     vec![Effect::Untap { what: this() }],
                 ],
             },
-        });
+        );
         self.suspended_decision_action_space()
     }
 
@@ -408,7 +407,7 @@ impl Game {
         player: PlayerId,
     ) -> Option<crate::agent::action::ActionSpace> {
         use super::statics::Asker;
-        use crate::flow::decision::{Decision, EffectFrame, FrameCompletion, SuspendedResolution};
+        use crate::flow::decision::{Decision, Frame, RootCompletion};
         use crate::state::card::Restriction;
         use crate::state::{
             ability::{Effect, ObjectSelector},
@@ -480,12 +479,11 @@ impl Game {
                 );
                 continue;
             }
-            let mut frame = EffectFrame::new(player, Vec::new());
-            frame.completion = FrameCompletion::Continue;
+            let mut frame = Frame::new(player, Vec::new()).with_root(RootCompletion::Continue);
             frame.bind_source(Some(source), Some(source));
-            *self.state.suspended_decision_mut() = Some(SuspendedResolution {
+            self.suspend_resolution(
                 frame,
-                decision: Decision::SelectObjects {
+                Decision::SelectObjects {
                     origin: crate::flow::decision::SelectionOrigin::UntapLimit,
                     player,
                     from: None,
@@ -507,7 +505,7 @@ impl Game {
                     }],
                     if_declined: Vec::new(),
                 },
-            });
+            );
             return self.suspended_decision_action_space();
         }
         None
@@ -560,23 +558,29 @@ impl Game {
     /// Draw `amount` cards outside a resolving instruction, running each
     /// replacement's instructions as its own frame.
     pub fn draw_cards(&mut self, player: PlayerId, amount: usize) {
-        self.run_draws(player, amount, false);
+        // The public fixture API has no error channel. Stop the draw
+        // sequence on failure. Turn draws propagate errors through tick.
+        let _ = self.run_draws(player, amount, false);
     }
 
     /// Draw `amount` cards one at a time (CR 121.2) as a frame of its own:
     /// the turn-based draw (CR 504.1) and draws outside a resolution.
-    pub(super) fn run_draws(&mut self, player: PlayerId, amount: usize, draw_step: bool) {
-        let mut frame = EffectFrame::new(player, Vec::new());
+    pub(super) fn run_draws(
+        &mut self,
+        player: PlayerId,
+        amount: usize,
+        draw_step: bool,
+    ) -> Result<(), AgentError> {
+        let mut frame = Frame::new(player, Vec::new());
         frame.batch = Some(self.draw_instruction(&frame, [(player, amount)], draw_step));
-        frame.completion = FrameCompletion::Continue;
-        self.run_frame(frame);
+        self.run_execution(frame.with_root(RootCompletion::Continue))
     }
 
     /// CR 702.94a: as `player` draws `card`, the first card they've drawn
     /// this turn, each miracle it has lets them reveal it. The reveal's linked
     /// trigger then offers the cast at that miracle's cost. The returned frame
     /// asks before any further draw.
-    pub(crate) fn miracle_reveals(&self, player: PlayerId, card: ObjectId) -> Option<EffectFrame> {
+    pub(crate) fn miracle_reveals(&self, player: PlayerId, card: ObjectId) -> Option<Frame> {
         let mut reveals = Vec::new();
         let mut offer = |cost: &ManaCost| {
             let cast = CastWindow {
@@ -617,8 +621,8 @@ impl Game {
         if reveals.is_empty() {
             return None;
         }
-        let mut frame = EffectFrame::new(player, reveals);
-        frame.source_identity = Some(AbilitySource::exact(card));
+        let mut frame = Frame::new(player, reveals);
+        frame.env_mut().source_identity = Some(AbilitySource::exact(card));
         Some(frame)
     }
 
@@ -662,11 +666,15 @@ impl Game {
     /// as a whole before its first draw is proposed (CR 121.2a).
     pub(super) fn draw_instruction(
         &self,
-        frame: &EffectFrame,
+        frame: &Frame,
         instruction: impl IntoIterator<Item = (PlayerId, usize)>,
         draw_step: bool,
     ) -> EventBatch {
-        let already = frame.applied_replacements.as_deref().map_or(&[][..], |a| a);
+        let already = frame
+            .env
+            .applied_replacements
+            .as_deref()
+            .unwrap_or_default();
         let (owed, applied) = self.instructed_draws(instruction, already);
         let start = self.cards_drawn_by_seat();
         self.draw_batch(frame, owed, start, applied, draw_step)
@@ -679,7 +687,7 @@ impl Game {
     /// starts from each seat's draws this turn when the instruction began.
     pub(crate) fn draw_batch(
         &self,
-        frame: &EffectFrame,
+        frame: &Frame,
         mut owed: VecDeque<(PlayerId, usize)>,
         start: [u32; 2],
         applied: Vec<(PlayerId, ReplacementId)>,
@@ -906,6 +914,7 @@ impl Game {
             }],
         );
         self.complete_immediate_batch(batch)
+            .ok()?
             .iter()
             .flat_map(|result| result.arrivals())
             .find_map(|object| self.lookup_current_permanent(object).ok())
@@ -1478,13 +1487,13 @@ impl Game {
     /// member of the simultaneous batch has moved (CR 713.8).
     pub(super) fn meld_order_choice(
         &self,
-        pending: &PendingEvent,
+        pending: &EventNode,
         effect_controller: Option<PlayerId>,
     ) -> Option<Decision> {
         let ProposedEvent::ZoneMove { object_id, to, .. } = pending.event else {
             return None;
         };
-        if pending.second_card_first.is_some() {
+        if pending.extras().second_card_first.is_some() {
             return None;
         }
         let second = self.state.zones.melded_card(object_id)?;
@@ -1649,6 +1658,7 @@ impl Game {
         let event = self.zone_move_proposal(object, to_zone, entry);
         let batch = self.event_batch(EventBinding::None, [event]);
         self.complete_immediate_batch(batch)
+            .ok()?
             .into_iter()
             .next()
             .and_then(|result| result.transition)
@@ -2924,9 +2934,11 @@ mod tests {
         let read_err = game.announced_spell(hand_object).unwrap_err();
         assert_eq!(read_err.0, expected);
 
+        #[cfg(debug_assertions)]
         let writes_before = game.state.writes();
         let write_err = game.announced_spell_mut(hand_object).unwrap_err();
         assert_eq!(write_err.0, expected);
+        #[cfg(debug_assertions)]
         assert_eq!(game.state.writes(), writes_before);
 
         let operation = Operation::Spell {

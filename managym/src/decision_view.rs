@@ -14,7 +14,7 @@ use crate::{
         shared_effects::SharedEffectData,
     },
     flow::{
-        decision::{Decision, DecisionKind, EffectFrame, ManaProduction, ResolutionRef},
+        decision::{Decision, DecisionKind, Frame, ManaProduction, ResolutionRef},
         decision_group::LibraryEnd as OrderedEnd,
         game::{ActivationSource, DivisionParent, Game, PendingChoice},
         payment::{CostComponent, Operation},
@@ -696,7 +696,7 @@ impl View<'_> {
         match part {
             ResolutionRef::Frame(effect) => {
                 let program = self.effect_program(
-                    effect,
+                    effect.frame,
                     self.frame_references(
                         effect,
                         holder.programs.last().map(|p| p.remembered.as_slice()),
@@ -1014,22 +1014,23 @@ impl View<'_> {
 
     pub(crate) fn effect_program(
         &self,
-        effect: &EffectFrame,
+        effect: &Frame,
         remembered: Vec<VisibleReference>,
     ) -> DecisionProgram {
         let mut program =
-            DecisionProgram::new(ProgramHolder::Resolution, effect.controller, self.viewer);
+            DecisionProgram::new(ProgramHolder::Resolution, effect.actor, self.viewer);
         program.source = self.effect_source_reference(effect);
         program.ability = effect
+            .env
             .inherited_from
-            .and(effect.ability_key)
+            .and(effect.env.ability_key)
             .map(|key| key.slot.index());
-        program.inherited_from = effect.inherited_from.map(|id| id.0);
-        program.kicked = effect.announced_costs.has_optional_additional_cost();
-        program.x = effect.x;
-        program.source_transforms = effect.source_transforms;
-        program.resolutions_this_turn = effect.resolutions_this_turn;
-        program.triggering_amount = effect.triggering_amount;
+        program.inherited_from = effect.env.inherited_from.map(|id| id.0);
+        program.kicked = effect.env.announced_costs.has_optional_additional_cost();
+        program.x = effect.env.x;
+        program.source_transforms = effect.env.source_transforms;
+        program.resolutions_this_turn = effect.env.resolutions_this_turn;
+        program.triggering_amount = effect.env.triggering_amount;
         program.active_clause = effect.targets.layout.flat(effect.targets.active);
         program.targets = effect
             .targets
@@ -1043,7 +1044,7 @@ impl View<'_> {
             })
             .collect();
         program.remembered = remembered;
-        program.context = effect.context.map(|t| self.target(t).reference);
+        program.context = effect.env.context.map(|t| self.target(t).reference);
         program
     }
 
@@ -1255,7 +1256,7 @@ impl View<'_> {
         Ok(program)
     }
 
-    pub(crate) fn effect_source_reference(&self, effect: &EffectFrame) -> VisibleReference {
+    pub(crate) fn effect_source_reference(&self, effect: &Frame) -> VisibleReference {
         let Some(object) = effect.source_ref() else {
             return effect
                 .source()

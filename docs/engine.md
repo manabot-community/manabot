@@ -6237,7 +6237,7 @@ Spirit whose size equals the count.
 
 `Effect::Investigate` proposes one Clue through `ProposedEvent::CreateTokens`.
 When the batch completes, `ObjectSelector::Created` sees the resulting tokens
-and `GameEvent::Investigated` fires once for `frame.controller`, even if a
+and `GameEvent::Investigated` fires once for `frame.actor`, even if a
 replacement created several tokens or no Clue at all. `PerformedThisTurn`
 does not track investigations.
 
@@ -6341,6 +6341,34 @@ triggers again at pre-priority stabilization.
 A single instruction can make several changes between checks. The untap step
 also has no mid-step check.
 
+**Execution frames.** A suspended resolution owns one
+[`Execution`](../managym/src/flow/decision.rs). It keeps the active `Frame`
+inline, interrupted callers in a flat `Vec<Frame>` and a single
+`RootCompletion`. A resolution without child scopes allocates no caller stack.
+[`FrameProgram`](../managym/src/flow/decision/program.rs) reads a
+single unmodified segment through its shared `BoundSegment` and a program
+counter. Lowering target clauses, joining segments or inserting a branch
+uses an owned queue of the remaining instructions.
+
+`ForPlayer`, `ForEachColor` and Endure save the remaining program and the
+binding to restore in a lexical block. The actor or chosen color can change
+across a choice while the resolving controller stays fixed. Each block uses
+the enclosing scope and results, so later instructions can read what the body
+moved and `CountersPut` accumulates across colors. The v61 projections encode
+block boundaries as `Effect::RestoreController` and `Effect::BindColor` for
+`0.4.x` compatibility.
+
+Child scopes inherit `FrameScope` and share invocation metadata through
+`Arc<FrameEnv>`. They start with fresh `FrameResults`. Selection and event
+scopes retain the latest movement, and selections also inherit counter results.
+A target loop keeps its remaining subjects on the interrupted frame.
+`ReturnAction` describes what to hand back, which decision to resume or
+which cost to finish. At the bottom of the stack, `finish_root` handles
+spell and ability cleanup, including a spell's final zone move.
+[Replay hashing](../managym/src/state/hash/frame.rs) projects the stack to
+v61 JSON. [Policy input](../managym/src/policy_input/execution.rs) uses the
+saved bindings to identify each remaining instruction's actor.
+
 **Proposed events.** Damage, life change, mill, destruction, counter change,
 zone movement and turn beginning are submitted as a typed `ProposedEvent` before
 any state mutates.
@@ -6366,6 +6394,37 @@ chooses whether Crystal Barricade prevents a Bolt on another of their creatures
 before a damage doubler applies. Lifelink uses the damage actually dealt by
 each source. Angels of Vitality replace that source's gain before the damage
 batch commits.
+
+An [`EventBatch`](../managym/src/flow/proposed_event.rs) stores proposals in
+an append-only `EventGraph`. An `EventId` names a stable slot. Split siblings
+share the original proposal's `ordinal`. A question or result refers to a
+position in execution `order`. Token creation and milling replace a proposal
+in that order with its entries or moves. Retired proposals stay out of
+decisions, observations and replay hashes.
+
+Doubling one Lightning Bolt with Twinflame Tyrant edits its node in place
+(`Rewrite::Replace`). The node, order, candidate, applied replacement and
+result stay inline. A candidate can still own a boxed predicate. Once
+replacements and damage consequences settle, a lone hit, life change or
+counter change can commit without collecting departure snapshots. Combat
+assignments, state-based deaths and events with extra instructions still run
+through the simultaneous commit path.
+Harm's Way and Nomads en-Kor can redirect part of a hit (`Rewrite::Split`).
+The new node inherits exactly the replacements applied at the split.
+`BatchResources` holds redirected portions until their parent finishes its
+round and records the objects reserved by simultaneous entrants.
+`RedirectionAllocation` tracks the remaining shield as its controller
+divides it. The engine spends the shield once for the division and visits
+recipients in order by stable ID.
+
+Caller-less immediate batches (`complete_immediate_batch`,
+`apply_immediate_event`) decline optional entry copies and declinable
+replacements. If a mandatory choice needs a retained caller, they return
+`AgentError` before committing that batch. A failure in a later consequence
+does not undo an earlier batch.
+[`state/hash/event.rs`](../managym/src/state/hash/event.rs) preserves the
+v61 layout of suspended batches. Redirection recipients serialize the
+positions they had when the choice was offered.
 
 `Effect::Connive { what, count }` evaluates N once as the instruction resolves
 (CR 608.2h). For N ≤ 0, there is no event to replace or trigger on
@@ -6820,6 +6879,23 @@ Crew and saddle prompts show the power still owed, and the resulting ability
 points to each creature tapped to pay it. A triggered ability on the stack
 points to its source permanent, like an activated one.
 
+**Payment solver boundary.** A payment menu shares a supply snapshot
+(`PaymentModel`) across candidates on the same board. The model accounts for
+life, available sources and costs already reserved by callers. Its
+`problem(pool, obligations)` method borrows that supply and the remaining demand
+into a [`PaymentProblem`](../managym/src/flow/mana/problem.rs). A candidate
+can reserve additional sources or require a particular first step.
+
+`is_feasible` and `step_is_legal` filter the action mask. Independent sources
+can use direct arithmetic or `matcher::SupplyIndex`. Projected search handles
+competition between costs that matching cannot settle. The compiled payment
+facts and `BoardArithmeticProfile` identify interactions that require
+`coupled::CoupledSearch` to run native transitions on game forks.
+`witness` returns an ordered payment for execution. `next_auto_step` respects
+the mana ability window and `choose_auto_taps` uses the autotapper to rank
+independent fixed sources. Counted taps and `ManaProduction::Split` choices
+remain staged so each offer accounts for the rest of the payment.
+
 ## Worlds
 
 The engine has no world label. `managym.world_identity()`
@@ -6981,6 +7057,9 @@ shuffles.
 | --- | --- |
 | Turn, priority, stack, combat | [`managym/src/flow/`](../managym/src/flow/) |
 | Decisions and forced play | `Game::tick`, `publish_action_space` in [`flow/tick.rs`](../managym/src/flow/tick.rs) |
+| Execution frames | `Execution`, `Frame`, `FrameEnv`, `ReturnAction` in [`flow/decision.rs`](../managym/src/flow/decision.rs) |
+| Proposed event batches | `EventBatch`, `EventGraph`, `EventNode`, `EventId`, `Rewrite` in [`flow/proposed_event.rs`](../managym/src/flow/proposed_event.rs) |
+| Payment solver | `PaymentProblem`, `PaymentModel` in [`flow/mana/problem.rs`](../managym/src/flow/mana/problem.rs) and [`flow/mana.rs`](../managym/src/flow/mana.rs) |
 | Decision view | `Game::try_decision_view` in [`decision_view.rs`](../managym/src/decision_view.rs) |
 | Hidden information | `KnowledgeState`, `Audience` in [`flow/knowledge.rs`](../managym/src/flow/knowledge.rs) |
 | Viewer permissions | `View<'a>` (`game.view`) in [`flow/view.rs`](../managym/src/flow/view.rs) |

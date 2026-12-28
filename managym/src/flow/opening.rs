@@ -4,7 +4,7 @@ use crate::{
     decision_view::{OpeningSeat, OpeningStatus, OpeningStep},
     flow::{
         card_capture::CaptureMode,
-        decision::{EffectFrame, FrameCompletion},
+        decision::{Frame, RootCompletion},
         game::{Game, GameProcedure},
         knowledge::Audience,
         proposed_event::{EventBinding, ZoneEntry},
@@ -504,10 +504,10 @@ impl Game {
                     // (CR 614.12) can suspend it before the next pregame action.
                     let object = appearance.into_id();
                     let event = self.zone_move_proposal(object, ZoneType::Battlefield, entry);
-                    let mut frame = EffectFrame::new(player, Vec::new());
-                    frame.completion = FrameCompletion::Continue;
+                    let mut frame =
+                        Frame::new(player, Vec::new()).with_root(RootCompletion::Continue);
                     frame.batch = Some(self.event_batch(EventBinding::None, [event]));
-                    self.run_frame(frame);
+                    self.run_execution(frame)?;
                 }
                 self.remember_opening_hand_reveals(player, &opening);
                 // CR 614.12: an "as this enters" choice resolves before any

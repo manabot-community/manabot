@@ -1,5 +1,5 @@
 //! Announce printed modes before choosing their targets (CR 700.2).
-use super::decision::EffectFrame;
+use super::decision::Frame;
 use crate::{
     agent::action::Action,
     flow::event::GameEvent,
@@ -58,9 +58,9 @@ impl Game {
                 }
                 None => (1, 1),
                 Some(limit) => {
-                    let mut frame = EffectFrame::at_announcement(player, None, x, false);
-                    frame.triggering_amount = triggering_amount;
-                    frame.triggering_modes = triggering_modes;
+                    let mut frame = Frame::at_announcement(player, None, x, false);
+                    frame.env_mut().triggering_amount = triggering_amount;
+                    frame.env_mut().triggering_modes = triggering_modes;
                     (rule.min, self.effect_value(limit, &frame).max(0) as usize)
                 }
             };

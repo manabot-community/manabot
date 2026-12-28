@@ -692,7 +692,7 @@ mod card_history_tests {
                 .as_mut()
                 .unwrap()
                 .change_counters(CounterKind::PlusOnePlusOne, amount - 1);
-            game.resolve_combat_damage();
+            game.resolve_combat_damage().unwrap();
             let [trigger] = game.state.pending_triggers.as_slice() else {
                 panic!("one Hatcher trigger")
             };
@@ -708,7 +708,7 @@ mod card_history_tests {
             assert_eq!(restored.selected_witness().unwrap(), witness);
             let game = restored.game.as_mut().unwrap();
             assert!(game.flush_triggers().is_none());
-            game.resolve_top_of_stack();
+            game.resolve_top_of_stack().unwrap();
             assert_eq!(
                 game.state.permanents[source]
                     .as_ref()
@@ -823,7 +823,7 @@ mod card_history_tests {
                     .unwrap();
                 tests::check_stack_combat_hit(&input, (permanent == hit).then_some(victim));
             }
-            game.resolve_top_of_stack();
+            game.resolve_top_of_stack().unwrap();
             assert_eq!(game.state.permanents[token].is_none(), permanent == hit);
             if permanent == other {
                 let mut countered = pending.restore(RestoreOptions::default()).unwrap();
@@ -923,7 +923,7 @@ mod card_history_tests {
         let repeated = branch_env.game.as_mut().unwrap();
         let id = countered.state.stack_objects.last().unwrap().id();
         countered.counter_ability(id, None);
-        repeated.resolve_top_of_stack();
+        repeated.resolve_top_of_stack().unwrap();
         assert_eq!(repeated.characteristics(source).power, 2);
         assert_eq!(countered.characteristics(source).power, 1);
 
@@ -986,11 +986,11 @@ mod card_history_tests {
         bury("Fiendish Panda");
         bury("Serra Angel");
         game.gain_life(player, 3);
-        assert!(game.stabilize_before_priority().is_none());
-        game.resolve_top_of_stack();
+        assert!(game.stabilize_before_priority().unwrap().is_none());
+        game.resolve_top_of_stack().unwrap();
         assert_eq!(game.characteristics(panda).power, 4);
         let dead = game.move_object(game.permanent_object(panda).unwrap(), ZoneType::Graveyard);
-        let choice = game.stabilize_before_priority().unwrap();
+        let choice = game.stabilize_before_priority().unwrap().unwrap();
         let targets: Vec<_> = choice
             .actions
             .iter()
@@ -1041,7 +1041,7 @@ mod card_history_tests {
                         3
                     );
                 }
-                game.resolve_top_of_stack();
+                game.resolve_top_of_stack().unwrap();
                 assert_eq!(
                     game.state.zones.zone_of(game.state.object_of(card)),
                     Some(if move_target {

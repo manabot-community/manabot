@@ -1,6 +1,5 @@
 //! Which fixed sources the automatic payer taps. `PaymentModel::choose_taps`
-//! starts from
-//! the first witness (`plan`, `FixedOnly`), drops every tap the cost does not
+//! starts from the first `FixedOnly` witness, drops every tap the cost does not
 //! need (`is_surplus`) and then, among the payments with no surplus tap,
 //! prefers in order:
 //! 1. the most follow-up costs kept affordable (`Game::payment_followups`),
@@ -20,7 +19,7 @@
 //! Mana already in the pool is part of every candidate, so it is spent
 //! before any source is tapped for the same mana.
 //!
-//! Legality stays with `PaymentModel`: a candidate is a set of untapped fixed
+//! Legality stays with `PaymentProblem`: a candidate is a set of untapped fixed
 //! sources whose outputs, with the pool, satisfy `Mana::can_pay`, the
 //! witness's own acceptance test. The preference is arithmetic only. A
 //! follow-up is affordable when the pool the payment leaves plus the fixed
@@ -56,8 +55,7 @@ use crate::state::card::ActivatedAbilityDefinition;
 use std::collections::HashSet;
 
 use super::{
-    Color, Mana, ManaCost, Obligation, PaymentModel, PaymentQuery, PaymentStep, SourcePolicy,
-    SourceReservation,
+    Color, Mana, ManaCost, Obligation, PaymentModel, PaymentStep, SourcePolicy, SourceReservation,
 };
 
 /// The most follow-up costs one payment is judged against.
@@ -511,10 +509,11 @@ impl<'a> Chooser<'a> {
         reserved: Option<usize>,
         followup: &ManaCost,
     ) -> bool {
-        model.tapped(taps.iter().copied().chain(reserved)).payable(
-            PaymentQuery::new(leftover, &[Obligation::mana(followup.clone())])
-                .with_policy(SourcePolicy::FixedOnly),
-        )
+        model
+            .tapped(taps.iter().copied().chain(reserved))
+            .problem(leftover, &[Obligation::mana(followup.clone())])
+            .with_policy(SourcePolicy::FixedOnly)
+            .is_feasible()
     }
 
     /// Follow-ups no payment of this cost can keep are outside this set: the
@@ -943,7 +942,7 @@ mod tests {
     use super::{PaymentProbe, Reluctance, Stage, TapChoice, CHECKS, LEFTOVERS, SPEND_STATES};
     use crate::flow::mana::{
         tests::{source, tapping_ability, SEARCHED},
-        ChosenObjects, ManaActivation, Obligation, PaymentModel, PaymentQuery, SourcePolicy,
+        ChosenObjects, ManaActivation, Obligation, PaymentModel, SourcePolicy,
     };
     use crate::state::{
         game_object::PermanentId,
@@ -1004,7 +1003,9 @@ mod tests {
         let cost = ManaCost::parse(cost);
         let pool = Mana::parse(pool);
         let witness = model
-            .plan(pool.clone(), vec![pay_cost(&cost)], SourcePolicy::FixedOnly)
+            .problem(&pool, &[pay_cost(&cost)])
+            .with_policy(SourcePolicy::FixedOnly)
+            .witness()
             .unwrap();
         let mut reluctance = kinds.to_vec();
         reluctance.resize(model.sources.len(), Reluctance::BasicLand);
@@ -1049,7 +1050,9 @@ mod tests {
         }
         // Today's witness for the middle board strands it.
         let witness = lands(&["G", "R", "G"])
-            .plan(Mana::default(), vec![pay("1G")], SourcePolicy::FixedOnly)
+            .problem(&Mana::default(), &[pay("1G")])
+            .with_policy(SourcePolicy::FixedOnly)
+            .witness()
             .unwrap();
         assert_eq!(witness.len(), 3);
         assert_eq!(
@@ -1084,10 +1087,8 @@ mod tests {
         assert!(choice.searches <= 3 && searched <= 3);
         assert!(model
             .tapped(choice.taps.iter().copied())
-            .payable(PaymentQuery::new(
-                &Mana::parse("RRG"),
-                &[pay("1G"), pay("R")]
-            ),));
+            .problem(&Mana::parse("RRG"), &[pay("1G"), pay("R")])
+            .is_feasible());
         // A tail the pool already covers lets the surplus go, and the saved
         // cost is still payable from the board that leaves.
         let tail = [pay("G")];
@@ -1096,10 +1097,8 @@ mod tests {
         assert_eq!(choice.taps, [0, 2]);
         assert!(model
             .tapped(choice.taps.iter().copied())
-            .payable(PaymentQuery::new(
-                &Mana::parse("RG"),
-                &[pay("1G"), pay("G")]
-            ),));
+            .problem(&Mana::parse("RG"), &[pay("1G"), pay("G")])
+            .is_feasible());
         // An exact pool asks nothing.
         let (choice, searched) = choose(&lands(&["G", "G", "G"]), "G", &[pay("GG")], None);
         assert_eq!((choice.taps, choice.searches, searched), (vec![0], 0, 0));
@@ -1231,11 +1230,9 @@ mod tests {
             sources[0].fixed = Some(first.clone());
             sources[1].fixed = Some(second.clone());
             let witness = model
-                .plan(
-                    Mana::default(),
-                    vec![pay_cost(&cost)],
-                    SourcePolicy::FixedOnly,
-                )
+                .problem(&Mana::default(), &[pay_cost(&cost)])
+                .with_policy(SourcePolicy::FixedOnly)
+                .witness()
                 .unwrap();
             for probe in [PaymentProbe::default(), tied_probe.clone()] {
                 let choice = model.choose_taps(

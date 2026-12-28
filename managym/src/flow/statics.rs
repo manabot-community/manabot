@@ -23,7 +23,7 @@ use crate::{
     flow::{
         combat::AttackTarget,
         combat_actions::AttackObligation,
-        decision::EffectFrame,
+        decision::Frame,
         game::{Game, Revisions, TrackedState},
         history_reads::HistoryMask,
         layers::{
@@ -88,7 +88,7 @@ pub(crate) enum Asker<'a> {
     /// A chosen-type check fails until that choice exists on the copy.
     PendingSpell(&'a PrintedCharacteristics),
     /// A resolving frame. A frame made by the rules can have no source.
-    Frame(&'a EffectFrame),
+    Frame(&'a Frame),
     /// An ability predicate evaluated without a retained source.
     /// The catalog audit rejects source relations in this authored slot.
     SourceNotKept,
@@ -2079,7 +2079,7 @@ impl Game {
                 && ability.has_dynamic_mana_output()
                 && ability.mana_exile().is_none()
             {
-                let mut frame = EffectFrame::new(permanent.controller, Vec::new());
+                let mut frame = Frame::new(permanent.controller, Vec::new());
                 frame.bind_source(Some(permanent.object), Some(permanent.object));
                 ability.mana_parts().and_then(|(output, _)| {
                     self.current_mana_output(output, &frame, permanent.chosen.as_deref())
@@ -2281,7 +2281,7 @@ impl Game {
         };
         let chosen = match asker {
             Asker::Entering(_, chosen) => Some(chosen),
-            Asker::Frame(frame) => frame.chosen_value.as_deref().or_else(entry_choice),
+            Asker::Frame(frame) => frame.scope().chosen_value.as_deref().or_else(entry_choice),
             _ => entry_choice(),
         };
         Some(PredicateSource {
@@ -2303,7 +2303,7 @@ impl Game {
                 })
                 .flatten(),
             controller: match asker {
-                Asker::Frame(frame) => Some(frame.controller),
+                Asker::Frame(frame) => Some(frame.actor),
                 _ => permanent
                     .map(|id| self.live_permanent(id).controller)
                     .or_else(|| self.object_lki(object).map(|lki| lki.controller)),
@@ -2340,7 +2340,7 @@ impl Game {
                 .reads(PredicateDomain::MANA_SPENT)
                 .then(|| match asker {
                     // An entering spell's payment rides its frame (CR 601.2h).
-                    Asker::Frame(frame) => i32::from(frame.spent.total()),
+                    Asker::Frame(frame) => i32::from(frame.env.spent.total()),
                     _ => self.source_spent_to_cast(
                         object,
                         &crate::state::ability::EffectValue::ManaSpentToCast { color: None },
@@ -2648,13 +2648,13 @@ impl Game {
 
     pub(super) fn card_this_way_matches(
         &self,
-        frame: &EffectFrame,
+        frame: &Frame,
         object: ObjectId,
         predicate: &CardPredicate,
         asker: Asker<'_>,
     ) -> bool {
         // An unrevealed discard to a hidden zone has no known characteristics (CR 701.9c).
-        if frame.hidden_this_way.contains(&object) {
+        if frame.results().hidden_this_way.contains(&object) {
             return *predicate == CardPredicate::default();
         }
         // "Revealed this way" reads the printed card, not the face-down mask.
@@ -3524,10 +3524,15 @@ impl Game {
         // CR 603.4: the batch members are "those creatures" the condition reads,
         // and the triggering spell is the object a cast-history count is
         // measured against (CR 601.2i).
-        let frame = has_frame.then(|| EffectFrame {
-            context: triggering,
-            source_identity: Some(crate::state::game_object::AbilitySource::exact(source)),
-            ..EffectFrame::for_remembered(controller, remembered)
+        let frame = has_frame.then(|| {
+            Frame::for_remembered(
+                super::decision::FrameEnv {
+                    context: triggering,
+                    source_identity: Some(crate::state::game_object::AbilitySource::exact(source)),
+                    ..super::decision::FrameEnv::new(controller)
+                },
+                remembered,
+            )
         });
         self.condition_holds(
             condition,
@@ -3547,7 +3552,7 @@ impl Game {
         &self,
         condition: &Condition,
         controller: PlayerId,
-        frame: Option<&EffectFrame>,
+        frame: Option<&Frame>,
     ) -> bool {
         self.condition_holds(
             condition,
@@ -3555,8 +3560,8 @@ impl Game {
             frame,
             frame.and_then(|frame| frame.source_ref()),
             frame.map(|frame| super::value::TriggeringContext {
-                target: frame.context,
-                announced_x: Some(frame.x),
+                target: frame.env.context,
+                announced_x: Some(frame.env.x),
             }),
         )
     }
@@ -3568,7 +3573,7 @@ impl Game {
         &self,
         condition: &Condition,
         controller: PlayerId,
-        frame: Option<&EffectFrame>,
+        frame: Option<&Frame>,
         source: Option<ObjectId>,
         triggering: Option<super::value::TriggeringContext>,
     ) -> bool {
@@ -3581,7 +3586,7 @@ impl Game {
         &self,
         condition: &Condition,
         controller: PlayerId,
-        frame: Option<&EffectFrame>,
+        frame: Option<&Frame>,
         source: Option<ObjectId>,
         triggering: Option<super::value::TriggeringContext>,
         announced: Option<&crate::state::stack_object::AnnouncedCosts>,
@@ -3591,7 +3596,7 @@ impl Game {
         let source_permanent = || source_id().and_then(|id| self.state.permanents[id].as_ref());
         let announced_costs = || match frame {
             _ if announced.is_some() => announced,
-            Some(frame) => Some(&frame.announced_costs),
+            Some(frame) => Some(&frame.env.announced_costs),
             None => source.and_then(|object| {
                 self.spell_on_stack(object)
                     .map(|spell| &spell.announced_costs)
@@ -3760,7 +3765,7 @@ impl Game {
                     }
                 };
                 let count = frame
-                    .remembered
+                    .scope().remembered
                     .iter()
                     .map(|binding| binding.object)
                     .filter(|&object| match self.state.permanent_of(object) {
@@ -3843,14 +3848,14 @@ impl Game {
                             )
                     }
                     None => frame
-                        .and_then(|frame| frame.spent.cast_origin())
+                        .and_then(|frame| frame.env.spent.cast_origin())
                         .or_else(|| self.state.spell_entry(object).and_then(|entry| entry.cast_origin()))
                         .is_some_and(|from| {
                             self.cast_from_matches(object, controller, from, *zone, *owner)
                         }),
                 })
             }
-            Condition::AsCast(_) => frame.is_some_and(|frame| frame.cast_conditions.met()),
+            Condition::AsCast(_) => frame.is_some_and(|frame| frame.env.cast_conditions.met()),
             Condition::Kicked => announced_costs().is_some_and(|costs| costs.has_optional_additional_cost()),
             Condition::GiftPromised | Condition::OffspringPaid | Condition::AdditionalCostPaid(_) => {
                 condition.additional_cost_paid().is_some_and(|kind| {
@@ -3868,7 +3873,7 @@ impl Game {
                             .is_some_and(|paid| paid.paid_toward(*toward)),
                     })
                 },
-                |frame| frame.spent.paid_toward(*toward),
+                |frame| frame.env.spent.paid_toward(*toward),
             ),
             Condition::CastWithKeyword(keyword) => frame.map_or_else(
                 || {
@@ -3880,7 +3885,7 @@ impl Game {
                             .is_some_and(|entry| entry.was_cast_with(*keyword)),
                     })
                 },
-                |frame| frame.spent.was_cast_with(*keyword),
+                |frame| frame.env.spent.was_cast_with(*keyword),
             ),
             Condition::AllTargetsLegal => frame.is_some_and(|frame| {
                 !frame.targets.slots.is_empty() && frame.targets.slots.iter().all(|slot| slot.legal)
@@ -3890,7 +3895,7 @@ impl Game {
                 another,
                 predicate,
             } => frame
-                .and_then(EffectFrame::primary_target)
+                .and_then(Frame::primary_target)
                 .is_some_and(|target| match target {
                     Target::Permanent(id) => {
                         let allows = |object, target_controller, owner| {
@@ -4006,10 +4011,10 @@ impl Game {
                     |lki| self.lki_matches_predicate(lki, predicate, asker),
                 ).unwrap_or(false))
             }
-            Condition::Moved => frame.is_some_and(|frame| !frame.moved.is_empty()),
+            Condition::Moved => frame.is_some_and(|frame| !frame.results().moved.is_empty()),
             Condition::MovedMatching { whose, predicate } => frame.is_some_and(|frame| {
                 frame
-                    .moved_from
+                    .results().moved_from
                     .iter()
                     .filter_map(|departure| self.object_lki(departure.object))
                     .any(|lki| {
@@ -4017,11 +4022,11 @@ impl Game {
                             && self.lki_matches_predicate(lki, predicate, asker)
                     })
             }),
-            Condition::WonFlip => frame.is_some_and(|frame| frame.heads > 0),
-            Condition::CountersPut => frame.is_some_and(|frame| frame.counters_put),
+            Condition::WonFlip => frame.is_some_and(|frame| frame.results().heads > 0),
+            Condition::CountersPut => frame.is_some_and(|frame| frame.results().counters_put),
             Condition::CardsThisWayMatch(predicate) => frame.is_some_and(|frame| {
                 frame
-                    .this_way
+                    .results().this_way
                     .iter()
                     .any(|object| self.card_this_way_matches(frame,*object,predicate,asker))
             }),
@@ -4089,7 +4094,7 @@ impl Game {
                 common != 0
             }),
             Condition::SpellManaFrom(predicate) => frame
-                .is_some_and(|frame| self.payment_mana_from(&frame.spent, predicate, asker)),
+                .is_some_and(|frame| self.payment_mana_from(&frame.env.spent, predicate, asker)),
             Condition::TriggeringSpellManaFrom(predicate) => {
                 let Some(Target::StackSpell(spell)) = triggering_target else {
                     return false;
@@ -4104,7 +4109,7 @@ impl Game {
             ),
             Condition::TargetCardExiled(predicate) => {
                 let Some(Target::GraveyardCard(object)) =
-                    frame.and_then(EffectFrame::primary_target)
+                    frame.and_then(Frame::primary_target)
                 else {
                     return false;
                 };
@@ -5621,7 +5626,9 @@ mod cache_tests {
             game.scenario_force_battlefield(PlayerId(player), "Eerie Gravestone", true)
                 .unwrap()
         });
-        assert!(game.change_counters(stones[2], CounterKind::PlusOnePlusOne, 1));
+        assert!(game
+            .change_counters(stones[2], CounterKind::PlusOnePlusOne, 1)
+            .unwrap());
         let [opponent, first, second] = stones.map(|id| game.characteristics(id));
         assert_eq!(
             opponent.activated_abilities[0].mana_cost.cost,
@@ -5711,10 +5718,11 @@ mod cache_tests {
             game.scenario_force_battlefield(player, "Sol Ring", true)
                 .unwrap()
         });
-        let mut frame = EffectFrame::new(player, vec![]);
+        let mut frame = Frame::new(player, vec![]);
         frame.remember_exact(game.permanent_object(first).unwrap());
-        frame.remembered.push(frame.remembered[0].clone());
-        let shares = |game: &Game, frame: &EffectFrame| {
+        let remembered = &mut frame.scope_mut().remembered;
+        remembered.push(remembered[0].clone());
+        let shares = |game: &Game, frame: &Frame| {
             game.condition_holds(
                 &Condition::ObjectsShareName {
                     of: Box::new(ObjectSelector::Remembered),
@@ -5726,7 +5734,7 @@ mod cache_tests {
             )
         };
         assert!(!shares(&game, &frame));
-        frame.remembered.edit()[1].object = game.permanent_object(second).unwrap();
+        frame.scope_mut().remembered.edit()[1].object = game.permanent_object(second).unwrap();
         assert!(shares(&game, &frame));
         for (id, name, expected) in [
             (first, "", false),
@@ -5887,7 +5895,9 @@ mod cache_tests {
             .unwrap();
         assert_cast_reuses_board(&mut game);
 
-        assert!(game.change_counters(land, CounterKind::PlusOnePlusOne, 1));
+        assert!(game
+            .change_counters(land, CounterKind::PlusOnePlusOne, 1)
+            .unwrap());
         assert_cast_reuses_board(&mut game);
 
         game.animate_permanent(land, None, opponent);
@@ -6142,7 +6152,7 @@ mod cache_tests {
                 draw_step: true,
             }],
         );
-        let results = game.complete_immediate_batch(batch);
+        let results = game.complete_immediate_batch(batch).unwrap();
         let drawn = &results[0];
         assert!(drawn.committed);
         assert_eq!(drawn.departed().unwrap().id(), top);

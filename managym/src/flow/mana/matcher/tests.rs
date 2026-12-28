@@ -648,7 +648,7 @@ fn pinned_graveyard_output_cannot_spend_the_same_card_again() {
         model.life.graveyard = cards;
         for id in 0..2 {
             assert_eq!(
-                model.payable(PaymentQuery::new(&pool, &costs).activating(id, 0)),
+                model.problem(&pool, &costs).activation_is_legal(id, 0),
                 cards == 2
             );
         }

@@ -339,6 +339,14 @@ compute the requested facts from the actual face.
   before moves or shuffles erase evidence. Borrow [`game.view(viewer)?`](src/flow/view.rs)
   once per position to share visibility checks across observations, policy input,
   descriptions and sampling. See [viewer roles](../docs/engine.md#observations).
+- [**Execution**](src/flow/decision.rs) keeps the active frame inline and
+  its callers in a vector. Child scopes inherit bindings and return selected
+  results. [Lexical blocks](src/flow/decision/program.rs) share both with
+  their enclosing scope.
+- [**Event batches**](src/flow/proposed_event.rs) keep stable event IDs
+  across replacements. A single proposal and its first replacement fit inline.
+- [**PaymentProblem**](src/flow/mana/problem.rs) checks a candidate against
+  the menu's shared supply and finds an ordered payment when needed.
 
 In a game every object has a kind (`ObjectKind::Card`, `Token`, `Emblem` or
 `Copy`): a token is never
@@ -1693,11 +1701,11 @@ the whole chosen clause, including retargeting. Named searches retain native
 permission to inspect the searched zones only during the instruction. Semantic
 capture uses that permission too.
 
-Mana offers and waterbend affordability ask whether payment can finish.
-Automatic production uses an executable witness from `flow/mana.rs`.
-A mana source is reserved while its printed
-upfront cost is pending; `Decision::ManaUpfront` retains the parent decision
-and frame. [Choose X](#manual-mana-sources) before paying an inline mana
+Mana offers and waterbend use the same [payment solver](src/flow/mana/problem.rs)
+as automatic payment. The action mask asks whether payment can finish after
+each choice. Automatic payment follows an ordered witness. `Decision::ManaUpfront`
+reserves the source and retains the parent decision and frame.
+[Choose X](#manual-mana-sources) before paying an inline mana
 ability's upfront cost. Once payment finishes, tap, life and sacrifice costs
 commit and the player chooses the output colors.
 Mana abilities do not create stack objects. A delayed mana trigger such as Molten Tide joins the
@@ -1845,11 +1853,12 @@ immutable entries, source lists, output alternatives and tap-candidate lists.
 Reservations detach source lists on writes. Debug builds recompute every hit.
 The cache stays outside hashes and observations.
 
-A cached board profile identifies when a payment step can change a later
-cost, what mana an ability produces, or whether it can activate. In those
-cases, `PaymentModel` tries activations, taps, delve reservations and choices on
-game forks. Once the player has chosen the objects for an activation, the
-fork tries to pay its fee from its own mana pool before scanning sources.
+A cached board profile (`PaymentMask` and `BoardArithmeticProfile`) identifies
+when a payment step can change a later cost, what mana an ability produces, or
+whether it can activate. For these interactions, coupled search tries activations,
+taps, delve reservations and choices on game forks. Once the player has chosen
+the objects for an activation, the fork tries to pay its fee from its own mana
+pool before scanning sources.
 The fork can finish with the pure solver once its remaining sources suffice.
 The search remembers failed payment states within the query. Its key includes the
 remaining obligations, board resources and continuation. Each branch tests
@@ -2034,17 +2043,12 @@ cards kept on top and keeps the chosen prefix private. The obligation codes
 are 27 for top order and 23 for bottom order. For top order, the mode gives
 the committed prefix length.
 
-`EffectFrame::completion` owns the return destination: the interrupted scope,
-a retained caller decision, a completed-operation event, root spell cleanup,
-or root priority. Completion events fire before the caller's suffix; Scry and
-Surveil wait for every partition and ordering choice. `continue_resolution` runs
-any pending batch before exposing the next decision. An `EventBatch` on the active
-frame retains every proposal, applied replacement identity, pre-departure facts
-and result until replacement choices and consequent linked returns finish. The
-affected player chooses each replacement; applicability is recomputed after every
-transformation. No member
-commits until the complete batch is ready. Native obligation code 29 names this
-choice, with source-specific labels and focus.
+During [resolution](../docs/engine.md#resolution-contracts), `run_execution`
+finishes the active frame's event batch before exposing the next decision.
+Scry and Surveil wait for every partition and ordering choice. Their completion
+events fire before the caller resumes. The affected player chooses replacement
+order (native obligation code 29). The engine rechecks applicability after
+each change and commits the batch together.
 
 Entry replacement filters apply continuous effects to the proposed permanent
 while battlefield counts still describe the position before the batch.
@@ -2060,20 +2064,21 @@ With four red devotion, Purphoros, God of the Forge likewise enters untapped
 under Authority (CR 614.12). Its own `{R}` brings devotion to five on arrival,
 so it triggers Authority and can enter attacking (CR 508.4).
 
-Mana activation sacrifice effects retain their output and parent payment there
-after upfront mana, tap and life costs commit. Returning from a linked-entry
-replacement restores the saved decision without paying costs again or opening
-priority. Combat, SBA departures, spell finalization, activated costs, token
-entry and Surveil movement use this owner. SBA progress distinguishes stable,
-changed and pending; a pending turn action cannot enter priority stabilization.
-Immediate fixture/arithmetic helpers require completion without a question and
-fail explicitly if used for a choice-bearing event. Sacrifice facts match their
-pre-move subjects after replacement choices and before any batch member leaves;
-trigger placement still waits for resolution. Policy inputs link visible
-results and proposals to the resolving program. Each frame that reads a departed
-object carries its last-known snapshot. Catalog-matched copies use a
-definition reference and ordered exceptions. Decision context and capture
-render text with the same projection.
+A mana ability that requires a sacrifice retains its output and parent payment
+through any linked entry choices. The caller resumes without paying twice or
+opening priority. A pending state-based action also waits for its decision
+before priority can pass.
+
+Without a caller, immediate batches decline optional replacements and return
+`AgentError` for mandatory choices. Turn draws propagate errors through
+`Game::step`. The fixture helper `Game::draw_cards` stops drawing on failure.
+
+Sacrifice facts match their pre-move subjects after replacement choices and
+before any batch member leaves. Trigger placement still waits for resolution.
+Policy inputs link visible results and proposals to the resolving program.
+Each frame that reads a departed object carries its last-known snapshot.
+Catalog-matched copies use a definition reference and ordered exceptions.
+Decision context and capture render text with the same projection.
 See [relations and facts](../docs/observation-and-model.md#relations-and-facts)
 for the distinction between current state and a lasting effect.
 
