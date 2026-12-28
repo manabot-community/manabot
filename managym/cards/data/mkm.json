@@ -92,6 +92,52 @@
     "text_box": "Deathtouch, haste\nWard—Collect evidence 4. (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player exiles cards with total mana value 4 or greater from their graveyard.)"
   },
   {
+    "key": "mkm.burden_of_proof",
+    "scryfall_id": "4ea29c34-4b55-4170-9120-0a8dda61f2eb",
+    "name": "Burden of Proof",
+    "mana_cost": "{1}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "keywords": ["flash"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "condition": {
+          "if": "AttachedTo",
+          "attachment": "This",
+          "host": {"controlled_by": "You"},
+          "predicate": {"subtype": "Detective"}
+        },
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 2}}]
+      },
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "condition": {
+          "Not": {
+            "if": "AttachedTo",
+            "attachment": "This",
+            "host": {"controlled_by": "You"},
+            "predicate": {"subtype": "Detective"}
+          }
+        },
+        "modifications": [
+          {"SetBasePt": {"power": 1, "toughness": 1}},
+          {"GrantStatic": {"BlockRestriction": {"CantBlock": {"subtype": "Detective"}}}}
+        ]
+      }
+    ],
+    "text_box": "Flash\nEnchant creature\nEnchanted creature gets +2/+2 as long as it's a Detective you control. Otherwise, it has base power and toughness 1/1 and can't block Detectives."
+  },
+  {
     "key": "mkm.case_of_the_gateway_express",
     "scryfall_id": "0862bf07-8a76-4e80-bba2-20d22f8eee30",
     "notes": [
@@ -225,6 +271,34 @@
     "text_box": "Whenever a creature you control enters, you gain 1 life.\nTo solve — You've gained 5 or more life this turn. (If unsolved, solve at the beginning of your end step.)\nSolved — Sacrifice this Case: Creature cards in your graveyard gain \"You may cast this card from your graveyard\" until end of turn."
   },
   {
+    "key": "mkm.coerced_to_kill",
+    "scryfall_id": "2dc9f352-5076-4b5f-9815-cf47abb63d5b",
+    "name": "Coerced to Kill",
+    "mana_cost": "{3}{U}{B}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          "Control",
+          {"AddSubtypes": ["Assassin"]},
+          {"SetBasePt": {"power": 1, "toughness": 1}},
+          {"AddKeywords": ["deathtouch"]}
+        ]
+      }
+    ],
+    "text_box": "Enchant creature\nYou control enchanted creature.\nEnchanted creature has base power and toughness 1/1, has deathtouch, and is an Assassin in addition to its other types."
+  },
+  {
     "key": "mkm.commercial_district",
     "scryfall_id": "bf220c06-3cce-4bdd-aa58-83940c223e9c",
     "name": "Commercial District",
@@ -257,6 +331,44 @@
     "text_box": "({T}: Add {R} or {G}.)\nThis land enters tapped.\nWhen this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
   },
   {
+    "key": "mkm.convenient_target",
+    "scryfall_id": "2d2cf2ae-9152-41c4-9dc4-a19da5812869",
+    "name": "Convenient Target",
+    "mana_cost": "{R}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Suspect", "what": "Attached"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "zone": "Graveyard",
+        "mana_cost": "{2}{R}",
+        "effects": [{"effect": "Move", "what": "This", "to": "Hand"}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Enchant creature\nWhen this Aura enters, suspect enchanted creature. (It has menace and can't block.)\nEnchanted creature gets +1/+1.\n{2}{R}: Return this card from your graveyard to your hand."
+  },
+  {
     "key": "mkm.cryptic_coat",
     "scryfall_id": "c3faa376-7391-4084-8b57-15d71ab07cbd",
     "name": "Cryptic Coat",
@@ -283,6 +395,44 @@
       {"static": "Restriction", "scope": "Attached", "kind": "CantBeBlocked"}
     ],
     "text_box": "When this Equipment enters, cloak the top card of your library, then attach this Equipment to it. (To cloak a card, put it onto the battlefield face down as a 2/2 creature with ward {2}. Turn it face up any time for its mana cost if it's a creature card.)\nEquipped creature gets +1/+0 and can't be blocked.\n{1}{U}: Return this Equipment to its owner's hand."
+  },
+  {
+    "key": "mkm.curious_inquiry",
+    "scryfall_id": "5a3603c6-92df-45c7-b402-1f0a552ea398",
+    "name": "Curious Inquiry",
+    "mana_cost": "{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 1, "toughness": 1}},
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "DealsCombatDamage",
+                  "subject": "This",
+                  "to": "AnyPlayer",
+                  "per": "Object"
+                },
+                "program": [{"effect": "Investigate", "token": "token.clue"}]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Enchant creature\nEnchanted creature gets +1/+1 and has \"Whenever this creature deals combat damage to a player, investigate.\" (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
   },
   {
     "key": "mkm.deadly_cover_up",
@@ -382,6 +532,101 @@
     "text_box": "Flash\nFlying\nArtifacts and creatures entering don't cause abilities to trigger."
   },
   {
+    "key": "mkm.dramatic_accusation",
+    "scryfall_id": "28bff30e-c25c-4d89-8fbe-1a9effe63ba7",
+    "name": "Dramatic Accusation",
+    "mana_cost": "{2}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Tap", "what": "Attached"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{U}{U}",
+        "effects": [
+          {"effect": "ShuffleIntoLibrary", "player": {"OwnerOf": "Attached"}, "what": "Attached"}
+        ]
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "Attached", "kind": "DoesntUntap"}],
+    "text_box": "Enchant creature\nWhen this Aura enters, tap enchanted creature.\nEnchanted creature doesn't untap during its controller's untap step.\n{U}{U}: Shuffle enchanted creature into its owner's library."
+  },
+  {
+    "key": "mkm.due_diligence",
+    "scryfall_id": "076d9f76-a247-4727-9e0f-a0289c51059e",
+    "name": "Due Diligence",
+    "mana_cost": "{2}{W}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "none_of": [{"source_relation": "Attached"}],
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddKeywords": ["vigilance"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 2, "toughness": 2}},
+          {"AddKeywords": ["vigilance"]}
+        ]
+      }
+    ],
+    "text_box": "Enchant creature\nWhen this Aura enters, target creature you control other than enchanted creature gets +2/+2 and gains vigilance until end of turn.\nEnchanted creature gets +2/+2 and has vigilance."
+  },
+  {
     "key": "mkm.elegant_parlor",
     "scryfall_id": "72c6d541-e2cb-4d6e-acac-90a8f53b7006",
     "name": "Elegant Parlor",
@@ -466,6 +711,45 @@
       }
     ],
     "text_box": "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\n{T}, Sacrifice this land: Target creature with power 2 or less can't be blocked this turn."
+  },
+  {
+    "key": "mkm.fae_flight",
+    "scryfall_id": "51724cc6-edf7-490d-8039-b11b91ae1eb4",
+    "name": "Fae Flight",
+    "mana_cost": "{1}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "keywords": ["flash"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "Attached",
+              "modification": {"AddKeywords": ["hexproof"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 0}}, {"AddKeywords": ["flying"]}]
+      }
+    ],
+    "text_box": "Flash\nEnchant creature\nWhen this Aura enters, enchanted creature gains hexproof until end of turn.\nEnchanted creature gets +1/+0 and has flying."
   },
   {
     "key": "mkm.forensic_gadgeteer",
@@ -1129,6 +1413,46 @@
     "text_box": "When Proft's Eidetic Memory enters, draw a card.\nYou have no maximum hand size.\nAt the beginning of combat on your turn, if you've drawn more than one card this turn, put X +1/+1 counters on target creature you control, where X is the number of cards you've drawn this turn minus one."
   },
   {
+    "key": "mkm.public_thoroughfare",
+    "scryfall_id": "1f8b915f-3e82-4b05-b963-01ebff7a8f7b",
+    "name": "Public Thoroughfare",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Tap": [{"predicate": {"card_types_any": ["Artifact", "Land"]}}, "Printed"]},
+              "if_declined": [{"effect": "Sacrifice", "what": "This"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, sacrifice it unless you tap an untapped artifact or land you control.\n{T}: Add one mana of any color."
+  },
+  {
     "key": "mkm.raucous_theater",
     "scryfall_id": "b598c93e-dae1-4d71-a9e4-917abf76d2d0",
     "name": "Raucous Theater",
@@ -1415,6 +1739,34 @@
     ],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
     "text_box": "({T}: Add {B} or {G}.)\nThis land enters tapped.\nWhen this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
+  },
+  {
+    "key": "mkm.undergrowth_recon",
+    "scryfall_id": "4b8a22b8-368f-41e4-8d49-432c6c2ed11e",
+    "name": "Undergrowth Recon",
+    "mana_cost": "{1}{G}{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Land"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Battlefield", "tapped": true}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your upkeep, return target land card from your graveyard to the battlefield tapped."
   },
   {
     "key": "mkm.vein_ripper",

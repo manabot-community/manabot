@@ -2972,3 +2972,216 @@ mod deadly_cover_up {
         assert_eq!(zone_of(&s, forest), Some(ZoneType::Exile));
     }
 }
+
+mod auras_and_lands_part_2 {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, move_card, Scenario},
+        inspect::{card_of, keywords, permanent, permanent_named, tapped, zone_of},
+        play::{activate, attack_with_group, cast, pass_until, play_land, resolve_top, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{
+            card::Keyword,
+            game_object::{PermanentId, PlayerId, Target},
+            player::ManaPayment,
+            zone::ZoneType,
+        },
+    };
+
+    fn board(names: &[&str]) -> Scenario {
+        let mut s = five_color_setup(names);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s
+    }
+
+    fn pt(s: &Scenario, id: PermanentId) -> (i32, i32) {
+        let c = s.game().characteristics(id);
+        (c.power, c.toughness)
+    }
+
+    /// Cast `aura` on `target` and let it resolve with its entry trigger.
+    fn enchant(s: &mut Scenario, aura: &str, target: PermanentId) {
+        cast(s, aura);
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(s);
+    }
+
+    #[test]
+    fn fae_flight_grants_hexproof_only_until_end_of_turn() {
+        let mut s = board(&["Fae Flight", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        enchant(&mut s, "Fae Flight", giant);
+        assert_eq!(pt(&s, giant), (4, 3));
+        let k = keywords(&s, giant);
+        assert!(k.has(Keyword::Flying) && k.has(Keyword::Hexproof));
+        s.advance_to_active_step(1, StepKind::Main);
+        let k = keywords(&s, giant);
+        assert!(k.has(Keyword::Flying) && !k.has(Keyword::Hexproof));
+        assert_eq!(pt(&s, giant), (4, 3));
+    }
+
+    #[test]
+    fn coerced_to_kill_takes_the_creature_as_a_one_one_assassin_with_deathtouch() {
+        let mut s = board(&["Coerced to Kill", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        enchant(&mut s, "Coerced to Kill", giant);
+        assert_eq!(permanent(&s, giant).controller, PlayerId(0));
+        assert_eq!(pt(&s, giant), (1, 1));
+        assert!(keywords(&s, giant).has(Keyword::Deathtouch));
+        assert!(s
+            .game()
+            .characteristics(giant)
+            .subtypes
+            .iter()
+            .any(|x| x == "Assassin"));
+        assert!(s
+            .game()
+            .characteristics(giant)
+            .subtypes
+            .iter()
+            .any(|x| x == "Giant"));
+    }
+
+    #[test]
+    fn convenient_target_suspects_pumps_and_returns_from_the_graveyard() {
+        let mut s = board(&["Convenient Target", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        enchant(&mut s, "Convenient Target", giant);
+        assert_eq!(pt(&s, giant), (4, 4));
+        assert!(keywords(&s, giant).has(Keyword::Menace));
+        let aura = card_of(&s, permanent_named(&s, "Convenient Target"));
+        // The Aura leaving does not unsuspect the creature.
+        move_card(&mut s, aura, ZoneType::Graveyard);
+        assert_eq!(pt(&s, giant), (3, 3));
+        assert!(keywords(&s, giant).has(Keyword::Menace));
+        let card = crate::support::inspect::now(&s, aura);
+        crate::support::play::activate_card(&mut s, card, 0);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+    }
+
+    #[test]
+    fn dramatic_accusation_taps_holds_down_and_shuffles_the_creature_away() {
+        let mut s = board(&["Dramatic Accusation", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        enchant(&mut s, "Dramatic Accusation", giant);
+        assert!(tapped(&s, giant));
+        assert!(s.game().doesnt_untap(giant));
+        let aura = permanent_named(&s, "Dramatic Accusation");
+        let opponent_library = s.zone_size(1, ZoneType::Library);
+        activate(&mut s, aura, 0);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+        assert_eq!(s.zone_size(1, ZoneType::Library), opponent_library + 1);
+    }
+
+    #[test]
+    fn burden_of_proof_rewards_your_detectives_and_shrinks_everything_else() {
+        let mut s = board(&["Burden of Proof", "Novice Inspector", "Hill Giant"]);
+        let detective = s.force_permanent_on_battlefield(0, "Novice Inspector");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let theirs = s.force_permanent_on_battlefield(1, "Novice Inspector");
+        enchant(&mut s, "Burden of Proof", detective);
+        assert_eq!(pt(&s, detective), (3, 4));
+        let mut s2 = board(&["Burden of Proof", "Novice Inspector", "Hill Giant"]);
+        let giant2 = s2.force_permanent_on_battlefield(0, "Hill Giant");
+        enchant(&mut s2, "Burden of Proof", giant2);
+        assert_eq!(pt(&s2, giant2), (1, 1));
+        let _ = (giant, theirs);
+        let mut s3 = board(&["Burden of Proof", "Novice Inspector"]);
+        let theirs3 = s3.force_permanent_on_battlefield(1, "Novice Inspector");
+        enchant(&mut s3, "Burden of Proof", theirs3);
+        assert_eq!(
+            pt(&s3, theirs3),
+            (1, 1),
+            "an opposing Detective is base 1/1"
+        );
+    }
+
+    #[test]
+    fn due_diligence_pumps_a_different_creature_until_end_of_turn() {
+        let mut s = board(&["Due Diligence", "Hill Giant"]);
+        let host = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let other = s.force_permanent_on_battlefield(0, "Hill Giant");
+        cast(&mut s, "Due Diligence");
+        assert!(s.choose_target(Target::Permanent(host)));
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(
+            !s.choose_target(Target::Permanent(host)),
+            "the enchanted creature is not a legal second target"
+        );
+        assert!(s.choose_target(Target::Permanent(other)));
+        settle(&mut s);
+        assert_eq!(pt(&s, host), (5, 5));
+        assert_eq!(pt(&s, other), (5, 5));
+        assert!(keywords(&s, other).has(Keyword::Vigilance));
+        s.advance_to_active_step(1, StepKind::Main);
+        assert_eq!(pt(&s, other), (3, 3));
+        assert_eq!(pt(&s, host), (5, 5));
+    }
+
+    #[test]
+    fn curious_inquiry_investigates_on_combat_damage_to_a_player() {
+        let mut s = board(&["Curious Inquiry", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        clear_summoning_sickness(&mut s, giant);
+        enchant(&mut s, "Curious Inquiry", giant);
+        assert_eq!(pt(&s, giant), (4, 4));
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[giant]);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    }
+
+    #[test]
+    fn public_thoroughfare_is_sacrificed_unless_you_tap_an_artifact_or_land() {
+        let mut s = board(&["Public Thoroughfare", "Forest"]);
+        s.force_permanent_on_battlefield(0, "Forest");
+        let land = play_land(&mut s, "Public Thoroughfare");
+        resolve_top(&mut s);
+        assert!(
+            s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::SelectCard { .. }))
+                && s.action_space()
+                    .actions
+                    .iter()
+                    .any(|a| matches!(a, Action::Decline { .. })),
+            "the tap-or-sacrifice choice is offered"
+        );
+        crate::support::play::choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        settle(&mut s);
+        assert!(s.game().state.permanents[land].is_some());
+        assert!(tapped(&s, s.battlefield_permanents_named(0, "Forest")[0]));
+        assert!(tapped(&s, land), "enters tapped");
+    }
+
+    #[test]
+    fn public_thoroughfare_is_sacrificed_when_the_cost_is_declined() {
+        let mut s = board(&["Public Thoroughfare", "Forest"]);
+        s.force_permanent_on_battlefield(0, "Forest");
+        let land = play_land(&mut s, "Public Thoroughfare");
+        resolve_top(&mut s);
+        crate::support::play::choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert!(s.game().state.permanents[land].is_none());
+    }
+
+    #[test]
+    fn undergrowth_recon_returns_a_land_card_tapped_each_upkeep() {
+        let mut s = board(&["Undergrowth Recon", "Forest"]);
+        s.force_permanent_on_battlefield(0, "Undergrowth Recon");
+        let forest = crate::support::game::force_new_card_in_hand(&mut s, 0, "Forest");
+        let forest = move_card(&mut s, forest, ZoneType::Graveyard);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::GraveyardCard(forest)));
+        settle(&mut s);
+        let back = s.battlefield_permanents_named(0, "Forest");
+        assert!(back.iter().any(|&p| tapped(&s, p)));
+    }
+}
