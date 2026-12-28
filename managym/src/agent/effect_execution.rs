@@ -163,6 +163,7 @@ execution_fields! {
     CAST_FROM_HAND, "cast from hand", 385_969_815;
     CAST_FROM_GRAVEYARD, "cast from graveyard", 874_320_271;
     EXILE_INSTANTS_AND_SORCERIES, "exile instants and sorceries", 2_124_639_223;
+    BOTTOM_OF_LIBRARY_INSTEAD_OF_GRAVEYARD, "bottom of library instead of graveyard", 294_263_828;
     CAST_FROM_LIBRARY, "cast from library", 1_085_385_024;
     CAST_PREDICATE, "cast predicate", 1_373_304_680;
     CAST_OWNER, "cast owner", 303_808_930;
@@ -3276,6 +3277,11 @@ fn project_decision(out: &mut Projection<'_, '_>, decision: &Decision) -> Result
             }
             if offer.leave_stack == crate::state::permission::LeaveStack::ExileInsteadOfGraveyard {
                 out.field(field::EXILE_INSTANTS_AND_SORCERIES, &true);
+            }
+            if offer.leave_stack
+                == crate::state::permission::LeaveStack::BottomOfLibraryInsteadOfGraveyard
+            {
+                out.field(field::BOTTOM_OF_LIBRARY_INSTEAD_OF_GRAVEYARD, &true);
             }
             for limit in [offer.below, offer.budget].into_iter().flatten() {
                 out.field(field::SPELL_MANA_VALUE_LIMIT, &limit);

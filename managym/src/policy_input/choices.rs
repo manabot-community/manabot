@@ -5,7 +5,7 @@ use super::{
     literal,
     nodes::EventWord,
     number, program,
-    replacements::{exile_instead_of_graveyard, name_word},
+    replacements::{bottom_of_library_instead_of_graveyard, exile_instead_of_graveyard, name_word},
     AnswerLabel, AskTerm, EdgeKind, EffectNode, Instructions, NodeData, PolicyInputError, Program,
     Projection, Relation, TextTerm, Word,
 };
@@ -612,6 +612,15 @@ impl<'game> Projection<'game> {
                         literal(
                             Some(TextTerm::Permission.word()),
                             exile_instead_of_graveyard()?,
+                        ),
+                    );
+                }
+                if cast.leave_stack == LeaveStack::BottomOfLibraryInsteadOfGraveyard {
+                    append_term(
+                        &mut operands,
+                        literal(
+                            Some(TextTerm::Permission.word()),
+                            bottom_of_library_instead_of_graveyard()?,
                         ),
                     );
                 }

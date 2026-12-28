@@ -761,7 +761,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         BeamMeUp(ManaCost::parse("{1}")), GrantedBeamMeUp,
         Miracle(ManaCost::parse("{1}")),
     );
-    witnesses!(out, LeaveStack; Normal, Exile, ExileInsteadOfGraveyard);
+    witnesses!(out, LeaveStack; Normal, Exile, ExileInsteadOfGraveyard, BottomOfLibraryInsteadOfGraveyard);
     register_rules(out, &CandidateEffect::AdventureExile);
     register_rules(out, &CandidateEffect::ReboundExile);
     register_rules(out, &CandidateEffect::BuybackHand);
@@ -1424,7 +1424,7 @@ fn register_retained_tokens(out: &mut Vec<RuntimeToken>) {
             ][..],
         ),
         ("ManaExpiry", &["Step", "EndOfCombat", "EndOfTurn"][..]),
-        ("LeaveStack", &["Exile", "ExileInsteadOfGraveyard"][..]),
+        ("LeaveStack", &["Exile", "ExileInsteadOfGraveyard", "BottomOfLibraryInsteadOfGraveyard"][..]),
     ] {
         for variant in variants {
             add(TokenKind::Structure, &format!("/{owner}::{variant}"));

@@ -925,6 +925,11 @@ fn push_play_riders(text: &mut String, terms: &PlayTerms) {
         LeaveStack::ExileInsteadOfGraveyard => {
             text.push_str(". If it would be put into a graveyard from the stack, exile it instead");
         }
+        LeaveStack::BottomOfLibraryInsteadOfGraveyard => {
+            text.push_str(
+                ". If it would be put into a graveyard from the stack, put it on the bottom of its owner's library instead",
+            );
+        }
     }
     if let Some(counter) = enters_with {
         text.push_str(&format!(

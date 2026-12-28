@@ -530,6 +530,9 @@ impl ExecutionNote for CastChoices {
             LeaveStack::ExileInsteadOfGraveyard => {
                 facts.push("exiled instead of going to a graveyard".into());
             }
+            LeaveStack::BottomOfLibraryInsteadOfGraveyard => {
+                facts.push("put on the bottom of its owner's library instead of going to a graveyard".into());
+            }
         }
         if facts.is_empty() {
             "normal".into()

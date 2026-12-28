@@ -5251,6 +5251,26 @@ impl Game {
                 ));
             }
             use crate::state::permission::LeaveStack;
+            if graveyard
+                && spell.is_some_and(|s| {
+                    s.leave_stack == LeaveStack::BottomOfLibraryInsteadOfGraveyard
+                })
+            {
+                out.push(ReplacementCandidate::rule(
+                    object,
+                    &face.replacement_effects,
+                    1,
+                    ReplacementEffect::GraveyardInstead {
+                        what: GraveyardMover::This,
+                        to: ReplacementZone::OwnerLibrary {
+                            end: Some(LibraryEnd::Bottom),
+                            reveal: false,
+                        },
+                        counter: None,
+                        linked: false,
+                    },
+                ));
+            }
             if spell.is_some_and(|s| {
                 s.leave_stack == LeaveStack::Exile
                     || graveyard && s.leave_stack == LeaveStack::ExileInsteadOfGraveyard

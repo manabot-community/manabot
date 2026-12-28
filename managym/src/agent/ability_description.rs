@@ -4606,8 +4606,14 @@ fn cast_window_description(triggering: TriggerText, window: &CastWindow) -> Stri
     if window.play_lands {
         text += ". You may play a land card from among them instead";
     }
-    if window.leave_stack == crate::state::permission::LeaveStack::ExileInsteadOfGraveyard {
-        text += ". If an instant or sorcery spell cast this way would be put into your graveyard, exile it instead";
+    match window.leave_stack {
+        crate::state::permission::LeaveStack::ExileInsteadOfGraveyard => {
+            text += ". If an instant or sorcery spell cast this way would be put into your graveyard, exile it instead";
+        }
+        crate::state::permission::LeaveStack::BottomOfLibraryInsteadOfGraveyard => {
+            text += ". If a spell cast this way would be put into a graveyard, put it on the bottom of its owner's library instead";
+        }
+        _ => {}
     }
     if !window.if_none_cast.is_empty() {
         text += &format!(
