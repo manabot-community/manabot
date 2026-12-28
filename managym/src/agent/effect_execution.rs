@@ -3684,6 +3684,7 @@ mod tests {
             (Toward::Delve, " to delve"),
             (Toward::Forage, " to forage"),
             (Toward::GraveyardExile, " from your graveyard"),
+            (Toward::LinkedGraveyardExile, " from your graveyard"),
         ] {
             let mut game = mountain_game(7);
             let player = PlayerId(0);

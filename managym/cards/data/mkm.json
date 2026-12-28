@@ -157,20 +157,26 @@
               "then": [
                 {"effect": "Sacrifice", "what": "This"},
                 {
-                  "effect": "WhenYouDo",
-                  "program": [
+                  "effect": "If",
+                  "condition": "Moved",
+                  "then": [
                     {
-                      "effect": "TargetClause",
-                      "requirement": {
-                        "spec": {
-                          "zones": ["Graveyard"],
-                          "whose": {"owned_by": "You"},
-                          "card_type": "Creature"
-                        },
-                        "min": 1,
-                        "max": 1
-                      },
-                      "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+                      "effect": "WhenYouDo",
+                      "program": [
+                        {
+                          "effect": "TargetClause",
+                          "requirement": {
+                            "spec": {
+                              "zones": ["Graveyard"],
+                              "whose": {"owned_by": "You"},
+                              "card_type": "Creature"
+                            },
+                            "min": 1,
+                            "max": 1
+                          },
+                          "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+                        }
+                      ]
                     }
                   ]
                 }
@@ -1192,7 +1198,7 @@
   },
   {
     "key": "mkm.kylox_s_voltstrider",
-    "scryfall_id": "7b524c71-c2ac-4a08-8ab7-27b1c232a359",
+    "scryfall_id": "86a8a1af-b1cf-47fc-ab42-7efa07a1c95b",
     "name": "Kylox's Voltstrider",
     "mana_cost": "{1}{U}{R}",
     "types": ["Artifact"],

@@ -3648,14 +3648,17 @@ impl Game {
                         &CardPredicate::card_type(CardType::Artifact),
                         Asker::Rules,
                     );
-                    let mut facts = vec![PlayerHistoryFact::PermanentsSacrificed];
+                    let mut facts = [PlayerHistoryFact::PermanentsSacrificed; 3];
+                    let mut recorded = 1;
                     if was_food {
-                        facts.push(PlayerHistoryFact::FoodsSacrificed);
+                        facts[recorded] = PlayerHistoryFact::FoodsSacrificed;
+                        recorded += 1;
                     }
                     if was_artifact {
-                        facts.push(PlayerHistoryFact::ArtifactsSacrificed);
+                        facts[recorded] = PlayerHistoryFact::ArtifactsSacrificed;
+                        recorded += 1;
                     }
-                    let history = self.state.record_players(controller, &facts);
+                    let history = self.state.record_players(controller, &facts[..recorded]);
                     super::turn::saturating_bump(&mut history.permanents_sacrificed, 1);
                     if was_food {
                         super::turn::saturating_bump(&mut history.foods_sacrificed, 1);

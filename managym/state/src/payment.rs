@@ -315,7 +315,11 @@ impl PaymentReceipt {
         for paid in self.contributions().iter().filter(|paid| {
             !matches!(
                 paid.toward,
-                Toward::Alternative | Toward::BeamMeUp | Toward::LinkedExile | Toward::Delve
+                Toward::Alternative
+                    | Toward::BeamMeUp
+                    | Toward::LinkedExile
+                    | Toward::LinkedGraveyardExile
+                    | Toward::Delve
             )
         }) {
             receipt.contribute(paid.object, paid.how, paid.toward);

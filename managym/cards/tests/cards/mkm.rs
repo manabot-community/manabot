@@ -562,9 +562,7 @@ fn delney_doubles_ardents_trigger_when_a_manifest_enters() {
     cast(&mut s, "Manifest Dread");
     let giant = pin_top(&mut s, &["Hill Giant", "Forest"])[0];
     resolve_top(&mut s);
-    eprintln!("A {:?}", s.action_space().actions);
     select_card(&mut s, giant);
-    eprintln!("B {:?}", s.action_space().actions);
     settle(&mut s);
     s.assert_life(1, 18);
 }
