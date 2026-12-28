@@ -4456,6 +4456,41 @@ fn paranormal_analyst_triggers_on_a_short_library_and_returns_nothing() {
     }
 }
 
+/// CR 614.6, 701.62a: with Leyline of the Void the milled card is exiled
+/// instead, so it never reaches the graveyard and the Analyst returns nothing.
+#[test]
+fn paranormal_analyst_returns_nothing_when_leyline_exiles_the_milled_card() {
+    use crate::support::{
+        inspect::{now, zone_of},
+        play::{cast, resolve_top, select_card, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&[
+        "Dissection Tools",
+        "Paranormal Analyst",
+        "Leyline of the Void",
+        "Gray Ogre",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Paranormal Analyst");
+    s.force_permanent_on_battlefield(1, "Leyline of the Void");
+    let [kept, milled] = pin_top(&mut s, &["Gray Ogre", "Forest"])
+        .try_into()
+        .unwrap();
+    cast(&mut s, "Dissection Tools");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, kept);
+    settle(&mut s);
+    while s.game().state.stack_objects.len() > 0 {
+        resolve_top(&mut s);
+    }
+
+    assert_eq!(zone_of(&s, now(&s, milled)), Some(ZoneType::Exile));
+    assert!(s.game().state[now(&s, kept)].is_face_down());
+}
+
 /// Rip at its second main phase, tapped, with `top` pinned over its library.
 fn rip_reveals(top: &[&str]) -> (Scenario, Vec<ObjectId>) {
     rip_reveals_after(top, |_, _| {})
