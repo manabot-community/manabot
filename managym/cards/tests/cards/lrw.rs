@@ -1422,7 +1422,7 @@ mod pestermite {
 #[test]
 fn garruk_wildspeaker_loyalty_abilities() {
     use crate::support::{
-        game::{clear_summoning_sickness, enter_battlefield, five_color_setup, set_counters},
+        game::{enter_battlefield, five_color_setup, set_counters},
         inspect::keywords,
         play::{activate, settle},
     };

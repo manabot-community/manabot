@@ -214,8 +214,6 @@ fn player_fields(player: &Player) -> Vec<(&'static str, Seen)> {
         deck: _,
         sideboard: _,
         companion: _,
-        known_hand: _,
-        known_library: _,
         name: _,
         life: _,
         starting_life: _,
@@ -237,8 +235,6 @@ fn player_fields(player: &Player) -> Vec<(&'static str, Seen)> {
         ),
         ("deck", Seen::Via("decklists (main and unseen counts)")),
         ("sideboard", Seen::Via("decklists (sideboard counts)")),
-        ("known_hand", Seen::Via("known_hand")),
-        ("known_library", Seen::Via("known_library")),
         ("name", Seen::Identity),
         ("life", Seen::Via("PlayerData.life")),
         (
