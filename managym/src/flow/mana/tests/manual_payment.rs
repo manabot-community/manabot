@@ -15,7 +15,10 @@ use crate::{
             SuspendedResolution,
         },
         game::{ActivationSource, Game, PendingChoice},
-        mana::{preview::PaymentPreviewState, Obligation, SupplyIndex},
+        mana::{
+            preview::PaymentPreviewState, Obligation, PaymentModel, PaymentProblem, SearchMode,
+            SupplyIndex,
+        },
         payment::{CostComponent, Operation, Payment, PaymentProgress},
         turn::StepKind,
     },
@@ -867,7 +870,10 @@ fn phyrexian_mana_fee_leaves_the_saved_callers_life_choice() {
             effects: vec![Effect::add_mana(Mana::parse("R"))].into(),
             ..Default::default()
         }];
-        assert_eq!(game.payment_model(player, None).coupled.is_some(), coupled);
+        assert_eq!(
+            PaymentModel::current(&game, player, None).coupled.is_some(),
+            coupled
+        );
         let spell = only_card_in_main(&mut game, player, "Gray Ogre");
         game.state[spell].mana_cost = Some(ManaCost::parse("{R}{W/P}"));
         game.tick().unwrap();
@@ -1942,7 +1948,7 @@ fn counter_removal_reservation_protects_chosen_and_source_counters_from_mana() {
             payment.receipt.removed_counters(object, kind),
             i32::from(!source_cost)
         );
-        let model = game.payment_model(player, None);
+        let model = PaymentModel::current(&game, player, None);
         let source = model
             .sources
             .iter()
@@ -1953,10 +1959,9 @@ fn counter_removal_reservation_protects_chosen_and_source_counters_from_mana() {
             .abilities
             .iter()
             .all(|ability| ability.counter_cost.is_none() && ability.source_departure.is_none()));
-        assert!(model.payable(super::super::PaymentQuery::new(
-            &Mana::default(),
-            &[Obligation::mana(ManaCost::parse("G"))]
-        )));
+        assert!(model
+            .problem(&Mana::default(), &[Obligation::mana(ManaCost::parse("G"))])
+            .is_feasible());
         assert_eq!(game.live_permanent(id).counter_count(kind), 2);
     }
 }
@@ -2467,7 +2472,7 @@ fn mana_counter_cost_preserves_enclosing_payment() {
                     .any(|decision| matches!(decision, Decision::ManaChoice { .. })),
                 has_output,
             );
-            let model = game.payment_model(player, None);
+            let model = PaymentModel::current(&game, player, None);
             assert!(model
                 .sources
                 .iter()
@@ -2715,7 +2720,7 @@ fn baylen_menu_keeps_each_equivalent_token_in_order() {
     let tokens: [_; 3] =
         std::array::from_fn(|_| game.create_token("token.soldier", player).unwrap());
     game.begin_mana_activation(player, baylen, 0);
-    assert!(game.payment_model(player, None).coupled.is_none());
+    assert!(PaymentModel::current(&game, player, None).coupled.is_none());
     let [first, second, third] = tokens.map(|id| Action::SelectCard {
         player,
         object: game.live_permanent(id).object,
@@ -3068,8 +3073,9 @@ fn tap_ceiling_rejects_a_shortfall_before_indexing_and_keeps_the_boundary_payabl
     let pool = Mana::parse("W");
     let payable = |cost, split| {
         let owed = super::waterbend(&ManaCost::parse(cost), split);
-        game.payment_model(player, None)
-            .payable(super::PaymentQuery::new(&pool, &owed))
+        PaymentModel::current(&game, player, None)
+            .problem(&pool, &owed)
+            .is_feasible()
     };
     assert!(!payable("2UUUW", 1));
     assert!(game.shared_payment_sources(player).supply.get().is_none());
@@ -3229,7 +3235,7 @@ fn pending_mana_activation_reserves_its_counter() {
             resume: None,
         },
     });
-    assert!(game.payment_model(player, None).sources[0]
+    assert!(PaymentModel::current(&game, player, None).sources[0]
         .abilities
         .is_empty());
     assert!(!game.can_activate_mana_ability(player, permanent, 1));
@@ -3636,12 +3642,18 @@ fn automatic_mana_choice_matches_first_shortest_payment() {
         game.mana_payment[0] = ManaPayment::Auto;
         let space = game.action_space().unwrap();
         assert_eq!(space.actions.len(), 3);
-        let model = game.payment_model(player, None);
+        let model = PaymentModel::current(game, player, None);
         let (mode, len) = (0..choices.len())
             .map(|mode| {
-                let path = game
-                    .mana_choice_plan(player, &model, &choices, mode)
-                    .unwrap();
+                let path = PaymentProblem::for_mana_choice(
+                    game,
+                    player,
+                    &model,
+                    &choices,
+                    mode,
+                    SearchMode::Witness,
+                )
+                .unwrap();
                 (mode, path.len())
             })
             .min_by_key(|&(_, len)| len)
@@ -3885,16 +3897,11 @@ fn rockets_bounds_nested_filters_and_replays_large_splits() {
         }
         // An ordered witness must skip prefixes that cannot leave six
         // green units. Measure native search states, independent of timing.
-        let model = game.payment_model(player, None);
+        let model = PaymentModel::current(&game, player, None);
         let states = || game.payment_cache.borrow().coupled.states;
         let before = states();
         let cost = super::pay("{W}{W}{W}{W}{W}{W}{G}{G}{G}{G}{G}{G}");
-        let path = model.coupled.as_ref().unwrap().plan(
-            game.pooled_mana(player),
-            vec![cost],
-            super::SourcePolicy::All,
-            None,
-        );
+        let path = model.problem(&game.pooled_mana(player), &[cost]).witness();
         assert!(path.is_some());
         let visited = states() - before;
         assert!(visited <= 5 * max_x + 2, "{visited} states");

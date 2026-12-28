@@ -170,7 +170,7 @@ impl Game {
         if !payment.owes_mana() || self.current_hand_mana(player).is_none() {
             return;
         }
-        let model = self.payment_model(player, None);
+        let model = PaymentModel::current(self, player, None);
         choices.retain(|&card| {
             let mut after = model.clone();
             if let Some(hand) = after.coupled.as_mut().and_then(|c| c.hand.as_mut()) {
@@ -223,7 +223,7 @@ impl Game {
         if !open {
             return Err(AgentError("no open mana payment".into()));
         }
-        let model = self.payment_model(player, None);
+        let model = PaymentModel::current(self, player, None);
         let legal = model.coupled.as_ref().is_some_and(|coupled| {
             let owed = self.payment_obligations_for(player, &model);
             coupled.mana_abilities_open(&owed)
@@ -231,11 +231,9 @@ impl Game {
                     .hand
                     .as_ref()
                     .is_some_and(|hand| hand.sources.contains(&(object, ability_index)))
-                && coupled.payable_after(
-                    self.pooled_mana(player),
-                    owed,
-                    PaymentCandidate::ActivateCard(object, ability_index),
-                )
+                && model
+                    .problem(&self.pooled_mana(player), &owed)
+                    .step_is_legal(PaymentCandidate::ActivateCard(object, ability_index))
         });
         if !legal {
             return Err(AgentError("illegal hand mana activation".into()));

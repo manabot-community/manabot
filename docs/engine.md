@@ -6881,22 +6881,22 @@ Crew and saddle prompts show the power still owed, and the resulting ability
 points to each creature tapped to pay it. A triggered ability on the stack
 points to its source permanent, like an activated one.
 
-**Payment solver boundary.** Feasibility checks, legal next-step filtering (so
-unpayable casts, modes, or taps never enter the RL action mask), and automatic
-witness planning share one `PaymentProblem<'a>` interface in
-[`flow/mana/problem.rs`](../managym/src/flow/mana/problem.rs). For example,
-when evaluating candidate casts or activations on a board with Coalition Relic,
-Selvala, Krark-Clan Ironworks, or Hogaak, the engine builds one `PaymentModel`
-supply snapshot per player and decision boundary (guided by each face's
-compiled `PaymentMask` and `BoardArithmeticProfile`) and borrows it into a
-`PaymentProblem` per candidate (`for_cost`, `for_current_payment`,
-`for_announced`, `for_mana_choice`, `for_upfront`). `PaymentProblem` owns the
-five-tier dispatch (`direct` → `matcher::SupplyIndex` → `projected` →
-`coupled::CoupledSearch` → `autotapper`) behind `is_feasible() -> bool`,
-`step_is_legal(..) -> bool`, `witness() -> Option<Vec<PaymentStep>>`,
-`choose_auto_taps`, and `next_auto_step`, preserving `ManaProduction::Split`
-staging and count-before-tapping without rebuilding the supply model per
-candidate.
+**Payment solver boundary.** A payment menu shares a supply snapshot
+(`PaymentModel`) across candidates on the same board. The model accounts for
+life, available sources and costs already reserved by callers. Its
+`problem(pool, obligations)` method borrows that supply and the remaining demand
+into a [`PaymentProblem`](../managym/src/flow/mana/problem.rs). A candidate
+can reserve additional sources or require a particular first step.
+
+`is_feasible` and `step_is_legal` filter the action mask. Independent sources
+can use direct arithmetic or `matcher::SupplyIndex`. Projected search handles
+competition between costs that matching cannot settle. The compiled payment
+facts and `BoardArithmeticProfile` identify interactions that require
+`coupled::CoupledSearch` to run native transitions on game forks.
+`witness` returns an ordered payment for execution. `next_auto_step` respects
+the mana ability window and `choose_auto_taps` uses the autotapper to rank
+independent fixed sources. Counted taps and `ManaProduction::Split` choices
+remain staged so each offer accounts for the rest of the payment.
 
 ## Worlds
 

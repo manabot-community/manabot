@@ -356,9 +356,8 @@ compute the requested facts from the actual face.
   replacement all fit inline.
 - **Unified payment solver** in [`flow/mana/problem.rs`](src/flow/mana/problem.rs)
   pairs a borrowed `PaymentModel` supply snapshot with one candidate demand in
-  `PaymentProblem<'a>`, owning the five-tier dispatch (`direct` →
-  `matcher::SupplyIndex` → `projected` → `coupled::CoupledSearch` →
-  `autotapper`) for feasibility, legal next-step filtering, and witnesses.
+  `PaymentProblem<'a>`. It checks feasibility, filters legal next steps and
+  builds ordered witnesses for automatic payment.
 
 In a game every object has a kind (`ObjectKind::Card`, `Token`, `Emblem` or
 `Copy`): a token is never
@@ -1713,12 +1712,12 @@ the whole chosen clause, including retargeting. Named searches retain native
 permission to inspect the searched zones only during the instruction. Semantic
 capture uses that permission too.
 
-Mana offers, legal next-step filtering, and waterbend affordability ask a
-`PaymentProblem` built over one borrowed `PaymentModel` per player and decision
-boundary (`flow/mana/problem.rs`), keeping `is_feasible`, `step_is_legal`, and
-executable witnesses (`witness`, `choose_auto_taps`, `next_auto_step`) on the
-same five-tier solver (`direct` → `matcher::SupplyIndex` → `projected` →
-`coupled::CoupledSearch` → `autotapper`).
+Mana offers and waterbend affordability use
+[`PaymentProblem`](src/flow/mana/problem.rs). Each candidate borrows the
+menu's supply through `PaymentModel::problem`. The action mask uses
+`is_feasible` and `step_is_legal`. Direct arithmetic and the independent
+matcher can settle a question without building a witness. Execution asks for
+an ordered `witness` and uses `next_auto_step` or `choose_auto_taps`.
 A mana source is reserved while its printed
 upfront cost is pending; `Decision::ManaUpfront` retains the parent decision
 and frame. [Choose X](#manual-mana-sources) before paying an inline mana

@@ -2620,8 +2620,7 @@ impl Game {
             let paid = match teamwork {
                 Some(power) => {
                     let source = self.spell_help_source(object, cast, &priced);
-                    let model =
-                        self.payment_model_with_help(player, None, source, None, None, false);
+                    let model = PaymentModel::for_teamwork(self, player, source);
                     let mut test = |taps: &[PermanentId]| {
                         self.with_teamwork_tapped(taps)
                             .can_pay_priced_spell(player, object, cast, &priced, life, probe)

@@ -1,5 +1,6 @@
 //! Exact payment transitions when an activation changes what another step reads.
 
+use super::problem::{coupling, PaymentCoupling};
 use super::*;
 use crate::flow::history_reads::PlayerHistoryFact;
 use crate::flow::interchangeable::Representatives;
@@ -49,8 +50,8 @@ impl HelpedCost {
 }
 
 #[derive(Clone)]
-pub(super) enum PaymentCandidate<Production = (PermanentId, ManaActivationKind)> {
-    Produce(Production),
+pub(super) enum PaymentCandidate {
+    Produce((PermanentId, ManaActivationKind)),
     ActivateCard(ObjectId, usize),
     /// A permanent selected for a tap or sacrifice cost.
     Chosen(PermanentId),
@@ -60,13 +61,6 @@ pub(super) enum PaymentCandidate<Production = (PermanentId, ManaActivationKind)>
     PayLifeToAddMana,
     Mode(usize),
     Spend(ManaSpendChoice),
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum PaymentCoupling {
-    Invariant,
-    Sensitive,
-    Mutator,
 }
 
 impl PaymentModel<'_> {
@@ -86,53 +80,6 @@ impl PaymentModel<'_> {
             cache: None,
             ..self.clone()
         })
-    }
-
-    pub(super) fn fixed_tap_payable(
-        &self,
-        permanent: PermanentId,
-        output: &Mana,
-        mut pool: Mana,
-        obligations: Vec<Obligation>,
-    ) -> bool {
-        if let Some(coupled) = &self.coupled {
-            return coupled.payable_after(
-                pool,
-                obligations,
-                PaymentCandidate::Produce((permanent, ManaActivationKind::FixedTap)),
-            );
-        }
-        pool.add(output);
-        self.payable(PaymentQuery::new(&pool, &obligations).reserving_tap(permanent))
-    }
-}
-
-fn coupling(
-    profile: BoardArithmeticProfile,
-    help: Help,
-    loses_rules: bool,
-    reads_graveyard: bool,
-    ability: &ManaActivation,
-) -> PaymentCoupling {
-    if profile.reads.facts.has(FactMask::MANA)
-        || reads_graveyard && ability.facts.sacrifices
-        || profile.stateful_tap()
-            && (ability.tap_source
-                || ability
-                    .chosen
-                    .as_ref()
-                    .is_some_and(|c| c.how == How::Tapped && c.remaining > 0))
-        || profile.activation_mutates(ability.facts, help)
-    {
-        PaymentCoupling::Mutator
-    } else if ability.facts.reads
-        || profile.flags.has(PaymentMask::DYNAMIC_WRITES_NON_PT)
-        || loses_rules
-        || ability.tap_source && profile.flags.has(PaymentMask::STATEFUL_TRIGGERS)
-    {
-        PaymentCoupling::Sensitive
-    } else {
-        PaymentCoupling::Invariant
     }
 }
 
@@ -512,42 +459,6 @@ impl<'a> CoupledPayment<'a> {
         profile.allows_independent_taps()
     }
 
-    pub(super) fn payable(
-        &self,
-        pool: Mana,
-        obligations: Vec<Obligation>,
-        policy: SourcePolicy,
-    ) -> bool {
-        self.search(pool, obligations, policy, None, SearchMode::Feasibility)
-            .is_some()
-    }
-
-    pub(super) fn payable_after(
-        &self,
-        pool: Mana,
-        obligations: Vec<Obligation>,
-        candidate: PaymentCandidate,
-    ) -> bool {
-        self.search(
-            pool,
-            obligations,
-            SourcePolicy::All,
-            Some(candidate),
-            SearchMode::Feasibility,
-        )
-        .is_some()
-    }
-
-    pub(super) fn plan(
-        &self,
-        pool: Mana,
-        obligations: Vec<Obligation>,
-        policy: SourcePolicy,
-        candidate: Option<PaymentCandidate>,
-    ) -> Option<Vec<PaymentStep>> {
-        self.search(pool, obligations, policy, candidate, SearchMode::Witness)
-    }
-
     /// A fixed output that covers the last bill needs no future sources.
     /// After candidate eligibility, even losing the producer or metalcraft
     /// cannot change that output. Leave replacement orders to native search.
@@ -611,7 +522,7 @@ impl<'a> CoupledPayment<'a> {
         }
     }
 
-    fn search(
+    pub(super) fn search(
         &self,
         pool: Mana,
         mut obligations: Vec<Obligation>,
@@ -734,12 +645,6 @@ fn upfront_mutates(
 
 mod memo;
 use memo::CoupledMemoTable;
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum SearchMode {
-    Witness,
-    Feasibility,
-}
 
 /// A graveyard-shortfall witness can sacrifice a chain of mana sources.
 /// Retain each parent so its first output can consume the activation fork.
@@ -1156,7 +1061,7 @@ impl CoupledSearch<'_, '_> {
         }
         #[cfg(feature = "benchmark")]
         crate::benchmark_payments::coupled_source_model();
-        let mut model = game.pure_payment_model(self.payment.player);
+        let mut model = PaymentModel::unreserved(game, self.payment.player);
         model.cache = None;
         for &reservation in &self.payment.reservations {
             model.reserve_source(reservation);
@@ -1846,7 +1751,7 @@ impl CoupledSearch<'_, '_> {
                 concrete.push(obligation.clone());
             }
         }
-        let projected_plan = |pool, concrete| {
+        let projected_plan = |pool: &Mana, concrete: &[Obligation]| {
             let mut pure = model.clone();
             for (source, (fixed, roles)) in Arc::make_mut(&mut pure.sources).iter_mut().zip(roles) {
                 if *fixed == PaymentCoupling::Mutator {
@@ -1857,7 +1762,9 @@ impl CoupledSearch<'_, '_> {
                     .abilities
                     .retain(|_| *roles.next().unwrap() != PaymentCoupling::Mutator);
             }
-            pure.cached_plan(pool, concrete, self.policy)
+            pure.problem(pool, concrete)
+                .with_policy(self.policy)
+                .projected_plan()
         };
         if self.mode != SearchMode::Witness && self.policy == SourcePolicy::All {
             if let Some(demand) = Demand::new(model.life, &concrete, self.policy, model.life_colors)
@@ -1883,7 +1790,7 @@ impl CoupledSearch<'_, '_> {
                     if model.sources.len() <= 8 {
                         assert_eq!(
                             payable,
-                            projected_plan(pool.clone(), concrete.clone()).is_some(),
+                            projected_plan(&pool, &concrete).is_some(),
                             "indexed finish differs from projected payment"
                         );
                     }
@@ -1913,7 +1820,7 @@ impl CoupledSearch<'_, '_> {
             }
             return model.direct_witness(pool, &payment);
         }
-        projected_plan(pool, concrete)
+        projected_plan(&pool, &concrete)
     }
 
     fn pay_helped(

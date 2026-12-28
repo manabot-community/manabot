@@ -59,10 +59,12 @@ fn sacrificing_ability() -> ActivatedAbilityDefinition {
 
 fn model(game: &Game, tapped_return: Option<TappedReturn>) -> PaymentModel<'_> {
     // Force the coupled path independently of the fixture's mana arithmetic.
-    game.payment_model_with_help(
+    PaymentModel::for_cost(
+        game,
         PLAYER,
         None,
         HelpSource::Fixed(Help::default()),
+        game.current_hand_mana(PLAYER),
         Some(GraveyardExile::count(
             CardPredicate::default(),
             0,
@@ -295,15 +297,13 @@ fn tapped_return_cannot_use_the_upfront_sacrifice() {
     let coupled = root.coupled.as_deref().unwrap();
     let mut fork = game.fork_unobserved();
     assert!(!coupled.tapped_return_holds(&fork, |_| true));
-    assert!(!coupled.payable(Mana::default(), vec![], SourcePolicy::All));
+    assert!(!root.problem(&Mana::default(), &[]).is_feasible());
     finish_upfront(&mut fork);
     assert!(!coupled.tapped_return_holds(&fork, |_| true));
     let completed = model(&fork, coupled.tapped_return.clone());
-    assert!(!completed.coupled.as_deref().unwrap().payable(
-        fork.pooled_mana(PLAYER),
-        vec![],
-        SourcePolicy::All,
-    ));
+    assert!(!completed
+        .problem(&fork.pooled_mana(PLAYER), &[])
+        .is_feasible());
 }
 
 fn tapped_return_cost(count: usize, another: bool) -> CostComponent {
@@ -786,18 +786,18 @@ fn non_delve_coupled_plan_respects_forage_graveyard_reservations() {
         payment: Box::new(payment),
     });
     let need = GraveyardExile::count(CardPredicate::default(), 1, None, None);
-    let root = game.payment_model_with_help(
+    let root = PaymentModel::for_cost(
+        &game,
         PLAYER,
         None,
         HelpSource::Fixed(Help::default()),
+        game.current_hand_mana(PLAYER),
         Some(need),
         None,
         false,
     );
-    let coupled = root.coupled.as_deref().unwrap();
+    assert!(root.coupled.is_some());
     // Only one card is in the graveyard and it is already reserved for forage,
     // so the printed graveyard-exile cost cannot be met without another arrival.
-    assert!(coupled
-        .plan(Mana::default(), Vec::new(), SourcePolicy::All, None)
-        .is_none());
+    assert!(root.problem(&Mana::default(), &[]).witness().is_none());
 }
