@@ -8578,7 +8578,7 @@ mod karlov_creatures_turn_face_up_counters {
 mod karlov_creatures_disguise_x {
     use super::board;
     use crate::support::{
-        game::{force_new_card_in_hand, move_to_hand, plant_in_graveyard, Scenario},
+        game::{force_new_card_in_hand, move_card, move_to_hand, plant_in_graveyard, Scenario},
         inspect::zone_of,
         play::{cast_profile, choose, choose_mode, settle, spend_colorless},
     };
@@ -8634,7 +8634,7 @@ mod karlov_creatures_disguise_x {
     #[test]
     fn turned_up_with_x_exiles_battlefield_and_graveyard_creatures() {
         let mut s = board(&["Aurelia's Vindicator", "Hill Giant", "Gray Ogre"]);
-        face_down(&mut s);
+        let vindicator = face_down(&mut s);
         let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
         let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
         let _ = force_new_card_in_hand;
@@ -8654,5 +8654,13 @@ mod karlov_creatures_disguise_x {
         settle(&mut s);
         assert_eq!(zone_of(&s, giant_object), Some(ZoneType::Exile));
         assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+
+        // CR 603.10a: when the Vindicator leaves, the exiled cards go to
+        // their owners' hands.
+        let vindicator = s.game().state.permanents[vindicator].as_ref().unwrap().object;
+        move_card(&mut s, vindicator, ZoneType::Graveyard);
+        crate::support::play::resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, giant_object), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
     }
 }
