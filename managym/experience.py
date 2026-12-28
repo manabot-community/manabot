@@ -320,6 +320,7 @@ class PlayerTurnHistoryView(ProtocolModel):
     creatures_left: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     creatures_exiled: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     foods_sacrificed: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    artifacts_sacrificed: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     descended: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     face_down_permanents_entered: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     permanents_turned_face_up: UInt32 = Field(default=0, exclude_if=lambda value: not value)

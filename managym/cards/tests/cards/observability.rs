@@ -791,6 +791,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         end_steps: _,
         postcombat_mains: _,
         life_lost: _,
+        artifacts_sacrificed: _,
     } = history[0];
     vec![
         ("player_controls", Seen::Via("player control frame: controller, affected player, duration, active/pending, creation order")),
@@ -836,6 +837,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ("history.permanents_returned_to_hand", Seen::Via("player turn history")),
         ("history.creatures_left", Seen::Via("player turn history")),
         ("history.creatures_exiled", Seen::Via("player turn history")),
+        ("history.artifacts_sacrificed", Seen::Via("player turn history")),
         ("history.foods_sacrificed", Seen::Via("player turn history")),
         ("history.descended", Seen::Via("player turn history")),
         (
@@ -2802,6 +2804,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "ktk",
             "morph_is_castable_face_down_without_the_printed_colors",
         ),
+        StaticAbility::Disguise(_) => witnessed(
+            "StaticAbility::Disguise",
+            Seen::Actions("a face-down cast is its own offer; then the turn-up action"),
+            "Concealed Weapon",
+            "mkm",
+            "concealed_weapon_disguise_casts_as_nameless_ward_two_creature",
+        ),
         StaticAbility::Fading(_) => witnessed(
             "StaticAbility::Fading",
             Seen::Via("counters"),
@@ -3343,6 +3352,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
             cost: ManaCost::parse("{2}"),
         },
         StaticAbility::Morph(ManaCost::parse("{B}")),
+        StaticAbility::Disguise(ManaCost::parse("{2}{R}")),
         StaticAbility::LookAtLibraryTop,
         StaticAbility::LookAtOpponentFaceDownCreatures,
         StaticAbility::RevealLibraryTop,

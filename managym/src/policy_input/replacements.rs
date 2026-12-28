@@ -41,6 +41,18 @@ pub(super) fn exile_instead_of_graveyard() -> Result<Program, PolicyInputError> 
     })
 }
 
+pub(super) fn bottom_of_library_instead_of_graveyard() -> Result<Program, PolicyInputError> {
+    program(&ReplacementEffect::GraveyardInstead {
+        what: GraveyardMover::This,
+        to: ReplacementZone::OwnerLibrary {
+            end: Some(crate::state::ability::LibraryEnd::Bottom),
+            reveal: false,
+        },
+        counter: None,
+        linked: false,
+    })
+}
+
 /// A name is public text, even when its rules match another printing's.
 /// Test-only names are outside the installed vocabulary.
 pub(super) fn name_word(name: &str, installed: &NameVocabulary) -> Word {

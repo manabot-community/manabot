@@ -364,6 +364,7 @@ impl PaymentProfileBuilder {
             | Plot(_)
             | Dredge(_)
             | Morph(_)
+            | Disguise(_)
             | Suspend { .. }
             | Ward(_)
             | Toxic(_)

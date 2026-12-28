@@ -311,6 +311,7 @@ export interface SideboardCard {
 export interface PlayerTurnHistory {
   attacked?: boolean;
   permanents_sacrificed?: number;
+  artifacts_sacrificed?: number;
   land_entered?: boolean;
   cards_drawn?: number;
   /** Bending kinds done this turn: bits water 1, earth 2, fire 4, air 8. */

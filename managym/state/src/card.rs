@@ -3082,6 +3082,7 @@ impl ActivatedAbilityDefinition {
                     PaymentCost::ExileFromGraveyardSymbols { .. }
                         | PaymentCost::ExileFromGraveyardCardTypes { .. }
                         | PaymentCost::CollectEvidence(_)
+                        | PaymentCost::CollectEvidenceLinked(_)
                 )
             })
             && *predicate == CardPredicate::default())
@@ -4607,6 +4608,9 @@ pub enum StaticAbility {
     /// optional attack cost. A creature enlists at most once per instance of
     /// the ability (CR 702.154d).
     Enlist,
+    /// Disguise [cost] (CR 702.168a): the card may be cast face down for {3}
+    /// as a 2/2 creature with ward {2}, and turned face up for this cost.
+    Disguise(ManaCost),
 }
 
 /// CR 702.139a–c: the condition checks only the starting deck.
@@ -4848,6 +4852,7 @@ impl StaticAbility {
             | Self::CardsInHandHaveMiracle { .. }
             | Self::SpellsHaveAlternative { .. }
             | Self::Morph(_)
+            | Self::Disguise(_)
             | Self::FlashWithCleanupSacrifice
             | Self::Plot(_)
             | Self::Dredge(_)
@@ -6031,7 +6036,7 @@ impl PrintedCharacteristics {
     /// The spell profiles, skipping the morph scan when `may_morph` is false
     /// (no card in the match has morph).
     pub fn cast_profiles(&self, may_morph: bool) -> impl Iterator<Item = SpellProfile> {
-        debug_assert!(may_morph || self.morph().is_none());
+        debug_assert!(may_morph || self.face_down_cost().is_none());
         let split = self.split_halves().is_some();
         std::iter::once(if split {
             SpellProfile::SplitLeft
@@ -6042,7 +6047,7 @@ impl PrintedCharacteristics {
         .chain(self.inset.as_ref().and_then(InsetSpell::casting_profile))
         .chain(
             may_morph
-                .then(|| self.morph().map(|_| SpellProfile::FaceDown))
+                .then(|| self.face_down_cost().map(|_| SpellProfile::FaceDown))
                 .flatten(),
         )
         .chain(self.casts_back_face().then_some(SpellProfile::BackFace))
@@ -6053,7 +6058,9 @@ impl PrintedCharacteristics {
         self.statics.iter().any(|ability| {
             matches!(
                 ability,
-                StaticAbility::Morph(_) | StaticAbility::Suspend { .. }
+                StaticAbility::Morph(_)
+                    | StaticAbility::Disguise(_)
+                    | StaticAbility::Suspend { .. }
             )
         })
     }
@@ -6067,7 +6074,7 @@ impl PrintedCharacteristics {
             };
         }
         if profile == SpellProfile::FaceDown {
-            return self.morph().map(|_| Self::face_down());
+            return self.face_down_cost().map(|_| self.cast_face_down_face());
         }
         self.inset
             .as_ref()
@@ -6659,13 +6666,37 @@ impl PrintedCharacteristics {
             })
     }
 
-    /// The morph cost (CR 702.37a): the card may be cast face down, and the
-    /// permanent turned face up for this cost.
+    /// The morph cost (CR 702.37a): the card may be cast face down as a plain
+    /// 2/2 and turned face up for this cost.
     pub fn morph(&self) -> Option<&ManaCost> {
         self.statics.iter().find_map(|ability| match ability {
             StaticAbility::Morph(cost) => Some(cost),
             _ => None,
         })
+    }
+
+    /// The disguise cost (CR 702.168a): the card may be cast face down as a
+    /// 2/2 with ward {2} and turned face up for this cost.
+    pub fn disguise(&self) -> Option<&ManaCost> {
+        self.statics.iter().find_map(|ability| match ability {
+            StaticAbility::Disguise(cost) => Some(cost),
+            _ => None,
+        })
+    }
+
+    /// The morph or disguise cost (CR 702.37a, 702.168a).
+    pub fn face_down_cost(&self) -> Option<&ManaCost> {
+        self.morph().or_else(|| self.disguise())
+    }
+
+    /// What this card shows when cast face down: disguise adds ward {2}
+    /// (CR 702.168a). A manifested card never does (CR 701.40a).
+    pub fn cast_face_down_face(&self) -> &'static Arc<Self> {
+        if self.disguise().is_some() {
+            Self::cloaked()
+        } else {
+            Self::face_down()
+        }
     }
 
     /// What a face-down spell or permanent shows: a 2/2 creature with no

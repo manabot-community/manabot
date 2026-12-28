@@ -526,6 +526,8 @@ def _turn_history(player: managym.Player) -> str:
         parts.append(f"had {count} creature{'' if count == 1 else 's'} exiled from the battlefield")
     if count := history.foods_sacrificed:
         parts.append(f"sacrificed {count} Food{'' if count == 1 else 's'}")
+    if count := history.artifacts_sacrificed:
+        parts.append(f"sacrificed {count} artifact{'' if count == 1 else 's'}")
     if count := history.descended:
         parts.append(f"descended {count} time{'' if count == 1 else 's'}")
     if count := history.face_down_permanents_entered:

@@ -3325,6 +3325,25 @@ impl Game {
                 {
                     ability.source_object = source;
                 }
+                // CR 607.2a: evidence collected for a linked cost is
+                // exiled with the ability's source.
+                for exiled in ability
+                    .paid
+                    .contributed(How::Exiled, Toward::LinkedGraveyardExile)
+                {
+                    let exiled = self.state.zones.successor(exiled).unwrap_or(exiled);
+                    if self.state.zones.zone_of(exiled) == Some(ZoneType::Exile) {
+                        let set = self
+                            .linked_with(ability.source_object, ability.linked_set)
+                            .set;
+                        self.state.link_exile(
+                            ability.source_object,
+                            set,
+                            exiled,
+                            crate::flow::trigger::ExileReturn::Never,
+                        );
+                    }
+                }
                 let ability_id = ability.id;
                 let target = Target::StackAbility(ability.id);
                 let controller = ability.controller;

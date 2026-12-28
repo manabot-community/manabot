@@ -350,6 +350,11 @@ pub struct PlayerTurnHistory {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub foods_sacrificed: u16,
+    /// Artifact permanents this player sacrificed (CR 701.21a), by last known
+    /// information (CR 608.2h).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub artifacts_sacrificed: u16,
     /// Permanent cards put into this player's graveyard from anywhere
     /// (CR 700.11).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
@@ -396,6 +401,7 @@ impl PlayerTurnHistory {
             TurnCount::CreaturesLeft => u32::from(self.creatures_left),
             TurnCount::CreaturesExiled => u32::from(self.creatures_exiled),
             TurnCount::FoodsSacrificed => u32::from(self.foods_sacrificed),
+            TurnCount::ArtifactsSacrificed => u32::from(self.artifacts_sacrificed),
             TurnCount::Descended => u32::from(self.descended),
             TurnCount::FaceDownPermanentsEntered => u32::from(self.face_down_permanents_entered),
             TurnCount::PermanentsTurnedFaceUp => u32::from(self.permanents_turned_face_up),

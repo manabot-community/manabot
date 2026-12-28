@@ -5,7 +5,7 @@ use super::{
     literal,
     nodes::EventWord,
     number, program,
-    replacements::{exile_instead_of_graveyard, name_word},
+    replacements::{bottom_of_library_instead_of_graveyard, exile_instead_of_graveyard, name_word},
     AnswerLabel, AskTerm, EdgeKind, EffectNode, Instructions, NodeData, PolicyInputError, Program,
     Projection, Relation, TextTerm, Word,
 };
@@ -168,9 +168,16 @@ fn resolution_cost(component: &CostComponent) -> Result<PaymentCost, PolicyInput
             color: *color,
             min_symbols: *min_symbols,
         }),
-        CostComponent::CollectEvidence { min_value, .. } => {
-            Ok(PaymentCost::CollectEvidence(*min_value))
-        }
+        CostComponent::CollectEvidence {
+            min_value,
+            linked: false,
+            ..
+        } => Ok(PaymentCost::CollectEvidence(*min_value)),
+        CostComponent::CollectEvidence {
+            min_value,
+            linked: true,
+            ..
+        } => Ok(PaymentCost::CollectEvidenceLinked(*min_value)),
         CostComponent::ExileFromGraveyardCardTypes {
             predicate,
             min_types,
@@ -608,6 +615,15 @@ impl<'game> Projection<'game> {
                         ),
                     );
                 }
+                if cast.leave_stack == LeaveStack::BottomOfLibraryInsteadOfGraveyard {
+                    append_term(
+                        &mut operands,
+                        literal(
+                            Some(TextTerm::Permission.word()),
+                            bottom_of_library_instead_of_graveyard()?,
+                        ),
+                    );
+                }
                 Ok((operands, focus))
             }
             Action::PlayLand {
@@ -783,10 +799,16 @@ impl<'game> Projection<'game> {
                 symbols: 0,
             })?;
             self.remaining = Some(i32::from(min_symbols.saturating_sub(*symbols)));
-        } else if let CostComponent::CollectEvidence { min_value, value } = component {
+        } else if let CostComponent::CollectEvidence {
+            min_value,
+            value,
+            linked,
+        } = component
+        {
             self.ask_text = program(&CostComponent::CollectEvidence {
                 min_value: *min_value,
                 value: 0,
+                linked: *linked,
             })?;
             self.remaining = Some(i32::from(min_value.saturating_sub(*value)));
         } else if let CostComponent::ExileFromGraveyardCardTypes {

@@ -3325,6 +3325,7 @@ fn run(
                 | ("journey-lands", "pick")
                 | ("vessel-grants", "granted")
                 | ("kastral-birds", "pick")
+                | ("mkm-disguise" | "mkm-tokens", _)
         );
         let split = recipe.state == "relic-charges" && matches!(checkpoint, "colors" | "last");
         let both_layouts = split

@@ -313,6 +313,8 @@ pub(super) struct EvaluatedBoard<'a> {
     /// ability loss), even when nothing on the battlefield matches yet. Entry
     /// builds its prospective view only on such a board (CR 614.12).
     pub removes_abilities: bool,
+    /// Every layer source, including dormant plans, only strips creatures.
+    pub only_creature_ability_loss: bool,
     /// Colors a functioning `StaticScope::AllObjects` color addition gives
     /// every card outside the battlefield and every spell (Painter's
     /// Servant, CR 613.1e). Battlefield permanents get theirs through the
@@ -2043,6 +2045,10 @@ pub(super) fn evaluate_board<T>(
         seeds: seeds_slice,
         pool_history_reads: game.pool_history_reads,
         removes_abilities,
+        only_creature_ability_loss: removes_abilities
+            && !has_effects
+            && !has_attachments
+            && only_creature_ability_loss(nodes, seeds_slice),
         global_added_colors,
         off_battlefield_creature_types,
         global_color_sources,
@@ -2051,6 +2057,27 @@ pub(super) fn evaluate_board<T>(
         command_static_sources,
         reads,
         keyword_reads,
+    })
+}
+
+#[cold]
+#[inline(never)]
+fn only_creature_ability_loss(nodes: &[EvalNode], seeds: &[Option<Arc<SourceSeed>>]) -> bool {
+    nodes.iter().all(|node| {
+        node.plan(seeds).is_some_and(|plan| {
+            plan.condition.is_none()
+                && matches!(
+                    plan.parts.as_slice(),
+                    [(
+                        Layer::Ability,
+                        Operation::Modify(Modification::LoseAllAbilities)
+                    )]
+                )
+                && plan
+                    .scope
+                    .inclusive_predicate(Whose::default())
+                    .is_some_and(|p| *p == CardPredicate::creature())
+        })
     })
 }
 
@@ -4890,6 +4917,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::Plot(_)
         | StaticAbility::Dredge(_)
         | StaticAbility::Morph(_)
+        | StaticAbility::Disguise(_)
         | StaticAbility::Suspend { .. }
         | StaticAbility::Ward(_)
         | StaticAbility::Toxic(_)
