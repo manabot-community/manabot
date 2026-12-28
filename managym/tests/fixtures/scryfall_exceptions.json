@@ -15,12 +15,12 @@
     "power": {
       "engine": "0",
       "scryfall": "*",
-      "reason": "Creator-set X/X token: Misty Salon (Smoky Lounge // Misty Salon, dsk) and Unwilling Vessel (dsk) create an X/X blue Spirit creature token with flying and sets its base over the 0/0 definition (CR 111.3, 709.5, not a CDA); tdsk prints */* with no CDA text."
+      "reason": "Creator-set X/X token: Misty Salon (Smoky Lounge // Misty Salon, dsk) and Unwilling Vessel (dsk) create an X/X blue Spirit creature token with flying and set its base over the 0/0 definition (CR 111.3, 709.5, not a CDA); tdsk prints */* with no CDA text."
     },
     "toughness": {
       "engine": "0",
       "scryfall": "*",
-      "reason": "Creator-set X/X token: Misty Salon (Smoky Lounge // Misty Salon, dsk) and Unwilling Vessel (dsk) create an X/X blue Spirit creature token with flying and sets its base over the 0/0 definition (CR 111.3, 709.5, not a CDA); tdsk prints */* with no CDA text."
+      "reason": "Creator-set X/X token: Misty Salon (Smoky Lounge // Misty Salon, dsk) and Unwilling Vessel (dsk) create an X/X blue Spirit creature token with flying and set its base over the 0/0 definition (CR 111.3, 709.5, not a CDA); tdsk prints */* with no CDA text."
     }
   },
   "d791c7af-1ba7-45ab-ad0c-be9ebc9e51f9": {

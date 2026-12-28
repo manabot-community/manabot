@@ -513,9 +513,9 @@ impl Game {
         None
     }
 
-    /// Untap the other players' permanents that untap during each other
-    /// player's untap step (Bender's Waterskin), unless they've lost that
-    /// ability.
+    /// Untap the non-active player's permanents that untap during each other
+    /// player's untap step, either via their own static (Bender's Waterskin) or
+    /// via a functioning scoped source (Prop Room, CR 502.3).
     pub(crate) fn untap_during_other_untap_steps(&mut self, active: PlayerId) {
         let other = PlayerId(1 - active.0);
         static YOUR_CREATURES: std::sync::LazyLock<StaticScope> =
