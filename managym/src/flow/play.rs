@@ -5999,7 +5999,12 @@ impl Game {
     }
 
     fn can_pay_turn_up_x(&self, player: PlayerId, object: ObjectId, x: u8) -> bool {
+        // Only a cost with {X} takes the announced value; a cloaked card's
+        // plain mana cost (CR 701.58a) is the same payment at every X.
         self.turn_up_mana_costs(object).any(|cost| {
+            if cost.x == 0 && x > 0 {
+                return false;
+            }
             let cost = cost.with_x(x);
             self.can_pay_mana_cost(player, &cost)
                 || self.offers_life_for_mana(player, &cost)

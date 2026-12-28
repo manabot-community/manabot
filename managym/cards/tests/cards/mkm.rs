@@ -8697,6 +8697,31 @@ mod karlov_creatures_disguise_x {
         assert_eq!(zone_of(&s, giant_object), Some(ZoneType::Graveyard));
     }
 
+    /// CR 701.58, 107.3b: a cloaked Vindicator turns up with X = 0 and
+    /// exiles nothing.
+    #[test]
+    fn cloaked_vindicator_turns_up_with_x_zero() {
+        let mut s = board(&["Aurelia's Vindicator"]);
+        let card = crate::support::inspect::library_card(&s, 0, "Aurelia's Vindicator");
+        let object = s
+            .game_mut()
+            .cloak(card, managym::state::game_object::PlayerId(0));
+        s.set_player_mana_pool(0, "2WW");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::TurnFaceUp { object: o, .. } if *o == object),
+        );
+        // {X}{3}{W} and {2}{W}{W} (the mana cost with X = 0) are both
+        // payable with exactly four mana, so only X = 0 is offered.
+        if s.action_space().kind == ActionSpaceKind::Modal {
+            assert_eq!(x_offers(&s), vec![0]);
+            choose_mode(&mut s, 0);
+        }
+        settle(&mut s);
+        assert!(!s.game().state[object].is_face_down());
+    }
+
     /// Ruling f4a95b04a4da: if the Vindicator leaves before the turn-up
     /// trigger resolves, its leave trigger finds nothing, so the exiled card
     /// stays exiled.
