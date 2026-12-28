@@ -5958,6 +5958,27 @@ fn expose_the_culprit_cannot_cloak_a_token_that_has_disguise() {
 }
 
 #[test]
+fn expose_the_culprit_cloak_is_deterministic_across_identical_runs() {
+    use crate::support::play::choose_mode;
+    use managym::agent::observation::Observation;
+    fn run() -> (String, String) {
+        let mut s = five_color_setup(&["Expose the Culprit", "Gray Ogre"]);
+        let first = disguise_ogre(&mut s, 0);
+        let second = disguise_ogre(&mut s, 0);
+        s.set_player_mana_pool(0, "1R");
+        cast_owned(&mut s, "Expose the Culprit");
+        choose_mode(&mut s, 1);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, first);
+        select_card(&mut s, second);
+        settle(&mut s);
+        let view = |p| format!("{:?}", Observation::for_player(s.game(), PlayerId(p)));
+        (view(0), view(1))
+    }
+    assert_eq!(run(), run(), "same setup and choices reproduce both viewers' observations");
+}
+
+#[test]
 fn reasonable_doubt_lets_the_spell_resolve_when_its_controller_pays_two() {
     use crate::support::inspect::{now, stack_spell_card};
     let mut s = five_color_setup(&["Reasonable Doubt", "Hill Giant", "Gray Ogre"]);
