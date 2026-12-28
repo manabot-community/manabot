@@ -6355,4 +6355,24 @@ mod ruling_witnesses {
             "a printed 0/0 Clone copy dies"
         );
     }
+    /// Attaching Burden of Proof to a blocker does not unblock the Detective.
+    #[test]
+    fn burden_of_proof_on_a_blocker_leaves_the_detective_blocked() {
+        let mut s = board(&["Burden of Proof", "Novice Inspector", "Hill Giant"]);
+        let detective = s.force_permanent_on_battlefield(0, "Novice Inspector");
+        clear_summoning_sickness(&mut s, detective);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let life = s.life(1);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[detective]);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        s.declare_block();
+        s.set_player_mana_pool(0, "5UU");
+        cast(&mut s, "Burden of Proof");
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(pt(&s, giant), (1, 1), "base 1/1 blocker");
+        s.advance_to_active_step(0, StepKind::End);
+        assert_eq!(s.life(1), life, "still blocked, no damage to the player");
+    }
 }
