@@ -1,0 +1,7 @@
+<h1>QA: MKM 3 instants and sorceries (27 cards) at 4ad0a82c0+</h1>
+<h2>Run</h2>
+<p>Rebuilt <code>_managym</code> extension at HEAD (both native locks, one job; load confirmed by fresh .so mtime). Played seeded <code>Env</code> games through <code>capture_text_decision</code>/<code>submit_response</code>, both <code>ManaPayment</code> modes, 60-card decks with 6 new cards per seat, 25 seeds per mode, 1500-step cap.</p>
+<h2>Result</h2>
+<ul><li>50/50 games terminal, 0 cap hits, 0 exceptions (also 12/12 on a 6-seed pre-run).</li>
+<li>Card branches (collect evidence, Expose the Culprit cloaks, Eliminate unsuspect, Officious Interrogation) were not reached by random play; they rely on the 231 directed <code>m mkm::</code> tests from earlier passes.</li></ul>
+<h2>Not reached</h2><p>Academy browser UI and CI-only checks (clippy, inspect.test.ts); no fixes were needed.</p>
