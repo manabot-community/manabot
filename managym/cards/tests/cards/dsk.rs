@@ -4516,7 +4516,11 @@ fn paranormal_analyst_returns_nothing_when_the_milled_card_left_the_graveyard() 
     resolve_top(&mut s);
     resolve_top(&mut s);
     select_card(&mut s, kept);
-    settle(&mut s);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "Analyst's trigger is still on the stack"
+    );
     let milled_now = now(&s, milled);
     s.game_mut().move_object(milled_now, ZoneType::Exile);
     while s.game().state.stack_objects.len() > 0 {
@@ -15916,7 +15920,7 @@ fn marvin_loses_a_donated_ability_when_a_later_aura_strips_the_donor() {
 }
 
 /// CR 201.2a, 613.8: two identical donors each grant Marvin an independent
-/// copy; every inherited copy keeps its own slot identity.
+/// copy; each copy is identified by its donor and its slot within that donor.
 #[test]
 fn marvin_two_identical_donors_grant_two_independent_abilities() {
     let mut s = five_color_setup(&["Marvin, Murderous Mimic", "Spectral Sailor"]);
@@ -15924,12 +15928,145 @@ fn marvin_two_identical_donors_grant_two_independent_abilities() {
     s.force_permanent_on_battlefield(0, "Spectral Sailor");
     s.force_permanent_on_battlefield(0, "Spectral Sailor");
     let view = s.game().characteristics(marvin);
-    let slots: Vec<_> = view.activated_abilities.iter().map(|a| a.slot).collect();
-    let mut unique = slots.clone();
-    unique.sort_unstable();
-    unique.dedup();
-    assert_eq!(slots.len(), 2, "one copy per donor");
-    assert_eq!(slots.len(), unique.len(), "slots never collide: {slots:?}");
+    let ids: Vec<_> = view
+        .activated_abilities
+        .iter()
+        .map(|a| (a.acquired.map(|g| g.key), a.slot))
+        .collect();
+    assert_eq!(ids.len(), 2, "one copy per donor");
+    assert_ne!(ids[0], ids[1], "donor keys keep the copies apart: {ids:?}");
+}
+
+/// Marvin's inherited identities stay put when an earlier donor leaves, so
+/// "activate only once each turn" is not reset by a different creature dying.
+#[test]
+fn marvin_inherited_ability_identity_survives_an_earlier_donor_dying() {
+    let mut s = five_color_setup(&[
+        "Marvin, Murderous Mimic",
+        "Llanowar Elves",
+        "Three Tree Mascot",
+    ]);
+    let marvin = s.force_permanent_on_battlefield(0, "Marvin, Murderous Mimic");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    s.force_permanent_on_battlefield(0, "Three Tree Mascot");
+    s.force_permanent_on_battlefield(0, "Three Tree Mascot");
+    let ids = |s: &Scenario| -> Vec<_> {
+        s.game()
+            .characteristics(marvin)
+            .activated_abilities
+            .iter()
+            .map(|a| (a.acquired.map(|g| g.key), a.slot))
+            .collect()
+    };
+    let before = ids(&s);
+    assert_eq!(before.len(), 3);
+    let elves_card = card_of(&s, elves);
+    move_and_settle(&mut s, elves_card, ZoneType::Graveyard);
+    let after = ids(&s);
+    assert_eq!(after.len(), 2);
+    for identity in &after {
+        assert!(before.contains(identity), "{identity:?} changed identity");
+    }
+}
+
+/// A donor's granted activation keeps its grantor: Marvin's copy of a
+/// Fishing Pole ability taps the Pole and projects into PolicyInput.
+#[test]
+fn marvin_inherits_a_later_attached_fishing_pole_ability() {
+    use managym::state::permanent::CounterKind::Bait;
+    let mut s = five_color_setup(&["Marvin, Murderous Mimic", "Fishing Pole", "Gray Ogre"]);
+    let marvin = s.force_permanent_on_battlefield(0, "Marvin, Murderous Mimic");
+    clear_summoning_sickness(&mut s, marvin);
+    let pole = s.force_permanent_on_battlefield(0, "Fishing Pole");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, pole, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let copy = s.game().characteristics(marvin).activated_abilities[0].clone();
+    assert!(copy.acquired.and_then(|g| g.attachment).is_some());
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.game().capture_decision(PlayerId(0), 0).unwrap();
+    activate(&mut s, marvin, 0);
+    spend_colorless(&mut s);
+    assert!(tapped(&s, marvin) && tapped(&s, pole));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, pole, Bait), 1);
+}
+
+/// CR 301.7, 613.1d: a crewed Vehicle is a creature, so Marvin inherits its
+/// Crew ability while it is one.
+#[test]
+fn marvin_inherits_crew_from_a_crewed_smugglers_copter() {
+    let mut s = five_color_setup(&["Marvin, Murderous Mimic", "Smuggler's Copter", "Gray Ogre"]);
+    let marvin = s.force_permanent_on_battlefield(0, "Marvin, Murderous Mimic");
+    let copter = s.force_permanent_on_battlefield(0, "Smuggler's Copter");
+    clear_summoning_sickness(&mut s, copter);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(s
+        .game()
+        .characteristics(marvin)
+        .activated_abilities
+        .is_empty());
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, copter, 0);
+    let crew = card_of(&s, ogre);
+    select_card(&mut s, crew);
+    settle(&mut s);
+    assert!(s.game().characteristics(copter).types.is_creature());
+    assert_eq!(
+        s.game().characteristics(marvin).activated_abilities.len(),
+        1
+    );
+}
+
+/// CR 201.2a: neither a second Marvin (same name) nor a nameless face-down
+/// creature donates to Marvin.
+#[test]
+fn marvin_copy_of_marvin_and_nameless_creature_donate_nothing() {
+    let mut s = five_color_setup(&[
+        "Marvin, Murderous Mimic",
+        "Llanowar Elves",
+        "Sakashima of a Thousand Faces",
+    ]);
+    let marvin = s.force_permanent_on_battlefield(0, "Marvin, Murderous Mimic");
+    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let sakashima = move_to_hand(&mut s, "Sakashima of a Thousand Faces");
+    cast_card(&mut s, sakashima);
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert!(s.choose_target(Target::Permanent(marvin)));
+    settle(&mut s);
+    let copy = permanent_of(&s, sakashima).expect("the copy is on the battlefield");
+    assert_eq!(
+        s.game().characteristics(copy).name,
+        "Marvin, Murderous Mimic"
+    );
+    let marvins = [marvin, copy];
+    for m in marvins {
+        assert_eq!(
+            s.game().characteristics(m).activated_abilities.len(),
+            1,
+            "only Elves donates; the other Marvin shares its name"
+        );
+    }
+}
+
+/// CR 113.6: cycling works only from hand, so a Bedhead Beastie on the
+/// battlefield donates nothing.
+#[test]
+fn marvin_does_not_inherit_hand_only_cycling() {
+    let mut s = five_color_setup(&["Marvin, Murderous Mimic", "Bedhead Beastie"]);
+    let marvin = s.force_permanent_on_battlefield(0, "Marvin, Murderous Mimic");
+    s.force_permanent_on_battlefield(0, "Bedhead Beastie");
+    assert!(s
+        .game()
+        .characteristics(marvin)
+        .activated_abilities
+        .is_empty());
 }
 
 /// An Aura that strips Marvin removes his static ability, not the donors'.

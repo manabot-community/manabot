@@ -122,6 +122,16 @@ def test_player_rule_effect_text_without_native_description(
     assert effect_phrase(effect) == phrase
 
 
+def test_until_next_end_step_duration_is_phrased() -> None:
+    from manabot.semantic.text_observation import _Renderer
+
+    effect = managym.ContinuousEffect()
+    effect.modification = "CantBeBlocked"
+    effect.duration = "UntilNextEndStep"
+    effect.source_registry_key = None
+    assert _Renderer._effect(object(), effect).startswith("until the next end step: ")  # type: ignore[arg-type]
+
+
 # Modifications whose records always arrive with a native description.
 NATIVELY_DESCRIBED = frozenset(
     """AddChosenColor AddChosenCreatureType AddColors AddTypes CantActivate CantCast CantCastMoreThan

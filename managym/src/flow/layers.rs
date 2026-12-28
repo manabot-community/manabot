@@ -2541,7 +2541,7 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
         for &donor in eval.live.iter() {
             if donor == me
                 || !eval.input.phased_in(donor)
-                || !who.includes(self.controller, eval.controller(donor))
+                || !who.includes(eval.controller(me), eval.controller(donor))
                 || !eval.matches(donor, predicate, self.source)
             {
                 continue;
@@ -4322,12 +4322,8 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     if *different_name && !view.name.is_empty() && view.name == name {
                         continue;
                     }
-                    let set = Some(AbilityGrant {
-                        key: key.donated_by(self.input.permanent(donor).object),
-                        attachment: None,
-                    });
+                    let donated = key.donated_by(self.input.permanent(donor).object);
                     let base = view.activated_abilities.len();
-                    let first = activated.len();
                     activated.extend(
                         view.activated_abilities
                             .iter()
@@ -4338,9 +4334,14 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                             .map(|(slot, mut ability)| {
                                 // Printed and granted donor abilities can share
                                 // a slot; the copy's identity is its position
-                                // among everything inherited.
-                                ability.slot = first + slot;
-                                ability.acquired = set;
+                                // among the donor's, which the donor key
+                                // keeps stable when another donor leaves.
+                                ability.slot = slot;
+                                // A donor's Grantor stays the donor's grantor.
+                                ability.acquired = Some(AbilityGrant {
+                                    key: donated,
+                                    attachment: ability.acquired.and_then(|grant| grant.attachment),
+                                });
                                 ability
                             }),
                     );
