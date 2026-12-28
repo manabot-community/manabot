@@ -88,7 +88,8 @@ impl ZoneEntry {
             }
             // A face-down spell's profile has already turned it face down.
             EntryFace::FaceDown if !object.is_face_down() => {
-                object.turn_face_down(PrintedCharacteristics::face_down().clone());
+                let face = object.retained_base().1.face_down_face().clone();
+                object.turn_face_down(face);
             }
             EntryFace::Cloaked if !object.is_face_down() => {
                 object.turn_face_down(PrintedCharacteristics::cloaked().clone());
@@ -1680,7 +1681,7 @@ impl Game {
             return None;
         }
         let face: &PrintedCharacteristics = match entry.face {
-            EntryFace::FaceDown => PrintedCharacteristics::face_down(),
+            EntryFace::FaceDown => object.retained_base().1.face_down_face(),
             EntryFace::Cloaked => PrintedCharacteristics::cloaked(),
             _ if entry.entry_copy => object,
             // CR 702.103e: the bestowed Aura spell enters as the card itself.

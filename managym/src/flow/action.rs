@@ -2153,7 +2153,7 @@ impl Game {
                 .as_ref()
                 .filter(|_| permanent.spell_entry.is_none() && printing.types.is_creature());
             printing
-                .morph()
+                .face_down_cost()
                 .into_iter()
                 .chain(manifest)
                 .map(|cost| ManaCost {

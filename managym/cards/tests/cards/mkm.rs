@@ -3558,3 +3558,72 @@ fn zone_of_permanent(s: &Scenario, id: PermanentId) -> Option<ZoneType> {
         .as_ref()
         .map(|_| ZoneType::Battlefield)
 }
+
+/// Concealed Weapon cast face down (CR 702.168a) is a nameless 2/2 creature
+/// spell with ward {2}; turning it face up for its disguise cost (CR 702.168b)
+/// reveals the Equipment, which attaches itself to a creature you control.
+#[test]
+fn concealed_weapon_disguise_casts_as_nameless_ward_two_creature() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::now,
+        play::{cast_profile, cast_profiles, spend_colorless},
+    };
+    use managym::{agent::observation::Observation, state::card::SpellProfile};
+
+    let mut s = five_color_setup(&["Concealed Weapon", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let card = move_to_hand(&mut s, "Concealed Weapon");
+    s.set_player_mana_pool(0, "3");
+    assert!(cast_profiles(&mut s, card).contains(&SpellProfile::FaceDown));
+    cast_profile(&mut s, card, SpellProfile::FaceDown);
+    spend_colorless(&mut s);
+
+    let spell = s
+        .game()
+        .state
+        .stack_objects
+        .last()
+        .and_then(|item| item.source_object())
+        .unwrap();
+    assert_eq!(s.game().state[spell].name, "");
+    let observed = Observation::new(s.game(), &[]);
+    let row = observed.stack_objects[0].spell.as_ref().unwrap();
+    assert_eq!(row.effective_mana_value, 0);
+
+    settle(&mut s);
+    let object = now(&s, spell);
+    let permanent = s.game().state.permanent_of(object).expect("entered");
+    let view = s.game().characteristics(permanent);
+    assert_eq!((view.power, view.toughness), (2, 2));
+    assert!(view.name.is_empty());
+    assert!(s.game().state[object].is_cloaked(), "ward {{2}} face");
+
+    s.set_player_mana_pool(0, "RRR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let index = s
+        .game_mut()
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::TurnFaceUp { .. }))
+        .expect("turn face up offered");
+    s.step_action(index);
+    while s.action_space().kind == ActionSpaceKind::PayOrNot {
+        let pay = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::PayCost { .. }))
+            .expect("a payment");
+        s.step_action(pay);
+    }
+    assert!(!s.game().state[object].is_face_down());
+    let _ = s.choose_target(Target::Permanent(giant));
+    crate::support::play::resolve_everything(&mut s);
+    let weapon = s.game().state.permanent_of(object).unwrap();
+    let giant_view = s.game().characteristics(giant);
+    assert_eq!(giant_view.power, 6, "equipped creature gets +3/+0");
+    assert_eq!(s.game().characteristics(weapon).name, "Concealed Weapon");
+}

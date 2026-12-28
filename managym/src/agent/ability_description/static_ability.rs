@@ -249,6 +249,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         StaticAbility::Foretell(cost) => format!("Foretell {}", cost_description(cost)),
         StaticAbility::Companion(_) => "Companion".into(),
         StaticAbility::Morph(cost) => format!("Morph {}", cost_description(cost)),
+        StaticAbility::Disguise(cost) => format!("Disguise {}", cost_description(cost)),
         StaticAbility::Suspend { time, cost } => {
             format!("Suspend {time}—{}", cost_description(cost))
         }

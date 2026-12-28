@@ -2765,6 +2765,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "ktk",
             "morph_is_castable_face_down_without_the_printed_colors",
         ),
+        StaticAbility::Disguise(_) => witnessed(
+            "StaticAbility::Disguise",
+            Seen::Actions("a face-down cast is its own offer; then the turn-up action"),
+            "Concealed Weapon",
+            "mkm",
+            "concealed_weapon_disguise_casts_as_nameless_ward_two_creature",
+        ),
         StaticAbility::Fading(_) => witnessed(
             "StaticAbility::Fading",
             Seen::Via("counters"),
@@ -3299,6 +3306,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
             cost: ManaCost::parse("{2}"),
         },
         StaticAbility::Morph(ManaCost::parse("{B}")),
+        StaticAbility::Disguise(ManaCost::parse("{2}{R}")),
         StaticAbility::LookAtLibraryTop,
         StaticAbility::LookAtOpponentFaceDownCreatures,
         StaticAbility::RevealLibraryTop,
