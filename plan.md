@@ -403,3 +403,7 @@
 - Built + committed 3e4f7cd58: `TurnCount::ArtifactsSacrificed` (+ history fact, projections), `CounterKind::Bloodstain/Impostor` (appended).
 - **blocked_on `targets-exclude-triggering`: Illicit Masquerade (oracle fa2a275a…).** "Return up to one OTHER target creature card" from a Dies trigger needs the dying creature excluded from targets chosen at trigger time; `TargetRequirement.another` only excludes the source and `TargetSpec` has no `except` (only `EachSelector`/`Chosen` do, `Except::Triggering`). Needs a targeting-path change (`resolution.rs:~9496` candidate filter, `targeting.rs:542` simple-target fast path). Card JSON drafted (ETB PutCounters on Each creature you control `impostor`; Dies subject Matching with_counter impostor; Move Triggering to Exile; TargetClause min 0 max 1) but removed from mkm.json until then.
 - Blood Spatter + Satchel authored in mkm.json; witnesses next.
+
+## Pass 7 result
+- slice-3-disguise built: commit (see git log "Add Disguise"). `StaticAbility::Disguise` appended; `.morph()` renamed `face_down_cost()`; `face_down_face()` picks cloaked (ward {2}) for disguise. Witness `mkm::concealed_weapon_disguise_casts_as_nameless_ward_two_creature` passes (m, observability 122, catalog 68).
+- Not yet: ability-loss turn-up ruling `5208004a2c18`, Assemble-the-Players top-of-library disguise witness, other rulings listed in the Concealed Weapon ledger block; PolicyInput/record_vocabulary unchanged (no new SpellProfile). Next: slices 4–6.
