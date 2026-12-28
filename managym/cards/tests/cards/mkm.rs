@@ -3185,3 +3185,338 @@ mod auras_and_lands_part_2 {
         assert!(back.iter().any(|&p| tapped(&s, p)));
     }
 }
+
+mod cases_part_2 {
+    use super::{mark_solved, solved};
+    use crate::support::{
+        game::{
+            clear_hand, clear_summoning_sickness, five_color_setup, five_color_unfunded_setup,
+            force_lands, force_new_card_in_hand, move_card, pin_library_top, Scenario,
+        },
+        inspect::{
+            can_cast, can_play_land, card_of, counters, hand, keywords, permanent_named, tapped,
+        },
+        play::{activate, attack_with_group, cast, play_land, resolve_top, select_card, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{
+            card::Keyword,
+            game_object::{PermanentId, Target},
+            player::ManaPayment,
+            zone::ZoneType,
+        },
+    };
+
+    const PULSE: &str = "Case of the Crimson Pulse";
+    const FALCON: &str = "Case of the Filched Falcon";
+    const HOTHOUSE: &str = "Case of the Locked Hothouse";
+    const PROOF: &str = "Case of the Pilfered Proof";
+    const PACT: &str = "Case of the Shattered Pact";
+    const SKELETON: &str = "Case of the Stashed Skeleton";
+    const GARDEN: &str = "Case of the Trampled Garden";
+
+    fn board(names: &[&str]) -> Scenario {
+        let mut s = five_color_setup(names);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s
+    }
+
+    fn end_step(s: &mut Scenario) {
+        s.advance_to_active_step(0, StepKind::End);
+        settle(s);
+    }
+
+    fn pt(s: &Scenario, id: PermanentId) -> (i32, i32) {
+        let c = s.game().characteristics(id);
+        (c.power, c.toughness)
+    }
+
+    #[test]
+    fn crimson_pulse_discards_one_card_then_draws_two() {
+        let mut s = board(&[PULSE, "Gray Ogre"]);
+        clear_hand(&mut s, 0);
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        cast(&mut s, PULSE);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 2);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+    }
+
+    #[test]
+    fn crimson_pulse_with_an_empty_hand_discards_nothing_and_still_draws_two() {
+        let mut s = board(&[PULSE]);
+        clear_hand(&mut s, 0);
+        cast(&mut s, PULSE);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 2);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 0);
+    }
+
+    #[test]
+    fn crimson_pulse_solves_only_with_no_cards_in_hand() {
+        for (cards, solves) in [(1, false), (0, true)] {
+            let mut s = board(&[PULSE, "Gray Ogre"]);
+            let case = s.force_permanent_on_battlefield(0, PULSE);
+            clear_hand(&mut s, 0);
+            for _ in 0..cards {
+                force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+            }
+            end_step(&mut s);
+            assert_eq!(solved(&s, case), solves, "{cards} cards in hand");
+        }
+    }
+
+    #[test]
+    fn crimson_pulse_solved_discards_the_hand_and_draws_two_each_upkeep() {
+        let mut s = board(&[PULSE, "Gray Ogre"]);
+        let case = s.force_permanent_on_battlefield(0, PULSE);
+        clear_hand(&mut s, 0);
+        for _ in 0..3 {
+            force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        }
+        mark_solved(&mut s, case);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        settle(&mut s);
+        assert!(hand(&s, 0).len() <= 3, "the old hand was discarded");
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 3);
+    }
+
+    #[test]
+    fn filched_falcon_investigates_and_solves_with_three_artifacts() {
+        for (artifacts, solves) in [(2, false), (3, true)] {
+            let mut s = five_color_unfunded_setup(&[FALCON, "Sol Ring"]);
+            let case = s.force_permanent_on_battlefield(0, FALCON);
+            force_lands(&mut s, 0, "Sol Ring", artifacts);
+            end_step(&mut s);
+            assert_eq!(solved(&s, case), solves, "{artifacts} artifacts");
+        }
+        let mut s = board(&[FALCON]);
+        cast(&mut s, FALCON);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    }
+
+    #[test]
+    fn filched_falcon_sacrifice_makes_a_noncreature_artifact_a_flying_bird() {
+        let mut s = board(&[FALCON, "Sol Ring"]);
+        let case = s.force_permanent_on_battlefield(0, FALCON);
+        let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+        assert!(!crate::support::play::offers_ability(&mut s, case, 0));
+        mark_solved(&mut s, case);
+        activate(&mut s, case, 0);
+        assert!(s.choose_target(Target::Permanent(ring)));
+        settle(&mut s);
+        assert!(s.game().state.permanents[case].is_none(), "sacrificed");
+        assert_eq!(counters(&s, ring), 4);
+        assert_eq!(pt(&s, ring), (4, 4));
+        assert!(keywords(&s, ring).has(Keyword::Flying));
+        let c = s.game().characteristics(ring);
+        assert!(c.subtypes.iter().any(|x| x == "Bird"));
+        assert!(c.types.types.iter().any(|x| format!("{x:?}") == "Artifact"));
+    }
+
+    #[test]
+    fn locked_hothouse_solves_at_seven_lands() {
+        for (lands, solves) in [(6, false), (7, true)] {
+            let mut s = five_color_unfunded_setup(&[HOTHOUSE, "Forest", "Plains"]);
+            let case = s.force_permanent_on_battlefield(0, HOTHOUSE);
+            force_lands(&mut s, 0, "Forest", lands.min(4));
+            force_lands(&mut s, 0, "Plains", lands - lands.min(4));
+            end_step(&mut s);
+            assert_eq!(solved(&s, case), solves, "{lands} lands");
+        }
+    }
+
+    #[test]
+    fn locked_hothouse_grants_an_additional_land_play() {
+        let mut s = board(&[HOTHOUSE, "Forest"]);
+        s.force_permanent_on_battlefield(0, HOTHOUSE);
+        s.advance_to_active_step(0, StepKind::Main);
+        play_land(&mut s, "Forest");
+        play_land(&mut s, "Forest");
+    }
+
+    #[test]
+    fn locked_hothouse_solved_plays_from_the_top_of_the_library_by_type() {
+        let mut s = board(&[
+            HOTHOUSE,
+            "Forest",
+            "Plains",
+            "Mountain",
+            "Gray Ogre",
+            "Lightning Bolt",
+        ]);
+        let case = s.force_permanent_on_battlefield(0, HOTHOUSE);
+        force_lands(&mut s, 0, "Forest", 4);
+        force_lands(&mut s, 0, "Plains", 4);
+        s.advance_to_active_step(0, StepKind::Main);
+        let top = pin_library_top(&mut s, 0, &["Mountain"])[0];
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_play_land(&s, top), "unsolved Case grants nothing");
+        end_step(&mut s);
+        assert!(solved(&s, case));
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        for (name, castable, land) in [
+            ("Gray Ogre", true, false),
+            ("Lightning Bolt", false, false),
+            ("Mountain", false, true),
+        ] {
+            let top = pin_library_top(&mut s, 0, &[name])[0];
+            s.set_player_mana_pool(0, "RRRRR");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            assert_eq!(can_cast(&s, top), castable, "{name} cast");
+            assert_eq!(can_play_land(&s, top), land, "{name} land");
+        }
+    }
+
+    #[test]
+    fn pilfered_proof_counters_the_detective_and_a_solved_case_adds_a_clue() {
+        for (is_solved, clues) in [(false, 1), (true, 2)] {
+            let mut s = board(&[PROOF, "Novice Inspector"]);
+            let case = s.force_permanent_on_battlefield(0, PROOF);
+            if is_solved {
+                mark_solved(&mut s, case);
+            }
+            cast(&mut s, "Novice Inspector");
+            settle(&mut s);
+            let inspector = permanent_named(&s, "Novice Inspector");
+            assert_eq!(counters(&s, inspector), 1);
+            assert_eq!(
+                s.battlefield_permanents_named(0, "Clue Token").len(),
+                clues,
+                "solved: {is_solved}"
+            );
+        }
+    }
+
+    #[test]
+    fn pilfered_proof_solves_with_three_detectives() {
+        for (detectives, solves) in [(2, false), (3, true)] {
+            let mut s = board(&[PROOF, "Novice Inspector"]);
+            let case = s.force_permanent_on_battlefield(0, PROOF);
+            for _ in 0..detectives {
+                s.force_permanent_on_battlefield(0, "Novice Inspector");
+            }
+            end_step(&mut s);
+            assert_eq!(solved(&s, case), solves, "{detectives} detectives");
+        }
+    }
+
+    #[test]
+    fn shattered_pact_fetches_a_basic_land_and_grants_combat_keywords_when_solved() {
+        let mut s = board(&[PACT, "Forest", "Gray Ogre"]);
+        cast(&mut s, PACT);
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        let before = hand(&s, 0).len();
+        let forest = crate::support::inspect::library_card(&s, 0, "Forest");
+        select_card(&mut s, forest);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + 1);
+        let case = permanent_named(&s, PACT);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        mark_solved(&mut s, case);
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        settle(&mut s);
+        let k = keywords(&s, ogre);
+        assert!(
+            k.has(Keyword::Flying) && k.has(Keyword::DoubleStrike) && k.has(Keyword::Vigilance)
+        );
+    }
+
+    #[test]
+    fn shattered_pact_solves_with_five_colors_among_permanents() {
+        let colored = [
+            "Serra Angel",
+            "Lord of Atlantis",
+            "Hypnotic Specter",
+            "Giant Spider",
+            "Hill Giant",
+        ];
+        for (count, solves) in [(4, false), (5, true)] {
+            let mut s = board(&[&[PACT][..], &colored[..]].concat());
+            let case = s.force_permanent_on_battlefield(0, PACT);
+            for name in &colored[..count] {
+                s.force_permanent_on_battlefield(0, name);
+            }
+            end_step(&mut s);
+            assert_eq!(solved(&s, case), solves, "{count} colors");
+        }
+    }
+
+    #[test]
+    fn stashed_skeleton_makes_a_suspected_skeleton_and_solves_when_it_is_gone() {
+        let mut s = board(&[SKELETON]);
+        let case = cast(&mut s, SKELETON);
+        let _ = case;
+        settle(&mut s);
+        let case = permanent_named(&s, SKELETON);
+        let token = permanent_named(&s, "Skeleton Token");
+        assert_eq!(pt(&s, token), (2, 1));
+        assert!(keywords(&s, token).has(Keyword::Menace));
+        end_step(&mut s);
+        assert!(!solved(&s, case), "a suspected Skeleton remains");
+        let object = card_of(&s, token);
+        move_card(&mut s, object, ZoneType::Graveyard);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        end_step(&mut s);
+        assert!(solved(&s, case));
+    }
+
+    #[test]
+    fn stashed_skeleton_solved_sacrifice_tutors_any_card() {
+        let mut s = board(&[SKELETON, "Hill Giant"]);
+        let case = s.force_permanent_on_battlefield(0, SKELETON);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(!crate::support::play::offers_ability(&mut s, case, 0));
+        mark_solved(&mut s, case);
+        let before = hand(&s, 0).len();
+        activate(&mut s, case, 0);
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        let giant = crate::support::inspect::library_card(&s, 0, "Hill Giant");
+        select_card(&mut s, giant);
+        settle(&mut s);
+        assert!(s.game().state.permanents[case].is_none());
+        assert_eq!(hand(&s, 0).len(), before + 1);
+    }
+
+    #[test]
+    fn trampled_garden_puts_two_counters_on_a_creature_and_solves_at_eight_power() {
+        let mut s = board(&[GARDEN, "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        crate::support::play::enter_until_target(&mut s, GARDEN);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(counters(&s, giant), 2);
+        for (giants, solves) in [(2, false), (3, true)] {
+            let mut s = board(&[GARDEN, "Hill Giant"]);
+            let case = s.force_permanent_on_battlefield(0, GARDEN);
+            for _ in 0..giants {
+                s.force_permanent_on_battlefield(0, "Hill Giant");
+            }
+            end_step(&mut s);
+            assert_eq!(solved(&s, case), solves, "{giants} giants");
+        }
+    }
+
+    #[test]
+    fn trampled_garden_solved_pumps_an_attacker_with_trample() {
+        let mut s = board(&[GARDEN, "Hill Giant"]);
+        let case = s.force_permanent_on_battlefield(0, GARDEN);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        clear_summoning_sickness(&mut s, giant);
+        mark_solved(&mut s, case);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[giant]);
+        settle(&mut s);
+        assert_eq!(counters(&s, giant), 1);
+        assert!(keywords(&s, giant).has(Keyword::Trample));
+        let _ = tapped(&s, giant);
+    }
+}
