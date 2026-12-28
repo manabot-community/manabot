@@ -232,6 +232,7 @@ it.each([
   ['WhileAffectedHasCounter(Blight)', 'while it has a blight counter'],
   ['WhileAffectedHasCounter(Oil)', 'while it has an oil counter'],
   ['WhileAffectedHasCounter(PlusOnePlusOne)', 'while it has a +1/+1 counter'],
+  ['WhileAffectedHasDesignation(Suspected)', 'while it is suspected'],
 ])('explains %s alongside the effect source', (duration, reading) => {
   expect(effectLabel({ source: 'Aura', modification: 'CantBlock', duration, timestamp: 1 })).toBe(`Aura, ${reading}`);
 });

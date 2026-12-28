@@ -3553,6 +3553,11 @@ def test_protection_doubled_damage_and_land_type_loss_records_reach_llm_text() -
             "timestamp": 92,
         },
         {
+            "modification": "CantBlock",
+            "duration": "WhileAffectedHasDesignation(Suspected)",
+            "timestamp": 95,
+        },
+        {
             "modification": "CantPhaseIn",
             "duration": "WhileSourceTapped",
             "timestamp": 94,
@@ -3565,6 +3570,7 @@ def test_protection_doubled_damage_and_land_type_loss_records_reach_llm_text() -
     assert "protection from opponents" in text
     assert "until end of turn: damage it would be dealt is doubled" in text
     assert "while it has a blight counter: loses all land types" in text
+    assert "while it is suspected: can't block" in text
 
 
 @pytest.mark.parametrize("frequency", [None, 1, 2])

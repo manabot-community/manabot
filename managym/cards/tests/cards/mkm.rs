@@ -5717,3 +5717,40 @@ fn officious_interrogation_copy_keeps_its_target_count() {
     // Both targets carry over: 1 Clue per creature across both players, twice.
     assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 2);
 }
+
+/// Officious Interrogation is an instant: it is cast during the opponent's turn.
+#[test]
+fn officious_interrogation_is_cast_at_instant_speed_on_the_opponents_turn() {
+    use crate::support::{game::force_new_card_in_hand, play::cast_card};
+    let mut s = five_color_setup(&["Officious Interrogation", "Gray Ogre"]);
+    let spell = force_new_card_in_hand(&mut s, 0, "Officious Interrogation");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.pass_priority();
+    s.set_player_mana_pool(0, "WU");
+    cast_card(&mut s, spell);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 0);
+}
+
+/// Cranial Insertion 4365#q4: Behind the Mask animates a Leyline Axe that
+/// began the game on the battlefield, so it attacks on turn 1 as a plain 4/3
+/// (CR 103.6, 302.6, 301.5c): Leyline Axe's equipped bonuses stay with its
+/// equipped creature.
+#[test]
+fn behind_the_mask_animates_leyline_axe_to_attack_on_turn_one_as_a_plain_four_three() {
+    use crate::support::play::attack_with;
+    let mut s = five_color_setup(&["Behind the Mask", "Leyline Axe"]);
+    let axe = s.force_permanent_on_battlefield(0, "Leyline Axe");
+    s.set_player_mana_pool(0, "U");
+    cast_owned(&mut s, "Behind the Mask");
+    assert!(s.choose_target(Target::Permanent(axe)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(axe).pt(), (4, 3));
+    // The opening-hand Axe has been under its controller's control since the
+    // turn began, so it has no summoning sickness.
+    crate::support::game::clear_summoning_sickness(&mut s, axe);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, axe);
+}
