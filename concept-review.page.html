@@ -1,10 +1,10 @@
-<h1>Concept &amp; Card Coverage Review — MKM 1 (Pass 3)</h1>
+<h1>Concept &amp; Card Coverage Review — MKM 1 (Pass 4)</h1>
 
 <p><strong>Area &amp; setup:</strong> <code>managym</code> rules engine, card catalog (<code>mkm.json</code>, <code>soi.json</code>, <code>tokens.json</code>), possible-world sampling, Oracle rulings ledger, and cross-consumer projections (<code>Observation</code>, <code>Experience</code>, <code>PolicyInput</code>, <code>text_observation</code>, <code>Academy</code>) serving two-seat local play, self-play/search rollouts, and CI verification on <code>mini-heart</code>.</p>
 
-<p><strong>Verdict: <code>iterate</code> (Pass 3, HEAD <code>90248890d</code>).</strong> Pass 3 made major progress: all 3 failing CI/handoff gates are fixed (<code>catalog</code> 68/68, <code>public_api.py check</code>, <code>coverage.py report --batch</code>), CR 702.168e now evaluates ability loss on face-up characteristics with a <code>Dress Down</code> witness, <code>Polygraph Orb</code> / <code>Kylox's Voltstrider</code> / <code>Blood Spatter Analysis</code> (<code data-no-check>418e87304f46</code>) witnesses were replaced, and <code>Concealed Weapon</code> stack+battlefield privacy, <code>Expedited Inheritance</code> opponent expiry, <code>Connecting the Dots</code> privacy/empty-hand, <code>Blood Spatter</code> batched deaths, and <code>Illicit Masquerade</code> token death witnesses were added. All automated checks pass (including 284 Python cross-consumer tests). Three narrow but concrete items still fail the Pass 2 bar and warrant one clean wrap-up pass: (1) <code>turn_up_mana_costs</code> unconditionally calls <code>self.fork_observed()</code> on every face-down permanent without the required O(1) fast path, (2) <code>mkm.jsonl</code> <code data-no-check>41350cdb9450</code> was accidentally repointed to a test that never fires the reflexive trigger, and (3) 7 printed abilities claimed as "already existing" in Pass 6 are still untested (plus the resolved Voltstrider + <code>Rest in Peace</code> CR 616.1 witness).</p>
+<p><strong>Verdict: <code>iterate</code> (Pass 4, HEAD <code>a45bed5c1</code>).</strong> Pass 4 closed 3 of the 4 Pass 3 targets cleanly: Oracle ruling <code data-no-check>41350cdb9450</code> is repointed to <code>blood_spatter_analysis_counts_deaths_and_returns_a_creature_at_five</code> (a real reflexive-trigger witness), all 8 missing witnesses were added and pass (<code>mkm</code> 165/165, <code>soi</code> <code>magnifying_glass</code> 2/2, including both owner picks for <code>Kylox's Voltstrider</code> + <code>Rest in Peace</code> under CR 616.1), and all cross-consumer gates pass (<code>fmt</code>, <code>catalog</code> 68/68, <code>oracle_rulings</code> 1/1, <code>public_api</code>, <code>coverage</code>, <code>rulings_census</code>, <code>judge_qa_census</code>, 284 Python tests). One narrow hot-path target remains unmet: <code>turn_up_mana_costs</code> now skips non-morph/disguise manifests, but still calls <code>self.fork_observed()</code> + <code>face_up.characteristics(id)</code> unconditionally for every face-down morph/disguise permanent on every priority pass and <code>PolicyInput</code> encoding even when no ability-removing effect exists on the board. (Note: Pass 3's sketch cited <code>self.state.effects.iter()</code>, which does not exist on <code>ContinuousEffects</code>; the real per-permanent accessor is <code>self.effects_on(id)</code> in <code>managym/src/flow/effects.rs:338</code>.)</p>
 
-<h2>Pass 2 Review Targets — Status</h2>
+<h2>Pass 3 Review Targets — Status</h2>
 
 <table>
   <thead>
@@ -16,29 +16,24 @@
   </thead>
   <tbody>
     <tr>
-      <td>1. Fix 3 failing CI / handoff gates</td>
+      <td>1. O(1) fast-path guard on <code>turn_up_mana_costs</code> (<code>action.rs:2155-2163</code>)</td>
+      <td><strong>Unmet (ability-loss guard missing)</strong></td>
+      <td><code>a45bed5c1</code> gated the fork behind <code>printing.face_down_cost().filter(...)</code> (skipping plain manifests), but still calls <code>self.fork_observed()</code> unconditionally for every face-down morph/disguise permanent on every priority pass (<code>action.rs:2270</code>) and <code>PolicyInput</code> choice encoding (<code>policy_input/choices.rs:2903</code>), even on ordinary boards with zero ability-removing effects.</td>
+    </tr>
+    <tr>
+      <td>2. Repoint false Oracle ruling witness <code data-no-check>41350cdb9450</code> (<code>mkm.jsonl:114</code>)</td>
       <td><strong>Met</strong></td>
-      <td><code>catalog</code> 68/68 (canonical <code>mkm.json</code>), <code>scripts/public_api.py check</code> exit 0, <code>scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv</code> exit 0 (22 ready, 2 blocked).</td>
+      <td>Repointed to <code>cards::mkm::blood_spatter_analysis_counts_deaths_and_returns_a_creature_at_five</code>, which sacrifices Blood Spatter Analysis at 5 counters, pauses for the reflexive return trigger's graveyard target choice on the stack, and returns the targeted creature. <code>oracle_rulings_ledger_is_valid</code> passes.</td>
     </tr>
     <tr>
-      <td>2. CR 702.168e / 702.37e face-up ability-loss check + fast path</td>
-      <td><strong>Unmet (fast path)</strong></td>
-      <td>Correctness + <code>Dress Down</code> witness pass, but <code>managym/src/flow/action.rs:2155-2159</code> calls <code>self.fork_observed()</code> unconditionally on every face-down permanent (even manifests without morph/disguise) on every priority pass and <code>PolicyInput</code> choice encoding.</td>
+      <td>3. Add 7 untested printed-ability witnesses + Voltstrider/RiP CR 616.1 witness</td>
+      <td><strong>Met</strong></td>
+      <td>All 8 added and verified passing in <code>a45bed5c1</code>: <code>Thinking Cap</code> Equip 3, <code>Candlestick</code> +1/+1 &amp; attack Surveil 2, <code>Lead Pipe</code> death drain, <code>Soul Enervation</code> ETB -4/-4, <code>Lost in the Maze</code> X=0 &amp; untap loses hexproof, <code>Krovod Haunch</code> Food sacrifice, <code>Magnifying Glass</code> <code>{T}: Add {C}</code> (<code>soi.rs</code>), and <code>Kylox's Voltstrider</code> + <code>Rest in Peace</code> exercising both owner replacement picks (<code>mkm</code> 165/165, <code>soi</code> 2/2).</td>
     </tr>
     <tr>
-      <td>3. Replace 3 false Oracle ruling witnesses</td>
-      <td><strong>Unmet (<code data-no-check>41350cdb9450</code>)</strong></td>
-      <td><code data-no-check>01d41c7a6672</code> (Polygraph Orb), <code data-no-check>9a19a1ee7081</code> (Voltstrider Sorcery + countered bottom), and <code data-no-check>418e87304f46</code> (Blood Spatter removed before resolution) are met; however commit <code>bf8c5a776</code> also repointed <code data-no-check>41350cdb9450</code> ("reflexive trigger put on the stack when sacrificed") to the removal test where it is never sacrificed.</td>
-    </tr>
-    <tr>
-      <td>4. Remaining external-engine &amp; printed-ability witnesses</td>
-      <td><strong>Unmet (7 printed abilities)</strong></td>
-      <td>Concealed Weapon privacy (<code data-no-check>7db57e19b0a1</code>), Blood Spatter batch, Expedited opponent expiry, Dots privacy/empty-hand (<code data-no-check>3a941c527ad8</code>), and Masquerade token death are met. Still missing: Candlestick (+1/+1, attack Surveil 2), Lead Pipe (equipped dies -&gt; lose 1), Soul Enervation (ETB -4/-4), Magnifying Glass (<code>{T}: Add {C}</code>), Krovod Haunch (<code>{2}, {T}, Sac: Gain 3</code>), Lost in the Maze (X=0, untap loses hexproof), Thinking Cap (Equip <code>{3}</code> on non-Detective), and Voltstrider + Rest in Peace CR 616.1.</td>
-    </tr>
-    <tr>
-      <td>5. Final verification gates</td>
-      <td><strong>Met (must re-run after edit)</strong></td>
-      <td>Rebuilt <code>.so</code> (01:21), <code>fmt</code>, <code>catalog</code> (68), <code>oracle_rulings</code> (1), <code>mkm</code> (158), <code>soi</code> (1), <code>public_api</code>, <code>coverage</code>, <code>rulings_census</code>, <code>judge_qa_census</code>, and 284 Python tests all pass on <code>90248890d</code>.</td>
+      <td>4. Final verification gates</td>
+      <td><strong>Met (must re-run after Target 1 edit)</strong></td>
+      <td>Rebuilt <code>.so</code> (01:59), <code>fmt</code>, <code>catalog</code> (68), <code>oracle_rulings</code> (1), <code>mkm</code> (165), <code>soi</code> (2), <code>public_api</code>, <code>coverage</code>, <code>rulings_census</code>, <code>judge_qa_census</code>, and 284 Python tests all pass on <code>a45bed5c1</code>.</td>
     </tr>
   </tbody>
 </table>
@@ -56,46 +51,34 @@
   <tbody>
     <tr>
       <td><strong>Turning face up under ability loss</strong> (CR 702.168e, 702.37e, 708.8)</td>
-      <td><code>action.rs:2155-2159</code> clones <code>self.fork_observed()</code> and recomputes layers for every face-down permanent regardless of board state.</td>
-      <td><strong>Hot-path mismatch.</strong> Rules semantics now match CR 702.168e, but the engine already owns the O(1) ability-loss board flag <code>self.layer_board().removes_abilities</code> (used in <code>proposed_event.rs:5163</code>) and <code>self.characteristics(id).abilities_lost</code>. Forking unconditionally turns every priority enumeration with face-down permanents into O(Game clone).</td>
-    </tr>
-    <tr>
-      <td><strong>Reflexive trigger ruling witness</strong> (CR 603.12, <code data-no-check>41350cdb9450</code>)</td>
-      <td><code>mkm.jsonl:114</code> maps <code data-no-check>41350cdb9450</code> to <code>blood_spatter_analysis_removed_before_its_trigger_resolves_returns_nothing</code>.</td>
-      <td><strong>Witness mismatch.</strong> That test removes Blood Spatter Analysis before resolution so it is never sacrificed and the reflexive trigger never fires.</td>
-    </tr>
-    <tr>
-      <td><strong>CR 616.1 replacement ordering</strong> (Voltstrider + <code>Rest in Peace</code>)</td>
-      <td><code>proposed_event.rs:5558</code> + <code>5658</code> emit both candidates into <code>Decision::OrderReplacement</code>.</td>
-      <td><strong>Aligned (test helper trap).</strong> <code>tests/support/play.rs:1162</code> <code>settle()</code> auto-picks action 0 on non-priority prompts, hiding the choice; <code>resolve_top</code> + <code>choose_replacement</code> (as in <code>mbs.rs:583</code>) exercises both owner orders.</td>
+      <td><code>action.rs:2157-2163</code> forks <code>self.fork_observed()</code> and recomputes layers for every face-down morph/disguise permanent regardless of whether any ability-losing effect exists on the board.</td>
+      <td><strong>Hot-path mismatch.</strong> The engine already owns the O(1) board flag <code>self.layer_board().removes_abilities</code> (<code>statics.rs:698</code>, set for any predicate-scoped ability loss or land-type strip like <code>Dress Down</code>, <code>Humility</code>, <code>Blood Moon</code>), the cached face-down flag <code>self.characteristics(id).abilities_lost</code> (covers attached Auras and direct ability-loss records), and per-permanent <code>self.effects_on(id)</code> (<code>effects.rs:338</code>, covers temporary <code>SetBasicLandType</code>/<code>SetChosenBasicLandType</code> on morph lands). Guarding behind those three avoids cloning <code>Game</code> on ordinary boards while staying exact under every ability-loss interaction.</td>
     </tr>
   </tbody>
 </table>
 
 <h2>Biggest Mismatch &amp; Recommendation</h2>
 
-<p><strong><code>turn_up_mana_costs</code> unconditionally clones the entire <code>Game</code> on the priority and <code>PolicyInput</code> hot paths.</strong> Guard the face-up fork behind <code>printing.face_down_cost().is_some()</code> and the existing O(1) ability-loss checks so ordinary boards with face-down permanents never clone.</p>
+<p><strong><code>turn_up_mana_costs</code> still clones the entire <code>Game</code> on every priority pass and <code>PolicyInput</code> choice encoding whenever a player controls a face-down morph or disguise permanent.</strong> Add the verified O(1) ability-loss guard using <code>self.characteristics(id).abilities_lost</code>, <code>self.layer_board().removes_abilities</code>, and <code>self.effects_on(id)</code>.</p>
 
 <lf-component name="before-after">
   <div slot="before">
-    <h4>Current (unconditional Game fork on every face-down permanent)</h4>
+    <h4>Current (forks Game unconditionally for every face-down morph/disguise permanent)</h4>
     <lf-file path="managym/src/flow/action.rs" lines="2150-2172">
-      <lf-note line="2155">Called on every priority pass (action.rs:2268) and PolicyInput choice encoding (choices.rs:2903), even for manifested cards with no morph/disguise and boards with zero ability-loss effects.</lf-note>
+      <lf-note line="2157">Called on every priority pass (action.rs:2270) and PolicyInput choice encoding (choices.rs:2903). On ordinary boards with face-down disguised permanents (e.g. Concealed Weapon) and zero ability-removing effects, this clones the entire Game and recomputes layers every time.</lf-note>
     </lf-file>
   </div>
   <div slot="after">
-    <h4>Recommended (O(1) fast path reusing <code>layer_board().removes_abilities</code>)</h4>
-    <pre><code>let abilities_lost = printing.face_down_cost().is_some()
-    &amp;&amp; self.state.permanent_of(object).is_some_and(|id| {
+    <h4>Recommended (O(1) fast path reusing <code>layer_board().removes_abilities</code> and <code>effects_on(id)</code>)</h4>
+    <pre><code>let face_down_cost = printing.face_down_cost().filter(|_| {
+    !self.state.permanent_of(object).is_some_and(|id| {
         let may_lose = self.characteristics(id).abilities_lost
             || self.layer_board().removes_abilities
-            || self.state.effects.iter().any(|r| {
+            || self.effects_on(id).any(|effect| {
                 matches!(
-                    r.modification,
-                    Modification::LoseAllAbilities
-                        | Modification::LoseNonManaAbilities
-                        | Modification::SetBasicLandType(_)
-                        | Modification::SetChosenBasicLandType
+                    effect.modification,
+                    crate::state::effect::Modification::SetBasicLandType(_)
+                        | crate::state::effect::Modification::SetChosenBasicLandType
                 )
             });
         if !may_lose {
@@ -104,17 +87,12 @@
         let mut face_up = self.fork_observed();
         face_up.state[object].turn_face_up();
         face_up.characteristics(id).abilities_lost
-    });</code></pre>
+    })
+});</code></pre>
   </div>
 </lf-component>
 
-<h2>Evidence Excerpt — Mispointed Ruling Witness</h2>
-
-<lf-file path="managym/tests/fixtures/oracle_rulings/mkm.jsonl" lines="110-118">
-  <lf-note line="114">Ruling 41350cdb9450 ("reflexive trigger put on the stack when Blood Spatter Analysis is sacrificed") now points to the removal test where it is never sacrificed; repoint to blood_spatter_analysis_counts_deaths_and_returns_a_creature_at_five.</lf-note>
-</lf-file>
-
-<h2>Cross-Consumer &amp; Handoff Check Results (Pass 3, HEAD <code>90248890d</code>)</h2>
+<h2>Cross-Consumer &amp; Handoff Check Results (Pass 4, HEAD <code>a45bed5c1</code>)</h2>
 
 <table>
   <thead>
@@ -131,37 +109,42 @@
       <td>Exit 0.</td>
     </tr>
     <tr>
-      <td><code>cargo test -p managym-cards --test catalog</code></td>
+      <td><code>cargo test --manifest-path managym/Cargo.toml -p managym-cards --test catalog</code></td>
       <td><strong>Pass</strong></td>
       <td>68 passed, 0 failed (<code>data_files_are_canonical</code> ok).</td>
     </tr>
     <tr>
-      <td><code>cargo test --test rules_tests oracle_rulings</code></td>
+      <td><code>cargo test --manifest-path managym/Cargo.toml -p managym-cards --test m mkm</code></td>
       <td><strong>Pass</strong></td>
-      <td>1 passed, 0 failed.</td>
+      <td>165 passed, 0 failed.</td>
     </tr>
     <tr>
-      <td><code>cargo test -p managym-cards --test m mkm</code> / <code>--test s_z magnifying_glass</code></td>
+      <td><code>cargo test --manifest-path managym/Cargo.toml -p managym-cards --test s_z magnifying_glass</code></td>
       <td><strong>Pass</strong></td>
-      <td>158 passed / 1 passed.</td>
+      <td>2 passed, 0 failed.</td>
     </tr>
     <tr>
-      <td><code>scripts/public_api.py check</code></td>
+      <td><code>cargo test --manifest-path managym/Cargo.toml --test rules_tests oracle_rulings</code></td>
+      <td><strong>Pass</strong></td>
+      <td>1 passed, 0 failed (<code>oracle_rulings_ledger_is_valid</code> ok).</td>
+    </tr>
+    <tr>
+      <td><code>uv run --no-sync python scripts/public_api.py check</code></td>
       <td><strong>Pass</strong></td>
       <td><code>public API matches tests/public_api.json</code>.</td>
     </tr>
     <tr>
-      <td><code>scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv</code></td>
+      <td><code>uv run --no-sync python scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv</code></td>
       <td><strong>Pass</strong></td>
       <td><code>Problems: None</code> (22 ready; 2 blocked: <code>Cryptex</code>, <code>A Killer Among Us</code>).</td>
     </tr>
     <tr>
-      <td><code>scripts/rulings_census.py --set mkm --set soi</code></td>
+      <td><code>uv run --no-project python scripts/rulings_census.py --set mkm --set soi</code></td>
       <td><strong>Pass</strong></td>
       <td>86 cards (54 with 211 rulings, 32 with none): 183 tested, 0 ignored, 6 needs, 22 out-of-scope; 0 missing, 0 stale.</td>
     </tr>
     <tr>
-      <td><code>scripts/judge_qa_census.py check</code></td>
+      <td><code>uv run --no-project python scripts/judge_qa_census.py check</code></td>
       <td><strong>Pass</strong></td>
       <td>69 in-scope mined (65 tested, 1 blocked, 3 out-of-scope); 0 missing, 0 stale.</td>
     </tr>
@@ -175,14 +158,10 @@
 
 <h2>Findings &amp; Open Questions</h2>
 
-<lf-component name="decision" id="p3-f1" title="Guard turn_up_mana_costs face-up fork with O(1) ability-loss fast path" recommendation="Fix here">
-  <p><strong>Scope:</strong> <em>this work</em> (small local fix in <code>managym/src/flow/action.rs:2155-2159</code> + rebuild <code>.so</code>). Avoids cloning <code>Game</code> on every priority pass and <code>PolicyInput</code> encoding when no ability-losing effect is active.</p>
+<lf-component name="decision" id="p4-f1" title="Add O(1) ability-loss fast-path guard to turn_up_mana_costs" recommendation="Fix here">
+  <p><strong>Scope:</strong> <em>this work</em> (~10 lines in <code>managym/src/flow/action.rs:2157-2163</code> + rebuild <code>.so</code> and re-verify). Eliminates unconditional <code>Game::fork_observed()</code> on priority and <code>PolicyInput</code> hot paths whenever a player controls a face-down morph/disguise permanent on an ordinary board.</p>
 </lf-component>
 
-<lf-component name="decision" id="p3-f2" title="Repoint mkm.jsonl ruling 41350cdb9450 and add 7 untested printed-ability + Voltstrider/RiP witnesses" recommendation="Fix here">
-  <p><strong>Scope:</strong> <em>this work</em> (<code>managym/tests/fixtures/oracle_rulings/mkm.jsonl</code>, <code>managym/cards/tests/cards/mkm.rs</code>, <code>managym/cards/tests/cards/soi.rs</code>). Fixes the mispointed reflexive-trigger witness and covers the 7 printed abilities skipped by Pass 6 plus the CR 616.1 Voltstrider/RiP ordering witness.</p>
-</lf-component>
-
-<lf-component name="decision" id="p3-f3" title="Keep Cryptex and A Killer Among Us blocked on cross-engine mechanics" recommendation="File Task">
-  <p><strong>Scope:</strong> <em>separate outcome</em> (unchanged from Pass 1/2). List both cards and their dependencies (<code>mana-ability-collect-evidence-cost</code>, <code>secret-choice-reveal-payment</code>) in the PR body.</p>
+<lf-component name="decision" id="p4-f2" title="Keep Cryptex and A Killer Among Us blocked on cross-engine mechanics" recommendation="File Task">
+  <p><strong>Scope:</strong> <em>separate outcome</em> (unchanged). List both cards and their dependencies (<code>mana-ability-collect-evidence-cost</code>, <code>secret-choice-reveal-payment</code>) in the PR body.</p>
 </lf-component>

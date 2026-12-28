@@ -2,31 +2,31 @@
 
 ## Review targets
 
-**Pass 4 (a45bed5c1): all four targets met** — turn_up_mana_costs forks only for morph/disguise printings, ruling 41350cdb9450 repointed, 8 witnesses added (mkm 165, catalog 68, oracle_rulings 1, soi magnifying 2, fmt, clippy, public_api, coverage, censuses, 284 Python tests pass).
+Updated from `card-review` pass 4 (`concept-review.page.html`, reviewed HEAD `a45bed5c1`).
+Pass 3 targets 2 (Oracle ruling `41350cdb9450` repointed to `blood_spatter_analysis_counts_deaths_and_returns_a_creature_at_five`), 3 (all 8 missing witnesses added: `Thinking Cap` Equip 3, `Candlestick`, `Lead Pipe`, `Soul Enervation`, `Lost in the Maze` X=0 + untap, `Krovod Haunch` Food sac, `Magnifying Glass` `{T}: Add {C}`, and `Kylox's Voltstrider` + `Rest in Peace` CR 616.1 both picks), and 4 (verification gates on `a45bed5c1`: `fmt`, `catalog` 68, `mkm` 165, `soi` 2, `oracle_rulings` 1, `public_api`, `coverage`, `rulings_census`, `judge_qa_census`, 284 Python tests) are **met**.
 
-Updated from `card-review` pass 3 (`concept-review.page.html`, reviewed HEAD `90248890d`).
-Pass 2 targets 1 (3 CI/handoff gates: `mkm.json` format, `tests/public_api.json`, `batch.tsv`), 2-rules (CR 702.168e face-up ability-loss check + `Dress Down` witness), 3-partial (`Polygraph Orb` `01d41c7a6672`, `Kylox's Voltstrider` Sorcery + countered spell `9a19a1ee7081`, `Blood Spatter Analysis` `418e87304f46`), and 4-partial (`Concealed Weapon` stack/battlefield privacy `7db57e19b0a1`, `Expedited Inheritance` opponent expiry, `Connecting the Dots` privacy + empty hand `3a941c527ad8`, `Blood Spatter` batched deaths, `Illicit Masquerade` token death) are **met**. All cross-consumer gates (`fmt`, `catalog` 68, `oracle_rulings` 1, `mkm` 158, `soi` 1, `public_api`, `coverage`, `rulings_census`, `judge_qa_census`, and 284 Python tests) pass on `90248890d`.
+Only **1** concrete item remains before returning `advance`:
 
-Only 4 concrete items remain before returning `advance`:
-
-1. **Add O(1) fast-path guard to `turn_up_mana_costs` (`managym/src/flow/action.rs:2155-2159`)**
-   - `turn_up_mana_costs` currently calls `self.fork_observed()` + `face_up.characteristics(id)` **unconditionally** for every face-down permanent (even manifested cards with `printing.face_down_cost().is_none()`!) on every priority pass (`action.rs:2268`) and every `PolicyInput` choice encoding (`policy_input/choices.rs:2903`).
-   - Guard it behind `printing.face_down_cost().is_some()` AND `self.characteristics(id).abilities_lost || self.layer_board().removes_abilities || self.state.effects.iter().any(|r| matches!(r.modification, Modification::LoseAllAbilities | Modification::LoseNonManaAbilities | Modification::SetBasicLandType(_) | Modification::SetChosenBasicLandType))`, returning `false` without forking on ordinary boards.
-2. **Fix false Oracle ruling witness `41350cdb9450` in `managym/tests/fixtures/oracle_rulings/mkm.jsonl:114`**
-   - Commit `bf8c5a776` repointed `41350cdb9450` (*"The return is a reflexive trigger put on the stack when Blood Spatter Analysis is sacrificed"*) to `blood_spatter_analysis_removed_before_its_trigger_resolves_returns_nothing`, which never sacrifices Blood Spatter Analysis or fires the reflexive trigger.
-   - Repoint `41350cdb9450` back to `cards::mkm::blood_spatter_analysis_counts_deaths_and_returns_a_creature_at_five` (and assert in that test that the reflexive trigger can target a creature card milled by the trigger itself).
-3. **Add the 7 genuinely untested printed-ability witnesses + Voltstrider/RiP CR 616.1 witness**
-   - Pass 6 assumed these existed, but auditing `mkm.rs` and `soi.rs` shows they are still absent:
-     - `Candlestick`: equipped creature gets `+1/+1` and attacking triggers `Surveil 2`.
-     - `Lead Pipe`: equipped creature dies -> opponent loses 1 life.
-     - `Soul Enervation`: ETB target creature gets `-4/-4` until EOT.
-     - `Magnifying Glass` (`managym/cards/tests/cards/soi.rs`): `{T}: Add {C}` mana ability (currently only ability 1 Investigate is tested).
-     - `Krovod Haunch`: `{2}, {T}, Sacrifice: Gain 3 life` (and increments `foods_sacrificed`).
-     - `Lost in the Maze`: casting with `X = 0` resolves with 0 targets; untapping creature loses hexproof.
-     - `Thinking Cap`: Equip `{3}` (ability 1) attaches to a non-Detective creature (e.g. `Hill Giant`).
-     - `Kylox's Voltstrider` + `Rest in Peace` (CR 616.1): `settle()` auto-selects action 0 on `OrderReplacement` (`tests/support/play.rs:1162`), which is why Pass 4 saw no prompt; follow `mbs.rs:583` (`resolve_top` + `choose_replacement(&mut s, pick)` for both picks `0..2`) to verify the owner chooses between library bottom and exile.
-4. **Final verification after edits**
-   - Because item 1 edits `managym/src/flow/action.rs`, rebuild `managym/_managym*.so` under the dual shared locks (`uv run --no-sync python scripts/build_managym_extension.py`), then re-run `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`, `cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets --all-features`, `cargo test -p managym-cards --test catalog`, `cargo test --test rules_tests oracle_rulings`, `cargo test -p managym-cards --test m mkm`, `cargo test -p managym-cards --test s_z magnifying_glass`, `uv run --no-sync python scripts/public_api.py check`, `uv run --no-sync python scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv`, `uv run --no-project python scripts/rulings_census.py --set mkm --set soi`, `uv run --no-project python scripts/judge_qa_census.py check`, and `uv run --no-sync python -m pytest tests/semantic/test_text_observation.py tests/academy/test_experience_protocol.py tests/model/test_pinned_pilot.py -q`. Record the passing commit and counts here.
+1. **Add the O(1) ability-loss fast-path guard to `turn_up_mana_costs` (`managym/src/flow/action.rs:2157-2163`)**
+   - `a45bed5c1` gated the fork behind `printing.face_down_cost().filter(...)` (skipping plain manifests), but still calls `self.fork_observed()` + `face_up.characteristics(id)` **unconditionally** for every face-down morph/disguise permanent on every priority pass (`action.rs:2270`) and `PolicyInput` choice encoding (`policy_input/choices.rs:2903`), even on ordinary boards with zero ability-removing effects.
+   - Inside `self.state.permanent_of(object).is_some_and(|id| { ... })`, return `false` without calling `self.fork_observed()` unless:
+     ```rust
+     let may_lose = self.characteristics(id).abilities_lost
+         || self.layer_board().removes_abilities
+         || self.effects_on(id).any(|effect| {
+             matches!(
+                 effect.modification,
+                 crate::state::effect::Modification::SetBasicLandType(_)
+                     | crate::state::effect::Modification::SetChosenBasicLandType
+             )
+         });
+     if !may_lose {
+         return false;
+     }
+     ```
+     (Note: use `self.effects_on(id)` from `managym/src/flow/effects.rs:338` — `self.state.effects` is `ContinuousEffects`, not a `Vec`.)
+2. **Rebuild & verify after the `action.rs` edit**
+   - Under the dual shared locks: rebuild `managym/_managym*.so` (`uv run --no-sync python scripts/build_managym_extension.py`), run `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`, `cargo test --manifest-path managym/Cargo.toml -p managym-cards --test m concealed_weapon`, `cargo test --manifest-path managym/Cargo.toml -p managym-engine --lib face_down`, `cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets --all-features`, and `uv run --no-sync python -m pytest tests/model/test_pinned_pilot.py tests/semantic/test_text_observation.py -q`. Record the passing commit here.
 
 ## Deferred findings
 
