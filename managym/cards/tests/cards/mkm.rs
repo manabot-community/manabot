@@ -5105,3 +5105,73 @@ fn settle_choosing_top(s: &mut Scenario) {
         }
     }
 }
+
+#[test]
+fn reenact_the_crime_casts_a_free_copy_of_a_card_put_into_a_graveyard_this_turn() {
+    use crate::support::game::force_new_card_in_hand;
+    let mut s = five_color_setup(&["Reenact the Crime", "Lightning Bolt"]);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    move_card(&mut s, bolt, ZoneType::Graveyard);
+    let reenact = force_new_card_in_hand(&mut s, 0, "Reenact the Crime");
+    s.set_player_mana_pool(0, "1UUU");
+    crate::support::play::cast_card(&mut s, reenact);
+    assert!(
+        s.choose_target(Target::GraveyardCard(crate::support::inspect::now(
+            &s, bolt
+        )))
+    );
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let copy = match s.action_space().actions.as_slice() {
+        [Action::SelectCard { object, .. }, Action::Decline { .. }] => *object,
+        other => panic!("expected a free cast offer, got {other:?}"),
+    };
+    select_card(&mut s, copy);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    assert_eq!(s.life(0), 17, "the free copy resolved");
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+}
+
+#[test]
+fn reenact_the_crime_cannot_target_a_land_card() {
+    use crate::support::game::force_new_card_in_hand;
+    let mut s = five_color_setup(&["Reenact the Crime", "Forest"]);
+    let forest = force_new_card_in_hand(&mut s, 1, "Forest");
+    move_card(&mut s, forest, ZoneType::Graveyard);
+    let reenact = force_new_card_in_hand(&mut s, 0, "Reenact the Crime");
+    s.set_player_mana_pool(0, "1UUU");
+    let _ = forest;
+    assert!(
+        !crate::support::play::castable(&mut s, reenact),
+        "a land card is no legal target"
+    );
+}
+
+#[test]
+fn outrageous_robbery_exiles_x_face_down_and_lets_any_mana_cast_or_land_play() {
+    use crate::support::{
+        game::{force_new_card_in_hand, pin_library_top},
+        inspect::can_play_land,
+        play::{cast_card, castable},
+    };
+    use managym::agent::observation::Observation;
+    let mut s = five_color_setup(&["Outrageous Robbery", "Hill Giant", "Forest"]);
+    let top = pin_library_top(&mut s, 1, &["Hill Giant", "Forest", "Forest", "Forest"]);
+    let robbery = force_new_card_in_hand(&mut s, 0, "Outrageous Robbery");
+    s.set_player_mana_pool(0, "2BB");
+    cast_card(&mut s, robbery);
+    crate::support::play::choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, top[2]), Some(ZoneType::Library));
+    let opponent = format!("{:?}", Observation::for_player(s.game(), PlayerId(1)));
+    assert!(
+        !opponent.contains("Hill Giant"),
+        "face down to its owner's viewer"
+    );
+    assert!(can_play_land(&s, top[1]));
+    s.set_player_mana_pool(0, "UUUU");
+    assert!(castable(&mut s, top[0]), "any type of mana pays for it");
+}

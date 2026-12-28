@@ -2189,6 +2189,35 @@
     "text_box": "This spell can't be countered. (This includes by the ward ability.)\nTap up to two target creatures and put a stun counter on each of them. Investigate. (If a permanent with a stun counter would become untapped, remove one from it instead.)"
   },
   {
+    "key": "mkm.outrageous_robbery",
+    "scryfall_id": "b87813fa-ad12-4062-bb9e-436d8418fba5",
+    "name": "Outrageous Robbery",
+    "mana_cost": "{X}{B}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+        "effects": [
+          {
+            "effect": "Move",
+            "face_down": true,
+            "what": {"select": "LibraryTopOf", "player": "Target", "count": "X"},
+            "to": "Exile"
+          },
+          {"effect": "MayLookAtWhileExiled", "what": "Moved"},
+          {
+            "effect": "GrantPlay",
+            "what": "Moved",
+            "until": "WhileInZone",
+            "terms": {"play_lands": true, "spending": "AnyType"}
+          }
+        ]
+      }
+    ],
+    "text_box": "Target opponent exiles the top X cards of their library face down. You may look at and play those cards for as long as they remain exiled. If you cast a spell this way, you may spend mana as though it were mana of any type to cast it."
+  },
+  {
     "key": "mkm.pick_your_poison",
     "scryfall_id": "f58cfb23-4d99-4133-bf4b-d7e7c7d17cea",
     "name": "Pick Your Poison",
@@ -2438,6 +2467,32 @@
       {"effect": "Suspect", "what": {"ClauseTarget": 1}}
     ],
     "text_box": "Counter target spell unless its controller pays {2}.\nSuspect up to one target creature. (A suspected creature has menace and can't block.)"
+  },
+  {
+    "key": "mkm.reenact_the_crime",
+    "scryfall_id": "d942e4ce-f582-4264-89aa-9b4a743e6b29",
+    "name": "Reenact the Crime",
+    "mana_cost": "{1}{U}{U}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Graveyard"],
+            "put_into_graveyard_this_turn": true,
+            "none_of": [{"card_type": "Land"}]
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "Move", "what": "Target", "to": "Exile"},
+          {"effect": "MayCast", "from": {"CopiesOf": "Moved"}, "cost": "WithoutPayingManaCost"}
+        ]
+      }
+    ],
+    "text_box": "Exile target nonland card in a graveyard that was put there from anywhere this turn. Copy it. You may cast the copy without paying its mana cost."
   },
   {
     "key": "mkm.repulsive_mutation",
