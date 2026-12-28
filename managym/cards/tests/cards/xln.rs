@@ -173,7 +173,7 @@ fn check_cutlass_entry(source: &str, filter: NameFilter) {
         .game_mut()
         .create_token("token.ballistic_boulder", PlayerId(0))
         .unwrap();
-    let token_name = s.game().characteristics(boulder).name.clone();
+    let token_name = s.game().characteristics(boulder).name.to_string();
     cast(&mut s, source);
     spend_colorless(&mut s);
     resolve_top(&mut s);
@@ -299,15 +299,12 @@ fn entry_choice_simultaneous_spyglass_and_banner() {
     for first in [0, 1] {
         let mut fork = s.clone();
         assert_eq!(fork.action_space().actions.len(), 2);
-        assert!(fork.game().state.players[1].known_hand.is_empty());
+        assert!(fork.game().state.fixture_hand(1).is_empty());
         choose_entry_value(
             &mut fork,
             ["for Sorcerous Spyglass", "for Heraldic Banner"][first],
         );
-        assert_eq!(
-            fork.game().state.players[1].known_hand.is_empty(),
-            first == 1
-        );
+        assert_eq!(fork.game().state.fixture_hand(1).is_empty(), first == 1);
         for i in [first, 1 - first] {
             assert!(fork
                 .battlefield_permanents_named(0, "Heraldic Banner")

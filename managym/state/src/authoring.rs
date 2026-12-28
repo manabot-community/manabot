@@ -477,6 +477,34 @@ macro_rules! integers {
 
 integers!(u8, u16, u32, u64, usize, i8, i16, i32, i64);
 
+// compatibility: remove in 0.5.0 (engine-refactor)
+impl Authoring for crate::ability::TriggeredAbility {
+    fn to_json(&self) -> Json {
+        let mut fields = Object::new();
+        put(&mut fields, "condition", &self.condition);
+        put(&mut fields, "intervening_if", &self.intervening_if);
+        put(&mut fields, "program", &self.program);
+        variant("Triggered", Json::Object(fields))
+    }
+
+    fn from_json(value: Json, at: &mut Path) -> Result<Self, AuthoringError> {
+        let (name, payload) = entry(value, at)?;
+        if name != "Triggered" {
+            return Err(at.error(format!("unknown or misshapen Ability variant {name:?}")));
+        }
+        at.field("Triggered", |at| {
+            let mut fields = Fields::new(payload, at)?;
+            let ability = Self {
+                condition: fields.take("condition", at)?,
+                intervening_if: fields.take("intervening_if", at)?,
+                program: fields.take("program", at)?,
+            };
+            fields.finish(at)?;
+            Ok(ability)
+        })
+    }
+}
+
 impl Authoring for crate::card::StaticBlockRestriction {
     fn to_json(&self) -> Json {
         if self.scope.is_this() {
@@ -603,6 +631,9 @@ macro_rules! text {
 }
 
 text!(
+    crate::symbol::SubtypeId => |s| s.as_str().into(),
+    crate::symbol::NameId => |s| s.into(),
+    crate::symbol::Supertype => |s| s.as_str().into(),
     &'static str => |s| if s.is_empty() { "" } else { Box::leak(s.into_boxed_str()) },
     Arc<str> => Arc::from,
     Box<str> => String::into_boxed_str,

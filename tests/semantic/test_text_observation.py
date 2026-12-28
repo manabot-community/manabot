@@ -2480,6 +2480,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "chosen_permanents": "chose each named permanent",
         "used_abilities": "used-up abilities",
         "dealt_damage_this_turn": "dealt damage this turn",
+        "damage_received_this_turn": "was dealt N damage this turn",
         "has_dealt_damage": "has dealt damage",
         "has_dealt_damage_this_turn": "has dealt damage this turn",
         "tapped_this_turn": "tapped this turn",
@@ -2604,6 +2605,9 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "dilemmas_faced": "faced N dilemmas",
         "permanents_returned_to_hand": "had N permanents returned to their hand",
         "creatures_left": "had N creatures leave the battlefield",
+        "creatures_exiled": "had N creatures exiled from the battlefield",
+        "foods_sacrificed": "sacrificed N Foods",
+        "descended": "descended N times",
         "plus_one_counters_put_on_creatures": "put N +1/+1 counters on creatures",
         "counters_put_on_creatures": "put N counters on creatures",
         "searched_library": "searched their library",
@@ -2622,6 +2626,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "equip_abilities_activated": "activated N equip abilities",
         "max_attack_batch_power": "attacked with up to N total power at once",
         "combat_phases": "began N combat phases",
+        "postcombat_mains": "began N postcombat main phases",
         "end_steps": "began N end steps",
         "mana_spent_casting": "spent N mana casting spells",
         "life_gains": "gained life N times",
@@ -2871,12 +2876,19 @@ def test_permanent_history_survives_capture_and_reaches_text_and_experience() ->
     successor["tapped_this_turn"] = True
     decision = render_decision(_redigest(payload))
     assert "has dealt damage this turn" in decision.text
+    assert "was dealt" not in decision.text
     assert "opponent put counters on it this turn: stun" in decision.text
     assert "tapped this turn" in decision.text
     board = serialize_observation(_viewer_observation(decision))["agent"]["battlefield"]
     assert board[0]["has_dealt_damage"] and board[0]["has_dealt_damage_this_turn"]
     assert board[1]["opponent_counters_put_this_turn"] == ["stun"]
     assert board[1]["tapped_this_turn"]
+
+    successor["damage_received_this_turn"] = 3
+    received = render_decision(_redigest(payload))
+    assert "was dealt 3 damage this turn" in received.text
+    board = serialize_observation(_viewer_observation(received))["agent"]["battlefield"]
+    assert board[1]["damage_received_this_turn"] == 3
 
 
 def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
@@ -3645,6 +3657,44 @@ def test_a_wait_for_your_next_turn_survives_a_saved_decision() -> None:
         managym.parse_continuation_frames_json(json.dumps(payload["frames"]))
 
 
+def test_a_wait_until_the_end_of_your_next_turn_survives_a_saved_decision() -> None:
+    env = priority_root((), ("Mountain", "Gray Ogre"))
+    payload = json.loads(capture_text_decision(env).capture_json)
+    payload["frames"].append(
+        {
+            "kind": 10,
+            "decision": 1,
+            "parent": None,
+            "controller": payload["observation"]["viewer_state"]["agent"][
+                "player_index"
+            ],
+            "source": {"object": None, "definition": None, "player": None},
+            "mode": None,
+            "ability": None,
+            "kicked": False,
+            "active_clause": None,
+            "targets": [],
+            "context": None,
+            "sacrifice": None,
+            "cost": None,
+            "hybrid": [],
+            "lesson": False,
+            "waterbend": False,
+            "can_decline": False,
+            "mana_outputs": [],
+            "resolutions_this_turn": 0,
+            "until_end_of_next_turn": True,
+        }
+    )
+    managym.parse_continuation_frames_json(json.dumps(payload["frames"]))
+    relation = next(
+        line
+        for line in render_decision(_redigest(payload)).text.splitlines()
+        if "waiting delayed trigger" in line
+    )
+    assert "waiting ends at the end of your next turn" in relation
+
+
 @pytest.mark.parametrize("frequency,kind", [(0, 10), (3, 10), (1, 3)])
 def test_delayed_frequency_rejects_invalid_capture_codes(
     frequency: int, kind: int
@@ -3790,7 +3840,8 @@ def test_joo_dee_surveil_and_copy_play_through_the_text_decision() -> None:
     assert (
         "This turn: sacrificed 1 permanent; had 1 creature they controlled die; "
         "had 1 permanent they controlled leave the battlefield (1 nonland); surveilled; "
-        "created 1 token; had 1 creature leave the battlefield." in text
+        "created 1 token; had 1 creature leave the battlefield; descended 1 time."
+        in text
     )
 
 
@@ -6867,3 +6918,40 @@ def test_energy_cast_payment_and_reflexive_target_replay() -> None:
         [guide] = [card for card in battlefield if card["name"] == "Guide of Souls"]
         assert guide["plus1_counters"] == 2
         assert guide["counters"]["flying"] == 1
+
+
+def test_discard_cast_payment_reaches_every_consumer_and_replays() -> None:
+    env = priority_root(("Gray Ogre",), ("The Infamous Cruelclaw",))
+    for _ in range(40):
+        decision = capture_text_decision(env)
+        if decision_surface_view(env, 0)["decision_context"]["stage"] == (
+            "resolution_cast"
+        ):
+            break
+        wanted = next(
+            (
+                a
+                for wording in ("Attack with", "Pass priority")
+                for a in decision.actions
+                if wording in a.description
+            ),
+            decision.actions[0],
+        )
+        submit_response(env, decision, wanted.reference)
+    else:
+        raise AssertionError("Cruelclaw's cast window never opened")
+
+    decision = capture_text_decision(env)
+    [choice] = [a for a in decision.actions if "by discarding a card" in a.description]
+    assert choice.description in decision.text
+    context = decision_surface_view(env, 0)["decision_context"]
+    assert "by discarding a card" in context["instruction"]
+    waiting = decision_surface_view(env, 1)["decision_context"]
+    assert waiting["instruction"].startswith("Waiting for Seat 1")
+    assert not waiting.get("pending") and not waiting["targets"]
+    for frames in (False, True):
+        graph = _policy_input(env, viewer=0, card_frames=frames)
+        assert word("variant", "PlayCost::Discard") in ask_text(graph)
+        assert not offer_edges(_policy_input(env, viewer=1, card_frames=frames))
+
+    _replay_text_choice(env, choice.reference)

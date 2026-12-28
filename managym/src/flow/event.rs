@@ -542,6 +542,8 @@ pub enum GameEvent {
     /// The same permanent with its face revealed (CR 708.8).
     PermanentTurnedFaceUp {
         permanent: PermanentId,
+        /// The player who turned it face up (CR 708.8).
+        by: PlayerId,
     },
     /// CR 709.5, 116.2k: a Room's door became unlocked.
     DoorUnlocked {
@@ -557,6 +559,10 @@ pub enum GameEvent {
         host: PermanentId,
     },
     Investigated {
+        player: PlayerId,
+    },
+    /// A player foraged (CR 701.61a); once the Food is sacrificed or the third card exiled.
+    Foraged {
         player: PlayerId,
     },
     /// CR 509.1h, 509.3g. Trigger-only, once at the end of declaration.
@@ -578,6 +584,10 @@ pub enum GameEvent {
     CreatureEnlisted {
         attacker: PermanentId,
         enlisted: PermanentId,
+    },
+    /// CR 702.174d: `player` gave a gift.
+    GaveGift {
+        player: PlayerId,
     },
 }
 
@@ -639,9 +649,11 @@ pub enum EventKind {
     PermanentAttached,
     DoorUnlocked,
     Investigated,
+    Foraged,
     AttackersUnblocked,
     BecameMonstrous,
     CreatureEnlisted,
+    GaveGift,
 
     // The explicit discriminant makes Rust reject indexed kinds that reach bit 60.
     CardRevealed = FIRST_RESERVED_TRIGGER_BIT as isize,
@@ -733,6 +745,8 @@ impl GameEvent {
             GameEvent::Connived { .. } => EventKind::Connived,
             GameEvent::RingTempted { .. } => EventKind::RingTempted,
             GameEvent::Investigated { .. } => EventKind::Investigated,
+            GameEvent::Foraged { .. } => EventKind::Foraged,
+            GameEvent::GaveGift { .. } => EventKind::GaveGift,
             GameEvent::Proliferated { .. } => EventKind::Proliferated,
             GameEvent::FacedDilemma { .. } => EventKind::FacedDilemma,
             GameEvent::LibrarySearched { .. } => EventKind::LibrarySearched,

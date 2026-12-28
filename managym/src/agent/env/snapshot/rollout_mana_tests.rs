@@ -2,7 +2,7 @@ use super::*;
 use crate::{
     agent::action::Action,
     flow::{
-        decision::{Decision, EffectFrame, ManaProduction},
+        decision::{Decision, Frame, ManaProduction},
         payment::{CostComponent, PaymentProgress},
     },
     state::{
@@ -98,14 +98,15 @@ fn rollout_auto_mana_preserves_optional_pay_or_decline_and_finishes_spending() {
         .mana_pool_mut(player)
         .add(&Mana::parse("UUGG"), None);
     game.continue_resolution(
-        EffectFrame::new(player, Vec::new()),
+        Frame::new(player, Vec::new()),
         Some(Decision::Payment(PaymentProgress::new(
             player,
             vec![CostComponent::mana(ManaCost::parse("{2}"))],
             vec![crate::state::ability::Effect::draw_cards(1.into())],
             vec![],
         ))),
-    );
+    )
+    .unwrap();
     game.tick().unwrap();
     let root = env.snapshot().unwrap();
     let mut decline = root.restore(auto_rollout()).unwrap();
@@ -215,15 +216,17 @@ fn rollout_auto_mana_pays_a_coupled_waterbend_restored_mid_payment() {
         game.scenario_force_battlefield(player, "Gray Ogre", true)
             .unwrap();
     }
-    game.run_frame(EffectFrame::new(
+    game.run_execution(Frame::new(
         player,
         vec![Effect::OptionalPayment {
             cost: Box::new(PaymentCost::waterbend(2)),
             repeat: false,
+            max_times: None,
             if_paid: vec![Effect::draw_cards(EffectValue::Fixed(2))],
             if_declined: Vec::new(),
         }],
-    ));
+    ))
+    .unwrap();
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
     let hand_before = game.state.zones.size(ZoneType::Hand, player);
     let root = env.snapshot().unwrap();

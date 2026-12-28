@@ -445,7 +445,7 @@ fn inline_seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
                 .definitions()
                 .filter(|d| d.key.starts_with("fdn."))
                 .take(size)
-                .map(|d| d.printed.name.clone())
+                .map(|d| d.printed.name.to_string())
                 .collect();
         }
         name if vow::is_state(name) => vow::seats(name, size, seats),
@@ -1549,7 +1549,11 @@ fn build(recipe: &Recipe) -> Env {
     }
     if matches!(
         recipe.state.as_str(),
-        "guildpact-lands" | "chancellor-swarm" | "leyline-retarget"
+        "guildpact-lands"
+            | "chancellor-swarm"
+            | "leyline-retarget"
+            | "transformation-zones"
+            | "warped-exile"
     ) && env.action_space_kind() == Some(ActionSpaceKind::LookAndSelect)
     {
         msh::choose(&mut env, |a| matches!(a, Action::Decline { .. }));
@@ -1779,7 +1783,7 @@ fn build(recipe: &Recipe) -> Env {
     }
     if recipe.state == "olivia-grants" {
         use managym::state::{
-            ability::{Ability, Effect, Program},
+            ability::{Effect, Program, TriggeredAbility},
             effect::Modification,
         };
         let game = env.fixture_game_mut();
@@ -1796,7 +1800,7 @@ fn build(recipe: &Recipe) -> Env {
         let pairs = named("Bloodsworn Squire")
             .into_iter()
             .zip(named("Gift of Fangs"));
-        let Ability::Triggered {
+        let TriggeredAbility {
             program: Program::Effects(effects),
             ..
         } = &game.state[source].abilities[0]
@@ -2175,6 +2179,7 @@ fn granted(root: &Env) -> Env {
 /// preparation trace, not the rules search; error if it never reaches combat.
 fn combat(root: &Env, block: bool) -> Option<Env> {
     let mut env = root.fork().unwrap();
+    let turn = env.fixture_game_mut().state.turn.turn_number;
     for _ in 0..256 {
         if env.is_game_over() {
             return None;
@@ -2206,7 +2211,7 @@ fn combat(root: &Env, block: bool) -> Option<Env> {
                 .position(|a| matches!(a, Action::PassPriority { .. }))
         };
         env.step(index? as i64).unwrap();
-        if env.is_game_over() || env.fixture_game_mut().state.turn.turn_number > 1 {
+        if env.is_game_over() || env.fixture_game_mut().state.turn.turn_number != turn {
             return None;
         }
     }
@@ -2890,7 +2895,7 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
                 let Action::CastSpell { object, .. } = action else {
                     continue;
                 };
-                let name = priority.fixture_game_mut().state[*object].name.clone();
+                let name = priority.fixture_game_mut().state[*object].name.to_string();
                 let mut cast = root.fork().unwrap();
                 cast.step(index as i64).unwrap();
                 if cast.action_space_kind() == Some(ActionSpaceKind::ChooseTarget) {
@@ -3310,7 +3315,8 @@ fn run(
             .any(|s| s.name == recipe.state);
         let private = matches!(
             (recipe.state.as_str(), checkpoint),
-            ("taste-exile" | "jar-hands", "settled")
+            ("footage-manifests" | "transformation-zones", "priority")
+                | ("taste-exile" | "jar-hands" | "doomsday-exile", "settled")
                 | ("debut-library", "first")
                 | ("courier-return", "priority")
                 | ("woe-johann", "priority")
@@ -3318,13 +3324,19 @@ fn run(
                 | ("alpha-library", "result")
                 | ("journey-lands", "pick")
                 | ("vessel-grants", "granted")
+                | ("kastral-birds", "pick")
         );
         let split = recipe.state == "relic-charges" && matches!(checkpoint, "colors" | "last");
         let both_layouts = split
+            || blb_sorceries::STATES.iter().any(|s| s.name == recipe.state)
             || selection
             || matches!(
                 recipe.state.as_str(),
-                "trawler-triggers" | "valiant-history"
+                "trawler-triggers"
+                    | "valiant-history"
+                    | "footage-manifests"
+                    | "doomsday-exile"
+                    | "transformation-zones"
             );
         if layer == "hypothesize" && !private && !split
             || layer == "policy-viewers"
@@ -3335,7 +3347,11 @@ fn run(
             continue;
         }
         let cast_targets = (recipe.state == "quality-targets" && checkpoint.starts_with("cast-"))
-            || (recipe.state == "fin_tiered_hand" && checkpoint == "ice-target");
+            || (recipe.state == "fin_tiered_hand" && checkpoint == "ice-target")
+            || (matches!(
+                recipe.state.as_str(),
+                "terror-bolt" | "terror-trail" | "terror-many" | "terror-single"
+            ) && checkpoint == "targets");
         if layer == "actions"
             && !cast_targets
             && !matches!(
@@ -3360,6 +3376,8 @@ fn run(
                         | "resolution-trigger"
                         | "resolution-entry"
                         | "resolve-batch"
+                        | "resolution-rabbit"
+                        | "resolution-anthem"
                         | "resolution-wipe"
                 ))
             || (layer == "step:land"
@@ -3373,6 +3391,9 @@ fn run(
         }
         let mut probe = root.fork().unwrap();
         let index = match (recipe.state.as_str(), checkpoint, layer) {
+            ("camellia-forage-foods", "third-food", "step:choice") => {
+                Some(blb_creatures::food(&mut probe))
+            }
             ("woe-looter", "priority", "step:activate") => actions(&mut probe)
                 .iter()
                 .position(woe_creatures::copy_ability),
@@ -3486,6 +3507,9 @@ fn run(
                     )
                 })
             }
+            ("helga-auto" | "helga-manual", "hand" | "library", "step:choice") => {
+                Some(probe.action_count().unwrap() - 1)
+            }
             ("wrath-energy", "payment", "step:choice") => Some(recipe.size),
             ("burglars-plot", _, "step:cast") => first_action(&mut probe, "adventure"),
             ("squad-entries" | "chalice-count" | "infiltrator-count", "count", "step:choice")
@@ -3514,6 +3538,13 @@ fn run(
         let batch = (checkpoint == "resolve-batch" && layer == "step:resolve").then(|| {
             if recipe.state == "woe-hylda" {
                 woe_creatures::hylda_path(&mut root.fork().unwrap(), recipe.size)
+            } else if matches!(recipe.state.as_str(), "miasma-discard" | "role-model-wipe") {
+                dsk_creatures::target_path(root, recipe.size)
+            } else if recipe.state == "mindskinner-order" {
+                // Choose the first replacement for each attacking source.
+                let mut path = vec![index.unwrap() as i64];
+                path.extend(std::iter::repeat_n(0, recipe.size));
+                path
             } else if recipe.state == "pact-singletons" {
                 let mut path = vec![index.unwrap() as i64];
                 path.extend(std::iter::repeat_n(1, recipe.size));
@@ -3534,7 +3565,7 @@ fn run(
                     let def = default_content_pack()
                         .definition(state.cards[id].definition)
                         .unwrap();
-                    *main.entry(def.name.clone()).or_default() += 1;
+                    *main.entry(def.name.to_string()).or_default() += 1;
                 }
             }
             configs
@@ -4337,6 +4368,26 @@ mod tests {
             "eagles-kicked-bounce",
         ] {
             assert_choices_at_every_size(name);
+        }
+    }
+
+    #[test]
+    fn dsk_creature_boards_reach_their_choices_at_every_size() {
+        for state in dsk_creatures::STATES {
+            assert_choices_at_every_size(state.name);
+        }
+    }
+
+    #[test]
+    fn fear_of_abduction_offers_every_exile_without_copying_sources_per_creature() {
+        for name in ["abduction-scions", "abduction-cradle"] {
+            let root = build(&recipe(name, 16));
+            benchmark_payments::reset();
+            let exile = follow(&root, &[("cast", 0)]);
+            let work = benchmark_payments::snapshot();
+            assert_eq!(exile.action_count().unwrap(), 16);
+            assert_eq!(work.reserved_source_copies, 0, "{name}");
+            assert_eq!(work.coupled_forks, 0, "{name}");
         }
     }
 

@@ -243,7 +243,7 @@ mod unexpectedly_absent {
         settle(&mut s);
         let names: Vec<String> = library(&s, 1)
             .iter()
-            .map(|&id| s.game().state[id].name.clone())
+            .map(|&id| s.game().state[id].name.to_string())
             .collect();
         let index = names.iter().rposition(|name| name == "Gray Ogre");
         (names, index)

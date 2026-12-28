@@ -9,19 +9,18 @@ use managym::state::cost_modification::{CostModification, CostSubject};
 use managym::state::subtype::is_basic_land_type;
 use managym::state::{
     ability::{
-        clause_requirements, effect_target_requirements, Ability, Actor, Aggregate, Condition,
-        ContextRead, DelayedEvent, Effect, EffectValue, EntersUnder, EntryCounters, ExileStop,
-        Modes, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, PlayerSelector, Program,
-        TargetRelation, TargetRequirement, TriggerCondition, TurnStep, ValueNeeds,
+        effect_target_requirements, Actor, Aggregate, Condition, ContextMask, DelayedEvent, Effect,
+        EffectValue, EntersUnder, EntryCounters, ExileStop, Modes, ObjectClause, ObjectProperty,
+        ObjectSelector, PaymentCost, PlayerSelector, Program, TargetRelation, TargetRequirement,
+        TriggerCondition, TriggeredAbility, TurnStep, ValueNeeds,
     },
     card::{
-        ActivatedAbilityDefinition, CardType, DamageTransform, EntryCopyScope, ManaAbility,
+        ActivatedAbilityDefinition, CardType, DamageTransform, EntryCopyScope,
         MeldResultDefinition, PrintedCharacteristics, ReplacementEffect, Restriction,
         StaticAbility, StaticContinuous, StaticRestriction, StaticScope, StaticTypeGrant,
-        TriggeredManaAbility,
     },
     effect::{CopyException, Modification},
-    mana::{ManaCost, SpendPredicate},
+    mana::ManaCost,
     permanent::CounterKind,
     predicate::CardPredicate,
     subtype::subtype_category,
@@ -53,6 +52,7 @@ fn cast_window_accepts_only_costs_available_during_resolution() {
     };
     for cost in [
         PlayCost::PayCountersManaValue(CounterKind::Energy),
+        PlayCost::Discard,
         PlayCost::Normal,
         PlayCost::OwnManaCost,
         PlayCost::WithoutPayingManaCost,
@@ -203,7 +203,7 @@ fn walk_values(
                     }
                     ("OpeningHandReveal", "program") => Needs::RESOLUTION,
                     // A delayed trigger checks its condition with the frame
-                    // that created it (`EffectFrame::for_delayed_check`).
+                    // that created it (`Frame::for_delayed_check`).
                     ("CreateDelayedTrigger", "intervening_if") => Needs::RESOLUTION,
                     ("Triggered", "intervening_if") if binds_announced_x(&fields["condition"]) => {
                         Needs::SOURCE
@@ -211,7 +211,7 @@ fn walk_values(
                             .union(Needs::ANNOUNCED_X)
                     }
                     // A batched entry trigger checks its condition over "those
-                    // creatures" (CR 603.4, `EffectFrame::for_remembered`).
+                    // creatures" (CR 603.4, `Frame::for_remembered`).
                     ("Triggered", "intervening_if")
                         if fields["condition"]
                             .pointer("/EntersTheBattlefield/per")
@@ -220,6 +220,13 @@ fn walk_values(
                         Needs::SOURCE
                             .union(Needs::TRIGGERING)
                             .union(Needs::REMEMBERED)
+                    }
+                    // A cast trigger's check builds a frame around the
+                    // triggering spell (CR 601.2i, `check_intervening_if`).
+                    ("Triggered", "intervening_if")
+                        if fields["condition"].get("Casts").is_some() =>
+                    {
+                        Needs::SOURCE.union(Needs::TRIGGERING).union(Needs::FRAME)
                     }
                     (_, "intervening_if" | "State") => Needs::SOURCE.union(Needs::TRIGGERING),
                     (_, "CastOnlyIf") => Needs::SOURCE,
@@ -255,6 +262,8 @@ fn walk_values(
                         Needs::RESOLUTION
                     }
                     (_, "ModifyDamage") | ("CreatureRule", "condition") => Needs::SOURCE,
+                    // A static hand size is read while its source functions (CR 604.2).
+                    (_, "SetTo") => Needs::SOURCE,
                     (_, "Continuous" | "KeywordGrant") => {
                         if field
                             .get("scope")
@@ -344,7 +353,7 @@ fn walk_values(
                     "amount" | "count" | "power" | "toughness" | "generic" | "division"
                     | "look" | "min" | "max" | "max_mana_value" | "exact_mana_value" | "x"
                     | "up_to" | "LifeValue" | "LibraryTop" | "Below" | "TotalAtMost" | "Add"
-                    | "AtLeast" => (value_needs(field), ""),
+                    | "AtLeast" | "SetTo" => (value_needs(field), ""),
                     // Announcement binds the controller and X, never the source
                     // (`can_add_clause_target`); `max_value` also reads a
                     // trigger's "that much".
@@ -473,6 +482,10 @@ fn misplaced_source_relations(definition: &PrintedCharacteristics) -> Vec<String
                             child.as_str(),
                             Some("SharesNoLandTypeWithYourLands" | "ChosenSubtype")
                         );
+                    let captured = captured
+                        || (key == "source_relation"
+                            && path.iter().any(|part| part == "SelectCards")
+                            && child.as_str() == Some("NamesakeOfRoomYouControl"));
                     if sourceless && key == "source_relation" && !captured {
                         found.push(format!("/{}", path.join("/")));
                     } else {
@@ -1025,55 +1038,10 @@ impl TargetAudit {
     }
 
     fn modal(&mut self, modes: &Modes, path: &str) {
-        let Modes {
-            modes: bullets,
-            min,
-            up_to,
-            ..
-        } = modes;
-        let (min, max) = match up_to {
-            None => (1, 1),
-            Some(EffectValue::Fixed(n)) => (*min, (*n).max(0) as usize),
-            Some(_) => (*min, bullets.len()),
-        };
-        if max > 1 {
-            let targeted: Vec<_> = bullets
-                .iter()
-                .filter(|group| group.iter().any(Effect::reads_target))
-                .collect();
-            if targeted.len() > 1
-                && targeted.iter().any(|group| {
-                    !group
-                        .iter()
-                        .any(|effect| matches!(effect, Effect::TargetClause { .. }))
-                })
-            {
-                self.reject(
-                    path,
-                    "multi-mode program mixes inferred targets across bullets",
-                );
-            }
-        }
-
-        // Always audit each bullet alone because clause indices are local to it.
-        let mut choices = vec![Vec::new()];
-        for i in 0..bullets.len() {
-            for j in 0..choices.len() {
-                if choices[j].len() < max.max(1) {
-                    let mut chosen = choices[j].clone();
-                    chosen.push(i);
-                    choices.push(chosen);
-                }
-            }
-        }
-        for chosen in choices {
-            if chosen.len() == 1 || chosen.len() >= min {
-                self.placement(
-                    modes.selected(&chosen),
-                    clause_requirements(modes.selected_clauses(&chosen)),
-                    &format!("{path}/modes/{chosen:?}"),
-                );
-            }
+        // CR 700.2. A repeated or combined bullet still has its own
+        // target declarations, clause indices and relation lookahead.
+        for (index, effects) in modes.modes.iter().enumerate() {
+            self.program(effects, &format!("{path}/modes/[{index}]"));
         }
     }
 
@@ -1327,6 +1295,7 @@ impl TargetAudit {
                 | Effect::Harness { .. }
                 | Effect::Solve { .. }
                 | Effect::UnlockDoor { .. }
+                | Effect::TurnFaceUp { .. }
                 | Effect::Monstrosity { .. }
                 | Effect::Suspect { .. }
                 | Effect::PhaseOut { .. }
@@ -1378,6 +1347,7 @@ impl TargetAudit {
                 | Effect::Explore { .. }
                 | Effect::Endure { .. }
                 | Effect::Investigate { .. }
+                | Effect::GiveGift { .. }
                 | Effect::Fabricate { .. }
                 | Effect::Incubate { .. }
                 | Effect::LoseLife { .. }
@@ -1858,15 +1828,7 @@ fn rejects_invalid_target_provenance() {
         },
         "/fixture",
     );
-    assert!(
-        audit
-            .findings
-            .iter()
-            .any(|finding| finding
-                .ends_with("multi-mode program mixes inferred targets across bullets")),
-        "{:?}",
-        audit.findings
-    );
+    assert!(audit.findings.is_empty(), "{:?}", audit.findings);
 
     let mut audit = TargetAudit::default();
     audit.program(
@@ -1986,9 +1948,9 @@ fn values_and_conditions_read_only_the_context_available_to_them() {
 
 #[test]
 fn announced_x_is_bound_only_for_cast_and_self_entry_checks() {
-    let Ability::Triggered {
+    let TriggeredAbility {
         condition: enters, ..
-    } = Ability::enters(vec![]);
+    } = TriggeredAbility::enters(vec![]);
     for (condition, allowed) in [
         (TriggerCondition::YouCastThis, true),
         (
@@ -2004,7 +1966,7 @@ fn announced_x_is_bound_only_for_cast_and_self_entry_checks() {
         ),
     ] {
         let definition = PrintedCharacteristics {
-            abilities: vec![Ability::Triggered {
+            abilities: vec![TriggeredAbility {
                 condition,
                 intervening_if: Some(Condition::at_least(EffectValue::X, 5)),
                 program: vec![Effect::discard()].into(),
@@ -2041,7 +2003,7 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_while() {
 
     let intervening = PrintedCharacteristics {
         name: "Witness".into(),
-        abilities: vec![Ability::Triggered {
+        abilities: vec![TriggeredAbility {
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
             intervening_if: Some(Condition::target_controlled_by(Actor::You)),
             program: vec![Effect::discard()].into(),
@@ -2052,7 +2014,7 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_while() {
 
     let active = PrintedCharacteristics {
         name: "Witness".into(),
-        abilities: vec![Ability::Triggered {
+        abilities: vec![TriggeredAbility {
             condition: TriggerCondition::While {
                 holds: Condition::AnyOf(vec![Condition::Kicked, compares_x]),
                 condition: Box::new(TriggerCondition::beginning_of(TurnStep::End, Actor::You)),
@@ -2069,7 +2031,7 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_while() {
 
     let source_intervening = PrintedCharacteristics {
         name: "Witness".into(),
-        abilities: vec![Ability::Triggered {
+        abilities: vec![TriggeredAbility {
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
             intervening_if: Some(Condition::SourceTapped),
             program: vec![Effect::discard()].into(),
@@ -2080,7 +2042,7 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_while() {
 
     let source_active = PrintedCharacteristics {
         name: "Witness".into(),
-        abilities: vec![Ability::Triggered {
+        abilities: vec![TriggeredAbility {
             condition: TriggerCondition::While {
                 holds: Condition::SourceTapped,
                 condition: Box::new(TriggerCondition::beginning_of(TurnStep::End, Actor::You)),
@@ -2440,8 +2402,9 @@ fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<St
     fn supported(modifier: &Value, own_ability: bool) -> bool {
         let subject = &modifier["subject"];
         let own = subject == "This";
-        // Plotting is priced by generic reductions and taxes (CR 702.170a).
-        let plot = subject == "Plot";
+        // Plotting (CR 702.170a) and unlocking (CR 709.5e) are priced by generic
+        // reductions and taxes.
+        let special_action = subject == "Plot" || subject == "Unlock";
         let spells = subject.get("Spells").is_some();
         let activated = subject.get("Activated").or(subject.get("ThisActivated"));
         let equip = activated.is_some_and(|subject| subject["ability"] == "Equip");
@@ -2456,7 +2419,7 @@ fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<St
             let generic = reduce["amount"].get("Generic").is_some();
             let floor = reduce.get("minimum_mana").is_some();
             return match (own, spells, activated.is_some(), target) {
-                (false, false, false, None) if plot => generic,
+                (false, false, false, None) if special_action => generic,
                 (true, _, _, None) | (false, false, true, None) => generic || !floor,
                 (false, true, _, None) => !floor,
                 (false, true, _, Some(_)) => matching && !floor,
@@ -2473,7 +2436,12 @@ fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<St
                 && target.is_some_and(|target| target["Matching"].get("per").is_none());
             return !own_ability
                 && (targeted
-                    || (target.is_none() && (own || plot || spells || activated.is_some())));
+                    || (target.is_none()
+                        && (own || special_action || spells || activated.is_some())));
+        }
+        // An additional life cost on spells that target the source (CR 118.8).
+        if change.get("IncreaseLife").is_some() {
+            return !own_ability && spells && target.is_some_and(|target| target == "This");
         }
         target.is_none()
             && !own_ability
@@ -2875,11 +2843,30 @@ impl SilentFields {
             ("when_kicked", rule.when_kicked.is_some(), spell),
             ("costs", !rule.costs.is_empty(), spell || activated),
             ("escalate", rule.escalate.is_some(), spell),
+            ("pawprint_budget", rule.pawprint_budget.is_some(), spell),
+            ("pawprints", !rule.pawprints.is_empty(), spell),
         ];
         for (field, set, honored) in fields {
             if set && !honored {
                 self.findings.push(format!("ignored Modes.{field}"));
             }
+        }
+        // CR 700.2i: a budget and one positive weight per bullet, and no other count rule.
+        let paired = rule.pawprint_budget.is_some() == !rule.pawprints.is_empty();
+        if !paired
+            || rule.pawprint_budget == Some(0)
+            || (!rule.pawprints.is_empty()
+                && (rule.pawprints.len() != rule.modes.len() || rule.pawprints.contains(&0)))
+        {
+            self.findings.push(
+                "Modes.pawprint_budget needs one positive Modes.pawprints weight per mode".into(),
+            );
+        }
+        if rule.pawprint_budget.is_some()
+            && (rule.up_to.is_some() || !rule.costs.is_empty() || rule.escalate.is_some())
+        {
+            self.findings
+                .push("Modes.pawprint_budget excludes up_to, costs, and escalate".into());
         }
     }
 
@@ -3080,7 +3067,7 @@ fn rejects_modes_headers_their_position_ignores() {
     assert_eq!(silent_fields(&spell), ["ignored Modes.unchosen"]);
 
     let mut trigger = PrintedCharacteristics::default();
-    trigger.abilities = vec![Ability::Triggered {
+    trigger.abilities = vec![TriggeredAbility {
         condition: TriggerCondition::Chapter { chapter: 1 },
         intervening_if: None,
         program: Program::from(rule()),
@@ -3117,9 +3104,9 @@ fn life_and_counter_triggers_read_no_x() {
     }
     impl Visitor for Triggers<'_> {
         fn node(&mut self, node: &dyn Any) {
-            let Some(Ability::Triggered {
+            let Some(TriggeredAbility {
                 condition, program, ..
-            }) = node.downcast_ref::<Ability>()
+            }) = node.downcast_ref::<TriggeredAbility>()
             else {
                 return;
             };
@@ -3137,7 +3124,7 @@ fn life_and_counter_triggers_read_no_x() {
                     | TriggerCondition::Trains { .. }
             ) {
                 self.seen += 1;
-                if program.reads(ContextRead::AnnouncedX) {
+                if program.context_reads().reads(ContextMask::ANNOUNCED_X) {
                     self.reading_x.push(self.card.to_string());
                 }
             }
@@ -3164,6 +3151,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
     (
         4,
         &[
+            "Attack-in-the-Box",
             "Avacyn, Angel of Horror",
             "Avenger of the Fallen",
             "Berserk",
@@ -3213,6 +3201,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Nine-Lives Familiar",
             "Old Hob, Alleycat Blues",
             "Otherworldly Journey",
+            "Parting Gust",
             "Phelia, Exuberant Shepherd",
             "Phyrexian Dragon Engine",
             "Priest of Fell Rites",
@@ -3227,14 +3216,17 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Rotting Rats",
             "S.H.I.E.L.D. Flying Car",
             "Salt Road Skirmish",
+            "Salvation Swan",
             "Satya, Aetherflux Genius",
             "Scrapwork Mutt",
             "Shallow Grave",
             "Shock Brigade",
             "Simian Simulacrum",
+            "Skyskipper Duo",
             "Sneak Attack",
             "Splinter Twin",
             "Stadium Headliner",
+            "Stormsplitter",
             "Systems Override",
             "Tasha Yar, Out of Time",
             "Teferi, Hero of Dominaria",
@@ -3260,6 +3252,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
         5,
         &[
             "Codie, Vociferous Codex",
+            "Cursed Recording",
             "Ether",
             "Flamehold Grappler",
             "Gadwick's First Duel",
@@ -3271,6 +3264,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Rimefire Torque",
             "Sea Gate Stormcaller",
             "Sea Gate Stormcaller",
+            "Season of the Bold",
             "Showdown of the Skalds",
             "Showdown of the Skalds",
             "Summon: Brynhildr",
@@ -3304,6 +3298,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
         &[
             "Alchemist's Gambit",
             "Coalstoke Gearhulk",
+            "Come Back Wrong",
             "Dragonhawk, Fate's Tempest",
             "Esper Terra",
             "Esper Terra",
@@ -3338,6 +3333,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Jace, Reality Sculptor",
             "Kari Zev, Skyship Raider",
             "Kavaron Harrier",
+            "Long River Lurker",
             "Lyra, Tolarian Archangel",
             "Mana Drain",
             "Mana Sculpt",
@@ -3359,6 +3355,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Thunder of Unity",
             "Thunder of Unity",
             "Wall of Tears",
+            "Waltz of Rage",
         ],
     ),
     (9, &["Pyre Rhymer"]),
@@ -3391,7 +3388,7 @@ fn migrated_delayed_triggers_keep_their_v11_codes() {
             by_code
                 .entry(code)
                 .or_default()
-                .push(definition.name.clone());
+                .push(definition.name.to_string());
         }
     }
     for names in by_code.values_mut() {
@@ -3424,53 +3421,6 @@ fn every_land_with_a_basic_land_type_has_a_mana_ability() {
         .map(|card| &card.name)
         .collect();
     assert!(silent.is_empty(), "{silent:?}");
-}
-
-/// The X a cast may announce reads mana-value restrictions from the pool
-/// (`restricted_spend_mana_value`). A mana ability with one could make that
-/// mana after X is announced, so the probe would have to read the board too.
-#[test]
-fn mana_value_restricted_mana_is_pooled_before_casting() {
-    #[derive(Default)]
-    struct Restricted(bool);
-    impl Visitor for Restricted {
-        fn node(&mut self, node: &dyn Any) {
-            self.0 |= matches!(
-                node.downcast_ref::<SpendPredicate>(),
-                Some(SpendPredicate::Spell(spell)) if spell.min_mana_value.is_some()
-            );
-        }
-    }
-    fn restricted(node: &dyn Walk) -> bool {
-        let mut restricted = Restricted::default();
-        node.walk(&mut restricted);
-        restricted.0
-    }
-    #[derive(Default)]
-    struct DuringPayment(bool);
-    impl Visitor for DuringPayment {
-        fn node(&mut self, node: &dyn Any) {
-            self.0 |= if let Some(ability) = node.downcast_ref::<ActivatedAbilityDefinition>() {
-                ability.is_mana_ability() && restricted(ability)
-            } else if let Some(ability) = node.downcast_ref::<ManaAbility>() {
-                restricted(ability)
-            } else if let Some(ability) = node.downcast_ref::<TriggeredManaAbility>() {
-                restricted(ability)
-            } else {
-                false
-            };
-        }
-    }
-    let mut pooled = Vec::new();
-    for definition in authored_definitions() {
-        let mut during_payment = DuringPayment::default();
-        definition.walk(&mut during_payment);
-        assert!(!during_payment.0, "{}", definition.name);
-        if restricted(definition) {
-            pooled.push(definition.name.as_str());
-        }
-    }
-    assert!(pooled.contains(&"Ashling, Rimebound"), "{pooled:?}");
 }
 
 #[test]
@@ -3526,6 +3476,39 @@ fn any_zone_restrictions_target_activations_of_matching_sources() {
     }
 }
 
+/// `PlayerHas` rules read their amounts at layer-build time, where only
+/// `Fixed` amounts exist (`statics.rs` falls back to 0 otherwise); only
+/// `MaxHandSize::SetTo` evaluates its amount when asked (CR 402.2).
+#[test]
+fn player_has_modifications_carry_only_fixed_amounts() {
+    use managym::state::effect::MaxHandSize;
+    struct Check;
+    impl Visitor for Check {
+        fn node(&mut self, node: &dyn Any) {
+            let Some(StaticAbility::PlayerHas { modification, .. }) =
+                node.downcast_ref::<StaticAbility>()
+            else {
+                return;
+            };
+            if matches!(
+                **modification,
+                Modification::MaxHandSize(MaxHandSize::SetTo(_))
+            ) {
+                return;
+            }
+            let dynamic = modification
+                .find_amount(|value| (!matches!(value, EffectValue::Fixed(_))).then_some(value));
+            assert!(
+                dynamic.is_none(),
+                "PlayerHas amount {dynamic:?} would read as 0: {modification:?}"
+            );
+        }
+    }
+    for definition in authored_definitions() {
+        definition.walk(&mut Check);
+    }
+}
+
 #[test]
 fn any_number_costs_have_one_supported_payment_per_face() {
     use managym::state::card::AdditionalCost;
@@ -3563,11 +3546,9 @@ fn variable_counter_cost_preserves_source_json() {
     assert_eq!(cost.to_json(), json);
 }
 
-/// CR 601.2i: the engine judges one "as you cast this spell" condition per
-/// spell (`PrintedCharacteristics::as_cast_condition`), so a face may author
-/// at most one distinct inner condition, and only in its spell effects.
+/// CR 601.2i. Only spell instructions can read the cast-completion capture.
 #[test]
-fn as_cast_conditions_are_single_and_only_in_spell_effects() {
+fn as_cast_conditions_are_only_in_spell_effects() {
     #[derive(Default)]
     struct AsCast(Vec<Condition>);
     impl Visitor for AsCast {
@@ -3589,11 +3570,6 @@ fn as_cast_conditions_are_single_and_only_in_spell_effects() {
             everywhere.0.len(),
             in_spell.0.len(),
             "{}: Condition::AsCast outside spell_effects is never judged",
-            face.name
-        );
-        assert!(
-            in_spell.0.windows(2).all(|pair| pair[0] == pair[1]),
-            "{}: one distinct Condition::AsCast per face",
             face.name
         );
     }

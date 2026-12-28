@@ -156,7 +156,7 @@ fn booster_tutor_draws_a_seeded_cube_pack_without_replacement() {
         cast(&mut s, "Booster Tutor", "B");
         let mut pack: Vec<_> = offered_cards(&s)
             .into_iter()
-            .map(|card| s.game().state[card].name.clone())
+            .map(|card| s.game().state[card].name.to_string())
             .collect();
         pack.sort();
         pack.dedup();

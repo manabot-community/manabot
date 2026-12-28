@@ -988,6 +988,37 @@
     "text_box": "Flying\nOnce during each of your turns, you may play a land from your graveyard or cast a permanent spell with mana value 3 or less from your graveyard. If you do, it gains \"When this permanent is put into a graveyard from the battlefield, exile it and you gain 2 life.\""
   },
   {
+    "key": "dmu.serra_redeemer",
+    "scryfall_id": "a8b9cb5c-29f2-46ed-803e-c2170955217c",
+    "name": "Serra Redeemer",
+    "mana_cost": "{3}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Angel", "Soldier"],
+    "power": 2,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature", "max_power": 2},
+                "another": true
+              }
+            }
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "Triggering", "kind": "plus_one_plus_one", "amount": 2}
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever another creature you control with power 2 or less enters, put two +1/+1 counters on that creature."
+  },
+  {
     "key": "dmu.sheoldred_the_apocalypse",
     "scryfall_id": "d67be074-cdd4-41d9-ac89-0a0456c4e4b2",
     "name": "Sheoldred, the Apocalypse",
@@ -1013,6 +1044,41 @@
       }
     ],
     "text_box": "Deathtouch\nWhenever you draw a card, you gain 2 life.\nWhenever an opponent draws a card, they lose 2 life."
+  },
+  {
+    "key": "dmu.shore_up",
+    "scryfall_id": "9d933bf1-14f0-4150-a0d2-6b845b9624cf",
+    "name": "Shore Up",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"ClauseTarget": 0},
+        "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"ClauseTarget": 0},
+        "modification": {"AddKeywords": ["hexproof"]},
+        "duration": "EndOfTurn"
+      },
+      {"effect": "Untap", "what": {"ClauseTarget": 0}}
+    ],
+    "text_box": "Target creature you control gets +1/+1 and gains hexproof until end of turn. Untap it. (It can't be the target of spells or abilities your opponents control.)"
   },
   {
     "key": "dmu.take_up_the_shield",

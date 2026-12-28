@@ -206,14 +206,13 @@ fn storm_grant(s: &mut Scenario) {
         effect::{EffectDuration, Modification},
         predicate::CardPredicate,
     };
-    let predicate = CardPredicate {
-        card_types_any: vec![
+    let predicate = CardPredicate::default().with(|fields| {
+        fields.card_types_any = vec![
             managym::state::card::CardType::Instant,
             managym::state::card::CardType::Sorcery,
         ]
-        .into(),
-        ..Default::default()
-    };
+        .into()
+    });
     player_effect(
         s,
         0,

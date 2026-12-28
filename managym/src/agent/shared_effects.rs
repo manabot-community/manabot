@@ -51,7 +51,7 @@ impl EffectObject {
                         Some(ZoneType::Graveyard | ZoneType::Exile)
                     ) && [PlayerId(0), PlayerId(1)]
                         .into_iter()
-                        .all(|viewer| !game.hides_face_down_exile(object, viewer)))
+                        .all(|viewer| !game.view_for_seat(viewer).hides_exiled_card(object)))
                     .then(|| game.state[object].id.0 as i32)
                 }),
             incarnation: Some(

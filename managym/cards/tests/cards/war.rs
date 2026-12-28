@@ -890,7 +890,7 @@ fn narsets_reversal_copy_of_a_modal_spell_keeps_the_mode() {
         .stack_objects
         .iter()
         .filter_map(|object| match object {
-            StackObject::Spell(spell) => Some(spell.chosen_modes.clone()),
+            StackObject::Spell(spell) => Some(spell.bound.chosen_modes().into_vec()),
             _ => None,
         })
         .collect();
@@ -2771,7 +2771,7 @@ fn feather_tracks_the_new_target_when_recasting_from_exile() {
             exiled,
             PlayerId(0),
             PlayDuration::ThisTurn,
-            Default::default(),
+            managym::state::permission::PlayTerms::default(),
         ));
         cast_card(&mut s, exiled);
         if own {

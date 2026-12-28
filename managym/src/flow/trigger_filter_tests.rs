@@ -30,7 +30,7 @@ fn door_unlocks_keep_granted_triggers_local_and_observers_in_order() {
     });
     let [printed, watcher, granted] =
         [first, observer, last].map(|id| game.permanent_object(id).unwrap());
-    let trigger = |condition| Ability::Triggered {
+    let trigger = |condition| TriggeredAbility {
         condition,
         intervening_if: None,
         program: vec![].into(),
@@ -139,7 +139,7 @@ fn becomes_tapped_reads_the_player_who_tapped() {
     let object = game.permanent_object(permanent).unwrap();
     let fires = |wanted: Actor, by: Option<PlayerId>| {
         let mut game = game.fork_unobserved();
-        game.state[object].abilities = vec![Ability::Triggered {
+        game.state[object].abilities = vec![TriggeredAbility {
             condition: C::BecomesTapped {
                 subject: This,
                 toward: None,
@@ -199,6 +199,7 @@ fn coarse_filter_admits_trigger_occurrences() {
         cast_from: Some(ZoneType::Hand),
         cast_keyword: None,
         gift_recipient: None,
+        cast_spell: None,
     }));
     for item in game.state.stack_objects_mut() {
         if let StackObject::Spell(s) = item {
@@ -211,7 +212,7 @@ fn coarse_filter_admits_trigger_occurrences() {
 
     let check = |condition: C, event: E| {
         let mut game = game.fork_unobserved();
-        game.state[object].abilities = vec![Ability::Triggered {
+        game.state[object].abilities = vec![TriggeredAbility {
             condition: condition.clone(),
             intervening_if: None,
             program: vec![].into(),
@@ -306,7 +307,7 @@ fn coarse_filter_admits_trigger_occurrences() {
         per: Per::Object,
     };
     let mut death_only = game.fork_unobserved();
-    death_only.state[object].abilities = vec![Ability::Triggered {
+    death_only.state[object].abilities = vec![TriggeredAbility {
         condition: dies.clone(),
         intervening_if: None,
         program: vec![].into(),
@@ -374,8 +375,14 @@ fn coarse_filter_admits_trigger_occurrences() {
     check(transforms.clone(), entry.clone());
     check(transforms, E::PermanentTransformed { permanent });
     check(
-        C::TurnedFaceUp { subject: This },
-        E::PermanentTurnedFaceUp { permanent },
+        C::TurnedFaceUp {
+            subject: This,
+            by: Actor::AnyPlayer,
+        },
+        E::PermanentTurnedFaceUp {
+            permanent,
+            by: PlayerId(0),
+        },
     );
 
     let death = moved(
@@ -424,7 +431,13 @@ fn coarse_filter_admits_trigger_occurrences() {
         controller: player,
         exploiter: Some(object),
     };
-    check(C::Sacrificed { subject: This }, sacrifice.clone());
+    check(
+        C::Sacrificed {
+            subject: This,
+            per: Per::Object,
+        },
+        sacrifice.clone(),
+    );
     check(
         C::Exploits {
             subject: This,
@@ -906,7 +919,7 @@ fn coarse_filter_admits_cast_graveyard_and_state_triggers() {
     else {
         unreachable!()
     };
-    let ability = |condition| Ability::Triggered {
+    let ability = |condition| TriggeredAbility {
         condition,
         intervening_if: None,
         program: vec![].into(),
@@ -957,13 +970,13 @@ fn coarse_filter_admits_cast_graveyard_and_state_triggers() {
     game.state[object].abilities = vec![ability(C::State(Condition::YourTurn))];
     assert!(game
         .possible_trigger_kinds()
-        .intersects(EventKinds::STATE_TRIGGER));
+        .intersects(EventMask::STATE_TRIGGER));
     game.check_state_triggers();
     assert_eq!(game.state.pending_triggers.len(), 3);
     // Two-seat games end before this trigger can fire.
     assert_eq!(
         condition_event_kinds(&C::ChosenPlayerLoses),
-        EventKinds::NONE
+        EventMask::NONE
     );
 }
 
@@ -981,10 +994,10 @@ fn turning_up_an_ordinary_manifest_skips_trigger_matching() {
         .unwrap();
     let object = game.manifest(card, player);
     game.process_game_events();
-    assert!(game.turn_permanent_face_up(object));
-    assert!(!game.turn_permanent_face_up(object));
+    assert!(game.turn_permanent_face_up(object, player));
+    assert!(!game.turn_permanent_face_up(object, player));
     // Debug builds also consult the full index to validate this negative.
-    assert!(!game.may_watch(EventKinds::of(EventKind::PermanentTurnedFaceUp)));
+    assert!(!game.may_watch(EventMask::of(EventKind::PermanentTurnedFaceUp)));
     game.process_game_events();
     assert!(game.state.pending_triggers.is_empty());
 }
@@ -998,7 +1011,7 @@ fn departure_candidates_keep_observers_in_order_and_match_exact_appearances() {
         game.permanent_object(id).unwrap()
     });
     let any = TriggerSubject::any(CardPredicate::creature());
-    let trigger = |condition| Ability::Triggered {
+    let trigger = |condition| TriggeredAbility {
         condition,
         intervening_if: None,
         program: vec![].into(),

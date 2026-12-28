@@ -990,6 +990,9 @@ class PlayerTurnHistory:
     life_gained: int
     creatures_died: int
     creatures_left: int
+    creatures_exiled: int
+    foods_sacrificed: int
+    descended: int
     nontoken_creatures_died: int
     permanents_left: int
     nonland_permanents_left: int
@@ -1018,6 +1021,7 @@ class PlayerTurnHistory:
     max_attack_batch_power: int
     combat_phases: int
     end_steps: int
+    postcombat_mains: int
     life_lost: int
 
 class RestrictedMana:
@@ -1282,6 +1286,7 @@ class Permanent:
     attacked_this_turn: bool
     kicked: bool
     dealt_damage_this_turn: bool
+    damage_received_this_turn: int
     has_dealt_damage: bool
     has_dealt_damage_this_turn: bool
     tapped_this_turn: bool
@@ -1531,6 +1536,7 @@ class ContinuationFrame:
     delayed_frequency: int | None
     this_turn: bool
     until_next_turn: bool
+    until_end_of_next_turn: bool
 
 def validate_observation_json(text: str, *, schema_version: int = 8) -> None: ...
 def parse_continuation_frames_json(text: str) -> list[ContinuationFrame]: ...

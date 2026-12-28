@@ -1,9 +1,8 @@
 //! Opt-in counts of mana payment search work, never enabled in wheels.
-//! A plan is one `PaymentModel::plan`/`plan_after_tap` request, whether the
-//! search or the direct answer builds its witness; an affordability question
-//! `PaymentModel::payable` answers directly builds no witness and is not
-//! counted. A call is one `PaymentModel::witness` entry; a state is a call
-//! that passed the bounds and was new to its plan's memo, so it expanded
+//! A plan counts an ordered `PaymentProblem::witness` request or a
+//! feasibility check that needs a projected search. Direct affordability
+//! proofs build no witness. A call is one `PaymentModel::search_path` entry.
+//! A state passed the bounds and was new to the plan’s memo, so it expanded
 //! successors. Counts are per-thread and deterministic for a fixed workload.
 //! Cache hits reuse a witness without search calls in release builds; debug
 //! builds count the invariant check's uncached search as well.

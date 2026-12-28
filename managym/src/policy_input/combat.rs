@@ -11,7 +11,7 @@ use crate::{
 
 impl Projection<'_> {
     pub(super) fn combat_relations(&mut self) {
-        let game = self.game;
+        let game = self.view.game;
         let Some(combat) = &game.state.combat else {
             return;
         };
@@ -39,7 +39,7 @@ impl Projection<'_> {
         assigned: &[i32],
         actions: &[Action],
     ) -> Result<(), PolicyInputError> {
-        let game = self.game;
+        let game = self.view.game;
         let split = game
             .visit_combat_damage(pass, assigned, |source, target, amount| {
                 let source = self.cards[&source];

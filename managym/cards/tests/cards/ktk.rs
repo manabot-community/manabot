@@ -304,10 +304,7 @@ fn bouncing_a_face_down_permanent_reveals_it() {
     assert!(s.choose_target(managym::state::game_object::Target::Permanent(target)));
     spend_colorless(&mut s);
     settle(&mut s);
-    assert_eq!(
-        s.game().state.players[0].known_hand.get(&definition),
-        Some(&1)
-    );
+    assert_eq!(s.game().state.fixture_hand(0).get(&definition), Some(&1));
 }
 
 #[test]
@@ -326,7 +323,7 @@ fn a_sampled_world_backs_a_cast_face_down_object_only_with_a_morph_card() {
                 .state
                 .latest_objects()
                 .filter(|(_, object)| object.is_face_down())
-                .map(|(_, object)| object.retained_base().1.name.clone())
+                .map(|(_, object)| object.retained_base().1.name.to_string())
                 .collect();
             assert_eq!(cards, [HARUSPEX], "seed {seed}");
         }

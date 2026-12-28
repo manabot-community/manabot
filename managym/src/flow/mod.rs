@@ -21,7 +21,7 @@ pub mod game;
 pub(crate) mod history_reads;
 pub mod identity;
 pub mod interchangeable;
-mod knowledge;
+use game::knowledge;
 mod layers;
 mod monarch;
 mod player_designations;
@@ -56,6 +56,7 @@ pub mod trigger;
 pub mod triggers;
 pub mod turn;
 mod value;
+pub mod view;
 pub mod zones;
 
 #[cfg(test)]

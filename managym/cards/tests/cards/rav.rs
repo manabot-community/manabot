@@ -75,7 +75,8 @@ fn doubling_season_doubles_upkeep_counters_and_tokens_from_spending_them() {
         flow::turn::StepKind,
         state::{
             ability::{
-                Ability, Actor, Effect, ObjectSelector, PaymentCost, TriggerCondition, TurnStep,
+                Actor, Effect, ObjectSelector, PaymentCost, TriggerCondition, TriggeredAbility,
+                TurnStep,
             },
             card::ActivatedAbilityDefinition,
         },
@@ -87,13 +88,11 @@ fn doubling_season_doubles_upkeep_counters_and_tokens_from_spending_them() {
     let object = card_of(&s, creature);
     // Pallid Mycoderm's spore counters have no inherent rules meaning.
     let kind = CounterKind::Incubation;
-    s.game_mut().state[object]
-        .abilities
-        .push(Ability::Triggered {
-            condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
-            intervening_if: None,
-            program: vec![Effect::put_counters(ObjectSelector::This, kind, 1)].into(),
-        });
+    s.game_mut().state[object].abilities.push(TriggeredAbility {
+        condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+        intervening_if: None,
+        program: vec![Effect::put_counters(ObjectSelector::This, kind, 1)].into(),
+    });
     s.game_mut().state[object]
         .activated_abilities
         .push(ActivatedAbilityDefinition {
@@ -517,7 +516,7 @@ fn dark_confidant_upkeep_reveal_hand_life_loss_x_zero_and_empty_library() {
     use managym::{
         flow::turn::StepKind,
         state::{
-            ability::{Ability, Actor, Effect, TriggerCondition},
+            ability::{Actor, Effect, TriggerCondition, TriggeredAbility},
             game_object::PlayerId,
         },
     };
@@ -529,7 +528,7 @@ fn dark_confidant_upkeep_reveal_hand_life_loss_x_zero_and_empty_library() {
     let bob_obj = card_of(&s, bob);
     s.game_mut().state[bob_obj]
         .abilities
-        .push(Ability::Triggered {
+        .push(TriggeredAbility {
             condition: TriggerCondition::Draws {
                 except_first_in_draw_step: false,
                 who: Actor::You,
@@ -665,7 +664,7 @@ fn farseek_fetches_a_tapped_non_green_basic_and_ignores_forests() {
     let offered = offered_cards_with_aliases(&s);
     let names: Vec<_> = offered
         .iter()
-        .map(|&card| s.game().state[card].name.clone())
+        .map(|&card| s.game().state[card].name.to_string())
         .collect();
     assert!(names.iter().all(|name| name != "Forest"), "{names:?}");
     assert!(!names.is_empty());

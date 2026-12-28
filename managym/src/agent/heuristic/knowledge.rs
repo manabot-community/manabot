@@ -9,10 +9,10 @@ use crate::{
     cards::content_pack::default_content_pack,
     state::{
         ability::{
-            effect_target_requirements, Ability, Actor, ArithmeticOp, BoundController, CastFrom,
-            Condition, Effect, EffectValue, KeywordAction, ObjectClause, ObjectSelector,
-            PaymentCost, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
-            TriggerSubject, Whose,
+            effect_target_requirements, Actor, ArithmeticOp, BoundController, CastFrom, Condition,
+            Effect, EffectValue, KeywordAction, ObjectClause, ObjectSelector, PaymentCost,
+            PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+            TriggeredAbility, Whose,
         },
         card::{
             ActivatedAbilityDefinition, ActivationZone, CardDefId, CardType, Keyword, Keywords,
@@ -94,7 +94,7 @@ impl Damage {
                     if let Some(predicate) =
                         clause.sole_battlefield_predicate(Whose::controlled_by(Actor::You))
                     {
-                        match predicate.card_type {
+                        match predicate.fast().card_type {
                             Some(CardType::Creature) => self.creatures += repeat,
                             Some(CardType::Land) => self.lands += repeat,
                             _ => {}
@@ -104,7 +104,8 @@ impl Damage {
                     if clause
                         .sole_zone_owner_predicate(ZoneType::Graveyard)
                         .is_some_and(|(owner, predicate)| {
-                            owner == Actor::You && predicate.subtype.as_deref() == Some("Lesson")
+                            owner == Actor::You
+                                && predicate.fast().subtype.as_deref() == Some("Lesson")
                         })
                     {
                         self.lessons += repeat;
@@ -390,7 +391,7 @@ impl Effects {
                         continue;
                     }
                     self.fetch |= *from == ObjectSelector::Zone(ZoneType::Library)
-                        && predicate.card_type == Some(CardType::Land);
+                        && predicate.fast().card_type == Some(CardType::Land);
                     self.visit(effects, kicked, weight, repeat);
                     self.visit(if_declined, kicked, 0.25 * weight, repeat);
                 }
@@ -712,7 +713,7 @@ impl Profile {
             attached_restrictions: Vec::new(),
         };
         for ability in &p.abilities {
-            let Ability::Triggered {
+            let TriggeredAbility {
                 condition, program, ..
             } = ability;
             let trigger = Effects::compile_program(program, false);

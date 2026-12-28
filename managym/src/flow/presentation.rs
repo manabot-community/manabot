@@ -307,7 +307,8 @@ impl Game {
         {
             [Vec::new(), Vec::new()]
         } else {
-            [PlayerId(0), PlayerId(1)].map(|viewer| self.event_lines(event, viewer))
+            [PlayerId(0), PlayerId(1)]
+                .map(|viewer| self.event_lines(event, &self.view_for_seat(viewer)))
         };
         let sink = self.presentation.as_deref_mut().expect("checked above");
         // Combat damage is one fact: the observation tells it by the
@@ -361,8 +362,8 @@ impl Game {
         if self.presentation.is_none() {
             return;
         }
-        let lines =
-            [PlayerId(0), PlayerId(1)].map(|viewer| self.stack_line(ability, viewer, false));
+        let lines = [PlayerId(0), PlayerId(1)]
+            .map(|viewer| self.stack_line(ability, &self.view_for_seat(viewer), false));
         self.presentation
             .as_deref_mut()
             .unwrap()
@@ -397,7 +398,8 @@ impl Game {
         if self.presentation.is_none() {
             return;
         }
-        let lines = [PlayerId(0), PlayerId(1)].map(|viewer| self.stack_line(stacked, viewer, true));
+        let lines = [PlayerId(0), PlayerId(1)]
+            .map(|viewer| self.stack_line(stacked, &self.view_for_seat(viewer), true));
         let sink = self.presentation.as_deref_mut().unwrap();
         sink.pending_resolution = Some(sink.facts.len());
         sink.resolution = Some(sink.push(None, None, None, lines, false));
@@ -424,8 +426,8 @@ impl Game {
         if self.presentation.is_none() {
             return;
         }
-        let lines =
-            [PlayerId(0), PlayerId(1)].map(|viewer| self.ability_fizzled_line(stacked, viewer));
+        let lines = [PlayerId(0), PlayerId(1)]
+            .map(|viewer| self.ability_fizzled_line(stacked, &self.view_for_seat(viewer)));
         self.presentation.as_deref_mut().unwrap().push_root(
             Some(PresentationRule::IllegalTargets),
             None,
@@ -438,7 +440,8 @@ impl Game {
         if self.presentation.is_none() {
             return;
         }
-        let lines = [PlayerId(0), PlayerId(1)].map(|viewer| self.draw_line(player, card, viewer));
+        let lines = [PlayerId(0), PlayerId(1)]
+            .map(|viewer| self.draw_line(player, card, &self.view_for_seat(viewer)));
         let fact = self
             .presentation
             .as_deref_mut()
@@ -478,8 +481,9 @@ impl Game {
         if self.presentation.is_none() || objects.is_empty() || (power == 0 && toughness == 0) {
             return;
         }
-        let lines = [PlayerId(0), PlayerId(1)]
-            .map(|viewer| self.pt_changed_line(objects, power, toughness, viewer));
+        let lines = [PlayerId(0), PlayerId(1)].map(|viewer| {
+            self.pt_changed_line(objects, power, toughness, &self.view_for_seat(viewer))
+        });
         if lines.iter().all(Vec::is_empty) {
             return;
         }
@@ -501,8 +505,9 @@ impl Game {
         if self.presentation.is_none() {
             return;
         }
-        let lines = [PlayerId(0), PlayerId(1)]
-            .map(|viewer| self.control_changed_line(object, controller, returned, viewer));
+        let lines = [PlayerId(0), PlayerId(1)].map(|viewer| {
+            self.control_changed_line(object, controller, returned, &self.view_for_seat(viewer))
+        });
         if lines.iter().all(Vec::is_empty) {
             return;
         }
