@@ -4740,6 +4740,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             selector_description(triggering, what)
         ),
         Suspect { what } => format!("Suspect {}", selector_description(triggering, what)),
+        Unsuspect { what } => format!("Unsuspect {}", selector_description(triggering, what)),
         RingTemptsYou => "The Ring tempts you".into(),
         Enlist => "Tap an untapped creature you control to enlist".into(),
         ChooseRingBearer { what } => format!("Choose {} as your Ring-bearer", selector_description(triggering, what)),
@@ -5540,6 +5541,7 @@ fn duration_text(duration: EffectDuration) -> &'static str {
         }
         EffectDuration::WhileSourceTapped => " for as long as this remains tapped",
         EffectDuration::WhileAffectedHasCounter(_) => " for as long as it has such a counter",
+        EffectDuration::WhileAffectedHasDesignation(_) => " for as long as it is suspected",
         EffectDuration::EndOfCombat => " until end of combat",
         EffectDuration::WhileYouControlAffected => " until you lose control of it",
     }

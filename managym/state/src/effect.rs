@@ -1334,6 +1334,10 @@ pub enum EffectDuration {
     /// source isn't tapped, and ends once it untaps, leaves the battlefield
     /// or phases out, whoever controls it (CR 611.2b).
     WhileSourceTapped,
+    /// "For as long as it's [designation]": ends for good once the affected
+    /// permanent loses the designation (CR 611.2b). Phasing out keeps
+    /// designations (CR 702.26d), so it doesn't end this.
+    WhileAffectedHasDesignation(crate::permanent::Designation),
     /// "For as long as [that permanent] has a [kind] counter on it": ends
     /// for good once the affected object has none, even if it gets another
     /// later (CR 611.2b).
@@ -1368,7 +1372,8 @@ impl EffectDuration {
             | Self::ControllersNextUntapStep
             | Self::ControllersNextTurn
             | Self::YourNextUntapStep
-            | Self::WhileAffectedHasCounter(_) => super::ability::ContextMask::NONE,
+            | Self::WhileAffectedHasCounter(_)
+            | Self::WhileAffectedHasDesignation(_) => super::ability::ContextMask::NONE,
         }
     }
 }

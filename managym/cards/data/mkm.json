@@ -2469,6 +2469,24 @@
     "text_box": "Counter target spell unless its controller pays {2}.\nSuspect up to one target creature. (A suspected creature has menace and can't block.)"
   },
   {
+    "key": "mkm.eliminate_the_impossible",
+    "scryfall_id": "486f1cc2-c162-448e-91a9-577d7d796584",
+    "name": "Eliminate the Impossible",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "Investigate", "token": "token.clue"},
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Each", "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "Opponent"}, "card_type": "Creature"}},
+        "modification": {"ModifyPt": {"power": -2, "toughness": 0}},
+        "duration": "EndOfTurn"
+      },
+      {"effect": "Unsuspect", "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "Opponent"}, "card_type": "Creature"}}}
+    ],
+    "text_box": "Investigate. Creatures your opponents control get -2/-0 until end of turn. If any of them are suspected, they're no longer suspected. (To investigate, create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
+  },
+  {
     "key": "mkm.reenact_the_crime",
     "scryfall_id": "d942e4ce-f582-4264-89aa-9b4a743e6b29",
     "name": "Reenact the Crime",

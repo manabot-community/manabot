@@ -5175,3 +5175,74 @@ fn outrageous_robbery_exiles_x_face_down_and_lets_any_mana_cast_or_land_play() {
     s.set_player_mana_pool(0, "UUUU");
     assert!(castable(&mut s, top[0]), "any type of mana pays for it");
 }
+
+#[test]
+fn eliminate_the_impossible_shrinks_opposing_creatures_and_unsuspects_them() {
+    use crate::support::{
+        cards::cant_block_sources,
+        game::force_new_card_in_hand,
+        inspect::{keywords, pt_modifications},
+        play::{cast, cast_card, pay_rest},
+    };
+    use managym::state::{card::Keyword, permanent::Designation};
+    let mut s = five_color_setup(&["J. Jonah Jameson", "Gray Ogre", "Eliminate the Impossible"]);
+    let suspected_ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let plain_ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let own_ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let is_suspected = |s: &Scenario, id: PermanentId| {
+        s.game().state.permanents[id]
+            .as_ref()
+            .unwrap()
+            .has_designation(Designation::Suspected)
+    };
+    let jonah_on = |s: &mut Scenario, target| {
+        cast(s, "J. Jonah Jameson");
+        pay_rest(s);
+        pass_until(s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(s);
+        let jonah = s.battlefield_permanents_named(0, "J. Jonah Jameson")[0];
+        let object = card_of(s, jonah);
+        move_card(s, object, ZoneType::Hand);
+    };
+    jonah_on(&mut s, suspected_ogre);
+    jonah_on(&mut s, own_ogre);
+    assert!(keywords(&s, suspected_ogre).has(Keyword::Menace));
+    assert_eq!(cant_block_sources(&s, suspected_ogre).len(), 1);
+
+    let eliminate = force_new_card_in_hand(&mut s, 0, "Eliminate the Impossible");
+    s.set_player_mana_pool(0, "1U");
+    cast_card(&mut s, eliminate);
+    settle(&mut s);
+
+    assert!(!is_suspected(&s, suspected_ogre));
+    assert!(!keywords(&s, suspected_ogre).has(Keyword::Menace));
+    assert!(cant_block_sources(&s, suspected_ogre).is_empty());
+    assert_eq!(pt_modifications(&s, suspected_ogre), (-2, 0));
+    assert_eq!(pt_modifications(&s, plain_ogre), (-2, 0));
+    assert_eq!(pt_modifications(&s, own_ogre), (0, 0));
+    assert!(is_suspected(&s, own_ogre), "only opponents' creatures");
+    assert!(keywords(&s, own_ogre).has(Keyword::Menace));
+}
+
+#[test]
+fn a_suspected_creature_keeps_its_designation_and_abilities_through_phasing() {
+    use crate::support::{
+        play::{cast, pay_rest},
+    };
+    use managym::state::permanent::Designation;
+    let mut s = five_color_setup(&["J. Jonah Jameson", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "J. Jonah Jameson");
+    pay_rest(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    s.game_mut().phase_out([ogre]);
+    assert!(s.game().state.permanents[ogre]
+        .as_ref()
+        .unwrap()
+        .has_designation(Designation::Suspected));
+    // CR 702.26d: the Layer 6 records survive phasing out too.
+    assert_eq!(s.game().effects_on(ogre).count(), 2);
+}

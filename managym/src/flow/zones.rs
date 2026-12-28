@@ -1202,7 +1202,7 @@ impl Game {
             controller,
             affected: Affected::Object(source),
             modification,
-            duration: EffectDuration::Indefinite,
+            duration: EffectDuration::WhileAffectedHasDesignation(Designation::Suspected),
             source_object: None,
         };
         self.push_effects([
@@ -1216,6 +1216,23 @@ impl Game {
                 ),
             ))),
         ]);
+    }
+
+    /// CR 701.60a: a permanent that isn't suspected anymore loses menace and
+    /// "can't block" from being suspected, not printed ones. Not suspected
+    /// already does nothing.
+    pub(super) fn unsuspect(&mut self, id: PermanentId) {
+        if !self.live_permanent(id).has_designation(Designation::Suspected) {
+            return;
+        }
+        self.state
+            .edit_permanent(id, |p| p.set_designation(Designation::Suspected, false));
+        let object = self.live_permanent(id).object;
+        // CR 611.2b: effects that last while it's suspected end.
+        self.end_effects(|effect| {
+            effect.duration == EffectDuration::WhileAffectedHasDesignation(Designation::Suspected)
+                && effect.affects_object(object)
+        });
     }
 
     pub(super) fn remove_prepared_copy(&mut self, source: ObjectId) {

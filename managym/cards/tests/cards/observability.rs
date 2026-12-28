@@ -1109,6 +1109,7 @@ effect_variants! {
     TurnFaceUp,
     Monstrosity,
     Suspect,
+    Unsuspect,
     PhaseOut,
     Tap,
     Untap,
@@ -1282,6 +1283,9 @@ fn effect_witnesses() -> Vec<Effect> {
             amount: 4.into(),
         },
         Effect::Suspect {
+            what: ObjectSelector::This,
+        },
+        Effect::Unsuspect {
             what: ObjectSelector::This,
         },
         Effect::PhaseOut {

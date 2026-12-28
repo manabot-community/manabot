@@ -1298,6 +1298,8 @@ impl TargetAudit {
                 | Effect::TurnFaceUp { .. }
                 | Effect::Monstrosity { .. }
                 | Effect::Suspect { .. }
+                | Effect::Unsuspect { .. }
+                | Effect::Unsuspect { .. }
                 | Effect::PhaseOut { .. }
                 | Effect::Untap { .. }
                 | Effect::RemoveAllCounters { .. }
