@@ -496,6 +496,7 @@ impl Game {
                     min: max,
                     max,
                     distinct_names: false,
+                    distinct_powers: false,
                     may: false,
                     walk: None,
                     effects: vec![Effect::ApplyContinuous {
@@ -2330,6 +2331,16 @@ impl Game {
                     .record_player(holder, PlayerHistoryFact::LandEntered)
                     .land_entered = true;
             }
+            // CR 708.2: counted on entry, whatever becomes of the permanent.
+            if self.live_permanent(permanent_id).entered_face_down {
+                super::turn::saturating_bump(
+                    &mut self
+                        .state
+                        .record_player(holder, PlayerHistoryFact::FaceDownPermanentsEntered)
+                        .face_down_permanents_entered,
+                    1,
+                );
+            }
             if prepared {
                 self.prepare(permanent_id);
             }
@@ -2504,6 +2515,13 @@ impl Game {
         }
         self.renew_permanent_timestamp(id);
         self.refresh_control();
+        super::turn::saturating_bump(
+            &mut self
+                .state
+                .record_player(by, PlayerHistoryFact::PermanentsTurnedFaceUp)
+                .permanents_turned_face_up,
+            1,
+        );
         self.emit_trigger_event(GameEvent::PermanentTurnedFaceUp { permanent: id, by });
         true
     }

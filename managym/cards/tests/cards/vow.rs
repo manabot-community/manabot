@@ -4276,6 +4276,7 @@ fn reveal_one_of_two_looked_at(nested: bool) -> (Scenario, ObjectId) {
     };
     let select = |from: ObjectSelector, effects: Vec<Effect>| Effect::SelectObjects {
         distinct_names: false,
+        distinct_powers: false,
         random: false,
         may: false,
         from,

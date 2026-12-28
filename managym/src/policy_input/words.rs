@@ -74,6 +74,7 @@ input_words!(AskTerm {
     Chosen => field("chosen"),
     Counters => field("counters"),
     DistinctNames => field("distinct_names"),
+    DistinctPowers => field("distinct_powers"),
     Division => field("division"),
     Hybrid => field("hybrid"),
     Name => field("name"),

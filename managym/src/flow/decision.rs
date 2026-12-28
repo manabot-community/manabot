@@ -1811,6 +1811,8 @@ pub enum Decision {
         may: bool,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         distinct_names: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        distinct_powers: bool,
         effects: Vec<Effect>,
         if_declined: Vec<Effect>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -2025,6 +2027,7 @@ impl Decision {
             min: 1,
             max: 1,
             distinct_names: false,
+            distinct_powers: false,
             may: false,
             walk: None,
             effects,
@@ -2715,6 +2718,7 @@ impl Game {
                     max,
                     may: false,
                     distinct_names: false,
+                    distinct_powers: false,
                     effects,
                     if_declined: Vec::new(),
                     walk: Some(Box::new(walk)),
@@ -3117,8 +3121,22 @@ impl Game {
                 self.advance_resolution_payment(payment, frame)?;
                 return Ok(None);
             }
-            ReturnAction::Event(event) => {
-                if matches!(event, GameEvent::Surveilled { .. }) {
+            ReturnAction::Event(mut event) => {
+                if let GameEvent::ManifestedDread {
+                    graveyard_cards, ..
+                } = &mut event
+                {
+                    let mut results = child.results.map(|r| *r).unwrap_or_default();
+                    // A replacement can send the unmanifested card elsewhere.
+                    results.this_way.retain(|&object| {
+                        self.state.zones.zone_of(object) == Some(ZoneType::Graveyard)
+                    });
+                    *graveyard_cards = results.this_way;
+                    if reads_moved(&frame) {
+                        let parent = frame.results_mut();
+                        (parent.moved, parent.moved_from) = (results.moved, results.moved_from);
+                    }
+                } else if matches!(event, GameEvent::Surveilled { .. }) {
                     frame.results_mut().this_way =
                         child.results.map(|r| r.this_way).unwrap_or_default();
                 } else if matches!(event, GameEvent::Investigated { .. }) {
@@ -5932,7 +5950,7 @@ impl Game {
                     .filter(|other| *other != object)
                     .collect();
                 self.forget_public_library_prefix(player, looked_len);
-                let bind = reads_moved(&suspended.execution);
+                let bind = suspended.execution.callers.last().is_some_and(reads_moved);
                 let manifest = self.face_down_batch(
                     object,
                     ZoneEntry::manifested(player),
@@ -5949,7 +5967,7 @@ impl Game {
                         },
                     )
                 });
-                suspended.execution.batch = Some(self.event_batch(EventBinding::None, milled));
+                suspended.execution.batch = Some(self.event_batch(EventBinding::ThisWay, milled));
                 suspended.execution.push(
                     Frame {
                         batch: Some(manifest),
@@ -6736,6 +6754,7 @@ impl Game {
             candidates,
             selected,
             distinct_names,
+            distinct_powers,
             walk,
             max_total_mana_value,
             slots,
@@ -6779,9 +6798,15 @@ impl Game {
             .filter(|_| *distinct_names)
             .map(|&object| self.state.entry_object(object).name.as_str())
             .collect();
+        let powers: Vec<i32> = selected
+            .iter()
+            .filter(|_| *distinct_powers)
+            .map(|&object| self.object_pt(object).0)
+            .collect();
         candidates.iter().copied().filter(move |&object| {
             self.selection_present(*origin, object)
                 && !chosen.contains(&object)
+                && (powers.is_empty() || !powers.contains(&self.object_pt(object).0))
                 && (!*distinct_names
                     || !names.contains(self.state.entry_object(object).name.as_str()))
                 && power_left.is_none_or(|left| self.selection_power(object) <= left)

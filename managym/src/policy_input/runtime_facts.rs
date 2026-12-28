@@ -393,6 +393,8 @@ fn player_history(
     count!(FoodsSacrificed);
     count!(ArtifactsSacrificed);
     count!(Descended);
+    count!(FaceDownPermanentsEntered);
+    count!(PermanentsTurnedFaceUp);
     count!(SpellsCast);
 
     for (fact, enabled, spelling) in [

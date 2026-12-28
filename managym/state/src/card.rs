@@ -2619,7 +2619,7 @@ pub fn mana_output_choices(effect: &Effect) -> Option<Vec<Mana>> {
 }
 
 /// Whether `effect` has concrete fixed mana outputs (`mana_choices` is `Some`).
-fn is_static_mana_output(effect: &Effect) -> bool {
+pub fn is_static_mana_output(effect: &Effect) -> bool {
     fixed_mana_output(effect).is_some()
         || matches!(
             effect,
@@ -4213,6 +4213,16 @@ pub enum InheritedAbilitySource {
     ExiledWithSource,
     /// The cards in the graveyards of these players (CR 404).
     Graveyard(crate::ability::Actor),
+    /// The permanents these players control (CR 613.1f). With `different_name`,
+    /// only those that don't share the source's name (CR 201.2a).
+    Battlefield {
+        #[author(default = Actor::You)]
+        #[serde(skip_serializing_if = "Actor::is_you")]
+        who: crate::ability::Actor,
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        different_name: bool,
+    },
 }
 
 /// CR 701.6: matching spells controlled by these players can't be countered.

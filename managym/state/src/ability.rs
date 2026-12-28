@@ -2722,6 +2722,12 @@ pub enum TurnCount {
     /// Times the player descended: permanent cards they own put into their
     /// graveyard from anywhere, tokens excluded (CR 700.11).
     Descended,
+    /// Permanents that entered the battlefield face down under the player's
+    /// control (CR 708.2), even if later turned face up or gone.
+    FaceDownPermanentsEntered,
+    /// Permanents the player turned face up (CR 708.8). An instant or sorcery
+    /// revealed instead of turned up does not count (CR 701.40g).
+    PermanentsTurnedFaceUp,
 }
 
 /// A phase or step that can occur more than once in a turn (CR 500.8).
@@ -2809,6 +2815,9 @@ pub enum KeywordAction {
     Earthbend,
     Firebend,
     Airbend,
+    /// Manifesting dread (CR 701.62): once per instruction, even when fewer
+    /// than two cards were looked at (CR 701.62b).
+    ManifestDread,
     /// Discarding a card (CR 701.9): once for each card put into its
     /// owner's graveyard from their hand.
     Discard,
@@ -5664,6 +5673,9 @@ pub enum Effect {
         may: bool,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         distinct_names: bool,
+        /// Each pick must have a power the earlier picks lack (CR 208.3).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        distinct_powers: bool,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         random: bool,
         effects: Vec<Effect>,
@@ -9814,6 +9826,7 @@ impl Effect {
             if_declined,
             may: false,
             distinct_names: false,
+            distinct_powers: false,
             random: false,
             max_mana_value: None,
             max_total_mana_value: None,
@@ -9902,6 +9915,7 @@ impl Effect {
         Effect::SelectObjects {
             may: false,
             distinct_names: false,
+            distinct_powers: false,
             random: true,
             from,
             predicate: Box::new(CardPredicate::default()),
@@ -11244,6 +11258,7 @@ mod tests {
                 max: 1.into(),
                 may: false,
                 distinct_names: false,
+                distinct_powers: false,
                 random: false,
                 effects: vec![],
                 if_declined: vec![],

@@ -1352,6 +1352,11 @@ pub enum EffectDuration {
     /// attachment is unattached or leaves the battlefield (CR 611.2b), even if
     /// the ability that started it is gone.
     WhileAttached,
+    /// "Until the next end step" (CR 611.2a, 513.1a): ends as the next end
+    /// step begins, before its "at the beginning of the end step" triggers
+    /// look. Made during an end step, it survives that turn's cleanup (CR
+    /// 514.2 ends only `EndOfTurn` records) and lasts to the next turn's.
+    UntilNextEndStep,
 }
 
 impl EffectDuration {
@@ -1367,6 +1372,7 @@ impl EffectDuration {
             | Self::EndOfTurn
             | Self::EndOfCombat
             | Self::Indefinite
+            | Self::UntilNextEndStep
             | Self::UntilYourNextTurn
             | Self::UntilEndOfYourNextTurn
             | Self::ControllersNextUntapStep

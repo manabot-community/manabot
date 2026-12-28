@@ -434,6 +434,7 @@ fn known_decklist_keeps_selected_cards_revealed_then_shuffled_in_one_resolution(
         vec![Effect::SelectObjects {
             may: false,
             distinct_names: false,
+            distinct_powers: false,
             random: false,
             from: ObjectSelector::LibraryTop(Box::new(2.into())),
             predicate: Box::new(CardPredicate::default()),
@@ -501,6 +502,7 @@ fn known_decklist_keeps_a_viewers_temporary_opponent_library_inspection() {
         origin: SelectionOrigin::Library,
         may: false,
         distinct_names: false,
+        distinct_powers: false,
         player: VIEWER,
         from: Some(SelectionDomain::Zone(std::sync::Arc::new(ZoneSelection {
             owner: OWNER,
@@ -1039,6 +1041,7 @@ fn hypothesize_decklist_keeps_known_captures_without_revealing_unknown_backings(
         vec![Effect::SelectObjects {
             may: false,
             distinct_names: false,
+            distinct_powers: false,
             random: false,
             from: ObjectSelector::Zone(ZoneType::Library),
             predicate: Box::new(CardPredicate::default()),
@@ -1170,6 +1173,7 @@ fn hypothesize_decklist_keeps_the_exact_offers_over_an_exposed_opponent_hand() {
                 origin: SelectionOrigin::Hand,
                 may: false,
                 distinct_names: false,
+                distinct_powers: false,
                 player: VIEWER,
                 from: Some(SelectionDomain::Zone(std::sync::Arc::new(ZoneSelection {
                     owner: OWNER,

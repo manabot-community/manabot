@@ -592,6 +592,7 @@ fn only_zone_selections_store_the_predicate_without_its_source() {
     let select = |from| Effect::SelectObjects {
         from,
         distinct_names: false,
+        distinct_powers: false,
         random: false,
         may: false,
         predicate: Box::new(CardPredicate::namesake()),
@@ -2571,6 +2572,7 @@ fn own_player_zone_selectors_must_use_the_frame_free_variants() {
     let from = |from| Effect::SelectObjects {
         may: false,
         distinct_names: false,
+        distinct_powers: false,
         random: false,
         from,
         predicate: Box::new(CardPredicate::default()),
@@ -3203,6 +3205,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Morningtide's Light",
             "Mystifying Maze",
             "Nightblade Brigade",
+            "Niko, Light of Hope",
             "Nine-Lives Familiar",
             "Old Hob, Alleycat Blues",
             "Otherworldly Journey",

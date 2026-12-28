@@ -782,7 +782,6 @@ pub(super) struct SourceSeed {
     pub(super) is_aura: bool,
     pub(super) has_printed_replacements: bool,
     pub(super) has_shared_activations: bool,
-    pub(super) has_dynamic_activations: bool,
     pub(super) arithmetic: PaymentProfileBuilder,
 }
 
@@ -847,8 +846,8 @@ impl SourcePlan {
                 Operation::AttachedActivated { ability, .. } => {
                     reads.merge_state(mana_ability_reads(ability).unwrap_or_default())
                 }
-                Operation::InheritedActivated { predicate, .. } => {
-                    reads.inherited_abilities(predicate)
+                Operation::InheritedActivated { source, predicate } => {
+                    reads.inherited_abilities(*source, predicate)
                 }
                 _ => {}
             }
@@ -1198,6 +1197,40 @@ impl<N> Operation<N> {
     }
 }
 
+struct BattlefieldDonor<'a> {
+    id: PermanentId,
+    view: &'a Characteristics,
+}
+
+impl BattlefieldDonor<'_> {
+    fn mana(&self) -> Option<EffectiveActivation> {
+        fixed_activation(
+            &self.view.mana_abilities,
+            self.view.activated_abilities.len(),
+        )
+    }
+
+    fn abilities(&self) -> impl Iterator<Item = &EffectiveActivation> {
+        self.view
+            .activated_abilities
+            .iter()
+            .filter(|ability| ability.zone == ActivationZone::Battlefield)
+    }
+}
+
+impl PartialEq for BattlefieldDonor<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+            && (Arc::ptr_eq(&self.view.details, &other.view.details)
+                || (self.view.activated_abilities == other.view.activated_abilities
+                    && self.view.mana_abilities == other.view.mana_abilities)
+                || self
+                    .abilities()
+                    .chain(&self.mana())
+                    .eq(other.abilities().chain(&other.mana())))
+    }
+}
+
 /// Only the state-dependent fields of a resolved instruction; fixed payloads
 /// stay borrowed from the generating [`EvalNode`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1439,7 +1472,6 @@ impl Drop for ScratchGuard {
         self.0.nodes.clear();
         self.0.pass.granted.clear();
         self.0.pass.probe_objects.clear();
-        self.0.pass.probe_views.clear();
         let scratch = std::mem::take(&mut self.0);
         let _ = LAYER_SCRATCH.try_with(|cell| {
             let prev = cell.take();
@@ -2241,7 +2273,6 @@ fn build_seed(
             nodes_reads.merge_state(node.plan.reads);
         }
     }
-    let has_dynamic_activations = view.has_dynamic_activations();
     let arithmetic = compiled
         .and_then(|face| face.payment)
         .unwrap_or_else(|| PaymentProfileBuilder::of(&view, &source.replacement_effects));
@@ -2260,7 +2291,6 @@ fn build_seed(
         nodes_layers,
         nodes_reads,
         nodes_keyword_reads,
-        has_dynamic_activations,
         arithmetic,
     }
 }
@@ -3204,6 +3234,8 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         probe.clear();
                         after.instruction_range(&nodes[other], layer, probe, None, None);
                         instructions[ranges[a].clone()] != *probe.as_slice()
+                            || (layer == Layer::Ability
+                                && self.inheritance_changed(&after, &nodes[other], probe))
                     };
                     dependencies[a * n + b] = changed;
                     debug_assert!(
@@ -3220,6 +3252,8 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             *probe_objects = after.objects;
             *probe_views = after.owned_views;
         }
+        // Release shared details before applying the selected effects with Arc::make_mut.
+        probe_views.clear();
         if independent || animations {
             debug_assert!(!selected.is_empty());
             debug_assert!(selected
@@ -4087,6 +4121,69 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         }
     }
 
+    // CR 613.8a: equal instructions can still copy different abilities from
+    // the same recipients' donors. Compare while both layer views are live.
+    fn inheritance_changed(
+        &self,
+        after: &Self,
+        node: &EvalNode,
+        instructions: &[Instruction],
+    ) -> bool {
+        let Some(plan) = node.plan(self.seeds) else {
+            return false;
+        };
+        instructions.iter().any(|instruction| {
+            let Operation::InheritedActivated {
+                source:
+                    InheritedAbilitySource::Battlefield {
+                        who,
+                        different_name,
+                    },
+                predicate,
+            } = &plan.parts[instruction.part].1
+            else {
+                return false;
+            };
+            let source = node.source(self.seeds);
+            self.battlefield_donors(instruction.target, source, *who, *different_name, predicate)
+                .ne(after.battlefield_donors(
+                    instruction.target,
+                    source,
+                    *who,
+                    *different_name,
+                    predicate,
+                ))
+        })
+    }
+
+    fn battlefield_donors<'a>(
+        &'a self,
+        recipient: PermanentId,
+        source: NodeSource,
+        who: Actor,
+        different_name: bool,
+        predicate: &'a CardPredicate,
+    ) -> impl Iterator<Item = BattlefieldDonor<'a>> {
+        let controller = self.controller(recipient);
+        let name = self.view(recipient).name;
+        let query = self.layer_predicate(predicate, Some(source));
+        self.live.iter().filter_map(move |&donor| {
+            if donor == recipient
+                || !self.input.phased_in(donor)
+                || !who.includes(controller, self.controller(donor))
+                || !self.matches_in_layer(donor, &query)
+            {
+                return None;
+            }
+            let view = self.view(donor);
+            // A nameless object shares no name (CR 201.2a).
+            if different_name && !view.name.is_empty() && view.name == name {
+                return None;
+            }
+            Some(BattlefieldDonor { id: donor, view })
+        })
+    }
+
     fn for_each_ability_donor(
         &self,
         from: InheritedAbilitySource,
@@ -4121,6 +4218,8 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     }
                 }
             }
+            // Read from the layered views, not from card faces.
+            InheritedAbilitySource::Battlefield { .. } => {}
         }
     }
 
@@ -4256,6 +4355,41 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         }),
                 );
                 if has_activated {
+                    self.object_mut(id).dirty |= DIRTY_ACTIVATIONS;
+                }
+            }
+            Operation::InheritedActivated {
+                source:
+                    InheritedAbilitySource::Battlefield {
+                        who,
+                        different_name,
+                    },
+                predicate,
+            } => {
+                let mut activated = Vec::new();
+                for donor in
+                    self.battlefield_donors(id, ctx.source, *who, *different_name, predicate)
+                {
+                    let donated = key.donated_by(self.input.permanent(donor.id).object);
+                    // Slots are local to each donor so another donor leaving cannot renumber them.
+                    let abilities = donor.abilities().cloned().chain(donor.mana());
+                    for (slot, ability) in abilities.enumerate() {
+                        if activated.is_empty() {
+                            activated.reserve(self.live.len());
+                        }
+                        activated.push(EffectiveActivation {
+                            slot,
+                            acquired: Some(AbilityGrant {
+                                key: donated,
+                                attachment: ability.acquired.and_then(|grant| grant.attachment),
+                            }),
+                            ..ability
+                        });
+                    }
+                }
+                if !activated.is_empty() {
+                    let details = self.view_mut(id).details_mut();
+                    details.activated_abilities.extend(activated);
                     self.object_mut(id).dirty |= DIRTY_ACTIVATIONS;
                 }
             }
@@ -5713,6 +5847,31 @@ fn prepared_subtype_scope_matches_exact_names_and_keeps_other_restrictions() {
     let noncreature = CreatureSubtypeMatch::new(&["Food".into(), "Equipment".into()]);
     assert!(!noncreature.includes_creature_type);
     assert!(noncreature.set.contains("Equipment"));
+}
+
+#[cfg(test)]
+#[test]
+fn donor_dependency_compares_the_combined_fixed_tap() {
+    use crate::state::card::ManaAbility;
+    fn donor(view: &Characteristics) -> BattlefieldDonor<'_> {
+        BattlefieldDonor {
+            id: PermanentId(0),
+            view,
+        }
+    }
+    let mut split = Characteristics::default();
+    split.details_mut().mana_abilities = ["G", "R"]
+        .map(|mana| ManaAbility {
+            mana: Mana::parse(mana),
+        })
+        .into();
+    let mut combined = split.clone();
+    combined.details_mut().mana_abilities = vec![ManaAbility {
+        mana: Mana::parse("GR"),
+    }];
+    assert!(donor(&split) == donor(&combined));
+    combined.details_mut().mana_abilities.clear();
+    assert!(donor(&split) != donor(&combined));
 }
 
 #[cfg(test)]
