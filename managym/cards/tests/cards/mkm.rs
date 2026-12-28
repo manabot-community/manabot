@@ -3185,7 +3185,10 @@ mod part_1_compositions {
         spend_colorless(&mut s);
         settle_answering_may(&mut s, false);
         s.assert_life(0, 23);
-        assert_eq!(s.game().state.turn.history[0].foods_sacrificed, 1);
+        let history = &s.game().state.turn.history[0];
+        assert_eq!(history.permanents_sacrificed, 1);
+        assert_eq!(history.foods_sacrificed, 1);
+        assert_eq!(history.artifacts_sacrificed, 1);
         assert_eq!(s.zone_size(0, ZoneType::Battlefield), 0);
         assert_eq!(s.battlefield_permanents_named(0, "Dog Token").len(), 0);
     }
@@ -3973,6 +3976,7 @@ fn detectives_satchel_makes_a_thopter_only_after_you_sacrifice_an_artifact() {
     activate(&mut s, clues[0], 0);
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    assert_eq!(s.game().state.turn.history[0].foods_sacrificed, 0);
     assert!(offers_ability(&mut s, satchel, 0), "a Clue was sacrificed");
     activate(&mut s, satchel, 0);
     settle(&mut s);

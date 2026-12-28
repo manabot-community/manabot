@@ -2016,22 +2016,7 @@ pub(super) fn evaluate_board<T>(
         only_creature_ability_loss: removes_abilities
             && !has_effects
             && !has_attachments
-            && nodes.iter().all(|node| {
-                node.plan(seeds_slice).is_some_and(|plan| {
-                    plan.condition.is_none()
-                        && matches!(
-                            plan.parts.as_slice(),
-                            [(
-                                Layer::Ability,
-                                Operation::Modify(Modification::LoseAllAbilities)
-                            )]
-                        )
-                        && plan
-                            .scope
-                            .inclusive_predicate(Whose::default())
-                            .is_some_and(|p| *p == CardPredicate::creature())
-                })
-            }),
+            && only_creature_ability_loss(nodes, seeds_slice),
         global_added_colors,
         off_battlefield_creature_types,
         global_color_sources,
@@ -2040,6 +2025,27 @@ pub(super) fn evaluate_board<T>(
         command_static_sources,
         reads,
         keyword_reads,
+    })
+}
+
+#[cold]
+#[inline(never)]
+fn only_creature_ability_loss(nodes: &[EvalNode], seeds: &[Option<Arc<SourceSeed>>]) -> bool {
+    nodes.iter().all(|node| {
+        node.plan(seeds).is_some_and(|plan| {
+            plan.condition.is_none()
+                && matches!(
+                    plan.parts.as_slice(),
+                    [(
+                        Layer::Ability,
+                        Operation::Modify(Modification::LoseAllAbilities)
+                    )]
+                )
+                && plan
+                    .scope
+                    .inclusive_predicate(Whose::default())
+                    .is_some_and(|p| *p == CardPredicate::creature())
+        })
     })
 }
 

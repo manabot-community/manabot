@@ -2187,19 +2187,21 @@ impl Game {
         // Check the actual face that will appear, including its own statics.
         if self.layer_board().only_creature_ability_loss
             && self.state[object].masked_copy().is_none()
-            && self.state[object].face_under_mask().is_some_and(|face| {
-                !face.types.is_creature()
-                    && face.statics.iter().all(|ability| match ability {
-                        StaticAbility::Morph(_) | StaticAbility::Disguise(_) => true,
-                        StaticAbility::Continuous(effect) => {
-                            matches!(effect.scope, crate::state::card::StaticScope::Attached)
-                        }
-                        _ => false,
-                    })
-            })
+            && !self.is_phased_out(id)
         {
-            debug_assert!(!self.face_up_loses_abilities(id, object));
-            return false;
+            if let Some(face) = self.state[object].face_under_mask().filter(|face| {
+                face.statics.iter().all(|ability| match ability {
+                    StaticAbility::Morph(_) | StaticAbility::Disguise(_) => true,
+                    StaticAbility::Continuous(effect) => {
+                        matches!(effect.scope, crate::state::card::StaticScope::Attached)
+                    }
+                    _ => false,
+                })
+            }) {
+                let loses = face.types.is_creature();
+                debug_assert_eq!(loses, self.face_up_loses_abilities(id, object));
+                return loses;
+            }
         }
         self.face_up_loses_abilities(id, object)
     }

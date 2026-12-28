@@ -1207,11 +1207,13 @@ impl Object {
     }
 
     /// Face down (CR 708.2).
+    #[inline]
     pub fn is_face_down(&self) -> bool {
         self.face_under_mask().is_some()
     }
 
     /// The definition turn_face_up restores, which can differ from the backing card.
+    #[inline]
     pub fn face_under_mask(&self) -> Option<&PrintedCharacteristics> {
         Some(&self.form.as_deref()?.mask.as_ref()?.shown.1)
     }

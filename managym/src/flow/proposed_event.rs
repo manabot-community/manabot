@@ -3640,16 +3640,22 @@ impl Game {
                     }
                 }
                 if let Some((object_id, controller)) = pending.sacrifice {
-                    let was_food = self.recorded_object_matches_predicate(
-                        object_id,
-                        &CardPredicate::subtype("Food"),
-                        Asker::Rules,
-                    );
-                    let was_artifact = self.recorded_object_matches_predicate(
-                        object_id,
-                        &CardPredicate::card_type(CardType::Artifact),
-                        Asker::Rules,
-                    );
+                    let (was_food, was_artifact) =
+                        if let Some(id) = self.state.permanent_of(object_id) {
+                            self.with_layer_board(|board| {
+                                let view = board.view(id);
+                                (view.has_subtype("Food"), view.types.is_artifact())
+                            })
+                        } else if let Some(lki) = self.object_lki(object_id) {
+                            let facts = &lki.battlefield;
+                            (
+                                facts.subtypes.iter().any(|s| s == "Food"),
+                                facts.types.is_artifact(),
+                            )
+                        } else {
+                            let face = self.state.source_base(object_id).1;
+                            (face.has_subtype("Food"), face.types.is_artifact())
+                        };
                     let mut facts = [PlayerHistoryFact::PermanentsSacrificed; 3];
                     let mut recorded = 1;
                     if was_food {
