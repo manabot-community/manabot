@@ -11586,6 +11586,103 @@ mod richer_rooms {
         assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
     }
 
+    /// Meathook Massacre II, opponent branch: the dying creature's controller
+    /// may pay 3 life to keep it dead; declining returns it under your control.
+    #[test]
+    fn meathook_massacre_ii_returns_an_opponents_dying_creature_unless_they_pay() {
+        for pays in [false, true] {
+            let mut s = five_color_setup(&[MASSACRE, "Hill Giant", "Murder"]);
+            s.force_permanent_on_battlefield(0, MASSACRE);
+            let giant = put_onto_battlefield(&mut s, 1, "Hill Giant");
+            let murder = force_new_card_in_hand(&mut s, 0, "Murder");
+            s.set_player_mana_pool(0, "1BB");
+            cast_card(&mut s, murder);
+            assert!(s.choose_target(Target::Permanent(giant)));
+            resolve_top(&mut s);
+            for _ in 0..30 {
+                if s.action_space().kind == ActionSpaceKind::PayOrNot {
+                    break;
+                }
+                s.pass_priority();
+            }
+            assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+            choose(&mut s, |a| match a {
+                Action::PayCost { .. } => pays,
+                Action::Decline { .. } => !pays,
+                _ => false,
+            });
+            settle(&mut s);
+            if pays {
+                s.assert_life(1, 17);
+                assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+                assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+            } else {
+                s.assert_life(1, 20);
+                let mine = s.battlefield_permanents_named(0, "Hill Giant");
+                assert_eq!(mine.len(), 1, "returned under the Massacre's controller");
+                assert_eq!(counters_of(&s, mine[0], CounterKind::Finality), 1);
+            }
+        }
+    }
+
+    fn cast_at_player(s: &mut Scenario, spell: &str, mana: &str, target: usize) {
+        let card = force_new_card_in_hand(s, 0, spell);
+        s.set_player_mana_pool(0, mana);
+        cast_card(s, card);
+        assert!(s.choose_target(Target::Player(PlayerId(target))));
+        resolve_top(s);
+    }
+
+    /// Grimoire: "Whenever you gain life, draw that many cards."
+    #[test]
+    fn marina_vendrells_grimoire_draws_that_many_cards_when_you_gain_life() {
+        let mut s = five_color_setup(&[GRIMOIRE, "Lightning Helix"]);
+        s.force_permanent_on_battlefield(0, GRIMOIRE);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        cast_at_player(&mut s, "Lightning Helix", "RW", 1);
+        settle(&mut s);
+        // Helix leaves the hand; its 3 life gained draws three.
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 3);
+        s.assert_life(0, 23);
+    }
+
+    /// Grimoire: "Whenever you lose life, discard that many cards."
+    #[test]
+    fn marina_vendrells_grimoire_discards_that_many_cards_when_you_lose_life() {
+        let mut s = five_color_setup(&[GRIMOIRE, "Lightning Bolt", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, GRIMOIRE);
+        for _ in 0..4 {
+            force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        }
+        let hand = s.zone_size(0, ZoneType::Hand);
+        cast_at_player(&mut s, "Lightning Bolt", "R", 0);
+        for _ in 0..40 {
+            if !offered_cards(&s).is_empty() {
+                let c = offered_cards(&s)[0];
+                select_card(&mut s, c);
+            } else if s.action_space().kind == ActionSpaceKind::Priority
+                && s.game().state.stack_objects.is_empty()
+            {
+                break;
+            } else {
+                s.pass_priority();
+            }
+        }
+        s.assert_life(0, 17);
+        // The Bolt left the hand (hand + 1 - 1 from force_new), then 3 discarded.
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 3);
+    }
+
+    /// Grimoire: you don't lose at 0 or less life.
+    #[test]
+    fn marina_vendrells_grimoire_keeps_you_in_the_game_at_zero_life() {
+        let mut s = five_color_setup(&[GRIMOIRE]);
+        s.force_permanent_on_battlefield(0, GRIMOIRE);
+        s.game_mut().state.players[0].life = 0;
+        settle(&mut s);
+        assert!(!s.game().is_game_over(), "0 life alone does not lose");
+    }
+
     fn settle_paying(s: &mut Scenario) {
         for _ in 0..30 {
             if s.action_space().kind == ActionSpaceKind::PayOrNot {
