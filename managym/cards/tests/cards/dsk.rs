@@ -12392,8 +12392,14 @@ mod richer_rooms {
         cast_card(&mut s, card);
         settle(&mut s);
         assert_eq!(graveyard(&s), 0, "Rest in Peace exiles instead");
-        assert!(s.zone_size(0, ZoneType::Exile) >= 2, "milled cards are exiled");
-        assert!(s.zone_size(0, ZoneType::Hand) > hand, "the pair still draws");
+        assert!(
+            s.zone_size(0, ZoneType::Exile) >= 2,
+            "milled cards are exiled"
+        );
+        assert!(
+            s.zone_size(0, ZoneType::Hand) > hand,
+            "the pair still draws"
+        );
     }
 
     /// Chapter IV also targets Tamiyo planeswalker cards, and only those
