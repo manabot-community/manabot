@@ -2225,6 +2225,121 @@
     "text_box": "Reveal the top five cards of your library and separate them into two piles. An opponent chooses one of those piles. Put that pile into your hand and the other into your graveyard. Create a 0/0 colorless Thopter artifact creature token with flying, then put a +1/+1 counter on it for each card put into your graveyard this way."
   },
   {
+    "key": "mkm.kaya_spirits_justice",
+    "scryfall_id": "a2827593-4951-4ba7-b73e-c27de56f2606",
+    "notes": [
+      "CR 603.10a: the batch looks back at battlefield controller and type and at graveyard owner and type; tokens count, and a token that ceases in exile still triggers it but offers no card.",
+      "CR 707.2: the copy takes the exiled card's copiable values, not what it last was on the battlefield."
+    ],
+    "name": "Kaya, Spirits' Justice",
+    "mana_cost": "{2}{W}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Kaya"],
+    "loyalty": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "PutIntoExile",
+            "from": ["Battlefield", "Graveyard"],
+            "whose": "You",
+            "predicate": {"card_type": "Creature"},
+            "include_tokens": true,
+            "controlled_on_battlefield": true
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "token": true
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {
+                    "select": "Matching",
+                    "of": "Remembered",
+                    "predicate": {"card_type": "Creature"},
+                    "in_zone": "Exile"
+                  },
+                  "max": 1,
+                  "effects": [
+                    {
+                      "effect": "BecomeCopy",
+                      "what": "Target",
+                      "of": "Selected",
+                      "exceptions": [{"AddKeywords": ["flying"]}],
+                      "duration": "EndOfTurn"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 2}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "Surveil", "count": 2},
+          {
+            "effect": "SelectCards",
+            "from": {"select": "Each", "clause": {"zones": ["Graveyard"]}},
+            "min": 1,
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Exile"}]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateToken", "token": "token.spirit_1_1_wb_flying", "count": 1}]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -2}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1
+            }
+          },
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              },
+              "max": 1
+            }
+          },
+          {"effect": "Move", "what": "AllTargets", "to": "Exile"}
+        ]
+      }
+    ],
+    "text_box": "Whenever one or more creatures you control and/or creature cards in your graveyard are put into exile, you may choose a creature card from among them. Until end of turn, target token you control becomes a copy of it, except it has flying.\n+2: Surveil 2, then exile a card from a graveyard.\n+1: Create a 1/1 white and black Spirit creature token with flying.\n−2: Exile target creature you control. For each other player, exile up to one target creature that player controls."
+  },
+  {
     "key": "mkm.knife",
     "scryfall_id": "b6883788-e1ee-4ddd-add2-24d6bc367717",
     "name": "Knife",

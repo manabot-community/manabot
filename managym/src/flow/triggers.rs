@@ -14,7 +14,7 @@ use crate::{
     cards::content_pack::default_content_pack,
     flow::{
         combat::AttackTarget,
-        event::{BlockerStatus, CombatPlayerHit, DamageTarget, EventKind, GameEvent},
+        event::{BlockerStatus, CombatPlayerHit, DamageTarget, EventKind, ExiledMove, GameEvent},
         functioning_abilities::{trigger_functions_in_hand, StaticSource},
         game::{Game, GameState},
         presentation::{FactId, MoveEnd},
@@ -1439,15 +1439,18 @@ impl Game {
                 departed,
                 from: Some(from),
                 to: ZoneType::Exile,
+                controller,
                 ..
-            } if *from != ZoneType::Exile
-                && matches!(
+            } if *from != ZoneType::Exile => Some(ExiledMove {
+                arrived: *object_id,
+                departed: departed.unwrap_or(*object_id),
+                from: *from,
+                controller: *controller,
+                is_card: matches!(
                     self.state.objects.provenance(*object_id),
                     Some((_, _, ObjectKind::Card))
-                ) =>
-            {
-                Some((departed.unwrap_or(*object_id), *from))
-            }
+                ),
+            }),
             _ => None,
         });
         let kind = EventMask::of(EventKind::CardsExiled);
@@ -2595,20 +2598,47 @@ impl Game {
                     MoveEnd::Departed,
                 );
             }
-            (TriggerCondition::PutIntoExile { from, whose }, GameEvent::CardsExiled { cards }) => {
-                let matching: Vec<_> =
-                    cards
-                        .iter()
-                        .filter(|(_, zone)| from.contains(*zone))
-                        .filter(|(card, _)| {
-                            whose.is_any()
-                                || self.state.objects.provenance(*card).is_some_and(
-                                    |(_, owner, _)| whose.includes(source_controller, owner),
-                                )
-                        })
-                        .map(|&(card, _)| card)
-                        .collect();
-                emit_moves(matching, MoveEnd::Departed);
+            (
+                TriggerCondition::PutIntoExile {
+                    from,
+                    whose,
+                    predicate,
+                    include_tokens,
+                    controlled_on_battlefield,
+                },
+                GameEvent::CardsExiled { cards },
+            ) => {
+                let matching: Vec<_> = cards
+                    .iter()
+                    .filter(|moved| from.contains(moved.from))
+                    .filter(|moved| moved.is_card || *include_tokens)
+                    .filter(|moved| {
+                        if whose.is_any() {
+                            return true;
+                        }
+                        if *controlled_on_battlefield && moved.from == ZoneType::Battlefield {
+                            return whose.includes(source_controller, moved.controller);
+                        }
+                        self.state
+                            .objects
+                            .provenance(moved.arrived)
+                            .is_some_and(|(_, owner, _)| whose.includes(source_controller, owner))
+                    })
+                    .filter(|moved| {
+                        predicate.is_default()
+                            || self.recorded_object_matches_predicate(
+                                if moved.from == ZoneType::Battlefield {
+                                    moved.departed
+                                } else {
+                                    moved.arrived
+                                },
+                                predicate,
+                                Asker::Source(source_object),
+                            )
+                    })
+                    .map(|moved| moved.arrived)
+                    .collect();
+                emit_moves(matching, MoveEnd::Arrived);
             }
             (
                 TriggerCondition::DealsCombatDamage {

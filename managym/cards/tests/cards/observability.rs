@@ -2084,6 +2084,9 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::PutIntoExile {
             from: managym::state::zone::ZoneSet::of(&[ZoneType::Graveyard, ZoneType::Battlefield]),
             whose: Actor::AnyPlayer,
+            predicate: CardPredicate::creature(),
+            include_tokens: true,
+            controlled_on_battlefield: true,
         },
         TriggerCondition::PutIntoLibrary,
         TriggerCondition::DealsCombatDamage {

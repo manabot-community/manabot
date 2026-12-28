@@ -1053,7 +1053,13 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             "Whenever one or more cards are put into a library from anywhere other than a library"
                 .to_string()
         }
-        TriggerCondition::PutIntoExile { from, whose } => {
+        TriggerCondition::PutIntoExile {
+            from,
+            whose,
+            predicate,
+            include_tokens,
+            controlled_on_battlefield,
+        } => {
             let zones: Vec<_> = from.iter().map(|zone| match zone {
                 ZoneType::Graveyard => "graveyards".to_string(),
                 ZoneType::Battlefield => "the battlefield".to_string(),
@@ -1061,11 +1067,17 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             }).collect();
             let owned = match whose {
                 Actor::AnyPlayer => "",
+                Actor::You if *controlled_on_battlefield => " you control or own",
                 Actor::You => " you own",
                 Actor::Opponent => " an opponent owns",
             };
+            let noun = match (*include_tokens, predicate.is_default()) {
+                (true, true) => "cards and tokens".to_string(),
+                (false, true) => "cards".to_string(),
+                (_, false) => predicate_description(predicate, "objects"),
+            };
             format!(
-                "Whenever one or more cards{owned} are put into exile from {}",
+                "Whenever one or more {noun}{owned} are put into exile from {}",
                 zones.join(" and/or ")
             )
         }

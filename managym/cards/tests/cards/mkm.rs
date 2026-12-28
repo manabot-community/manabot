@@ -5690,3 +5690,88 @@ mod turn_history_cases {
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
     }
 }
+
+/// Kaya, Spirits' Justice: the filtered, token-inclusive exile batch (CR 603.10a).
+mod kaya_exile_batch {
+    use crate::support::{
+        game::{
+            five_color_setup, force_new_card_in_hand, move_card, pin_library_top,
+            planeswalker_with_loyalty, Scenario,
+        },
+        inspect::{keywords, stack_text, zone_of},
+        play::{activate, choose, resolve_top, select_card, settle},
+    };
+    use managym::agent::action::Action;
+    use managym::state::{
+        card::Keyword,
+        game_object::{PermanentId, PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    const KAYA: &str = "Kaya, Spirits' Justice";
+
+    fn pt(s: &Scenario, id: PermanentId) -> (i32, i32) {
+        s.game().characteristics(id).pt()
+    }
+
+    fn token(s: &mut Scenario) -> PermanentId {
+        s.game_mut()
+            .create_token("token.spirit_1_1_wb_flying", PlayerId(0))
+            .unwrap()
+    }
+
+    /// Kaya's -2 exiles my Ogre and their Giant; only mine triggers, the token
+    /// becomes a copy of the exiled card with flying, and it reverts at end of turn.
+    #[test]
+    fn exiled_creature_becomes_a_flying_copy_until_end_of_turn() {
+        let mut s = five_color_setup(&[KAYA, "Gray Ogre", "Hill Giant"]);
+        let kaya = planeswalker_with_loyalty(&mut s, KAYA, 3);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let spirit = token(&mut s);
+        let ogre_object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+        activate(&mut s, kaya, 2);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::Permanent(giant)));
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(spirit)));
+        resolve_top(&mut s);
+        select_card(&mut s, ogre_object);
+        settle(&mut s);
+        assert_eq!(pt(&s, spirit), (2, 2), "a Gray Ogre copy");
+        assert!(keywords(&s, spirit).has(Keyword::Flying));
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::End);
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+        assert_eq!(pt(&s, spirit), (1, 1), "reverts to the Spirit");
+    }
+
+    /// +2: a creature card of mine exiled from a graveyard triggers; theirs does not.
+    #[test]
+    fn graveyard_exile_triggers_only_for_my_creature_cards() {
+        for (owner, triggers) in [(0usize, true), (1, false)] {
+            let mut s = five_color_setup(&[KAYA, "Gray Ogre", "Plains", "Forest"]);
+            let kaya = planeswalker_with_loyalty(&mut s, KAYA, 3);
+            let spirit = token(&mut s);
+            let card = force_new_card_in_hand(&mut s, owner, "Gray Ogre");
+            move_card(&mut s, card, ZoneType::Graveyard);
+            pin_library_top(&mut s, 0, &["Plains", "Forest"]);
+            activate(&mut s, kaya, 0);
+            resolve_top(&mut s);
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            // Order the two kept cards, then pick the graveyard card to exile.
+            s.step_action(0);
+            s.step_action(0);
+            select_card(&mut s, card);
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+            // A trigger asks for its token before it is put on the stack.
+            let asked = s.choose_target(Target::Permanent(spirit));
+            assert_eq!(asked, triggers, "owner {owner}: {}", stack_text(&s));
+            if triggers {
+                resolve_top(&mut s);
+                select_card(&mut s, card);
+                settle(&mut s);
+                assert_eq!(pt(&s, spirit), (2, 2), "copy of the exiled Gray Ogre");
+            }
+        }
+    }
+}
