@@ -1,17 +1,23 @@
 at: 6027e9df20acf1eed89a4a46f9502c1cd66c43a8
 first:
   - path: managym/cards/data/dsk.json
-    why: The five new cards and Shard token
+    why: The five new Duskmourn creatures
+  - path: managym/cards/data/tokens.json
+    why: Predefined Shard enchantment token
   - path: managym/state/src/
     why: New state vocabulary the cards use
   - path: managym/src/flow/layers.rs
-    why: Marvin's battlefield ability sharing
+    why: Marvin battlefield ability sharing and dependency probes
   - path: managym/src/flow/
-    why: Engine behavior behind the primitives
+    why: Engine behavior behind the five primitives
+  - path: managym/src/policy_input/
+    why: Policy input projections for new prompts and facts
   - path: managym/cards/tests/cards/dsk.rs
-    why: Card behavior tests
+    why: Card behavior and Oracle ruling tests
 hide:
   - path: tests/public_api.json
     why: Regenerated API snapshot
   - path: protocol/
-    why: Regenerated schema
+    why: Regenerated experience schema
+  - path: managym/tests/fixtures/scryfall_cards/
+    why: Regenerated Scryfall metadata fixtures
