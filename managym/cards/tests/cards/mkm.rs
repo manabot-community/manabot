@@ -5783,6 +5783,31 @@ mod kaya_exile_batch {
         );
     }
 
+    /// CR 603.10a: a creature card leaves my graveyard face down or face up;
+    /// the trigger reads the face-up card it was, not the nameless object.
+    #[test]
+    fn graveyard_creature_exiled_face_down_still_triggers() {
+        for face_down in [false, true] {
+            let mut s = five_color_setup(&[KAYA, "Gray Ogre"]);
+            let _kaya = planeswalker_with_loyalty(&mut s, KAYA, 3);
+            let spirit = token(&mut s);
+            let card = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+            let card = move_card(&mut s, card, ZoneType::Graveyard);
+            if face_down {
+                s.game_mut().scenario_exile_face_down(card).expect("moved");
+            } else {
+                move_card(&mut s, card, ZoneType::Exile);
+            }
+            s.pass_priority();
+            assert!(
+                s.choose_target(Target::Permanent(spirit)),
+                "face_down={face_down}: {:?} {}",
+                s.action_space().kind,
+                stack_text(&s)
+            );
+        }
+    }
+
     /// +2: a creature card of mine exiled from a graveyard triggers; theirs does not.
     #[test]
     fn graveyard_exile_triggers_only_for_my_creature_cards() {
