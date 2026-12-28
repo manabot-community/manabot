@@ -958,6 +958,41 @@
     "text_box": "({T}: Add {R} or {W}.)\nThis land enters tapped.\nWhen this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
   },
   {
+    "key": "mkm.eliminate_the_impossible",
+    "scryfall_id": "486f1cc2-c162-448e-91a9-577d7d796584",
+    "name": "Eliminate the Impossible",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "Investigate", "token": "token.clue"},
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "card_type": "Creature"
+          }
+        },
+        "modification": {"ModifyPt": {"power": -2, "toughness": 0}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "Unsuspect",
+        "what": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "card_type": "Creature"
+          }
+        }
+      }
+    ],
+    "text_box": "Investigate. Creatures your opponents control get -2/-0 until end of turn. If any of them are suspected, they're no longer suspected. (To investigate, create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
+  },
+  {
     "key": "mkm.escape_tunnel",
     "scryfall_id": "93ddde4f-d35e-4128-8f43-d0eadbd715de",
     "name": "Escape Tunnel",
@@ -2145,6 +2180,42 @@
     "text_box": "When this creature enters, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
   },
   {
+    "key": "mkm.officious_interrogation",
+    "scryfall_id": "a433ca4c-82d0-4e49-bc8e-98e18dd174e9",
+    "name": "Officious Interrogation",
+    "mana_cost": "{W}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "AnyPlayer"}, "max": 2},
+        "effects": [
+          {
+            "effect": "Repeat",
+            "count": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "controller": "TargetPlayer"
+              }
+            },
+            "then": {"effect": "Investigate", "token": "token.clue"}
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "target": "BeyondFirst",
+        "change": {"Increase": {"Mana": "{W}{U}"}}
+      }
+    ],
+    "text_box": "This spell costs {W}{U} more to cast for each target beyond the first.\nChoose any number of target players. Investigate X times, where X is the total number of creatures those players control."
+  },
+  {
     "key": "mkm.on_the_job",
     "scryfall_id": "48b92629-4196-4943-91fd-8c8d5f3fcaef",
     "name": "On the Job",
@@ -2467,24 +2538,6 @@
       {"effect": "Suspect", "what": {"ClauseTarget": 1}}
     ],
     "text_box": "Counter target spell unless its controller pays {2}.\nSuspect up to one target creature. (A suspected creature has menace and can't block.)"
-  },
-  {
-    "key": "mkm.eliminate_the_impossible",
-    "scryfall_id": "486f1cc2-c162-448e-91a9-577d7d796584",
-    "name": "Eliminate the Impossible",
-    "mana_cost": "{1}{U}",
-    "types": ["Instant"],
-    "spell_effects": [
-      {"effect": "Investigate", "token": "token.clue"},
-      {
-        "effect": "ApplyContinuous",
-        "affected": {"select": "Each", "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "Opponent"}, "card_type": "Creature"}},
-        "modification": {"ModifyPt": {"power": -2, "toughness": 0}},
-        "duration": "EndOfTurn"
-      },
-      {"effect": "Unsuspect", "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "Opponent"}, "card_type": "Creature"}}}
-    ],
-    "text_box": "Investigate. Creatures your opponents control get -2/-0 until end of turn. If any of them are suspected, they're no longer suspected. (To investigate, create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
   },
   {
     "key": "mkm.reenact_the_crime",

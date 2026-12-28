@@ -692,6 +692,7 @@ fn static_cost_description(modifier: &CostModification) -> String {
     let target = match target {
         None => String::new(),
         Some(CostTarget::This) => " that target this".into(),
+        Some(CostTarget::BeyondFirst) => " for each target beyond the first".into(),
         Some(CostTarget::Matching {
             predicate,
             whose,

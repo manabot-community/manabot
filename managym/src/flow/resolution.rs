@@ -626,8 +626,20 @@ impl<'a> GameValueEnv<'a> {
                         [PlayerId(0), PlayerId(1)].map(|seat| seat == player)
                     }
                     Some(BoundController::TargetPlayer) => {
-                        let target = game.present_primary_target(frame?);
-                        [PlayerId(0), PlayerId(1)].map(|seat| target == Some(Target::Player(seat)))
+                        // CR 608.2b: every still-legal target player of the clause.
+                        let frame = frame?;
+                        let mut seats = [false; 2];
+                        for slot in frame.active_targets() {
+                            if let Target::Player(seat) = slot.target {
+                                seats[seat.0] |= game.target_is_present(slot.target);
+                            }
+                        }
+                        if frame.active_targets().next().is_none() {
+                            let target = game.present_primary_target(frame);
+                            seats = [PlayerId(0), PlayerId(1)]
+                                .map(|seat| target == Some(Target::Player(seat)));
+                        }
+                        seats
                     }
                     Some(BoundController::ChosenPlayer) => {
                         let chosen = self

@@ -5244,3 +5244,38 @@ fn a_suspected_creature_keeps_its_designation_and_abilities_through_phasing() {
     // CR 702.26d: the Layer 6 records survive phasing out too.
     assert_eq!(s.game().effects_on(ogre).count(), 2);
 }
+
+#[test]
+fn officious_interrogation_charges_per_extra_target_and_counts_both_players_creatures() {
+    use crate::support::{game::force_new_card_in_hand, play::cast_card};
+    let mut s = five_color_setup(&["Officious Interrogation", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let spell = force_new_card_in_hand(&mut s, 0, "Officious Interrogation");
+    // {W}{U} + {W}{U} for the second target (CR 601.2f).
+    s.set_player_mana_pool(0, "WUWU");
+    cast_card(&mut s, spell);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 3);
+}
+
+#[test]
+fn officious_interrogation_with_one_target_costs_only_its_printed_cost() {
+    use crate::support::{game::force_new_card_in_hand, play::cast_card};
+    let mut s = five_color_setup(&["Officious Interrogation", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let spell = force_new_card_in_hand(&mut s, 0, "Officious Interrogation");
+    s.set_player_mana_pool(0, "WU");
+    cast_card(&mut s, spell);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(
+        !s.choose_target(Target::Player(PlayerId(0))),
+        "a second target would cost {{W}}{{U}} more"
+    );
+}

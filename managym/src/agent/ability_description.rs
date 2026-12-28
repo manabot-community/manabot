@@ -5645,6 +5645,7 @@ fn ability_cost_modification_description(modifier: &CostModification) -> String 
     let target = match &modifier.target {
         None => String::new(),
         Some(CostTarget::This) => " if it targets this".into(),
+        Some(CostTarget::BeyondFirst) => " for each target beyond the first".into(),
         Some(CostTarget::Matching {
             predicate,
             whose,
