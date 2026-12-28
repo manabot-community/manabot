@@ -21,5 +21,5 @@ e4ecfccd-b8b4-4b18-b989-30de79b4971e	slice-2-counters-and-turn-count	-	Detective
 fa2a275a-a28b-45cd-b8ca-a93247ff59bc	slice-2-counters-and-turn-count	targets-exclude-triggering	Illicit Masquerade
 104565b1-2db8-4c01-ae3d-14087768be45	slice-3-disguise	-	Concealed Weapon
 e7b746c8-1b32-42ed-8328-4e16274209d8	slice-4-linked-evidence-and-bottom-of-library	-	Kylox's Voltstrider
-8186a992-9065-4a7f-bb00-1c20e01e8fb6	slice-5-mana-collect-evidence	-	Cryptex
-79d577a8-53c0-4220-bc0e-70764d72d5fd	slice-6-secret-choice	-	A Killer Among Us
+8186a992-9065-4a7f-bb00-1c20e01e8fb6	slice-5-mana-collect-evidence	mana-ability-collect-evidence-cost	Cryptex
+79d577a8-53c0-4220-bc0e-70764d72d5fd	slice-6-secret-choice	secret-choice-reveal-payment	A Killer Among Us

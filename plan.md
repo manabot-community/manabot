@@ -1,5 +1,52 @@
 # MKM 1 — Murders at Karlov Manor enchantments, artifacts, lands and planeswalkers (part 1 of 2, 24 cards)
 
+## Review targets
+
+Recorded from `card-review` pass 1 (`concept-review.page.html`). All items below must pass before returning `advance`:
+
+1. **Disguise vs. Manifest / Morph separation (CR 701.40a, 702.37c, 702.168a)**
+   - Keep `PrintedCharacteristics::morph()` and add `PrintedCharacteristics::disguise()` alongside `face_down_cost()` in `managym/state/src/card.rs`.
+   - In `managym/src/flow/proposed_event.rs` (`EntryFace::played_as`), map `SpellProfile::FaceDown` to `EntryFace::Cloaked` when `card.retained_base().1.disguise().is_some()` and `EntryFace::FaceDown` otherwise.
+   - Revert `managym/src/flow/zones.rs:90-91, 1694` so `EntryFace::FaceDown` always produces `PrintedCharacteristics::face_down()` (plain 2/2, no ward `{2}`). Add a witness confirming a **manifested** `Concealed Weapon` does NOT have ward `{2}`.
+   - In `managym/src/flow/selection_sampling.rs`, split `HiddenSlots` cast face-down slots by `is_cloaked()` into `morphs` (filled only by `morph().is_some()`) and `disguises` (filled only by `disguise().is_some()`), so possible-world sampling never deals a Morph card into a public ward-`{2}` Disguise slot or vice versa. Add a sampling unit test covering both directions.
+2. **Disguise / Morph ability-loss turn-up rule (CR 702.168e, 702.37e; Ruling `5208004a2c18`)**
+   - In `managym/src/flow/action.rs:2140-2167` (`turn_up_mana_costs`), gate `face_down_cost()` (Morph/Disguise) so a permanent whose face-up state would lose all abilities (e.g., an effect removing abilities from the permanent such as `Imprisoned in the Moon` / `Witness Protection` / `Humility` on a creature, while checking CR 702.168e that creature-only ability loss like `Dress Down` does not stop a noncreature face-up card like `Concealed Weapon`) cannot be turned face up via Morph/Disguise, while preserving creature mana-cost turn-up for manifested/cloaked cards (`f7668a2d0cd6`).
+   - Update `mkm.jsonl` to resolve `5208004a2c18` and `68f0e811c54a` on `mkm.cryptic_coat` alongside `mkm.concealed_weapon` with passing witnesses.
+3. **Blood Spatter Analysis reflexive trigger guard (CR 603.12; Ruling `418e87304f46`)**
+   - In `managym/cards/data/mkm.json:158-176`, wrap `WhenYouDo` in `{"effect": "If", "condition": "Moved", "then": [...]}` so removing/externally sacrificing Blood Spatter Analysis before its death trigger resolves cannot still fire the reflexive return trigger.
+4. **Unblock and author `Illicit Masquerade` (removes false blocker & orphaned `CounterKind::Impostor`)**
+   - Clear `blocked_on` for `Illicit Masquerade` in `.lf/scratch/batch.tsv` (keep `Cryptex` and `A Killer Among Us` blocked on their cross-engine mechanics: `mana-ability-collect-evidence-cost` and `secret-choice-reveal-payment`).
+   - Author `mkm.illicit_masquerade` in `managym/cards/data/mkm.json` using existing `TargetRelation::OtherThanTriggering` (`managym/src/flow/resolution.rs:9527-9586`, cf. `managym/cards/data/blb.json:5022`).
+   - Add directed witnesses covering ruling `3fb6bf1849e7`: impostor counter placed by another copy triggers; dying creature is excluded from targets; dying creature leaving graveyard before resolution still returns the other target; token with impostor counter dies and still returns another creature card.
+5. **Hot-path allocation, printing ID, receipt copy hygiene, and consumer schema sync**
+   - `managym/src/flow/proposed_event.rs:3651`: replace `let mut facts = vec![...]` with a zero-allocation stack array `[PlayerHistoryFact; 3]` or static-slice `match (was_food, was_artifact)`.
+   - `managym/cards/data/mkm.json:1195`: fix `mkm.kylox_s_voltstrider` `scryfall_id` from extended-art `#417` (`7b524c71-c2ac-4a08-8ab7-27b1c232a359`) to main-set `#215` (`86a8a1af-b1cf-47fc-ab42-7efa07a1c95b`).
+   - `managym/state/src/payment.rs:318`: exclude `Toward::LinkedGraveyardExile` alongside `Toward::LinkedExile | Toward::Delve` in `PaymentReceipt::without_mana`, and add a `Toward::LinkedGraveyardExile` case in `managym/src/agent/effect_execution.rs:3686`.
+   - `managym/__init__.pyi`, `academy/ui/src/lib/types.ts`, and `tests/semantic/test_text_observation.py:2609`: add `artifacts_sacrificed`.
+   - `managym/cards/tests/cards/mkm.rs:565-567`: remove leftover debug `eprintln!` lines from `delney_doubles_ardents_trigger_when_a_manifest_enters`.
+6. **Complete missing directed & ruling witnesses (Phase/Forge/XMage scenarios)**
+   - `Concealed Weapon`: ward `{2}` triggers when opponent targets it face down; opponent `Observation` hides name/cost/disguise cost on stack and battlefield; turning face up is a special action (no stack, keeps tap/attachments, no ETB); turning face up with 0 creatures controlled (`d5d545cb95b8`); illegal attach target leaves it unattached (`fa50267d1a60`); cloaked `Concealed Weapon` turns up for disguise cost (`68f0e811c54a`).
+   - `Assemble the Players`: casting `Concealed Weapon` face down from top of library (`44f6be6c784a`); private top peek (`9662d62eaa0e`); flicker/two copies grant separate uses (`b09240c3010f`); new top stays hidden while casting (`d286db460675`).
+   - `Blood Spatter Analysis`: reflexive trigger can target creature just milled by the trigger (`41350cdb9450`); external sacrifice/removal does not fire reflexive (`418e87304f46`); 5th counter added outside trigger does not sacrifice (`f207509f19ae`); batched multi-creature death adds only 1 counter.
+   - `Expedited Inheritance`: opponent actually plays an exiled spell and land on THEIR next turn and the grant expires after their next turn (`67ca8c5fce24`, XMage `ExpeditedInheritanceTest`).
+   - `Kylox's Voltstrider`: casting a **sorcery** during attack trigger (`9a19a1ee7081`); **countered** spell still goes to bottom of owner's library (CR 614.1a); replacement ordering with `Rest in Peace` (CR 616.1).
+   - `Polygraph Orb`: opponent with cards in hand and a creature on board can choose discard, sacrifice, or lose 3 life (`01d41c7a6672`); cannot activate CollectEvidence(3) with graveyard MV < 3 (`51513c97d58d`/`6241b69a09d3`).
+   - `Connecting the Dots`: neither player sees face-down exiled cards (`Observation` viewer privacy); discarding empty hand is legal (`3a941c527ad8`); two copies keep separate exile piles (`267434ad4d71`).
+   - Missing printed-ability checks: `Candlestick` (+1/+1 + attack trigger `Surveil 2`), `Lead Pipe` (equipped creature dies -> opponent loses 1 life), `Rope` (cannot be double-blocked; + Menace makes creature unblockable, `ddd0e0b1b785`), `Soul Enervation` (ETB `-4/-4` until EOT), `Magnifying Glass` (`{T}: Add {C}`), `Krovod Haunch` (`{2}, {T}, Sac: Gain 3 life` Food ability & `foods_sacrificed`, `69ddca486ff1`), `Lost in the Maze` (`X = 0` resolves with 0 targets; untapping loses hexproof), `Thinking Cap` (Equip `{3}` on non-Detective).
+7. **Rebuild, refresh fixtures/printings, close Oracle rulings ledger, and run full handoff checks**
+   - Format catalog (`MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog`), `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --all-features` under the dual locks.
+   - Rebuild `managym/_managym*.so` (`uv run --no-sync python scripts/build_managym_extension.py`), run `refresh_printings.py` and `refresh_card_fixture.py` with the pinned Scryfall snapshot (verify whether `cn2.tsv`/`eoe.tsv` diffs remain clean under `test_check_scryfall.py`).
+   - Populate `managym/tests/fixtures/oracle_rulings/{mkm.jsonl, mkm.none.txt, soi.jsonl}` for all 22 authored cards so `scripts/rulings_census.py --set mkm --set soi` exits 0 with 0 missing/stale rows.
+   - Pass every handoff check under `## Slices -> Final slice handoff checks` (including `coverage.py report --batch .lf/scratch/batch.tsv`, `judge_qa_census.py check`, `conformance_tests`, `rules_tests` (`oracle_rulings`, `mechanic_rulings`, `cr_citations`), `state_edit`, `test_text_observation.py`, `test_experience_protocol.py`, `test_check_scryfall.py`, `test_card_coverage_audit.py`, `test_input_readings.py`, `test_effect_vocabulary.py`, `test_admission.py`, `test_pinned_pilot.py`) and record the passing commit + ledger counts in `plan.md`.
+
+## Deferred findings
+
+For `ship-review` (below the `## Review targets` bar for this Task):
+
+- **`PaymentCost::CollectEvidenceLinked(u16)` wire fold (0.5.0):** Fold into `PaymentCost::CollectEvidence { min_value, linked }` on the next minor bump (`0.5.0`) so `0.4.x` serialized tuple JSON (`{"CollectEvidence": N}`) stays patch-clean.
+- **Disguise offer wording polish:** `face_down_label` in `managym/src/flow/action.rs:3521` currently renders `"Cast X face down for {3}"` for both Morph and Disguise. Optional follow-up: note `"(disguise, ward {2})"` in human offer text if desired; `PolicyInput` already distinguishes them via `StaticAbility::Disguise` on the card node.
+- **Cross-engine blocked cards (2 of 24):** `Cryptex` (`8186a992-9065-4a7f-bb00-1c20e01e8fb6`, `mana-ability-collect-evidence-cost` — requires mana-solver extension across `flow/mana.rs`, `matcher.rs`, `coupled.rs`, `preview.rs`) and `A Killer Among Us` (`79d577a8-53c0-4220-bc0e-70764d72d5fd`, `secret-choice-reveal-payment` — requires `ObjectForm` secret-choice state/hash, viewer-redacted observation schema, `PaymentCost::RevealChosen`, and possible-world resampling). Keep `blocked_on` in `.lf/scratch/batch.tsv` and list both cards and dependencies in the PR body.
+
 ## Build, lock, and verification rules (carry across every pass)
 
 - **Host & build cache**: `mini-heart`, `sccache`, one shared native build slot.
@@ -422,3 +469,10 @@
 ## Pass 11
 - Added `mkm::kylox_s_voltstrider_collect_evidence_6_requires_mv6` (rulings 51513c97d58d/6241b69a09d3); `--test m kylox` 2/2. Trap: Hill Giant is MV4, use Gray Ogre (3).
 - Still open: countered-spell bottom + Rest in Peace witnesses (low priority), slice 5 Cryptex (inline CollectEvidence mana cost), slice 6 A Killer Among Us, Illicit Masquerade (blocked_on targets-exclude-triggering), final handoff checks.
+
+## Pass 12 — routing (no code changed)
+
+- Slice 5 (Cryptex) and slice 6 (A Killer Among Us) both need cross-engine changes (mana solver: `flow/mana.rs` 10k lines + `matcher/coupled/preview`, `ManaActivation` shape; secret choice: `ObjectForm` hash, `PaymentCost::RevealChosen`, possible-world resampling). Marked `blocked_on` in batch.tsv: `mana-ability-collect-evidence-cost`, `secret-choice-reveal-payment`. Plan sections above hold the design; no edits were started.
+- Illicit Masquerade stays blocked_on `targets-exclude-triggering`.
+- Still open (non-blocked, low priority): slice-4 witnesses (countered-spell-bottoms, Rest in Peace ordering).
+- Final handoff checks still deferred (clippy, .so rebuild, printings/fixture refresh, judge_qa_census, coverage report, rulings census, Python text_observation tests). Pass 11's post-`cargo fmt` rewrap of mkm.rs/payment.rs was not re-verified.
