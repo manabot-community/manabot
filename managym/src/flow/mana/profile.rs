@@ -372,6 +372,7 @@ impl PaymentProfileBuilder {
             | OffBattlefieldCharacteristics { .. }
             | TriggeredGrant(_)
             | UntapsDuringOtherUntapSteps
+            | UntapsPermanentsDuringOtherUntapSteps(_)
             | MayNotUntap
             | UntapLimit { .. }
             | MayExertAsAttacks { .. }

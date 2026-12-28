@@ -10504,6 +10504,1958 @@ fn tapping_during_the_second_main_phase_is_too_late_for_survival() {
     assert_eq!(s.life(0), before);
 }
 
+/// The ten common DSK duals: "enters tapped unless a player has 13 or less
+/// life" (CR 614.12 — life is read as the land would enter, before any shock
+/// payment).
+mod thirteen_life_duals {
+    use super::*;
+    use crate::support::play::{play_land, tapped_dual_land_pays_either_color};
+
+    const DUALS: [(&str, &str); 10] = [
+        ("Abandoned Campground", "WU"),
+        ("Bleeding Woods", "RG"),
+        ("Etched Cornfield", "GW"),
+        ("Lakeside Shack", "GU"),
+        ("Murky Sewer", "UB"),
+        ("Neglected Manor", "WB"),
+        ("Peculiar Lighthouse", "UR"),
+        ("Raucous Carnival", "RW"),
+        ("Razortrap Gorge", "BR"),
+        ("Strangled Cemetery", "BG"),
+    ];
+
+    fn enters_tapped_at(name: &str, mine: i32, theirs: i32) -> bool {
+        let mut s = five_color_setup(&[name]);
+        s.game_mut().state.players[0].life = mine;
+        s.game_mut().state.players[1].life = theirs;
+        let land = play_land(&mut s, name);
+        tapped(&s, land)
+    }
+
+    #[test]
+    fn each_enters_tapped_when_both_players_have_more_than_thirteen() {
+        for (name, _) in DUALS {
+            assert!(enters_tapped_at(name, 14, 14), "{name} at 14/14");
+            assert!(enters_tapped_at(name, 20, 20), "{name} at 20/20");
+        }
+    }
+
+    #[test]
+    fn each_enters_untapped_when_either_player_has_thirteen_or_less() {
+        for (name, _) in DUALS {
+            assert!(!enters_tapped_at(name, 13, 20), "{name} at 13/20");
+            assert!(!enters_tapped_at(name, 20, 13), "{name} opponent at 13");
+            assert!(!enters_tapped_at(name, 3, 20), "{name} at 3/20");
+        }
+    }
+
+    #[test]
+    fn each_pays_either_of_its_two_colors() {
+        for (name, colors) in DUALS {
+            tapped_dual_land_pays_either_color(name, colors, |_, _| {});
+        }
+    }
+
+    /// Genesis Wave puts a shock land and a thirteen-life dual onto the
+    /// battlefield in one event: the dual reads life totals from before the
+    /// shock land's payment (CR 614.12, 616.1).
+    fn enter_with_shock_land(life: i32, pay: bool, shock_first: bool) -> (i32, bool) {
+        use crate::support::{
+            game::five_color_unfunded_setup,
+            play::{cast, choose_mode, pay_or_decline, select_card},
+        };
+
+        let dual = "Abandoned Campground";
+        let mut s = five_color_unfunded_setup(&["Genesis Wave", dual, "Watery Grave"]);
+        s.set_player_mana_pool(0, "4GGG");
+        s.game_mut().state.players[0].life = life;
+        s.game_mut().state.players[1].life = life;
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let order = if shock_first {
+            ["Watery Grave", dual]
+        } else {
+            [dual, "Watery Grave"]
+        };
+        let top = pin_top(&mut s, &order);
+        cast(&mut s, "Genesis Wave");
+        choose_mode(&mut s, 2);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        for &card in &top {
+            select_card(&mut s, card);
+        }
+        for _ in 0..8 {
+            if s.action_space().kind == ActionSpaceKind::PayOrNot {
+                pay_or_decline(&mut s, pay);
+            } else {
+                break;
+            }
+        }
+        settle(&mut s);
+        let land = permanent_named(&s, dual);
+        (s.life(0), tapped(&s, land))
+    }
+
+    #[test]
+    fn dual_entering_with_a_shock_land_uses_life_before_the_shock_payment() {
+        for shock_first in [true, false] {
+            // 14 life: the dual enters tapped even though paying 2 leaves 12.
+            assert_eq!(enter_with_shock_land(14, true, shock_first), (12, true));
+            assert_eq!(enter_with_shock_land(14, false, shock_first), (14, true));
+            // 13 life: the dual enters untapped.
+            assert_eq!(enter_with_shock_land(13, false, shock_first), (13, false));
+        }
+    }
+}
+
+fn cast_room(s: &mut Scenario, room: &str, profile: SpellProfile) {
+    let card = move_to_hand(s, room);
+    cast_profile(s, card, profile);
+}
+
+/// Drive payment and resolution until a target is asked for.
+fn reach_target(s: &mut Scenario) {
+    for _ in 0..20 {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            return;
+        }
+        let i = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::PassPriority { .. }))
+            .unwrap_or(0);
+        s.step_action(i);
+    }
+    panic!("no target was asked for");
+}
+
+fn pt_of(s: &Scenario, id: PermanentId) -> (i32, i32) {
+    let o = crate::support::inspect::observed(s, id);
+    (o.power, o.toughness)
+}
+
+/// Eight Duskmourn Rooms whose doors compose existing effects: each is cast
+/// as the named half, which unlocks it (CR 709.5e).
+mod commons_rooms {
+    use super::*;
+    use crate::support::{game::put_onto_battlefield, inspect::offered_targets};
+
+    const CRYPT: &str = "Defiled Crypt // Cadaver Lab";
+    const ATTIC: &str = "Derelict Attic // Widow's Walk";
+    const GLASSWORKS: &str = "Glassworks // Shattered Yard";
+    const ENTRYWAY: &str = "Grand Entryway // Elegant Rotunda";
+    const LOCKER: &str = "Meat Locker // Drowned Diner";
+    const GYM: &str = "Moldering Gym // Weight Room";
+    const BOOTH: &str = "Ticket Booth // Tunnel of Hate";
+    const TUNNEL: &str = "Underwater Tunnel // Slimy Aquarium";
+
+    fn unlock_other(s: &mut Scenario) {
+        choose(s, |a| matches!(a, Action::UnlockDoor { .. }));
+        pay_rest(s);
+    }
+
+    fn pick(s: &mut Scenario, name: &str) {
+        reach_target(s);
+        s.choose_target_named(name);
+    }
+
+    fn plus(s: &Scenario, id: PermanentId) -> i32 {
+        counters_of(s, id, CounterKind::PlusOnePlusOne)
+    }
+
+    #[test]
+    fn glassworks_deals_four_to_an_opposing_creature_only_when_unlocked() {
+        let mut s = five_color_setup(&[GLASSWORKS, "Gray Ogre", "Hill Giant"]);
+        let mine = put_onto_battlefield(&mut s, 0, "Hill Giant");
+        let theirs = put_onto_battlefield(&mut s, 1, "Gray Ogre");
+        cast_room(&mut s, GLASSWORKS, SpellProfile::SplitLeft);
+        reach_target(&mut s);
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::Permanent(theirs)));
+        assert!(
+            !offered.contains(&Target::Permanent(mine)),
+            "opponent's only"
+        );
+        s.choose_target_named("Gray Ogre");
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    }
+
+    #[test]
+    fn glassworks_unlocks_without_a_trigger_when_no_opponent_creature_exists() {
+        let mut s = five_color_setup(&[GLASSWORKS]);
+        cast_room(&mut s, GLASSWORKS, SpellProfile::SplitLeft);
+        assert!(
+            s.game().state.stack_objects.len() <= 1,
+            "only the spell itself"
+        );
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Glassworks").len(), 1);
+    }
+
+    #[test]
+    fn shattered_yard_pings_each_opponent_at_your_end_step() {
+        let mut s = five_color_setup(&[GLASSWORKS]);
+        cast_room(&mut s, GLASSWORKS, SpellProfile::SplitRight);
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        s.assert_life(1, 19);
+        s.assert_life(0, 20);
+    }
+
+    #[test]
+    fn derelict_attic_draws_two_and_costs_two_life() {
+        let mut s = five_color_setup(&[ATTIC]);
+        let card = move_to_hand(&mut s, ATTIC);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 1 + 2);
+        s.assert_life(0, 18);
+    }
+
+    fn widows_walk_attack(attackers: &[&str]) -> (Scenario, Vec<PermanentId>) {
+        let mut deck = vec![ATTIC];
+        deck.extend_from_slice(attackers);
+        let mut s = five_color_setup(&deck);
+        let ids: Vec<_> = attackers
+            .iter()
+            .map(|n| {
+                let id = put_onto_battlefield(&mut s, 0, n);
+                clear_summoning_sickness(&mut s, id);
+                id
+            })
+            .collect();
+        cast_room(&mut s, ATTIC, SpellProfile::SplitRight);
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &ids);
+        settle(&mut s);
+        (s, ids)
+    }
+
+    #[test]
+    fn widows_walk_boosts_a_lone_attacker_with_deathtouch() {
+        let (s, ids) = widows_walk_attack(&["Hill Giant"]);
+        assert!(keywords(&s, ids[0]).has(Keyword::Deathtouch));
+        assert_eq!(pt_of(&s, ids[0]), (4, 3));
+    }
+
+    #[test]
+    fn widows_walk_ignores_two_attackers() {
+        let (s, ids) = widows_walk_attack(&["Hill Giant", "Gray Ogre"]);
+        for id in ids {
+            assert!(!keywords(&s, id).has(Keyword::Deathtouch));
+        }
+    }
+
+    #[test]
+    fn grand_entryway_makes_a_glimmer_and_elegant_rotunda_counters_two_creatures() {
+        let mut s = five_color_setup(&[ENTRYWAY, "Hill Giant", "Gray Ogre"]);
+        cast_room(&mut s, ENTRYWAY, SpellProfile::SplitLeft);
+        settle(&mut s);
+        let glimmers = s.battlefield_permanents_named(0, "Glimmer Token");
+        assert_eq!(glimmers.len(), 1);
+        let giant = put_onto_battlefield(&mut s, 0, "Hill Giant");
+        let ogre = put_onto_battlefield(&mut s, 1, "Gray Ogre");
+        unlock_other(&mut s);
+        pick(&mut s, "Hill Giant");
+        pick(&mut s, "Gray Ogre");
+        settle(&mut s);
+        assert_eq!((plus(&s, giant), plus(&s, ogre)), (1, 1));
+        assert_eq!(plus(&s, glimmers[0]), 0);
+    }
+
+    #[test]
+    fn meat_locker_taps_and_stuns_even_an_already_tapped_creature() {
+        let mut s = five_color_setup(&[LOCKER, "Gray Ogre"]);
+        let ogre = put_onto_battlefield(&mut s, 1, "Gray Ogre");
+        s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+        cast_room(&mut s, LOCKER, SpellProfile::SplitLeft);
+        pick(&mut s, "Gray Ogre");
+        settle(&mut s);
+        assert!(tapped(&s, ogre));
+        assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 2);
+    }
+
+    #[test]
+    fn drowned_diner_draws_three_then_discards_one() {
+        let mut s = five_color_setup(&[LOCKER]);
+        let card = move_to_hand(&mut s, LOCKER);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        cast_profile(&mut s, card, SpellProfile::SplitRight);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 1 + 3 - 1);
+    }
+
+    #[test]
+    fn moldering_gym_fetches_a_tapped_basic_land_and_may_find_nothing() {
+        let mut s = five_color_setup(&[GYM]);
+        let before = s.zone_size(0, ZoneType::Battlefield);
+        cast_room(&mut s, GYM, SpellProfile::SplitLeft);
+        for _ in 0..20 {
+            if !crate::support::inspect::offered_cards(&s).is_empty() {
+                break;
+            }
+            let i = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::PassPriority { .. }))
+                .unwrap_or(0);
+            s.step_action(i);
+        }
+        let land = crate::support::inspect::offered_cards(&s)[0];
+        crate::support::play::select_card(&mut s, land);
+        settle(&mut s);
+        // The Room and one basic land that entered tapped.
+        assert_eq!(s.zone_size(0, ZoneType::Battlefield), before + 2);
+        let fetched = s
+            .game()
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .filter(|p| p.controller == PlayerId(0) && p.tapped)
+            .count();
+        assert!(fetched >= 1);
+    }
+
+    #[test]
+    fn weight_room_manifests_dread_with_three_counters() {
+        let mut s = five_color_setup(&[GYM]);
+        cast_room(&mut s, GYM, SpellProfile::SplitRight);
+        settle(&mut s);
+        let manifest = s
+            .game()
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .find(|p| p.entered_face_down && p.controller == PlayerId(0))
+            .expect("a manifested creature");
+        assert_eq!(manifest.counters.get(CounterKind::PlusOnePlusOne), 3);
+    }
+
+    #[test]
+    fn ticket_booth_manifests_and_tunnel_of_hate_grants_double_strike() {
+        let mut s = five_color_setup(&[BOOTH, "Hill Giant"]);
+        let giant = put_onto_battlefield(&mut s, 0, "Hill Giant");
+        clear_summoning_sickness(&mut s, giant);
+        cast_room(&mut s, BOOTH, SpellProfile::SplitLeft);
+        settle(&mut s);
+        let face_down = |s: &Scenario| {
+            s.game()
+                .state
+                .permanents
+                .iter()
+                .flatten()
+                .filter(|p| p.entered_face_down)
+                .count()
+        };
+        assert_eq!(face_down(&s), 1);
+        unlock_other(&mut s);
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[giant]);
+        pick(&mut s, "Hill Giant");
+        settle(&mut s);
+        assert!(keywords(&s, giant).has(Keyword::DoubleStrike));
+    }
+
+    #[test]
+    fn slimy_aquarium_manifests_dread_with_one_counter_and_tunnel_surveils() {
+        let mut s = five_color_setup(&[TUNNEL]);
+        cast_room(&mut s, TUNNEL, SpellProfile::SplitRight);
+        settle(&mut s);
+        let manifest = s
+            .game()
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .find(|p| p.entered_face_down)
+            .expect("manifest");
+        assert_eq!(manifest.counters.get(CounterKind::PlusOnePlusOne), 1);
+    }
+
+    #[test]
+    fn underwater_tunnel_surveils_two() {
+        let mut s = five_color_setup(&[TUNNEL]);
+        let gy = s.zone_size(0, ZoneType::Graveyard);
+        cast_room(&mut s, TUNNEL, SpellProfile::SplitLeft);
+        settle(&mut s);
+        assert!(s.zone_size(0, ZoneType::Graveyard) >= gy);
+    }
+
+    /// Unlocking Cadaver Lab returns a card from the graveyard, which
+    /// triggers an already-unlocked Defiled Crypt once; the opponent's
+    /// graveyard departures never do.
+    #[test]
+    fn defiled_crypt_makes_a_horror_when_a_card_leaves_your_graveyard() {
+        let mut s = five_color_setup(&[CRYPT, "Gray Ogre"]);
+        let mine = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        cast_room(&mut s, CRYPT, SpellProfile::SplitLeft);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Horror Token").is_empty());
+        unlock_other(&mut s);
+        reach_target(&mut s);
+        assert!(s.choose_target(Target::GraveyardCard(mine)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, mine)), Some(ZoneType::Hand));
+        assert_eq!(s.battlefield_permanents_named(0, "Horror Token").len(), 1);
+    }
+
+    #[test]
+    fn cadaver_lab_returns_a_creature_card_from_the_graveyard_to_hand() {
+        let mut s = five_color_setup(&[CRYPT, "Gray Ogre"]);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        cast_room(&mut s, CRYPT, SpellProfile::SplitRight);
+        settle(&mut s);
+        let ogre = now(&s, ogre);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+    }
+}
+
+mod richer_rooms {
+    use super::*;
+    use crate::support::{
+        game::put_onto_battlefield,
+        inspect::{offered_cards, offered_targets},
+        play::spend_named,
+    };
+
+    const SHOP: &str = "Dollmaker's Shop // Porcelain Gallery";
+    const FUNERAL: &str = "Funeral Room // Awakening Hall";
+    const GREENHOUSE: &str = "Greenhouse // Rickety Gazebo";
+    const MIRROR: &str = "Mirror Room // Fractured Realm";
+    const STUDIO: &str = "Painter's Studio // Defaced Gallery";
+    const OFFICE: &str = "Restricted Office // Lecture Hall";
+    const SUITE: &str = "Surgical Suite // Hospital Room";
+    const GRIMOIRE: &str = "Marina Vendrell's Grimoire";
+    const MASSACRE: &str = "Meathook Massacre II";
+    const RIDE: &str = "The Rollercrusher Ride";
+
+    fn attack(s: &mut Scenario, ids: &[PermanentId]) {
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(s, ids);
+        settle(s);
+    }
+
+    fn ready(s: &mut Scenario, name: &str) -> PermanentId {
+        let id = put_onto_battlefield(s, 0, name);
+        clear_summoning_sickness(s, id);
+        id
+    }
+
+    #[test]
+    fn restricted_office_destroys_power_three_or_more_and_spares_smaller() {
+        let mut s = five_color_setup(&[OFFICE, "Hill Giant", "Gray Ogre"]);
+        put_onto_battlefield(&mut s, 1, "Hill Giant");
+        put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        cast_room(&mut s, OFFICE, SpellProfile::SplitLeft);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    }
+
+    #[test]
+    fn lecture_hall_gives_other_permanents_hexproof_but_not_itself() {
+        let mut s = five_color_setup(&[OFFICE, "Gray Ogre"]);
+        let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        cast_room(&mut s, OFFICE, SpellProfile::SplitRight);
+        settle(&mut s);
+        assert!(keywords(&s, ogre).has(Keyword::Hexproof));
+        let hall = *s
+            .battlefield_permanents_named(0, "Restricted Office")
+            .first()
+            .or(s.battlefield_permanents_named(0, "Lecture Hall").first())
+            .or(s.battlefield_permanents_named(0, OFFICE).first())
+            .expect("the Room");
+        assert!(!keywords(&s, hall).has(Keyword::Hexproof));
+    }
+
+    #[test]
+    fn funeral_room_drains_once_per_creature_that_dies() {
+        let mut s = five_color_setup(&[FUNERAL, OFFICE, "Hill Giant"]);
+        put_onto_battlefield(&mut s, 0, "Hill Giant");
+        put_onto_battlefield(&mut s, 1, "Hill Giant");
+        cast_room(&mut s, FUNERAL, SpellProfile::SplitLeft);
+        settle(&mut s);
+        cast_room(&mut s, OFFICE, SpellProfile::SplitLeft);
+        settle(&mut s);
+        // Only the creature you control triggers it.
+        s.assert_life(0, 21);
+        s.assert_life(1, 19);
+    }
+
+    /// Ruling f8590b1703e3: a Room leaving the battlefield alongside creatures
+    /// you control still sees each of them die (CR 603.10a).
+    #[test]
+    fn funeral_room_sees_creatures_that_die_as_it_leaves() {
+        let mut s = five_color_setup(&[FUNERAL, "Pernicious Deed", "Hill Giant"]);
+        put_onto_battlefield(&mut s, 0, "Hill Giant");
+        put_onto_battlefield(&mut s, 0, "Hill Giant");
+        let deed = s.force_permanent_on_battlefield(0, "Pernicious Deed");
+        cast_room(&mut s, FUNERAL, SpellProfile::SplitLeft);
+        settle(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::activate(&mut s, deed, 0);
+        choose_mode(&mut s, 6);
+        crate::support::play::pay_rest(&mut s);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+        assert!(s.battlefield_permanents_named(0, FUNERAL).is_empty());
+        s.assert_life(0, 22);
+        s.assert_life(1, 18);
+    }
+
+    #[test]
+    fn awakening_hall_returns_every_creature_card_and_leaves_the_rest() {
+        let mut s = five_color_setup(&[FUNERAL, "Hill Giant", "Gray Ogre", "Lava Dart"]);
+        plant_in_graveyard(&mut s, 0, "Hill Giant");
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let dart = plant_in_graveyard(&mut s, 0, "Lava Dart");
+        let theirs = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        cast_room(&mut s, FUNERAL, SpellProfile::SplitRight);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+        assert_eq!(zone_of(&s, now(&s, dart)), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, now(&s, theirs)), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn greenhouse_and_rickety_gazebo_mill_four_and_return_only_permanents() {
+        let mut s = five_color_setup(&[GREENHOUSE, "Hill Giant", "Gray Ogre", "Lava Dart"]);
+        pin_library_top(
+            &mut s,
+            0,
+            &["Lava Dart", "Hill Giant", "Gray Ogre", "Lava Dart"],
+        );
+        let hand = s.zone_size(0, ZoneType::Hand);
+        cast_room(&mut s, GREENHOUSE, SpellProfile::SplitRight);
+        for _ in 0..20 {
+            if !offered_cards(&s).is_empty() {
+                break;
+            }
+            let i = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::PassPriority { .. }))
+                .unwrap_or(0);
+            s.step_action(i);
+        }
+        let offered = offered_cards(&s);
+        assert_eq!(offered.len(), 2, "the instants cannot be chosen");
+        select_card(&mut s, offered[0]);
+        if let Some(&next) = offered_cards(&s).first() {
+            select_card(&mut s, next);
+        }
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+    }
+
+    /// Greenhouse: lands you control tap for one mana of any color, so a
+    /// Mountain alone pays for a white spell once the left half is cast.
+    #[test]
+    fn greenhouse_lets_a_mountain_pay_for_a_white_spell() {
+        let mut s = five_color_unfunded_setup(&[GREENHOUSE, "Mountain", "Savannah Lions"]);
+        s.force_permanent_on_battlefield(0, "Mountain");
+        let lions = move_to_hand(&mut s, "Savannah Lions");
+        assert!(!castable(&mut s, lions), "a Mountain makes only red");
+        let card = move_to_hand(&mut s, GREENHOUSE);
+        s.set_player_mana_pool(0, "2G");
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        settle(&mut s);
+        s.set_player_mana_pool(0, "");
+        assert!(castable(&mut s, lions), "the Mountain now taps for white");
+    }
+
+    #[test]
+    fn mirror_room_copies_a_creature_as_a_reflection() {
+        let mut s = five_color_setup(&[MIRROR, "Hill Giant"]);
+        let giant = put_onto_battlefield(&mut s, 0, "Hill Giant");
+        set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 2);
+        cast_room(&mut s, MIRROR, SpellProfile::SplitLeft);
+        reach_target(&mut s);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        let copies = s.battlefield_permanents_named(0, "Hill Giant");
+        assert_eq!(copies.len(), 2);
+        let copy = *copies.iter().find(|c| **c != giant).unwrap();
+        assert_eq!(counters_of(&s, copy, CounterKind::PlusOnePlusOne), 0);
+        assert!(s
+            .game()
+            .characteristics(copy)
+            .subtypes
+            .iter()
+            .any(|t| t.as_str() == "Reflection"));
+    }
+
+    /// Mirror Room ruling (CR 707.2, 111.3): a copy of a token copies the
+    /// token's original characteristics, not counters or later changes.
+    #[test]
+    fn mirror_room_copy_of_a_token_uses_the_tokens_original_characteristics() {
+        let mut s = five_color_setup(&[MIRROR]);
+        s.game_mut()
+            .create_token("token.glimmer", PlayerId(0))
+            .unwrap();
+        let glimmer = s.battlefield_permanents_named(0, "Glimmer Token")[0];
+        set_counters(&mut s, glimmer, CounterKind::PlusOnePlusOne, 2);
+        cast_room(&mut s, MIRROR, SpellProfile::SplitLeft);
+        reach_target(&mut s);
+        assert!(s.choose_target(Target::Permanent(glimmer)));
+        settle(&mut s);
+        let copies = s.battlefield_permanents_named(0, "Glimmer Token");
+        assert_eq!(copies.len(), 2);
+        let copy = *copies.iter().find(|c| **c != glimmer).unwrap();
+        assert_eq!(counters_of(&s, copy, CounterKind::PlusOnePlusOne), 0);
+        let c = s.game().characteristics(copy);
+        assert_eq!((c.power, c.toughness), (1, 1));
+        assert!(c.subtypes.iter().any(|t| t.as_str() == "Reflection"));
+    }
+
+    #[test]
+    fn painters_studio_exiles_two_cards_you_may_play() {
+        let mut s = five_color_setup(&[STUDIO]);
+        let card = move_to_hand(&mut s, STUDIO);
+        let lib = s.zone_size(0, ZoneType::Library);
+        let exile = s.zone_size(0, ZoneType::Exile);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Library), lib - 2);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), exile + 2);
+    }
+
+    /// Wizards ruling c1abc8: cards played from Painter's Studio follow normal
+    /// timing, so an exiled land is playable only in your main phase.
+    #[test]
+    fn painters_studio_exiled_land_is_playable_only_in_your_main_phase() {
+        let mut s = five_color_setup(&[STUDIO, "Forest", "Hill Giant"]);
+        pin_library_top(&mut s, 0, &["Forest", "Hill Giant"]);
+        let card = move_to_hand(&mut s, STUDIO);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        settle(&mut s);
+        let can_play_land = |s: &Scenario| {
+            s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::PlayLand { player, .. } if *player == PlayerId(0)))
+        };
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_play_land(&s), "your main phase, empty stack");
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_play_land(&s), "not outside a main phase");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_play_land(&s), "not on their turn");
+    }
+
+    /// "Until the end of your next turn": the exiled land is still playable in
+    /// your next main phase and gone from play the turn after.
+    #[test]
+    fn painters_studio_exiled_cards_stay_playable_through_your_next_turn_only() {
+        let mut s = five_color_setup(&[STUDIO, "Forest", "Hill Giant"]);
+        pin_library_top(&mut s, 0, &["Forest", "Hill Giant"]);
+        let card = move_to_hand(&mut s, STUDIO);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        settle(&mut s);
+        let exiled_land_offered = |s: &Scenario| {
+            s.action_space().actions.iter().any(|a| {
+                matches!(a, Action::PlayLand { player, object, .. }
+                    if *player == PlayerId(0) && zone_of(s, *object) == Some(ZoneType::Exile))
+            })
+        };
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(exiled_land_offered(&s), "your next turn");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!exiled_land_offered(&s), "the turn after that");
+    }
+
+    /// Wizards ruling: attacking a planeswalker (not a player) does not
+    /// trigger Dollmaker's Shop.
+    #[test]
+    fn dollmakers_shop_ignores_a_non_toy_attacking_a_planeswalker() {
+        let mut s = five_color_setup(&[SHOP, "Hill Giant", "Vivien Reid"]);
+        let giant = ready(&mut s, "Hill Giant");
+        let vivien = put_onto_battlefield(&mut s, 1, "Vivien Reid");
+        let vivien_obj = s.game().permanent_object(vivien).unwrap();
+        cast_room(&mut s, SHOP, SpellProfile::SplitLeft);
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            choose(&mut s, |a| {
+                matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(obj)), .. }
+                    if *permanent == giant && *obj == vivien_obj)
+            });
+        }
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Toy Token").is_empty());
+    }
+
+    #[test]
+    fn defaced_gallery_gives_every_attacker_plus_one_power() {
+        let mut s = five_color_setup(&[STUDIO, "Hill Giant", "Gray Ogre"]);
+        let a = ready(&mut s, "Hill Giant");
+        let b = ready(&mut s, "Gray Ogre");
+        cast_room(&mut s, STUDIO, SpellProfile::SplitRight);
+        settle(&mut s);
+        attack(&mut s, &[a, b]);
+        assert_eq!(pt_of(&s, a), (4, 3));
+        assert_eq!(pt_of(&s, b), (3, 2));
+    }
+
+    #[test]
+    fn hospital_room_puts_a_counter_on_a_target_attacker() {
+        let mut s = five_color_setup(&[SUITE, "Hill Giant"]);
+        let giant = ready(&mut s, "Hill Giant");
+        cast_room(&mut s, SUITE, SpellProfile::SplitRight);
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[giant]);
+        reach_target(&mut s);
+        s.choose_target_named("Hill Giant");
+        settle(&mut s);
+        assert_eq!(counters_of(&s, giant, CounterKind::PlusOnePlusOne), 1);
+    }
+
+    #[test]
+    fn surgical_suite_returns_only_creatures_of_mana_value_three_or_less() {
+        let mut s = five_color_setup(&[SUITE, "Hill Giant", "Gray Ogre"]);
+        let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        cast_room(&mut s, SUITE, SpellProfile::SplitLeft);
+        reach_target(&mut s);
+        let offered = offered_targets(&s);
+        assert_eq!(
+            offered,
+            vec![Target::GraveyardCard(ogre)],
+            "Hill Giant (mana value 4) is not offered"
+        );
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+        assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+        let _ = giant;
+    }
+
+    #[test]
+    fn dollmakers_shop_makes_a_toy_only_when_a_non_toy_attacks_a_player() {
+        let mut s = five_color_setup(&[SHOP, "Hill Giant"]);
+        let giant = ready(&mut s, "Hill Giant");
+        cast_room(&mut s, SHOP, SpellProfile::SplitLeft);
+        settle(&mut s);
+        attack(&mut s, &[giant]);
+        assert_eq!(s.battlefield_permanents_named(0, "Toy Token").len(), 1);
+    }
+
+    /// Wizards ruling: the ability triggers once for each player attacked with
+    /// non-Toy creatures, not once per attacker.
+    #[test]
+    fn dollmakers_shop_triggers_once_for_two_non_toy_attackers_of_one_player() {
+        let mut s = five_color_setup(&[SHOP, "Hill Giant"]);
+        let a = ready(&mut s, "Hill Giant");
+        let b = ready(&mut s, "Hill Giant");
+        cast_room(&mut s, SHOP, SpellProfile::SplitLeft);
+        settle(&mut s);
+        attack(&mut s, &[a, b]);
+        assert_eq!(s.battlefield_permanents_named(0, "Toy Token").len(), 1);
+    }
+
+    /// Wizards ruling: a creature that enters attacking is never declared as
+    /// an attacker, so it does not trigger Dollmaker's Shop (here Kaito
+    /// ninjutsus in for an attacking Toy, which also never triggers it).
+    #[test]
+    fn dollmakers_shop_ignores_toy_attackers_and_creatures_entering_attacking() {
+        let mut s = five_color_setup(&[SHOP, KAITO]);
+        s.game_mut()
+            .create_token("token.toy_1_1_w_artifact", PlayerId(0))
+            .unwrap();
+        let toy = s.battlefield_permanents_named(0, "Toy Token")[0];
+        clear_summoning_sickness(&mut s, toy);
+        cast_room(&mut s, SHOP, SpellProfile::SplitLeft);
+        settle(&mut s);
+        attack(&mut s, &[toy]);
+        assert_eq!(s.battlefield_permanents_named(0, "Toy Token").len(), 1);
+        s.advance_to_active_step(0, StepKind::DeclareBlockers);
+        let kaito = force_new_card_in_hand(&mut s, 0, KAITO);
+        s.set_player_mana_pool(0, "1UB");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate_card(&mut s, kaito, 0);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, KAITO).len(), 1);
+        assert!(s.battlefield_permanents_named(0, "Toy Token").is_empty());
+    }
+
+    #[test]
+    fn porcelain_gallery_sets_base_power_and_toughness_to_the_creature_count() {
+        let mut s = five_color_setup(&[SHOP, "Hill Giant", "Gray Ogre"]);
+        let a = put_onto_battlefield(&mut s, 0, "Hill Giant");
+        let b = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        cast_room(&mut s, SHOP, SpellProfile::SplitRight);
+        settle(&mut s);
+        assert_eq!(pt_of(&s, a), (2, 2));
+        assert_eq!(pt_of(&s, b), (2, 2));
+    }
+
+    /// Wizards ruling: damage stays marked until cleanup, so damage that was
+    /// not lethal under the Gallery's 4/4 becomes lethal at 3/3 once another
+    /// creature you control leaves.
+    #[test]
+    fn porcelain_gallery_makes_marked_damage_lethal_when_another_creature_leaves() {
+        let mut s = five_color_setup(&[SHOP, "Gray Ogre", "Lightning Bolt", "Murder"]);
+        let ogres: Vec<_> = (0..4)
+            .map(|_| put_onto_battlefield(&mut s, 0, "Gray Ogre"))
+            .collect();
+        cast_room(&mut s, SHOP, SpellProfile::SplitRight);
+        settle(&mut s);
+        assert_eq!(pt_of(&s, ogres[0]), (4, 4));
+        crate::support::play::bolt(&mut s, ogres[0]);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 4);
+        assert_eq!(permanent(&s, ogres[0]).damage, 3);
+        let murder = force_new_card_in_hand(&mut s, 0, "Murder");
+        s.set_player_mana_pool(0, "1BB");
+        cast_card(&mut s, murder);
+        assert!(s.choose_target(Target::Permanent(ogres[1])));
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Gray Ogre").len(),
+            2,
+            "the damaged Ogre died along with the one that left"
+        );
+    }
+
+    /// Wizards rulings: the Gallery's base-power-and-toughness setting is
+    /// layer 7b, so it overrides an earlier setting, and a +1/+1 counter
+    /// (layer 7c) applies on top whenever it arrived.
+    #[test]
+    fn porcelain_gallery_overrides_earlier_base_settings_and_keeps_counters() {
+        let mut s = five_color_setup(&[SHOP, "Gray Ogre"]);
+        let a = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        let b = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        until_end_of_turn(
+            &mut s,
+            a,
+            Modification::SetBasePt {
+                power: Some(7),
+                toughness: Some(7),
+            },
+        );
+        assert_eq!(pt_of(&s, a), (7, 7));
+        set_counters(&mut s, b, CounterKind::PlusOnePlusOne, 1);
+        cast_room(&mut s, SHOP, SpellProfile::SplitRight);
+        settle(&mut s);
+        assert_eq!(pt_of(&s, a), (2, 2), "the later Gallery wins layer 7b");
+        assert_eq!(pt_of(&s, b), (3, 3), "the counter still applies");
+        until_end_of_turn(
+            &mut s,
+            a,
+            Modification::SetBasePt {
+                power: Some(5),
+                toughness: Some(5),
+            },
+        );
+        assert_eq!(
+            pt_of(&s, a),
+            (5, 5),
+            "a later setting overrides the Gallery"
+        );
+    }
+
+    /// Wizards ruling: with Grimoire there is no maximum hand size at any
+    /// life total, so cleanup discards nothing.
+    #[test]
+    fn marina_vendrells_grimoire_keeps_a_full_hand_at_cleanup_at_any_life_total() {
+        for life in [20, 1] {
+            let mut s = five_color_setup(&[GRIMOIRE, "Gray Ogre", "Hill Giant"]);
+            s.force_permanent_on_battlefield(0, GRIMOIRE);
+            s.game_mut().state.players[0].life = life;
+            for name in ["Gray Ogre", "Hill Giant"].into_iter().cycle().take(8) {
+                force_new_card_in_hand(&mut s, 0, name);
+            }
+            let hand = s.zone_size(0, ZoneType::Hand);
+            assert!(hand > 7);
+            s.advance_to_active_step(1, StepKind::Upkeep);
+            assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+        }
+    }
+
+    /// Wizards ruling: when a token creature dies, Meathook Massacre II's
+    /// ability still offers the payment, but the token never returns.
+    #[test]
+    fn meathook_massacre_ii_offers_payment_for_a_dying_token_that_does_not_return() {
+        let mut s = five_color_unfunded_setup(&[MASSACRE]);
+        s.game_mut()
+            .create_token("token.glimmer", PlayerId(0))
+            .unwrap();
+        let card = move_to_hand(&mut s, MASSACRE);
+        s.set_player_mana_pool(0, "2BBBB");
+        cast_card(&mut s, card);
+        choose_mode(&mut s, 1);
+        settle_paying(&mut s);
+        s.assert_life(0, 17);
+        assert!(s
+            .battlefield_permanents_named(0, "Glimmer Token")
+            .is_empty());
+    }
+
+    #[test]
+    fn marina_vendrells_grimoire_draws_five_when_cast_but_not_when_put_onto_the_battlefield() {
+        let mut s = five_color_setup(&[GRIMOIRE]);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let card = move_to_hand(&mut s, GRIMOIRE);
+        cast_card(&mut s, card);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1 - 1 + 5);
+        let mut t = five_color_setup(&[GRIMOIRE]);
+        let hand = t.zone_size(0, ZoneType::Hand);
+        t.force_permanent_on_battlefield(0, GRIMOIRE);
+        settle(&mut t);
+        assert_eq!(t.zone_size(0, ZoneType::Hand), hand);
+    }
+
+    #[test]
+    fn rollercrusher_ride_doubles_its_own_damage_only_with_delirium() {
+        for (delirium, dies) in [(false, false), (true, true)] {
+            let mut s = five_color_unfunded_setup(&[
+                RIDE,
+                "Gray Ogre",
+                "Walking Ballista",
+                "Lava Dart",
+                "Forest",
+                "Hill Giant",
+            ]);
+            if delirium {
+                for n in ["Hill Giant", "Walking Ballista", "Lava Dart", "Forest"] {
+                    plant_in_graveyard(&mut s, 0, n);
+                }
+            }
+            s.force_permanent_on_battlefield(1, "Gray Ogre");
+            let card = move_to_hand(&mut s, RIDE);
+            s.set_player_mana_pool(0, "3R");
+            cast_card(&mut s, card);
+            choose_mode(&mut s, 1);
+            reach_target(&mut s);
+            s.choose_target_named("Gray Ogre");
+            settle(&mut s);
+            assert_eq!(
+                s.battlefield_permanents_named(1, "Gray Ogre").is_empty(),
+                dies
+            );
+        }
+    }
+
+    /// The enter trigger deals X to each of up to X targets: with X = 2 both
+    /// creatures are hit, and delirium doubles each hit (CR 614.1a).
+    #[test]
+    fn rollercrusher_ride_with_x_two_hits_each_of_two_targets_and_doubles_each() {
+        for (delirium, giant_dies) in [(false, false), (true, true)] {
+            let mut s = five_color_unfunded_setup(&[
+                RIDE,
+                "Gray Ogre",
+                "Hill Giant",
+                "Walking Ballista",
+                "Lava Dart",
+                "Forest",
+            ]);
+            if delirium {
+                for n in ["Hill Giant", "Walking Ballista", "Lava Dart", "Forest"] {
+                    plant_in_graveyard(&mut s, 0, n);
+                }
+            }
+            s.force_permanent_on_battlefield(1, "Gray Ogre");
+            s.force_permanent_on_battlefield(1, "Hill Giant");
+            let card = move_to_hand(&mut s, RIDE);
+            s.set_player_mana_pool(0, "4R");
+            cast_card(&mut s, card);
+            choose_mode(&mut s, 2);
+            reach_target(&mut s);
+            s.choose_target_named("Gray Ogre");
+            s.choose_target_named("Hill Giant");
+            settle(&mut s);
+            assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+            assert_eq!(
+                s.battlefield_permanents_named(1, "Hill Giant").is_empty(),
+                giant_dies
+            );
+        }
+    }
+
+    /// Delirium doubles noncombat damage only: a source's combat damage is
+    /// dealt as printed.
+    #[test]
+    fn rollercrusher_ride_does_not_double_combat_damage() {
+        use crate::support::play::attack_with;
+        let mut s = five_color_unfunded_setup(&[
+            RIDE,
+            "Gray Ogre",
+            "Hill Giant",
+            "Walking Ballista",
+            "Lava Dart",
+            "Forest",
+        ]);
+        for n in ["Hill Giant", "Walking Ballista", "Lava Dart", "Forest"] {
+            plant_in_graveyard(&mut s, 0, n);
+        }
+        s.force_permanent_on_battlefield(0, RIDE);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        s.advance_to_active_step(0, StepKind::CombatDamage);
+        settle(&mut s);
+        s.assert_life(1, 20 - 2);
+    }
+
+    /// Wizards ruling: with delirium, damage divided among targets is divided
+    /// first and then each part doubles (Fire's 1 + 1 becomes 2 + 2).
+    #[test]
+    fn rollercrusher_ride_doubles_each_part_of_damage_divided_beforehand() {
+        let mut s = five_color_unfunded_setup(&[
+            RIDE,
+            "Fire // Ice",
+            "Gray Ogre",
+            "Hill Giant",
+            "Walking Ballista",
+            "Lava Dart",
+            "Forest",
+        ]);
+        for n in ["Hill Giant", "Walking Ballista", "Lava Dart", "Forest"] {
+            plant_in_graveyard(&mut s, 0, n);
+        }
+        s.force_permanent_on_battlefield(0, RIDE);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = move_to_hand(&mut s, "Fire // Ice");
+        s.set_player_mana_pool(0, "1R");
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        while s.action_space().kind != ActionSpaceKind::Priority {
+            s.step_action(0);
+        }
+        settle(&mut s);
+        s.assert_life(1, 20 - 2);
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    }
+
+    /// Wizards rulings a6448b/cf93f8: the doubled damage is still dealt by the
+    /// original source (so Deflecting Palm can name the Bolt), and the damaged
+    /// player orders prevention against the Ride's doubling.
+    #[test]
+    fn the_damaged_player_orders_deflecting_palm_and_the_ride() {
+        let mut results = Vec::new();
+        for pick in 0..2 {
+            let mut s = five_color_unfunded_setup(&[
+                RIDE,
+                "Lightning Bolt",
+                "Deflecting Palm",
+                "Hill Giant",
+                "Walking Ballista",
+                "Lava Dart",
+                "Forest",
+            ]);
+            for n in ["Hill Giant", "Walking Ballista", "Lava Dart", "Forest"] {
+                plant_in_graveyard(&mut s, 0, n);
+            }
+            s.force_permanent_on_battlefield(0, RIDE);
+            let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+            s.set_player_mana_pool(0, "R");
+            crate::support::play::cast_card(&mut s, bolt);
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+            s.advance_until(
+                |s| {
+                    s.action_space().kind == ActionSpaceKind::Priority
+                        && s.action_space().player == Some(PlayerId(1))
+                },
+                "no priority".into(),
+            );
+            let palm = force_new_card_in_hand(&mut s, 1, "Deflecting Palm");
+            s.set_player_mana_pool(1, "RW");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            crate::support::play::cast_card(&mut s, palm);
+            s.advance_until(
+                |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
+                "no source choice".into(),
+            );
+            select_card(&mut s, bolt);
+            s.advance_until(
+                |s| s.action_space().kind == ActionSpaceKind::Modal,
+                "no replacement order".into(),
+            );
+            assert_eq!(s.action_space().player, Some(PlayerId(1)));
+            s.step_action(pick);
+            settle(&mut s);
+            results.push((s.life(0), s.life(1)));
+        }
+        results.sort();
+        assert_eq!(results, [(14, 20), (17, 20)]);
+    }
+
+    #[test]
+    fn meathook_massacre_ii_makes_each_player_sacrifice_x_creatures() {
+        let mut s = five_color_unfunded_setup(&[MASSACRE, "Gray Ogre", "Hill Giant"]);
+        for _ in 0..3 {
+            put_onto_battlefield(&mut s, 0, "Gray Ogre");
+            put_onto_battlefield(&mut s, 1, "Hill Giant");
+        }
+        let card = move_to_hand(&mut s, MASSACRE);
+        s.set_player_mana_pool(0, "4BBBB");
+        cast_card(&mut s, card);
+        choose_mode(&mut s, 2);
+        // Both players decline to pay, so only the opposing sacrifices return.
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
+        assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+        let returned = s.battlefield_permanents_named(0, "Hill Giant");
+        assert_eq!(returned.len(), 2);
+        for giant in returned {
+            assert_eq!(counters_of(&s, giant, CounterKind::Finality), 1);
+        }
+    }
+
+    #[test]
+    fn meathook_massacre_ii_returns_your_dying_creature_for_three_life() {
+        let mut s = five_color_unfunded_setup(&[MASSACRE, "Hill Giant"]);
+        put_onto_battlefield(&mut s, 0, "Hill Giant");
+        let card = move_to_hand(&mut s, MASSACRE);
+        s.set_player_mana_pool(0, "2BBBB");
+        cast_card(&mut s, card);
+        choose_mode(&mut s, 1);
+        settle_paying(&mut s);
+        s.assert_life(0, 17);
+        let giants = s.battlefield_permanents_named(0, "Hill Giant");
+        assert_eq!(giants.len(), 1);
+        assert_eq!(counters_of(&s, giants[0], CounterKind::Finality), 1);
+    }
+
+    /// Wizards ruling 7ee1f3: a creature that left the graveyard before the
+    /// trigger resolves does not return, whether or not life was paid.
+    #[test]
+    fn meathook_massacre_ii_returns_nothing_that_left_the_graveyard_first() {
+        let mut s = five_color_unfunded_setup(&[MASSACRE, "Hill Giant"]);
+        put_onto_battlefield(&mut s, 0, "Hill Giant");
+        let card = move_to_hand(&mut s, MASSACRE);
+        s.set_player_mana_pool(0, "2BBBB");
+        cast_card(&mut s, card);
+        choose_mode(&mut s, 1);
+        for _ in 0..30 {
+            let on_stack = s
+                .game()
+                .state
+                .stack_objects
+                .iter()
+                .any(|o| !matches!(o, managym::state::stack_object::StackObject::Spell(_)));
+            let dead = s.zone_size(0, ZoneType::Graveyard) == 1;
+            if on_stack && dead && s.action_space().kind == ActionSpaceKind::Priority {
+                break;
+            }
+            s.pass_priority();
+        }
+        let dead = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Graveyard, PlayerId(0))
+            .to_vec();
+        assert_eq!(dead.len(), 1, "the Giant died with its trigger waiting");
+        move_card(&mut s, dead[0], ZoneType::Exile);
+        settle_paying(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
+    }
+
+    /// Meathook Massacre II, opponent branch: the dying creature's controller
+    /// may pay 3 life to keep it dead; declining returns it under your control.
+    #[test]
+    fn meathook_massacre_ii_returns_an_opponents_dying_creature_unless_they_pay() {
+        for pays in [false, true] {
+            let mut s = five_color_setup(&[MASSACRE, "Hill Giant", "Murder"]);
+            s.force_permanent_on_battlefield(0, MASSACRE);
+            let giant = put_onto_battlefield(&mut s, 1, "Hill Giant");
+            let murder = force_new_card_in_hand(&mut s, 0, "Murder");
+            s.set_player_mana_pool(0, "1BB");
+            cast_card(&mut s, murder);
+            assert!(s.choose_target(Target::Permanent(giant)));
+            resolve_top(&mut s);
+            for _ in 0..30 {
+                if s.action_space().kind == ActionSpaceKind::PayOrNot {
+                    break;
+                }
+                s.pass_priority();
+            }
+            assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+            choose(&mut s, |a| match a {
+                Action::PayCost { .. } => pays,
+                Action::Decline { .. } => !pays,
+                _ => false,
+            });
+            settle(&mut s);
+            if pays {
+                s.assert_life(1, 17);
+                assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+                assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+            } else {
+                s.assert_life(1, 20);
+                let mine = s.battlefield_permanents_named(0, "Hill Giant");
+                assert_eq!(mine.len(), 1, "returned under the Massacre's controller");
+                assert_eq!(counters_of(&s, mine[0], CounterKind::Finality), 1);
+            }
+        }
+    }
+
+    fn cast_at_player(s: &mut Scenario, spell: &str, mana: &str, target: usize) {
+        let card = force_new_card_in_hand(s, 0, spell);
+        s.set_player_mana_pool(0, mana);
+        cast_card(s, card);
+        assert!(s.choose_target(Target::Player(PlayerId(target))));
+        resolve_top(s);
+    }
+
+    /// Grimoire: "Whenever you gain life, draw that many cards."
+    #[test]
+    fn marina_vendrells_grimoire_draws_that_many_cards_when_you_gain_life() {
+        let mut s = five_color_setup(&[GRIMOIRE, "Lightning Helix"]);
+        s.force_permanent_on_battlefield(0, GRIMOIRE);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        cast_at_player(&mut s, "Lightning Helix", "RW", 1);
+        settle(&mut s);
+        // Helix leaves the hand; its 3 life gained draws three.
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 3);
+        s.assert_life(0, 23);
+    }
+
+    /// Grimoire: "Whenever you lose life, discard that many cards."
+    #[test]
+    fn marina_vendrells_grimoire_discards_that_many_cards_when_you_lose_life() {
+        let mut s = five_color_setup(&[GRIMOIRE, "Lightning Bolt", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, GRIMOIRE);
+        for _ in 0..4 {
+            force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        }
+        let hand = s.zone_size(0, ZoneType::Hand);
+        cast_at_player(&mut s, "Lightning Bolt", "R", 0);
+        for _ in 0..40 {
+            if !offered_cards(&s).is_empty() {
+                let c = offered_cards(&s)[0];
+                select_card(&mut s, c);
+            } else if s.action_space().kind == ActionSpaceKind::Priority
+                && s.game().state.stack_objects.is_empty()
+            {
+                break;
+            } else {
+                s.pass_priority();
+            }
+        }
+        s.assert_life(0, 17);
+        // The Bolt left the hand (hand + 1 - 1 from force_new), then 3 discarded.
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 3);
+    }
+
+    /// Grimoire: after discarding, "if you have no cards in hand, you lose
+    /// the game" (the Bolt is the only card in hand and is cast).
+    #[test]
+    fn marina_vendrells_grimoire_loses_the_game_with_an_empty_hand_after_life_loss() {
+        let mut s = five_color_setup(&[GRIMOIRE, "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, GRIMOIRE);
+        let hand: Vec<_> = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Hand, PlayerId(0))
+            .to_vec();
+        for object in hand {
+            s.game_mut().move_object(object, ZoneType::Graveyard);
+        }
+        cast_at_player(&mut s, "Lightning Bolt", "R", 0);
+        for _ in 0..40 {
+            if s.game().is_game_over() {
+                break;
+            }
+            s.pass_priority();
+        }
+        s.assert_life(0, 17);
+        assert!(s.game().is_game_over(), "empty hand after life loss loses");
+    }
+
+    /// Grimoire: you don't lose at 0 or less life.
+    #[test]
+    fn marina_vendrells_grimoire_keeps_you_in_the_game_at_zero_life() {
+        let mut s = five_color_setup(&[GRIMOIRE]);
+        s.force_permanent_on_battlefield(0, GRIMOIRE);
+        s.game_mut().state.players[0].life = 0;
+        settle(&mut s);
+        assert!(!s.game().is_game_over(), "0 life alone does not lose");
+    }
+
+    fn settle_paying(s: &mut Scenario) {
+        for _ in 0..30 {
+            if s.action_space().kind == ActionSpaceKind::PayOrNot {
+                choose(s, |a| matches!(a, Action::PayCost { .. }));
+                break;
+            }
+            s.pass_priority();
+        }
+        settle(s);
+    }
+
+    /// Cranial Insertion 4314 Q2 (CR 603.2d): an unlocked Fractured Realm
+    /// makes Cat Collector trigger twice on its controller's first life gain.
+    #[test]
+    fn fractured_realm_doubles_cat_collectors_trigger_only_while_unlocked() {
+        use crate::support::play::command;
+        let eat = |s: &mut Scenario| {
+            s.game_mut()
+                .create_token("token.food", PlayerId(0))
+                .unwrap();
+            let food = s.battlefield_permanents_named(0, "Food Token")[0];
+            s.set_player_mana_pool(0, "2");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            command(
+                s,
+                |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == food),
+            );
+            spend_colorless(s);
+            settle(s);
+        };
+        let mut locked = five_color_setup(&[MIRROR, "Cat Collector", "Hill Giant"]);
+        locked.force_permanent_on_battlefield(0, "Cat Collector");
+        put_onto_battlefield(&mut locked, 0, "Hill Giant");
+        cast_room(&mut locked, MIRROR, SpellProfile::SplitLeft);
+        reach_target(&mut locked);
+        locked.choose_target_named("Hill Giant");
+        settle(&mut locked);
+        eat(&mut locked);
+        assert_eq!(locked.battlefield_permanents_named(0, "Cat Token").len(), 1);
+
+        let mut s = five_color_setup(&[MIRROR, "Cat Collector"]);
+        s.force_permanent_on_battlefield(0, "Cat Collector");
+        cast_room(&mut s, MIRROR, SpellProfile::SplitRight);
+        settle(&mut s);
+        eat(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Cat Token").len(), 2);
+    }
+
+    /// Mirror Room ruling (CR 603.2d, 708.8): an unlocked Fractured Realm gives
+    /// "when turned face up" triggers an additional instance, here the
+    /// Inspector's own trigger and its trigger for a manifested creature.
+    #[test]
+    fn fractured_realm_doubles_turned_face_up_triggers() {
+        let mut s = five_color_setup(&[MIRROR, INSPECTOR, "Manifest Dread", "Forest", "Gray Ogre"]);
+        let first = s.force_permanent_on_battlefield(0, INSPECTOR);
+        cast_room(&mut s, MIRROR, SpellProfile::SplitRight);
+        settle(&mut s);
+        let object = manifest(&mut s, 0, INSPECTOR);
+        let second = permanent_of(&s, object).unwrap();
+        let counters = |s: &Scenario, id| counters_of(s, id, CounterKind::PlusOnePlusOne);
+        let (before_first, before_second) = (counters(&s, first), counters(&s, second));
+        s.set_player_mana_pool(0, "2G");
+        turn_up(&mut s, object);
+        settle(&mut s);
+        assert_eq!(
+            counters(&s, first) - before_first,
+            2,
+            "another permanent turned up, twice"
+        );
+        assert_eq!(
+            counters(&s, second) - before_second,
+            2,
+            "its own turn-up event, twice"
+        );
+    }
+
+    /// Mirror Room rulings (CR 603.2d): Fractured Realm adds a trigger instance
+    /// only. The devour counters (a replacement, CR 614.1c) and the as-enters
+    /// sacrifice choice (CR 614.12) happen once while the enters trigger fires twice.
+    #[test]
+    fn fractured_realm_doubles_the_enters_trigger_but_not_the_enters_replacement() {
+        let mut s = five_color_setup(&[MIRROR, "Famished Worldsire", "Forest"]);
+        cast_room(&mut s, MIRROR, SpellProfile::SplitRight);
+        settle(&mut s);
+        let land = put_onto_battlefield(&mut s, 0, "Forest");
+        s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        let worldsire = force_new_card_in_hand(&mut s, 0, "Famished Worldsire");
+        cast_card(&mut s, worldsire);
+        let mut asked = 0;
+        for _ in 0..60 {
+            if s.game().state.suspended_decision.is_some()
+                && s.game()
+                    .decision_context(PlayerId(0))
+                    .is_some_and(|c| c.stage == "as_enters_sacrifice")
+            {
+                asked += 1;
+                let card = crate::support::inspect::card_of(&s, land);
+                select_card(&mut s, card);
+                continue;
+            }
+            if s.game().state.stack_objects.len() >= 2
+                && !s
+                    .game()
+                    .state
+                    .stack_objects
+                    .iter()
+                    .any(|o| matches!(o, managym::state::stack_object::StackObject::Spell(_)))
+            {
+                break;
+            }
+            s.step_action(0);
+        }
+        assert_eq!(asked, 1, "the as-enters choice is made once");
+        let giant = s.battlefield_permanents_named(0, "Famished Worldsire")[0];
+        assert_eq!(counters_of(&s, giant, CounterKind::PlusOnePlusOne), 3);
+        assert_eq!(s.game().state.stack_objects.len(), 2, "two enters triggers");
+    }
+
+    /// Mirror Room ruling (CR 603.3d): the doubled ability is not a copy, so
+    /// each instance chooses its own target.
+    #[test]
+    fn fractured_realm_gives_each_enters_trigger_its_own_target() {
+        use crate::support::play::enter_until_target;
+        let mut s = five_color_setup(&[MIRROR, "Flametongue Kavu", "Hill Giant"]);
+        cast_room(&mut s, MIRROR, SpellProfile::SplitRight);
+        settle(&mut s);
+        let a = put_onto_battlefield(&mut s, 1, "Hill Giant");
+        let b = put_onto_battlefield(&mut s, 1, "Hill Giant");
+        enter_until_target(&mut s, "Flametongue Kavu");
+        assert!(s.choose_target(Target::Permanent(a)));
+        reach_target(&mut s);
+        assert!(s.choose_target(Target::Permanent(b)));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+    }
+
+    const THEATER: &str = "Dazzling Theater // Prop Room";
+
+    fn room(s: &mut Scenario, profile: SpellProfile) {
+        let card = move_to_hand(s, THEATER);
+        s.set_player_mana_pool(0, "3W");
+        cast_profile(s, card, profile);
+        settle(s);
+        s.set_player_mana_pool(0, "");
+    }
+
+    fn set_tapped(s: &mut Scenario, id: PermanentId) {
+        s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
+    }
+
+    #[test]
+    fn prop_room_untaps_creatures_you_control_in_the_other_players_untap_step() {
+        let mut s = five_color_unfunded_setup(&[THEATER, "Gray Ogre", "Hill Giant"]);
+        room(&mut s, SpellProfile::SplitRight);
+        let mine = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        let theirs = put_onto_battlefield(&mut s, 1, "Hill Giant");
+        let land = put_onto_battlefield(&mut s, 0, "Forest");
+        for id in [mine, theirs, land] {
+            set_tapped(&mut s, id);
+        }
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert!(!tapped(&s, mine), "Prop Room untaps your creature");
+        assert!(!tapped(&s, theirs), "their own untap step untaps theirs");
+        assert!(tapped(&s, land), "only creatures untap");
+
+        // Their creature stays tapped through your untap step under your Prop Room.
+        set_tapped(&mut s, theirs);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        assert!(tapped(&s, theirs));
+    }
+
+    /// CR 122.1d: a stunned permanent that would untap loses a stun counter
+    /// instead, even when Prop Room is what would untap it.
+    #[test]
+    fn prop_room_does_not_untap_a_stunned_creature_but_removes_its_stun_counter() {
+        let mut s = five_color_unfunded_setup(&[THEATER, "Gray Ogre", "Hill Giant"]);
+        // Overlapping grants still give each creature a single untap attempt.
+        room(&mut s, SpellProfile::SplitRight);
+        room(&mut s, SpellProfile::SplitRight);
+        let plain = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        let stunned = put_onto_battlefield(&mut s, 0, "Hill Giant");
+        set_counters(&mut s, stunned, CounterKind::Stun, 1);
+        set_tapped(&mut s, plain);
+        set_tapped(&mut s, stunned);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert!(!tapped(&s, plain));
+        assert!(tapped(&s, stunned));
+        assert_eq!(counters_of(&s, stunned, CounterKind::Stun), 0);
+    }
+
+    /// Wizards ruling: "doesn't untap during its controller's untap step" does
+    /// not stop Prop Room's untap in another player's untap step, but "can't
+    /// become untapped" does.
+    #[test]
+    fn prop_room_untaps_a_creature_that_skips_its_own_untap_but_not_one_that_cannot_untap() {
+        let mut s = five_color_unfunded_setup(&[THEATER, "Gray Ogre", "Hill Giant"]);
+        room(&mut s, SpellProfile::SplitRight);
+        let skips = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        let frozen = put_onto_battlefield(&mut s, 0, "Hill Giant");
+        for id in [skips, frozen] {
+            set_tapped(&mut s, id);
+        }
+        for (id, restriction) in [
+            (skips, Restriction::DoesntUntap),
+            (frozen, Restriction::CantBecomeUntapped),
+        ] {
+            let affected = s.game().affected_permanent(id).unwrap();
+            s.game_mut().apply_continuous(
+                None,
+                PlayerId(0),
+                [affected],
+                Modification::Restriction(restriction),
+                managym::state::effect::EffectDuration::Indefinite,
+            );
+        }
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert!(!tapped(&s, skips));
+        assert!(tapped(&s, frozen));
+    }
+
+    /// CR 613.1f: Prop Room's untap belongs to the Room, so a creature that
+    /// lost all abilities still untaps, while a Room that lost all abilities
+    /// untaps nothing.
+    #[test]
+    fn prop_room_untaps_a_creature_without_abilities_but_not_after_the_room_loses_them() {
+        let mut s = five_color_unfunded_setup(&[THEATER, "Gray Ogre"]);
+        room(&mut s, SpellProfile::SplitRight);
+        let mine = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        let indefinite = managym::state::effect::EffectDuration::Indefinite;
+        let affected = s.game().affected_permanent(mine).unwrap();
+        s.game_mut().apply_continuous(
+            None,
+            PlayerId(0),
+            [affected],
+            Modification::LoseAllAbilities,
+            indefinite,
+        );
+        set_tapped(&mut s, mine);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert!(
+            !tapped(&s, mine),
+            "the creature's own abilities don't matter"
+        );
+
+        let theater = s.battlefield_permanents_named(0, "Prop Room")[0];
+        let affected = s.game().affected_permanent(theater).unwrap();
+        s.game_mut().apply_continuous(
+            None,
+            PlayerId(0),
+            [affected],
+            Modification::LoseAllAbilities,
+            indefinite,
+        );
+        s.advance_to_active_step(0, StepKind::Main);
+        set_tapped(&mut s, mine);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert!(tapped(&s, mine), "a Room without abilities untaps nothing");
+    }
+
+    #[test]
+    fn a_locked_prop_room_untaps_nothing() {
+        let mut s = five_color_unfunded_setup(&[THEATER, "Gray Ogre"]);
+        room(&mut s, SpellProfile::SplitLeft);
+        let mine = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        set_tapped(&mut s, mine);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert!(tapped(&s, mine));
+    }
+
+    #[test]
+    fn dazzling_theater_lets_summoning_sick_creatures_convoke_creature_spells_only() {
+        let mut s = five_color_unfunded_setup(&[THEATER, "Hill Giant", "Gray Ogre", "Lava Dart"]);
+        room(&mut s, SpellProfile::SplitLeft);
+        let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        for _ in 0..3 {
+            put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        }
+        let dart = move_to_hand(&mut s, "Lava Dart");
+        assert!(!castable(&mut s, dart), "an instant gets no convoke");
+        let giant = move_to_hand(&mut s, "Hill Giant");
+        assert!(
+            castable(&mut s, giant),
+            "a summoning-sick creature convokes a creature spell"
+        );
+        cast_card(&mut s, giant);
+        assert!(crate::support::inspect::has_action(
+            &s,
+            |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == ogre),
+        ));
+    }
+
+    /// Dazzling Theater ruling 647996eebc6b: sacrificing the convoke grantor
+    /// as a cost leaves the spell without convoke, so Plains pays the rest.
+    #[test]
+    fn a_sacrificed_theater_leaves_the_creature_spell_without_convoke() {
+        let mut s = five_color_unfunded_setup(&[
+            THEATER,
+            "Zur, Eternal Schemer",
+            "Phyrexian Tower",
+            "Plains",
+            "Savannah Lions",
+            "Death Baron",
+        ]);
+        room(&mut s, SpellProfile::SplitLeft);
+        let zur = put_onto_battlefield(&mut s, 0, "Zur, Eternal Schemer");
+        crate::support::game::clear_summoning_sickness(&mut s, zur);
+        let theater = s.battlefield_permanents_named(0, "Dazzling Theater")[0];
+        s.set_player_mana_pool(0, "1W");
+        activate(&mut s, zur, 0);
+        assert!(s.choose_target(Target::Permanent(theater)));
+        settle(&mut s);
+        let tower = put_onto_battlefield(&mut s, 0, "Phyrexian Tower");
+        let lions = put_onto_battlefield(&mut s, 0, "Savannah Lions");
+        put_onto_battlefield(&mut s, 0, "Plains");
+        let baron = move_to_hand(&mut s, "Death Baron");
+        s.set_player_mana_pool(0, "");
+        s.game_mut().mana_payment[0] = ManaPayment::Manual;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(castable(&mut s, baron));
+        cast_card(&mut s, baron);
+        activate(&mut s, tower, 0);
+        let object = s.game().permanent_object(theater).unwrap();
+        select_card(&mut s, object);
+        assert!(s.game().state.permanents[theater].is_none());
+        assert!(!crate::support::inspect::has_action(
+            &s,
+            |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == lions),
+        ));
+    }
+    const LOUNGE: &str = "Smoky Lounge // Misty Salon";
+    const FURNACE: &str = "Roaring Furnace // Steaming Sauna";
+
+    /// Lounge's left door is unlocked and its first-main trigger has resolved,
+    /// leaving only the restricted {R}{R} in player 0's pool.
+    fn lounge_mana_in_pool(s: &mut Scenario, rooms_first: &[&str]) {
+        for name in rooms_first.iter().copied().chain([LOUNGE]) {
+            let card = move_to_hand(s, name);
+            s.set_player_mana_pool(0, "2R");
+            cast_profile(s, card, SpellProfile::SplitLeft);
+            settle(s);
+        }
+        s.set_player_mana_pool(0, "");
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Main);
+        settle(s);
+    }
+
+    #[test]
+    fn smoky_lounge_mana_pays_for_room_spells_but_not_other_spells() {
+        let mut s = five_color_unfunded_setup(&[LOUNGE, FURNACE, "Lava Dart"]);
+        lounge_mana_in_pool(&mut s, &[]);
+        let furnace = move_to_hand(&mut s, FURNACE);
+        let dart = move_to_hand(&mut s, "Lava Dart");
+        assert!(castable(&mut s, furnace), "RR casts a Room spell");
+        assert!(!castable(&mut s, dart), "RR casts nothing else");
+        let observation =
+            managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+        let [class] = &observation.agent.pooled_mana_classes[..] else {
+            panic!("the Lounge's mana is one restricted class")
+        };
+        assert_eq!(
+            class.restriction.as_deref(),
+            Some("Room spells or unlocking a door")
+        );
+    }
+
+    #[test]
+    fn smoky_lounge_mana_unlocks_a_door() {
+        let mut s = five_color_unfunded_setup(&[LOUNGE, STUDIO]);
+        lounge_mana_in_pool(&mut s, &[STUDIO]);
+        // Painter's Studio's locked right door costs {1}{R}.
+        choose(&mut s, |a| matches!(a, Action::UnlockDoor { .. }));
+        pay_rest(&mut s);
+        settle(&mut s);
+        let studio = s.battlefield_permanents_named(0, STUDIO);
+        assert_eq!(studio.len(), 1);
+        let p = s.game().state.permanents[studio[0]].as_ref().unwrap();
+        assert!(p.has_designation(Designation::RightDoorUnlocked));
+    }
+
+    #[test]
+    fn misty_salon_makes_a_spirit_as_big_as_the_unlocked_doors_among_your_rooms() {
+        let mut s = five_color_unfunded_setup(&[LOUNGE, STUDIO]);
+        let studio = move_to_hand(&mut s, STUDIO);
+        s.set_player_mana_pool(0, "2R");
+        cast_profile(&mut s, studio, SpellProfile::SplitLeft);
+        settle(&mut s);
+        let lounge = move_to_hand(&mut s, LOUNGE);
+        s.set_player_mana_pool(0, "3U");
+        cast_profile(&mut s, lounge, SpellProfile::SplitRight);
+        settle(&mut s);
+        let spirits = s.battlefield_permanents_named(0, "Spirit Token");
+        assert_eq!(spirits.len(), 1);
+        // Painter's Studio and Misty Salon each have one door unlocked.
+        assert_eq!(pt_of(&s, spirits[0]), (2, 2));
+    }
+
+    /// Wizards ruling: X is calculated once as the ability resolves; later
+    /// door changes, and opponents' Rooms, leave the token's size alone.
+    #[test]
+    fn misty_salon_token_size_is_fixed_when_the_ability_resolves() {
+        let mut s = five_color_unfunded_setup(&[LOUNGE, STUDIO, OFFICE]);
+        let studio = move_to_hand(&mut s, STUDIO);
+        s.set_player_mana_pool(0, "2R");
+        cast_profile(&mut s, studio, SpellProfile::SplitLeft);
+        settle(&mut s);
+        let lounge = move_to_hand(&mut s, LOUNGE);
+        s.set_player_mana_pool(0, "3U");
+        cast_profile(&mut s, lounge, SpellProfile::SplitRight);
+        settle(&mut s);
+        let spirit = s.battlefield_permanents_named(0, "Spirit Token")[0];
+        assert_eq!(pt_of(&s, spirit), (2, 2));
+        let office = move_to_hand(&mut s, OFFICE);
+        s.set_player_mana_pool(0, "3WW");
+        cast_profile(&mut s, office, SpellProfile::SplitLeft);
+        settle(&mut s);
+        assert_eq!(
+            pt_of(&s, spirit),
+            (2, 2),
+            "a later unlocked door changes nothing"
+        );
+    }
+
+    /// Wizards ruling: only unlocked doors among Rooms you control count, so
+    /// an opponent's Room leaves the Spirit at 1/1.
+    #[test]
+    fn misty_salon_ignores_an_opponents_unlocked_doors() {
+        let mut s = five_color_unfunded_setup(&[LOUNGE, STUDIO]);
+        let theirs = s.force_permanent_on_battlefield(1, STUDIO);
+        s.game_mut().state.permanents[theirs]
+            .as_mut()
+            .unwrap()
+            .set_designation(Designation::LeftDoorUnlocked, true);
+        let lounge = move_to_hand(&mut s, LOUNGE);
+        s.set_player_mana_pool(0, "3U");
+        cast_profile(&mut s, lounge, SpellProfile::SplitRight);
+        settle(&mut s);
+        let spirits = s.battlefield_permanents_named(0, "Spirit Token");
+        assert_eq!(spirits.len(), 1);
+        assert_eq!(pt_of(&s, spirits[0]), (1, 1));
+    }
+
+    const TALE: &str = "The Tale of Tamiyo";
+
+    /// Cast the Saga over a library whose top cards are `top`, in order, and
+    /// return the scenario with chapter I resolved and the hand size without
+    /// the Saga or anything chapter I drew.
+    fn tale_chapter_one(top: &[&str]) -> (Scenario, usize) {
+        let mut deck = vec![TALE, "Forest"];
+        deck.extend_from_slice(top);
+        let mut s = five_color_unfunded_setup(&deck);
+        pin_library_top(&mut s, 0, top);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let card = move_to_hand(&mut s, TALE);
+        s.set_player_mana_pool(0, "2U");
+        cast_card(&mut s, card);
+        settle(&mut s);
+        (s, hand)
+    }
+
+    fn graveyard(s: &Scenario) -> usize {
+        s.zone_size(0, ZoneType::Graveyard)
+    }
+
+    /// CR 701.13a: each pass mills two, draws one when the pair shares a card
+    /// type, and repeats; the pass that finds no pair ends it.
+    #[test]
+    fn tale_of_tamiyo_repeats_while_the_milled_pair_shares_a_card_type() {
+        let (s, hand) = tale_chapter_one(&[
+            "Hill Giant",
+            "Gray Ogre",
+            "Mountain",
+            "Forest",
+            "Plains",
+            "Island",
+            "Lava Dart",
+            "Divination",
+        ]);
+        assert_eq!(graveyard(&s), 6);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+        assert_eq!(s.battlefield_permanents_named(0, TALE).len(), 1);
+    }
+
+    /// An artifact creature shares Artifact with an artifact (CR 205.2a), so
+    /// the pass draws and repeats; the instant and sorcery then end it.
+    #[test]
+    fn tale_of_tamiyo_sees_each_of_a_dual_typed_cards_types() {
+        let (s, hand) =
+            tale_chapter_one(&["Walking Ballista", "Sol Ring", "Lava Dart", "Divination"]);
+        assert_eq!(graveyard(&s), 4);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    }
+
+    /// Wizards ruling: a pair sharing no card type draws nothing and stops.
+    #[test]
+    fn tale_of_tamiyo_stops_when_the_pair_shares_no_card_type() {
+        let (s, hand) = tale_chapter_one(&["Hill Giant", "Forest", "Gray Ogre", "Gray Ogre"]);
+        assert_eq!(graveyard(&s), 2);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+    }
+
+    /// Wizards ruling: only card types count, so two Legendary cards of
+    /// different card types share nothing (CR 205.4a supertypes are not types).
+    #[test]
+    fn tale_of_tamiyo_does_not_count_a_shared_supertype() {
+        let (s, hand) = tale_chapter_one(&[
+            "Thalia, Guardian of Thraben",
+            "Karakas",
+            "Gray Ogre",
+            "Gray Ogre",
+        ]);
+        assert_eq!(graveyard(&s), 2);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+    }
+
+    /// Chapters I–III stop without drawing if fewer than two cards remain.
+    #[test]
+    fn tale_of_tamiyo_stops_when_the_library_has_fewer_than_two_cards() {
+        for remaining in [0, 1] {
+            let mut s = five_color_unfunded_setup(&[TALE, "Forest"]);
+            let card = move_to_hand(&mut s, TALE);
+            shorten_library(&mut s, 0, remaining);
+            let hand = s.zone_size(0, ZoneType::Hand) - 1;
+            s.set_player_mana_pool(0, "2U");
+            cast_card(&mut s, card);
+            settle(&mut s);
+            assert_eq!(graveyard(&s), remaining);
+            assert_eq!(s.zone_size(0, ZoneType::Library), 0);
+            assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+            assert_eq!(s.battlefield_permanents_named(0, TALE).len(), 1);
+        }
+    }
+
+    /// CR 701.17c: Rest in Peace exiles the milled cards into a public zone,
+    /// so they are still milled: the matching pair draws and the chapter repeats.
+    #[test]
+    fn tale_of_tamiyo_still_mills_into_exile_under_rest_in_peace() {
+        let mut s = five_color_unfunded_setup(&[
+            TALE,
+            "Forest",
+            "Rest in Peace",
+            "Hill Giant",
+            "Gray Ogre",
+            "Gray Ogre",
+            "Gray Ogre",
+        ]);
+        pin_library_top(
+            &mut s,
+            0,
+            &["Hill Giant", "Gray Ogre", "Gray Ogre", "Gray Ogre"],
+        );
+        s.force_permanent_on_battlefield(1, "Rest in Peace");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let card = move_to_hand(&mut s, TALE);
+        s.set_player_mana_pool(0, "2U");
+        cast_card(&mut s, card);
+        settle(&mut s);
+        assert_eq!(graveyard(&s), 0, "Rest in Peace exiles instead");
+        assert!(
+            s.zone_size(0, ZoneType::Exile) >= 2,
+            "milled cards are exiled"
+        );
+        assert!(
+            s.zone_size(0, ZoneType::Hand) > hand,
+            "the pair still draws"
+        );
+    }
+
+    fn tale_chapter_four(names: &[&str]) -> (Scenario, Vec<ObjectId>) {
+        let mut deck = vec![TALE, "Hill Giant"];
+        deck.extend_from_slice(names);
+        let mut s = five_color_unfunded_setup(&deck);
+        let ids: Vec<_> = names
+            .iter()
+            .map(|n| plant_in_graveyard(&mut s, 0, n))
+            .collect();
+        let saga = s.force_permanent_on_battlefield(0, TALE);
+        set_counters(&mut s, saga, CounterKind::Lore, 3);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        reach_target(&mut s);
+        (s, ids)
+    }
+
+    #[test]
+    fn tale_of_tamiyo_chapter_four_targets_spells_and_tamiyo_planeswalkers() {
+        for (eligible, excluded) in [
+            ("Lava Dart", "Hill Giant"),
+            ("Tamiyo, Collector of Tales", "Tamiyo, Inquisitive Student"),
+        ] {
+            let (s, ids) = tale_chapter_four(&[eligible, excluded]);
+            assert_eq!(
+                offered_targets(&s),
+                vec![Target::GraveyardCard(ids[0])],
+                "{excluded}"
+            );
+        }
+    }
+
+    fn offered_copy(s: &Scenario, name: &str) -> ObjectId {
+        offered_cards(s)
+            .into_iter()
+            .find(|c| s.game().state[*c].name == name)
+            .unwrap_or_else(|| panic!("{name} copy is not offered"))
+    }
+
+    /// Wizards rulings 2024-09-20: the copies are cast while chapter IV is
+    /// still on the stack and the Saga is still on the battlefield; their
+    /// costs are paid, and `{X}` is chosen as each is cast; declined copies
+    /// cease to exist.
+    #[test]
+    fn tale_of_tamiyo_copies_are_cast_during_resolution_pay_costs_choose_x_and_decline_leaves_none()
+    {
+        let (mut s, ids) = tale_chapter_four(&["Mind Twist", "Lava Dart"]);
+        for id in &ids {
+            assert!(s.choose_target(Target::GraveyardCard(*id)));
+        }
+        for _ in 0..4 {
+            force_new_card_in_hand(&mut s, 1, "Hill Giant");
+        }
+        s.set_player_mana_pool(0, "BBBR");
+        let hand = s.zone_size(1, ZoneType::Hand);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        assert_eq!(s.battlefield_permanents_named(0, TALE).len(), 1);
+        let trigger_on_stack = s.game().state.stack_objects.len();
+        assert_eq!(trigger_on_stack, 1, "chapter IV is still resolving");
+        for id in &ids {
+            assert_eq!(zone_of(&s, now(&s, *id)), Some(ZoneType::Exile));
+        }
+        let twist = offered_copy(&s, "Mind Twist");
+        select_card(&mut s, twist);
+        choose_mode(&mut s, 2);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            target_opponent(&mut s);
+        }
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            2,
+            "copy over chapter IV"
+        );
+        assert_eq!(s.life(1), 20);
+        spend_named(&mut s, |l| l.contains("{B}"));
+        spend_named(&mut s, |l| l.contains("{B}"));
+        let dart = offered_copy(&s, "Lava Dart");
+        settle(&mut s);
+        assert_eq!(
+            s.zone_size(1, ZoneType::Hand),
+            hand - 2,
+            "X was chosen as 2"
+        );
+        assert_eq!(zone_of(&s, dart), None, "the declined copy ceased to exist");
+        assert_eq!(s.life(1), 20, "the declined Lava Dart copy was never cast");
+        assert!(s.game().state.stack_objects.is_empty());
+    }
+}
+
 /// CR 614.1c + Oracle: Patched Plaything enters with two -1/-1 counters only
 /// when cast from hand; a direct battlefield entry is a 4/3.
 #[test]

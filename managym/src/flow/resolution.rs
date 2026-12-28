@@ -3,7 +3,7 @@ use crate::state::ability::{
     AbilitySet, CounterDestination, EntersUnder, InlineTrigger, ObjectClause, Program,
     TriggerCarrier,
 };
-use crate::state::permanent::{RoomDoor, ValueChoice};
+use crate::state::permanent::{PermanentDesignations, RoomDoor, ValueChoice};
 use crate::state::permission::{PlayDuration, PlayTerms};
 use crate::state::symbol::{NameId, SubtypeId};
 // resolution.rs
@@ -1725,6 +1725,9 @@ impl Game {
                     as i32,
             ),
             ObjectProperty::AnnouncedX => PropertyValue::Number(0),
+            ObjectProperty::UnlockedDoors => {
+                PropertyValue::Number(Self::unlocked_doors(&self.live_permanent(id).designations))
+            }
             // CR 601.2h: the mana spent to cast it stays with the permanent
             // its spell became; a permanent put onto the battlefield spent none.
             ObjectProperty::ManaSpent => PropertyValue::Number(
@@ -1777,6 +1780,14 @@ impl Game {
         }
     }
 
+    /// CR 709.5: how many of a Room's doors its designations record unlocked.
+    fn unlocked_doors(designations: &PermanentDesignations) -> i32 {
+        RoomDoor::ALL
+            .iter()
+            .filter(|door| designations.has(door.designation()))
+            .count() as i32
+    }
+
     fn symbols_in(cost: &Option<ManaCost>, color: Color) -> i32 {
         cost.as_ref()
             .map_or(0, |cost| cost.symbols_of(&BTreeSet::from([color])) as i32)
@@ -1791,6 +1802,9 @@ impl Game {
             ObjectProperty::Toughness => PropertyValue::Number(lki.toughness),
             ObjectProperty::ManaValue => {
                 PropertyValue::Number(i32::from(lki.battlefield.mana_value))
+            }
+            ObjectProperty::UnlockedDoors => {
+                PropertyValue::Number(Self::unlocked_doors(&lki.designations))
             }
             ObjectProperty::AnnouncedX
             | ObjectProperty::ManaSpent
@@ -1895,6 +1909,7 @@ impl Game {
         match property {
             ObjectProperty::ManaValue => PropertyValue::Number(i32::from(mana_value())),
             ObjectProperty::AnnouncedX
+            | ObjectProperty::UnlockedDoors
             | ObjectProperty::ManaSpent
             | ObjectProperty::ColorsSpent => PropertyValue::Number(0),
             ObjectProperty::ManaSymbols(color) => {

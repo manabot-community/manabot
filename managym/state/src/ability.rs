@@ -1578,11 +1578,15 @@ pub enum Condition {
     ObjectsShareName {
         of: Box<ObjectSelector>,
     },
-    /// Resolution only: one card type (CR 205.2) is common to every object
+    /// Resolution only: one card type (CR 205.2a) is common to every object
     /// selected by `of`; true of none or one ("all cards exiled with this
-    /// Saga share a card type").
+    /// Saga share a card type"). With `any_pair`, two distinct objects
+    /// share a card type instead ("two cards that share a card type").
     ObjectsShareCardType {
         of: Box<ObjectSelector>,
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        any_pair: bool,
     },
     /// Rechecked as the trigger resolves (CR 603.4): at least this many of
     /// the attackers it remembers are attacking you and/or planeswalkers you
@@ -2165,7 +2169,7 @@ impl Condition {
             Self::IsPrime(value) => value.context_reads(),
             Self::ObjectsShareColor { of }
             | Self::ObjectsShareName { of }
-            | Self::ObjectsShareCardType { of } => of.context_reads(),
+            | Self::ObjectsShareCardType { of, .. } => of.context_reads(),
             Self::RememberedAttackersAtYou(_) => ContextMask::REMEMBERED,
             Self::AttachedTo { attachment, .. } => {
                 ContextMask::SOURCE_ATTACHMENT.when(attachment.is_this())
@@ -2262,7 +2266,7 @@ impl Condition {
             Self::Not(condition) => condition.needs(),
             Self::ObjectsShareColor { of }
             | Self::ObjectsShareName { of }
-            | Self::ObjectsShareCardType { of } => Needs::FRAME.union(of.needs()),
+            | Self::ObjectsShareCardType { of, .. } => Needs::FRAME.union(of.needs()),
             Self::AttachedTo {
                 attachment,
                 predicate,
@@ -3226,6 +3230,9 @@ pub enum ObjectProperty {
     ManaSymbols(Color),
     /// The spell’s current chosen X, or its last value on the stack (CR 608.2h).
     AnnouncedX,
+    /// How many of a Room's doors are unlocked, `0..=2` (CR 709.5); any
+    /// other object has none.
+    UnlockedDoors,
     /// Total damage dealt to it this turn, however it was dealt: marked,
     /// as -1/-1 counters, or to a noncreature permanent. Regeneration does
     /// not erase it (CR 120.3, 701.19a).

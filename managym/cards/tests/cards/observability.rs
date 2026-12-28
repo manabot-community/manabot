@@ -2491,6 +2491,7 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::ObjectsShareCardType {
             of: Box::new(ObjectSelector::CardsThisWay),
+            any_pair: true,
         },
         Condition::TriggeringSpellMatches(CardPredicate::subtype("Lesson")),
         Condition::SpellManaFrom(CardPredicate::subtype("Treasure")),
@@ -2893,6 +2894,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "Bender's Waterskin",
             "tla",
             "benders_waterskin_untaps_during_the_other_players_untap_step",
+        ),
+        StaticAbility::UntapsPermanentsDuringOtherUntapSteps(_) => witnessed(
+            "StaticAbility::UntapsPermanentsDuringOtherUntapSteps",
+            Seen::Via("the matching permanents' tapped field after another player's untap step"),
+            "Dazzling Theater // Prop Room",
+            "dsk",
+            "prop_room_untaps_creatures_you_control_in_the_other_players_untap_step",
         ),
         StaticAbility::SuppressEntersTriggers(_) => witnessed(
             "StaticAbility::SuppressEntersTriggers", Seen::Via("affected entry triggers never reach the stack"),
@@ -3336,6 +3344,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
             unless: None,
         }),
         StaticAbility::UntapsDuringOtherUntapSteps,
+        StaticAbility::UntapsPermanentsDuringOtherUntapSteps(StaticScope::This),
         StaticAbility::MayNotUntap,
         StaticAbility::MayExertAsAttacks { when_you_do: None },
         StaticAbility::SpellsHaveCasualty {
@@ -4641,6 +4650,11 @@ fn every_static_and_cost_variant_names_a_real_card_and_its_behavior_test() {
             || card
                 .statics
                 .iter()
+                .chain(
+                    card.split_halves()
+                        .into_iter()
+                        .flat_map(|(left, right)| left.statics.iter().chain(right.statics.iter())),
+                )
                 .chain(card.statics.iter().flat_map(continuously_granted_statics))
                 .chain(
                     card.replacement_effects
@@ -4716,6 +4730,13 @@ fn every_static_and_cost_variant_reaches_the_learning_tokens() {
         printed.statics.retain(|candidate| {
             std::mem::discriminant(candidate) != std::mem::discriminant(&ability)
         });
+        if let Some(managym::state::card::InsetSpell::Split { left, right }) = &mut printed.inset {
+            for half in [left, right] {
+                Arc::make_mut(half).statics.retain(|candidate| {
+                    std::mem::discriminant(candidate) != std::mem::discriminant(&ability)
+                });
+            }
+        }
         for candidate in &mut printed.statics {
             if let StaticAbility::Continuous(continuous) = candidate {
                 continuous.modifications.retain(|modification| {

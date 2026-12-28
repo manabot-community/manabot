@@ -3437,6 +3437,7 @@ mod tests {
         let restriction = ManaRestriction::only_predicates(std::collections::BTreeSet::from([
             SpendPredicate::Spell(creature().with(|fields| fields.min_mana_value = Some(4))),
             SpendPredicate::Spell(creature().with(|fields| fields.has_x_in_mana_cost = true)),
+            SpendPredicate::UnlockDoor,
         ]));
         assert_eq!(restriction.min_spell_mana_value(), Some(4));
         let text = restriction.describe();
@@ -3448,6 +3449,11 @@ mod tests {
             text.contains("creature spells with {X} in their mana costs"),
             "{text}"
         );
+        assert!(text.contains("unlocking a door"), "{text}");
+        let door_only = ManaRestriction::only_predicates(std::collections::BTreeSet::from([
+            SpendPredicate::UnlockDoor,
+        ]));
+        assert_eq!(door_only.describe(), "unlocking a door");
     }
 
     /// No subtype vocabulary is privileged: a restriction naming any subtype
