@@ -4723,6 +4723,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             selector_description(triggering, what)
         ),
         Suspect { what } => format!("Suspect {}", selector_description(triggering, what)),
+        Unsuspect { what } => format!(
+            "{} is no longer suspected",
+            selector_description(triggering, what)
+        ),
         RingTemptsYou => "The Ring tempts you".into(),
         Enlist => "Tap an untapped creature you control to enlist".into(),
         ChooseRingBearer { what } => format!("Choose {} as your Ring-bearer", selector_description(triggering, what)),
@@ -5525,6 +5529,7 @@ fn duration_text(duration: EffectDuration) -> &'static str {
         EffectDuration::WhileAffectedHasCounter(_) => " for as long as it has such a counter",
         EffectDuration::EndOfCombat => " until end of combat",
         EffectDuration::WhileYouControlAffected => " until you lose control of it",
+        EffectDuration::WhileSuspected => " for as long as it's suspected",
     }
 }
 
@@ -6133,6 +6138,7 @@ fn modification_sentence(
             Restriction::CantAttackAlone => format!("{subject} can't attack alone{until}"),
             Restriction::CantAttack => format!("{subject} can't attack{until}"),
             Restriction::CantAttackYou => format!("{subject} can't attack you{until}"),
+            Restriction::CantBecomeSuspected => format!("{subject} can't become suspected{until}"),
             Restriction::CantAttackYouOrPlaneswalkers => {
                 format!("{subject} can't attack you or planeswalkers you control{until}")
             }

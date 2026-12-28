@@ -5483,6 +5483,12 @@ pub enum Effect {
     Suspect {
         what: ObjectSelector,
     },
+    /// Each suspected permanent `what` names is no longer suspected
+    /// (CR 701.60a): it loses the menace and "can't block" that came with
+    /// the designation and keeps every other source's.
+    Unsuspect {
+        what: ObjectSelector,
+    },
     /// Monstrosity `amount` (CR 701.37a): each non-monstrous permanent `what`
     /// names gets `amount` +1/+1 counters and becomes monstrous; one already
     /// monstrous is unchanged.
@@ -8302,6 +8308,7 @@ impl Effect {
             | Self::UnlockDoor { .. }
             | Self::TurnFaceUp { .. }
             | Self::Suspect { .. }
+            | Self::Unsuspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
             | Self::Untap { .. }
@@ -8501,6 +8508,7 @@ impl Effect {
             | Self::UnlockDoor { .. }
             | Self::TurnFaceUp { .. }
             | Self::Suspect { .. }
+            | Self::Unsuspect { .. }
             | Self::PhaseOut { .. }
             | Self::Untap { .. }
             | Self::RemoveAllCounters { .. }
@@ -8705,6 +8713,7 @@ impl Effect {
             | Self::UnlockDoor { .. }
             | Self::TurnFaceUp { .. }
             | Self::Suspect { .. }
+            | Self::Unsuspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
             | Self::Untap { .. }
@@ -8885,6 +8894,7 @@ impl Effect {
             | Effect::UnlockDoor { what: selector, .. }
             | Effect::TurnFaceUp { what: selector }
             | Effect::Suspect { what: selector }
+            | Effect::Unsuspect { what: selector }
             | Effect::Monstrosity { what: selector, .. }
             | Effect::PhaseOut { what: selector }
             | Effect::Tap { what: selector }
@@ -9095,6 +9105,7 @@ impl Effect {
             | Self::UnlockDoor { .. }
             | Self::TurnFaceUp { .. }
             | Self::Suspect { .. }
+            | Self::Unsuspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
             | Self::Untap { .. }
@@ -9412,6 +9423,7 @@ impl Effect {
             | Self::UnlockDoor { .. }
             | Self::TurnFaceUp { .. }
             | Self::Suspect { .. }
+            | Self::Unsuspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
             | Self::Untap { .. }

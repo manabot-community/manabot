@@ -1193,6 +1193,10 @@ impl Game {
             return;
         }
         let (source, controller) = (permanent.object, permanent.controller);
+        // CR 101.2: "can't become suspected" beats the instruction.
+        if self.has_restriction(id, crate::state::card::Restriction::CantBecomeSuspected) {
+            return;
+        }
         self.state
             .edit_permanent(id, |p| p.set_designation(Designation::Suspected, true));
         let timestamp = self.state.id_gen_mut().next_timestamp();
@@ -1202,7 +1206,7 @@ impl Game {
             controller,
             affected: Affected::Object(source),
             modification,
-            duration: EffectDuration::Indefinite,
+            duration: EffectDuration::WhileSuspected,
             source_object: None,
         };
         self.push_effects([
@@ -1216,6 +1220,22 @@ impl Game {
                 ),
             ))),
         ]);
+    }
+
+    /// CR 701.60a: a permanent no longer suspected loses the menace and
+    /// "can't block" that came with the designation, and nothing else.
+    pub(super) fn unsuspect(&mut self, id: PermanentId) {
+        let permanent = self.live_permanent(id);
+        if !permanent.has_designation(Designation::Suspected) {
+            return;
+        }
+        let object = permanent.object;
+        self.state
+            .edit_permanent(id, |p| p.set_designation(Designation::Suspected, false));
+        self.end_effects(|effect| {
+            effect.duration == EffectDuration::WhileSuspected && effect.affects_object(object)
+        });
+        self.state.invalidate_all();
     }
 
     pub(super) fn remove_prepared_copy(&mut self, source: ObjectId) {

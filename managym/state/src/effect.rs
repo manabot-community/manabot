@@ -1348,6 +1348,11 @@ pub enum EffectDuration {
     /// attachment is unattached or leaves the battlefield (CR 611.2b), even if
     /// the ability that started it is gone.
     WhileAttached,
+    /// "For as long as it's suspected" (CR 701.60a): ends once the affected
+    /// permanent is no longer suspected, which keeps the suspected
+    /// permanent's menace and "can't block" apart from the same abilities
+    /// from other sources.
+    WhileSuspected,
 }
 
 impl EffectDuration {
@@ -1368,6 +1373,7 @@ impl EffectDuration {
             | Self::ControllersNextUntapStep
             | Self::ControllersNextTurn
             | Self::YourNextUntapStep
+            | Self::WhileSuspected
             | Self::WhileAffectedHasCounter(_) => super::ability::ContextMask::NONE,
         }
     }

@@ -1107,6 +1107,7 @@ effect_variants! {
     TurnFaceUp,
     Monstrosity,
     Suspect,
+    Unsuspect,
     PhaseOut,
     Tap,
     Untap,
@@ -1280,6 +1281,9 @@ fn effect_witnesses() -> Vec<Effect> {
             amount: 4.into(),
         },
         Effect::Suspect {
+            what: ObjectSelector::This,
+        },
+        Effect::Unsuspect {
             what: ObjectSelector::This,
         },
         Effect::PhaseOut {
@@ -3636,6 +3640,7 @@ fn every_triggered_mana_output_and_actor_reaches_the_learning_tokens() {
             TriggeredManaOutput::FixedIfProduced { .. } => "TriggeredManaOutput::FixedIfProduced",
             TriggeredManaOutput::OneProducedType => "TriggeredManaOutput::OneProducedType",
             TriggeredManaOutput::ChosenColor => "TriggeredManaOutput::ChosenColor",
+            TriggeredManaOutput::AnyColor => "TriggeredManaOutput::AnyColor",
         }
     }
     for (who, actor) in [
@@ -3650,6 +3655,7 @@ fn every_triggered_mana_output_and_actor_reaches_the_learning_tokens() {
             },
             TriggeredManaOutput::OneProducedType,
             TriggeredManaOutput::ChosenColor,
+            TriggeredManaOutput::AnyColor,
         ] {
             let definition = ObjectDefinition::face(PrintedCharacteristics {
                 name: "Gray Ogre".into(),

@@ -486,6 +486,9 @@ pub enum TriggeredManaOutput {
     /// Growth). The engine resolves it to `Fixed` from the source's entry
     /// choice when the trigger is read; unresolved it adds nothing.
     ChosenColor,
+    /// "adds an additional one mana of any color" (Buried in the Garden):
+    /// the tapping player chooses among the five colors (CR 106.12a).
+    AnyColor,
 }
 
 impl TriggeredManaOutput {
@@ -497,6 +500,13 @@ impl TriggeredManaOutput {
         }
         match self {
             Self::ChosenColor => smallvec::SmallVec::new(),
+            Self::AnyColor => (0..5)
+                .map(|slot| {
+                    let mut mana = Mana::default();
+                    mana.mana[slot] = 1;
+                    mana
+                })
+                .collect(),
             Self::Fixed(mana) => smallvec::smallvec![mana.clone()],
             Self::FixedIfProduced {
                 produced: wanted,
@@ -1097,6 +1107,9 @@ pub enum Restriction {
     /// source's controller and their planeswalkers are not legal defenders,
     /// though battles they protect still are.
     CantAttackYouOrPlaneswalkers,
+    /// "Can't become suspected" (CR 101.2, 701.60a): an instruction to
+    /// suspect it does nothing.
+    CantBecomeSuspected,
 }
 
 impl Restriction {
@@ -1127,6 +1140,7 @@ impl Restriction {
         Self::CantBlockAlone,
         Self::CantTurnFaceUp,
         Self::CantAttackYouOrPlaneswalkers,
+        Self::CantBecomeSuspected,
     ];
 
     pub const fn name(self) -> &'static str {

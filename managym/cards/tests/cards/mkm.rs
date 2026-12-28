@@ -3520,3 +3520,192 @@ mod cases_part_2 {
         let _ = tapped(&s, giant);
     }
 }
+
+mod suspect_and_mana_auras {
+    use crate::support::{
+        game::{five_color_setup, five_color_unfunded_setup, move_card, Scenario},
+        inspect::{card_of, keywords, permanent, permanent_named},
+        play::{cast, choose, choose_mode, resolve_top, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{
+            card::Keyword,
+            game_object::{AttachmentTarget, PermanentId, Target},
+            mana::Mana,
+            permanent::Designation,
+            player::{ManaFloats, ManaPayment},
+            zone::ZoneType,
+        },
+    };
+
+    const ALIBI: &str = "Airtight Alibi";
+    const TARGET: &str = "Convenient Target";
+
+    fn board(names: &[&str]) -> Scenario {
+        let mut s = five_color_setup(names);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s
+    }
+
+    fn enchant(s: &mut Scenario, aura: &str, target: PermanentId) {
+        cast(s, aura);
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(s);
+    }
+
+    fn suspected(s: &Scenario, id: PermanentId) -> bool {
+        permanent(s, id).has_designation(Designation::Suspected)
+    }
+
+    fn cant_block(s: &Scenario, id: PermanentId) -> bool {
+        !crate::support::cards::cant_block_sources(s, id).is_empty()
+    }
+
+    #[test]
+    fn airtight_alibi_unsuspects_untaps_and_grants_hexproof_until_end_of_turn() {
+        let mut s = board(&[ALIBI, TARGET, "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        enchant(&mut s, TARGET, giant);
+        assert!(suspected(&s, giant) && cant_block(&s, giant));
+        assert!(keywords(&s, giant).has(Keyword::Menace));
+        s.game_mut().state.permanents[giant]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
+        enchant(&mut s, ALIBI, giant);
+        assert!(!suspected(&s, giant));
+        assert!(!cant_block(&s, giant));
+        assert!(!keywords(&s, giant).has(Keyword::Menace));
+        assert!(!permanent(&s, giant).tapped);
+        assert!(keywords(&s, giant).has(Keyword::Hexproof));
+        let c = s.game().characteristics(giant);
+        assert_eq!((c.power, c.toughness), (6, 6));
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+        assert!(!keywords(&s, giant).has(Keyword::Hexproof));
+    }
+
+    #[test]
+    fn airtight_alibi_on_an_unsuspected_creature_only_pumps_and_protects() {
+        let mut s = board(&[ALIBI, "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        enchant(&mut s, ALIBI, giant);
+        assert!(!suspected(&s, giant));
+        assert!(keywords(&s, giant).has(Keyword::Hexproof));
+        let c = s.game().characteristics(giant);
+        assert_eq!((c.power, c.toughness), (5, 5));
+    }
+
+    #[test]
+    fn a_creature_with_airtight_alibi_cannot_become_suspected_until_it_leaves() {
+        let mut s = board(&[ALIBI, TARGET, TARGET, "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        enchant(&mut s, ALIBI, giant);
+        enchant(&mut s, TARGET, giant);
+        assert!(!suspected(&s, giant));
+        assert!(!keywords(&s, giant).has(Keyword::Menace));
+        let alibi = card_of(&s, permanent_named(&s, ALIBI));
+        move_card(&mut s, alibi, ZoneType::Graveyard);
+        enchant(&mut s, TARGET, giant);
+        assert!(suspected(&s, giant) && cant_block(&s, giant));
+        assert!(keywords(&s, giant).has(Keyword::Menace));
+    }
+
+    #[test]
+    fn unsuspecting_keeps_menace_and_cant_block_from_other_sources() {
+        let mut s = board(&[ALIBI, TARGET, "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        enchant(&mut s, TARGET, giant);
+        let object = permanent(&s, giant).object;
+        s.game_mut().apply_continuous(
+            None,
+            managym::state::game_object::PlayerId(0),
+            [managym::state::effect::Affected::Object(object)],
+            managym::state::effect::Modification::AddKeywords(managym::state::card::Keywords::of(
+                &[Keyword::Menace],
+            )),
+            managym::state::effect::EffectDuration::Indefinite,
+        );
+        enchant(&mut s, ALIBI, giant);
+        assert!(!suspected(&s, giant));
+        assert!(
+            keywords(&s, giant).has(Keyword::Menace),
+            "an unrelated menace stays"
+        );
+        assert!(!cant_block(&s, giant));
+    }
+
+    /// Buried in the Garden on `forest`, with the Forest untapped and mana
+    /// floating so a tap produces mana at priority.
+    fn buried_forest(s: &mut Scenario, auras: usize) -> PermanentId {
+        let forest = s.force_permanent_on_battlefield(0, "Forest");
+        let host = permanent(s, forest).object;
+        for _ in 0..auras {
+            let aura = s.force_permanent_on_battlefield(0, "Buried in the Garden");
+            s.game_mut().state.permanents[aura]
+                .as_mut()
+                .unwrap()
+                .attached_to = Some(AttachmentTarget::Permanent(host));
+        }
+        s.game_mut().mana_floats[0] = ManaFloats::All;
+        s.allow_priority_floats();
+        forest
+    }
+
+    fn tap(s: &mut Scenario, forest: PermanentId) {
+        choose(
+            s,
+            |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == forest),
+        );
+    }
+
+    #[test]
+    fn buried_in_the_garden_adds_one_mana_of_the_chosen_color_when_the_land_taps() {
+        for (mode, extra) in [(0, "GW"), (1, "GU"), (2, "GB"), (3, "GR"), (4, "GG")] {
+            let mut s = five_color_unfunded_setup(&["Buried in the Garden"]);
+            let forest = buried_forest(&mut s, 1);
+            tap(&mut s, forest);
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+            choose_mode(&mut s, mode);
+            assert_eq!(
+                s.game().state.players[0].mana_pool,
+                Mana::parse(extra),
+                "mode {mode}"
+            );
+        }
+    }
+
+    #[test]
+    fn two_buried_in_the_gardens_each_add_their_own_chosen_mana() {
+        let mut s = five_color_unfunded_setup(&["Buried in the Garden"]);
+        let forest = buried_forest(&mut s, 2);
+        tap(&mut s, forest);
+        choose_mode(&mut s, 1);
+        choose_mode(&mut s, 3);
+        assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("GUR"));
+    }
+
+    #[test]
+    fn buried_in_the_garden_exiles_a_nonland_permanent_until_it_leaves() {
+        let mut s = board(&["Buried in the Garden", "Forest", "Hill Giant"]);
+        let forest = s.force_permanent_on_battlefield(0, "Forest");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let card = card_of(&s, giant);
+        cast(&mut s, "Buried in the Garden");
+        assert!(s.choose_target(Target::Permanent(forest)));
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, card),
+            Some(ZoneType::Exile)
+        );
+        let aura = card_of(&s, permanent_named(&s, "Buried in the Garden"));
+        move_card(&mut s, aura, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, card),
+            Some(ZoneType::Battlefield)
+        );
+    }
+}
