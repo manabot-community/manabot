@@ -3923,7 +3923,9 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
             predicate_description(predicate, "cards"),
             color_word(*color)
         ),
-        PaymentCost::CollectEvidence(n) => format!("collect evidence {n}"),
+        PaymentCost::CollectEvidence(n) | PaymentCost::CollectEvidenceLinked(n) => {
+            format!("collect evidence {n}")
+        }
         PaymentCost::ExileFromGraveyardCardTypes {
             predicate,
             min_types,
@@ -4203,7 +4205,9 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
             predicate_description(predicate, "cards"),
             color_word(*color)
         ),
-        PaymentCost::CollectEvidence(n) => format!("collect evidence {n}"),
+        PaymentCost::CollectEvidence(n) | PaymentCost::CollectEvidenceLinked(n) => {
+            format!("collect evidence {n}")
+        }
         PaymentCost::ExileFromGraveyardCardTypes {
             predicate,
             min_types,
@@ -6742,6 +6746,7 @@ pub(crate) fn toward_words(toward: Toward) -> &'static str {
         Toward::GraveyardExile => "graveyard exile",
         Toward::Teamwork => "teamwork",
         Toward::LinkedExile => "linked exile",
+        Toward::LinkedGraveyardExile => "linked graveyard exile",
         Toward::Casualty => "casualty",
         Toward::Conspire => "conspire",
         Toward::Harmonize => "harmonize",

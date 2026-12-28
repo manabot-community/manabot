@@ -3082,6 +3082,7 @@ impl ActivatedAbilityDefinition {
                     PaymentCost::ExileFromGraveyardSymbols { .. }
                         | PaymentCost::ExileFromGraveyardCardTypes { .. }
                         | PaymentCost::CollectEvidence(_)
+                        | PaymentCost::CollectEvidenceLinked(_)
                 )
             })
             && *predicate == CardPredicate::default())

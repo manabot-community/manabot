@@ -3961,6 +3961,10 @@ pub enum PaymentCost {
         kind: CounterKind,
         count: Box<EffectValue>,
     },
+    /// "Collect evidence N. Cards exiled this way are linked to the source"
+    /// (CR 701.59a, 607.2a): [`Self::CollectEvidence`] whose exiled cards are
+    /// linked to the ability's source permanent.
+    CollectEvidenceLinked(u16),
 }
 
 impl PaymentCost {
@@ -4021,7 +4025,8 @@ impl PaymentCost {
             | Self::ExileFromGraveyard { .. }
             | Self::ExileFromGraveyardSymbols { .. }
             | Self::ExileFromGraveyardCardTypes { .. }
-            | Self::CollectEvidence(_) => false,
+            | Self::CollectEvidence(_)
+            | Self::CollectEvidenceLinked(_) => false,
         }
     }
 
@@ -4198,6 +4203,7 @@ impl PaymentCost {
             | Self::ExileFromGraveyardSymbols { .. }
             | Self::ExileFromGraveyardCardTypes { .. }
             | Self::CollectEvidence(_)
+            | Self::CollectEvidenceLinked(_)
             | Self::ExileFromGraveyardX { .. }
             | Self::DiscardX
             | Self::AnyOf(_)
@@ -7910,7 +7916,8 @@ impl PaymentCost {
             | Self::SacrificePower { .. }
             | Self::ExileFromGraveyardSymbols { .. }
             | Self::ExileFromGraveyardCardTypes { .. }
-            | Self::CollectEvidence(_) => ContextMask::NONE,
+            | Self::CollectEvidence(_)
+            | Self::CollectEvidenceLinked(_) => ContextMask::NONE,
         }
     }
 
@@ -7960,7 +7967,8 @@ impl PaymentCost {
             | Self::ExileFromGraveyard { .. }
             | Self::ExileFromGraveyardSymbols { .. }
             | Self::ExileFromGraveyardCardTypes { .. }
-            | Self::CollectEvidence(_) => false,
+            | Self::CollectEvidence(_)
+            | Self::CollectEvidenceLinked(_) => false,
         }
     }
 }

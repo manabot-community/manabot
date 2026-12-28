@@ -321,6 +321,8 @@ pub enum CostComponent {
     CollectEvidence {
         min_value: u16,
         value: u16,
+        /// CR 607.2a: the exiled cards link to the source permanent.
+        linked: bool,
     },
 }
 
@@ -329,6 +331,16 @@ fn single_card(remaining: &u8) -> bool {
 }
 fn alternative_cost(toward: &Toward) -> bool {
     *toward == Toward::Alternative
+}
+
+/// Evidence leaves with the rest of the payment; linked evidence is linked
+/// to the source when it does (CR 607.2a).
+fn evidence_toward(linked: bool) -> Toward {
+    if linked {
+        Toward::LinkedGraveyardExile
+    } else {
+        Toward::GraveyardExile
+    }
 }
 
 fn exile_toward(linked: bool) -> Toward {
@@ -354,7 +366,9 @@ impl CostComponent {
             } => (types.len() >= usize::from(*min_types))
                 .then_some(())
                 .ok_or("more card types are owed"),
-            Self::CollectEvidence { min_value, value } => (value >= min_value)
+            Self::CollectEvidence {
+                min_value, value, ..
+            } => (value >= min_value)
                 .then_some(())
                 .ok_or("more mana value is owed"),
             _ => Err("the current cost cannot be completed"),
@@ -617,6 +631,12 @@ impl CostComponent {
             PaymentCost::CollectEvidence(min_value) => vec![Self::CollectEvidence {
                 min_value: *min_value,
                 value: 0,
+                linked: false,
+            }],
+            PaymentCost::CollectEvidenceLinked(min_value) => vec![Self::CollectEvidence {
+                min_value: *min_value,
+                value: 0,
+                linked: true,
             }],
             PaymentCost::AnyOf(parts) => {
                 vec![Self::AnyOf(
@@ -2283,9 +2303,9 @@ impl Game {
             }
             // CR 701.59a: each card exiled adds its mana value; the payer
             // finishes with `PayCost` once the total reaches the threshold.
-            CostComponent::CollectEvidence { value, .. } => {
+            CostComponent::CollectEvidence { value, linked, .. } => {
                 let gained = u16::from(self.object_mana_value(object));
-                receipt.contribute(object, How::Exiled, Toward::GraveyardExile);
+                receipt.contribute(object, How::Exiled, evidence_toward(*linked));
                 *value = value.saturating_add(gained);
                 false
             }
@@ -2479,7 +2499,9 @@ impl Game {
                     .sum();
                 available + u32::from(*symbols) >= u32::from(*min_symbols)
             }
-            CostComponent::CollectEvidence { min_value, value } => self.has_evidence(
+            CostComponent::CollectEvidence {
+                min_value, value, ..
+            } => self.has_evidence(
                 self.graveyard_objects(player)
                     .filter(unreserved_graveyard_cards(receipt)),
                 *min_value,
@@ -2693,7 +2715,10 @@ impl Game {
                 &payment.owed,
             )
         };
-        if let CostComponent::CollectEvidence { min_value, value } = component {
+        if let CostComponent::CollectEvidence {
+            min_value, value, ..
+        } = component
+        {
             let cards = objects();
             if self.has_evidence(cards.iter().copied(), *min_value, *value) {
                 return cards;
@@ -3220,7 +3245,9 @@ impl Game {
                     predicate: Box::new(predicate.clone()),
                     count: *remaining,
                 }),
-                CostComponent::CollectEvidence { min_value, value } => {
+                CostComponent::CollectEvidence {
+                    min_value, value, ..
+                } => {
                     Some(GraveyardExileNeed::Evidence {
                         min_value: min_value.saturating_sub(*value),
                     })
@@ -3235,7 +3262,9 @@ impl Game {
                         count: *count,
                     })
                 }
-                PaymentCost::CollectEvidence(min_value) if *min_value > 0 => {
+                PaymentCost::CollectEvidence(min_value) | PaymentCost::CollectEvidenceLinked(min_value)
+                    if *min_value > 0 =>
+                {
                     Some(GraveyardExileNeed::Evidence {
                         min_value: *min_value,
                     })
@@ -4290,9 +4319,11 @@ impl Game {
                     "not a graveyard card this cost can exile".into(),
                 ));
             }
-            payment
-                .receipt
-                .contribute(object, How::Exiled, Toward::GraveyardExile);
+            let toward = match payment.owed[0] {
+                CostComponent::CollectEvidence { linked, .. } => evidence_toward(linked),
+                _ => Toward::GraveyardExile,
+            };
+            payment.receipt.contribute(object, How::Exiled, toward);
             Ok(())
         };
         match payment.owed[0].clone() {
@@ -4507,12 +4538,17 @@ impl Game {
                     types,
                 };
             }
-            CostComponent::CollectEvidence { min_value, value } => {
+            CostComponent::CollectEvidence {
+                min_value,
+                value,
+                linked,
+            } => {
                 reserve_exile(&mut payment)?;
                 let gained = u16::from(self.object_mana_value(object));
                 payment.owed[0] = CostComponent::CollectEvidence {
                     min_value,
                     value: value.saturating_add(gained),
+                    linked,
                 };
             }
             component @ CostComponent::RemoveCounters {
@@ -5718,7 +5754,10 @@ fn reserved_graveyard_exiles(receipt: &PaymentReceipt) -> impl Iterator<Item = O
             paid.how == How::Exiled
                 && matches!(
                     paid.toward,
-                    Toward::GraveyardExile | Toward::Forage | Toward::Delve
+                    Toward::GraveyardExile
+                        | Toward::Forage
+                        | Toward::Delve
+                        | Toward::LinkedGraveyardExile
                 )
         })
         .map(|paid| paid.object)

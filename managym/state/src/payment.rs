@@ -143,6 +143,9 @@ pub enum Toward {
     Emerge,
     /// Printed hand exile awaiting the announced cost batch (CR 601.2h).
     HandExile,
+    /// An evidence card reserved in the graveyard that links to the activating
+    /// source when exiled (CR 701.59a, 607.2a).
+    LinkedGraveyardExile,
 }
 
 impl Toward {

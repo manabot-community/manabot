@@ -1975,7 +1975,7 @@ pub(crate) fn contribution_phrase(
         Toward::Bargain => " to bargain",
         Toward::Casualty => " for casualty",
         Toward::Forage => " to forage",
-        Toward::GraveyardExile => " from your graveyard",
+        Toward::GraveyardExile | Toward::LinkedGraveyardExile => " from your graveyard",
         Toward::Station => " to station",
         Toward::LinkedExile => " to be exiled with this",
         Toward::Conspire => " to conspire",
