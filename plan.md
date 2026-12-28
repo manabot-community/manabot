@@ -397,6 +397,9 @@ Recorded by `card-review` pass 1 (`.lf/scratch/concept-review.html`). All four t
    - **Niko, Light of Hope missing scenarios:** Add `dsk::niko_*` tests for (a) exiling a stolen opponent-owned creature returns it under its **owner's** control (`under: Owner`, CR 400.7), (b) exiling a creature token makes Shards copy the token's LKI until next end step while the token does not return, and (c) copying a Clone of a creature with `{X}` in its mana cost has `X = 0` (Ruling `80c0abd3f8dd`).
    - **Handoff verification:** After rebuilding the extension and committing fixes, re-run all affected Rust/Python checks including `tests/infra/test_check_scryfall.py`, `tests/semantic/test_text_observation.py -k "label or every_observed_field"`, `tests/model/test_input_readings.py`, `tests/model/test_pinned_pilot.py`, `scripts/public_api.py check`, `scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv`, `scripts/rulings_census.py --set dsk`, `scripts/judge_qa_census.py check`, and changed-card semantic conformance (`semantic_conformance coverage --cards dsk.marvin_murderous_mimic,dsk.niko_light_of_hope,dsk.oblivious_bookworm,dsk.paranormal_analyst,dsk.rip_spawn_hunter --seed 24301 --max-commands 128`).
 
+## Review-fix pass 1 (committed)
+Target 1 done (Bookworm Human Wizard 2/3; mana cost stays canonical {U}{G}, the plan's {G}{U} is rejected by the authoring parser and check_scryfall does not flag it). Target 3 done (text_observation/inspect.ts/types.ts + choices.rs if_declined + policy_input test). Still owed: extension rebuild + test_check_scryfall rerun, target 2 (Marvin layers.rs InheritedFingerprint + slots + tests), target 4 (ruling witnesses d1eb069ca1dd/2341bf1c3af0/7ba80c11d6e6, Niko scenarios, semantic conformance).
+
 ## Deferred findings
 
 For `ship-review` (non-blocking in this Task):
