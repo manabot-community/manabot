@@ -3476,6 +3476,291 @@ mod part_1_compositions {
         assert_eq!(s.zone_size(0, ZoneType::Exile), 1, "stays exiled for good");
         assert_eq!(s.zone_size(0, ZoneType::Hand), 0);
     }
+
+    /// Rope on a creature that already has menace: no pair of blockers can
+    /// satisfy both "two or more" and "no more than one" (ruling ddd0e0b1b785).
+    #[test]
+    fn rope_on_a_menace_creature_leaves_it_unblockable() {
+        use crate::support::{game::clear_summoning_sickness, play::attack_with};
+        use managym::{
+            agent::action::{Action, ActionSpaceKind},
+            flow::turn::StepKind,
+        };
+        for rope in [false, true] {
+            let mut s = board(&["Rope", "Glint-Sleeve Siphoner", "Gray Ogre"]);
+            let siphoner = s.force_permanent_on_battlefield(0, "Glint-Sleeve Siphoner");
+            let blockers = [
+                s.force_permanent_on_battlefield(1, "Gray Ogre"),
+                s.force_permanent_on_battlefield(1, "Gray Ogre"),
+            ];
+            if rope {
+                cast(&mut s, "Rope");
+                settle(&mut s);
+                let gear = permanent_named(&s, "Rope");
+                equip(&mut s, gear, 1, siphoner);
+            }
+            clear_summoning_sickness(&mut s, siphoner);
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with(&mut s, siphoner);
+            let siphoner_id = siphoner;
+            let mut blockable = false;
+            for _ in 0..12 {
+                if s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+                    blockable |= s.action_space().actions.iter().any(|a| {
+                        matches!(a, Action::DeclareBlocker { blocker, attacker: Some(at), .. }
+                            if blockers.contains(blocker) && *at == siphoner_id)
+                    });
+                    break;
+                }
+                if s.action_space().kind != ActionSpaceKind::Priority {
+                    break;
+                }
+                s.step_action(0);
+            }
+            assert_eq!(blockable, !rope, "rope {rope}");
+        }
+    }
+
+    /// A nontoken Food artifact is "a Food": Krovod Haunch alone pays forage
+    /// for Feed the Cycle with only two lands (ruling 69ddca486ff1).
+    #[test]
+    fn krovod_haunch_is_a_food_that_forage_can_sacrifice() {
+        use crate::support::{
+            game::{five_color_unfunded_setup, force_new_card_in_hand},
+            inspect::can_cast,
+        };
+        for haunch in [false, true] {
+            let mut s =
+                five_color_unfunded_setup(&["Feed the Cycle", "Krovod Haunch", "Gray Ogre"]);
+            s.force_permanent_on_battlefield(1, "Gray Ogre");
+            s.force_permanent_on_battlefield(0, "Swamp");
+            s.force_permanent_on_battlefield(0, "Mountain");
+            if haunch {
+                s.force_permanent_on_battlefield(0, "Krovod Haunch");
+            }
+            let feed = force_new_card_in_hand(&mut s, 0, "Feed the Cycle");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            assert_eq!(can_cast(&s, feed), haunch, "haunch {haunch}");
+        }
+    }
+
+    /// Two Assemble the Players each grant their own once-per-turn casting
+    /// permission, so two power-2 creatures may be cast from the top in a turn
+    /// (ruling b09240c3010f).
+    #[test]
+    fn each_assemble_the_players_grants_its_own_cast_each_turn() {
+        use crate::support::{game::pin_top, inspect::can_cast, play::cast_card};
+        let mut s = board(&["Assemble the Players", "Savannah Lions"]);
+        put_onto_battlefield(&mut s, 0, "Assemble the Players");
+        put_onto_battlefield(&mut s, 0, "Assemble the Players");
+        let cards = pin_top(
+            &mut s,
+            &["Savannah Lions", "Savannah Lions", "Savannah Lions"],
+        );
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, cards[0]);
+        settle(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, cards[1]), "second permission is unused");
+        cast_card(&mut s, cards[1]);
+        settle(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, cards[2]), "both permissions are spent");
+    }
+
+    /// Blood Spatter Analysis is sacrificed at five counters only while its
+    /// own ability resolves; counters from elsewhere leave it in play
+    /// (ruling f207509f19ae).
+    #[test]
+    fn blood_spatter_analysis_survives_a_fifth_counter_from_another_source() {
+        use crate::support::{game::set_counters, inspect::counters_of};
+        use managym::state::permanent::CounterKind;
+        let mut s = board(&["Blood Spatter Analysis"]);
+        let spatter = put_onto_battlefield(&mut s, 0, "Blood Spatter Analysis");
+        set_counters(&mut s, spatter, CounterKind::Bloodstain, 5);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        settle(&mut s);
+        assert_eq!(counters_of(&s, spatter, CounterKind::Bloodstain), 5);
+        assert_eq!(
+            zone_of(&s, s.game().permanent_object(spatter).unwrap()),
+            Some(ZoneType::Battlefield)
+        );
+    }
+
+    /// Connecting the Dots returns only the cards it exiled itself
+    /// (ruling 267434ad4d71).
+    #[test]
+    fn each_connecting_the_dots_returns_only_its_own_exiled_cards() {
+        use crate::support::{game::clear_summoning_sickness, play::attack_with};
+        let mut s = board(&["Connecting the Dots", "Hill Giant"]);
+        let first = put_onto_battlefield(&mut s, 0, "Connecting the Dots");
+        let _second = put_onto_battlefield(&mut s, 0, "Connecting the Dots");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        clear_summoning_sickness(&mut s, giant);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        attack_with(&mut s, giant);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 2, "one per enchantment");
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::PostcombatMain);
+        s.set_player_mana_pool(0, "1R");
+        activate(&mut s, first, 0);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 1, "the other's card stays");
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            1,
+            "only its own card returns"
+        );
+    }
+
+    /// Cards exiled with Expedited Inheritance are played with ordinary
+    /// timing: a land only in a main phase with an empty stack
+    /// (ruling 67ca8c5fce24).
+    #[test]
+    fn expedited_inheritance_exiled_land_follows_land_timing() {
+        use crate::support::{
+            game::{force_new_card_in_hand, pin_top},
+            inspect::can_play_land,
+            play::{bolt, cast_card, settle_answering_may},
+        };
+        use managym::state::game_object::PlayerId;
+        let mut s = board(&[
+            "Expedited Inheritance",
+            "Hill Giant",
+            "Lightning Bolt",
+            "Forest",
+        ]);
+        put_onto_battlefield(&mut s, 0, "Expedited Inheritance");
+        let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let tops = pin_top(&mut s, &["Forest", "Forest", "Forest"]);
+        bolt(&mut s, mine);
+        settle_answering_may(&mut s, true);
+        for &card in &tops {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_play_land(&s, tops[0]), "main phase, empty stack");
+        let spell = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        s.set_player_mana_pool(0, "R");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        assert!(!can_play_land(&s, tops[0]), "spell on the stack");
+    }
+
+    fn face_down_weapon(
+        giants: usize,
+    ) -> (
+        Scenario,
+        managym::state::game_object::ObjectId,
+        Vec<PermanentId>,
+    ) {
+        use crate::support::{
+            game::move_to_hand,
+            inspect::now,
+            play::{cast_profile, spend_colorless},
+        };
+        use managym::state::card::SpellProfile;
+        let mut s = five_color_setup(&["Concealed Weapon", "Hill Giant"]);
+        let giants: Vec<_> = (0..giants)
+            .map(|_| s.force_permanent_on_battlefield(0, "Hill Giant"))
+            .collect();
+        let card = move_to_hand(&mut s, "Concealed Weapon");
+        s.set_player_mana_pool(0, "3");
+        cast_profile(&mut s, card, SpellProfile::FaceDown);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let object = now(&s, card);
+        (s, object, giants)
+    }
+
+    fn turn_weapon_up(s: &mut Scenario) {
+        use managym::agent::action::{Action, ActionSpaceKind};
+        s.set_player_mana_pool(0, "RRR");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let index = s
+            .game_mut()
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::TurnFaceUp { .. }))
+            .expect("turn face up offered");
+        s.step_action(index);
+        while s.action_space().kind == ActionSpaceKind::PayOrNot {
+            let pay = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::PayCost { .. }))
+                .expect("a payment");
+            s.step_action(pay);
+        }
+    }
+
+    /// Turning Concealed Weapon up is a special action that never uses the
+    /// stack and is legal with no creature to attach to; a face-down spell
+    /// cannot be turned up (rulings 270315166e4f, d5d545cb95b8).
+    #[test]
+    fn concealed_weapon_turns_up_as_a_special_action_without_creatures() {
+        use crate::support::{
+            game::move_to_hand,
+            play::{cast_profile, spend_colorless},
+        };
+        use managym::{agent::action::Action, state::card::SpellProfile};
+        let mut s = five_color_setup(&["Concealed Weapon"]);
+        let card = move_to_hand(&mut s, "Concealed Weapon");
+        s.set_player_mana_pool(0, "3");
+        cast_profile(&mut s, card, SpellProfile::FaceDown);
+        spend_colorless(&mut s);
+        s.set_player_mana_pool(0, "RRR");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let offered = s
+            .game_mut()
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::TurnFaceUp { .. }));
+        assert!(!offered, "a face-down spell cannot be turned up");
+        settle(&mut s);
+
+        let object = crate::support::inspect::now(&s, card);
+        turn_weapon_up(&mut s);
+        assert!(!s.game().state[object].is_face_down());
+        assert!(
+            s.game().state.stack_objects.is_empty(),
+            "no stack object for the special action, and no target for the trigger"
+        );
+        assert!(s.game().state.permanent_of(object).is_some());
+    }
+
+    /// The turn-up trigger attaches without equip's mana or sorcery timing
+    /// (ruling f765b419f3e4), and a target that becomes illegal leaves the
+    /// Equipment unattached on the battlefield (ruling fa50267d1a60).
+    #[test]
+    fn concealed_weapon_attaches_at_instant_speed_and_stays_if_its_target_is_gone() {
+        let (mut s, object, giants) = face_down_weapon(1);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::BeginningOfCombat);
+        turn_weapon_up(&mut s);
+        assert!(s.choose_target(Target::Permanent(giants[0])));
+        settle(&mut s);
+        assert_eq!(
+            pt(&s, giants[0]).0,
+            6,
+            "attached outside a main phase for no mana"
+        );
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+        let _ = object;
+
+        let (mut s, object, giants) = face_down_weapon(1);
+        turn_weapon_up(&mut s);
+        assert!(s.choose_target(Target::Permanent(giants[0])));
+        let giant_object = s.game().permanent_object(giants[0]).unwrap();
+        move_card(&mut s, giant_object, ZoneType::Graveyard);
+        settle(&mut s);
+        let weapon = s.game().state.permanent_of(object).expect("weapon stays");
+        assert_eq!(s.game().characteristics(weapon).name, "Concealed Weapon");
+    }
 }
 
 /// Detective's Satchel investigates twice, and its Thopter ability is offered
