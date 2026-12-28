@@ -263,40 +263,23 @@ def test_role_probe_and_collapse_diagnostics() -> None:
 
 
 def test_experiment_budget_and_smoke() -> None:
-    jobs = exp.training_jobs()
-    # Stage 1 declares 3 jobs x 2 seeds = 6 runs, total Stage 1 cap <= $3.90.
-    assert len(jobs) == 3
-    stage1_cap = sum(j.max_usd * len(j.seeds) for j in jobs)
-    assert stage1_cap <= Decimal("3.90")
-    assert all(j.max_hours == exp.COLAB_LEASE_HOURS for j in jobs)
-    assert exp.eval_jobs() == []
-    rep = exp.report()
-    assert rep.tier == "experiment"
-    assert rep.title is not None
-
-    # Verify Stage 2 jobs declare cleanly once Stage 1 pins exist, keeping total <= $8.00.
-    fake_pins = {
-        (job, seed): (
-            f"{job}@{seed}",
-            "out/encoder.safetensors",
-            "0" * 64,
-            1024,
-        )
-        for job in exp.STAGE1_JOBS
-        for seed in exp.PRETRAIN_SEEDS
-    }
-    prev_pins = dict(exp.STAGE1_PINS)
-    exp.STAGE1_PINS.update(fake_pins)
-    try:
-        all_jobs = exp.training_jobs()
-    finally:
-        exp.STAGE1_PINS.clear()
-        exp.STAGE1_PINS.update(prev_pins)
+    # Completed Stage 1 pins cover all 3 jobs x 2 seeds = 6 checkpoints.
+    assert len(exp.STAGE1_PINS) == len(exp.STAGE1_JOBS) * len(exp.PRETRAIN_SEEDS)
+    all_jobs = exp.training_jobs()
     assert len(all_jobs) == 3 + 10
+    stage1_jobs = [j for j in all_jobs if j.name in exp.STAGE1_JOBS]
+    assert len(stage1_jobs) == 3
+    stage1_cap = sum(j.max_usd * len(j.seeds) for j in stage1_jobs)
+    assert stage1_cap <= Decimal("3.90")
     total_cap = sum(j.max_usd * len(j.seeds) for j in all_jobs)
     assert total_cap == Decimal("7.90")
     assert total_cap <= Decimal("8.00")
     assert all(j.max_hours == exp.COLAB_LEASE_HOURS for j in all_jobs)
+    assert exp.eval_jobs() == []
+    rep = exp.report()
+    assert rep.tier == "experiment"
+    assert rep.title is not None
+    assert rep.verdict == "deferred"
 
     # Full bounded CPU smoke of Stage 1 (3 arms) + Stage 2 (TLA + DFT + Probe 3).
     exp.run_smoke()

@@ -174,9 +174,46 @@ E0_ARMS: tuple[str, ...] = (
     "target-native",
 )
 
-# Populated by `experiment-run` once Stage 1 completes, or auto-discovered from `state.runs`.
+# Completed Stage 1 checkpoints (revision `09b3c3e45cf8e45521c94f2a3e9a7a63f7f16898`).
 # Maps `(job_name, seed)` -> `(run_name, file_relpath, sha256, size_bytes)`.
-STAGE1_PINS: dict[tuple[str, int], tuple[str, str, str, int]] = {}
+STAGE1_PINS: dict[tuple[str, int], tuple[str, str, str, int]] = {
+    ("wubrg-infonce-d32", 93001): (
+        "wubrg-infonce-d32@93001",
+        "out/encoder.safetensors",
+        "cd4adb3a59918d84e8a40234b3ca9562116cec8a2144b1f38b92fb02eb9541c3",
+        18_905_032,
+    ),
+    ("wubrg-infonce-d32", 93002): (
+        "wubrg-infonce-d32@93002",
+        "out/encoder.safetensors",
+        "aab517717aec41f5cf06a4fb3cc08602047b78100efba6b42c6b57c0bb00a40b",
+        18_905_032,
+    ),
+    ("wubrg-infonce-d64", 93001): (
+        "wubrg-infonce-d64@93001",
+        "out/encoder.safetensors",
+        "40a3008665004aa13c952f439a58563d3bdd4b9fb5582383941b0e83abed1ed4",
+        18_938_184,
+    ),
+    ("wubrg-infonce-d64", 93002): (
+        "wubrg-infonce-d64@93002",
+        "out/encoder.safetensors",
+        "05e2cfadf014d48e1c913fd31d1bfaaaa4bace3b07e7c9e0ab988348d7387dd5",
+        18_938_184,
+    ),
+    ("rl-init-wubrg-infonce-d32", 93001): (
+        "rl-init-wubrg-infonce-d32@93001",
+        "out/encoder.safetensors",
+        "83d3e285c04fcf9080474d76390f1e4290b12d588562a4d38020abb7d374741b",
+        44_497_128,
+    ),
+    ("rl-init-wubrg-infonce-d32", 93002): (
+        "rl-init-wubrg-infonce-d32@93002",
+        "out/encoder.safetensors",
+        "2a8c963c8758c67d841c7354635c3b73b0da7cb00364e2a566d46e309f273041",
+        44_497_128,
+    ),
+}
 
 
 # ---------------------------------------------------------------------------
@@ -1435,14 +1472,16 @@ def report() -> Report:
             "purely-learned 5! WUBRG InfoNCE bottleneck vs. hybrid 21D + low-rank RL Scene"
         ),
         summary=(
-            "Tests whether a compact (d=32/64) purely-learned CatalogTokens encoder trained on "
-            "5 disjoint sets with 5! WUBRG legal-card-file InfoNCE (zero VICReg, zero regexes) "
-            "matches or beats 21D deck_stats+colored_sources on zero-shot 4-fold E0 and strictly "
-            "unseen DFT while keeping >=80% unseen role Macro-F1, and whether concatenating 21D "
-            "with regularized low-rank frozen RL Scene (PCA-12 / Linear 384->12 + dropout 0.3) "
-            "clears a new zero-shot record without degrading basic-land IWAE."
+            "hybrid-21d-rl-pca12 sets a new 4-fold E0 zero-shot record across 4,171 held-out pools "
+            "(69.2% vs 64.2% pool-weighted gap closed, -0.0397 [-0.0414, -0.0380] nats/draw, 8/8 "
+            "fold x seed wins, zero basic-land degradation), ties stats-21d on strictly unseen DFT "
+            "(3.8712 vs 3.8705), and lifts unseen role Macro-F1 +19.1 pp (78.0% vs 58.9%). Purely "
+            "learned rl-init-wubrg-infonce-d32 beats stats-21d on E0 nonbasics (-0.0111) but loses "
+            "on basics (+0.1138); standalone rl-scene-pca16 cures FRA (-0.3035) and keeps 87.4% role "
+            "Macro-F1 (96.1% kNN-1) at eff_rank 14.4. Total Colab spend: ~$2.78 of $8.00 cap."
         ),
         tier="experiment",
+        verdict="deferred",
         tags=("belief", "e0", "dft", "infonce", "wubrg", "card-repr", "scene"),
         revisit=(
             "Pretraining scales beyond 5 Limited sets (e.g. 15+ sets) to test whether purely-learned InfoNCE widens its zero-shot margin",
