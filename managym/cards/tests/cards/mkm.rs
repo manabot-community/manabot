@@ -3297,20 +3297,65 @@ mod part_1_compositions {
         s.assert_life(0, 18);
     }
 
+    /// Polygraph Orb's evidence activation (ruling 01d41c7a6672): the opponent,
+    /// holding cards and a creature, may discard, sacrifice, or decline and
+    /// lose 3 life.
     #[test]
     fn polygraph_orb_evidence_activation_lets_the_opponent_pay_or_lose_three() {
-        use crate::support::{game::clear_hand, play::select_cost_cards};
-        let mut s = board(&["Polygraph Orb", "Hill Giant"]);
-        clear_hand(&mut s, 1);
-        let orb = put_onto_battlefield(&mut s, 0, "Polygraph Orb");
-        let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
-        s.set_player_mana_pool(0, "2");
-        activate(&mut s, orb, 0);
-        select_cost_cards(&mut s);
+        use crate::support::play::{choose, select_cost_cards};
+        use managym::{agent::action::Action, state::game_object::PlayerId};
+        let setup = || {
+            let mut s = board(&["Polygraph Orb", "Hill Giant"]);
+            let orb = s.force_permanent_on_battlefield(0, "Polygraph Orb");
+            plant_in_graveyard(&mut s, 0, "Hill Giant");
+            let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+            crate::support::game::force_new_card_in_hand(&mut s, 1, "Hill Giant");
+            s.set_player_mana_pool(0, "2");
+            activate(&mut s, orb, 0);
+            select_cost_cards(&mut s);
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+            resolve_top(&mut s);
+            (s, giant)
+        };
+        let (mut s, _) = setup();
+        let (mut s, giant) = setup();
+        let hand = s.zone_size(1, ZoneType::Hand);
+        assert!(hand > 0, "the opponent holds cards to discard");
+        let offered = s.action_space().actions.clone();
+        assert!(offered.contains(&Action::ChooseMode {
+            player: PlayerId(1),
+            mode: 0
+        }));
+        assert!(offered.contains(&Action::ChooseMode {
+            player: PlayerId(1),
+            mode: 1
+        }));
+        assert!(offered.contains(&Action::Decline {
+            player: PlayerId(1)
+        }));
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
         settle(&mut s);
-        assert_eq!(zone_of(&s, giant), Some(ZoneType::Exile), "evidence exiled");
         s.assert_life(1, 17);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), hand);
+        assert!(s.game().state.permanents[giant].is_some());
+
+        let (mut s, giant) = setup();
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        settle(&mut s);
+        s.assert_life(1, 20);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), hand - 1, "discarded");
+        assert!(s.game().state.permanents[giant].is_some());
+
+        let (mut s, giant) = setup();
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        settle(&mut s);
+        s.assert_life(1, 20);
+        assert!(s.game().state.permanents[giant].is_none(), "sacrificed");
+        assert_eq!(s.zone_size(1, ZoneType::Hand), hand);
     }
+
     fn krovod_dies(accept: bool) -> Scenario {
         use crate::support::play::settle_answering_may;
         let mut s = board(&["Krovod Haunch", "Hill Giant"]);
@@ -3846,8 +3891,9 @@ fn blood_spatter_analysis_counts_deaths_and_returns_a_creature_at_five() {
 }
 
 /// Blood Spatter Analysis leaving play while its death trigger is on the stack
-/// (CR 603.12): the trigger no longer finds it, so nothing is milled, no
-/// counter is added and no reflexive return trigger fires (ruling 418e87304f46).
+/// (CR 603.12): the trigger still mills a card, but the enchantment is gone, so
+/// it is not sacrificed by its own ability and no reflexive return trigger
+/// fires (rulings 418e87304f46, 41350cdb9450).
 #[test]
 fn blood_spatter_analysis_removed_before_its_trigger_resolves_returns_nothing() {
     use crate::support::{
@@ -3860,14 +3906,27 @@ fn blood_spatter_analysis_removed_before_its_trigger_resolves_returns_nothing() 
     pin_top(&mut s, &["Forest", "Forest", "Forest"]);
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
     let spatter = enter_battlefield(&mut s, "Blood Spatter Analysis");
-    set_counters(&mut s, spatter, CounterKind::Bloodstain, 4);
+    set_counters(&mut s, spatter, CounterKind::Bloodstain, 5);
     let recruit = plant_in_graveyard(&mut s, 0, "Hill Giant");
     s.pass_priority(); // put the enters trigger on the stack
     let _ = s.choose_target(Target::Permanent(giant));
-    s.pass_priority();
+    s.pass_priority(); // the enters trigger resolves
+    s.pass_priority(); // the giant dies; its death trigger is next
+    assert!(s.game().state.permanents[giant].is_none(), "the giant died");
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "the death trigger is on the stack"
+    );
+    let graveyard = s.zone_size(0, ZoneType::Graveyard);
     let spatter_card = card_of(&s, spatter);
     move_card(&mut s, spatter_card, ZoneType::Graveyard);
     resolve_everything(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Graveyard),
+        graveyard + 2,
+        "the enchantment and one milled card"
+    );
     assert_ne!(
         zone_of(&s, recruit),
         Some(ZoneType::Hand),
@@ -4067,7 +4126,7 @@ fn manifested_concealed_weapon_is_a_plain_two_two_without_ward() {
 /// Collect evidence 6 links every card it exiles to this Vehicle (CR 701.59a,
 /// 607.2a); attacking offers only the instant or sorcery among them, and the
 /// spell cast that way goes to the bottom of its owner's library instead of
-/// the graveyard (CR 614.1a), including when it is countered.
+/// the graveyard (CR 614.1a).
 #[test]
 fn kylox_s_voltstrider_casts_exiled_spell_during_trigger_and_bottoms_it() {
     use crate::support::{
@@ -4131,6 +4190,87 @@ fn kylox_s_voltstrider_casts_exiled_spell_during_trigger_and_bottoms_it() {
         .zone_objects(ZoneType::Graveyard, PlayerId(0))
         .iter()
         .all(|&o| s.game().state[o].name != "Lightning Bolt"));
+}
+
+/// Collect evidence 6 with a Sorcery and a creature, then attack: returns the
+/// scenario at the Voltstrider's cast offer.
+fn voltstrider_cast_offer(extra: &[&str]) -> (Scenario, ObjectId) {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        inspect::offered_cards,
+        play::attack_with,
+    };
+    let mut names = vec!["Kylox's Voltstrider", "Divination", "Hill Giant"];
+    names.extend_from_slice(extra);
+    let mut s = five_color_setup(&names);
+    let voltstrider = s.force_permanent_on_battlefield(0, "Kylox's Voltstrider");
+    clear_summoning_sickness(&mut s, voltstrider);
+    let divination = plant_in_graveyard(&mut s, 0, "Divination");
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, voltstrider, 0);
+    for card in [divination, giant] {
+        select_card(&mut s, card);
+    }
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, voltstrider);
+    s.set_player_mana_pool(0, "2UUU");
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
+        "the Voltstrider's cast offer".into(),
+    );
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 1, "only the sorcery is offered");
+    (s, offered[0])
+}
+
+/// The Voltstrider casts a Sorcery during its attack trigger, ignoring sorcery
+/// timing (ruling 9a19a1ee7081), and the spell goes to the bottom of the
+/// library (CR 614.1a).
+#[test]
+fn kylox_s_voltstrider_casts_a_sorcery_from_exile_during_combat() {
+    use crate::support::inspect::library;
+    let (mut s, offered) = voltstrider_cast_offer(&[]);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    select_card(&mut s, offered);
+    settle(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand + 2,
+        "Divination drew two"
+    );
+    let bottom = library(&s, 0)[0];
+    assert_eq!(s.game().state[bottom].name, "Divination");
+}
+
+/// A spell cast this way that is countered still goes to the bottom of its
+/// owner's library instead of the graveyard (CR 614.1a).
+#[test]
+fn kylox_s_voltstrider_countered_spell_goes_to_the_bottom_of_the_library() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{library, top_spell},
+        play::{cast_card, spend_colorless},
+    };
+    let (mut s, offered) = voltstrider_cast_offer(&["Counterspell"]);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    select_card(&mut s, offered);
+    spend_colorless(&mut s);
+    let spell = top_spell(&s).object;
+    let counter = force_new_card_in_hand(&mut s, 0, "Counterspell");
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand,
+        "Divination never drew"
+    );
+    let bottom = library(&s, 0)[0];
+    assert_eq!(s.game().state[bottom].name, "Divination");
 }
 
 /// Collect evidence 6 needs chosen graveyard cards totalling at least 6 mana
