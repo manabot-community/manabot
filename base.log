@@ -1,0 +1,99 @@
+   Compiling proc-macro2 v1.0.106
+   Compiling unicode-ident v1.0.24
+   Compiling quote v1.0.46
+   Compiling zerocopy v0.8.54
+   Compiling syn v2.0.119
+   Compiling zmij v1.0.23
+   Compiling libc v0.2.186
+   Compiling serde_derive v1.0.228
+   Compiling serde_core v1.0.228
+   Compiling find-msvc-tools v0.1.9
+   Compiling heck v0.5.0
+   Compiling shlex v2.0.1
+   Compiling cfg-if v1.0.4
+   Compiling cc v1.2.67
+   Compiling strum_macros v0.28.0
+   Compiling version_check v0.9.5
+   Compiling generic-array v0.14.7
+   Compiling serde v1.0.228
+   Compiling getrandom v0.2.17
+   Compiling managym-state-derive v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/124611-mkm-1-murders/.lf/scratch/base/managym/state/derive)
+   Compiling typenum v1.20.1
+   Compiling serde_json v1.0.150
+   Compiling rand_core v0.6.4
+   Compiling ppv-lite86 v0.2.21
+   Compiling memchr v2.8.3
+   Compiling itoa v1.0.18
+   Compiling rand_chacha v0.3.1
+   Compiling libmimalloc-sys v0.1.49
+   Compiling ref-cast v1.0.25
+   Compiling rand v0.8.7
+   Compiling block-buffer v0.10.4
+   Compiling crypto-common v0.1.7
+   Compiling strum v0.28.0
+   Compiling blake3 v1.8.5
+   Compiling ref-cast-impl v1.0.25
+   Compiling serde_derive_internals v0.29.1
+   Compiling smallvec v1.16.4
+   Compiling tinyvec_macros v0.1.1
+   Compiling tinyvec v1.12.0
+   Compiling managym-state v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/124611-mkm-1-murders/.lf/scratch/base/managym/state)
+   Compiling schemars_derive v1.2.1
+   Compiling digest v0.10.7
+   Compiling cpufeatures v0.2.17
+   Compiling constant_time_eq v0.4.2
+   Compiling arrayvec v0.7.8
+   Compiling arrayref v0.3.9
+   Compiling dyn-clone v1.0.20
+   Compiling schemars v1.2.1
+   Compiling sha2 v0.10.9
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/124611-mkm-1-murders/.lf/scratch/base/managym/cards)
+   Compiling mimalloc v0.1.52
+   Compiling unicode-normalization v0.1.22
+   Compiling ecow v0.3.1
+   Compiling base64 v0.22.1
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/124611-mkm-1-murders/.lf/scratch/base/managym/src)
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/124611-mkm-1-murders/.lf/scratch/base/managym/tests/support)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/124611-mkm-1-murders/.lf/scratch/base/managym)
+    Finished `release` profile [optimized] target(s) in 2m 43s
+{"games":512,"capped":0,"steps":119452,"elapsed_s":2.897654,"steps_per_s":41223.7,"digest":143573614047661880}
+        3.30 real         2.96 user         0.02 sys
+            49627136  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                3245  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                  36  involuntary context switches
+         26237600487  instructions retired
+          9130076754  cycles elapsed
+            36127744  peak memory footprint
+{"action_counts":[2,2,2,2,2,2,2,2,2,3,2,2,2,2,2,2,2,3,2,3,2,3,3,3,3,2,3,2,3,5,3,3,2,2,6,2,2,3,2,3],"cap_hits":0,"decisions":40,"digest":315857608085864485,"median_s":0.31416375,"samples_s":[0.298338917,0.307977458,0.252130916,0.348926209,0.315043667,0.299262208,0.289334125,0.247955417,0.31416375,0.478652125,0.274235042,0.289530583,0.306613917,0.288810916,0.302549,0.292087083,0.27671875,0.376616167,0.282792125,0.390038917,0.269262083,0.3452685,0.384954709,0.426161042,0.426390667,0.276153459,0.385308083,0.248736459,0.50339625,0.815769959,0.47107175,0.494931416,0.275667,0.258195125,0.912321042,0.352143083,0.290577667,0.492524541,0.32368775,0.417184166],"score_digest_blake3":"25009031d2266204f2225b00ec6d6730fa301bd765f111cc392ef61f277a8148","seed":1,"simulations":6400,"total_s":14.601482043000003,"worst_s":0.912321042}
+{"action_counts":[2,2,3,2,3,3,3,3,4,2,3,3,2,2,2,2,4,2,2,3,2,4,3,2,2,2,2,2,2,3,2,5,3,2,3,5,3,2,2,5],"cap_hits":0,"decisions":40,"digest":4742163620004439216,"median_s":0.283793708,"samples_s":[0.272270084,0.297175542,0.41467625,0.253615459,0.430992625,0.3415105,0.445045792,0.3845665,0.464910042,0.259543708,0.431651125,0.3014155,0.2230145,0.243532625,0.295165459,0.268714,0.547508791,0.273909542,0.250588875,0.383873583,0.262604833,0.498162125,0.37275175,0.253000791,0.266076167,0.283793708,0.274691666,0.23251075,0.257626875,0.40993575,0.275844125,0.459527792,0.278897875,0.175230292,0.270546375,0.645970166,0.389837375,0.248822166,0.272319458,0.464957125],"score_digest_blake3":"b02425f5af8ccf4169b4d9e6ebd3e7e2d9e0095dc3b1871d92c1e656e296add7","seed":2,"simulations":6912,"total_s":13.376787666000002,"worst_s":0.645970166}
+{"action_counts":[2,2,5,2,2,2,3,2,3,2,2,2,2,2,2,2,2,2,2,2,2,2,2,5,4,3,3,3,2,2,2,2,4,2,4,2,3,5,2,2],"cap_hits":0,"decisions":40,"digest":17561986124750677614,"median_s":0.217885833,"samples_s":[0.316578666,0.289474292,0.700922417,0.304794458,0.2969555,0.303306875,0.36844725,0.245015042,0.336771875,0.2886595,0.20982925,0.281686792,0.253394417,0.194406334,0.194659333,0.209416125,0.23960775,0.217615625,0.193922417,0.266668334,0.231907291,0.1737585,0.217885833,0.470675,0.232129625,0.173608584,0.122007791,0.1742705,0.092491166,0.105066708,0.101779,0.078271041,0.247650417,0.131488042,0.180561833,0.071275417,0.158088791,0.247266917,0.101552625,0.087165875],"score_digest_blake3":"6e661a4455b5b8f3dfa5497af24d8d79f81b99a5827c176e467830a6c7a91dfa","seed":3,"simulations":6464,"total_s":9.111033208,"worst_s":0.700922417}
+{"worst_overall_s":0.912,"total_overall_s":37.089}
+       37.49 real        37.01 user         0.08 sys
+            49545216  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                3266  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                4494  involuntary context switches
+        286755219068  instructions retired
+        112830336127  cycles elapsed
+            35718144  peak memory footprint

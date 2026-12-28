@@ -1,0 +1,3 @@
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/124611-mkm-1-murders/managym)
+    Finished `release` profile [optimized] target(s) in 19.18s
+     Running `managym/target/release/examples/bench_states --sizes 4,8,16 --layers actions,step,observe,characteristics,hypothesize mkm-delve mkm-inheritance mkm-dots mkm-voltstrider mkm-maze mkm-masquerade mkm-tokens mkm-disguise`

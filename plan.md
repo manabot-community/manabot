@@ -464,3 +464,44 @@ Shared hidden slot draws, name allocations and eligibility for foretell, morph a
 
 Under both shared locks in the specified order (one Cargo job, sccache, prebuild then 285s alarm, two test threads), 240 Rust tests passed. Engine lib filters face_down, foretold, manifest and state_edit passed 86 combined. Card target m filters concealed_weapon, dress_down and voltstrider passed 16 combined, printings:: 4 and observability 122. For -p managym use --features managym-test-support/fixtures (plain --features fixtures failed to expose Scenario::snapshot and restore in cr_510_combat_damage.rs). conformance_tests passed 6, rules_tests cr_citations and oracle_rulings 4 combined, mechanic_rulings --nocapture 2.
 uv run --no-sync python -m pytest tests/infra/test_check_scryfall.py tests/infra/test_card_coverage_audit.py tests/model/test_input_readings.py -q passed 93. Retained the existing catalog, extension, fixture, coverage, census and text evidence recorded above. The Rust tests cover this private flow refactor. The Python checks used the existing catalog build. Batch still lists 22 ready and 2 blocked (Cryptex and A Killer Among Us).
+
+## card-perf — 61108ec15 against fc923a8e8
+
+Local arm64 mini-heart, serialized release builds with CARGO_BUILD_JOBS=2, identical package selection and no benchmark feature for the curated pair. Base from git archive of the merge base. Raw /usr/bin/time -l results in base.log and head.log in scratch. Linux paired timing remains with CI Engine Budget.
+
+| workload | base seconds | head seconds | base instructions | head instructions | change |
+|---|---:|---:|---:|---:|---:|
+| bench_steps | 2.897654 | 2.872819 | 26,237,600,487 | 26,310,545,983 | +0.278% |
+| bench_search | 37.089 | 36.886 | 286,755,219,068 | 287,031,952,882 | +0.097% |
+
+Matched all 119,452 steps over 512 games with no caps, digest 143573614047661880. Matched all three search action-count arrays, simulation counts (6400/6912/6464), cap hits, score digests including full BLAKE3 and integer digests 315857608085864485 / 4742163620004439216 / 17561986124750677614. Wall time and instruction deltas go in opposite directions. The face-down profile scan remains gated by may_morph and turn-up forks require a face-down cost and possible ability loss. Evidence linking uses existing payment receipts. Sacrifice handling now checks artifact type as well as Food via the recorded appearance on each sacrifice, preserving separate history facts.
+
+### Route optimize — engine-measure scope
+
+Measure managym/src/flow/action.rs turn_up_mana_costs → loses_turn_up_ability (2170). Dress Down removes creature abilities. Each Concealed Weapon is Equipment face up, so all N turn-up actions must remain legal. Each candidate forks the game, turns up one card and rebuilds characteristics over the growing board. Compare mkm-dress-down against mkm-disguise. Same 9/13/21 actions, 4/8/16 board builds versus 0/0/0. Action allocation counts 293/817/2586 versus 13/17/26. Bytes 82384/207968/658560 versus 1632/1920/3776. Separate timed repeat 29.38/60.83/158.79 µs versus 4.67/5.38/6.75. Eliminate redundant whole-board previews when a scoped ability loss provably cannot affect the face-up printing. Preserve prospective checks in ambiguous cases and the existing Witness Protection denial. No CR type encoding change is implicated. Keep disguise ward, morph and manifest distinctions. This is branch-specific work independent of the small curated deltas.
+
+CARGO_BUILD_JOBS=2 under the native build lock, repeat with --allocations for traffic. Raw final.jsonl digest d46efaaa881da6820f9ed7563fd430a1b3d25c58b6a3b2e58d13638486fa05fc.
+
+    cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- --sizes 4,8,16 --layers actions,step,observe,characteristics,hypothesize mkm-delve mkm-inheritance mkm-dots mkm-voltstrider mkm-maze mkm-masquerade mkm-tokens mkm-disguise mkm-dress-down
+
+Median µs of three samples
+
+| shape and operation | 4 | 8 | 16 |
+|---|---:|---:|---:|
+| Scene + Orb, 3N graveyard, Treasure Cruise payment choice |24.58|26.79|30.96|
+| Inheritance Pyroclasm resolution |31.92|40.25|62.29|
+| Inheritance priority, 2N Bolt grants + pass |5.29|9.75|21.50|
+| Connecting the Dots return N |16.33|19.21|25.04|
+| Voltstrider attack trigger with N linked Bolts |23.50|26.71|37.38|
+| Maze first target, X=N/2 |8.92|9.42|12.25|
+| Maze tapped cold characteristics |1.17|1.71|2.54|
+| Masquerade wipe |27.17|36.29|50.83|
+| Masquerade graveyard target choice |15.17|17.25|23.71|
+| Attacking tokens observe |5.33|6.46|9.54|
+| Attacking tokens hypothesize both seats |456.04|700.67|1240.38|
+| Assemble + disguise actions |4.46|5.08|6.38|
+| Assemble + disguise hypothesize both seats |826.62|1082.58|1647.92|
+| Same with Dress Down actions |27.29|58.12|151.25|
+| Same with Dress Down observe |29.96|61.58|157.29|
+
+Cryptex and A Killer Among Us remain absent from the catalog. The first and token rows are controls only. No evidence for evidence-as-mana, secret-choice privacy or policy-viewers (Python feature). An exploratory Inheritance extension to 24 and 32 missed the resolution checkpoint, so only the requested sizes are used. At 4/8/16 verified 9/17/33 granted priority actions. No engine edits.
