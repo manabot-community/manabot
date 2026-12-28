@@ -7926,3 +7926,262 @@ mod karlov_creatures_combat_suspect_clues {
         assert!(!permanent(&s, anzrag).tapped);
     }
 }
+
+/// Disguise creatures of Murders at Karlov Manor composed from existing parts.
+mod karlov_creatures_disguise_compositions {
+    use super::{board, pt};
+    use crate::support::{
+        game::{clear_summoning_sickness, move_to_hand, Scenario},
+        inspect::{counters_of, keywords, permanent, tapped},
+        play::{
+            attack_with_group, cast_profile, choose, enter_and_settle, enter_until_target, settle,
+            settle_targeting_opponent, spend_colorless,
+        },
+    };
+    use managym::{
+        agent::action::Action,
+        flow::turn::StepKind,
+        state::{
+            card::{Keyword, SpellProfile},
+            game_object::{PermanentId, PlayerId, Target},
+            permanent::CounterKind,
+            zone::ZoneType,
+        },
+    };
+
+    /// Casts `name` face down for {3} (CR 702.168a) and returns its permanent.
+    fn face_down(s: &mut Scenario, name: &str) -> PermanentId {
+        let card = move_to_hand(s, name);
+        s.set_player_mana_pool(0, "3");
+        cast_profile(s, card, SpellProfile::FaceDown);
+        spend_colorless(s);
+        settle(s);
+        let id = s
+            .battlefield_permanents_named(0, "")
+            .pop()
+            .expect("face-down permanent");
+        assert_eq!(pt(s, id), (2, 2));
+        id
+    }
+
+    /// Turns it up for `cost` (CR 702.168b): a special action, then the trigger.
+    fn unmask(s: &mut Scenario, cost: &str) {
+        s.set_player_mana_pool(0, cost);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(s, |a| matches!(a, Action::TurnFaceUp { .. }));
+    }
+
+    #[test]
+    fn alley_assailant_enters_tapped_and_drains_three_when_turned_up() {
+        let mut s = board(&["Alley Assailant"]);
+        enter_and_settle(&mut s, "Alley Assailant");
+        let id = s.battlefield_permanents_named(0, "Alley Assailant")[0];
+        assert!(tapped(&s, id), "enters tapped");
+        let mut s = board(&["Alley Assailant"]);
+        face_down(&mut s, "Alley Assailant");
+        unmask(&mut s, "4BB");
+        settle_targeting_opponent(&mut s);
+        s.assert_life(1, 17);
+        s.assert_life(0, 23);
+    }
+
+    #[test]
+    fn basilica_stalker_flies_and_gains_life_when_it_connects() {
+        let mut s = board(&["Basilica Stalker"]);
+        enter_and_settle(&mut s, "Basilica Stalker");
+        let id = s.battlefield_permanents_named(0, "Basilica Stalker")[0];
+        assert!(keywords(&s, id).has(Keyword::Flying));
+        clear_summoning_sickness(&mut s, id);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[id]);
+        s.advance_to_step(StepKind::CombatDamage);
+        settle(&mut s);
+        s.assert_life(1, 17);
+        s.assert_life(0, 21);
+    }
+
+    #[test]
+    fn bolrac_clan_basher_has_double_strike_and_trample() {
+        let mut s = board(&["Bolrac-Clan Basher"]);
+        enter_and_settle(&mut s, "Bolrac-Clan Basher");
+        let id = s.battlefield_permanents_named(0, "Bolrac-Clan Basher")[0];
+        assert!(keywords(&s, id).has(Keyword::DoubleStrike));
+        assert!(keywords(&s, id).has(Keyword::Trample));
+    }
+
+    #[test]
+    fn defenestrated_phantom_flies() {
+        let mut s = board(&["Defenestrated Phantom"]);
+        enter_and_settle(&mut s, "Defenestrated Phantom");
+        let id = s.battlefield_permanents_named(0, "Defenestrated Phantom")[0];
+        assert!(keywords(&s, id).has(Keyword::Flying));
+        assert_eq!(pt(&s, id), (4, 3));
+    }
+
+    #[test]
+    fn dog_walker_makes_two_tapped_dogs_when_turned_up() {
+        let mut s = board(&["Dog Walker"]);
+        face_down(&mut s, "Dog Walker");
+        unmask(&mut s, "RW");
+        settle(&mut s);
+        let dogs = s.battlefield_permanents_named(0, "Dog Token");
+        assert_eq!(dogs.len(), 2);
+        assert!(dogs.iter().all(|&d| tapped(&s, d)));
+    }
+
+    #[test]
+    fn essence_of_antiquity_untaps_and_shields_your_creatures_when_turned_up() {
+        let mut s = board(&["Essence of Antiquity", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.game_mut().state.permanents[giant]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
+        face_down(&mut s, "Essence of Antiquity");
+        unmask(&mut s, "2W");
+        settle(&mut s);
+        assert!(!tapped(&s, giant));
+        assert!(keywords(&s, giant).has(Keyword::Hexproof));
+        let essence = s.battlefield_permanents_named(0, "Essence of Antiquity")[0];
+        assert!(keywords(&s, essence).has(Keyword::Hexproof));
+        assert_eq!(pt(&s, essence), (1, 10));
+    }
+
+    #[test]
+    fn exit_specialist_bounces_another_creature_when_turned_up() {
+        let mut s = board(&["Exit Specialist", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let card = crate::support::inspect::card_of(&s, giant);
+        face_down(&mut s, "Exit Specialist");
+        unmask(&mut s, "1U");
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, card),
+            Some(ZoneType::Hand)
+        );
+    }
+
+    /// Attacks with a fresh Gray Ogre and returns whether `blocker` may decline to block
+    /// plus the blockers offered.
+    fn blockers_offered(s: &mut Scenario, attacker: PermanentId) -> (bool, Vec<PermanentId>) {
+        use managym::agent::action::ActionSpaceKind;
+        clear_summoning_sickness(s, attacker);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(s, &[attacker]);
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
+            "blockers".into(),
+        );
+        let actions = &s.action_space().actions;
+        let decline = actions
+            .iter()
+            .any(|a| matches!(a, Action::DeclareBlocker { attacker: None, .. }));
+        let blockers = actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::DeclareBlocker {
+                    blocker,
+                    attacker: Some(_),
+                    ..
+                } => Some(*blocker),
+                _ => None,
+            })
+            .collect();
+        (decline, blockers)
+    }
+
+    #[test]
+    fn exit_specialist_cannot_be_blocked_by_power_three_or_more() {
+        let mut s = board(&["Exit Specialist", "Hill Giant", "Gray Ogre"]);
+        let spec = s.force_permanent_on_battlefield(0, "Exit Specialist");
+        let big = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let small = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        assert_eq!(pt(&s, big).0, 3);
+        let (_, blockers) = blockers_offered(&mut s, spec);
+        assert!(blockers.contains(&small));
+        assert!(!blockers.contains(&big));
+    }
+
+    #[test]
+    fn culvert_ambusher_forces_a_block_when_it_enters() {
+        let mut s = board(&["Culvert Ambusher", "Hill Giant", "Gray Ogre"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        enter_until_target(&mut s, "Culvert Ambusher");
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        let (decline, blockers) = blockers_offered(&mut s, ogre);
+        assert!(!decline, "the targeted creature must block if able");
+        assert_eq!(blockers, [giant]);
+    }
+
+    #[test]
+    fn culvert_ambusher_forces_a_block_when_turned_up() {
+        let mut s = board(&["Culvert Ambusher", "Hill Giant", "Gray Ogre"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        face_down(&mut s, "Culvert Ambusher");
+        unmask(&mut s, "4G");
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        let (decline, _) = blockers_offered(&mut s, ogre);
+        assert!(!decline);
+    }
+
+    #[test]
+    fn crimestopper_sprite_taps_its_target_when_it_enters() {
+        let mut s = board(&["Crimestopper Sprite", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        enter_until_target(&mut s, "Crimestopper Sprite");
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert!(tapped(&s, giant));
+        assert_eq!(
+            counters_of(&s, giant, CounterKind::Stun),
+            0,
+            "no evidence collected"
+        );
+    }
+
+    #[test]
+    fn coveted_falcon_takes_back_a_permanent_you_own_when_it_attacks() {
+        use crate::support::{
+            game::force_new_card_in_hand,
+            play::{cast_card, pass_until},
+        };
+        use managym::agent::action::ActionSpaceKind;
+        let mut s = board(&["Coveted Falcon", "Hill Giant", "Control Magic"]);
+        let falcon = s.force_permanent_on_battlefield(0, "Coveted Falcon");
+        clear_summoning_sickness(&mut s, falcon);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.advance_to_active_step(1, StepKind::Main);
+        let magic = force_new_card_in_hand(&mut s, 1, "Control Magic");
+        s.set_player_mana_pool(1, "2UU");
+        cast_card(&mut s, magic);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(permanent(&s, giant).controller, PlayerId(1));
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[falcon]);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(permanent(&s, giant).controller, PlayerId(0));
+    }
+
+    #[test]
+    fn coveted_falcon_gives_permanents_away_and_draws_for_each_when_turned_up() {
+        let mut s = board(&["Coveted Falcon", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        face_down(&mut s, "Coveted Falcon");
+        let before = s.zone_size(0, ZoneType::Hand);
+        unmask(&mut s, "1U");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        assert!(s.choose_target(Target::Permanent(giant)));
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(permanent(&s, giant).controller, PlayerId(1));
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+    }
+}

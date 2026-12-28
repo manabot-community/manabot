@@ -227,6 +227,34 @@
     "text_box": "Flash\nEnchant creature\nWhen this Aura enters, untap enchanted creature. It gains hexproof until end of turn. If it's suspected, it's no longer suspected.\nEnchanted creature gets +2/+2 and can't become suspected."
   },
   {
+    "key": "mkm.alley_assailant",
+    "scryfall_id": "edf238c9-61de-4f3a-b82f-05af46e5e81b",
+    "name": "Alley Assailant",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Rogue"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "TurnedFaceUp", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "max": 1},
+              "effects": [{"effect": "LoseLife", "player": "Target", "amount": 3}]
+            },
+            {"effect": "GainLife", "amount": 3}
+          ]
+        }
+      }
+    ],
+    "statics": [{"Disguise": "{4}{B}{B}"}],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This creature enters tapped.\nDisguise {4}{B}{B} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)\nWhen this creature is turned face up, target opponent loses 3 life and you gain 3 life."
+  },
+  {
     "key": "mkm.alquist_proft_master_sleuth",
     "scryfall_id": "33c4f8d2-1e9c-41e1-9991-8125cd7151a5",
     "name": "Alquist Proft, Master Sleuth",
@@ -586,6 +614,32 @@
     "text_box": "Indestructible\nWhen this creature enters, suspect it. (It has menace and can't block.)\nWhenever this creature deals combat damage to a player, you draw a card and you lose 1 life.\nWhenever this creature is dealt damage, target opponent loses that much life."
   },
   {
+    "key": "mkm.basilica_stalker",
+    "scryfall_id": "fdafea8f-283d-4f19-a74a-669bfbdfed98",
+    "name": "Basilica Stalker",
+    "mana_cost": "{5}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Detective"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [{"effect": "GainLife", "amount": 1}, {"effect": "Surveil", "count": 1}]
+        }
+      }
+    ],
+    "statics": [{"Disguise": "{4}{B}"}],
+    "text_box": "Flying\nWhenever this creature deals combat damage to a player, you gain 1 life and surveil 1. (Look at the top card of your library. You may put it into your graveyard.)\nDisguise {4}{B} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)"
+  },
+  {
     "key": "mkm.behind_the_mask",
     "scryfall_id": "e522b043-fbd8-48a4-9f20-39e2a66a35ec",
     "name": "Behind the Mask",
@@ -757,6 +811,19 @@
       }
     ],
     "text_box": "When this enchantment enters, it deals 3 damage to target creature an opponent controls.\nWhenever one or more creatures die, mill a card and put a bloodstain counter on this enchantment. Then sacrifice it if it has five or more bloodstain counters on it. When you do, return target creature card from your graveyard to your hand."
+  },
+  {
+    "key": "mkm.bolrac_clan_basher",
+    "scryfall_id": "b87683f7-8a61-4e4a-8b8b-3bf812454096",
+    "name": "Bolrac-Clan Basher",
+    "mana_cost": "{4}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Cyclops", "Warrior"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["trample", "double_strike"],
+    "statics": [{"Disguise": "{3}{R}{R}"}],
+    "text_box": "Double strike, trample\nDisguise {3}{R}{R} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)"
   },
   {
     "key": "mkm.branch_of_vitu_ghazi",
@@ -2167,6 +2234,73 @@
     "text_box": "When this creature enters, you may sacrifice an artifact. When you do, this creature deals 3 damage to any target."
   },
   {
+    "key": "mkm.coveted_falcon",
+    "scryfall_id": "03e5b027-7cd5-4343-b029-f4d197e1f1da",
+    "name": "Coveted Falcon",
+    "mana_cost": "{1}{U}{U}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Bird"],
+    "power": 1,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent", "owned_by": "You"}
+                },
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "GainControl",
+                  "player": "You",
+                  "what": "Target",
+                  "duration": "Indefinite"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "TurnedFaceUp", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1}
+            },
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}},
+                "max": 2147483647
+              },
+              "effects": [
+                {
+                  "effect": "GainControl",
+                  "player": {"TargetClause": 0},
+                  "what": "Targets",
+                  "duration": "Indefinite"
+                },
+                {"effect": "DrawCards", "count": {"value": "Objects", "of": "Moved"}}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Disguise": "{1}{U}"}],
+    "text_box": "Flying\nWhenever this creature attacks, gain control of target permanent you own but don't control.\nDisguise {1}{U}\nWhen this creature is turned face up, target opponent gains control of any number of target permanents you control. Draw a card for each one they gained control of this way."
+  },
+  {
     "key": "mkm.crime_novelist",
     "scryfall_id": "14a5cd7c-b0b1-4ffa-a806-bb0e73baffad",
     "name": "Crime Novelist",
@@ -2197,6 +2331,43 @@
     "text_box": "Whenever you sacrifice an artifact, put a +1/+1 counter on this creature and add {R}."
   },
   {
+    "key": "mkm.crimestopper_sprite",
+    "scryfall_id": "dc4ac597-38f0-48b5-ac2d-dfb0b169f834",
+    "name": "Crimestopper Sprite",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Detective"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying"],
+    "additional_costs": [{"CollectEvidence": 6}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Tap", "what": "Target"},
+                {
+                  "effect": "If",
+                  "condition": {"AdditionalCostPaid": "CollectEvidence"},
+                  "then": [{"effect": "PutCounters", "on": "Target", "kind": "stun", "amount": 1}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, you may collect evidence 6. (Exile cards with total mana value 6 or greater from your graveyard.)\nFlying\nWhen this creature enters, tap target creature. If evidence was collected, put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)"
+  },
+  {
     "key": "mkm.cryptic_coat",
     "scryfall_id": "c3faa376-7391-4084-8b57-15d71ab07cbd",
     "name": "Cryptic Coat",
@@ -2223,6 +2394,47 @@
       {"static": "Restriction", "scope": "Attached", "kind": "CantBeBlocked"}
     ],
     "text_box": "When this Equipment enters, cloak the top card of your library, then attach this Equipment to it. (To cloak a card, put it onto the battlefield face down as a 2/2 creature with ward {2}. Turn it face up any time for its mana cost if it's a creature card.)\nEquipped creature gets +1/+0 and can't be blocked.\n{1}{U}: Return this Equipment to its owner's hand."
+  },
+  {
+    "key": "mkm.culvert_ambusher",
+    "scryfall_id": "2ccdc58b-1e7e-402c-88f9-c789ff1dae31",
+    "name": "Culvert Ambusher",
+    "mana_cost": "{3}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Wurm", "Horror"],
+    "power": 4,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "TurnedFaceUp", "subject": "This"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"Restriction": "BlocksEachCombat"},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Disguise": "{4}{G}"}],
+    "text_box": "When this creature enters or is turned face up, target creature blocks this turn if able.\nDisguise {4}{G} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)"
   },
   {
     "key": "mkm.curious_cadaver",
@@ -2340,6 +2552,19 @@
     "text_box": "Draw a card. Investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
   },
   {
+    "key": "mkm.defenestrated_phantom",
+    "scryfall_id": "8b284304-c3bf-4413-9fd3-b44eb4eb642a",
+    "name": "Defenestrated Phantom",
+    "mana_cost": "{4}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Spirit"],
+    "power": 4,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "statics": [{"Disguise": "{4}{W}"}],
+    "text_box": "Flying\nDisguise {4}{W} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)"
+  },
+  {
     "key": "mkm.delney_streetwise_lookout",
     "scryfall_id": "be219928-3d0e-4d00-b124-152ce8a8c13b",
     "name": "Delney, Streetwise Lookout",
@@ -2423,6 +2648,29 @@
       }
     ],
     "text_box": "When this artifact enters, investigate twice. (To investigate, create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")\n{T}: Create a 1/1 colorless Thopter artifact creature token with flying. Activate only if you've sacrificed an artifact this turn."
+  },
+  {
+    "key": "mkm.dog_walker",
+    "scryfall_id": "a6e0adb7-a030-4dcc-9284-cd91c7598a22",
+    "name": "Dog Walker",
+    "mana_cost": "{W}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Citizen"],
+    "power": 3,
+    "toughness": 1,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "TurnedFaceUp", "subject": "This"},
+          "program": [
+            {"effect": "CreateToken", "token": "token.dog_1_1_w", "count": 2, "tapped": true}
+          ]
+        }
+      }
+    ],
+    "statics": [{"Disguise": "{R/W}{R/W}"}],
+    "text_box": "Vigilance\nDisguise {R/W}{R/W} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)\nWhen this creature is turned face up, create two tapped 1/1 white Dog creature tokens."
   },
   {
     "key": "mkm.doorkeeper_thrull",
@@ -2677,6 +2925,85 @@
       }
     ],
     "text_box": "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\n{T}, Sacrifice this land: Target creature with power 2 or less can't be blocked this turn."
+  },
+  {
+    "key": "mkm.essence_of_antiquity",
+    "scryfall_id": "aee2945d-bf6d-4328-a482-df24c2973b56",
+    "name": "Essence of Antiquity",
+    "mana_cost": "{3}{W}{W}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Golem"],
+    "power": 1,
+    "toughness": 10,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "TurnedFaceUp", "subject": "This"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"AddKeywords": ["hexproof"]},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "Untap",
+              "what": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Disguise": "{2}{W}"}],
+    "text_box": "Disguise {2}{W} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)\nWhen this creature is turned face up, creatures you control gain hexproof until end of turn. Untap them."
+  },
+  {
+    "key": "mkm.exit_specialist",
+    "scryfall_id": "268f142d-9fb1-4673-b804-add1f08dacb9",
+    "name": "Exit Specialist",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Detective"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "TurnedFaceUp", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1,
+                "another": true
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {"Disguise": "{1}{U}"},
+      {"BlockRestriction": {"CantBeBlockedBy": {"min_power": 3, "card_type": "Creature"}}}
+    ],
+    "text_box": "This creature can't be blocked by creatures with power 3 or greater.\nDisguise {1}{U} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)\nWhen this creature is turned face up, return another target creature to its owner's hand."
   },
   {
     "key": "mkm.expedited_inheritance",
