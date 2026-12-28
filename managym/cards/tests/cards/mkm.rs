@@ -5539,3 +5539,181 @@ fn out_cold_is_not_countered_when_ward_is_declined() {
     assert_eq!(clues(&s), 1);
     assert!(crate::support::inspect::tapped(&s, ripper));
 }
+
+#[test]
+fn behind_the_mask_overwrites_earlier_base_stats_but_keeps_counters() {
+    use crate::support::play::pay_rest;
+    let mut s = five_color_setup(&["Behind the Mask", "Gray Ogre", "Hill Giant"]);
+    s.game_mut().skip_trivial = false;
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 1);
+    // First cast without evidence (base 4/3), then a later cast with
+    // evidence (base 1/1) overwrites it; the counter applies throughout.
+    s.set_player_mana_pool(0, "UU");
+    cast_owned(&mut s, "Behind the Mask");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(giant).pt(), (5, 4));
+
+    let a = crate::support::game::plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let b = crate::support::game::plant_in_graveyard(&mut s, 0, "Hill Giant");
+    cast_owned(&mut s, "Behind the Mask");
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    select_card(&mut s, a);
+    select_card(&mut s, b);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(giant).pt(), (2, 2));
+}
+
+#[test]
+fn officious_interrogation_ignores_a_target_player_that_became_illegal() {
+    use crate::support::{game::force_new_card_in_hand, play::cast_card};
+    let mut s = five_color_setup(&["Officious Interrogation", "Gray Ogre", "Crystal Barricade"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let spell = force_new_card_in_hand(&mut s, 0, "Officious Interrogation");
+    s.set_player_mana_pool(0, "WUWU");
+    cast_card(&mut s, spell);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    // CR 608.2b: the opponent gains hexproof, so that target is illegal.
+    s.force_permanent_on_battlefield(1, "Crystal Barricade");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle(&mut s);
+    // Only your own creature counts: one Clue, not three.
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+}
+
+#[test]
+fn reenact_the_crime_free_cast_of_officious_interrogation_still_pays_for_extra_targets() {
+    use crate::support::game::force_new_card_in_hand;
+    let mut s = five_color_setup(&["Reenact the Crime", "Officious Interrogation"]);
+    let spell = force_new_card_in_hand(&mut s, 1, "Officious Interrogation");
+    move_card(&mut s, spell, ZoneType::Graveyard);
+    let reenact = force_new_card_in_hand(&mut s, 0, "Reenact the Crime");
+    s.set_player_mana_pool(0, "1UUU");
+    crate::support::play::cast_card(&mut s, reenact);
+    assert!(
+        s.choose_target(Target::GraveyardCard(crate::support::inspect::now(
+            &s, spell
+        )))
+    );
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let copy = match s.action_space().actions.as_slice() {
+        [Action::SelectCard { object, .. }, Action::Decline { .. }] => *object,
+        other => panic!("expected a free cast offer, got {other:?}"),
+    };
+    select_card(&mut s, copy);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    assert!(
+        !s.choose_target(Target::Player(PlayerId(1))),
+        "the second target's {{W}}{{U}} is still owed with no mana cost"
+    );
+}
+
+#[test]
+fn reenact_the_crime_free_cast_of_demand_answers_still_pays_its_discard() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::hand,
+        play::{cast_card, select_cost_cards},
+    };
+    let mut s = five_color_setup(&["Reenact the Crime", "Demand Answers", "Hill Giant"]);
+    s.force_card_in_hand(0, "Hill Giant");
+    let answers = force_new_card_in_hand(&mut s, 1, "Demand Answers");
+    move_card(&mut s, answers, ZoneType::Graveyard);
+    let reenact = force_new_card_in_hand(&mut s, 0, "Reenact the Crime");
+    s.set_player_mana_pool(0, "1UUU");
+    cast_card(&mut s, reenact);
+    assert!(
+        s.choose_target(Target::GraveyardCard(crate::support::inspect::now(
+            &s, answers
+        )))
+    );
+    let before = hand(&s, 0).len();
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let copy = match s.action_space().actions.as_slice() {
+        [Action::SelectCard { object, .. }, Action::Decline { .. }] => *object,
+        other => panic!("expected a free cast offer, got {other:?}"),
+    };
+    select_card(&mut s, copy);
+    select_cost_cards(&mut s);
+    settle(&mut s);
+    // One discarded for the mandatory additional cost, two drawn.
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}
+
+#[test]
+fn expose_the_culprit_cloaks_hide_which_creature_is_which_from_opponents() {
+    use crate::support::play::choose_mode;
+    use managym::agent::observation::Observation;
+    let mut s = five_color_setup(&["Expose the Culprit", "Gray Ogre"]);
+    let first = disguise_ogre(&mut s, 0);
+    let second = disguise_ogre(&mut s, 0);
+    s.set_player_mana_pool(0, "1R");
+    cast_owned(&mut s, "Expose the Culprit");
+    choose_mode(&mut s, 1);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, first);
+    select_card(&mut s, second);
+    settle(&mut s);
+    let opponent = Observation::for_player(s.game(), PlayerId(1));
+    let seen: Vec<_> = opponent
+        .opponent_permanents
+        .iter()
+        .filter(|p| p.face_down)
+        .collect();
+    assert_eq!(seen.len(), 2);
+    let owner = Observation::for_player(s.game(), PlayerId(0));
+    let own: Vec<_> = owner
+        .agent_permanents
+        .iter()
+        .filter(|p| p.face_down)
+        .collect();
+    assert_eq!(own.len(), 2, "you may look at the creatures you cloaked");
+    let ogre = own[0].registry_key;
+    assert!(own.iter().all(|p| p.registry_key == ogre));
+    assert!(seen.iter().all(|p| p.registry_key != ogre));
+}
+
+#[test]
+fn officious_interrogation_copy_keeps_its_target_count() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::top_spell,
+        play::{cast, cast_card},
+    };
+    let mut s = five_color_setup(&["Officious Interrogation", "Fork", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let spell = force_new_card_in_hand(&mut s, 0, "Officious Interrogation");
+    s.set_player_mana_pool(0, "WUWURR");
+    cast_card(&mut s, spell);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let original = top_spell(&s).object;
+    cast(&mut s, "Fork");
+    assert!(s.choose_target(Target::StackSpell(original)));
+    s.pass_priority();
+    s.pass_priority();
+    let copy = top_spell(&s).object;
+    assert_ne!(copy, original);
+    assert_eq!(
+        s.game().state[copy]
+            .mana_cost
+            .as_ref()
+            .map(|c| c.mana_value),
+        Some(2)
+    );
+    // The copy re-offers one slot per original target, never more.
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    settle(&mut s);
+    // Both targets carry over: 1 Clue per creature across both players, twice.
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 2);
+}

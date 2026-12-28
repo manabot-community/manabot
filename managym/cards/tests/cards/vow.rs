@@ -4166,6 +4166,8 @@ fn returning_attacking_outside_combat_just_enters() {
                 effects: vec![Effect::Move {
                     unrevealed: false,
                     face_down: false,
+                    cloaked: false,
+                    shuffled: false,
                     library_end: None,
                     library_depth: None,
                     what: ObjectSelector::target(spec),
