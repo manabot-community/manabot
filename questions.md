@@ -1,0 +1,1 @@
+Compress reused existing catalog and extension evidence where inputs were unchanged. The plan mentions tests/model/test_effect_vocabulary.py, absent in this checkout. Used the documented test_input_readings.py plus the Rust record_vocabulary and effect_execution filters.

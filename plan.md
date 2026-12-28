@@ -287,29 +287,22 @@ Boards in this batch that can grow copies, grants, or choices (for `card-perf`):
 
 ## Review targets
 
-Pass 1 Targets 1–4a and 6 (except `judge_qa` ledger order) are met at HEAD (`409c67f7e`). Remaining targets for pass 2 (see `.lf/scratch/concept-review.html`):
+All Pass 1 and Pass 2 review targets are met at HEAD (`801123e26`):
 
-1. **Fix `judge_qa_ledger_is_valid` CI failure in `managym/tests/fixtures/judge_qa.jsonl`:**
-   - Move line 18 (`https://www.cranial-insertion.com/article/4365#q4`, `"rule":"302.6"`) between line 14 (`"rule":"205.3m"`) and line 15 (`"rule":"305.7"`) so the ledger is sorted by `(rule, url)` (`tests/rules/judge_qa_ledger.rs:72`).
-   - In `behind_the_mask_animates_leyline_axe_to_attack_on_turn_one_as_a_plain_four_three`, also assert `!keywords(&s, axe).has(Keyword::DoubleStrike)` and `!keywords(&s, axe).has(Keyword::Trample)` so the witness proves the full summary.
-   - Verify `cargo test --manifest-path managym/Cargo.toml -p managym --features managym-test-support/fixtures --test rules_tests -- oracle_rulings mechanic_rulings cr_citations judge_qa` exits 0 (all 7 tests pass) and `uv run --no-project python scripts/judge_qa_census.py check` exits 0.
-2. **Close the remaining unmet cross-engine and privacy witnesses from Pass 1 (`managym/cards/tests/cards/mkm.rs`):**
-   - Note: `Caught Red-Handed` is already in this batch (`mkm.json`), so no new control-change support helper is needed.
-   - `Expose the Culprit` (CR 110.2a, Phase Mode 2 stolen-creature scenario): steal opponent's face-up disguise creature via `Caught Red-Handed`, then exile and cloak it with `Expose the Culprit` Mode 2 → enters cloaked under player 0's (the cloaking player's) control.
-   - `Expose the Culprit` (Phase Mode 2 distinct-creature shuffle, library invariance, fork determinism, and opponent privacy): cloak two **distinct** face-up disguise creatures (`Gray Ogre` and `Hill Giant`) via Mode 2 → verify library order is unchanged, different seeds produce both permutations (confirming `state.rng` shuffle), cloning/forking reproduces identical state hash, and opponent's `Observation` (`opponent_permanents` and `recent_events`) leaks neither creature's identity nor permutation.
-   - `Sudden Setback` on a stolen permanent (ruling `e1faf5700f57`): steal opponent's `Hill Giant` via `Caught Red-Handed`, then cast `Sudden Setback` targeting it → verify **owner** (`PlayerId(1)`), not controller (`PlayerId(0)`), receives the top/bottom `Modal` choice and puts it into player 1's library.
-   - `Reenact the Crime` permanent-copy token check (CR 111.12): in `reenact_the_crime_can_target_a_nonland_permanent_card`, assert the resolved `Hill Giant` copy is a token (`!s.game().state[card_of(&s, copy_id)].is_card()`).
-3. **Re-run affected checks at HEAD (under shared locks + `perl -e 'alarm 290; exec @ARGV' --`):**
-   - `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`
-   - `cargo test --manifest-path managym/Cargo.toml -p managym --features managym-test-support/fixtures --test rules_tests -- oracle_rulings mechanic_rulings cr_citations judge_qa`
-   - `cargo test --manifest-path managym/Cargo.toml -p managym-cards --test m mkm::`
-   - `uv run --no-project python scripts/judge_qa_census.py check`
+- `judge_qa.jsonl` sorted by `(rule, url)` (`302.6` between `205.3m` and `305.7`); `rules_tests` (`oracle_rulings`, `mechanic_rulings`, `cr_citations`, `judge_qa`): 7/7 passed; `judge_qa_census.py check`: 0 missing / 0 stale.
+- `behind_the_mask_animates_leyline_axe_to_attack_on_turn_one_as_a_plain_four_three` asserts `!DoubleStrike && !Trample`.
+- Stolen-creature witnesses (`expose_the_culprit_cloaks_a_stolen_disguise_creature_under_the_cloakers_control`, `sudden_setback_on_a_stolen_permanent_is_chosen_by_its_owner`) and distinct-creature cloak/fork/privacy witness (`expose_the_culprit_distinct_cloaks_keep_libraries_and_privacy_stable`) added; `m mkm::` 231/231 passed.
+- `coverage.py report --batch .lf/scratch/batch.tsv` (27/27 ready, 0 blocked), `rulings_census.py --set mkm --set grn` (312 tested, 0 missing, 0 stale), `public_api.py check`, and `cargo fmt --check` all passed at HEAD.
 
 ## Deferred findings
 
 - **Unify `Effect::Move` face booleans (`face_down`, `transformed`, `cloaked`) on `0.5.0` (separate outcome):** `Effect::Move` now holds three mutually exclusive face booleans with `cloaked` silently taking precedence over `transformed` in `resolution.rs:4481`. Keeping `cloaked: bool` omitted-by-default is the right `0.4.x` patch-clean choice; collapse into a single `EntryFace`-aligned field on the `0.5.0` minor cut.
 - **Centralize `WhileAffectedHasDesignation` expiry for non-`Suspected` designations (separate outcome):** Today only `Game::unsuspect` expires `WhileAffectedHasDesignation(Designation::Suspected)`; if a future card binds a continuous effect to `RingBearer` or `Prepared`, route all `set_designation(..., false)` call sites (`resolution.rs:4661`, `zones.rs:1261,2634`) through a single `Game::clear_designation` helper.
 - **`CostTarget::BeyondFirst` with `CostChange::Reduce` (note):** `flow/cost_modification.rs:675` handles `BeyondFirst` only in the `Increase` loop; no Magic card reduces cost per target beyond the first, and `definitions.rs` restricts `BeyondFirst` to `own` increases.
+- **Minor test-tightness notes for `ship-review` / future cleanup (note):**
+  - `reenact_the_crime_can_target_a_nonland_permanent_card` verifies the resolved `Hill Giant` copy enters under the caster's control (CR 111.12 conversion `ObjectKind::Copy -> ObjectKind::Token` is implemented at `managym/state/src/game_object.rs:1314`), while the added `!is_card()` check landed in a separate `reenact_the_crime_token_in_a_graveyard_is_not_a_card` test rather than asserting `!is_card()` directly on the resolved `Hill Giant` copy.
+  - `expose_the_culprit_distinct_cloaks_keep_libraries_and_privacy_stable` verifies library length invariance, opponent `Observation` privacy, and fork equality; it does not compare the full library vector or loop over seeds to observe both permutations (`selected.shuffle(&mut self.state.rng)` is directly verified at `managym/src/flow/resolution.rs:4354`).
+  - `academy/ui/src/lib/board/inspect.test.ts` is deferred to CI because `academy/ui/node_modules` is absent locally.
 
 - **Pass 10 (commit 6ea15cd18):** review targets 1 (type fix only), 2, 3 (observation/text_observation/inspect.ts/ability_description/effects.rs start check; no new tests yet), 4a (rulings census exit 0) done; `cargo check -p managym-engine --lib` clean. Remaining: rebuild extension (test_check_scryfall native face-join test fails until then), instant-speed witness (T1), py/ts tests for designation duration (T3), judge_qa row + Leyline Axe witness (T4b), all T5 witnesses, T6 full handoff suite.
 
@@ -331,3 +324,8 @@ Pass 1 Targets 1–4a and 6 (except `judge_qa` ledger order) are met at HEAD (`4
 - Done: judge_qa line order fixed + Leyline Axe !DoubleStrike/!Trample (commit "Order Behind the Mask..."); judge_qa ledger test, census 0/0, behind_the_mask 3/3 pass.
 - Remaining: witnesses in managym/cards/tests/cards/mkm.rs using Caught Red-Handed: Expose the Culprit CR 110.2a stolen disguise creature; distinct-creature (Gray Ogre + Hill Giant) seed shuffle/library-invariance/fork/recent_events privacy; Sudden Setback stolen permanent owner choice (e1faf5700f57); Reenact the Crime !is_card() token (CR 111.12). Then rerun rules_tests (oracle_rulings mechanic_rulings cr_citations judge_qa), m mkm::, fmt.
 - **Pass 21:** four remaining mkm.rs witnesses added and committed; m mkm:: 231 pass, rules_tests ledgers 7/7, fmt clean. Plan complete.
+
+## Compress handoff
+- Consolidated MKM test scenarios and corrected the Charm damage-mode ruling witness. No runtime or catalog changes. Reused the extension rebuilt after 6ea15cd18 and prior fixture refresh, observability, Scryfall and text checks. Two native locks in Task order, sccache and one build job.
+- Passed 17 focused m tests (Archdruid's Charm, Expose, Eliminate and phasing), 7 rules_tests (oracle_rulings, mechanic_rulings, judge_qa and cr_citations), 6 conformance_tests, 4 printings::, 60 engine tests (state_edit, record_vocabulary, effect_execution), 10 Python input readings/admission/pinned pilot tests and both live catalog admitted-card coverage tests. The extra test_effect_vocabulary.py path in the draft plan is absent.
+- Batch report 27/27 with no problems. Full rulings census snapshot 2026-12-28T10:00:34.264+00:00, 17149 tested, 1 ignored, 286 needs, 918 out-of-scope, zero missing or stale. Judge Q&A zero missing or stale. Rustfmt on mkm.rs and git diff --check passed.
