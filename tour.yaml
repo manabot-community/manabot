@@ -1,0 +1,17 @@
+at: 4ad0a82c0fcbc6bc656d64ccb37643a49eb55415
+first:
+  - path: managym/cards/data/mkm.json
+    why: the 25 new MKM card definitions
+  - path: managym/state/src/
+    why: new ability, effect and predicate data types
+  - path: managym/src/flow/
+    why: engine logic for new primitives
+  - path: managym/cards/tests/cards/mkm.rs
+    why: per-card behavior tests
+  - path: managym/cards/data/grn.json
+    why: Assassin's Trophy
+hide:
+  - path: managym/tests/fixtures/
+    why: generated Scryfall and ruling fixtures
+  - path: managym/cards/src/printings/
+    why: generated printing indexes
