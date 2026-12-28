@@ -7263,4 +7263,53 @@ mod murders_part_two {
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2, "drew two");
         assert_eq!(zone_of(&s, divination), Some(ZoneType::Exile));
     }
+    /// Soul Search reveals the hand and exiling a nonland card is mandatory
+    /// (CR 701.20a); an all-land hand exiles nothing and makes no Spirit.
+    #[test]
+    fn soul_search_exile_is_mandatory_and_a_land_hand_does_nothing() {
+        use crate::support::play::target_opponent;
+        use managym::agent::action::ActionType;
+        let mut s = five_color_setup(&["Soul Search", "Giant Growth"]);
+        s.set_player_mana_pool(0, "WB");
+        force_new_card_in_hand(&mut s, 1, "Giant Growth");
+        let spell = force_new_card_in_hand(&mut s, 0, "Soul Search");
+        cast_card(&mut s, spell);
+        target_opponent(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        assert!(
+            !s.take_action_by_type(ActionType::DeclineChoice),
+            "no decline"
+        );
+
+        let mut s = five_color_setup(&["Soul Search", "Forest"]);
+        s.set_player_mana_pool(0, "WB");
+        crate::support::game::clear_hand(&mut s, 1);
+        force_new_card_in_hand(&mut s, 1, "Forest");
+        let hand = s.zone_size(1, ZoneType::Hand);
+        let spell = force_new_card_in_hand(&mut s, 0, "Soul Search");
+        cast_card(&mut s, spell);
+        target_opponent(&mut s);
+        settle(&mut s);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), hand);
+        assert_eq!(s.battlefield_permanents_named(0, "Spirit Token").len(), 0);
+    }
+
+    /// Doppelgang's X is exactly the number of targets (CR 115.1a, 107.3a):
+    /// X = 0 needs none, X = 2 cannot be announced with one permanent.
+    #[test]
+    fn doppelgang_targets_exactly_x_permanents() {
+        let mut s = five_color_setup(&["Doppelgang", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.set_player_mana_pool(0, "6UG");
+        let spell = force_new_card_in_hand(&mut s, 0, "Doppelgang");
+        cast_card(&mut s, spell);
+        let offered = |s: &crate::support::game::Scenario, x: usize| {
+            s.action_space().actions.iter().any(
+                |a| matches!(a, managym::agent::action::Action::ChooseMode { mode, .. } if mode == &x),
+            )
+        };
+        assert!(offered(&s, 0), "X=0 needs no targets");
+        assert!(offered(&s, 1), "X=1 has its one target");
+        assert!(!offered(&s, 2), "X=2 lacks a second permanent");
+    }
 }

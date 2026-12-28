@@ -7918,9 +7918,9 @@ impl Except {
 impl PaymentCost {
     pub(crate) fn context_reads(&self) -> ContextMask {
         match self {
-            Self::LifeValue(value) | Self::GenericMana(value) | Self::CollectEvidenceValue(value) => {
-                value.context_reads()
-            }
+            Self::LifeValue(value)
+            | Self::GenericMana(value)
+            | Self::CollectEvidenceValue(value) => value.context_reads(),
             Self::ObjectManaCost { of, .. } => of.context_reads(),
             Self::RemoveCountersValue { from, count, .. } => {
                 from.context_reads() | count.context_reads()

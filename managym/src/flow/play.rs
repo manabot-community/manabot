@@ -1735,7 +1735,8 @@ impl Game {
                 division: 0,
             })
             .collect();
-        self.effect_value(value, &frame).clamp(0, i32::from(u16::MAX))
+        self.effect_value(value, &frame)
+            .clamp(0, i32::from(u16::MAX))
     }
 
     /// The mana obligation before hybrid choices that affect the total cost.
