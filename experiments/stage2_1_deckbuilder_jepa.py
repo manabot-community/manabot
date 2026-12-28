@@ -476,7 +476,7 @@ class BuilderEvalDeal(StrictModel):
 def _eval_environment(population: Population) -> Environment:
     sources = [*scoring_sources(), Path(__file__).resolve()]
     return Environment(
-        name=f"stage2-1-builder-{population.lower()}-v1",
+        name=f"stage2-1-builder-{population.lower()}-v2",
         files=source_bundle_sha256(sources),
         config={
             "population": population,
@@ -565,7 +565,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
         seed_base = EVAL_DEAL_SEEDS[pop]
         for arm, seed, ckpt in endpoints:
             update = int(ckpt.at.get("updates", 0.0))
-            name = f"stage2-1-{pop.lower()}-{arm}-s{seed}-u{update}"
+            name = f"stage2-1-v2-{pop.lower()}-{arm}-s{seed}-u{update}"
             jobs.append(
                 EvalJob(
                     play_batch=play_builder_batch,
