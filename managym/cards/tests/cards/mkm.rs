@@ -8144,6 +8144,41 @@ mod karlov_creatures_disguise_compositions {
         );
     }
 
+    /// Ruling 44c138f2a402: a tapped target does not block, and nothing forces it to.
+    #[test]
+    fn culvert_ambusher_does_not_force_a_tapped_creature_to_block() {
+        let mut s = board(&["Culvert Ambusher", "Hill Giant", "Gray Ogre"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        enter_until_target(&mut s, "Culvert Ambusher");
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        crate::support::play::tap(&mut s, giant);
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[ogre]);
+        s.advance_to_step(StepKind::CombatDamage);
+        settle(&mut s);
+        s.assert_life(1, 18);
+    }
+
+    /// Ruling 188cb7cf3eaa: turning a blocked Exit Specialist face up does not unblock it.
+    #[test]
+    fn exit_specialist_stays_blocked_when_turned_up_after_blockers() {
+        let mut s = board(&["Exit Specialist", "Hill Giant"]);
+        s.force_permanent_on_battlefield(1, "Hill Giant");
+        let spec = face_down(&mut s, "Exit Specialist");
+        let (_, blockers) = blockers_offered(&mut s, spec);
+        assert_eq!(blockers.len(), 1, "a 3-power creature may block a 2/2");
+        choose(&mut s, |a| matches!(a, Action::DeclareBlocker { attacker: Some(_), .. }));
+        unmask(&mut s, "1U");
+        assert!(s.choose_target(Target::Permanent(blockers[0])));
+        settle(&mut s);
+        s.advance_to_step(StepKind::CombatDamage);
+        settle(&mut s);
+        s.assert_life(1, 20);
+    }
+
     #[test]
     fn coveted_falcon_takes_back_a_permanent_you_own_when_it_attacks() {
         use crate::support::{
