@@ -3635,6 +3635,30 @@ fn concealed_weapon_disguise_casts_as_nameless_ward_two_creature() {
     assert_eq!(s.game().characteristics(weapon).name, "Concealed Weapon");
 }
 
+/// A manifested Concealed Weapon is a plain 2/2 (CR 701.40a); only a card cast
+/// face down for its disguise cost carries ward {2} (CR 702.168a).
+#[test]
+fn manifested_concealed_weapon_is_a_plain_two_two_without_ward() {
+    use crate::support::{
+        game::pin_top,
+        inspect::now,
+        play::{cast, select_card},
+    };
+    let mut s = five_color_setup(&["Manifest Dread", "Concealed Weapon", "Hill Giant"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    cast(&mut s, "Manifest Dread");
+    let card = pin_top(&mut s, &["Concealed Weapon", "Forest"])[0];
+    resolve_top(&mut s);
+    select_card(&mut s, card);
+    settle(&mut s);
+    let object = now(&s, card);
+    assert!(s.game().state[object].is_face_down());
+    assert!(!s.game().state[object].is_cloaked(), "no ward {{2}} face");
+    let permanent = s.game().state.permanent_of(object).unwrap();
+    let view = s.game().characteristics(permanent);
+    assert_eq!((view.power, view.toughness), (2, 2));
+}
+
 /// Collect evidence 6 links every card it exiles to this Vehicle (CR 701.59a,
 /// 607.2a); attacking offers only the instant or sorcery among them, and the
 /// spell cast that way goes to the bottom of its owner's library instead of
