@@ -360,7 +360,7 @@ impl Game {
         &mut self,
         player: PlayerId,
     ) -> Option<crate::agent::action::ActionSpace> {
-        use crate::flow::decision::{Decision, Frame, RootCompletion, SuspendedResolution};
+        use crate::flow::decision::{Decision, Frame, RootCompletion};
         use crate::state::ability::{Effect, ObjectSelector};
         use crate::state::card::Restriction;
         use crate::state::effect::{EffectDuration, Modification};
@@ -383,9 +383,9 @@ impl Game {
         let mut frame = Frame::new(player, Vec::new()).with_root(RootCompletion::Continue);
         frame.bind_source(Some(asked), Some(asked));
         let this = || ObjectSelector::This;
-        *self.state.suspended_decision_mut() = Some(SuspendedResolution {
-            execution: frame,
-            decision: Decision::ChooseOption {
+        self.suspend_resolution(
+            frame,
+            Decision::ChooseOption {
                 player,
                 options: vec![
                     vec![Effect::ApplyContinuous {
@@ -396,7 +396,7 @@ impl Game {
                     vec![Effect::Untap { what: this() }],
                 ],
             },
-        });
+        );
         self.suspended_decision_action_space()
     }
 
@@ -407,7 +407,7 @@ impl Game {
         player: PlayerId,
     ) -> Option<crate::agent::action::ActionSpace> {
         use super::statics::Asker;
-        use crate::flow::decision::{Decision, Frame, RootCompletion, SuspendedResolution};
+        use crate::flow::decision::{Decision, Frame, RootCompletion};
         use crate::state::card::Restriction;
         use crate::state::{
             ability::{Effect, ObjectSelector},
@@ -481,9 +481,9 @@ impl Game {
             }
             let mut frame = Frame::new(player, Vec::new()).with_root(RootCompletion::Continue);
             frame.bind_source(Some(source), Some(source));
-            *self.state.suspended_decision_mut() = Some(SuspendedResolution {
-                execution: frame,
-                decision: Decision::SelectObjects {
+            self.suspend_resolution(
+                frame,
+                Decision::SelectObjects {
                     origin: crate::flow::decision::SelectionOrigin::UntapLimit,
                     player,
                     from: None,
@@ -505,7 +505,7 @@ impl Game {
                     }],
                     if_declined: Vec::new(),
                 },
-            });
+            );
             return self.suspended_decision_action_space();
         }
         None

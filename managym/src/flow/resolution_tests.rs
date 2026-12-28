@@ -14100,6 +14100,45 @@ fn activated_modal_segments_preserve_stack_wire_order() {
 }
 
 #[test]
+fn simultaneous_repeats_commit_each_proposal_before_the_suffix() {
+    let player = PlayerId(0);
+    let (mut game, _, _) = fixture(player);
+    let repeat = |count: i32| Effect::Repeat {
+        count: count.into(),
+        effect: Box::new(Effect::gain_life(2)),
+    };
+    let batch = Effect::Simultaneously {
+        effects: vec![repeat(3), repeat(0), Effect::gain_life(1)],
+    };
+    game.run_execution(super::Frame::new(player, vec![batch, pause()]))
+        .unwrap();
+    assert!(game.state.suspended_decision.is_some());
+    assert_eq!(game.state.players[0].life, 27);
+}
+
+#[test]
+fn wire_only_bindings_cannot_run_as_instructions() {
+    let player = PlayerId(0);
+    for effect in [
+        Effect::RestoreController(PlayerId(1)),
+        Effect::Simultaneously {
+            effects: vec![Effect::BindColor {
+                color: None,
+                iterating: false,
+            }],
+        },
+    ] {
+        let (mut game, _, _) = fixture(player);
+        let result = game.run_execution(super::Frame::new(
+            player,
+            vec![effect, Effect::gain_life(1)],
+        ));
+        assert!(result.unwrap_err().0.contains("unlowered"));
+        assert_eq!(game.state.players[0].life, 20);
+    }
+}
+
+#[test]
 fn lexical_blocks_keep_v61_suspensions() {
     use crate::state::ability::PlayerSelector;
     let player = PlayerId(0);

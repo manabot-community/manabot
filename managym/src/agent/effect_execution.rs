@@ -2501,18 +2501,10 @@ fn project_frame(
         out.retained_target(target.target, None);
     }
     if effect.has_work() {
-        out.field_tokens(field::REMAINING_INSTRUCTIONS, &effect.wire_queue());
+        let queue = effect.wire_queue();
+        out.field_tokens(field::REMAINING_INSTRUCTIONS, &queue);
         if let Some(text) = &mut out.text {
-            let queue = effect
-                .programs()
-                .flat_map(|(binding, program)| {
-                    binding
-                        .map(|b| b.wire())
-                        .into_iter()
-                        .chain(program.iter().cloned())
-                })
-                .collect::<Vec<_>>();
-            let note = queue.note();
+            let note = queue.effects().as_ref().note();
             text.notes
                 .push(format!("{}: {note}", field::REMAINING_INSTRUCTIONS));
             text.summary.push(format!("After this choice: {note}"));

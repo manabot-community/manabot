@@ -6,7 +6,7 @@ use crate::{
     agent::action::AgentError,
     flow::{
         combat::{AttackTarget, CombatState, DeclarationKind},
-        decision::{Decision, Frame, RootCompletion, SuspendedResolution},
+        decision::{Decision, Frame, RootCompletion},
         event::{BlockAssignment, BlockerStatus, GameEvent},
         functioning_abilities::StaticSource,
         game::{CombatDamagePass, Game},
@@ -641,11 +641,7 @@ impl Game {
             Vec::new(),
         );
         payment.committed = true;
-        let frame = Frame::new(active, Vec::new()).with_root(RootCompletion::Continue);
-        *self.state.suspended_decision_mut() = Some(SuspendedResolution {
-            execution: frame,
-            decision: payment.decision(),
-        });
+        self.suspend_rule_decision(payment.decision());
         true
     }
 
@@ -708,10 +704,7 @@ impl Game {
                 continue;
             }
             self.state.record_enlist_questions(attacker, 1);
-            *self.state.suspended_decision_mut() = Some(SuspendedResolution {
-                execution: frame,
-                decision,
-            });
+            self.suspend_resolution(frame, decision);
             return true;
         }
         false
@@ -1135,9 +1128,9 @@ impl Game {
         assigned: Vec<i32>,
         split: CombatDamageSplit,
     ) {
-        *self.state.suspended_decision_mut() = Some(SuspendedResolution {
-            execution: frame,
-            decision: Decision::AssignCombatDamage {
+        self.suspend_resolution(
+            frame,
+            Decision::AssignCombatDamage {
                 player: self.active_player(),
                 attacker: split.attacker,
                 blocker: split.blocker,
@@ -1147,7 +1140,7 @@ impl Game {
                 pass,
                 assigned,
             },
-        });
+        );
     }
 
     /// Whether a creature recorded in combat still takes part: one that

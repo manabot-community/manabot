@@ -18,7 +18,7 @@ use crate::{
     },
 };
 use serde::Serialize;
-use std::sync::Arc;
+use std::{borrow::Cow, sync::Arc};
 
 // compatibility: remove in 0.5.0 (engine)
 // v61 hashes the original interleaving of invocation, scope and result fields.
@@ -177,36 +177,54 @@ struct CanonicalFrame<'a> {
     completion: CanonicalCompletion<'a>,
 }
 
-// Only the compatibility projections materialize v61's binding instructions.
-impl BlockReturn {
-    pub(crate) fn wire(self) -> Effect {
-        match self {
-            Self::PopForPlayer(player) => Effect::RestoreController(player),
-            Self::NextColor { color, iterating } => Effect::BindColor { color, iterating },
+// Replay, policy spans and text share the 0.4.x instruction order.
+pub(crate) struct CanonicalQueue<'a>(&'a Frame);
+
+impl<'a> CanonicalQueue<'a> {
+    pub(crate) fn try_for_each<E>(
+        &self,
+        mut visit: impl FnMut(&Effect) -> Result<(), E>,
+    ) -> Result<(), E> {
+        for (binding, program) in self.0.programs() {
+            match binding {
+                Some(BlockReturn::PopForPlayer(player)) => {
+                    visit(&Effect::RestoreController(player))?
+                }
+                Some(BlockReturn::NextColor { color, iterating }) => {
+                    visit(&Effect::BindColor { color, iterating })?
+                }
+                None => {}
+            }
+            program.iter().try_for_each(&mut visit)?;
         }
+        Ok(())
+    }
+
+    pub(crate) fn effects(&self) -> Cow<'a, [Effect]> {
+        let (first, second) = self.0.program.as_slices();
+        if self.0.blocks.is_empty() && second.is_empty() {
+            return Cow::Borrowed(first);
+        }
+        let mut effects = Vec::new();
+        let Ok(()) = self.try_for_each(|effect| {
+            effects.push(effect.clone());
+            Ok::<_, std::convert::Infallible>(())
+        });
+        Cow::Owned(effects)
     }
 }
-
-struct CanonicalQueue<'a>(&'a Frame);
 
 impl Serialize for CanonicalQueue<'_> {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeSeq;
         let mut seq = serializer.serialize_seq(None)?;
-        for (binding, program) in self.0.programs() {
-            if let Some(binding) = binding {
-                seq.serialize_element(&binding.wire())?;
-            }
-            for effect in program.iter() {
-                seq.serialize_element(effect)?;
-            }
-        }
+        self.try_for_each(|effect| seq.serialize_element(effect))?;
         seq.end()
     }
 }
 
 impl Frame {
-    pub(crate) fn wire_queue(&self) -> impl Serialize + '_ {
+    pub(crate) fn wire_queue(&self) -> CanonicalQueue<'_> {
         CanonicalQueue(self)
     }
 }

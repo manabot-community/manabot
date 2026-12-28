@@ -785,24 +785,7 @@ impl Frame {
             root,
         }
     }
-}
 
-impl Execution {
-    /// Give the current instruction an isolated scope and retain its suffix.
-    /// Completing the scope emits its fact exactly once through `run_execution`.
-    pub(crate) fn complete_with_event(&mut self, event: GameEvent) {
-        let mut child = self.child_scope(Vec::new());
-        // The search the event announces is part of this scope's instruction,
-        // so what the resolution last moved stays readable inside it.
-        if let Some(results) = &self.results {
-            child.results_mut().moved = results.moved.clone();
-            child.results_mut().moved_from = results.moved_from.clone();
-        }
-        self.push(child, ReturnAction::Event(event));
-    }
-}
-
-impl Frame {
     /// A fresh scope with no source, results or stack cleanup. Callers bind
     /// their source and targets; only a root spell supplies finalization.
     pub(crate) fn new(controller: PlayerId, effects: Vec<Effect>) -> Self {
@@ -913,6 +896,25 @@ impl<'a> FrameRef<'a> {
 }
 
 impl Execution {
+    // A search or selection still reads the last move in its enclosing
+    // instruction (CR 608.2h). A new pass or target starts with no results.
+    fn child_with_movement(&self, effects: Vec<Effect>) -> Frame {
+        let mut child = self.child_scope(effects);
+        if let Some(results) = &self.results {
+            let inherited = child.results_mut();
+            inherited.moved = results.moved.clone();
+            inherited.moved_from = results.moved_from.clone();
+        }
+        child
+    }
+
+    pub(crate) fn complete_with_event(&mut self, event: GameEvent) {
+        self.push(
+            self.child_with_movement(Vec::new()),
+            ReturnAction::Event(event),
+        );
+    }
+
     /// Run one pass of a repeated process in its own scope, so the pass's
     /// results, a selection's movement included, are its own.
     pub(crate) fn repeat_pass(&mut self, effects: Vec<Effect>) {
@@ -927,38 +929,6 @@ impl Execution {
         self.push(self.child_scope(effects), ReturnAction::Return);
     }
 
-    pub(crate) fn select_scope(
-        &mut self,
-        selected: Vec<ObjectId>,
-        unselected: Vec<ObjectId>,
-        from: Option<Arc<ZoneSelection>>,
-        effects: Vec<Effect>,
-    ) {
-        let mut child = self.child_scope(effects);
-        let scope = child.scope_mut();
-        scope.selected = selected;
-        scope.unselected = unselected;
-        scope.selected_revealed = false;
-        scope.selected_library_top = false;
-        scope.selected_by_each = false;
-        scope.selected_from = from;
-        // A selection moves nothing itself, so what the resolution last moved
-        // stays readable inside it (CR 608.2h).
-        if let Some(results) = &self.results {
-            let inherited = child.results_mut();
-            inherited.counters_put = results.counters_put;
-            inherited.counters_put_on = results.counters_put_on.clone();
-            inherited.moved = results.moved.clone();
-            inherited.moved_from = results.moved_from.clone();
-        }
-        self.push(
-            child,
-            ReturnAction::Selection {
-                in_colors: self.iterating_colors(),
-            },
-        );
-    }
-
     /// A surveil batch commits before any pending ordering choice. The saved
     /// order belongs to the surveil scope, even if another choice intervenes.
     fn bind_surveilled(&mut self, objects: Vec<ObjectId>) {
@@ -969,12 +939,36 @@ impl Execution {
         destination.results_mut().this_way = objects;
     }
 
-    fn finish_selection(
+    pub(crate) fn select_scope(
         &mut self,
-        scope: Option<Box<FrameScope>>,
-        results: Option<Box<FrameResults>>,
+        selected: Vec<ObjectId>,
+        unselected: Vec<ObjectId>,
+        from: Option<Arc<ZoneSelection>>,
+        effects: Vec<Effect>,
     ) {
-        if let Some(scope) = scope {
+        let mut child = self.child_with_movement(effects);
+        let scope = child.scope_mut();
+        scope.selected = selected;
+        scope.unselected = unselected;
+        scope.selected_revealed = false;
+        scope.selected_library_top = false;
+        scope.selected_by_each = false;
+        scope.selected_from = from;
+        if let Some(results) = &self.results {
+            let inherited = child.results_mut();
+            inherited.counters_put = results.counters_put;
+            inherited.counters_put_on = results.counters_put_on.clone();
+        }
+        self.push(
+            child,
+            ReturnAction::Selection {
+                in_colors: self.iterating_colors(),
+            },
+        );
+    }
+
+    fn finish_selection(&mut self, selection: Frame, in_colors: bool) {
+        if let Some(scope) = selection.scope {
             for binding in scope.remembered.bindings {
                 if !self
                     .scope()
@@ -986,7 +980,9 @@ impl Execution {
                 }
             }
         }
-        let Some(child) = results else { return };
+        let Some(child) = selection.results else {
+            return;
+        };
         // A pass can hold several selections (each player's choice). The
         // loop condition reads the union of every move and departure.
         if matches!(self.return_to, ReturnAction::Pass) && !child.moved.is_empty() {
@@ -1009,7 +1005,7 @@ impl Execution {
                 }
             }
         }
-        if self.iterating_colors() {
+        if in_colors {
             let parent = self.results_mut();
             parent.counters_put = child.counters_put;
             parent.counters_put_on = child.counters_put_on;
@@ -2907,46 +2903,43 @@ impl Game {
             .collect()
     }
 
-    pub(crate) fn suspend_rule_decision(&mut self, decision: Decision) {
+    pub(super) fn suspend_resolution(&mut self, execution: Execution, decision: Decision) {
         *self.state.suspended_decision_mut() = Some(SuspendedResolution {
-            execution: Frame::new(decision.player(), Vec::new())
-                .with_root(RootCompletion::Continue),
+            execution,
             decision,
         });
     }
 
+    pub(crate) fn suspend_rule_decision(&mut self, decision: Decision) {
+        let frame = Frame::new(decision.player(), Vec::new()).with_root(RootCompletion::Continue);
+        self.suspend_resolution(frame, decision);
+    }
+
     /// Finish the instruction's batch before exposing its next decision.
-    /// Without a next decision, the frame runs the batch and its remaining effects.
     pub(crate) fn continue_resolution(
         &mut self,
         frame: impl Into<Execution>,
         next: Option<Decision>,
     ) -> Result<(), AgentError> {
         let mut frame = frame.into();
-        match next {
-            Some(decision) => {
-                if let Some(batch) = frame.batch.take() {
-                    let child = Frame {
-                        batch: Some(batch),
-                        ..Frame::new(frame.actor, Vec::new())
-                    };
-                    self.run_before_decision(
-                        child,
-                        SuspendedResolution {
-                            execution: frame,
-                            decision,
-                        },
-                    )?;
-                } else {
-                    *self.state.suspended_decision_mut() = Some(SuspendedResolution {
-                        execution: frame,
-                        decision,
-                    });
-                }
-            }
-            None => self.run_execution(frame)?,
+        if let Some(decision) = next {
+            let Some(batch) = frame.batch.take() else {
+                self.suspend_resolution(frame, decision);
+                return Ok(());
+            };
+            let child = Frame {
+                batch: Some(batch),
+                ..Frame::new(frame.actor, Vec::new())
+            };
+            return self.run_before_decision(
+                child,
+                SuspendedResolution {
+                    execution: frame,
+                    decision,
+                },
+            );
         }
-        Ok(())
+        self.run_execution(frame)
     }
 
     /// Run cost effects before making the caller's next decision available.
@@ -3105,10 +3098,7 @@ impl Game {
         let child = frame.pop()?;
         match child.return_to {
             ReturnAction::Resume(decision) => {
-                *self.state.suspended_decision_mut() = Some(SuspendedResolution {
-                    execution: frame,
-                    decision: *decision,
-                });
+                self.suspend_resolution(frame, *decision);
                 return Ok(None);
             }
             ReturnAction::ManaOutput(output) => {
@@ -3148,14 +3138,11 @@ impl Game {
             ReturnAction::Pass | ReturnAction::Return => {}
             ReturnAction::Connive { count, remaining } => {
                 if let Some(decision) = self.next_conniver(&mut frame, remaining, count) {
-                    *self.state.suspended_decision_mut() = Some(SuspendedResolution {
-                        execution: frame,
-                        decision,
-                    });
+                    self.suspend_resolution(frame, decision);
                     return Ok(None);
                 }
             }
-            ReturnAction::Selection { .. } => frame.finish_selection(child.scope, child.results),
+            ReturnAction::Selection { in_colors } => frame.finish_selection(child, in_colors),
             ReturnAction::ResolutionPayment => {
                 if !matches!(
                     frame.active_root(),
@@ -3183,10 +3170,7 @@ impl Game {
                 match self.advance_event_batch(&mut batch, Some(actor))? {
                     BatchProgress::Decision(decision) => {
                         frame.batch = Some(batch);
-                        *self.state.suspended_decision_mut() = Some(SuspendedResolution {
-                            execution: frame,
-                            decision: *decision,
-                        });
+                        self.suspend_resolution(frame, *decision);
                         return Ok(());
                     }
                     BatchProgress::Complete { results, followups } => {
@@ -3230,10 +3214,7 @@ impl Game {
                             (graveyard, library) => graveyard.or(library),
                         };
                         if let Some(decision) = decision {
-                            *self.state.suspended_decision_mut() = Some(SuspendedResolution {
-                                execution: frame,
-                                decision,
-                            });
+                            self.suspend_resolution(frame, decision);
                             return Ok(());
                         }
                         if frame.batch.is_some() {
@@ -3246,321 +3227,28 @@ impl Game {
                 continue;
             }
             self.settle_event_boundary();
-            let Some(effect) = frame.program.pop_front() else {
-                if frame.leave_block() {
-                    continue;
+            if let Some(effect) = frame.program.pop_front() {
+                if let Some(decision) =
+                    self.execute_frame_effect(&effect, &mut frame).transpose()?
+                {
+                    self.suspend_resolution(frame, decision);
+                    return Ok(());
                 }
-                if !matches!(frame.return_to, ReturnAction::Root) {
-                    let Some(parent) = self.return_to_caller(frame)? else {
-                        return Ok(());
-                    };
-                    frame = parent;
-                    continue;
+                // A chosen permanent belongs to the one instruction that ran.
+                if let Some(results) = &mut frame.results {
+                    results.chosen = None;
                 }
-                if !matches!(
-                    frame.root,
-                    RootCompletion::CostStep { .. }
-                        | RootCompletion::Paid { .. }
-                        | RootCompletion::Activated { .. }
-                ) {
-                    self.end_instruction_reveals();
-                }
-                match frame.root {
-                    RootCompletion::EndTurn => {
-                        self.presentation_resolution_finished();
-                        if self.finish_end_turn_sbas()? {
-                            self.end_step_for_cleanup();
-                        }
-                        return Ok(());
-                    }
-                    RootCompletion::CostStep { payment, delve } => {
-                        return self.resume_cost_step(frame.active.actor, *payment, delve);
-                    }
-                    RootCompletion::Paid { player, payment } => {
-                        self.commit_spell_payment(player, payment)?;
-                        match self.resume_cast_caller() {
-                            Some(Some(caller_frame)) => {
-                                frame = caller_frame;
-                                continue;
-                            }
-                            Some(None) => return Ok(()),
-                            None => {}
-                        }
-                        self.state.priority_mut().on_non_pass_action();
-                        return Ok(());
-                    }
-                    RootCompletion::Activated {
-                        mut ability,
-                        source_after_cost,
-                        cycling,
-                        exhaust,
-                    } => {
-                        ability
-                            .paid
-                            .finish_hand_exiles(|object| self.state.zones.successor(object));
-                        let activated_from = ability.source_object;
-                        // CR 400.7j: a cost that discarded the source finds
-                        // the object it became.
-                        if let Some(source) =
-                            source_after_cost.and_then(|object| self.state.zones.successor(object))
-                        {
-                            ability.source_object = source;
-                        }
-                        let ability_id = ability.id;
-                        let target = Target::StackAbility(ability.id);
-                        let controller = ability.controller;
-                        self.emit_announcement_targets(&ability.answers.chosen, target, controller);
-                        let loyalty = ability.loyalty_change.map(|change| {
-                            GameEvent::LoyaltyAbilityActivated {
-                                player: controller,
-                                source_object: ability.source_object,
-                                counters_removed: (-change).max(0) as u32,
-                            }
-                        });
-                        let cycled = cycling.then_some(GameEvent::CardCycled {
-                            object: ability.source_object,
-                            player: controller,
-                            x: u8::try_from(ability.x).unwrap_or(u8::MAX),
-                        });
-                        if let Some(target) = self.state.permanent_of(ability.source_object) {
-                            use crate::state::payment::{How, Toward};
-                            for toward in [Toward::Crew, Toward::Saddle] {
-                                for object in ability.paid.contributed(How::Tapped, toward) {
-                                    // CR 702.122d, 702.171c: paying the cost crews or
-                                    // saddles the permanent.
-                                    if toward == Toward::Crew {
-                                        self.state.record_crew(object, ability.source_object);
-                                    }
-                                    if let Some(creature) = self.state.permanent_of(object) {
-                                        self.emit_trigger_event(GameEvent::CrewsOrSaddles {
-                                            creature,
-                                            target,
-                                            toward,
-                                        });
-                                    }
-                                }
-                            }
-                        }
-                        let ability =
-                            crate::state::stack_object::StackObject::ActivatedAbility(ability);
-                        self.presentation_activated(&ability);
-                        self.push_to_stack(ability);
-                        // CR 602.2b, 601.2i: the ability is activated once on the stack and paid for.
-                        if let Some(event) = loyalty {
-                            self.emit(event);
-                        }
-                        self.emit_ability_activated(
-                            controller,
-                            activated_from,
-                            Some(ability_id),
-                            |_| exhaust,
-                        );
-                        if let Some(event) = cycled {
-                            self.emit_trigger_event(event);
-                        }
-                        self.complete_announcement(Announcement::Ability);
-                        self.record_public_stack(controller, target);
-                        self.state.priority_mut().on_non_pass_action();
-                        return Ok(());
-                    }
-                    RootCompletion::TakeCompanion(card) => {
-                        self.complete_companion(frame.actor, card);
-                        return Ok(());
-                    }
-                    RootCompletion::TurnFaceUp(object) => {
-                        if self.turn_permanent_face_up(object, frame.actor) {
-                            self.process_game_events();
-                        }
-                        self.complete_announcement(Announcement::TurnFaceUp);
-                        self.state.priority_mut().on_non_pass_action();
-                        return Ok(());
-                    }
-                    RootCompletion::UnlockDoor { object, door } => {
-                        if let Ok(permanent) = self.lookup_current_permanent(object) {
-                            if self.unlock_door(permanent, door) {
-                                self.state.invalidate_all();
-                                self.process_game_events();
-                            }
-                        }
-                        self.complete_announcement(Announcement::UnlockDoor);
-                        self.state.priority_mut().on_non_pass_action();
-                        return Ok(());
-                    }
-                    RootCompletion::Continue => return Ok(()),
-                    RootCompletion::PlayLand { card, from } => {
-                        let land = self.state.object_of(card);
-                        if self.state.zones.zone_of(land) == Some(ZoneType::Battlefield) {
-                            self.emit_trigger_event(GameEvent::LandPlayed {
-                                nth_this_turn: self.state.turn.lands_played,
-                                player: frame.actor,
-                                land,
-                                from,
-                            });
-                            self.process_game_events();
-                        }
-                        // A land an instruction offered returns to its window.
-                        match self.resume_cast_caller() {
-                            Some(Some(caller_frame)) => {
-                                frame = caller_frame;
-                                continue;
-                            }
-                            Some(None) => return Ok(()),
-                            None => {}
-                        }
-                        self.complete_announcement(Announcement::Land);
-                        self.state.priority_mut().on_non_pass_action();
-                        return Ok(());
-                    }
-                    RootCompletion::Spell { object, attach_to } => {
-                        // A spell that exiled itself ("Exile Avatar's Wrath")
-                        // has already left the stack (CR 608.2n); the entry
-                        // batch always moves a card still on it.
-                        if self.state.zones.zone_of(object) == Some(ZoneType::Stack) {
-                            let stack_spell = self
-                                .spell_on_stack(object)
-                                .expect("resolving spell on stack");
-                            let profile = stack_spell.profile;
-                            let cast_from = stack_spell.cast_from;
-                            let (to, entry) = if self.state[object].types.is_permanent() {
-                                let sneaked = stack_spell
-                                    .spent
-                                    .was_cast_with(crate::state::permission::PlayKeyword::Sneak);
-                                let spell = SpellEntry {
-                                    announced_costs: frame.env.announced_costs.clone(),
-                                    x: frame.env.x.try_into().expect("spell X fits in cast units"),
-                                    payment: self
-                                        .spell_was_cast(stack_spell)
-                                        .then(|| frame.env.spent.clone()),
-                                    cast_from,
-                                    cast_keyword: frame.env.spent.cast_keyword(),
-                                    gift_recipient: stack_spell.gift_recipient,
-                                    cast_spell: self.spell_was_cast(stack_spell).then_some(object),
-                                };
-                                (
-                                    ZoneType::Battlefield,
-                                    ZoneEntry {
-                                        attached_to: attach_to,
-                                        cast_from,
-                                        // CR 702.190b, 508.4a: tapped and attacking
-                                        // the returned creature's defender if it is
-                                        // still there to be attacked.
-                                        tapped: sneaked,
-                                        attack_target: stack_spell.sneak_defender.filter(
-                                            |&defender| {
-                                                self.state.combat.is_some()
-                                                    && self.is_active_player(frame.actor)
-                                                    && self
-                                                        .attack_targets(frame.actor)
-                                                        .any(|target| target == defender)
-                                            },
-                                        ),
-                                        face: EntryFace::played_as(profile, &self.state[object]),
-                                        ..ZoneEntry::from_spell(
-                                            frame.actor,
-                                            spell,
-                                            stack_spell.extra_entry_counters.as_deref(),
-                                        )
-                                    },
-                                )
-                            } else {
-                                (
-                                    if profile == SpellProfile::Omen {
-                                        ZoneType::Library
-                                    } else {
-                                        ZoneType::Graveyard
-                                    },
-                                    crate::flow::proposed_event::ZoneEntry {
-                                        resolved_spell: true,
-                                        resolving_adventure: (profile == SpellProfile::Adventure)
-                                            .then_some(frame.actor),
-                                        // CR 702.88a: a card (not a copy) cast from its
-                                        // owner's hand.
-                                        rebound: (self.state[object].is_card()
-                                            && cast_from == Some(ZoneType::Hand)
-                                            && self.state[object].owner == frame.actor
-                                            && self
-                                                .spell_keywords(object, frame.actor)
-                                                .has(crate::state::card::Keyword::Rebound))
-                                        .then_some(crate::flow::proposed_event::Rebound::Resolving),
-                                        ..Default::default()
-                                    },
-                                )
-                            };
-                            let binding = if profile == SpellProfile::Omen {
-                                EventBinding::Shuffle {
-                                    players: vec![self.state[object].owner],
-                                }
-                            } else {
-                                EventBinding::None
-                            };
-                            frame.batch = Some(self.event_batch(
-                                binding,
-                                [self.zone_move_proposal(object, to, entry)],
-                            ));
-
-                            continue;
-                        }
-                        // CR 608.3a: the permanent is the object the spell
-                        // became by resolving.
-                        if let Some(entered) = self
-                            .state
-                            .zones
-                            .successor(object)
-                            .filter(|&entered| self.state.permanent_of(entered).is_some())
-                        {
-                            if frame
-                                .env
-                                .spent
-                                .was_cast_with(crate::state::permission::PlayKeyword::Warp)
-                            {
-                                self.schedule_warp_exile(entered, frame.actor);
-                            }
-                            if frame
-                                .env
-                                .spent
-                                .was_cast_with(crate::state::permission::PlayKeyword::Dash)
-                            {
-                                self.schedule_dash_return(entered, frame.actor);
-                            }
-                            // A keyword the spell gained from mana spent
-                            // on it lasts the turn on the permanent.
-                            let gained = frame.env.spent.keywords_gained();
-                            if gained != crate::state::card::Keywords::default() {
-                                self.record_continuous(
-                                    Some(entered),
-                                    None,
-                                    frame.actor,
-                                    [crate::state::effect::Affected::Object(entered)],
-                                    crate::state::effect::Modification::AddKeywords(gained),
-                                    crate::state::effect::EffectDuration::EndOfTurn,
-                                );
-                            }
-                        }
-                        self.capture_resolution(&frame);
-                        self.presentation_resolution_finished();
-                        self.emit(GameEvent::SpellResolved { object_id: object });
-                    }
-                    RootCompletion::Ability(id) => {
-                        self.presentation_resolution_finished();
-                        self.remove_stack_ability(id);
-                        self.capture_resolution(&frame);
-                    }
-                    RootCompletion::Priority => self.capture_resolution(&frame),
-                }
-                self.restart_priority_round();
-                return Ok(());
+                continue;
+            }
+            if frame.leave_block() {
+                continue;
+            }
+            let next = match frame.return_to {
+                ReturnAction::Root => self.finish_root(frame)?,
+                _ => self.return_to_caller(frame)?,
             };
-            if let Some(decision) = self.execute_frame_effect(&effect, &mut frame) {
-                *self.state.suspended_decision_mut() = Some(SuspendedResolution {
-                    execution: frame,
-                    decision,
-                });
-                return Ok(());
-            }
-            // A chosen permanent belongs to the one instruction that ran.
-            if let Some(results) = &mut frame.results {
-                results.chosen = None;
-            }
+            let Some(next) = next else { return Ok(()) };
+            frame = next;
         }
         self.presentation_resolution_finished();
         // An instruction ended the game (Felidar Sovereign's win): the spell
@@ -3569,6 +3257,292 @@ impl Game {
             coverage.resolve(&frame);
         }
         Ok(())
+    }
+
+    /// A spell may still need its final move. A cast or land play can
+    /// return to the resolution window that offered it.
+    fn finish_root(&mut self, mut frame: Execution) -> Result<Option<Execution>, AgentError> {
+        if !matches!(
+            frame.root,
+            RootCompletion::CostStep { .. }
+                | RootCompletion::Paid { .. }
+                | RootCompletion::Activated { .. }
+        ) {
+            self.end_instruction_reveals();
+        }
+        match frame.root {
+            RootCompletion::EndTurn => {
+                self.presentation_resolution_finished();
+                if self.finish_end_turn_sbas()? {
+                    self.end_step_for_cleanup();
+                }
+                return Ok(None);
+            }
+            RootCompletion::CostStep { payment, delve } => {
+                self.resume_cost_step(frame.active.actor, *payment, delve)?;
+                return Ok(None);
+            }
+            RootCompletion::Paid { player, payment } => {
+                self.commit_spell_payment(player, payment)?;
+                if let Some(caller) = self.state.cast_caller_mut().take() {
+                    return Ok(self.resume_cast_caller(*caller));
+                }
+                self.state.priority_mut().on_non_pass_action();
+                return Ok(None);
+            }
+            RootCompletion::Activated {
+                mut ability,
+                source_after_cost,
+                cycling,
+                exhaust,
+            } => {
+                ability
+                    .paid
+                    .finish_hand_exiles(|object| self.state.zones.successor(object));
+                let activated_from = ability.source_object;
+                // CR 400.7j: a cost that discarded the source finds
+                // the object it became.
+                if let Some(source) =
+                    source_after_cost.and_then(|object| self.state.zones.successor(object))
+                {
+                    ability.source_object = source;
+                }
+                let ability_id = ability.id;
+                let target = Target::StackAbility(ability.id);
+                let controller = ability.controller;
+                self.emit_announcement_targets(&ability.answers.chosen, target, controller);
+                let loyalty =
+                    ability
+                        .loyalty_change
+                        .map(|change| GameEvent::LoyaltyAbilityActivated {
+                            player: controller,
+                            source_object: ability.source_object,
+                            counters_removed: (-change).max(0) as u32,
+                        });
+                let cycled = cycling.then_some(GameEvent::CardCycled {
+                    object: ability.source_object,
+                    player: controller,
+                    x: u8::try_from(ability.x).unwrap_or(u8::MAX),
+                });
+                if let Some(target) = self.state.permanent_of(ability.source_object) {
+                    use crate::state::payment::{How, Toward};
+                    for toward in [Toward::Crew, Toward::Saddle] {
+                        for object in ability.paid.contributed(How::Tapped, toward) {
+                            // CR 702.122d, 702.171c: paying the cost crews or
+                            // saddles the permanent.
+                            if toward == Toward::Crew {
+                                self.state.record_crew(object, ability.source_object);
+                            }
+                            if let Some(creature) = self.state.permanent_of(object) {
+                                self.emit_trigger_event(GameEvent::CrewsOrSaddles {
+                                    creature,
+                                    target,
+                                    toward,
+                                });
+                            }
+                        }
+                    }
+                }
+                let ability = crate::state::stack_object::StackObject::ActivatedAbility(ability);
+                self.presentation_activated(&ability);
+                self.push_to_stack(ability);
+                // CR 602.2b, 601.2i: the ability is activated once on the stack and paid for.
+                if let Some(event) = loyalty {
+                    self.emit(event);
+                }
+                self.emit_ability_activated(controller, activated_from, Some(ability_id), |_| {
+                    exhaust
+                });
+                if let Some(event) = cycled {
+                    self.emit_trigger_event(event);
+                }
+                self.complete_announcement(Announcement::Ability);
+                self.record_public_stack(controller, target);
+                self.state.priority_mut().on_non_pass_action();
+                return Ok(None);
+            }
+            RootCompletion::TakeCompanion(card) => {
+                self.complete_companion(frame.actor, card);
+                return Ok(None);
+            }
+            RootCompletion::TurnFaceUp(object) => {
+                if self.turn_permanent_face_up(object, frame.actor) {
+                    self.process_game_events();
+                }
+                self.complete_announcement(Announcement::TurnFaceUp);
+                self.state.priority_mut().on_non_pass_action();
+                return Ok(None);
+            }
+            RootCompletion::UnlockDoor { object, door } => {
+                if let Ok(permanent) = self.lookup_current_permanent(object) {
+                    if self.unlock_door(permanent, door) {
+                        self.state.invalidate_all();
+                        self.process_game_events();
+                    }
+                }
+                self.complete_announcement(Announcement::UnlockDoor);
+                self.state.priority_mut().on_non_pass_action();
+                return Ok(None);
+            }
+            RootCompletion::Continue => return Ok(None),
+            RootCompletion::PlayLand { card, from } => {
+                let land = self.state.object_of(card);
+                if self.state.zones.zone_of(land) == Some(ZoneType::Battlefield) {
+                    self.emit_trigger_event(GameEvent::LandPlayed {
+                        nth_this_turn: self.state.turn.lands_played,
+                        player: frame.actor,
+                        land,
+                        from,
+                    });
+                    self.process_game_events();
+                }
+                // A land an instruction offered returns to its window.
+                if let Some(caller) = self.state.cast_caller_mut().take() {
+                    return Ok(self.resume_cast_caller(*caller));
+                }
+                self.complete_announcement(Announcement::Land);
+                self.state.priority_mut().on_non_pass_action();
+                return Ok(None);
+            }
+            RootCompletion::Spell { object, attach_to } => {
+                // A spell that exiled itself ("Exile Avatar's Wrath")
+                // has already left the stack (CR 608.2n); the entry
+                // batch always moves a card still on it.
+                if self.state.zones.zone_of(object) == Some(ZoneType::Stack) {
+                    let stack_spell = self
+                        .spell_on_stack(object)
+                        .ok_or_else(|| AgentError("missing resolving spell on stack".into()))?;
+                    let profile = stack_spell.profile;
+                    let cast_from = stack_spell.cast_from;
+                    let (to, entry) = if self.state[object].types.is_permanent() {
+                        let sneaked = stack_spell
+                            .spent
+                            .was_cast_with(crate::state::permission::PlayKeyword::Sneak);
+                        let spell = SpellEntry {
+                            announced_costs: frame.env.announced_costs.clone(),
+                            x: frame
+                                .env
+                                .x
+                                .try_into()
+                                .map_err(|_| AgentError("invalid resolving spell X".into()))?,
+                            payment: self
+                                .spell_was_cast(stack_spell)
+                                .then(|| frame.env.spent.clone()),
+                            cast_from,
+                            cast_keyword: frame.env.spent.cast_keyword(),
+                            gift_recipient: stack_spell.gift_recipient,
+                            cast_spell: self.spell_was_cast(stack_spell).then_some(object),
+                        };
+                        (
+                            ZoneType::Battlefield,
+                            ZoneEntry {
+                                attached_to: attach_to,
+                                cast_from,
+                                // CR 702.190b, 508.4a: tapped and attacking
+                                // the returned creature's defender if it is
+                                // still there to be attacked.
+                                tapped: sneaked,
+                                attack_target: stack_spell.sneak_defender.filter(|&defender| {
+                                    self.state.combat.is_some()
+                                        && self.is_active_player(frame.actor)
+                                        && self
+                                            .attack_targets(frame.actor)
+                                            .any(|target| target == defender)
+                                }),
+                                face: EntryFace::played_as(profile, &self.state[object]),
+                                ..ZoneEntry::from_spell(
+                                    frame.actor,
+                                    spell,
+                                    stack_spell.extra_entry_counters.as_deref(),
+                                )
+                            },
+                        )
+                    } else {
+                        (
+                            if profile == SpellProfile::Omen {
+                                ZoneType::Library
+                            } else {
+                                ZoneType::Graveyard
+                            },
+                            crate::flow::proposed_event::ZoneEntry {
+                                resolved_spell: true,
+                                resolving_adventure: (profile == SpellProfile::Adventure)
+                                    .then_some(frame.actor),
+                                // CR 702.88a: a card (not a copy) cast from its
+                                // owner's hand.
+                                rebound: (self.state[object].is_card()
+                                    && cast_from == Some(ZoneType::Hand)
+                                    && self.state[object].owner == frame.actor
+                                    && self
+                                        .spell_keywords(object, frame.actor)
+                                        .has(crate::state::card::Keyword::Rebound))
+                                .then_some(crate::flow::proposed_event::Rebound::Resolving),
+                                ..Default::default()
+                            },
+                        )
+                    };
+                    let binding = if profile == SpellProfile::Omen {
+                        EventBinding::Shuffle {
+                            players: vec![self.state[object].owner],
+                        }
+                    } else {
+                        EventBinding::None
+                    };
+                    frame.batch = Some(
+                        self.event_batch(binding, [self.zone_move_proposal(object, to, entry)]),
+                    );
+
+                    return Ok(Some(frame));
+                }
+                // CR 608.3a: the permanent is the object the spell
+                // became by resolving.
+                if let Some(entered) = self
+                    .state
+                    .zones
+                    .successor(object)
+                    .filter(|&entered| self.state.permanent_of(entered).is_some())
+                {
+                    if frame
+                        .env
+                        .spent
+                        .was_cast_with(crate::state::permission::PlayKeyword::Warp)
+                    {
+                        self.schedule_warp_exile(entered, frame.actor);
+                    }
+                    if frame
+                        .env
+                        .spent
+                        .was_cast_with(crate::state::permission::PlayKeyword::Dash)
+                    {
+                        self.schedule_dash_return(entered, frame.actor);
+                    }
+                    // A keyword the spell gained from mana spent
+                    // on it lasts the turn on the permanent.
+                    let gained = frame.env.spent.keywords_gained();
+                    if gained != crate::state::card::Keywords::default() {
+                        self.record_continuous(
+                            Some(entered),
+                            None,
+                            frame.actor,
+                            [crate::state::effect::Affected::Object(entered)],
+                            crate::state::effect::Modification::AddKeywords(gained),
+                            crate::state::effect::EffectDuration::EndOfTurn,
+                        );
+                    }
+                }
+                self.capture_resolution(&frame);
+                self.presentation_resolution_finished();
+                self.emit(GameEvent::SpellResolved { object_id: object });
+            }
+            RootCompletion::Ability(id) => {
+                self.presentation_resolution_finished();
+                self.remove_stack_ability(id);
+                self.capture_resolution(&frame);
+            }
+            RootCompletion::Priority => self.capture_resolution(&frame),
+        }
+        self.restart_priority_round();
+        Ok(None)
     }
 
     /// Consume the instruction's results once its whole batch has committed.
@@ -4946,10 +4920,7 @@ impl Game {
                 {
                     self.advance_resolution_payment(payment, suspended.execution)?;
                 } else {
-                    *self.state.suspended_decision_mut() = Some(SuspendedResolution {
-                        decision: Decision::Payment(payment),
-                        execution: suspended.execution,
-                    });
+                    self.suspend_resolution(suspended.execution, Decision::Payment(payment));
                 }
                 return Ok(());
             }
@@ -7360,12 +7331,7 @@ impl Game {
         self.assert_library_knowledge();
     }
 
-    /// Return to the resolution window that started a cast or land play.
-    /// `None`: no window is waiting. `Some(None)`: the window stays open and
-    /// holds the decision. `Some(Some(frame))`: the window closed; keep
-    /// resolving its frame.
-    fn resume_cast_caller(&mut self) -> Option<Option<Execution>> {
-        let mut caller = *self.state.cast_caller_mut().take()?;
+    fn resume_cast_caller(&mut self, mut caller: SuspendedResolution) -> Option<Execution> {
         // The window stays open while it allows another cast and offers a
         // candidate.
         match caller.decision {
@@ -7373,14 +7339,14 @@ impl Game {
                 player, ref offer, ..
             } if self.resolution_window_open(player, offer) => {
                 *self.state.suspended_decision_mut() = Some(caller);
-                return Some(None);
+                return None;
             }
             Decision::CastDuringResolution { offer, .. } => {
                 self.close_cast_window(offer, &mut caller.execution)
             }
             _ => {}
         }
-        Some(Some(caller.execution))
+        Some(caller.execution)
     }
 
     /// Close a resolution cast window: with nothing cast, its "if you don't"

@@ -1,6 +1,5 @@
 //! Exact payment transitions when an activation changes what another step reads.
 
-use super::problem::{coupling, PaymentCoupling};
 use super::*;
 use crate::flow::history_reads::PlayerHistoryFact;
 use crate::flow::interchangeable::Representatives;
@@ -51,7 +50,7 @@ impl HelpedCost {
 
 #[derive(Clone)]
 pub(super) enum PaymentCandidate {
-    Produce((PermanentId, ManaActivationKind)),
+    Produce(PermanentId, ManaActivationKind),
     ActivateCard(ObjectId, usize),
     /// A permanent selected for a tap or sacrifice cost.
     Chosen(PermanentId),
@@ -80,6 +79,42 @@ impl PaymentModel<'_> {
             cache: None,
             ..self.clone()
         })
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PaymentCoupling {
+    Invariant,
+    Sensitive,
+    Mutator,
+}
+
+fn coupling(
+    profile: BoardArithmeticProfile,
+    help: Help,
+    loses_rules: bool,
+    reads_graveyard: bool,
+    ability: &ManaActivation,
+) -> PaymentCoupling {
+    if profile.reads.facts.has(FactMask::MANA)
+        || reads_graveyard && ability.facts.sacrifices
+        || profile.stateful_tap()
+            && (ability.tap_source
+                || ability
+                    .chosen
+                    .as_ref()
+                    .is_some_and(|c| c.how == How::Tapped && c.remaining > 0))
+        || profile.activation_mutates(ability.facts, help)
+    {
+        PaymentCoupling::Mutator
+    } else if ability.facts.reads
+        || profile.flags.has(PaymentMask::DYNAMIC_WRITES_NON_PT)
+        || loses_rules
+        || ability.tap_source && profile.flags.has(PaymentMask::STATEFUL_TRIGGERS)
+    {
+        PaymentCoupling::Sensitive
+    } else {
+        PaymentCoupling::Invariant
     }
 }
 
@@ -845,10 +880,10 @@ impl CoupledSearch<'_, '_> {
                 let mana = game.hand_mana_output(player, object, index)?;
                 game.exile_for_hand_mana(player, object, &mana).ok()?;
             }
-            PaymentCandidate::Produce((permanent, ManaActivationKind::Activated(ability))) => {
+            PaymentCandidate::Produce(permanent, ManaActivationKind::Activated(ability)) => {
                 game.begin_mana_activation(player, permanent, ability);
             }
-            PaymentCandidate::Produce((permanent, ManaActivationKind::FixedTap)) => {
+            PaymentCandidate::Produce(permanent, ManaActivationKind::FixedTap) => {
                 game.produce_fixed_tap(player, permanent).ok()?;
             }
             PaymentCandidate::Chosen(permanent) => {
@@ -1481,7 +1516,7 @@ impl CoupledSearch<'_, '_> {
                     _ => self.after(
                         fork_for_payment(game),
                         obligations,
-                        PaymentCandidate::Produce((source.permanent, kind)),
+                        PaymentCandidate::Produce(source.permanent, kind),
                     ),
                 };
                 self.prefix_taps = prefix_taps;

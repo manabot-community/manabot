@@ -6654,10 +6654,7 @@ impl Game {
                 unreachable!("mana production suspends only for a bonus choice");
             };
             *resume = caller;
-            *self.state.suspended_decision_mut() = Some(SuspendedResolution {
-                execution: frame,
-                decision: *choice,
-            });
+            self.suspend_resolution(frame, *choice);
         }
         Ok(())
     }
@@ -7878,9 +7875,9 @@ impl Game {
         self.record_exhaust_start(player, ability);
         self.record_activation(permanent, ability, &[]);
         let (frame, resume) = self.take_mana_caller(player);
-        *self.state.suspended_decision_mut() = Some(SuspendedResolution {
-            execution: frame,
-            decision: Decision::ManaUpfront {
+        self.suspend_resolution(
+            frame,
+            Decision::ManaUpfront {
                 player,
                 permanent,
                 ability_index,
@@ -7892,7 +7889,7 @@ impl Game {
                 activation,
                 resume,
             },
-        });
+        );
     }
 
     fn take_mana_caller(
@@ -9730,15 +9727,15 @@ impl Game {
         completion: SpendCompletion,
         frame: impl Into<super::decision::Execution>,
     ) -> Result<(), AgentError> {
-        *self.state.suspended_decision_mut() = Some(SuspendedResolution {
-            execution: frame.into(),
-            decision: Decision::ManaSpend {
+        self.suspend_resolution(
+            frame.into(),
+            Decision::ManaSpend {
                 player,
                 cost,
                 spent: PaymentReceipt::default(),
                 completion: Box::new(completion),
             },
-        });
+        );
         self.advance_mana_spend(None)
     }
 

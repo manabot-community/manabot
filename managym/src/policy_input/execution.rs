@@ -6,9 +6,7 @@ use super::{
 use crate::{
     cards::tokens::{name_value, TokenKind},
     flow::{
-        decision::{
-            BlockReturn, Decision, Execution, ResolutionTarget, ReturnAction, RootCompletion,
-        },
+        decision::{Decision, Execution, ResolutionTarget, ReturnAction, RootCompletion},
         event::GameEvent,
     },
     state::{
@@ -127,50 +125,43 @@ impl Projection<'_> {
         // their original instruction spans in the 0.4.x token vocabulary.
         let mut requirement = frame.targets.active;
         let mut actor = frame.actor;
-        for (binding, program) in frame.programs() {
-            let color = match binding {
-                Some(BlockReturn::PopForPlayer(player)) => {
-                    actor = player;
-                    None
+        frame.wire_queue().try_for_each(|effect| {
+            context = context | effect.context_reads();
+            match effect {
+                Effect::RestoreController(player) => actor = *player,
+                Effect::SelectTargetRequirement { index } => {
+                    requirement = frame
+                        .targets
+                        .clause_id(*index)
+                        .ok_or_else(|| PolicyInputError::projection("unbound resolution cursor"))?
                 }
-                Some(binding) => Some(binding.wire()),
-                None => None,
-            };
-            for effect in color.iter().chain(program.iter()) {
-                context = context | effect.context_reads();
-                match effect {
-                    Effect::SelectTargetRequirement { index } => {
-                        requirement = frame.targets.clause_id(*index).ok_or_else(|| {
-                            PolicyInputError::projection("unbound resolution cursor")
-                        })?
+                _ => {
+                    let effects = std::slice::from_ref(effect);
+                    let span = self.instruction_span(node, effect_program(effects)?);
+                    if uses_target(effects) {
+                        for slot in frame
+                            .targets
+                            .slots
+                            .iter()
+                            .filter(|s| s.legal && s.clause == requirement)
+                        {
+                            self.resolution_target(node, span, AnswerLabel::Target, *slot, 0);
+                        }
                     }
-                    _ => {
-                        let effects = std::slice::from_ref(effect);
-                        let span = self.instruction_span(node, effect_program(effects)?);
-                        if uses_target(effects) {
-                            for slot in frame
-                                .targets
-                                .slots
-                                .iter()
-                                .filter(|s| s.legal && s.clause == requirement)
-                            {
-                                self.resolution_target(node, span, AnswerLabel::Target, *slot, 0);
-                            }
-                        }
-                        if actor != frame.actor {
-                            let player = self.target(Target::Player(actor));
-                            self.instruction_edge(
-                                node,
-                                span,
-                                answer(AnswerLabel::Controller),
-                                player,
-                                0,
-                            );
-                        }
+                    if actor != frame.actor {
+                        let player = self.target(Target::Player(actor));
+                        self.instruction_edge(
+                            node,
+                            span,
+                            answer(AnswerLabel::Controller),
+                            player,
+                            0,
+                        );
                     }
                 }
             }
-        }
+            Ok::<_, PolicyInputError>(())
+        })?;
         // Read the same value as the resolving instruction, including the
         // source's last known power after it leaves the battlefield.
         if source.is_some() && context.reads(ContextMask::SOURCE_POWER) {

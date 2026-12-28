@@ -1588,12 +1588,30 @@ impl EventNode {
         self.extras.as_deref().unwrap_or_else(|| &EMPTY)
     }
 
+    fn replace_with<Q>(
+        &mut self,
+        source: ObjectId,
+        controller: PlayerId,
+        effects: Vec<crate::state::ability::Effect>,
+    ) -> Rewrite<Q> {
+        let mut frame = Frame::new(controller, effects);
+        frame.bind_source(Some(source), Some(source));
+        if let ProposedEvent::Connive { conniver, .. } = self.event {
+            frame.remember_exact(conniver);
+        }
+        frame.env_mut().applied_replacements = Some(self.applied.to_vec());
+        self.extras.get_or_insert_default().instead = Some(Box::new(frame));
+        Rewrite::Suppress
+    }
+
     fn retains_choice_state(&self) -> bool {
         self.suppressed
             || !self.applied.is_empty()
-            || self.extras().selected_copy.is_some()
-            || self.extras().second_card_first.is_some()
-            || self.extras().entry_moved.is_some()
+            || self.extras.as_ref().is_some_and(|extra| {
+                extra.selected_copy.is_some()
+                    || extra.second_card_first.is_some()
+                    || extra.entry_moved.is_some()
+            })
             || matches!(&self.event, ProposedEvent::ZoneMove { entry, .. }
                 if entry.chosen.is_some() || entry.attack_target.is_some() || entry.blocked_attacker.is_some() || entry.attached_to.is_some())
     }
@@ -1887,7 +1905,8 @@ enum Rewrite<Q = MemberQuestion> {
 /// A question on one member of a simultaneous event.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct MemberQuestion {
-    member: usize,
+    #[serde(rename = "member")]
+    position: usize,
     /// Entrants can be offered in OrderEntryChoices.
     object: Option<ObjectId>,
     pub(crate) decision: Decision,
@@ -1902,7 +1921,7 @@ impl MemberQuestion {
 
     #[cfg(any(feature = "python", test))]
     pub(crate) fn event<'a>(&self, batch: &'a EventBatch) -> &'a ProposedEvent {
-        &batch.events[self.member].event
+        &batch.events[self.position].event
     }
 }
 
@@ -2847,22 +2866,23 @@ impl Game {
             let mut questions = Vec::new();
             let mut last_division = None;
             while batch.cursor < batch.events.len() {
-                let member = batch.cursor;
-                if let Some(candidate) = self.sole_redirection(batch, member) {
+                let position = batch.cursor;
+                if let Some(candidate) = self.sole_redirection(batch, position) {
                     let player = candidate
                         .effect_controller
-                        .unwrap_or_else(|| self.affected_player(&batch.events[member].event));
-                    // The first question already covers every eligible member.
+                        .unwrap_or_else(|| self.affected_player(&batch.events[position].event));
+                    // The first question already covers every eligible hit.
                     // Only reuse it across consecutive, unchanged proposals.
                     if last_division == Some((candidate.identity, player)) {
                         batch.cursor += 1;
                         continue;
                     }
-                    if let Some(allocation) = self.redirection_allocation(batch, member, &candidate)
+                    if let Some(allocation) =
+                        self.redirection_allocation(batch, position, &candidate)
                     {
                         last_division = Some((allocation.identity, allocation.player));
                         questions.push(MemberQuestion {
-                            member,
+                            position,
                             object: None,
                             decision: Decision::AllocateRedirection(Box::new(allocation)),
                             look_at_opponent_hand: false,
@@ -2874,7 +2894,7 @@ impl Game {
                 // Member processing can change proposals or spend a shield.
                 last_division = None;
                 if let Some(question) =
-                    self.member_question::<false>(member, batch, effect_controller, |_, _| true)
+                    self.member_question::<false>(position, batch, effect_controller, |_, _| true)
                 {
                     questions.push(question);
                 } else if let ProposedEvent::CreateTokens {
@@ -2883,17 +2903,17 @@ impl Game {
                     count,
                     added,
                     entry,
-                } = &batch.events[member].event
+                } = &batch.events[position].event
                 {
                     // CR 616.1g: replace the creation with its entries only after
-                    // its own replacements finish. Earlier question indices stay valid.
-                    let ordinal = batch.events[member].ordinal;
+                    // its own replacements finish. Earlier question positions stay valid.
+                    let ordinal = batch.events[position].ordinal;
                     let mut entries = self.allocate_tokens(definition, *controller, *count, entry);
                     for (source, extra) in added.as_deref().into_iter().flatten() {
                         entries.extend(self.allocate_tokens(source, *controller, *extra, entry));
                     }
                     batch.events.expand(
-                        member,
+                        position,
                         entries
                             .into_iter()
                             .filter_map(|event| self.pending_event(ordinal, event)),
@@ -2912,8 +2932,12 @@ impl Game {
         }
     }
 
-    fn sole_redirection(&self, batch: &EventBatch, member: usize) -> Option<ReplacementCandidate> {
-        let pending = &batch.events[member];
+    fn sole_redirection(
+        &self,
+        batch: &EventBatch,
+        position: usize,
+    ) -> Option<ReplacementCandidate> {
+        let pending = &batch.events[position];
         if pending.suppressed
             || !matches!(pending.event, ProposedEvent::Damage { amount, .. } if amount > 0)
             || !self.state.effects.has_redirection()
@@ -2946,7 +2970,7 @@ impl Game {
     pub(crate) fn redirection_allocation(
         &self,
         batch: &EventBatch,
-        member: usize,
+        position: usize,
         candidate: &ReplacementCandidate,
     ) -> Option<RedirectionAllocation> {
         let (to, shield) = candidate.redirect_destination()?;
@@ -2981,7 +3005,7 @@ impl Game {
             if amount <= 0 || other.suppressed || other.applied.contains(&identity) {
                 continue;
             }
-            if index != member {
+            if index != position {
                 let Some(affected) = self.damage_target_controller(target) else {
                     continue;
                 };
@@ -3030,7 +3054,7 @@ impl Game {
         Some(RedirectionAllocation {
             player: candidate
                 .effect_controller
-                .unwrap_or_else(|| self.affected_player(&batch.events[member].event)),
+                .unwrap_or_else(|| self.affected_player(&batch.events[position].event)),
             source: identity.source,
             identity,
             shield: shield_timestamp,
@@ -3132,15 +3156,15 @@ impl Game {
     /// Normal play omits the observer. Conformance may stop a bad round.
     pub(crate) fn member_question<const AUDIT: bool>(
         &mut self,
-        member: usize,
+        position: usize,
         batch: &mut EventBatch,
         effect_controller: Option<PlayerId>,
         mut inspect: impl FnMut(&EventNode, &[ReplacementCandidate]) -> bool,
     ) -> Option<MemberQuestion> {
-        let parent = batch.events.order[member];
+        let parent = batch.events.order[position];
         let question = loop {
             let rewrite = self.rewrite_member::<AUDIT>(
-                member,
+                position,
                 &mut batch.events.nodes[parent.0],
                 &batch.binding,
                 effect_controller,
@@ -3155,7 +3179,7 @@ impl Game {
                 Rewrite::Ask(question) => break Some(question),
                 Rewrite::Keep => break None,
                 Rewrite::Suppress => {
-                    batch.events[member].suppressed = true;
+                    batch.events[position].suppressed = true;
                     break None;
                 }
                 Rewrite::Replace => {}
@@ -3164,7 +3188,7 @@ impl Game {
                 }
             }
         };
-        batch.events.schedule_redirects(member);
+        batch.events.schedule_redirects(position);
         question
     }
 
@@ -3186,7 +3210,7 @@ impl Game {
 
     fn rewrite_member<const AUDIT: bool>(
         &mut self,
-        member: usize,
+        position: usize,
         pending: &mut EventNode,
         binding: &EventBinding,
         effect_controller: Option<PlayerId>,
@@ -3214,7 +3238,7 @@ impl Game {
             if let Some(models) = models.take() {
                 let object = candidate.identity.source;
                 return Rewrite::Ask(MemberQuestion {
-                    member,
+                    position,
                     object: Some(object),
                     decision: Decision::EnterAsCopy {
                         player: self.affected_player(&pending.event),
@@ -3267,7 +3291,7 @@ impl Game {
             }
             if let Some(entering) = &entering {
                 if let Some(question) =
-                    self.entry_question(member, entering, pending, taken, &candidates)
+                    self.entry_question(position, entering, pending, taken, &candidates)
                 {
                     return Rewrite::Ask(question);
                 }
@@ -3284,7 +3308,7 @@ impl Game {
                 if pending.extras().riot_owed > 0 {
                     let object = entering.object;
                     return Rewrite::Ask(MemberQuestion {
-                        member,
+                        position,
                         object: Some(object),
                         decision: EntryQuestion {
                             object: Some(object),
@@ -3351,7 +3375,7 @@ impl Game {
                     }
                 }
                 let choice =
-                    choice.or_else(|| self.enter_attached_choice(pending, !AUDIT && member != 0));
+                    choice.or_else(|| self.enter_attached_choice(pending, !AUDIT && position != 0));
                 if pending.suppressed {
                     if let ProposedEvent::ZoneMove {
                         object_id,
@@ -3382,7 +3406,7 @@ impl Game {
             },
         };
         Rewrite::Ask(MemberQuestion {
-            member,
+            position,
             object: entry_object,
             decision,
             look_at_opponent_hand: false,
@@ -3419,7 +3443,7 @@ impl Game {
         for q in &mut questions {
             if matches!(&q.decision, Decision::AttachOnEntry { candidates, .. } if candidates.is_empty())
             {
-                q.decision = self.enter_attached_choice(&mut batch.events[q.member], false)?;
+                q.decision = self.enter_attached_choice(&mut batch.events[q.position], false)?;
             }
         }
         if questions.len() > 1 {
@@ -4232,9 +4256,9 @@ impl Game {
         batch: &mut EventBatch,
         q: MemberQuestion,
     ) -> Decision {
-        batch.cursor = q.member;
+        batch.cursor = q.position;
         if matches!(&q.decision, Decision::Payment(p) | Decision::Behold(p) if p.entry.is_some()) {
-            batch.events[q.member]
+            batch.events[q.position]
                 .extras
                 .get_or_insert_default()
                 .entry_payment = None;
@@ -4247,7 +4271,7 @@ impl Game {
 
     fn entry_question(
         &self,
-        member: usize,
+        position: usize,
         entering: &ProspectiveEntry<'_>,
         pending: &EventNode,
         taken: &[ObjectId],
@@ -4255,7 +4279,16 @@ impl Game {
     ) -> Option<MemberQuestion> {
         let (object, entry) = (entering.object, entering.entry);
         let player = self.entry_controller(object, entry);
-        if let Some(cost) = &pending.extras().entry_payment {
+        let ask = |decision, look_at_opponent_hand| {
+            Some(MemberQuestion {
+                position,
+                object: Some(object),
+                decision,
+                look_at_opponent_hand,
+            })
+        };
+        let extras = pending.extras();
+        if let Some(cost) = &extras.entry_payment {
             let mut progress = super::payment::PaymentProgress::new(
                 player,
                 super::payment::CostComponent::resolving(cost),
@@ -4263,12 +4296,7 @@ impl Game {
                 Vec::new(),
             );
             progress.entry = Some(object);
-            return Some(MemberQuestion {
-                member,
-                object: Some(object),
-                decision: progress.decision(),
-                look_at_opponent_hand: false,
-            });
+            return ask(progress.decision(), false);
         }
         let face = self.battlefield_entry_face(object, entry)?;
         let replacements = self.entry_replacements_for_face(entering, face);
@@ -4276,24 +4304,14 @@ impl Game {
         if replacements.is_empty() && read_ahead.is_none() {
             return None;
         }
-        if pending.extras().entry_moved.is_none() {
+        if extras.entry_moved.is_none() {
             if let Some(decision) = self.entry_move_choice(entering, taken, replacements) {
-                return Some(MemberQuestion {
-                    member,
-                    object: Some(object),
-                    decision,
-                    look_at_opponent_hand: false,
-                });
+                return ask(decision, false);
             }
         }
-        if !pending.extras().entry_counter_placed {
+        if !extras.entry_counter_placed {
             if let Some(decision) = self.entry_counter_choice(entering, replacements, candidates) {
-                return Some(MemberQuestion {
-                    member,
-                    object: Some(object),
-                    decision,
-                    look_at_opponent_hand: false,
-                });
+                return ask(decision, false);
             }
         }
         if entry.chosen.is_some() {
@@ -4309,16 +4327,11 @@ impl Game {
                 _ => None,
             })
             .or(read_ahead.map(|kind| (kind, false)))?;
-        Some(MemberQuestion {
-            member,
+        let question = EntryQuestion {
             object: Some(object),
-            decision: EntryQuestion {
-                object: Some(object),
-                kind,
-            }
-            .decision(self, player),
-            look_at_opponent_hand,
-        })
+            kind,
+        };
+        ask(question.decision(self, player), look_at_opponent_hand)
     }
 
     /// CR 702.155a: a Saga with read ahead chooses a chapter number from 1 to
@@ -4471,12 +4484,12 @@ impl Game {
 
     /// The chosen permanent gets its counter in the same batch as the entry.
     pub(crate) fn choose_entry_counter(&mut self, batch: &mut EventBatch, chosen: Vec<ObjectId>) {
-        let member = batch.cursor;
-        let kind = ProspectiveEntry::of(self, &batch.events[member].event).and_then(|entering| {
+        let position = batch.cursor;
+        let kind = ProspectiveEntry::of(self, &batch.events[position].event).and_then(|entering| {
             Self::entry_counter_replacement(self.own_entry_replacements(&entering))
                 .map(|(_, kind)| kind)
         });
-        let pending = &mut batch.events[member];
+        let pending = &mut batch.events[position];
         pending.extras.get_or_insert_default().entry_counter_placed = true;
         let ordinal = pending.ordinal;
         let by = match &pending.event {
@@ -4507,12 +4520,12 @@ impl Game {
         how: How,
         chosen: Vec<ObjectId>,
     ) {
-        let member = batch.cursor;
+        let position = batch.cursor;
         let counters =
-            ProspectiveEntry::of(self, &batch.events[member].event).and_then(|entering| {
+            ProspectiveEntry::of(self, &batch.events[position].event).and_then(|entering| {
                 Self::entry_move_replacement(self.own_entry_replacements(&entering))?.3
             });
-        let pending = &mut batch.events[member];
+        let pending = &mut batch.events[position];
         if let (Some((kind, each)), ProposedEvent::ZoneMove { entry, .. }) =
             (counters, &mut pending.event)
         {
@@ -4525,7 +4538,7 @@ impl Game {
         let start = taken.len();
         taken.extend_from_slice(&chosen);
         let range = start..taken.len();
-        batch.events[member]
+        batch.events[position]
             .extras
             .get_or_insert_default()
             .entry_moved = Some(range);
@@ -5097,9 +5110,13 @@ impl Game {
             let count = self.effect_value_in(value, &frame, None, asker);
             (count > 0).then_some((*kind, count))
         }));
-        if !counters.is_empty() || pending.extras.is_some() {
+        if counters.is_empty() {
+            if let Some(extras) = &mut pending.extras {
+                extras.copy_counters = None;
+            }
+        } else {
             pending.extras.get_or_insert_default().copy_counters =
-                (!counters.is_empty()).then(|| counters.into_boxed_slice());
+                Some(counters.into_boxed_slice());
         }
     }
 
@@ -6875,9 +6892,9 @@ impl Game {
             }
             CandidateEffect::Dredge(n) => {
                 let source = candidate.source();
-                let controller = self.state[source].owner;
-                let mut frame = Frame::new(
-                    controller,
+                return pending.replace_with(
+                    source,
+                    self.state[source].owner,
                     vec![
                         crate::state::ability::Effect::mill(i32::from(*n)),
                         crate::state::ability::Effect::move_to(
@@ -6886,10 +6903,6 @@ impl Game {
                         ),
                     ],
                 );
-                frame.bind_source(Some(source), Some(source));
-                frame.env_mut().applied_replacements = Some(pending.applied.to_vec());
-                pending.extras.get_or_insert_default().instead = Some(Box::new(frame));
-                return Rewrite::Suppress;
             }
             CandidateEffect::ReboundExile => {
                 if let ProposedEvent::ZoneMove { to, entry, .. } = &mut pending.event {
@@ -7533,14 +7546,7 @@ impl Game {
             | (ProposedEvent::Connive { .. }, ReplacementEffect::ConniveInstead { effects, .. }) => {
                 let source = candidate.source();
                 let controller = self.source_controller(source).unwrap_or(PlayerId(0));
-                let mut frame = Frame::new(controller, effects.clone());
-                frame.bind_source(Some(source), Some(source));
-                if let ProposedEvent::Connive { conniver, .. } = pending.event {
-                    frame.remember_exact(conniver);
-                }
-                frame.env_mut().applied_replacements = Some(pending.applied.to_vec());
-                pending.extras.get_or_insert_default().instead = Some(Box::new(frame));
-                return Rewrite::Suppress;
+                return pending.replace_with(source, controller, effects.clone());
             }
             _ => {}
         }

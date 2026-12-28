@@ -3290,11 +3290,12 @@ fn channel_x_and_pinned_payments_match_exact_witnesses() {
         for x in 0..=5 {
             let owed = vec![Obligation::mana(ManaCost::parse("{X}{X}").with_x(x))];
             let problem = model.problem(&pool, &owed);
-            assert_eq!(problem.witness().is_some(), x == 0 || !locked && x <= 4);
-            assert_eq!(problem.is_feasible(), problem.witness().is_some());
+            let payable = x == 0 || !locked && x <= 4;
+            assert_eq!(problem.witness().is_some(), payable);
+            assert_eq!(problem.is_feasible(), payable);
             for step in [
                 PaymentCandidate::PayLifeToAddMana,
-                PaymentCandidate::Produce((forest, ManaActivationKind::FixedTap)),
+                PaymentCandidate::Produce(forest, ManaActivationKind::FixedTap),
             ] {
                 assert_eq!(
                     problem.step_is_legal(step.clone()),
@@ -4701,7 +4702,7 @@ fn coupled_filter_reserved_mine_keeps_its_swamp_tap() {
     let pool = Mana::default();
     let cost = [Obligation::mana(ManaCost::parse("1R"))];
     let query = model.problem(&pool, &cost);
-    assert!(query.clone().activation_is_legal(index, 0));
+    assert!(query.activation_is_legal(index, 0));
     assert!(!query
         .reserving(reservations, None)
         .activation_is_legal(index, 0));

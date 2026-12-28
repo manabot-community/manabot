@@ -21,11 +21,15 @@ impl From<Vec<Effect>> for FrameProgram {
 }
 
 impl FrameProgram {
-    pub(crate) fn iter(&self) -> impl Iterator<Item = &Effect> {
-        let (first, second) = match self {
-            Self::Bound { segment, pc } => (&segment.effects()[*pc..], &[][..]),
+    pub(crate) fn as_slices(&self) -> (&[Effect], &[Effect]) {
+        match self {
+            Self::Bound { segment, pc } => (&segment.effects()[*pc..], &[]),
             Self::Owned(queue) => queue.as_slices(),
-        };
+        }
+    }
+
+    pub(crate) fn iter(&self) -> impl Iterator<Item = &Effect> {
+        let (first, second) = self.as_slices();
         first.iter().chain(second)
     }
 

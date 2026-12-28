@@ -3840,16 +3840,14 @@ impl Game {
         }
     }
 
-    /// Execute one effect. Returns a decision to suspend on, or None if the
-    /// effect completed. Branching effects push their branch onto the front
-    /// of the frame's queue. A verb over a `Chosen` selector first suspends
-    /// on the choice (`Decision::ChooseObject`); the chosen object is bound
-    /// to the frame and the verb runs over it.
+    /// An instruction runs to completion (None) or stops execution for a
+    /// decision or an error. Missing subjects complete without a decision.
+    /// A `Chosen` verb suspends first, then runs with the chosen object bound.
     pub(crate) fn execute_frame_effect(
         &mut self,
         effect: &Effect,
         frame: &mut Execution,
-    ) -> Option<Decision> {
+    ) -> Option<Result<Decision, AgentError>> {
         if frame.results().chosen.is_none() {
             if let Some((clause, except, optional)) = effect.chosen() {
                 // What a sacrifice moves answers a following "if you do"; a
@@ -3872,7 +3870,7 @@ impl Game {
                 return (!self
                     .choice_candidates(&decision, Asker::Frame(frame))
                     .is_empty())
-                .then_some(decision);
+                .then_some(Ok(decision));
             }
         }
         match effect {
@@ -4162,10 +4160,10 @@ impl Game {
                                         count: EffectValue::Fixed(requested),
                                     }]
                                 });
-                                return Some(Decision::ChooseOption {
+                                return Some(Ok(Decision::ChooseOption {
                                     player: frame.actor,
                                     options: options.collect(),
-                                });
+                                }));
                             }
                         }
                     }
@@ -4226,10 +4224,10 @@ impl Game {
                                         kind: Some(kind),
                                     }]
                                 });
-                                return Some(Decision::ChooseOption {
+                                return Some(Ok(Decision::ChooseOption {
                                     player: frame.actor,
                                     options: options.collect(),
-                                });
+                                }));
                             }
                         }
                     }
@@ -4656,11 +4654,11 @@ impl Game {
                         continue;
                     };
                     if rooms.len() == 1 && changeable.next().is_some() {
-                        return Some(Decision::ChooseRoomDoor {
+                        return Some(Ok(Decision::ChooseRoomDoor {
                             player: frame.actor,
                             room: permanent.object,
                             mode: *mode,
-                        });
+                        }));
                     }
                     if permanent.has_designation(door.designation()) {
                         self.lock_door(id, door);
@@ -5275,7 +5273,11 @@ impl Game {
             }
             Effect::TargetClause { .. }
             | Effect::BindColor { .. }
-            | Effect::RestoreController(_) => unreachable!("not executable after lowering"),
+            | Effect::RestoreController(_) => {
+                return Some(Err(AgentError(
+                    "unlowered instruction in resolution".into(),
+                )));
+            }
 
             Effect::DiscardHand { who } => {
                 let players = self.selected_players(who, frame);
@@ -5417,12 +5419,14 @@ impl Game {
                 let departed = self.frame_departed(frame.current()).cloned();
                 let selector = match targets {
                     CopyTargets::MayChooseNew => {
-                        return self.choose_copy_targets(
-                            original,
-                            frame.actor,
-                            &resolved,
-                            departed.as_deref(),
-                        );
+                        return self
+                            .choose_copy_targets(
+                                original,
+                                frame.actor,
+                                &resolved,
+                                departed.as_deref(),
+                            )
+                            .map(Ok);
                     }
                     CopyTargets::Each(selector) | CopyTargets::Set(selector) => selector,
                     CopyTargets::Keep => {
@@ -5454,7 +5458,7 @@ impl Game {
                         .iter()
                         .filter_map(|target| self.target_object(*target))
                         .collect();
-                    return Some(Decision::SelectObjects {
+                    return Some(Ok(Decision::SelectObjects {
                         origin: SelectionOrigin::Other,
                         player: frame.actor,
                         from: None,
@@ -5475,10 +5479,10 @@ impl Game {
                             targets: CopyTargets::Set(ObjectSelector::Selected),
                         }],
                         if_declined: Vec::new(),
-                    });
+                    }));
                 }
                 if legal.len() > 1 {
-                    return Some(Decision::OrderSpellCopies {
+                    return Some(Ok(Decision::OrderSpellCopies {
                         player: frame.actor,
                         spell: original,
                         exceptions: resolved,
@@ -5487,7 +5491,7 @@ impl Game {
                             .map(|target| self.target_object(target).expect("live copy recipient"))
                             .collect(),
                         next: 0,
-                    });
+                    }));
                 }
                 self.publish_spell_copies(
                     original,
@@ -5539,13 +5543,13 @@ impl Game {
             Effect::ExileMeldPair { .. } => {
                 let source = frame.source_ref()?;
                 let Some(chosen) = frame.results().chosen else {
-                    return Some(Decision::ChooseObject {
+                    return Some(Ok(Decision::ChooseObject {
                         player: frame.actor,
                         clause: ObjectClause::creature_you_control(),
                         excluded: self.source_permanent_id(frame).into_iter().collect(),
                         optional: false,
                         effect: Box::new(effect.clone()),
-                    });
+                    }));
                 };
                 let events = [source, chosen].into_iter().map(|object| {
                     self.zone_move_proposal(object, ZoneType::Exile, Default::default())
@@ -5631,7 +5635,7 @@ impl Game {
                         Vec::new(),
                     );
                     payment.spends = None;
-                    return Some(payment.decision());
+                    return Some(Ok(payment.decision()));
                 }
                 for id in selected {
                     self.transform_permanent(id, cause);
@@ -6548,27 +6552,25 @@ impl Game {
                 // CR 608.2d, 608.2g: announce the count before selecting mana sources.
                 if let (true, PaymentCost::Mana(unit)) = (*repeat, cost.as_ref()) {
                     if unit.mana_value > 0 {
-                        return Some(Decision::ChoosePaymentX {
+                        return Some(Ok(Decision::ChoosePaymentX {
                             player: frame.actor,
                             min: 1,
                             max: *max_times,
                             unit: Some(unit.clone()),
                             if_paid: if_paid.clone(),
                             if_declined: if_declined.clone(),
-                        });
+                        }));
                     }
                 }
                 let owed = CostComponent::resolving(&self.bind_resolution_cost(cost, frame));
                 if !*repeat {
-                    return Some(
-                        PaymentProgress::new(
-                            frame.actor,
-                            owed,
-                            if_paid.clone(),
-                            if_declined.clone(),
-                        )
-                        .decision(),
-                    );
+                    return Some(Ok(PaymentProgress::new(
+                        frame.actor,
+                        owed,
+                        if_paid.clone(),
+                        if_declined.clone(),
+                    )
+                    .decision()));
                 }
                 // CR 118.12: each pass is one payment; paying re-asks, and
                 // stopping runs the original branches once.
@@ -6669,7 +6671,7 @@ impl Game {
                     if let Decision::CastDuringResolution { spends, .. } = &mut decision {
                         *spends = Some(key);
                     }
-                    return Some(decision);
+                    return Some(Ok(decision));
                 }
                 let mut payment = PaymentProgress::new(
                     frame.actor,
@@ -7003,7 +7005,7 @@ impl Game {
                     };
                     frame.results_mut().amassed = None;
                     if self.controls_army(frame) {
-                        return Some(Decision::ChooseObject {
+                        return Some(Ok(Decision::ChooseObject {
                             player: frame.actor,
                             clause: ObjectClause::permanent_you_control(
                                 CardPredicate::army_creature(),
@@ -7011,7 +7013,7 @@ impl Game {
                             excluded: Vec::new(),
                             optional: false,
                             effect: Box::new(locked),
-                        });
+                        }));
                     }
                     // CR 701.47a: without an Army, create one first, then
                     // choose among the Armies that exist.
@@ -7316,7 +7318,7 @@ impl Game {
                 .decision(self, frame.actor);
                 if !random {
                     frame.choose_value_scope(effects.clone());
-                    return Some(decision);
+                    return Some(Ok(decision));
                 }
                 // Sample the entire vocabulary, independent of prompt pagination.
                 let scope = match &decision {
@@ -7659,7 +7661,7 @@ impl Game {
                         frame.batch =
                             Some(self.face_down_batch(*only, entry, LibraryDeparture::Top, bind));
                     }
-                    _ => return Some(Decision::ManifestDread { player, looked }),
+                    _ => return Some(Ok(Decision::ManifestDread { player, looked })),
                 }
                 None
             }
@@ -7944,35 +7946,41 @@ impl Game {
                 None
             }
             Effect::Sequence { effects } => {
-                for effect in effects.iter().rev() {
-                    frame.program.edit().push_front(effect.clone());
-                }
+                frame.prepend_effects(effects.iter().cloned());
                 None
             }
             Effect::Simultaneously { effects } => {
                 let mut merged: Option<super::proposed_event::EventBatch> = None;
-                // A repeated instruction happens that many times within the one event.
-                let mut expanded: Vec<&Effect> = Vec::with_capacity(effects.len());
-                for effect in effects {
-                    match effect {
-                        Effect::Repeat { count, effect } => {
-                            let times = self.effect_value(count, frame).max(0);
-                            expanded.extend((0..times).map(|_| &**effect));
+                // Freeze repeat counts before any instruction changes the frame.
+                let counts: smallvec::SmallVec<[_; 4]> = effects
+                    .iter()
+                    .map(|effect| match effect {
+                        Effect::Repeat { count, effect } => (
+                            effect.as_ref(),
+                            self.effect_value(count, frame).max(0) as usize,
+                        ),
+                        effect => (effect, 1),
+                    })
+                    .collect();
+                for effect in counts
+                    .into_iter()
+                    .flat_map(|(effect, n)| std::iter::repeat_n(effect, n))
+                {
+                    match self.execute_frame_effect(effect, frame) {
+                        None => {}
+                        Some(Err(error)) => return Some(Err(error)),
+                        Some(Ok(_)) => {
+                            return Some(Err(AgentError(
+                                "simultaneous instruction requires a decision".into(),
+                            )))
                         }
-                        effect => expanded.push(effect),
                     }
-                }
-                for effect in expanded {
-                    let decision = self.execute_frame_effect(effect, frame);
-                    debug_assert!(decision.is_none(), "a simultaneous instruction decided");
                     let Some(batch) = frame.batch.take() else {
                         continue;
                     };
                     match &mut merged {
                         None => merged = Some(batch),
-                        Some(merged) => {
-                            merged.merge_proposals(batch);
-                        }
+                        Some(merged) => merged.merge_proposals(batch),
                     }
                 }
                 frame.batch = merged;
@@ -7987,6 +7995,7 @@ impl Game {
                 None
             }
         }
+        .map(Ok)
     }
 
     /// Begin a resolution cast window: gather its cards, freeze its bounds

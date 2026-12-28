@@ -6363,11 +6363,11 @@ Child scopes inherit `FrameScope` and share invocation metadata through
 scopes retain the latest movement, and selections also inherit counter results.
 A target loop keeps its remaining subjects on the interrupted frame.
 `ReturnAction` describes what to hand back, which decision to resume or
-which cost to finish. A nested payment interrupts the enclosing ability
-until its caller resumes.
-[`state/hash.rs`](../managym/src/state/hash.rs) projects the stack to the v61
-JSON layout so `MATCH_STATE_HASH_VERSION = 61` digests and `PolicyInput` rows
-stay identical.
+which cost to finish. At the bottom of the stack, `finish_root` handles
+spell and ability cleanup, including a spell's final zone move.
+[Replay hashing](../managym/src/state/hash/frame.rs) projects the stack to
+v61 JSON. [Policy input](../managym/src/policy_input/execution.rs) uses the
+saved bindings to identify each remaining instruction's actor.
 
 **Proposed events.** Damage, life change, mill, destruction, counter change,
 zone movement and turn beginning are submitted as a typed `ProposedEvent` before
@@ -6395,14 +6395,12 @@ before a damage doubler applies. Lifelink uses the damage actually dealt by
 each source. Angels of Vitality replace that source's gain before the damage
 batch commits.
 
-Inside [`flow/proposed_event.rs`](../managym/src/flow/proposed_event.rs), an
-`EventBatch` owns an `EventGraph` with append-only `nodes` and a separate
-execution `order`. An `EventId` identifies a node by its slot. Its `ordinal`
-identifies the original proposal, which split siblings share. Only the
-position in `order` determines which result belongs to each live node.
-Token creation and milling replace a proposal in that order with its entries
-or moves. Retired proposals stay out of decisions, observations and replay
-hashes.
+An [`EventBatch`](../managym/src/flow/proposed_event.rs) stores proposals in
+an append-only `EventGraph`. An `EventId` names a stable slot. Split siblings
+share the original proposal's `ordinal`. A question or result refers to a
+position in execution `order`. Token creation and milling replace a proposal
+in that order with its entries or moves. Retired proposals stay out of
+decisions, observations and replay hashes.
 
 Doubling one Lightning Bolt with Twinflame Tyrant edits its node in place
 (`Rewrite::Replace`). The node, order, candidate, applied replacement and

@@ -339,25 +339,14 @@ compute the requested facts from the actual face.
   before moves or shuffles erase evidence. Borrow [`game.view(viewer)?`](src/flow/view.rs)
   once per position to share visibility checks across observations, policy input,
   descriptions and sampling. See [viewer roles](../docs/engine.md#observations).
-- **Execution stack** lives in [`Execution`](src/flow/decision.rs)
-  with an inline active frame, a `Vec<Frame>` of callers and a single
-  `RootCompletion`. Each
-  `Frame` shares invocation metadata through `Arc<FrameEnv>` and splits boxed
-  locals by lifetime into `FrameScope` (inherited by child scopes) and
-  `FrameResults` (fresh per scope, merged up only by `ReturnAction`).
-  [Lexical blocks](src/flow/decision/program.rs) for `ForPlayer`,
-  `ForEachColor` and Endure save just the program suffix and the binding
-  to restore. They share the enclosing scope and results. See
-  [execution frames](../docs/engine.md#resolution-contracts).
-- **Event batches** in [`flow/proposed_event.rs`](src/flow/proposed_event.rs)
-  keep proposals in an append-only `EventGraph`. Each `EventId` stays valid
-  when a replacement splits a hit or expands a token creation into entries.
-  The first node, its place in execution order and its first applied
-  replacement all fit inline.
-- **Unified payment solver** in [`flow/mana/problem.rs`](src/flow/mana/problem.rs)
-  pairs a borrowed `PaymentModel` supply snapshot with one candidate demand in
-  `PaymentProblem<'a>`. It checks feasibility, filters legal next steps and
-  builds ordered witnesses for automatic payment.
+- [**Execution**](src/flow/decision.rs) keeps the active frame inline and
+  its callers in a vector. Child scopes inherit bindings and return selected
+  results. [Lexical blocks](src/flow/decision/program.rs) share both with
+  their enclosing scope.
+- [**Event batches**](src/flow/proposed_event.rs) keep stable event IDs
+  across replacements. A single proposal and its first replacement fit inline.
+- [**PaymentProblem**](src/flow/mana/problem.rs) checks a candidate against
+  the menu's shared supply and finds an ordered payment when needed.
 
 In a game every object has a kind (`ObjectKind::Card`, `Token`, `Emblem` or
 `Copy`): a token is never
@@ -1712,15 +1701,11 @@ the whole chosen clause, including retargeting. Named searches retain native
 permission to inspect the searched zones only during the instruction. Semantic
 capture uses that permission too.
 
-Mana offers and waterbend affordability use
-[`PaymentProblem`](src/flow/mana/problem.rs). Each candidate borrows the
-menu's supply through `PaymentModel::problem`. The action mask uses
-`is_feasible` and `step_is_legal`. Direct arithmetic and the independent
-matcher can settle a question without building a witness. Execution asks for
-an ordered `witness` and uses `next_auto_step` or `choose_auto_taps`.
-A mana source is reserved while its printed
-upfront cost is pending; `Decision::ManaUpfront` retains the parent decision
-and frame. [Choose X](#manual-mana-sources) before paying an inline mana
+Mana offers and waterbend use the same [payment solver](src/flow/mana/problem.rs)
+as automatic payment. The action mask asks whether payment can finish after
+each choice. Automatic payment follows an ordered witness. `Decision::ManaUpfront`
+reserves the source and retains the parent decision and frame.
+[Choose X](#manual-mana-sources) before paying an inline mana
 ability's upfront cost. Once payment finishes, tap, life and sacrifice costs
 commit and the player chooses the output colors.
 Mana abilities do not create stack objects. A delayed mana trigger such as Molten Tide joins the
@@ -1870,10 +1855,10 @@ The cache stays outside hashes and observations.
 
 A cached board profile (`PaymentMask` and `BoardArithmeticProfile`) identifies
 when a payment step can change a later cost, what mana an ability produces, or
-whether it can activate. In those cases, `PaymentProblem` dispatches to coupled
-search over its borrowed `PaymentModel`, trying activations, taps, delve
-reservations and choices on game forks. Once the player has chosen the objects for an activation, the
-fork tries to pay its fee from its own mana pool before scanning sources.
+whether it can activate. For these interactions, coupled search tries activations,
+taps, delve reservations and choices on game forks. Once the player has chosen
+the objects for an activation, the fork tries to pay its fee from its own mana
+pool before scanning sources.
 The fork can finish with the pure solver once its remaining sources suffice.
 The search remembers failed payment states within the query. Its key includes the
 remaining obligations, board resources and continuation. Each branch tests
@@ -2058,21 +2043,12 @@ cards kept on top and keeps the chosen prefix private. The obligation codes
 are 27 for top order and 23 for bottom order. For top order, the mode gives
 the committed prefix length.
 
-`Execution` owns the active frame, a flat `Vec<Frame>` of callers and a single
-`RootCompletion` (spell cleanup, ability resolution, cost step, priority, and
-similar roots), while each `Frame.return_to` (`ReturnAction`) states how that
-frame hands results back to its parent, resumes a saved caller decision, or
-finishes a state-based batch. Completion events fire before the caller's suffix;
-Scry and Surveil wait for every partition and ordering choice. `run_execution`
-drains any pending `EventBatch` on the active frame before exposing the next
-decision. Each `EventBatch` visits its `EventNode`s in execution order.
-Nodes allocate `EventExtras` only for rules that need them. The batch shares
-`BatchResources` across entrants reserving objects and across damage splits
-waiting for their parent hit to finish its replacement round.
-`Rewrite::{Keep, Replace, Split, Suppress, Ask}` tells the engine when to
-recheck applicability or ask for a choice. The affected player chooses the
-replacement order (native obligation code 29), with source-specific labels
-and focus. No member commits until the complete batch is ready.
+During [resolution](../docs/engine.md#resolution-contracts), `run_execution`
+finishes the active frame's event batch before exposing the next decision.
+Scry and Surveil wait for every partition and ordering choice. Their completion
+events fire before the caller resumes. The affected player chooses replacement
+order (native obligation code 29). The engine rechecks applicability after
+each change and commits the batch together.
 
 Entry replacement filters apply continuous effects to the proposed permanent
 while battlefield counts still describe the position before the batch.
@@ -2088,18 +2064,14 @@ With four red devotion, Purphoros, God of the Forge likewise enters untapped
 under Authority (CR 614.12). Its own `{R}` brings devotion to five on arrival,
 so it triggers Authority and can enter attacking (CR 508.4).
 
-Mana activation sacrifice effects retain their output and parent payment there
-after upfront mana, tap and life costs commit. Returning from a linked-entry
-replacement restores the saved decision without paying costs again or opening
-priority. Combat, SBA departures, spell finalization, activated costs, token
-entry and Surveil movement use this owner. SBA progress distinguishes stable,
-changed and pending; a pending turn action cannot enter priority stabilization.
-Caller-less immediate batches (`complete_immediate_batch`,
-`apply_immediate_event`) auto-decline optional entry copies and declinable
-replacements. If a mandatory choice needs a retained caller, they return
-`AgentError` before committing that batch. A failure in a later consequence
-does not undo an earlier batch. Turn draws propagate errors through `Game::step`.
-The fixture helper `Game::draw_cards` stops the draw sequence on failure.
+A mana ability that requires a sacrifice retains its output and parent payment
+through any linked entry choices. The caller resumes without paying twice or
+opening priority. A pending state-based action also waits for its decision
+before priority can pass.
+
+Without a caller, immediate batches decline optional replacements and return
+`AgentError` for mandatory choices. Turn draws propagate errors through
+`Game::step`. The fixture helper `Game::draw_cards` stops drawing on failure.
 
 Sacrifice facts match their pre-move subjects after replacement choices and
 before any batch member leaves. Trigger placement still waits for resolution.

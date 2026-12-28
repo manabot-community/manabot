@@ -23,10 +23,7 @@ use crate::{
     cards::content_pack::default_content_pack,
     flow::{
         combat::{AttackTarget, CombatState, DeclarationKind},
-        decision::{
-            Decision, Frame, FrameEnv, ResolutionTarget, RootCompletion, SelectionOrigin,
-            SuspendedResolution,
-        },
+        decision::{Decision, Frame, FrameEnv, ResolutionTarget, RootCompletion, SelectionOrigin},
         game::{Game, GameProcedure},
         opening::OpeningHands,
         proposed_event::ZoneEntry,
@@ -947,11 +944,9 @@ impl Game {
         }
         let decision = self
             .execute_frame_effect(effect, &mut frame)
+            .transpose()?
             .ok_or_else(unmatched)?;
-        *self.state.suspended_decision_mut() = Some(SuspendedResolution {
-            execution: frame,
-            decision,
-        });
+        self.suspend_resolution(frame, decision);
         self.suspended_decision_action_space().ok_or_else(unmatched)
     }
 
