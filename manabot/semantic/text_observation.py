@@ -536,6 +536,14 @@ def _turn_history(player: managym.Player) -> str:
         )
     if count := history.permanents_turned_face_up:
         parts.append(f"turned {count} permanent{'' if count == 1 else 's'} face up")
+    if count := history.artifacts_died:
+        parts.append(
+            f"had {count} artifact{'' if count == 1 else 's'} put into their graveyard from the battlefield"
+        )
+    if count := history.creature_cards_put_into_graveyard:
+        parts.append(
+            f"had {count} creature card{'' if count == 1 else 's'} put into their graveyard"
+        )
     if count := history.plus_one_counters_put_on_creatures:
         parts.append(
             f"put {count} +1/+1 counter{'' if count == 1 else 's'} on creatures"

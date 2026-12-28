@@ -2728,6 +2728,14 @@ pub enum TurnCount {
     /// Permanents the player turned face up (CR 708.8). An instant or sorcery
     /// revealed instead of turned up does not count (CR 701.40g).
     PermanentsTurnedFaceUp,
+    /// Artifacts put into a graveyard from the battlefield under the player's
+    /// control, tokens included (CR 700.4, 400.7), judged by last known
+    /// information (CR 608.2h).
+    ArtifactsDied,
+    /// Creature cards put into a graveyard the player owns from anywhere,
+    /// tokens excluded (CR 108.2b, 400.7); the creature-card share of
+    /// `Descended`.
+    CreatureCardsPutIntoGraveyard,
 }
 
 /// A phase or step that can occur more than once in a turn (CR 500.8).
@@ -3059,6 +3067,11 @@ pub enum PlayerSelector {
     /// inside a `ForPlayer` that has switched `You` to another player ("that
     /// player may have you draw a card", CR 113.8).
     ResolvingController,
+    /// Each player who controls the most permanents matching the predicate,
+    /// ties included ("each player who controls the most creatures", CR 608.2c).
+    /// The maximum is fixed once before any player is acted on, so what the
+    /// instruction does for the first player cannot change who else counts.
+    ControlsMost(Box<CardPredicate>),
 }
 
 /// Which mana types [`Effect::AddManaOfType`] offers.
@@ -3126,12 +3139,14 @@ impl PlayerSelector {
             | Self::ResolvingController
             | Self::DamagedThisWay => Needs::FRAME,
             Self::OwnerOf(what) => Needs::FRAME.union(what.needs()),
+            Self::ControlsMost(predicate) => Needs::FRAME.union(Needs::predicate(predicate)),
         }
     }
 
     fn context_reads(&self) -> ContextMask {
         match self {
             Self::OwnerOf(what) => what.context_reads(),
+            Self::ControlsMost(_) => ContextMask::SOURCE_OBJECT,
             Self::TriggeringController => ContextMask::TRIGGERING_OBJECT,
             Self::TriggeringPlayer | Self::TriggeringPlayersOpponents => {
                 ContextMask::TRIGGERING_EVENT_VALUE
@@ -3187,6 +3202,7 @@ impl PlayerSelector {
             | Self::SourceOwner
             | Self::ChosenPlayer
             | Self::OwnerOf(_)
+            | Self::ControlsMost(_)
             | Self::ResolvingController
             | Self::DamagedThisWay => None,
         }

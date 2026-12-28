@@ -3414,6 +3414,22 @@ impl Game {
                 });
                 return Some(seats.into_iter().flatten());
             }
+            PlayerSelector::ControlsMost(predicate) => {
+                let frame = frame?;
+                let counts = both().map(|seat| {
+                    (
+                        seat,
+                        self.count_battlefield_matching(seat, predicate, Asker::Frame(frame)),
+                    )
+                });
+                let most = counts.iter().map(|&(_, n)| n).max()?;
+                return Some(
+                    counts
+                        .map(|(seat, n)| (n == most).then_some(seat))
+                        .into_iter()
+                        .flatten(),
+                );
+            }
             PlayerSelector::TargetController => {
                 self.controller_of_target(frame?.primary_target(), frame?)
             }

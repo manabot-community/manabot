@@ -79,6 +79,58 @@
     "text_box": "As an additional cost to cast this spell, you may collect evidence 8. (Exile cards with total mana value 8 or greater from your graveyard.)\nSearch your library for a basic land card. If evidence was collected, instead search your library for a creature or land card. Reveal that card, put it into your hand, then shuffle."
   },
   {
+    "key": "mkm.anzrags_rampage",
+    "scryfall_id": "14ba0604-3d9d-4f68-9086-6c7bf85a1354",
+    "name": "Anzrag's Rampage",
+    "mana_cost": "{3}{R}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "card_type": "Artifact"
+          }
+        }
+      },
+      {
+        "effect": "Move",
+        "what": {
+          "LibraryTop": {"value": "TurnHistory", "who": "EachPlayer", "count": "ArtifactsDied"}
+        },
+        "to": "Exile"
+      },
+      {
+        "effect": "SelectCards",
+        "from": "Moved",
+        "predicate": {"card_type": "Creature"},
+        "max": 1,
+        "may": true,
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Moved",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "remember": "Moved",
+            "program": [{"effect": "Move", "what": "Remembered", "to": "Hand"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Destroy all artifacts you don't control, then exile the top X cards of your library, where X is the number of artifacts that were put into graveyards from the battlefield this turn. You may put a creature card exiled this way onto the battlefield. It gains haste. Return it to your hand at the beginning of the next end step."
+  },
+  {
     "key": "mkm.archdruids_charm",
     "scryfall_id": "00c2c17b-889b-416b-af58-c4039efec2bb",
     "name": "Archdruid's Charm",
@@ -2639,6 +2691,37 @@
     "text_box": "({T}: Add {G} or {W}.)\nThis land enters tapped.\nWhen this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
   },
   {
+    "key": "mkm.macabre_reconstruction",
+    "scryfall_id": "abb6184c-e3d0-4275-b25b-95e4a64b26f3",
+    "name": "Macabre Reconstruction",
+    "mana_cost": "{3}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Creature"},
+          "max": 2
+        }
+      },
+      {"effect": "Move", "what": "Targets", "to": "Hand"}
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "TurnHistory", "who": "You", "count": "CreatureCardsPutIntoGraveyard"},
+          "op": "Ge",
+          "right": 1
+        },
+        "change": {"Reduce": {"amount": {"Generic": 2}}}
+      }
+    ],
+    "text_box": "This spell costs {2} less to cast if a creature card was put into your graveyard from anywhere this turn.\nReturn up to two target creature cards from your graveyard to your hand."
+  },
+  {
     "key": "mkm.make_your_move",
     "scryfall_id": "73475d29-2673-4614-86d3-404232426aa8",
     "name": "Make Your Move",
@@ -2739,6 +2822,25 @@
       }
     ],
     "text_box": "Counter target spell unless its controller pays {3}. If that spell is countered this way, exile it instead of putting it into its owner's graveyard."
+  },
+  {
+    "key": "mkm.no_witnesses",
+    "scryfall_id": "f98db67a-c39c-45a8-ae21-85133be46ed5",
+    "name": "No Witnesses",
+    "mana_cost": "{2}{W}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ForPlayer",
+        "player": {"ControlsMost": {"card_type": "Creature"}},
+        "effects": [{"effect": "Investigate", "token": "token.clue"}]
+      },
+      {
+        "effect": "Destroy",
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}}
+      }
+    ],
+    "text_box": "Each player who controls the most creatures investigates. Then destroy all creatures. (To investigate, create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
   },
   {
     "key": "mkm.not_on_my_watch",

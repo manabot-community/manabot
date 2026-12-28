@@ -1961,6 +1961,7 @@ impl Game {
                     PlayerHistoryFact::NontokenCreaturesDied,
                     PlayerHistoryFact::CreaturesLeft,
                     PlayerHistoryFact::CreaturesExiled,
+                    PlayerHistoryFact::ArtifactsDied,
                 ],
             );
             super::turn::saturating_bump(&mut history.permanents_left, 1);
@@ -1983,6 +1984,10 @@ impl Game {
             super::turn::saturating_bump(
                 &mut history.nontoken_creatures_died,
                 u16::from(to_zone == ZoneType::Graveyard && lki.was_creature() && is_card),
+            );
+            super::turn::saturating_bump(
+                &mut history.artifacts_died,
+                u16::from(to_zone == ZoneType::Graveyard && lki.was_artifact()),
             );
             if to_zone == ZoneType::Hand {
                 super::turn::saturating_bump(
@@ -2120,6 +2125,18 @@ impl Game {
                         .state
                         .record_player(owner, PlayerHistoryFact::Descended)
                         .descended,
+                    1,
+                );
+            }
+            if is_card
+                && old_zone.is_some_and(|zone| zone != to_zone)
+                && self.state[object_id].types.is_creature()
+            {
+                super::turn::saturating_bump(
+                    &mut self
+                        .state
+                        .record_player(owner, PlayerHistoryFact::CreatureCardsPutIntoGraveyard)
+                        .creature_cards_put_into_graveyard,
                     1,
                 );
             }

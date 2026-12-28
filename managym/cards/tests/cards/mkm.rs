@@ -6687,4 +6687,101 @@ mod murders_part_two {
         assert_eq!(pt_modifications(&s, ogre), (2, 2));
         assert!(keywords(&s, ogre).has(Keyword::Trample));
     }
+
+    /// Anzrag's Rampage counts every artifact that went to a graveyard this
+    /// turn, including one already sacrificed, and may put a creature card
+    /// exiled this way onto the battlefield with haste.
+    #[test]
+    fn anzrags_rampage_counts_artifacts_that_died_this_turn_and_cheats_a_creature() {
+        use crate::support::{
+            game::{move_card, pin_library_top},
+            inspect::keywords,
+            play::select_card,
+        };
+        use managym::state::card::Keyword;
+        let mut s = five_color_setup(&["Anzrag's Rampage", "Sol Ring", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Sol Ring");
+        let mine_card = s.game().permanent_object(mine).unwrap();
+        s.force_permanent_on_battlefield(1, "Sol Ring");
+        move_card(&mut s, mine_card, ZoneType::Graveyard);
+        assert_eq!(s.game().state.turn.history[0].artifacts_died, 1);
+        let top = pin_library_top(&mut s, 0, &["Gray Ogre", "Forest", "Island"]);
+        s.set_player_mana_pool(0, "3RR");
+        let spell = force_new_card_in_hand(&mut s, 0, "Anzrag's Rampage");
+        cast_card(&mut s, spell);
+        resolve_top(&mut s);
+        // One earlier death plus the opponent's Sol Ring: X = 2.
+        select_card(&mut s, top[0]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, top[2]), Some(ZoneType::Library));
+        let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+        assert!(keywords(&s, ogre).has(Keyword::Haste));
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::End);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Hand));
+    }
+
+    /// Macabre Reconstruction costs {2} less once a creature card, but not a
+    /// creature token or a noncreature card, went to your graveyard.
+    #[test]
+    fn macabre_reconstruction_discounts_only_for_a_creature_card() {
+        use crate::support::{
+            game::move_card,
+            play::{castable, castable_with_pool},
+        };
+        let mut s = five_color_setup(&["Macabre Reconstruction", "Gray Ogre", "Forest"]);
+        let spell = force_new_card_in_hand(&mut s, 0, "Macabre Reconstruction");
+        assert!(!castable_with_pool(&mut s, "1B", spell));
+        let forest = s.force_permanent_on_battlefield(1, "Forest");
+        let forest_card = s.game().permanent_object(forest).unwrap();
+        move_card(&mut s, forest_card, ZoneType::Graveyard);
+        s.set_player_mana_pool(0, "1B");
+        assert!(
+            !castable(&mut s, spell),
+            "a land card is not a creature card"
+        );
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let ogre_card = s.game().permanent_object(ogre).unwrap();
+        move_card(&mut s, ogre_card, ZoneType::Graveyard);
+        assert_eq!(
+            s.game().state.turn.history[0].creature_cards_put_into_graveyard,
+            1
+        );
+        assert!(castable_with_pool(&mut s, "1B", spell));
+    }
+
+    /// No Witnesses: a tie for the most creatures investigates for both, a
+    /// strict leader alone investigates, and every creature is destroyed.
+    #[test]
+    fn no_witnesses_investigates_for_each_player_with_the_most_creatures() {
+        let mut s = five_color_setup(&["No Witnesses", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let spell = force_new_card_in_hand(&mut s, 0, "No Witnesses");
+        s.set_player_mana_pool(0, "2WW");
+        cast_card(&mut s, spell);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(1, "Clue Token").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 0);
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 0);
+    }
+
+    #[test]
+    fn no_witnesses_gives_only_the_leader_a_clue() {
+        let mut s = five_color_setup(&["No Witnesses", "Gray Ogre", "Craw Wurm"]);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Craw Wurm");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let spell = force_new_card_in_hand(&mut s, 0, "No Witnesses");
+        s.set_player_mana_pool(0, "2WW");
+        cast_card(&mut s, spell);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 0);
+        assert_eq!(s.battlefield_permanents_named(1, "Clue Token").len(), 1);
+    }
 }
