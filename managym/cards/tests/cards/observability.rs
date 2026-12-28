@@ -4124,6 +4124,8 @@ fn every_object_and_player_selector_reaches_the_learning_tokens() {
         let effect = Effect::Move {
             unrevealed: false,
             face_down: false,
+            cloaked: false,
+            shuffled: false,
             library_end: None,
             library_depth: None,
             what: ObjectSelector::Moved,

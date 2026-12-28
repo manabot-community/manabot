@@ -5394,6 +5394,14 @@ pub enum Effect {
         /// Exile face down (CR 406.3): hidden until a play grant reveals it.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         face_down: bool,
+        /// Enter the battlefield cloaked (CR 701.58a): face down as a 2/2
+        /// with ward {2}, under the resolving player's control (CR 110.2a).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        cloaked: bool,
+        /// Put the chosen objects in a random order before moving them
+        /// (CR 701.24a), so their order reveals nothing about which is which.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        shuffled: bool,
         /// A stated end replaces the usual shuffle-into-library movement.
         #[serde(skip_serializing_if = "Option::is_none")]
         library_end: Option<LibraryEnd>,
@@ -10049,6 +10057,8 @@ impl Effect {
         Effect::Move {
             unrevealed,
             face_down: false,
+            cloaked: false,
+            shuffled: false,
             library_end: None,
             library_depth: None,
             what,
@@ -10103,6 +10113,8 @@ impl Effect {
         Effect::Move {
             unrevealed: false,
             face_down: false,
+            cloaked: false,
+            shuffled: false,
             library_end: Some(end),
             library_depth: None,
             what,
@@ -10145,6 +10157,8 @@ impl Effect {
             Effect::Move {
                 unrevealed: false,
                 face_down: false,
+                cloaked: false,
+                shuffled: false,
                 library_end: None,
                 library_depth: None,
                 what: ObjectSelector::Moved,
@@ -10172,6 +10186,8 @@ impl Effect {
         Self::Move {
             unrevealed: false,
             face_down: false,
+            cloaked: false,
+            shuffled: false,
             what,
             to: ZoneType::Battlefield,
             tapped,
@@ -10231,6 +10247,8 @@ impl Effect {
         Effect::Move {
             unrevealed: false,
             face_down: false,
+            cloaked: false,
+            shuffled: false,
             library_end: None,
             library_depth: None,
             what,
@@ -10267,6 +10285,8 @@ impl Effect {
         Effect::Move {
             unrevealed: false,
             face_down: false,
+            cloaked: false,
+            shuffled: false,
             library_end: None,
             library_depth: None,
             what,
@@ -10290,6 +10310,8 @@ impl Effect {
             Effect::Move {
                 unrevealed: false,
                 face_down: true,
+                cloaked: false,
+                shuffled: false,
                 library_end: None,
                 library_depth: None,
                 what,

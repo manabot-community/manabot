@@ -1085,6 +1085,71 @@
     "text_box": "Whenever a creature is dealt damage, its controller may exile that many cards from the top of their library. They may play those cards until the end of their next turn."
   },
   {
+    "key": "mkm.expose_the_culprit",
+    "scryfall_id": "31aadd3d-5ce1-44ba-ac6d-b192a9ea491b",
+    "name": "Expose the Culprit",
+    "mana_cost": "{1}{R}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "face_down": true, "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "TurnFaceUp", "what": "Target"}]
+            }
+          ],
+          [
+            {
+              "effect": "SelectCards",
+              "from": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "has_disguise": true,
+                  "none_of": [{"face_down": true}],
+                  "card_type": "Creature"
+                }
+              },
+              "max": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "has_disguise": true,
+                    "none_of": [{"face_down": true}],
+                    "card_type": "Creature"
+                  }
+                }
+              },
+              "effects": [
+                {"effect": "Move", "face_down": true, "what": "Selected", "to": "Exile"},
+                {
+                  "effect": "Move",
+                  "cloaked": true,
+                  "shuffled": true,
+                  "what": "Moved",
+                  "to": "Battlefield"
+                }
+              ]
+            }
+          ]
+        ],
+        "min": 1,
+        "up_to": 2
+      }
+    },
+    "text_box": "Choose one or both —\n• Turn target face-down creature face up.\n• Exile any number of face-up creatures you control with disguise in a face-down pile, shuffle that pile, then cloak them. (To cloak a card, put it onto the battlefield face down as a 2/2 creature with ward {2}. Turn it face up any time for its mana cost if it's a creature card.)"
+  },
+  {
     "key": "mkm.fanatical_strength",
     "scryfall_id": "28ee8b5b-ab55-4a26-9491-a0dc20cf54c8",
     "name": "Fanatical Strength",

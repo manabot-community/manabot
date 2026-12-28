@@ -1967,7 +1967,6 @@ mod insidious_roots {
         let mut s = five_color_setup(&[ROOTS, "Gray Ogre", "Craw Wurm", "Zombify", "Zombify"]);
         s.force_permanent_on_battlefield(0, ROOTS);
         let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
-        let _ = ogre;
         crate::support::play::cast(&mut s, "Zombify");
         assert!(s.choose_target(Target::GraveyardCard(ogre)));
         settle(&mut s);
@@ -5278,4 +5277,71 @@ fn officious_interrogation_with_one_target_costs_only_its_printed_cost() {
         !s.choose_target(Target::Player(PlayerId(0))),
         "a second target would cost {{W}}{{U}} more"
     );
+}
+
+/// A Gray Ogre that has disguise (CR 702.168a), standing in for a printed one.
+fn disguise_ogre(s: &mut Scenario, player: usize) -> ObjectId {
+    use managym::state::{card::StaticAbility, mana::ManaCost};
+    let id = s.force_permanent_on_battlefield(player, "Gray Ogre");
+    let object = card_of(s, id);
+    s.game_mut().state[object]
+        .statics
+        .push(StaticAbility::Disguise(ManaCost::parse("{1}")));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    object
+}
+
+#[test]
+fn expose_the_culprit_cloaks_only_the_face_up_disguise_creatures_you_choose() {
+    use crate::support::play::choose_mode;
+    let mut s = five_color_setup(&["Expose the Culprit", "Gray Ogre"]);
+    let first = disguise_ogre(&mut s, 0);
+    let second = disguise_ogre(&mut s, 0);
+    let plain = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let plain = card_of(&s, plain);
+    s.set_player_mana_pool(0, "1R");
+    cast_owned(&mut s, "Expose the Culprit");
+    choose_mode(&mut s, 1);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let offered = crate::support::inspect::offered_cards(&s);
+    assert!(offered.contains(&first) && offered.contains(&second));
+    assert!(!offered.contains(&plain), "a creature without disguise");
+    select_card(&mut s, first);
+    select_card(&mut s, second);
+    settle(&mut s);
+    let cloaked: Vec<_> = (0..s.game().state.permanents.len())
+        .filter_map(|i| s.game().state.permanents[PermanentId(i)].as_ref())
+        .filter(|p| s.game().state[p.object].is_face_down())
+        .collect();
+    assert_eq!(cloaked.len(), 2);
+    assert!(cloaked.iter().all(|p| p.controller == PlayerId(0)));
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+}
+
+#[test]
+fn expose_the_culprit_mode_two_with_no_disguise_creatures_does_nothing() {
+    use crate::support::play::choose_mode;
+    let mut s = five_color_setup(&["Expose the Culprit", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "1R");
+    cast_owned(&mut s, "Expose the Culprit");
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+}
+
+#[test]
+fn expose_the_culprit_mode_one_turns_a_face_down_creature_face_up() {
+    use crate::support::play::choose_mode;
+    let mut s = five_color_setup(&["Expose the Culprit", "Gray Ogre"]);
+    let top = crate::support::game::pin_top(&mut s, &["Gray Ogre"])[0];
+    let object = s.game_mut().manifest(top, PlayerId(1));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(s.game().state[object].is_face_down());
+    s.set_player_mana_pool(0, "1R");
+    cast_owned(&mut s, "Expose the Culprit");
+    choose_mode(&mut s, 0);
+    // The lone face-down creature is the only legal target and is chosen for us.
+    settle(&mut s);
+    assert!(!s.game().state[object].is_face_down());
 }

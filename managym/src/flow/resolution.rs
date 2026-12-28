@@ -4326,6 +4326,8 @@ impl Game {
             Effect::Move {
                 unrevealed,
                 face_down,
+                cloaked,
+                shuffled,
                 library_end,
                 library_depth,
                 what,
@@ -4352,7 +4354,11 @@ impl Game {
                 let library_end = &depth_end.or(*library_end);
                 // Select before clearing: a `Moved` selector reads the objects
                 // the previous instruction moved (flicker's return).
-                let selected = self.select(what, frame);
+                let mut selected = self.select(what, frame);
+                if *shuffled {
+                    use rand::seq::SliceRandom;
+                    selected.shuffle(&mut self.state.rng);
+                }
                 frame.results_mut().moved.clear();
                 frame.results_mut().moved_from = Default::default();
                 let source = frame.source_ref();
@@ -4472,7 +4478,9 @@ impl Game {
                                         .any(|target| target == defender)
                             }),
                             tapped: *tapped,
-                            face: if *transformed {
+                            face: if *cloaked {
+                                EntryFace::Cloaked
+                            } else if *transformed {
                                 EntryFace::Transformed
                             } else {
                                 EntryFace::Front
