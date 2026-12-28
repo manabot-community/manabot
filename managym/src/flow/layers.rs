@@ -845,8 +845,8 @@ impl SourcePlan {
                 Operation::AttachedActivated { ability, .. } => {
                     reads.merge_state(mana_ability_reads(ability).unwrap_or_default())
                 }
-                Operation::InheritedActivated { predicate, .. } => {
-                    reads.inherited_abilities(predicate)
+                Operation::InheritedActivated { source, predicate } => {
+                    reads.inherited_abilities(*source, predicate)
                 }
                 _ => {}
             }
@@ -4094,6 +4094,8 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     }
                 }
             }
+            // Read from the layered views, not from card faces.
+            InheritedAbilitySource::Battlefield { .. } => {}
         }
     }
 
@@ -4229,6 +4231,55 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         }),
                 );
                 if has_activated {
+                    self.object_mut(id).dirty |= DIRTY_ACTIVATIONS;
+                }
+            }
+            Operation::InheritedActivated {
+                source:
+                    InheritedAbilitySource::Battlefield {
+                        who,
+                        different_name,
+                    },
+                predicate,
+            } => {
+                // CR 613.1f: donors' abilities as the layers have left them, so
+                // an earlier loss or grant is inherited (CR 613.8 orders by reads).
+                let you = self.controller(id);
+                let name = self.view(id).name;
+                let mut activated = Vec::new();
+                for &donor in self.live.iter() {
+                    if donor == id
+                        || !self.input.phased_in(donor)
+                        || !who.includes(you, self.controller(donor))
+                        || !self.matches(donor, predicate, Some(ctx.source))
+                    {
+                        continue;
+                    }
+                    let view = self.view(donor);
+                    // CR 201.2a: an object without a name shares none.
+                    if *different_name && !view.name.is_empty() && view.name == name {
+                        continue;
+                    }
+                    let set = Some(AbilityGrant {
+                        key: key.donated_by(self.input.permanent(donor).object),
+                        attachment: None,
+                    });
+                    let base = view.activated_abilities.len();
+                    activated.extend(
+                        view.activated_abilities
+                            .iter()
+                            .cloned()
+                            .chain(fixed_activation(&view.mana_abilities, base))
+                            .filter(|ability| ability.zone == ActivationZone::Battlefield)
+                            .map(|mut ability| {
+                                ability.acquired = set;
+                                ability
+                            }),
+                    );
+                }
+                if !activated.is_empty() {
+                    let details = self.view_mut(id).details_mut();
+                    details.activated_abilities.extend(activated);
                     self.object_mut(id).dirty |= DIRTY_ACTIVATIONS;
                 }
             }

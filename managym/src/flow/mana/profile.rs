@@ -306,8 +306,10 @@ impl PaymentProfileBuilder {
                     rule.unless.is_some() || !static_scope_reads_only_types(&rule.scope),
                 );
             }
-            HasActivatedAbilitiesOf { predicate, .. } => {
-                reads.inherited_abilities(predicate);
+            HasActivatedAbilitiesOf {
+                source, predicate, ..
+            } => {
+                reads.inherited_abilities(*source, predicate);
                 profile.flags.note_non_pt_write(true);
             }
             AttachedHas(ability) => {

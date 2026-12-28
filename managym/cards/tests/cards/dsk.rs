@@ -1,4 +1,5 @@
 //! Duskmourn card behavior and viewer-specific projections.
+use crate::support::cards::offers_tap_for_mana;
 use crate::support::{
     game::{
         clear_summoning_sickness, five_color_setup, five_color_setup_counts,
@@ -30,7 +31,7 @@ use managym::{
         card::{Keyword, Restriction, SpellProfile, StaticAbility, StaticRestriction, StaticScope},
         effect::Modification,
         game_object::{AttackTarget, ObjectId, PermanentId, PlayerId, Target},
-        mana::{Color, ManaCost},
+        mana::{Color, Mana, ManaCost},
         permanent::{CounterKind, Designation, RoomDoor},
         player::{DecklistDisclosure, ManaPayment},
         zone::ZoneType,
@@ -15495,4 +15496,45 @@ mod hauntwoods_shrieker {
         // Only the manifest entering counted; no turn-up was announced.
         assert_eq!(counters_of(&s, inspector, CounterKind::PlusOnePlusOne), 1);
     }
+}
+
+#[test]
+fn marvin_gains_only_activated_abilities_of_differently_named_controlled_creatures() {
+    let mut s = five_color_setup(&["Marvin, Murderous Mimic", "Llanowar Elves", "Eyetwitch"]);
+    let marvin = s.force_permanent_on_battlefield(0, "Marvin, Murderous Mimic");
+    clear_summoning_sickness(&mut s, marvin);
+    s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    s.set_player_mana_pool(0, "");
+    s.allow_priority_floats();
+    assert!(
+        !offers_tap_for_mana(&mut s, marvin),
+        "an opponent's creature donates nothing"
+    );
+
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    s.force_permanent_on_battlefield(0, "Eyetwitch");
+    s.allow_priority_floats();
+    assert_eq!(s.game().producible_mana(PlayerId(0)), Mana::parse("G"));
+    assert!(offers_tap_for_mana(&mut s, marvin));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == marvin),
+    );
+    assert!(tapped(&s, marvin));
+    assert!(!tapped(&s, elves), "Marvin's copy is its own ability");
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("G"));
+}
+
+#[test]
+fn marvin_activation_resolves_after_donor_leaves_battlefield() {
+    let mut s = five_color_setup(&["Marvin, Murderous Mimic", "Spectral Sailor"]);
+    let marvin = s.force_permanent_on_battlefield(0, "Marvin, Murderous Mimic");
+    let sailor = s.force_permanent_on_battlefield(0, "Spectral Sailor");
+    s.set_player_mana_pool(0, "3U");
+    activate(&mut s, marvin, 0);
+    let object = card_of(&s, sailor);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    move_card(&mut s, object, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }

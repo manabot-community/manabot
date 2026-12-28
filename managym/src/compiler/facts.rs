@@ -12,7 +12,7 @@ use crate::{
             Condition, Effect, EffectValue, Except, ManaTypeSource, ObjectProperty, ObjectSelector,
             PlayerQuantity,
         },
-        card::{ActivatedAbilityDefinition, StaticScope},
+        card::{ActivatedAbilityDefinition, InheritedAbilitySource, StaticScope},
         cost_modification::{CostModification, CostTarget},
         effect::Modification,
         predicate::{CardPredicate, PredicateDomain as D},
@@ -178,7 +178,18 @@ impl StateReads {
         }
     }
 
-    pub(crate) fn inherited_abilities(&mut self, predicate: &CardPredicate) {
+    pub(crate) fn inherited_abilities(
+        &mut self,
+        source: InheritedAbilitySource,
+        predicate: &CardPredicate,
+    ) {
+        if let InheritedAbilitySource::Battlefield { different_name, .. } = source {
+            // Donors' layered abilities, controllers and (CR 201.2a) names.
+            let name = if different_name { NAME } else { 0 };
+            self.facts.include_fields(ABILITIES | CONTROL | name);
+            self.selector_predicate(predicate, false);
+            return;
+        }
         self.facts.include(FactMask::GRAVEYARD);
         self.selector_predicate(predicate, true);
     }

@@ -5500,6 +5500,26 @@
     "text_box": "When Marina Vendrell's Grimoire enters, if you cast it, draw five cards.\nYou have no maximum hand size and don't lose the game for having 0 or less life.\nWhenever you gain life, draw that many cards.\nWhenever you lose life, discard that many cards. Then if you have no cards in hand, you lose the game."
   },
   {
+    "key": "dsk.marvin_murderous_mimic",
+    "scryfall_id": "66898970-b99b-48f2-9240-68c301c95500",
+    "name": "Marvin, Murderous Mimic",
+    "mana_cost": "{2}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact", "Creature"],
+    "subtypes": ["Toy"],
+    "power": 2,
+    "toughness": 2,
+    "statics": [
+      {
+        "static": "HasActivatedAbilitiesOf",
+        "source": {"Battlefield": {"different_name": true}},
+        "predicate": {"card_type": "Creature"},
+        "scope": "This"
+      }
+    ],
+    "text_box": "Marvin has all activated abilities of creatures you control that don't have the same name as this creature."
+  },
+  {
     "key": "dsk.meat_locker",
     "scryfall_id": "b3c773f0-9e65-48de-a362-a9a943198693",
     "name": "Meat Locker // Drowned Diner",
