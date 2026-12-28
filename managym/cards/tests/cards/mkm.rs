@@ -7069,4 +7069,126 @@ mod murders_part_two {
         assert_eq!(s.battlefield_permanents_named(0, "Novice Inspector").len(), 2);
         assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 2);
     }
+
+    /// With evidence collected and two creatures tied for the greatest power,
+    /// the opponent chooses which one to sacrifice (ruling f79d97b23d0a).
+    #[test]
+    fn extract_a_confession_lets_the_opponent_pick_among_tied_greatest_power() {
+        use crate::support::game::plant_in_graveyard;
+        use crate::support::play::{choose, pay_rest, select_card};
+        use managym::agent::action::Action;
+        let mut s = five_color_setup(&[
+            "Extract a Confession",
+            "Gray Ogre",
+            "Runeclaw Bear",
+            "Serra Angel",
+        ]);
+        let first = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let second = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+        let smaller = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        crate::support::game::set_counters(
+            &mut s,
+            smaller,
+            managym::state::permanent::CounterKind::MinusOneMinusOne,
+            1,
+        );
+        let second_card = crate::support::inspect::card_of(&s, second);
+        let grave: Vec<_> = ["Serra Angel", "Gray Ogre"]
+            .iter()
+            .map(|name| plant_in_graveyard(&mut s, 0, name))
+            .collect();
+        s.set_player_mana_pool(0, "1B");
+        let spell = force_new_card_in_hand(&mut s, 0, "Extract a Confession");
+        cast_card(&mut s, spell);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        if s.action_space().kind != ActionSpaceKind::PayOrNot {
+            for &card in &grave {
+                select_card(&mut s, card);
+            }
+        }
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        // Only the two full-power Ogres are offered; take the second.
+        select_card(&mut s, second_card);
+        settle(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert_ne!(zone_of(&s, second_card), Some(ZoneType::Battlefield));
+        assert!(s.game().state.permanents[first].is_some());
+        assert!(s.game().state.permanents[smaller].is_some());
+    }
+
+    /// Anzrag's Rampage counts artifact tokens that went to a graveyard this
+    /// turn, such as a Clue (ruling db230ee29d32).
+    #[test]
+    fn anzrags_rampage_counts_a_token_artifact_that_died_this_turn() {
+        use crate::support::game::{move_card, pin_library_top};
+        let mut s = five_color_setup(&["Anzrag's Rampage", "Novice Inspector"]);
+        s.set_player_mana_pool(0, "W");
+        let inspector = force_new_card_in_hand(&mut s, 0, "Novice Inspector");
+        cast_card(&mut s, inspector);
+        settle(&mut s);
+        let clue = s.battlefield_permanents_named(0, "Clue Token")[0];
+        let clue_card = s.game().permanent_object(clue).unwrap();
+        move_card(&mut s, clue_card, ZoneType::Graveyard);
+        assert_eq!(s.game().state.turn.history[0].artifacts_died, 1);
+        let top = pin_library_top(&mut s, 0, &["Forest", "Island", "Swamp"]);
+        s.set_player_mana_pool(0, "3RR");
+        let spell = force_new_card_in_hand(&mut s, 0, "Anzrag's Rampage");
+        cast_card(&mut s, spell);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+        assert_ne!(zone_of(&s, top[1]), Some(ZoneType::Exile));
+    }
+
+    /// An artifact creature returned by Relive the Past is a 5/5 Elemental in
+    /// addition to its other types; an Equipment turned creature cannot
+    /// attach; crewing a Vehicle leaves the 5/5 intact (rulings
+    /// ae5c44e0c41b, 4913b82df76f, 080b0edc9a26).
+    #[test]
+    fn relive_the_past_returns_artifact_creatures_equipment_and_vehicles_as_five_five() {
+        use crate::support::{
+            game::plant_in_graveyard,
+            inspect::{card_of, tapped},
+            play::{activate, select_card},
+        };
+        let mut s = five_color_setup(&[
+            "Relive the Past",
+            "Burnished Hart",
+            "Bonesplitter",
+            "Smuggler's Copter",
+            "Gray Ogre",
+        ]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let hart = plant_in_graveyard(&mut s, 0, "Burnished Hart");
+        let sword = plant_in_graveyard(&mut s, 0, "Bonesplitter");
+        let copter = plant_in_graveyard(&mut s, 0, "Smuggler's Copter");
+        for card in [hart, sword, copter] {
+            s.set_player_mana_pool(0, "5WG");
+            let spell = force_new_card_in_hand(&mut s, 0, "Relive the Past");
+            cast_card(&mut s, spell);
+            assert!(s.choose_target(Target::GraveyardCard(card)));
+            settle(&mut s);
+        }
+        let hart = s.battlefield_permanents_named(0, "Burnished Hart")[0];
+        let c = s.game().characteristics(hart);
+        assert_eq!((c.power, c.toughness), (5, 5));
+        assert!(c.has_subtype("Elemental") && c.has_subtype("Elk"));
+
+        let sword = s.battlefield_permanents_named(0, "Bonesplitter")[0];
+        assert!(s.game().characteristics(sword).is_creature());
+        s.set_player_mana_pool(0, "1");
+        activate(&mut s, sword, 0);
+        let _ = s.choose_target(Target::Permanent(ogre));
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(ogre).power, 2, "not attached");
+
+        let copter = s.battlefield_permanents_named(0, "Smuggler's Copter")[0];
+        activate(&mut s, copter, 0);
+        let ogre_card = card_of(&s, ogre);
+        select_card(&mut s, ogre_card);
+        settle(&mut s);
+        assert!(tapped(&s, ogre));
+        assert_eq!(s.game().characteristics(copter).pt(), (5, 5));
+    }
 }
