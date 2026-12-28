@@ -1,0 +1,45 @@
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/124611-mkm-1-murders/managym/src)
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/124611-mkm-1-murders/managym/tests/support)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/124611-mkm-1-murders/managym)
+    Finished `release` profile [optimized] target(s) in 1m 51s
+{"games":512,"capped":0,"steps":119452,"elapsed_s":3.039874,"steps_per_s":39295.0,"digest":143573614047661880}
+        3.42 real         3.06 user         0.03 sys
+            49692672  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                3248  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                 764  involuntary context switches
+         26402060839  instructions retired
+          9321572688  cycles elapsed
+            36193344  peak memory footprint
+{"action_counts":[2,2,2,2,2,2,2,2,2,3,2,2,2,2,2,2,2,3,2,3,2,3,3,3,3,2,3,2,3,5,3,3,2,2,6,2,2,3,2,3],"cap_hits":0,"decisions":40,"digest":315857608085864485,"median_s":0.321407583,"samples_s":[0.316118459,0.316469375,0.25392475,0.355041416,0.335681334,0.316292583,0.302060125,0.263612,0.333756083,0.519800833,0.294544583,0.321407583,0.32147925,0.31565525,0.314025541,0.302299792,0.292686125,0.404852458,0.27310175,0.400164458,0.274209917,0.362741208,0.401965042,0.447964375,0.451395459,0.277068209,0.384531375,0.25432075,0.503465167,0.817064667,0.46866625,0.507658916,0.271477791,0.254598916,0.874060458,0.320013208,0.282488792,0.494740541,0.313922625,0.410914167],"score_digest_blake3":"25009031d2266204f2225b00ec6d6730fa301bd765f111cc392ef61f277a8148","seed":1,"simulations":6400,"total_s":14.926241581000005,"worst_s":0.874060458}
+{"action_counts":[2,2,3,2,3,3,3,3,4,2,3,3,2,2,2,2,4,2,2,3,2,4,3,2,2,2,2,2,2,3,2,5,3,2,3,5,3,2,2,5],"cap_hits":0,"decisions":40,"digest":4742163620004439216,"median_s":0.284653875,"samples_s":[0.258968208,0.286662208,0.417074792,0.259920333,0.426458959,0.340081667,0.452920708,0.397859458,0.479693875,0.258361917,0.43600275,0.302273291,0.232210209,0.255273083,0.304201292,0.272450292,0.557107375,0.27322775,0.252442333,0.39131575,0.2685225,0.493652334,0.375030875,0.266686958,0.271191209,0.284653875,0.280007666,0.231970083,0.257985792,0.401859541,0.274506625,0.441957291,0.2726925,0.174984791,0.271394083,0.607339417,0.386362,0.254601167,0.274580041,0.44044175],"score_digest_blake3":"b02425f5af8ccf4169b4d9e6ebd3e7e2d9e0095dc3b1871d92c1e656e296add7","seed":2,"simulations":6912,"total_s":13.384926748000002,"worst_s":0.607339417}
+{"action_counts":[2,2,5,2,2,2,3,2,3,2,2,2,2,2,2,2,2,2,2,2,2,2,2,5,4,3,3,3,2,2,2,2,4,2,4,2,3,5,2,2],"cap_hits":0,"decisions":40,"digest":17561986124750677614,"median_s":0.205457041,"samples_s":[0.293983333,0.270775292,0.65608925,0.290213916,0.276150875,0.284694791,0.342631708,0.22970225,0.311497958,0.272262417,0.20372875,0.265128083,0.235522375,0.185231334,0.182306083,0.196060417,0.224408709,0.204345916,0.183303875,0.241566875,0.216812625,0.163148208,0.205457041,0.445785542,0.229817458,0.171192584,0.123508333,0.171064333,0.090405625,0.103854583,0.099093459,0.075753834,0.247614583,0.134250792,0.185155667,0.072892875,0.16383,0.246815666,0.102658792,0.08605325],"score_digest_blake3":"6e661a4455b5b8f3dfa5497af24d8d79f81b99a5827c176e467830a6c7a91dfa","seed":3,"simulations":6464,"total_s":8.684769457000003,"worst_s":0.65608925}
+{"worst_overall_s":0.874,"total_overall_s":36.996}
+       37.40 real        36.92 user         0.08 sys
+            48873472  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                3318  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                5858  involuntary context switches
+        287269212888  instructions retired
+        112836156573  cycles elapsed
+            35898304  peak memory footprint

@@ -1,0 +1,25 @@
+   Compiling managym-state v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/124611-mkm-1-murders/managym/state)
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/124611-mkm-1-murders/managym/cards)
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/124611-mkm-1-murders/managym/src)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/124611-mkm-1-murders/managym)
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/124611-mkm-1-murders/managym/tests/support)
+    Finished `test` profile [optimized + debuginfo] target(s) in 2m 23s
+  Executable tests/m.rs (target/debug/deps/m-27732990c331867b)
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.10s
+     Running tests/m.rs (target/debug/deps/m-27732990c331867b)
+
+running 11 tests
+test mh2::dress_down_stops_entry_triggers_but_allows_later_keyword_grants ... ok
+test mh2::dress_down_flashed_during_end_step_waits_for_opponents_end_step ... ok
+test mh2::tibalt_still_gets_its_emblem_under_dress_down ... ok
+test mkm::concealed_weapon_disguise_casts_as_nameless_ward_two_creature ... ok
+test mkm::concealed_weapon_face_down_visible_only_to_controller ... ok
+test mkm::concealed_weapon_without_abilities_cannot_turn_up_but_cloaked_one_can ... ok
+test mkm::dress_down_stops_face_down_creatures_but_not_a_face_down_noncreature_turning_up ... ok
+test mkm::manifested_concealed_weapon_is_a_plain_two_two_without_ward ... ok
+test mkm::part_1_compositions::concealed_weapon_attaches_at_instant_speed_and_stays_if_its_target_is_gone ... ok
+test mkm::part_1_compositions::concealed_weapon_turns_up_as_a_special_action_without_creatures ... ok
+test mh2::dress_down_suppresses_hexdrinker_in_either_timestamp_order ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 1894 filtered out; finished in 0.08s
+
