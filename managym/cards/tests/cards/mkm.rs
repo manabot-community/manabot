@@ -3354,4 +3354,126 @@ mod part_1_compositions {
         settle(&mut s);
         assert!(crate::support::inspect::tapped(&s, theirs));
     }
+
+    #[test]
+    fn scene_of_the_crime_pays_a_colored_cost_only_by_tapping_a_creature() {
+        use crate::support::{
+            game::{five_color_unfunded_setup, force_new_card_in_hand},
+            inspect::{can_cast, tapped},
+            play::{cast_card, resolve_everything},
+        };
+        // No lands and no floating mana: only Scene can produce {R}.
+        let mut s =
+            five_color_unfunded_setup(&["Scene of the Crime", "Hill Giant", "Lightning Bolt"]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        let scene = put_onto_battlefield(&mut s, 0, "Scene of the Crime");
+        s.game_mut().state.permanents[scene]
+            .as_mut()
+            .unwrap()
+            .tapped = false;
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, bolt), "{{T}}: Add {{C}} cannot pay {{R}}");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, bolt), "tapping the giant makes any color");
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+        resolve_everything(&mut s);
+        s.assert_life(1, 17);
+        assert!(tapped(&s, scene) && tapped(&s, giant));
+    }
+
+    #[test]
+    fn two_creature_cards_leaving_one_graveyard_together_trigger_once() {
+        use crate::support::game::{five_color_unfunded_setup, force_new_card_in_hand};
+        use crate::support::play::{cast_card, resolve_everything};
+        for (name, check) in [("Chalk Outline", true), ("Soul Enervation", false)] {
+            let mut s = five_color_unfunded_setup(&[name, "Murderous Cut", "Gray Ogre"]);
+            s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+            put_onto_battlefield(&mut s, 0, name);
+            let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            let cut = force_new_card_in_hand(&mut s, 0, "Murderous Cut");
+            for _ in 0..3 {
+                plant_in_graveyard(&mut s, 0, "Gray Ogre");
+            }
+            s.set_player_mana_pool(0, "1B");
+            cast_card(&mut s, cut);
+            assert!(s.choose_target(Target::Permanent(target)));
+            resolve_everything(&mut s);
+            if check {
+                assert_eq!(
+                    s.battlefield_permanents_named(0, "Detective Token").len(),
+                    1
+                );
+                assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+            } else {
+                s.assert_life(1, 19);
+                s.assert_life(0, 21);
+            }
+        }
+    }
+
+    #[test]
+    fn makeshift_binding_fizzles_without_its_target_and_still_gains_if_it_left_first() {
+        // Target gone before the ETB resolves: the trigger fizzles, no life.
+        let mut s = board(&["Makeshift Binding", "Hill Giant"]);
+        let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let giant = s.game().permanent_object(theirs).unwrap();
+        cast(&mut s, "Makeshift Binding");
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        move_card(&mut s, giant, ZoneType::Graveyard);
+        settle(&mut s);
+        s.assert_life(0, 20);
+        // Binding gone before the ETB resolves: nothing stays exiled, life is gained.
+        let mut s = board(&["Makeshift Binding", "Hill Giant"]);
+        let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let giant = s.game().permanent_object(theirs).unwrap();
+        cast(&mut s, "Makeshift Binding");
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        let binding = permanent_named(&s, "Makeshift Binding");
+        let card = s.game().permanent_object(binding).unwrap();
+        move_card(&mut s, card, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, giant), Some(ZoneType::Battlefield));
+        s.assert_life(0, 22);
+    }
+
+    #[test]
+    fn assemble_the_players_casts_a_morph_face_down_but_never_a_land_creature() {
+        use crate::support::{game::pin_top, inspect::can_cast, play::cast_profiles};
+        use managym::state::card::SpellProfile;
+        let mut s = board(&["Assemble the Players", "Grim Haruspex"]);
+        put_onto_battlefield(&mut s, 0, "Assemble the Players");
+        let cards = pin_top(&mut s, &["Grim Haruspex"]);
+        s.set_player_mana_pool(0, "3B");
+        let profiles = cast_profiles(&mut s, cards[0]);
+        assert!(profiles.contains(&SpellProfile::FaceDown), "{profiles:?}");
+        assert!(!profiles.contains(&SpellProfile::Front), "{profiles:?}");
+        let mut s = board(&["Assemble the Players", "Dryad Arbor"]);
+        put_onto_battlefield(&mut s, 0, "Assemble the Players");
+        let [arbor] = pin_top(&mut s, &["Dryad Arbor"]).try_into().unwrap();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, arbor));
+    }
+
+    #[test]
+    fn connecting_the_dots_leaving_unlinks_its_exiled_cards() {
+        use crate::support::{game::clear_summoning_sickness, play::attack_with};
+        let mut s = board(&["Connecting the Dots", "Hill Giant"]);
+        let dots = put_onto_battlefield(&mut s, 0, "Connecting the Dots");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        clear_summoning_sickness(&mut s, giant);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        attack_with(&mut s, giant);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
+        let card = s.game().permanent_object(dots).unwrap();
+        move_card(&mut s, card, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 1, "stays exiled for good");
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 0);
+    }
 }
