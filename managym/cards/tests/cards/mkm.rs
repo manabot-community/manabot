@@ -3477,3 +3477,84 @@ mod part_1_compositions {
         assert_eq!(s.zone_size(0, ZoneType::Hand), 0);
     }
 }
+
+/// Detective's Satchel investigates twice, and its Thopter ability is offered
+/// only once you have sacrificed an artifact this turn (a Clue counts).
+#[test]
+fn detectives_satchel_makes_a_thopter_only_after_you_sacrifice_an_artifact() {
+    use crate::support::{
+        game::enter_battlefield,
+        play::{activate, resolve_everything},
+    };
+
+    let mut s = five_color_setup(&["Detective's Satchel"]);
+    let satchel = enter_battlefield(&mut s, "Detective's Satchel");
+    resolve_everything(&mut s);
+    let clues = s.battlefield_permanents_named(0, "Clue Token");
+    assert_eq!(clues.len(), 2, "investigates twice");
+    assert!(!offers_ability(&mut s, satchel, 0), "nothing sacrificed yet");
+
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, clues[0], 0);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    assert!(offers_ability(&mut s, satchel, 0), "a Clue was sacrificed");
+    activate(&mut s, satchel, 0);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Thopter Token").len(), 1);
+}
+
+/// Sacrificing a nonartifact does not unlock the Satchel.
+#[test]
+fn detectives_satchel_ignores_nonartifact_sacrifices() {
+    use crate::support::game::enter_battlefield;
+
+    let mut s = five_color_setup(&["Detective's Satchel", "Aftermath Analyst"]);
+    let satchel = enter_battlefield(&mut s, "Detective's Satchel");
+    crate::support::play::resolve_everything(&mut s);
+    let analyst = s.force_permanent_on_battlefield(0, "Aftermath Analyst");
+    activate(&mut s, analyst, 0);
+    crate::support::play::resolve_everything(&mut s);
+    assert_eq!(s.game().state.turn.history[0].permanents_sacrificed, 1);
+    assert_eq!(s.game().state.turn.history[0].artifacts_sacrificed, 0);
+    assert!(!offers_ability(&mut s, satchel, 0));
+}
+
+/// Blood Spatter Analysis: the enters trigger kills an opposing creature, the
+/// death mills a card and adds a bloodstain counter; at five counters it
+/// sacrifices itself and returns a creature card from the graveyard.
+#[test]
+fn blood_spatter_analysis_counts_deaths_and_returns_a_creature_at_five() {
+    use crate::support::{
+        game::{enter_battlefield, pin_top},
+        inspect::counters_of,
+        play::resolve_everything,
+    };
+
+    let mut s = five_color_setup(&["Blood Spatter Analysis", "Hill Giant"]);
+    pin_top(&mut s, &["Forest", "Forest", "Forest"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let first = enter_battlefield(&mut s, "Blood Spatter Analysis");
+    let _ = s.choose_target(Target::Permanent(giant)); // lone legal target is chosen for you
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, first, CounterKind::Bloodstain), 1);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1, "milled one card");
+
+    // A second creature dying with four counters on the first copy reaches five.
+    set_counters(&mut s, first, CounterKind::Bloodstain, 4);
+    let recruit = crate::support::game::plant_in_graveyard(&mut s, 0, "Hill Giant");
+    let giant_two = s.force_permanent_on_battlefield(1, "Hill Giant");
+    enter_battlefield(&mut s, "Blood Spatter Analysis");
+    let _ = s.choose_target(Target::Permanent(giant_two)); // lone legal target is chosen for you
+    resolve_everything(&mut s);
+    assert_eq!(zone_of_permanent(&s, first), None, "sacrificed at five");
+    let _ = s.choose_target(Target::GraveyardCard(recruit));
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, recruit), Some(ZoneType::Hand), "creature returned");
+}
+
+fn zone_of_permanent(s: &Scenario, id: PermanentId) -> Option<ZoneType> {
+    s.game().state.permanents[id]
+        .as_ref()
+        .map(|_| ZoneType::Battlefield)
+}

@@ -789,6 +789,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         end_steps: _,
         postcombat_mains: _,
         life_lost: _,
+        artifacts_sacrificed: _,
     } = history[0];
     vec![
         ("player_controls", Seen::Via("player control frame: controller, affected player, duration, active/pending, creation order")),
@@ -834,6 +835,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ("history.permanents_returned_to_hand", Seen::Via("player turn history")),
         ("history.creatures_left", Seen::Via("player turn history")),
         ("history.creatures_exiled", Seen::Via("player turn history")),
+        ("history.artifacts_sacrificed", Seen::Via("player turn history")),
         ("history.foods_sacrificed", Seen::Via("player turn history")),
         ("history.descended", Seen::Via("player turn history")),
         ("casts.previous.casts", Seen::Via("PlayerData.spells_cast_last_turn")),
