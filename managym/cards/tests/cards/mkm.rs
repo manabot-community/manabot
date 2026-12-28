@@ -6193,6 +6193,20 @@ mod murders_part_two {
         }
     }
 
+    /// With an artifact sacrificed this turn, Suspicious Detonation costs {3} less.
+    #[test]
+    fn suspicious_detonation_is_cheaper_after_an_artifact_sacrifice() {
+        let mut s = five_color_setup(&["Suspicious Detonation", "Craw Wurm"]);
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        s.game_mut().state.turn.history[0].artifacts_sacrificed = 1;
+        s.set_player_mana_pool(0, "1R");
+        let spell = force_new_card_in_hand(&mut s, 0, "Suspicious Detonation");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        settle(&mut s);
+        assert!(s.game().state.permanents[wurm].is_none());
+    }
+
     /// Suspicious Detonation costs {3} less after an artifact sacrifice.
     #[test]
     fn suspicious_detonation_deals_four() {
@@ -6228,6 +6242,31 @@ mod murders_part_two {
         s.set_player_mana_pool(0, "1WB");
         let spell = force_new_card_in_hand(&mut s, 0, "Treacherous Greed");
         assert!(!crate::support::play::castable(&mut s, spell));
+    }
+
+    /// Treacherous Greed sacrifices a creature that dealt damage, then draws
+    /// three and drains three.
+    #[test]
+    fn treacherous_greed_sacrifices_a_damage_dealer_and_drains() {
+        let mut s = five_color_setup(&["Treacherous Greed", "Gray Ogre", "Craw Wurm", "Rocky Rebuke"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        s.set_player_mana_pool(0, "1G");
+        let bite = force_new_card_in_hand(&mut s, 0, "Rocky Rebuke");
+        cast_card(&mut s, bite);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        settle(&mut s);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.set_player_mana_pool(0, "1WB");
+        let spell = force_new_card_in_hand(&mut s, 0, "Treacherous Greed");
+        cast_card(&mut s, spell);
+        crate::support::play::choose(&mut s, |_| true);
+        settle(&mut s);
+        assert!(s.game().state.permanents[ogre].is_none(), "ogre sacrificed");
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 3);
+        s.assert_life(0, 23);
+        s.assert_life(1, 17);
     }
 
     /// Soul Search exiles the chosen nonland card; a 1-or-less mana value
