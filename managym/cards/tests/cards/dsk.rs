@@ -10566,16 +10566,38 @@ mod thirteen_life_duals {
     }
 }
 
+fn cast_room(s: &mut Scenario, room: &str, profile: SpellProfile) {
+    let card = move_to_hand(s, room);
+    cast_profile(s, card, profile);
+}
+
+/// Drive payment and resolution until a target is asked for.
+fn reach_target(s: &mut Scenario) {
+    for _ in 0..20 {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            return;
+        }
+        let i = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::PassPriority { .. }))
+            .unwrap_or(0);
+        s.step_action(i);
+    }
+    panic!("no target was asked for");
+}
+
+fn pt_of(s: &Scenario, id: PermanentId) -> (i32, i32) {
+    let o = crate::support::inspect::observed(s, id);
+    (o.power, o.toughness)
+}
+
 /// Eight Duskmourn Rooms whose doors compose existing effects: each is cast
 /// as the named half, which unlocks it (CR 709.5e).
 mod commons_rooms {
     use super::*;
-    use crate::support::{
-        game::put_onto_battlefield,
-        inspect::{observed, offered_targets, zone_of},
-        play::cast_profile,
-    };
-    use managym::state::{card::SpellProfile, game_object::Target};
+    use crate::support::{game::put_onto_battlefield, inspect::offered_targets};
 
     const CRYPT: &str = "Defiled Crypt // Cadaver Lab";
     const ATTIC: &str = "Derelict Attic // Widow's Walk";
@@ -10586,36 +10608,9 @@ mod commons_rooms {
     const BOOTH: &str = "Ticket Booth // Tunnel of Hate";
     const TUNNEL: &str = "Underwater Tunnel // Slimy Aquarium";
 
-    fn cast(
-        s: &mut Scenario,
-        room: &str,
-        profile: SpellProfile,
-    ) -> managym::state::game_object::ObjectId {
-        let card = move_to_hand(s, room);
-        cast_profile(s, card, profile);
-        card
-    }
-
     fn unlock_other(s: &mut Scenario) {
         choose(s, |a| matches!(a, Action::UnlockDoor { .. }));
         pay_rest(s);
-    }
-
-    /// Drive payment and resolution until a target is asked for.
-    fn reach_target(s: &mut Scenario) {
-        for _ in 0..20 {
-            if s.action_space().kind == ActionSpaceKind::ChooseTarget {
-                return;
-            }
-            let i = s
-                .action_space()
-                .actions
-                .iter()
-                .position(|a| matches!(a, Action::PassPriority { .. }))
-                .unwrap_or(0);
-            s.step_action(i);
-        }
-        panic!("no target was asked for");
     }
 
     fn pick(s: &mut Scenario, name: &str) {
@@ -10632,7 +10627,7 @@ mod commons_rooms {
         let mut s = five_color_setup(&[GLASSWORKS, "Gray Ogre", "Hill Giant"]);
         let mine = put_onto_battlefield(&mut s, 0, "Hill Giant");
         let theirs = put_onto_battlefield(&mut s, 1, "Gray Ogre");
-        cast(&mut s, GLASSWORKS, SpellProfile::SplitLeft);
+        cast_room(&mut s, GLASSWORKS, SpellProfile::SplitLeft);
         reach_target(&mut s);
         let offered = offered_targets(&s);
         assert!(offered.contains(&Target::Permanent(theirs)));
@@ -10648,7 +10643,7 @@ mod commons_rooms {
     #[test]
     fn glassworks_unlocks_without_a_trigger_when_no_opponent_creature_exists() {
         let mut s = five_color_setup(&[GLASSWORKS]);
-        cast(&mut s, GLASSWORKS, SpellProfile::SplitLeft);
+        cast_room(&mut s, GLASSWORKS, SpellProfile::SplitLeft);
         assert!(
             s.game().state.stack_objects.len() <= 1,
             "only the spell itself"
@@ -10660,7 +10655,7 @@ mod commons_rooms {
     #[test]
     fn shattered_yard_pings_each_opponent_at_your_end_step() {
         let mut s = five_color_setup(&[GLASSWORKS]);
-        cast(&mut s, GLASSWORKS, SpellProfile::SplitRight);
+        cast_room(&mut s, GLASSWORKS, SpellProfile::SplitRight);
         settle(&mut s);
         s.advance_to_active_step(0, StepKind::End);
         settle(&mut s);
@@ -10691,7 +10686,7 @@ mod commons_rooms {
                 id
             })
             .collect();
-        cast(&mut s, ATTIC, SpellProfile::SplitRight);
+        cast_room(&mut s, ATTIC, SpellProfile::SplitRight);
         settle(&mut s);
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
         attack_with_group(&mut s, &ids);
@@ -10714,15 +10709,10 @@ mod commons_rooms {
         }
     }
 
-    fn pt_of(s: &Scenario, id: PermanentId) -> (i32, i32) {
-        let o = observed(s, id);
-        (o.power, o.toughness)
-    }
-
     #[test]
     fn grand_entryway_makes_a_glimmer_and_elegant_rotunda_counters_two_creatures() {
         let mut s = five_color_setup(&[ENTRYWAY, "Hill Giant", "Gray Ogre"]);
-        cast(&mut s, ENTRYWAY, SpellProfile::SplitLeft);
+        cast_room(&mut s, ENTRYWAY, SpellProfile::SplitLeft);
         settle(&mut s);
         let glimmers = s.battlefield_permanents_named(0, "Glimmer Token");
         assert_eq!(glimmers.len(), 1);
@@ -10741,7 +10731,7 @@ mod commons_rooms {
         let mut s = five_color_setup(&[LOCKER, "Gray Ogre"]);
         let ogre = put_onto_battlefield(&mut s, 1, "Gray Ogre");
         s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
-        cast(&mut s, LOCKER, SpellProfile::SplitLeft);
+        cast_room(&mut s, LOCKER, SpellProfile::SplitLeft);
         pick(&mut s, "Gray Ogre");
         settle(&mut s);
         assert!(tapped(&s, ogre));
@@ -10762,7 +10752,7 @@ mod commons_rooms {
     fn moldering_gym_fetches_a_tapped_basic_land_and_may_find_nothing() {
         let mut s = five_color_setup(&[GYM]);
         let before = s.zone_size(0, ZoneType::Battlefield);
-        cast(&mut s, GYM, SpellProfile::SplitLeft);
+        cast_room(&mut s, GYM, SpellProfile::SplitLeft);
         for _ in 0..20 {
             if !crate::support::inspect::offered_cards(&s).is_empty() {
                 break;
@@ -10794,7 +10784,7 @@ mod commons_rooms {
     #[test]
     fn weight_room_manifests_dread_with_three_counters() {
         let mut s = five_color_setup(&[GYM]);
-        cast(&mut s, GYM, SpellProfile::SplitRight);
+        cast_room(&mut s, GYM, SpellProfile::SplitRight);
         settle(&mut s);
         let manifest = s
             .game()
@@ -10812,7 +10802,7 @@ mod commons_rooms {
         let mut s = five_color_setup(&[BOOTH, "Hill Giant"]);
         let giant = put_onto_battlefield(&mut s, 0, "Hill Giant");
         clear_summoning_sickness(&mut s, giant);
-        cast(&mut s, BOOTH, SpellProfile::SplitLeft);
+        cast_room(&mut s, BOOTH, SpellProfile::SplitLeft);
         settle(&mut s);
         let face_down = |s: &Scenario| {
             s.game()
@@ -10836,7 +10826,7 @@ mod commons_rooms {
     #[test]
     fn slimy_aquarium_manifests_dread_with_one_counter_and_tunnel_surveils() {
         let mut s = five_color_setup(&[TUNNEL]);
-        cast(&mut s, TUNNEL, SpellProfile::SplitRight);
+        cast_room(&mut s, TUNNEL, SpellProfile::SplitRight);
         settle(&mut s);
         let manifest = s
             .game()
@@ -10853,7 +10843,7 @@ mod commons_rooms {
     fn underwater_tunnel_surveils_two() {
         let mut s = five_color_setup(&[TUNNEL]);
         let gy = s.zone_size(0, ZoneType::Graveyard);
-        cast(&mut s, TUNNEL, SpellProfile::SplitLeft);
+        cast_room(&mut s, TUNNEL, SpellProfile::SplitLeft);
         settle(&mut s);
         assert!(s.zone_size(0, ZoneType::Graveyard) >= gy);
     }
@@ -10863,30 +10853,26 @@ mod commons_rooms {
     /// graveyard departures never do.
     #[test]
     fn defiled_crypt_makes_a_horror_when_a_card_leaves_your_graveyard() {
-        use crate::support::game::plant_in_graveyard;
         let mut s = five_color_setup(&[CRYPT, "Gray Ogre"]);
         let mine = plant_in_graveyard(&mut s, 0, "Gray Ogre");
-        cast(&mut s, CRYPT, SpellProfile::SplitLeft);
+        cast_room(&mut s, CRYPT, SpellProfile::SplitLeft);
         settle(&mut s);
         assert!(s.battlefield_permanents_named(0, "Horror Token").is_empty());
         unlock_other(&mut s);
         reach_target(&mut s);
         assert!(s.choose_target(Target::GraveyardCard(mine)));
         settle(&mut s);
-        assert_eq!(
-            zone_of(&s, crate::support::inspect::now(&s, mine)),
-            Some(ZoneType::Hand)
-        );
+        assert_eq!(zone_of(&s, now(&s, mine)), Some(ZoneType::Hand));
         assert_eq!(s.battlefield_permanents_named(0, "Horror Token").len(), 1);
     }
 
     #[test]
     fn cadaver_lab_returns_a_creature_card_from_the_graveyard_to_hand() {
         let mut s = five_color_setup(&[CRYPT, "Gray Ogre"]);
-        let ogre = crate::support::game::plant_in_graveyard(&mut s, 0, "Gray Ogre");
-        cast(&mut s, CRYPT, SpellProfile::SplitRight);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        cast_room(&mut s, CRYPT, SpellProfile::SplitRight);
         settle(&mut s);
-        let ogre = crate::support::inspect::now(&s, ogre);
+        let ogre = now(&s, ogre);
         assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
     }
 }
@@ -10894,11 +10880,10 @@ mod commons_rooms {
 mod richer_rooms {
     use super::*;
     use crate::support::{
-        game::{pin_library_top, plant_in_graveyard, put_onto_battlefield},
-        inspect::{observed, offered_cards, zone_of},
-        play::{cast_profile, choose_mode, select_card, spend_named},
+        game::put_onto_battlefield,
+        inspect::{offered_cards, offered_targets},
+        play::spend_named,
     };
-    use managym::state::{card::SpellProfile, game_object::Target};
 
     const SHOP: &str = "Dollmaker's Shop // Porcelain Gallery";
     const FUNERAL: &str = "Funeral Room // Awakening Hall";
@@ -10910,32 +10895,6 @@ mod richer_rooms {
     const GRIMOIRE: &str = "Marina Vendrell's Grimoire";
     const MASSACRE: &str = "Meathook Massacre II";
     const RIDE: &str = "The Rollercrusher Ride";
-
-    fn cast(s: &mut Scenario, room: &str, profile: SpellProfile) {
-        let card = move_to_hand(s, room);
-        cast_profile(s, card, profile);
-    }
-
-    fn reach_target(s: &mut Scenario) {
-        for _ in 0..20 {
-            if s.action_space().kind == ActionSpaceKind::ChooseTarget {
-                return;
-            }
-            let i = s
-                .action_space()
-                .actions
-                .iter()
-                .position(|a| matches!(a, Action::PassPriority { .. }))
-                .unwrap_or(0);
-            s.step_action(i);
-        }
-        panic!("no target was asked for");
-    }
-
-    fn pt_of(s: &Scenario, id: PermanentId) -> (i32, i32) {
-        let o = observed(s, id);
-        (o.power, o.toughness)
-    }
 
     fn attack(s: &mut Scenario, ids: &[PermanentId]) {
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
@@ -10954,7 +10913,7 @@ mod richer_rooms {
         let mut s = five_color_setup(&[OFFICE, "Hill Giant", "Gray Ogre"]);
         put_onto_battlefield(&mut s, 1, "Hill Giant");
         put_onto_battlefield(&mut s, 0, "Gray Ogre");
-        cast(&mut s, OFFICE, SpellProfile::SplitLeft);
+        cast_room(&mut s, OFFICE, SpellProfile::SplitLeft);
         settle(&mut s);
         assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
         assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
@@ -10964,7 +10923,7 @@ mod richer_rooms {
     fn lecture_hall_gives_other_permanents_hexproof_but_not_itself() {
         let mut s = five_color_setup(&[OFFICE, "Gray Ogre"]);
         let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
-        cast(&mut s, OFFICE, SpellProfile::SplitRight);
+        cast_room(&mut s, OFFICE, SpellProfile::SplitRight);
         settle(&mut s);
         assert!(keywords(&s, ogre).has(Keyword::Hexproof));
         let hall = *s
@@ -10981,9 +10940,9 @@ mod richer_rooms {
         let mut s = five_color_setup(&[FUNERAL, OFFICE, "Hill Giant"]);
         put_onto_battlefield(&mut s, 0, "Hill Giant");
         put_onto_battlefield(&mut s, 1, "Hill Giant");
-        cast(&mut s, FUNERAL, SpellProfile::SplitLeft);
+        cast_room(&mut s, FUNERAL, SpellProfile::SplitLeft);
         settle(&mut s);
-        cast(&mut s, OFFICE, SpellProfile::SplitLeft);
+        cast_room(&mut s, OFFICE, SpellProfile::SplitLeft);
         settle(&mut s);
         // Only the creature you control triggers it.
         s.assert_life(0, 21);
@@ -10998,7 +10957,7 @@ mod richer_rooms {
         put_onto_battlefield(&mut s, 0, "Hill Giant");
         put_onto_battlefield(&mut s, 0, "Hill Giant");
         let deed = s.force_permanent_on_battlefield(0, "Pernicious Deed");
-        cast(&mut s, FUNERAL, SpellProfile::SplitLeft);
+        cast_room(&mut s, FUNERAL, SpellProfile::SplitLeft);
         settle(&mut s);
         s.game_mut().scenario_refresh_priority().unwrap();
         crate::support::play::activate(&mut s, deed, 0);
@@ -11018,18 +10977,12 @@ mod richer_rooms {
         plant_in_graveyard(&mut s, 0, "Gray Ogre");
         let dart = plant_in_graveyard(&mut s, 0, "Lava Dart");
         let theirs = plant_in_graveyard(&mut s, 1, "Gray Ogre");
-        cast(&mut s, FUNERAL, SpellProfile::SplitRight);
+        cast_room(&mut s, FUNERAL, SpellProfile::SplitRight);
         settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
         assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
-        assert_eq!(
-            zone_of(&s, crate::support::inspect::now(&s, dart)),
-            Some(ZoneType::Graveyard)
-        );
-        assert_eq!(
-            zone_of(&s, crate::support::inspect::now(&s, theirs)),
-            Some(ZoneType::Graveyard)
-        );
+        assert_eq!(zone_of(&s, now(&s, dart)), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, now(&s, theirs)), Some(ZoneType::Graveyard));
     }
 
     #[test]
@@ -11041,7 +10994,7 @@ mod richer_rooms {
             &["Lava Dart", "Hill Giant", "Gray Ogre", "Lava Dart"],
         );
         let hand = s.zone_size(0, ZoneType::Hand);
-        cast(&mut s, GREENHOUSE, SpellProfile::SplitRight);
+        cast_room(&mut s, GREENHOUSE, SpellProfile::SplitRight);
         for _ in 0..20 {
             if !offered_cards(&s).is_empty() {
                 break;
@@ -11085,7 +11038,7 @@ mod richer_rooms {
         let mut s = five_color_setup(&[MIRROR, "Hill Giant"]);
         let giant = put_onto_battlefield(&mut s, 0, "Hill Giant");
         set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 2);
-        cast(&mut s, MIRROR, SpellProfile::SplitLeft);
+        cast_room(&mut s, MIRROR, SpellProfile::SplitLeft);
         reach_target(&mut s);
         assert!(s.choose_target(Target::Permanent(giant)));
         settle(&mut s);
@@ -11111,7 +11064,7 @@ mod richer_rooms {
             .unwrap();
         let glimmer = s.battlefield_permanents_named(0, "Glimmer Token")[0];
         set_counters(&mut s, glimmer, CounterKind::PlusOnePlusOne, 2);
-        cast(&mut s, MIRROR, SpellProfile::SplitLeft);
+        cast_room(&mut s, MIRROR, SpellProfile::SplitLeft);
         reach_target(&mut s);
         assert!(s.choose_target(Target::Permanent(glimmer)));
         settle(&mut s);
@@ -11190,12 +11143,11 @@ mod richer_rooms {
     /// trigger Dollmaker's Shop.
     #[test]
     fn dollmakers_shop_ignores_a_non_toy_attacking_a_planeswalker() {
-        use managym::flow::combat::AttackTarget;
         let mut s = five_color_setup(&[SHOP, "Hill Giant", "Vivien Reid"]);
         let giant = ready(&mut s, "Hill Giant");
         let vivien = put_onto_battlefield(&mut s, 1, "Vivien Reid");
         let vivien_obj = s.game().permanent_object(vivien).unwrap();
-        cast(&mut s, SHOP, SpellProfile::SplitLeft);
+        cast_room(&mut s, SHOP, SpellProfile::SplitLeft);
         settle(&mut s);
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
         while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
@@ -11213,7 +11165,7 @@ mod richer_rooms {
         let mut s = five_color_setup(&[STUDIO, "Hill Giant", "Gray Ogre"]);
         let a = ready(&mut s, "Hill Giant");
         let b = ready(&mut s, "Gray Ogre");
-        cast(&mut s, STUDIO, SpellProfile::SplitRight);
+        cast_room(&mut s, STUDIO, SpellProfile::SplitRight);
         settle(&mut s);
         attack(&mut s, &[a, b]);
         assert_eq!(pt_of(&s, a), (4, 3));
@@ -11224,7 +11176,7 @@ mod richer_rooms {
     fn hospital_room_puts_a_counter_on_a_target_attacker() {
         let mut s = five_color_setup(&[SUITE, "Hill Giant"]);
         let giant = ready(&mut s, "Hill Giant");
-        cast(&mut s, SUITE, SpellProfile::SplitRight);
+        cast_room(&mut s, SUITE, SpellProfile::SplitRight);
         settle(&mut s);
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
         attack_with_group(&mut s, &[giant]);
@@ -11239,9 +11191,9 @@ mod richer_rooms {
         let mut s = five_color_setup(&[SUITE, "Hill Giant", "Gray Ogre"]);
         let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
         let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
-        cast(&mut s, SUITE, SpellProfile::SplitLeft);
+        cast_room(&mut s, SUITE, SpellProfile::SplitLeft);
         reach_target(&mut s);
-        let offered = crate::support::inspect::offered_targets(&s);
+        let offered = offered_targets(&s);
         assert_eq!(
             offered,
             vec![Target::GraveyardCard(ogre)],
@@ -11258,7 +11210,7 @@ mod richer_rooms {
     fn dollmakers_shop_makes_a_toy_only_when_a_non_toy_attacks_a_player() {
         let mut s = five_color_setup(&[SHOP, "Hill Giant"]);
         let giant = ready(&mut s, "Hill Giant");
-        cast(&mut s, SHOP, SpellProfile::SplitLeft);
+        cast_room(&mut s, SHOP, SpellProfile::SplitLeft);
         settle(&mut s);
         attack(&mut s, &[giant]);
         assert_eq!(s.battlefield_permanents_named(0, "Toy Token").len(), 1);
@@ -11271,7 +11223,7 @@ mod richer_rooms {
         let mut s = five_color_setup(&[SHOP, "Hill Giant"]);
         let a = ready(&mut s, "Hill Giant");
         let b = ready(&mut s, "Hill Giant");
-        cast(&mut s, SHOP, SpellProfile::SplitLeft);
+        cast_room(&mut s, SHOP, SpellProfile::SplitLeft);
         settle(&mut s);
         attack(&mut s, &[a, b]);
         assert_eq!(s.battlefield_permanents_named(0, "Toy Token").len(), 1);
@@ -11282,14 +11234,13 @@ mod richer_rooms {
     /// ninjutsus in for an attacking Toy, which also never triggers it).
     #[test]
     fn dollmakers_shop_ignores_toy_attackers_and_creatures_entering_attacking() {
-        use crate::support::{game::force_new_card_in_hand, play::activate_card};
         let mut s = five_color_setup(&[SHOP, KAITO]);
         s.game_mut()
             .create_token("token.toy_1_1_w_artifact", PlayerId(0))
             .unwrap();
         let toy = s.battlefield_permanents_named(0, "Toy Token")[0];
         clear_summoning_sickness(&mut s, toy);
-        cast(&mut s, SHOP, SpellProfile::SplitLeft);
+        cast_room(&mut s, SHOP, SpellProfile::SplitLeft);
         settle(&mut s);
         attack(&mut s, &[toy]);
         assert_eq!(s.battlefield_permanents_named(0, "Toy Token").len(), 1);
@@ -11309,7 +11260,7 @@ mod richer_rooms {
         let mut s = five_color_setup(&[SHOP, "Hill Giant", "Gray Ogre"]);
         let a = put_onto_battlefield(&mut s, 0, "Hill Giant");
         let b = put_onto_battlefield(&mut s, 0, "Gray Ogre");
-        cast(&mut s, SHOP, SpellProfile::SplitRight);
+        cast_room(&mut s, SHOP, SpellProfile::SplitRight);
         settle(&mut s);
         assert_eq!(pt_of(&s, a), (2, 2));
         assert_eq!(pt_of(&s, b), (2, 2));
@@ -11324,7 +11275,7 @@ mod richer_rooms {
         let ogres: Vec<_> = (0..4)
             .map(|_| put_onto_battlefield(&mut s, 0, "Gray Ogre"))
             .collect();
-        cast(&mut s, SHOP, SpellProfile::SplitRight);
+        cast_room(&mut s, SHOP, SpellProfile::SplitRight);
         settle(&mut s);
         assert_eq!(pt_of(&s, ogres[0]), (4, 4));
         crate::support::play::bolt(&mut s, ogres[0]);
@@ -11362,7 +11313,7 @@ mod richer_rooms {
         );
         assert_eq!(pt_of(&s, a), (7, 7));
         set_counters(&mut s, b, CounterKind::PlusOnePlusOne, 1);
-        cast(&mut s, SHOP, SpellProfile::SplitRight);
+        cast_room(&mut s, SHOP, SpellProfile::SplitRight);
         settle(&mut s);
         assert_eq!(pt_of(&s, a), (2, 2), "the later Gallery wins layer 7b");
         assert_eq!(pt_of(&s, b), (3, 3), "the counter still applies");
@@ -11504,7 +11455,7 @@ mod richer_rooms {
     /// dealt as printed.
     #[test]
     fn rollercrusher_ride_does_not_double_combat_damage() {
-        use crate::support::{game::clear_summoning_sickness, play::attack_with};
+        use crate::support::play::attack_with;
         let mut s = five_color_unfunded_setup(&[
             RIDE,
             "Gray Ogre",
@@ -11530,7 +11481,6 @@ mod richer_rooms {
     /// first and then each part doubles (Fire's 1 + 1 becomes 2 + 2).
     #[test]
     fn rollercrusher_ride_doubles_each_part_of_damage_divided_beforehand() {
-        use crate::support::play::cast_profile;
         let mut s = five_color_unfunded_setup(&[
             RIDE,
             "Fire // Ice",
@@ -11563,7 +11513,6 @@ mod richer_rooms {
     /// player orders prevention against the Ride's doubling.
     #[test]
     fn the_damaged_player_orders_deflecting_palm_and_the_ride() {
-        use crate::support::game::force_new_card_in_hand;
         let mut results = Vec::new();
         for pick in 0..2 {
             let mut s = five_color_unfunded_setup(&[
@@ -11631,7 +11580,6 @@ mod richer_rooms {
     /// trigger resolves does not return, whether or not life was paid.
     #[test]
     fn meathook_massacre_ii_returns_nothing_that_left_the_graveyard_first() {
-        use crate::support::game::move_card;
         let mut s = five_color_unfunded_setup(&[MASSACRE, "Hill Giant"]);
         put_onto_battlefield(&mut s, 0, "Hill Giant");
         let card = move_to_hand(&mut s, MASSACRE);
@@ -11802,7 +11750,7 @@ mod richer_rooms {
     /// makes Cat Collector trigger twice on its controller's first life gain.
     #[test]
     fn fractured_realm_doubles_cat_collectors_trigger_only_while_unlocked() {
-        use crate::support::play::{command, spend_colorless};
+        use crate::support::play::command;
         let eat = |s: &mut Scenario| {
             s.game_mut()
                 .create_token("token.food", PlayerId(0))
@@ -11820,7 +11768,7 @@ mod richer_rooms {
         let mut locked = five_color_setup(&[MIRROR, "Cat Collector", "Hill Giant"]);
         locked.force_permanent_on_battlefield(0, "Cat Collector");
         put_onto_battlefield(&mut locked, 0, "Hill Giant");
-        cast(&mut locked, MIRROR, SpellProfile::SplitLeft);
+        cast_room(&mut locked, MIRROR, SpellProfile::SplitLeft);
         reach_target(&mut locked);
         locked.choose_target_named("Hill Giant");
         settle(&mut locked);
@@ -11829,7 +11777,7 @@ mod richer_rooms {
 
         let mut s = five_color_setup(&[MIRROR, "Cat Collector"]);
         s.force_permanent_on_battlefield(0, "Cat Collector");
-        cast(&mut s, MIRROR, SpellProfile::SplitRight);
+        cast_room(&mut s, MIRROR, SpellProfile::SplitRight);
         settle(&mut s);
         eat(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, "Cat Token").len(), 2);
@@ -11842,7 +11790,7 @@ mod richer_rooms {
     fn fractured_realm_doubles_turned_face_up_triggers() {
         let mut s = five_color_setup(&[MIRROR, INSPECTOR, "Manifest Dread", "Forest", "Gray Ogre"]);
         let first = s.force_permanent_on_battlefield(0, INSPECTOR);
-        cast(&mut s, MIRROR, SpellProfile::SplitRight);
+        cast_room(&mut s, MIRROR, SpellProfile::SplitRight);
         settle(&mut s);
         let object = manifest(&mut s, 0, INSPECTOR);
         let second = permanent_of(&s, object).unwrap();
@@ -11868,9 +11816,8 @@ mod richer_rooms {
     /// sacrifice choice (CR 614.12) happen once while the enters trigger fires twice.
     #[test]
     fn fractured_realm_doubles_the_enters_trigger_but_not_the_enters_replacement() {
-        use crate::support::{game::force_new_card_in_hand, play::cast_card};
         let mut s = five_color_setup(&[MIRROR, "Famished Worldsire", "Forest"]);
-        cast(&mut s, MIRROR, SpellProfile::SplitRight);
+        cast_room(&mut s, MIRROR, SpellProfile::SplitRight);
         settle(&mut s);
         let land = put_onto_battlefield(&mut s, 0, "Forest");
         s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
@@ -11913,7 +11860,7 @@ mod richer_rooms {
     fn fractured_realm_gives_each_enters_trigger_its_own_target() {
         use crate::support::play::enter_until_target;
         let mut s = five_color_setup(&[MIRROR, "Flametongue Kavu", "Hill Giant"]);
-        cast(&mut s, MIRROR, SpellProfile::SplitRight);
+        cast_room(&mut s, MIRROR, SpellProfile::SplitRight);
         settle(&mut s);
         let a = put_onto_battlefield(&mut s, 1, "Hill Giant");
         let b = put_onto_battlefield(&mut s, 1, "Hill Giant");
@@ -12082,7 +12029,6 @@ mod richer_rooms {
     /// as a cost leaves the spell without convoke, so Plains pays the rest.
     #[test]
     fn a_sacrificed_theater_leaves_the_creature_spell_without_convoke() {
-        use crate::support::play::activate;
         let mut s = five_color_unfunded_setup(&[
             THEATER,
             "Zur, Eternal Schemer",
@@ -12165,7 +12111,7 @@ mod richer_rooms {
         let studio = s.battlefield_permanents_named(0, STUDIO);
         assert_eq!(studio.len(), 1);
         let p = s.game().state.permanents[studio[0]].as_ref().unwrap();
-        assert!(p.has_designation(managym::state::permanent::Designation::RightDoorUnlocked));
+        assert!(p.has_designation(Designation::RightDoorUnlocked));
     }
 
     #[test]
@@ -12220,10 +12166,7 @@ mod richer_rooms {
         s.game_mut().state.permanents[theirs]
             .as_mut()
             .unwrap()
-            .set_designation(
-                managym::state::permanent::Designation::LeftDoorUnlocked,
-                true,
-            );
+            .set_designation(Designation::LeftDoorUnlocked, true);
         let lounge = move_to_hand(&mut s, LOUNGE);
         s.set_player_mana_pool(0, "3U");
         cast_profile(&mut s, lounge, SpellProfile::SplitRight);
@@ -12306,65 +12249,22 @@ mod richer_rooms {
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
     }
 
-    /// Chapter IV exiles the chosen instants, sorceries and Tamiyo
-    /// planeswalkers, and the copies may be cast.
+    /// Chapters I–III stop without drawing if fewer than two cards remain.
     #[test]
-    fn tale_of_tamiyo_chapter_four_casts_copies_of_the_exiled_spells() {
-        let mut s = five_color_unfunded_setup(&[TALE, "Lava Dart", "Hill Giant", "Gray Ogre"]);
-        let dart = plant_in_graveyard(&mut s, 0, "Lava Dart");
-        let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
-        let saga = s.force_permanent_on_battlefield(0, TALE);
-        set_counters(&mut s, saga, CounterKind::Lore, 3);
-        s.advance_to_active_step(1, StepKind::Main);
-        s.advance_to_active_step(0, StepKind::Main);
-        reach_target(&mut s);
-        let offered = crate::support::inspect::offered_targets(&s);
-        assert_eq!(offered, vec![Target::GraveyardCard(dart)], "{giant:?}");
-    }
-
-    /// Cast the Saga with only `keep` left in the library; everything else is
-    /// exiled so the mill has fewer than two cards to take.
-    fn tale_chapter_one_with_library(keep: &[&str], extra: &[&str]) -> (Scenario, usize) {
-        let mut deck = vec![TALE, "Forest"];
-        deck.extend_from_slice(keep);
-        deck.extend_from_slice(extra);
-        let mut s = five_color_unfunded_setup(&deck);
-        let top = pin_library_top(&mut s, 0, keep);
-        let card = move_to_hand(&mut s, TALE);
-        let rest: Vec<_> = s
-            .game()
-            .state
-            .zones
-            .zone_objects(ZoneType::Library, PlayerId(0))
-            .iter()
-            .copied()
-            .filter(|id| !top.contains(id))
-            .collect();
-        for object in rest {
-            s.game_mut().move_object(object, ZoneType::Exile);
+    fn tale_of_tamiyo_stops_when_the_library_has_fewer_than_two_cards() {
+        for remaining in [0, 1] {
+            let mut s = five_color_unfunded_setup(&[TALE, "Forest"]);
+            let card = move_to_hand(&mut s, TALE);
+            shorten_library(&mut s, 0, remaining);
+            let hand = s.zone_size(0, ZoneType::Hand) - 1;
+            s.set_player_mana_pool(0, "2U");
+            cast_card(&mut s, card);
+            settle(&mut s);
+            assert_eq!(graveyard(&s), remaining);
+            assert_eq!(s.zone_size(0, ZoneType::Library), 0);
+            assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+            assert_eq!(s.battlefield_permanents_named(0, TALE).len(), 1);
         }
-        let hand = s.zone_size(0, ZoneType::Hand) - 1;
-        s.set_player_mana_pool(0, "2U");
-        cast_card(&mut s, card);
-        settle(&mut s);
-        (s, hand)
-    }
-
-    /// Wizards ruling: chapters I-III end when you mill one or fewer cards.
-    #[test]
-    fn tale_of_tamiyo_stops_when_the_library_has_one_card() {
-        let (s, hand) = tale_chapter_one_with_library(&["Hill Giant"], &[]);
-        assert_eq!(graveyard(&s), 1);
-        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
-        assert_eq!(s.zone_size(0, ZoneType::Library), 0);
-    }
-
-    #[test]
-    fn tale_of_tamiyo_stops_when_the_library_is_empty() {
-        let (s, hand) = tale_chapter_one_with_library(&[], &[]);
-        assert_eq!(graveyard(&s), 0);
-        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
-        assert_eq!(s.battlefield_permanents_named(0, TALE).len(), 1);
     }
 
     /// CR 701.17c: Rest in Peace exiles the milled cards into a public zone,
@@ -12402,28 +12302,6 @@ mod richer_rooms {
         );
     }
 
-    /// Chapter IV also targets Tamiyo planeswalker cards, and only those
-    /// planeswalkers: a creature named Tamiyo is not offered.
-    #[test]
-    fn tale_of_tamiyo_chapter_four_offers_tamiyo_planeswalker_cards() {
-        let mut s = five_color_unfunded_setup(&[
-            TALE,
-            "Tamiyo, Collector of Tales",
-            "Tamiyo, Inquisitive Student",
-        ]);
-        let walker = plant_in_graveyard(&mut s, 0, "Tamiyo, Collector of Tales");
-        let student = plant_in_graveyard(&mut s, 0, "Tamiyo, Inquisitive Student");
-        let saga = s.force_permanent_on_battlefield(0, TALE);
-        set_counters(&mut s, saga, CounterKind::Lore, 3);
-        s.advance_to_active_step(1, StepKind::Main);
-        s.advance_to_active_step(0, StepKind::Main);
-        reach_target(&mut s);
-        let offered = crate::support::inspect::offered_targets(&s);
-        assert_eq!(offered, vec![Target::GraveyardCard(walker)], "{student:?}");
-    }
-
-    /// Drive Chapter IV over `names` in the graveyard (two Tale-ready
-    /// instants), stopping at the first offered copy.
     fn tale_chapter_four(names: &[&str]) -> (Scenario, Vec<ObjectId>) {
         let mut deck = vec![TALE, "Hill Giant"];
         deck.extend_from_slice(names);
@@ -12437,11 +12315,22 @@ mod richer_rooms {
         s.advance_to_active_step(1, StepKind::Main);
         s.advance_to_active_step(0, StepKind::Main);
         reach_target(&mut s);
-        for id in &ids {
-            assert!(s.choose_target(Target::GraveyardCard(*id)));
-        }
-        s.set_player_mana_pool(0, "BBBR");
         (s, ids)
+    }
+
+    #[test]
+    fn tale_of_tamiyo_chapter_four_targets_spells_and_tamiyo_planeswalkers() {
+        for (eligible, excluded) in [
+            ("Lava Dart", "Hill Giant"),
+            ("Tamiyo, Collector of Tales", "Tamiyo, Inquisitive Student"),
+        ] {
+            let (s, ids) = tale_chapter_four(&[eligible, excluded]);
+            assert_eq!(
+                offered_targets(&s),
+                vec![Target::GraveyardCard(ids[0])],
+                "{excluded}"
+            );
+        }
     }
 
     fn offered_copy(s: &Scenario, name: &str) -> ObjectId {
@@ -12459,6 +12348,9 @@ mod richer_rooms {
     fn tale_of_tamiyo_copies_are_cast_during_resolution_pay_costs_choose_x_and_decline_leaves_none()
     {
         let (mut s, ids) = tale_chapter_four(&["Mind Twist", "Lava Dart"]);
+        for id in &ids {
+            assert!(s.choose_target(Target::GraveyardCard(*id)));
+        }
         for _ in 0..4 {
             force_new_card_in_hand(&mut s, 1, "Hill Giant");
         }
