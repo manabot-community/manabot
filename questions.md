@@ -7,3 +7,5 @@ Engine-measure retained the one-job mini-heart limit and reused the paired relea
 Engine-implement used eight passes of the same 48–64 donor series for sampling because one optimized pass ended before sample attached. Single-pass work and digests checked separately.
 
 Pass 2 reused the aeef207a4 release logs, host patch and workspace defaults. Set only managym-engine test opt-level to 0 to bound debug compilation. Kept lazy reservation at one slot per live permanent given the measured tradeoff at eight donors.
+
+QA pass: rebuilt extension at HEAD (8679f085c), walked Niko (cast, two Shards, Shard activation, scry prompt) via priority_root; 6 seeded random games (both ManaPayment modes, 5 new cards at 4 each) reached terminal with no exceptions and each card appeared in offers; DSK Rust card tests 690 pass; text_observation + public API pytest 277 pass. Not walked by hand: Niko's exile ability, Marvin activations, Rip's second-main trigger beyond random sampling.
