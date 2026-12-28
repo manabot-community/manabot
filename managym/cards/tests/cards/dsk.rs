@@ -15851,6 +15851,29 @@ fn marvin_loses_a_donated_ability_when_a_later_aura_strips_the_donor() {
     );
 }
 
+#[test]
+fn marvin_keeps_only_the_unenchanted_sailors_activation() {
+    let mut s = five_color_setup(&[
+        "Marvin, Murderous Mimic",
+        "Spectral Sailor",
+        "Unable to Scream",
+    ]);
+    let marvin = s.force_permanent_on_battlefield(0, "Marvin, Murderous Mimic");
+    let sailor = s.force_permanent_on_battlefield(0, "Spectral Sailor");
+    s.force_permanent_on_battlefield(0, "Spectral Sailor");
+    let before = s.game().characteristics(marvin).activated_abilities.clone();
+    assert_eq!(before.len(), 2);
+    s.set_player_mana_pool(0, "2U");
+    s.allow_priority_floats();
+    cast(&mut s, "Unable to Scream");
+    assert!(s.choose_target(Target::Permanent(sailor)));
+    settle(&mut s);
+    assert_eq!(
+        &s.game().characteristics(marvin).activated_abilities[..],
+        &before[1..]
+    );
+}
+
 /// CR 201.2a, 613.8: two identical donors each grant Marvin an independent
 /// copy; each copy is identified by its donor and its slot within that donor.
 #[test]

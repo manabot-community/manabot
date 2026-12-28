@@ -1196,6 +1196,41 @@ impl<N> Operation<N> {
     }
 }
 
+struct BattlefieldDonor<'a> {
+    id: PermanentId,
+    view: &'a Characteristics,
+}
+
+impl BattlefieldDonor<'_> {
+    fn mana(&self) -> Option<EffectiveActivation> {
+        fixed_activation(
+            &self.view.mana_abilities,
+            self.view.activated_abilities.len(),
+        )
+    }
+
+    fn abilities<'a>(
+        &'a self,
+        mana: &'a Option<EffectiveActivation>,
+    ) -> impl Iterator<Item = &'a EffectiveActivation> {
+        self.view
+            .activated_abilities
+            .iter()
+            .chain(mana)
+            .filter(|ability| ability.zone == ActivationZone::Battlefield)
+    }
+}
+
+impl PartialEq for BattlefieldDonor<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+            && (std::ptr::eq(self.view, other.view)
+                || self
+                    .abilities(&self.mana())
+                    .eq(other.abilities(&other.mana())))
+    }
+}
+
 /// Only the state-dependent fields of a resolved instruction; fixed payloads
 /// stay borrowed from the generating [`EvalNode`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1210,10 +1245,6 @@ enum ResolvedValue {
         power: i32,
         toughness: i32,
     },
-    /// Digest of the battlefield donors' layered activated abilities, so a
-    /// dependency probe sees the instruction change when a donor's abilities
-    /// change (CR 613.8a).
-    InheritedFingerprint(u64),
 }
 
 #[derive(Clone, Copy)]
@@ -2469,10 +2500,6 @@ fn operation_reads_affected(op: &Operation) -> bool {
         Operation::Modify(Modification::ModifyPt { power, toughness }) => {
             ValueNeeds::AFFECTED.fits(power.needs()) || ValueNeeds::AFFECTED.fits(toughness.needs())
         }
-        Operation::InheritedActivated {
-            source: InheritedAbilitySource::Battlefield { .. },
-            ..
-        } => true,
         _ => false,
     }
 }
@@ -2507,50 +2534,8 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
                     toughness: t,
                 }
             }
-            Operation::InheritedActivated {
-                source:
-                    InheritedAbilitySource::Battlefield {
-                        who,
-                        different_name,
-                    },
-                predicate,
-            } => ResolvedValue::InheritedFingerprint(self.inherited_fingerprint(
-                *who,
-                *different_name,
-                predicate,
-            )),
             _ => ResolvedValue::None,
         }
-    }
-
-    /// Hashes exactly what `apply` would copy from each matching donor, so
-    /// boards without a battlefield-inheriting ability pay nothing.
-    fn inherited_fingerprint(
-        &self,
-        who: Actor,
-        different_name: bool,
-        predicate: &CardPredicate,
-    ) -> u64 {
-        use std::hash::{Hash, Hasher};
-        let eval = self.eval;
-        let Some(me) = self.affected.and_then(|object| self.permanent_of(object)) else {
-            return 0;
-        };
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        eval.for_each_battlefield_donor(
-            me,
-            self.source,
-            who,
-            different_name,
-            predicate,
-            |donor, abilities| {
-                donor.0.hash(&mut hasher);
-                for ability in abilities {
-                    format!("{ability:?}").hash(&mut hasher);
-                }
-            },
-        );
-        hasher.finish()
     }
 
     fn permanent_of(&self, object: ObjectId) -> Option<PermanentId> {
@@ -3227,6 +3212,8 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         probe.clear();
                         after.instruction_range(&nodes[other], layer, probe, None, None);
                         instructions[ranges[a].clone()] != *probe.as_slice()
+                            || (layer == Layer::Ability
+                                && self.inheritance_changed(&after, &nodes[other], probe))
                     };
                     dependencies[a * n + b] = changed;
                     debug_assert!(
@@ -4110,42 +4097,67 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         }
     }
 
-    // Dependency probes and application must see the same layer-6 abilities (CR 613.8a).
-    fn for_each_battlefield_donor(
+    // CR 613.8a: equal instructions can still copy different abilities from
+    // the same recipients' donors. Compare while both layer views are live.
+    fn inheritance_changed(
         &self,
+        after: &Self,
+        node: &EvalNode,
+        instructions: &[Instruction],
+    ) -> bool {
+        let Some(plan) = node.plan(self.seeds) else {
+            return false;
+        };
+        instructions.iter().any(|instruction| {
+            let Operation::InheritedActivated {
+                source:
+                    InheritedAbilitySource::Battlefield {
+                        who,
+                        different_name,
+                    },
+                predicate,
+            } = &plan.parts[instruction.part].1
+            else {
+                return false;
+            };
+            let source = node.source(self.seeds);
+            self.battlefield_donors(instruction.target, source, *who, *different_name, predicate)
+                .ne(after.battlefield_donors(
+                    instruction.target,
+                    source,
+                    *who,
+                    *different_name,
+                    predicate,
+                ))
+        })
+    }
+
+    fn battlefield_donors<'a>(
+        &'a self,
         recipient: PermanentId,
-        source: Option<NodeSource>,
+        source: NodeSource,
         who: Actor,
         different_name: bool,
-        predicate: &CardPredicate,
-        mut visit: impl FnMut(PermanentId, &mut dyn Iterator<Item = &EffectiveActivation>),
-    ) {
+        predicate: &'a CardPredicate,
+    ) -> impl Iterator<Item = BattlefieldDonor<'a>> {
         let controller = self.controller(recipient);
         let name = self.view(recipient).name;
-        let query = self.layer_predicate(predicate, source);
-        for &donor in self.live.iter() {
+        let query = self.layer_predicate(predicate, Some(source));
+        self.live.iter().filter_map(move |&donor| {
             if donor == recipient
                 || !self.input.phased_in(donor)
                 || !who.includes(controller, self.controller(donor))
                 || !self.matches_in_layer(donor, &query)
             {
-                continue;
+                return None;
             }
             let view = self.view(donor);
             // A nameless object shares no name (CR 201.2a).
             if different_name && !view.name.is_empty() && view.name == name {
-                continue;
+                return None;
             }
-            let abilities = &view.activated_abilities;
-            let mana = fixed_activation(&view.mana_abilities, abilities.len());
-            visit(
-                donor,
-                &mut abilities
-                    .iter()
-                    .chain(&mana)
-                    .filter(|ability| ability.zone == ActivationZone::Battlefield),
-            );
-        }
+            Some(BattlefieldDonor { id: donor, view })
+        })
     }
 
     fn for_each_ability_donor(
@@ -4331,27 +4343,22 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 predicate,
             } => {
                 let mut activated = Vec::new();
-                self.for_each_battlefield_donor(
-                    id,
-                    Some(ctx.source),
-                    *who,
-                    *different_name,
-                    predicate,
-                    |donor, abilities| {
-                        let donated = key.donated_by(self.input.permanent(donor).object);
-                        // Slots are local to each donor so another donor leaving cannot renumber them.
-                        for (slot, ability) in abilities.enumerate() {
-                            activated.push(EffectiveActivation {
-                                slot,
-                                acquired: Some(AbilityGrant {
-                                    key: donated,
-                                    attachment: ability.acquired.and_then(|grant| grant.attachment),
-                                }),
-                                ..ability.clone()
-                            });
-                        }
-                    },
-                );
+                for donor in
+                    self.battlefield_donors(id, ctx.source, *who, *different_name, predicate)
+                {
+                    let donated = key.donated_by(self.input.permanent(donor.id).object);
+                    // Slots are local to each donor so another donor leaving cannot renumber them.
+                    for (slot, ability) in donor.abilities(&donor.mana()).enumerate() {
+                        activated.push(EffectiveActivation {
+                            slot,
+                            acquired: Some(AbilityGrant {
+                                key: donated,
+                                attachment: ability.acquired.and_then(|grant| grant.attachment),
+                            }),
+                            ..ability.clone()
+                        });
+                    }
+                }
                 if !activated.is_empty() {
                     let details = self.view_mut(id).details_mut();
                     details.activated_abilities.extend(activated);
