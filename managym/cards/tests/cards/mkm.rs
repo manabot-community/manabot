@@ -7924,8 +7924,10 @@ mod karlov_creatures_combat_suspect_clues {
         let id = crate::support::inspect::library_card(&s, 0, "Benthic Criminologists");
         move_card(&mut s, id, ZoneType::Battlefield);
         s.game_mut().scenario_refresh_priority().unwrap();
-        crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::Modal);
-        accept_may_and_settle(&mut s);
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::LookAndSelect,
+        );
         let object = card_of(&s, token);
         crate::support::play::select_card(&mut s, object);
         settle(&mut s);

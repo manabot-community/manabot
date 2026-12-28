@@ -281,10 +281,12 @@
           "program": [
             {
               "effect": "TargetClause",
-              "requirement": {"spec": {"players": "Opponent"}, "max": 1},
-              "effects": [{"effect": "LoseLife", "player": "Target", "amount": 3}]
-            },
-            {"effect": "GainLife", "amount": 3}
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {"effect": "LoseLife", "player": "Target", "amount": 3},
+                {"effect": "GainLife", "amount": 3}
+              ]
+            }
           ]
         }
       }
@@ -852,27 +854,18 @@
           },
           "program": [
             {
-              "effect": "May",
-              "effects": [
-                {
-                  "effect": "Sacrifice",
-                  "what": {
-                    "select": "Chosen",
-                    "clause": {
-                      "zones": ["Battlefield"],
-                      "whose": {"controlled_by": "You"},
-                      "card_type": "Artifact"
-                    }
-                  },
-                  "optional": true
-                },
-                {
-                  "effect": "If",
-                  "condition": "Moved",
-                  "then": [{"effect": "DrawCards", "count": 1}]
+              "effect": "Sacrifice",
+              "what": {
+                "select": "Chosen",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Artifact"
                 }
-              ]
-            }
+              },
+              "optional": true
+            },
+            {"effect": "If", "condition": "Moved", "then": [{"effect": "DrawCards", "count": 1}]}
           ]
         }
       }
@@ -1297,37 +1290,12 @@
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "program": [
-            {
-              "effect": "SelectCards",
-              "from": {"LibraryTop": 6},
-              "predicate": {"card_type": "Enchantment"},
-              "max": 1,
-              "effects": [
-                {"effect": "Move", "what": "Selected", "to": "Hand"},
-                {
-                  "effect": "Move",
-                  "library_end": "BottomRandom",
-                  "what": "Unselected",
-                  "to": "Library"
-                }
-              ],
-              "if_declined": [
-                {
-                  "effect": "Move",
-                  "library_end": "BottomRandom",
-                  "what": "Unselected",
-                  "to": "Library"
-                }
-              ]
-            }
-          ]
-        }
-      },
-      {
-        "Triggered": {
-          "condition": {"when": "Performs", "who": "You", "any_of": ["SolveCase"]},
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Performs", "who": "You", "any_of": ["SolveCase"]}
+            ]
+          },
           "program": [
             {
               "effect": "SelectCards",
@@ -2727,6 +2695,7 @@
                   "zones": ["Battlefield"],
                   "whose": {"controlled_by": "Opponent", "owned_by": "You"}
                 },
+                "min": 1,
                 "max": 1
               },
               "effects": [
@@ -2822,6 +2791,7 @@
               "effect": "TargetClause",
               "requirement": {
                 "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
                 "max": 1
               },
               "effects": [
@@ -2937,6 +2907,7 @@
               "effect": "TargetClause",
               "requirement": {
                 "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
                 "max": 1
               },
               "effects": [
