@@ -16113,3 +16113,75 @@ fn niko_exiling_oblivious_bookworm_does_not_trigger_shards_at_end_step() {
         1
     );
 }
+
+/// Ruling a9d8847b6908: Marvin's copy of "Shuffle Floodpits Drowner and target
+/// creature" shuffles Marvin, not the donor.
+#[test]
+fn marvin_self_reference_acts_on_marvin_not_donor() {
+    let mut s = five_color_setup(&["Marvin, Murderous Mimic", "Floodpits Drowner", "Gray Ogre"]);
+    let marvin = s.force_permanent_on_battlefield(0, "Marvin, Murderous Mimic");
+    clear_summoning_sickness(&mut s, marvin);
+    let drowner = s.force_permanent_on_battlefield(0, "Floodpits Drowner");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::Stun, 1);
+    let (marvin_card, drowner_card, ogre_card) =
+        (card_of(&s, marvin), card_of(&s, drowner), card_of(&s, ogre));
+    s.set_player_mana_pool(0, "1U");
+    activate(&mut s, marvin, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_ne!(zone_of(&s, marvin_card), Some(ZoneType::Battlefield));
+    assert_ne!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, drowner_card), Some(ZoneType::Battlefield));
+}
+
+/// Ruling 80c0abd3f8dd: exiling a Clone that copies Gray Ogre makes the Shards
+/// copies of Gray Ogre.
+#[test]
+fn niko_exiling_clone_copies_clones_copiable_values() {
+    let (mut s, niko, shards) = niko_with_shards(&["Clone", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let clone = crate::support::play::cast_clone_as(&mut s, ogre);
+    let clone = crate::support::inspect::permanent_of(&s, clone).expect("clone entered");
+    assert_eq!(s.game().characteristics(clone).name, "Gray Ogre");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, niko, 0);
+    assert!(s.choose_target(Target::Permanent(clone)));
+    settle(&mut s);
+    for &shard in &shards {
+        assert_eq!(s.game().characteristics(shard).name, "Gray Ogre");
+        assert_eq!(s.game().characteristics(shard).pt(), (2, 2));
+    }
+}
+
+/// Ruling bccc64dae543: counters and non-copy pumps on the exiled creature do
+/// not carry over to the Shards.
+#[test]
+fn niko_shards_copy_lki_copiable_values_without_counters() {
+    let (mut s, niko, shards) = niko_with_shards(&["Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, niko, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    for &shard in &shards {
+        assert_eq!(s.game().characteristics(shard).pt(), (2, 2));
+        assert_eq!(counters_of(&s, shard, CounterKind::PlusOnePlusOne), 0);
+    }
+}
+
+/// Ruling 6ac8c6aa59b9: a face-down creature that could be turned up for its
+/// cost is too late once the Bookworm trigger resolves; the discard stands.
+#[test]
+fn oblivious_bookworm_draw_and_discard_resolve_without_priority_window() {
+    let mut s = bookworm_end_step(&[]);
+    let card = pin_top(&mut s, &["Gray Ogre"])[0];
+    s.game_mut().manifest(card, PlayerId(0));
+    s.game_mut().state.turn.history[0].face_down_permanents_entered = 0;
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "2R");
+    assert_eq!(bookworm_end_step_result(&mut s, true), (0, 1));
+    assert_eq!(s.game().state.turn.history[0].permanents_turned_face_up, 0);
+}
