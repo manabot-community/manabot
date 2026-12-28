@@ -349,3 +349,6 @@ Every ruling fetched from Scryfall (`2024-09-20`, `wotc`). After refreshing prin
 
 ## Slice-5 pass 1 (committed): distinct_powers field/decision/resolution/AskTerm/description + Rip card + 3 tests (offers/decline/untapped); dsk:: 666/666, catalog 68/68, observability 122/122.
 Still owed: Rip rulings witnesses (LKI power on leave, pump before resolution, tapped-then-untapped, extra main), `record_vocabulary.rs` witness for distinct_powers, text_observation pytest, public_api.py check/protocol schema, printings refresh, rulings census, judge_qa census, clippy, plus Analyst/Bookworm owed witnesses and handoff checks.
+
+## Slice-5 pass 2 (committed): Rip witnesses for pump-before-resolution (X=6) and LKI power when Rip leaves; d_g rip 5/5.
+Still owed: Rip tapped-then-untapped response, `*/*` CDA library witness, record_vocabulary distinct_powers witness; Analyst Leyline/left-graveyard/two-Analysts/observability witnesses; Bookworm no-priority-window; CR 701.40g negative; policy-input + differential tests; then handoff checks (extension rebuild, printings/fixture refresh, coverage report, rulings/judge_qa census, public_api, text_observation pytest, clippy).
