@@ -7,7 +7,7 @@ use crate::{
     flow::{
         combat::DeclarationKind,
         combat_actions::{AttackCompletion, AttackObligation},
-        decision::{EffectFrame, FrameCompletion},
+        decision::{Frame, RootCompletion},
         event::{BlockAssignment, BlockerStatus, GameEvent},
         game::{Game, GameOutcome},
         priority::LoopSample,
@@ -334,10 +334,9 @@ impl Game {
             self.commit_skipped_turn();
             return None;
         }
-        let mut frame = EffectFrame::new(next.player, Vec::new());
+        let mut frame = Frame::new(next.player, Vec::new());
         frame.batch = Some(self.event_batch(EventBinding::None, [ProposedEvent::BeginTurn(next)]));
-        frame.completion = FrameCompletion::Continue;
-        self.run_frame(frame);
+        self.run_frame(frame.with_root(RootCompletion::Continue));
         self.suspended_decision_action_space()
     }
 
@@ -425,10 +424,9 @@ impl Game {
         source: Option<AbilitySource>,
         effects: Vec<Effect>,
     ) {
-        let mut frame = EffectFrame::new(player, effects);
+        let mut frame = Frame::new(player, effects);
         frame.env_mut().source_identity = source;
-        frame.completion = FrameCompletion::Continue;
-        self.run_frame(frame);
+        self.run_frame(frame.with_root(RootCompletion::Continue));
     }
 
     fn on_step_start(&mut self, step: StepKind) {
@@ -605,10 +603,9 @@ impl Game {
                         delta: 1,
                         by: Some(active),
                     });
-                let mut frame = crate::flow::decision::EffectFrame::new(active, Vec::new());
+                let mut frame = crate::flow::decision::Frame::new(active, Vec::new());
                 frame.batch = Some(self.event_batch(EventBinding::None, events));
-                frame.completion = crate::flow::decision::FrameCompletion::Continue;
-                self.run_frame(frame);
+                self.run_frame(frame.with_root(crate::flow::decision::RootCompletion::Continue));
                 None
             }
             StepKind::Draw => {

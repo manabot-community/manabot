@@ -421,7 +421,7 @@ mod tests {
     fn manifest_root(hidden: Backing, other: &str) -> [Value; 6] {
         use crate::{
             agent::observation::Observation,
-            flow::{decision::EffectFrame, event::DamageTarget},
+            flow::{decision::Frame, event::DamageTarget},
             state::{
                 ability::{Effect, ObjectSelector},
                 card::{CardType, Keyword, Keywords},
@@ -501,7 +501,7 @@ mod tests {
             by: None,
         });
         game.move_object(bounced, ZoneType::Hand);
-        game.run_frame(EffectFrame::new(
+        game.run_frame(Frame::new(
             PlayerId(1),
             vec![Effect::destroy(ObjectSelector::chosen(
                 CardPredicate::card_type(CardType::Creature),
@@ -628,7 +628,7 @@ mod tests {
     #[test]
     fn a_sacrificed_transformed_cecil_is_named_by_its_shown_face() {
         use crate::{
-            flow::decision::EffectFrame,
+            flow::decision::Frame,
             state::{
                 ability::{Effect, ObjectSelector},
                 card::CardType,
@@ -652,10 +652,10 @@ mod tests {
             .unwrap();
         game.transform_permanent(cecil, crate::flow::zones::TransformCause::Instruction);
         let object = game.permanent_object(cecil).unwrap();
-        let mut sacrifice = EffectFrame::new(PlayerId(0), vec![Effect::sacrifice_this()]);
+        let mut sacrifice = Frame::new(PlayerId(0), vec![Effect::sacrifice_this()]);
         sacrifice.bind_source(Some(object), Some(object));
         game.run_frame(sacrifice);
-        game.run_frame(EffectFrame::new(
+        game.run_frame(Frame::new(
             PlayerId(1),
             vec![Effect::destroy(ObjectSelector::chosen(
                 CardPredicate::card_type(CardType::Creature),

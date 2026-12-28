@@ -14,7 +14,7 @@ use crate::{
         shared_effects::SharedEffectData,
     },
     flow::{
-        decision::{Decision, DecisionKind, EffectFrame, ManaProduction, ResolutionRef},
+        decision::{Decision, DecisionKind, Frame, ManaProduction, ResolutionRef},
         decision_group::LibraryEnd as OrderedEnd,
         game::{ActivationSource, DivisionParent, Game, PendingChoice},
         payment::{CostComponent, Operation},
@@ -696,7 +696,7 @@ impl View<'_> {
         match part {
             ResolutionRef::Frame(effect) => {
                 let program = self.effect_program(
-                    effect,
+                    effect.frame,
                     self.frame_references(
                         effect,
                         holder.programs.last().map(|p| p.remembered.as_slice()),
@@ -1014,7 +1014,7 @@ impl View<'_> {
 
     pub(crate) fn effect_program(
         &self,
-        effect: &EffectFrame,
+        effect: &Frame,
         remembered: Vec<VisibleReference>,
     ) -> DecisionProgram {
         let mut program =
@@ -1256,7 +1256,7 @@ impl View<'_> {
         Ok(program)
     }
 
-    pub(crate) fn effect_source_reference(&self, effect: &EffectFrame) -> VisibleReference {
+    pub(crate) fn effect_source_reference(&self, effect: &Frame) -> VisibleReference {
         let Some(object) = effect.source_ref() else {
             return effect
                 .source()

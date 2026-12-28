@@ -19,10 +19,7 @@ use std::sync::Arc;
 
 use crate::{
     cards::content_pack::default_content_pack,
-    flow::{
-        decision::{Decision, EffectFrame},
-        game::Game,
-    },
+    flow::{decision::Decision, game::Game},
     state::{
         ability::{BoundClause, TargetClauses},
         bound_program::ClauseId,
@@ -453,9 +450,14 @@ impl Game {
         Some(self.publish_copy(copy, targets))
     }
 
-    pub(crate) fn frame_departed(&self, frame: &EffectFrame) -> Option<&Arc<Departed>> {
+    pub(crate) fn frame_departed(
+        &self,
+        frame: super::decision::FrameRef<'_>,
+    ) -> Option<&Arc<Departed>> {
         let context = frame.env.context?;
-        let id = frame.completion.resolving_ability()?;
+        let &super::decision::RootCompletion::Ability(id) = frame.resolution_root()? else {
+            return None;
+        };
         let index = self.stack_index_of(Target::StackAbility(id))?;
         let StackObject::TriggeredAbility(trigger) = &self.state.stack_objects[index] else {
             return None;

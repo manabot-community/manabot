@@ -373,7 +373,7 @@ fn hypothesize_decklist_and_determinize_refuse_an_opponent_mid_cast() {
 #[test]
 fn hypothesize_decklist_distinguishes_an_unlucky_seed_from_an_impossible_deal() {
     use crate::{
-        flow::decision::EffectFrame,
+        flow::decision::Frame,
         state::{ability::Effect, binding::ZoneSelection, predicate::CardPredicate},
     };
     let owner = PlayerId(1);
@@ -408,7 +408,7 @@ fn hypothesize_decklist_distinguishes_an_unlucky_seed_from_an_impossible_deal() 
     }
     // The real hidden deal is a witness. A redraw needs all seven creatures
     // in the seven hand slots to resume this already-completed selection.
-    let mut frame = EffectFrame::new(
+    let mut frame = Frame::new(
         viewer,
         vec![Effect::ChooseOne {
             options: vec![vec![], vec![Effect::gain_life(2)]],

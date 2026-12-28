@@ -5,7 +5,7 @@ use crate::agent::{
     action::{ActionSpace, ActionType},
     observation::Observation,
 };
-use crate::flow::decision::EffectFrame;
+use crate::flow::decision::Execution;
 #[cfg(test)]
 use crate::state::card::SpellProfile;
 use crate::{
@@ -368,7 +368,7 @@ impl Game {
         }
     }
 
-    pub(crate) fn capture_resolution(&mut self, frame: &EffectFrame) {
+    pub(crate) fn capture_resolution(&mut self, frame: &Execution) {
         if let Some(coverage) = &mut self.ability_coverage {
             coverage.resolve(frame);
         }
@@ -459,6 +459,7 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::flow::decision::Frame;
     use crate::flow::proposed_event::{EventBinding, ProposedEvent, TokenSource};
     use crate::flow::state_edit::{GameStateEdit, PermanentDestination};
     use crate::state::{ability::Effect, game_object::Target, player::PlayerConfig};
@@ -710,7 +711,7 @@ mod tests {
             payer,
             ManaCost::parse("R"),
             SpendCompletion::Foretell(card),
-            EffectFrame::new(payer, Vec::new()),
+            Frame::new(payer, Vec::new()),
         )
         .unwrap();
         // A second source arriving on the same turn increases the peak.
@@ -769,7 +770,7 @@ mod tests {
         }
         // Ending the turn during combat also settles the ledger.
         let mut surviving = game.rollback_snapshot();
-        surviving.run_frame(EffectFrame::new(active, vec![Effect::EndTheTurn]));
+        surviving.run_frame(Frame::new(active, vec![Effect::EndTheTurn]));
         let facts = surviving.exposure_mut().unwrap();
         assert_eq!(facts.attackers_lost_for_nothing, [1, 0]);
         assert_eq!(facts.blockers_lost_for_nothing, [0, 1]);
@@ -930,11 +931,13 @@ mod tests {
                 let batch = game.counter_spells([object_id], None, |_| {
                     crate::flow::resolution::CounterFate::Graveyard
                 });
-                game.run_frame(crate::flow::decision::EffectFrame {
-                    batch: Some(batch),
-                    completion: crate::flow::decision::FrameCompletion::Continue,
-                    ..crate::flow::decision::EffectFrame::new(PlayerId(0), vec![])
-                });
+                game.run_frame(
+                    crate::flow::decision::Frame {
+                        batch: Some(batch),
+                        ..crate::flow::decision::Frame::new(PlayerId(0), vec![])
+                    }
+                    .with_root(crate::flow::decision::RootCompletion::Continue),
+                );
             }
             if outcome == "completed" {
                 game.resolve_top_of_stack();

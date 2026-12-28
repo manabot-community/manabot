@@ -920,9 +920,10 @@ impl Game {
                 ResolutionRef::Frame(effect) => {
                     let remembered = visible
                         .frame_references(effect, parent.map(|i| frames[i].remembered.as_slice()));
-                    let mut frame = self.program_frame(visible.effect_program(effect, remembered));
+                    let mut frame =
+                        self.program_frame(visible.effect_program(effect.frame, remembered));
                     frame.kind = kind::RESOLUTION;
-                    programs.write(&effect.env.program, frames, &mut frame);
+                    programs.write(&effect.frame.env.program, frames, &mut frame);
                     frame
                 }
                 ResolutionRef::Decision(decision) => {
@@ -1039,7 +1040,7 @@ mod tests {
     use super::*;
     use crate::flow::decision::ManaProduction;
     use crate::{
-        flow::decision::{EffectFrame, SpendCompletion},
+        flow::decision::{Frame, SpendCompletion},
         state::payment::How,
         state::permission::PlayCost,
     };
@@ -1102,7 +1103,7 @@ mod tests {
         let actor = game.agent_player();
         let gain = vec![Effect::gain_life(1)];
         let programs = [gain.clone(), gain, vec![Effect::gain_life(2)], vec![]];
-        let mut frame = EffectFrame::new(actor, vec![]);
+        let mut frame = crate::flow::decision::Execution::from(Frame::new(actor, vec![]));
         frame.env_mut().program = programs[0].clone();
         for (index, program) in programs.iter().enumerate().skip(1) {
             frame.choose_value_scope(vec![]);

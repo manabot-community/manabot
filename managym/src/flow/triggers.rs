@@ -2,7 +2,7 @@
 // Triggered ability processing: event handling, trigger matching, and target selection.
 
 use super::modes::ModeSelection;
-use crate::flow::decision::EffectFrame;
+use crate::flow::decision::Frame;
 use crate::state::ability::Modes;
 use std::{
     collections::{BTreeSet, HashMap},
@@ -3463,7 +3463,7 @@ impl Game {
                             !self.check_condition(
                                 condition,
                                 trigger.controller,
-                                Some(&EffectFrame::for_delayed_check(trigger)),
+                                Some(&Frame::for_delayed_check(trigger)),
                             )
                         })
                     {

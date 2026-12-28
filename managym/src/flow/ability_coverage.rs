@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use super::{
     cast_permission::PlayRoute,
-    decision::{EffectFrame, FrameCompletion},
+    decision::{Execution, RootCompletion},
     game::Game,
     proposed_event::{ProposedEvent, ReplacementId},
 };
@@ -142,10 +142,10 @@ impl AbilityCoverageSink {
         counts.resolved += 1;
     }
 
-    pub(crate) fn resolve(&mut self, frame: &EffectFrame) {
-        let key = match frame.completion.root() {
-            FrameCompletion::Ability(id) => self.abilities.remove(id),
-            FrameCompletion::Spell { object, .. } => self.spells.remove(object),
+    pub(crate) fn resolve(&mut self, frame: &Execution) {
+        let key = match frame.current().resolution_root() {
+            Some(RootCompletion::Ability(id)) => self.abilities.remove(id),
+            Some(RootCompletion::Spell { object, .. }) => self.spells.remove(object),
             _ => None,
         };
         if let Some(key) = key {
@@ -427,6 +427,7 @@ impl Game {
 
 #[cfg(test)]
 mod tests {
+    use crate::flow::decision::{Frame, ReturnAction};
     use std::sync::Arc;
 
     use super::*;
@@ -444,10 +445,14 @@ mod tests {
         let key = CoverageKey(CardDefId(1), AbilityKind::Triggered, 0);
         sink.abilities.insert(PublicId(7), key);
         let player = PlayerId(0);
-        let mut frame = EffectFrame::new(player, vec![]);
-        frame.completion = FrameCompletion::Ability(PublicId(7));
+        let mut frame = Frame::new(player, vec![]).with_root(RootCompletion::Ability(PublicId(7)));
         let parent = frame.clone();
         frame.complete_with_event(crate::flow::event::GameEvent::Connived { player });
+        let mut payment = frame.clone();
+        payment.push(Frame::new(player, vec![]), ReturnAction::ResolutionPayment);
+        payment.complete_with_event(crate::flow::event::GameEvent::Scried { player });
+        sink.resolve(&payment);
+        assert!(sink.abilities.contains_key(&PublicId(7)));
         sink.resolve(&frame);
         assert_eq!(sink.counts[&key].resolved, 1);
         sink.resolve(&parent);

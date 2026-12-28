@@ -18,7 +18,7 @@ use crate::{
     },
     decision::{Command, DecisionFrame},
     flow::{
-        decision::EffectFrame,
+        decision::Frame,
         game::Game,
         retarget::Retargeted,
         statics::Asker,
@@ -1212,12 +1212,12 @@ fn shroud_blocks_targets_for_both_players_but_not_each_or_chosen() {
         assert!(branch.legal_targets_for_spec(&spec, chooser).is_empty());
         assert!(!branch.test_target_is_legal(Target::Permanent(ogre), &spec, chooser));
         let mut batch = branch.clone();
-        batch.run_frame(EffectFrame::new(
+        batch.run_frame(Frame::new(
             chooser,
             vec![Effect::tap(ObjectSelector::each(clause.clone()))],
         ));
         assert!(is_tapped(&batch, ogre));
-        branch.run_frame(EffectFrame::new(
+        branch.run_frame(Frame::new(
             chooser,
             vec![Effect::tap(ObjectSelector::chosen_matching(clause))],
         ));
@@ -1273,7 +1273,7 @@ fn noncast_aura_can_choose_and_stay_on_a_shrouded_creature() {
         .find(|(_, object)| object.owner == caster && object.name == "Pacifism")
         .unwrap()
         .0;
-    let mut frame = EffectFrame::new(caster, vec![]);
+    let mut frame = Frame::new(caster, vec![]);
     let entry = game.zone_move_proposal(aura, ZoneType::Battlefield, ZoneEntry::default());
     frame.batch = Some(game.event_batch(EventBinding::None, [entry]));
     game.run_frame(frame);
@@ -1309,7 +1309,7 @@ fn hexproof_blocks_an_opposing_target_but_not_each_or_a_resolving_choice() {
         .is_empty());
 
     let mut batch = game.clone();
-    batch.run_frame(EffectFrame::new(
+    batch.run_frame(Frame::new(
         caster,
         vec![Effect::tap(ObjectSelector::each(
             ObjectClause::creature_opponent_controls(),
@@ -1332,7 +1332,7 @@ fn hexproof_blocks_an_opposing_target_but_not_each_or_a_resolving_choice() {
             },
         ),
     ] {
-        game.run_frame(EffectFrame::new(caster, vec![effect]));
+        game.run_frame(Frame::new(caster, vec![effect]));
         let choice = game.suspended_decision_action_space().unwrap();
         let select = Action::SelectCard {
             player: chooser,
@@ -1387,7 +1387,7 @@ fn ward_triggers_on_announcement_and_retarget_only() {
     ] {
         let mut branch = game.clone();
         branch.drain_events();
-        branch.run_frame(EffectFrame::new(caster, vec![effect]));
+        branch.run_frame(Frame::new(caster, vec![effect]));
         if let Some(player) = chooser {
             let choice = branch.suspended_decision_action_space().unwrap();
             let select = Action::SelectCard {
@@ -1470,7 +1470,7 @@ fn target_player_binding_intersects_the_batch_clause() {
         ]))
     }));
     assert_eq!(selector.declared_target(), Some(&TargetSpec::player()));
-    let mut frame = EffectFrame::new(you, vec![]);
+    let mut frame = Frame::new(you, vec![]);
     frame.targets.slots.push(ResolutionTarget {
         target: Target::Player(you),
         clause: managym_state::bound_program::ClauseId::new(0, 0),
@@ -1508,7 +1508,7 @@ fn batch_alternatives_deduplicate_and_use_the_same_zone_admission_in_layers() {
         ObjectClause::new(ZoneSet::single(ZoneType::Exile), CardPredicate::creature()),
     ]));
     assert_eq!(
-        game.select(&selector, &EffectFrame::new(you, vec![])),
+        game.select(&selector, &Frame::new(you, vec![])),
         [ogre_object, buried_object, exiled]
     );
     game.state[ogre_object]
@@ -2434,7 +2434,7 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
 #[test]
 fn retained_departure_spell_delayed_and_child_reflexive_keep_one_source() {
     use crate::flow::{
-        decision::EffectFrame,
+        decision::Frame,
         trigger::{DelayedTrigger, DelayedTriggerEvent},
     };
     use crate::state::ability::{DelayedExpiry, DelayedFrequency};
@@ -2470,7 +2470,7 @@ fn retained_departure_spell_delayed_and_child_reflexive_keep_one_source() {
     let life = game.state.players[1].life;
     game.resolve_top_of_stack();
     assert_eq!(game.state.players[1].life, life + 3);
-    let mut frame = EffectFrame::new(
+    let mut frame = Frame::new(
         PlayerId(1),
         vec![Effect::WhenYouDo {
             per_created_token: None,
@@ -2537,14 +2537,14 @@ fn pending_source_keeps_v16_field_order_and_nullable_reference() {
 
 #[test]
 fn retained_departure_recorded_card_and_spell_predicates_ignore_later_copy() {
-    use crate::flow::decision::EffectFrame;
+    use crate::flow::decision::Frame;
     use crate::state::{ability::Condition, card::CardType};
     let (mut game, bolt, ogre, _, _) = fixture();
     let later = game.move_object(bolt, ZoneType::Graveyard);
     let template = game.state[ogre].clone();
     game.state[later].become_copy_of(&template, &[]);
     let predicate = CardPredicate::card_type(CardType::Instant);
-    let mut frame = EffectFrame::new(PlayerId(1), vec![]);
+    let mut frame = Frame::new(PlayerId(1), vec![]);
     frame.results_mut().this_way = vec![bolt];
     frame.env_mut().context = Some(Target::StackSpell(bolt));
     assert!(game.check_condition(

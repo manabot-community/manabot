@@ -6,7 +6,9 @@ use super::{
 use crate::{
     cards::tokens::{name_value, TokenKind},
     flow::{
-        decision::{BlockReturn, Decision, EffectFrame, FrameCompletion, ResolutionTarget},
+        decision::{
+            BlockReturn, Decision, Execution, ResolutionTarget, ReturnAction, RootCompletion,
+        },
         event::GameEvent,
     },
     state::{
@@ -63,7 +65,7 @@ impl Projection<'_> {
 
     pub(super) fn resolving_choice(
         &mut self,
-        frame: &EffectFrame,
+        frame: &Execution,
         choice: &Decision,
     ) -> Result<usize, PolicyInputError> {
         let node = self.resolving_node(frame, choice)?;
@@ -84,7 +86,7 @@ impl Projection<'_> {
 
     pub(super) fn resolving_node(
         &mut self,
-        frame: &EffectFrame,
+        frame: &Execution,
         choice: &Decision,
     ) -> Result<usize, PolicyInputError> {
         let game = self.view.game;
@@ -193,8 +195,8 @@ impl Projection<'_> {
                 self.object_edge(node, object, answer(AnswerLabel::Selected));
             }
         }
-        match &frame.completion {
-            FrameCompletion::Event { event, .. } => {
+        match (&frame.return_to, frame.active_root()) {
+            (ReturnAction::Event(event), _) => {
                 let (event, player) = match event {
                     GameEvent::Scried { player } => ("GameEvent::Scried", player),
                     GameEvent::Proliferated { player } => ("GameEvent::Proliferated", player),
@@ -211,18 +213,18 @@ impl Projection<'_> {
                 let player = self.target(Target::Player(*player));
                 self.edge(node, player, answer(AnswerLabel::Player));
             }
-            FrameCompletion::TakeCompanion(_) => {
+            (_, Some(RootCompletion::TakeCompanion(_))) => {
                 self.nodes[node]
                     .programs
                     .push(vec![super::TextTerm::Companion.word()]);
             }
-            FrameCompletion::UnlockDoor { door, .. } => {
+            (_, Some(RootCompletion::UnlockDoor { door, .. })) => {
                 self.nodes[node].programs.push(vec![
                     EventWord::UnlocksDoor.word(),
                     super::designation_term(door.designation()).word(),
                 ]);
             }
-            FrameCompletion::TurnFaceUp(_) => {
+            (_, Some(RootCompletion::TurnFaceUp(_))) => {
                 self.nodes[node]
                     .programs
                     .push(vec![EventWord::TurnsFaceUp.word()]);

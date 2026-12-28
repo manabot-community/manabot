@@ -50,9 +50,9 @@ use crate::{
     decision_view::VisibleReference,
     flow::{
         decision::{
-            Decision, EffectFrame, FrameCompletion, ManaProduction, ManaUpfrontActivation,
-            PendingManaBonus, PendingManaOutput, ResolutionRef, SpendCompletion,
-            SuspendedResolution, TappedForMana,
+            Decision, Frame, ManaProduction, ManaUpfrontActivation, PendingManaBonus,
+            PendingManaOutput, ResolutionRef, RootCompletion, SpendCompletion, SuspendedResolution,
+            TappedForMana,
         },
         game::{ActivationSource, Game, PendingChoice},
         knowledge::Announcement,
@@ -4553,7 +4553,7 @@ impl Game {
     pub(crate) fn current_mana_output(
         &self,
         effect: &Effect,
-        frame: &EffectFrame,
+        frame: &Frame,
         chosen: Option<&ValueChoice>,
     ) -> Option<Effect> {
         match effect {
@@ -4647,7 +4647,7 @@ impl Game {
     }
 
     /// The types `of` names for the frame's controller as the board stands.
-    fn mana_types(&self, of: &ManaTypeSource, frame: &EffectFrame) -> ManaTypeSet {
+    fn mana_types(&self, of: &ManaTypeSource, frame: &Frame) -> ManaTypeSet {
         let mut types = ManaTypeSet::EMPTY;
         match of {
             ManaTypeSource::ColorsAmong(predicate) => {
@@ -4693,7 +4693,7 @@ impl Game {
                     let Some(permanent) = self.state.permanents[id].as_ref() else {
                         continue;
                     };
-                    let mut source = EffectFrame::new(permanent.controller, Vec::new());
+                    let mut source = Frame::new(permanent.controller, Vec::new());
                     source.bind_source(Some(permanent.object), Some(permanent.object));
                     // Printed fixed outputs, basic lands' among them.
                     for ability in &view.mana_abilities {
@@ -4725,7 +4725,7 @@ impl Game {
     fn add_producible_types(
         &self,
         effect: &Effect,
-        frame: &EffectFrame,
+        frame: &Frame,
         chosen: Option<&ValueChoice>,
         types: &mut ManaTypeSet,
     ) {
@@ -4755,7 +4755,7 @@ impl Game {
         chosen: Option<&ValueChoice>,
         spent: PaymentReceipt,
     ) -> Vec<Mana> {
-        let mut frame = EffectFrame::new(player, Vec::new());
+        let mut frame = Frame::new(player, Vec::new());
         frame.bind_source(source, source);
         frame.env_mut().spent = spent;
         self.concrete_mana_outputs(effect, &frame, chosen)
@@ -4764,7 +4764,7 @@ impl Game {
     fn concrete_mana_outputs(
         &self,
         effect: &Effect,
-        frame: &EffectFrame,
+        frame: &Frame,
         chosen: Option<&ValueChoice>,
     ) -> Vec<Mana> {
         if let Effect::AddManaCombination {
@@ -5415,10 +5415,9 @@ impl Game {
         }
         let mut fork = self.fork_unobserved();
         *fork.state.suspended_decision_mut() = None;
-        let mut frame = EffectFrame::new(player, suffix.to_vec());
+        let mut frame = Frame::new(player, suffix.to_vec());
         frame.bind_source(Some(object), Some(object));
-        frame.completion = FrameCompletion::Continue;
-        fork.run_frame(frame);
+        fork.run_frame(frame.with_root(RootCompletion::Continue));
         let before = self.state.revisions();
         let after = fork.state.revisions();
         // A replacement choice or a write beyond the payer's life, an
@@ -5622,7 +5621,7 @@ impl Game {
                     } else if ability.mana_cost.x > 0 {
                         // Only the color domain is known until the fork announces X.
                         reads = None;
-                        let mut frame = EffectFrame::new(player, Vec::new());
+                        let mut frame = Frame::new(player, Vec::new());
                         frame.bind_source(Some(source.object), Some(source.object));
                         frame.env_mut().x = 1;
                         Some(self.concrete_mana_outputs(output, &frame, source.chosen.as_deref()))
@@ -7007,7 +7006,7 @@ impl Game {
     pub(super) fn resolution_life_payment(
         &self,
         payment: &crate::flow::payment::PaymentProgress,
-        frame: &EffectFrame,
+        frame: &Frame,
         mode: usize,
     ) -> Result<LifePayment, AgentError> {
         if let Some(CostComponent::Mana { cost, help }) = payment.current() {
@@ -7482,7 +7481,7 @@ impl Game {
             };
             *resume = caller;
             *self.state.suspended_decision_mut() = Some(SuspendedResolution {
-                frame,
+                execution: frame,
                 decision: *choice,
             });
         }
@@ -8738,7 +8737,7 @@ impl Game {
         self.record_activation(permanent, ability, &[]);
         let (frame, resume) = self.take_mana_caller(player);
         *self.state.suspended_decision_mut() = Some(SuspendedResolution {
-            frame,
+            execution: frame,
             decision: Decision::ManaUpfront {
                 player,
                 permanent,
@@ -8754,10 +8753,13 @@ impl Game {
         });
     }
 
-    fn take_mana_caller(&mut self, player: PlayerId) -> (EffectFrame, Option<Box<Decision>>) {
+    fn take_mana_caller(
+        &mut self,
+        player: PlayerId,
+    ) -> (super::decision::Execution, Option<Box<Decision>>) {
         match self.state.suspended_decision_mut().take() {
-            Some(caller) => (caller.frame, Some(Box::new(caller.decision))),
-            None => (EffectFrame::new(player, Vec::new()), None),
+            Some(caller) => (caller.execution, Some(Box::new(caller.decision))),
+            None => (Frame::new(player, Vec::new()).into(), None),
         }
     }
 
@@ -9388,7 +9390,7 @@ impl Game {
             player,
             cost,
             SpendCompletion::Upfront(Box::new(caller.decision)),
-            caller.frame,
+            caller.execution,
         )
     }
 
@@ -9475,7 +9477,6 @@ impl Game {
             },
             output: activation.output,
             suffix: activation.suffix,
-            caller: caller.frame,
             resume,
         };
         let counter_costs = [
@@ -9493,10 +9494,10 @@ impl Game {
             && activation.graveyard_exile == 0
             && activation.exile.is_none()
         {
-            self.complete_mana_output(output);
+            self.complete_mana_output(output, caller.execution);
             return;
         }
-        let mut costs = EffectFrame::new(player, Vec::new());
+        let mut costs = Frame::new(player, Vec::new());
         costs.bind_source(output.source, output.source);
         if activation.exile.is_some() {
             costs.env_mut().spent = output.spent.clone();
@@ -9542,13 +9543,21 @@ impl Game {
                 }
             });
         }
-        costs.completion = FrameCompletion::ManaOutput(Box::new(output));
-        self.run_frame(costs);
+        let mut frame = caller.execution;
+        frame.push(
+            costs,
+            super::decision::ReturnAction::ManaOutput(Box::new(output)),
+        );
+        self.run_frame(frame);
     }
 
     /// End the activation before evaluating its output or running its suffix
     /// (CR 401.5, 605.3b). The entry choice survives a sacrifice.
-    pub(crate) fn complete_mana_output(&mut self, pending: PendingManaOutput) {
+    pub(crate) fn complete_mana_output(
+        &mut self,
+        pending: PendingManaOutput,
+        caller: super::decision::Execution,
+    ) {
         self.complete_announcement(Announcement::Mana);
         let PendingManaOutput {
             announced_x,
@@ -9559,12 +9568,11 @@ impl Game {
             spent,
             output,
             suffix,
-            caller,
             resume,
         } = pending;
         let (then, suffix): (Vec<_>, Vec<_>) =
             suffix.into_iter().partition(Effect::reads_produced_color);
-        let mut frame = EffectFrame::new(player, Vec::new());
+        let mut frame = Frame::new(player, Vec::new());
         frame.bind_source(source, source);
         frame.env_mut().spent = spent;
         frame.env_mut().x = announced_x.map_or(0, i32::from);
@@ -9614,7 +9622,7 @@ impl Game {
             ),
         };
         let caller = SuspendedResolution {
-            frame: caller,
+            execution: caller,
             decision: Decision::ManaChoice {
                 player,
                 choices,
@@ -9625,7 +9633,7 @@ impl Game {
         if suffix.is_empty() {
             *self.state.suspended_decision_mut() = Some(caller);
         } else {
-            let mut child = EffectFrame::new(player, suffix);
+            let mut child = Frame::new(player, suffix);
             child.bind_source(source, source);
             self.run_before_decision(child, caller);
         }
@@ -10624,10 +10632,10 @@ impl Game {
         player: PlayerId,
         cost: ManaCost,
         completion: SpendCompletion,
-        frame: EffectFrame,
+        frame: impl Into<super::decision::Execution>,
     ) -> Result<(), AgentError> {
         *self.state.suspended_decision_mut() = Some(SuspendedResolution {
-            frame,
+            execution: frame.into(),
             decision: Decision::ManaSpend {
                 player,
                 cost,
@@ -10704,13 +10712,13 @@ impl Game {
                 }
                 SpendCompletion::Upfront(decision) => {
                     self.complete_mana_upfront(SuspendedResolution {
-                        frame: suspended.frame,
+                        execution: suspended.execution,
                         decision: *decision,
                     });
                 }
                 SpendCompletion::Resolution(mut payment) => {
                     payment.receipt.record_mana(spent.mana().iter().cloned());
-                    self.advance_resolution_payment(payment, suspended.frame);
+                    self.advance_resolution_payment(payment, suspended.execution);
                 }
                 SpendCompletion::Plot(card) => self.complete_plot(card),
                 SpendCompletion::Foretell(card) => self.complete_foretell(player, card),

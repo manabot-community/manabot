@@ -1,8 +1,9 @@
 use crate::{
     flow::{
         decision::{
-            BlockReturn, DepartedPt, EffectFrame, FrameCaptures, FrameCompletion, FrameTargets,
-            RetainedDeparture, TargetIteration,
+            BlockReturn, Decision, DepartedPt, Execution, Frame, FrameCaptures, FrameRef,
+            FrameTargets, PendingManaOutput, RetainedDeparture, ReturnAction, RootCompletion,
+            TargetIteration,
         },
         proposed_event::EventBatch,
         resolution::ManaSplit,
@@ -173,7 +174,7 @@ struct CanonicalFrame<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     acquired: &'a Option<crate::state::ability::GrantKey>,
     queue: CanonicalQueue<'a>,
-    completion: &'a FrameCompletion,
+    completion: CanonicalCompletion<'a>,
 }
 
 // Only the compatibility projections materialize v61's binding instructions.
@@ -186,7 +187,7 @@ impl BlockReturn {
     }
 }
 
-struct CanonicalQueue<'a>(&'a EffectFrame);
+struct CanonicalQueue<'a>(&'a Frame);
 
 impl Serialize for CanonicalQueue<'_> {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -204,13 +205,116 @@ impl Serialize for CanonicalQueue<'_> {
     }
 }
 
-impl EffectFrame {
+impl Frame {
     pub(crate) fn wire_queue(&self) -> impl Serialize + '_ {
         CanonicalQueue(self)
     }
 }
 
-impl Serialize for EffectFrame {
+impl Serialize for Execution {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.current().serialize(serializer)
+    }
+}
+
+// Replacement instructions can be retained in a batch before they are pushed.
+impl Serialize for Frame {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        FrameRef {
+            frame: self,
+            callers: &[],
+            root: &RootCompletion::Priority,
+        }
+        .serialize(serializer)
+    }
+}
+
+#[derive(Serialize)]
+struct SavedDecision<'a> {
+    frame: FrameRef<'a>,
+    decision: &'a Decision,
+}
+
+#[derive(Serialize)]
+struct ManaOutput<'a> {
+    #[serde(flatten)]
+    output: &'a PendingManaOutput,
+    caller: FrameRef<'a>,
+    resume: &'a Option<Box<Decision>>,
+}
+
+#[derive(Serialize)]
+enum CanonicalCompletion<'a> {
+    StateBased {
+        next: &'a RootCompletion,
+    },
+    Frame(FrameRef<'a>),
+    Manifested(FrameRef<'a>),
+    Selection(FrameRef<'a>),
+    Pass(FrameRef<'a>),
+    ResolutionPayment(FrameRef<'a>),
+    Event {
+        event: &'a crate::flow::event::GameEvent,
+        frame: FrameRef<'a>,
+    },
+    Connive {
+        #[serde(skip_serializing_if = "crate::flow::decision::is_one")]
+        count: i32,
+        frame: FrameRef<'a>,
+        #[serde(serialize_with = "crate::state::game_object::exact")]
+        remaining: &'a Vec<ObjectId>,
+    },
+    Decision(SavedDecision<'a>),
+    DiscardDuringResolution(SavedDecision<'a>),
+    ManaOutput(ManaOutput<'a>),
+    #[serde(untagged)]
+    Root(&'a RootCompletion),
+}
+
+impl<'a> FrameRef<'a> {
+    fn completion<E: serde::ser::Error>(self) -> Result<CanonicalCompletion<'a>, E> {
+        use CanonicalCompletion as Wire;
+        let parent = || {
+            self.parent()
+                .ok_or_else(|| E::custom("missing resolution caller"))
+        };
+        Ok(match &self.frame.return_to {
+            ReturnAction::Root => Wire::Root(self.root),
+            ReturnAction::StateBased => Wire::StateBased { next: self.root },
+            ReturnAction::Return => Wire::Frame(parent()?),
+            ReturnAction::Manifested => Wire::Manifested(parent()?),
+            ReturnAction::Selection { .. } => Wire::Selection(parent()?),
+            ReturnAction::Pass => Wire::Pass(parent()?),
+            ReturnAction::ResolutionPayment => Wire::ResolutionPayment(parent()?),
+            ReturnAction::Event(event) => Wire::Event {
+                event,
+                frame: parent()?,
+            },
+            ReturnAction::Connive { count, remaining } => Wire::Connive {
+                count: *count,
+                frame: parent()?,
+                remaining,
+            },
+            ReturnAction::Resume(decision) => Wire::Decision(SavedDecision {
+                frame: parent()?,
+                decision,
+            }),
+            ReturnAction::DiscardDuringResolution(decision) => {
+                Wire::DiscardDuringResolution(SavedDecision {
+                    frame: parent()?,
+                    decision,
+                })
+            }
+            ReturnAction::ManaOutput(output) => Wire::ManaOutput(ManaOutput {
+                output,
+                caller: parent()?,
+                resume: &output.resume,
+            }),
+        })
+    }
+}
+
+impl Serialize for FrameRef<'_> {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let env = &self.env;
         let scope = self.scope();
@@ -265,7 +369,7 @@ impl Serialize for EffectFrame {
             die_result: results.die_result,
             counters_put: results.counters_put,
             counters_put_on: &results.counters_put_on,
-            iterating_colors: self.iterating_colors,
+            iterating_colors: self.iterating_colors(),
             chosen: &results.chosen,
             created: &scope.created,
             amassed: &results.amassed,
@@ -280,7 +384,7 @@ impl Serialize for EffectFrame {
             ability_face: &env.ability_face,
             acquired: &env.acquired,
             queue: CanonicalQueue(self),
-            completion: &self.completion,
+            completion: self.completion()?,
         }
         .serialize(serializer)
     }

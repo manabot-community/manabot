@@ -12,8 +12,7 @@ use crate::{
     flow::{
         cast_permission::FaceDownViewer,
         decision::{
-            CastOffer, Decision, EffectFrame, Leftover, OfferedCards, SelectionDomain,
-            SelectionOrigin,
+            CastOffer, Decision, Frame, Leftover, OfferedCards, SelectionDomain, SelectionOrigin,
         },
         event::GameEvent,
         proposed_event::{EntryFace, EventBinding, ZoneEntry},
@@ -356,10 +355,7 @@ fn known_decklist_deduplicates_a_revealed_hand_departure() {
         game.move_object(object, ZoneType::Graveyard);
         assert_eq!(main(&game), counts(&[("Island", hand.len())]));
     }
-    game.run_frame(EffectFrame::new(
-        OWNER,
-        vec![Effect::ShuffleGraveyardIntoLibrary],
-    ));
+    game.run_frame(Frame::new(OWNER, vec![Effect::ShuffleGraveyardIntoLibrary]));
     assert!(game.view(VIEWER).unwrap().known_hand(OWNER).is_empty());
     assert!(game.view_for_seat(VIEWER).library_facts(OWNER).is_empty());
     assert_eq!(main(&game), counts(&[("Island", hand.len())]));
@@ -432,7 +428,7 @@ fn known_decklist_keeps_selected_cards_revealed_then_shuffled_in_one_resolution(
     let old = game.known_decklist(VIEWER).unwrap();
     let deck = Deck::new(counts(&[("Island", 30)]), counts(&[]));
 
-    game.run_frame(EffectFrame::new(
+    game.run_frame(Frame::new(
         OWNER,
         vec![Effect::SelectObjects {
             may: false,
@@ -481,7 +477,7 @@ fn known_decklist_keeps_selected_cards_revealed_then_shuffled_in_one_resolution(
 fn known_decklist_keeps_reveal_until_cards_put_back_in_random_order() {
     let mut game = game(&[("Island", 30)], &[]);
     let library_size = game.library_from_top(OWNER).count();
-    game.run_frame(EffectFrame::new(
+    game.run_frame(Frame::new(
         OWNER,
         vec![Effect::reveal_until_to(
             CardPredicate::default().with(|fields| fields.named = Some("Forest".into())),
@@ -538,7 +534,7 @@ fn known_decklist_keeps_a_viewers_temporary_opponent_library_inspection() {
 #[test]
 fn hypothesize_decklist_keeps_revealed_distinct_search_results_in_the_library() {
     let mut game = game(&[("Island", 15), ("Mountain", 15)], &[]);
-    game.run_frame(EffectFrame::new(
+    game.run_frame(Frame::new(
         OWNER,
         vec![Effect::search_distinct_names(
             CardPredicate::card_type(CardType::Land),
@@ -679,7 +675,7 @@ fn known_decklist_keeps_a_printing_after_its_capture_expires() {
         active: true,
         extra_turn_after: false,
     });
-    let mut frame = EffectFrame::new(
+    let mut frame = Frame::new(
         OWNER,
         vec![Effect::CreateDelayedTrigger {
             intervening_if: None,
@@ -834,7 +830,7 @@ fn random_bottom_remembers_new_evidence_between_exile_returns() {
 #[test]
 fn large_exile_capture_preserves_order_and_separates_memory_from_look_permission() {
     let mut game = game(&[("Island", 30)], &[]);
-    let mut frame = EffectFrame::new(OWNER, vec![]);
+    let mut frame = Frame::new(OWNER, vec![]);
     for _ in 0..20 {
         let top = game.library_from_top(OWNER).next().unwrap();
         let object = exile_card(&mut game, top, true);
@@ -979,7 +975,7 @@ fn hypothesize_decklist_keeps_known_captures_without_revealing_unknown_backings(
     game.move_object(ogres[1], ZoneType::Graveyard);
     let capture = |game: &mut Game| {
         let source = game.library_from_top(VIEWER).next().unwrap();
-        let mut frame = EffectFrame::new(
+        let mut frame = Frame::new(
             OWNER,
             vec![Effect::CreateDelayedTrigger {
                 intervening_if: None,
@@ -1034,7 +1030,7 @@ fn hypothesize_decklist_keeps_known_captures_without_revealing_unknown_backings(
 
     // A pending private selection exercises the feasibility matcher, where
     // the captured manifest must be excluded from both pool and fill slots.
-    game.run_frame(EffectFrame::new(
+    game.run_frame(Frame::new(
         OWNER,
         vec![Effect::SelectObjects {
             may: false,
@@ -1074,7 +1070,7 @@ fn hypothesize_decklist_keeps_known_captures_without_revealing_unknown_backings(
 fn hypothesize_decklist_rebinds_an_opponents_private_library_top_cast() {
     let mut game = game(&[("Gray Ogre", 30)], &[]);
     let old_top = game.library_from_top(OWNER).next().unwrap();
-    game.run_frame(EffectFrame::new(
+    game.run_frame(Frame::new(
         OWNER,
         vec![Effect::MayCast(Box::new(
             CastWindow::new(CastFrom::LibraryTop).free(),
@@ -1113,7 +1109,7 @@ fn hypothesize_decklist_rebinds_an_opponents_private_library_top_cast() {
 #[test]
 fn hypothesize_decklist_rebinds_the_bottom_leftover_of_a_looked_library_cast() {
     let mut game = game(&[("Gray Ogre", 30)], &[]);
-    game.run_frame(EffectFrame::new(
+    game.run_frame(Frame::new(
         OWNER,
         vec![Effect::MayCast(Box::new(
             CastWindow::new(CastFrom::LookLibraryTop(Box::new(3.into()))).free(),
@@ -1230,7 +1226,7 @@ fn known_decklist_separates_learned_copies_from_the_same_name_in_main() {
         game.move_object(object, ZoneType::Library);
     }
     assert!(main(&game).is_empty());
-    game.run_frame(EffectFrame::new(OWNER, vec![Effect::Learn]));
+    game.run_frame(Frame::new(OWNER, vec![Effect::Learn]));
     game.tick().unwrap();
     choose(&mut game, |act| {
         matches!(act, Action::LearnTakeLesson { .. })
@@ -1254,7 +1250,7 @@ fn known_decklist_preserves_rosters_when_manifest_backings_cross_them() {
     const LESSON: &str = "Firebending Lesson";
     let mut source = game(&[("Island", 15)], &[(LESSON, 1)]);
     source.state.disclosure = DecklistDisclosure::Open;
-    source.run_frame(EffectFrame::new(OWNER, vec![Effect::Learn]));
+    source.run_frame(Frame::new(OWNER, vec![Effect::Learn]));
     source.tick().unwrap();
     choose(&mut source, |act| {
         matches!(act, Action::LearnTakeLesson { .. })
@@ -1329,7 +1325,7 @@ fn known_decklist_counts_the_printing_of_a_copy_of_a_nameless_permanent() {
         .copied()
         .find(|&card| game.state[game.state.object_of(card)].name == "Clone")
         .unwrap();
-    let mut frame = EffectFrame::new(OWNER, Vec::new());
+    let mut frame = Frame::new(OWNER, Vec::new());
     frame.batch = Some(game.event_batch(
         EventBinding::None,
         [game.zone_move_proposal(
@@ -1392,7 +1388,7 @@ fn known_decklist_counts_both_physical_cards_in_a_meld() {
         .into_id();
     assert_eq!(game.state.object_of(partner), melded);
     assert_eq!(main(&game), counts(&[(FIRST, 1), (SECOND, 1)]));
-    let mut frame = EffectFrame::new(OWNER, Vec::new());
+    let mut frame = Frame::new(OWNER, Vec::new());
     frame.batch = Some(game.event_batch(
         EventBinding::None,
         [game.zone_move_proposal(melded, ZoneType::Library, ZoneEntry::default())],
@@ -1644,7 +1640,7 @@ fn shuffled_booster_pick_survives_sampling_without_changing_companion_eligibilit
     choose(&mut game, |act| matches!(act, Action::SelectCard { .. }));
     game.keep_opening_hands();
     assert!(game.state.players[OWNER.0].companion.is_some());
-    game.run_frame(EffectFrame::new(OWNER, vec![Effect::OpenSealedPack]));
+    game.run_frame(Frame::new(OWNER, vec![Effect::OpenSealedPack]));
     game.tick().unwrap();
     let pick = game
         .action_space()
@@ -1732,7 +1728,7 @@ fn conjured_cards_are_known_to_the_opponent_and_exempt_from_deckbuilding_limits(
     .map(String::from)
     .into();
     cards.extend(std::iter::repeat_n("Black Lotus".to_string(), 4));
-    game.run_frame(EffectFrame::new(
+    game.run_frame(Frame::new(
         OWNER,
         vec![Effect::Conjure {
             cards: cards.clone(),
@@ -1766,7 +1762,7 @@ fn conjure_power_nine(game: &mut Game, extra: &[&str]) -> Vec<String> {
         .map(String::from)
         .collect();
     cards.extend(std::iter::repeat_n("Black Lotus".to_string(), 4));
-    game.run_frame(EffectFrame::new(
+    game.run_frame(Frame::new(
         OWNER,
         vec![Effect::Conjure {
             cards: cards.clone(),
@@ -1814,7 +1810,7 @@ fn conjured_cards_survive_sampling_with_more_than_four_copies() {
 fn conjuring_again_raises_the_known_count() {
     let mut game = game(&[("Forest", 30)], &[]);
     for expected in [1, 2] {
-        game.run_frame(EffectFrame::new(
+        game.run_frame(Frame::new(
             OWNER,
             vec![Effect::Conjure {
                 cards: vec!["Time Walk".into()],

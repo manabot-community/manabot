@@ -663,7 +663,7 @@ mod tests {
     use crate::state::ability::DamageKind;
     use crate::{
         flow::{
-            decision::EffectFrame,
+            decision::Frame,
             game::CastChoices,
             proposed_event::{ProposedDamageTarget, ProposedEvent},
         },
@@ -1262,7 +1262,7 @@ mod tests {
 
         let exile_with_grant =
             |game: &mut Game, target: PermanentId, acquired: Option<GrantKey>| {
-                let mut frame = EffectFrame::new(
+                let mut frame = Frame::new(
                     PlayerId(0),
                     vec![Effect::exile_linked(
                         ObjectSelector::target(crate::state::ability::TargetSpec::creature()),
@@ -1280,7 +1280,7 @@ mod tests {
                 game.run_frame(frame);
             };
         let linked_exiles = |game: &Game, acquired: Option<GrantKey>| -> Vec<ObjectId> {
-            let mut frame = EffectFrame::new(PlayerId(0), vec![]);
+            let mut frame = Frame::new(PlayerId(0), vec![]);
             frame.bind_source(Some(koh_obj), Some(koh_obj));
             frame.env_mut().acquired = acquired;
             let source = game
@@ -1472,8 +1472,8 @@ mod tests {
         assert_eq!(attachment.grantor, aura_obj);
         assert_eq!(attachment.index, 0);
 
-        // Printed EffectFrame omits `acquired` from canonical state serialization.
-        let printed_frame = EffectFrame::new(PlayerId(0), Vec::new());
+        // Printed Frame omits `acquired` from canonical state serialization.
+        let printed_frame = Frame::new(PlayerId(0), Vec::new());
         let printed_json = serde_json::to_value(&printed_frame).unwrap();
         assert!(printed_json.get("acquired").is_none());
         assert!(printed_json.get("ability_set").is_none());

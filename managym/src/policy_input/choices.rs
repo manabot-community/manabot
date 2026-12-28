@@ -495,7 +495,7 @@ impl<'game> Projection<'game> {
         actions: &[Action],
     ) -> Result<(), PolicyInputError> {
         self.ask_term = Some(AskTerm::CastSpell);
-        let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
+        let node = self.resolving_choice(&suspended.execution, &suspended.decision)?;
         let zones = match &offer.cards {
             OfferedCards::Zone(zone) => ZoneSet::single(*zone),
             OfferedCards::Objects(objects) => {
@@ -1123,7 +1123,7 @@ impl<'game> Projection<'game> {
                     (node, pips(&activation.mana_cost)?)
                 }
                 Decision::Payment(payment) => {
-                    let node = self.resolving_node(&suspended.frame, decision)?;
+                    let node = self.resolving_node(&suspended.execution, decision)?;
                     self.cost_objects(node, &payment.receipt)?;
                     self.context.push((answer(AnswerLabel::Resolving), node));
                     (node, resolution_costs(payment)?)
@@ -1663,13 +1663,13 @@ impl<'game> Projection<'game> {
         if let Some(suspended) = game.state.suspended_decision.as_ref() {
             match &suspended.decision {
                 Decision::ChooseOption { options, .. } => {
-                    self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    self.resolving_choice(&suspended.execution, &suspended.decision)?;
                     self.modes(actions, options, &[], None, &[])?;
                     self.ask_term = Some(AskTerm::ChooseOne);
                     return Ok(());
                 }
                 Decision::ChooseRoomDoor { .. } => {
-                    self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    self.resolving_choice(&suspended.execution, &suspended.decision)?;
                     self.ask_term = Some(AskTerm::ChooseOne);
                     return self.offers(actions, |view, action| {
                         let (Action::UnlockDoor { object, door, .. }
@@ -1691,12 +1691,12 @@ impl<'game> Projection<'game> {
                     });
                 }
                 Decision::Retarget { object, chosen, .. } => {
-                    let node = self.resolving_node(&suspended.frame, &suspended.decision)?;
+                    let node = self.resolving_node(&suspended.execution, &suspended.decision)?;
                     self.context.push((answer(AnswerLabel::Resolving), node));
                     return self.retarget(object, chosen, actions);
                 }
                 Decision::Vote { effects, .. } => {
-                    self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    self.resolving_choice(&suspended.execution, &suspended.decision)?;
                     return self.select_cards(actions, effect_program(effects)?, None);
                 }
                 Decision::SelectObjects {
@@ -1714,7 +1714,7 @@ impl<'game> Projection<'game> {
                     origin,
                     ..
                 } => {
-                    let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    let node = self.resolving_choice(&suspended.execution, &suspended.decision)?;
                     // Cards looked at or revealed from the library show in
                     // order; a search shows the whole library as its owner's.
                     if suspended.decision.library_look().is_some() {
@@ -1809,11 +1809,11 @@ impl<'game> Projection<'game> {
                     bottom,
                     ..
                 } => {
-                    let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    let node = self.resolving_choice(&suspended.execution, &suspended.decision)?;
                     return self.scry(node, actions, looked, top, bottom);
                 }
                 Decision::ManifestDread { looked, .. } => {
-                    let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    let node = self.resolving_choice(&suspended.execution, &suspended.decision)?;
                     self.ask_term = Some(AskTerm::ManifestDread);
                     self.inspected_cards(node, looked)?;
                     // The offer manifests its focus and mills the other inspected card.
@@ -1824,7 +1824,7 @@ impl<'game> Projection<'game> {
                 Decision::Surveil {
                     looked, graveyard, ..
                 } => {
-                    let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    let node = self.resolving_choice(&suspended.execution, &suspended.decision)?;
                     self.ask_term = Some(AskTerm::Surveil);
                     self.inspected_cards(node, looked)?;
                     for &object in graveyard {
@@ -1846,7 +1846,7 @@ impl<'game> Projection<'game> {
                     end,
                     ..
                 } => {
-                    let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    let node = self.resolving_choice(&suspended.execution, &suspended.decision)?;
                     self.ask_term = Some(AskTerm::Order);
                     self.ask_text = program(end)?;
                     for (rank, &object) in object_ids[..*next].iter().enumerate() {
@@ -1862,7 +1862,7 @@ impl<'game> Projection<'game> {
                     selected,
                     ..
                 } => {
-                    self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    self.resolving_choice(&suspended.execution, &suspended.decision)?;
                     self.ask_term = Some(AskTerm::Discard);
                     self.remaining = Some(*remaining as i32);
                     for &object in selected {
@@ -1877,7 +1877,7 @@ impl<'game> Projection<'game> {
                     optional,
                     ..
                 } => {
-                    self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    self.resolving_choice(&suspended.execution, &suspended.decision)?;
                     self.ask_term = Some(AskTerm::Discard);
                     self.ask_text = program(&(1, ZoneType::Hand, predicate))?;
                     let owner = self.target(Target::Player(*owner));
@@ -1896,7 +1896,7 @@ impl<'game> Projection<'game> {
                     effects,
                     ..
                 } => {
-                    self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    self.resolving_choice(&suspended.execution, &suspended.decision)?;
                     self.ask_term = Some(AskTerm::Revealed);
                     self.remaining = Some(*remaining as i32);
                     let owner = self.target(Target::Player(*owner));
@@ -1921,7 +1921,7 @@ impl<'game> Projection<'game> {
                     return self.select_cards(actions, Program::new(), None);
                 }
                 Decision::Learn { player } => {
-                    self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    self.resolving_choice(&suspended.execution, &suspended.decision)?;
                     return self.learn(actions, *player);
                 }
                 Decision::ChooseObject {
@@ -1930,7 +1930,7 @@ impl<'game> Projection<'game> {
                     optional,
                     ..
                 } => {
-                    self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    self.resolving_choice(&suspended.execution, &suspended.decision)?;
                     self.ask_term = Some(AskTerm::ObjectSelectorChosen);
                     self.ask_text = effect_program(std::slice::from_ref(effect.as_ref()))?;
                     let controller = self.target(Target::Player(*player));
@@ -1947,7 +1947,7 @@ impl<'game> Projection<'game> {
                     allocations,
                     ..
                 } => {
-                    self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    self.resolving_choice(&suspended.execution, &suspended.decision)?;
                     self.ask_term = Some(AskTerm::AddCounters);
                     self.ask_text = program(kind)?;
                     self.remaining = Some(*remaining as i32);
@@ -1969,7 +1969,7 @@ impl<'game> Projection<'game> {
                     grantee,
                     ..
                 } => {
-                    self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    self.resolving_choice(&suspended.execution, &suspended.decision)?;
                     self.ask_term = Some(AskTerm::ExileLinked);
                     self.ask_text = program(&(zone, predicate, up_to, until, terms))?;
                     for (role, player) in [
@@ -1986,7 +1986,7 @@ impl<'game> Projection<'game> {
                     );
                 }
                 Decision::Payment(payment) | Decision::Behold(payment) => {
-                    let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    let node = self.resolving_choice(&suspended.execution, &suspended.decision)?;
                     self.cost_objects(node, &payment.receipt)?;
                     return self.resolution_payment(payment, actions);
                 }
@@ -1999,7 +1999,7 @@ impl<'game> Projection<'game> {
                     if let Some(unit) = unit {
                         self.ask_text = pips(unit)?;
                     }
-                    self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    self.resolving_choice(&suspended.execution, &suspended.decision)?;
                     self.ask_term = Some(AskTerm::X);
                     let paid = literal(Some(TextTerm::PayCost.word()), effect_program(if_paid)?);
                     return self.offers(actions, |_, action| match action {
@@ -2028,34 +2028,34 @@ impl<'game> Projection<'game> {
                     return self.combat_damage(*pass, assigned, actions);
                 }
                 Decision::AllocateRedirection(allocation) => {
-                    return self.redirection_allocation(&suspended.frame, allocation, actions);
+                    return self.redirection_allocation(&suspended.execution, allocation, actions);
                 }
                 Decision::OrderReplacement { candidates, .. } => {
-                    return self.replacement_order(&suspended.frame, candidates, actions);
+                    return self.replacement_order(&suspended.execution, candidates, actions);
                 }
                 Decision::EnterAsCopy {
                     replacement_index, ..
                 } => {
-                    return self.entry_copy(&suspended.frame, *replacement_index, actions);
+                    return self.entry_copy(&suspended.execution, *replacement_index, actions);
                 }
                 Decision::EnterAttacking { .. } => {
-                    return self.entry_attack(&suspended.frame, actions);
+                    return self.entry_attack(&suspended.execution, actions);
                 }
                 Decision::OrderEntryChoices { questions, .. } => {
-                    return self.entry_order(&suspended.frame, questions, actions);
+                    return self.entry_order(&suspended.execution, questions, actions);
                 }
                 Decision::ChooseEntryValue {
                     question, scope, ..
                 } => {
-                    if suspended.frame.batch.is_some() {
-                        self.event_prompt(&suspended.frame)?;
+                    if suspended.execution.batch.is_some() {
+                        self.event_prompt(&suspended.execution)?;
                     } else {
-                        self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                        self.resolving_choice(&suspended.execution, &suspended.decision)?;
                     }
                     return self.entry_value(question.kind.clone(), *scope, actions);
                 }
                 Decision::NameCard { .. } => {
-                    return self.name_card(&suspended.frame, &suspended.decision, actions);
+                    return self.name_card(&suspended.execution, &suspended.decision, actions);
                 }
                 Decision::SearchNamed {
                     owner,
@@ -2064,7 +2064,7 @@ impl<'game> Projection<'game> {
                     any_number,
                     ..
                 } => {
-                    self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    self.resolving_choice(&suspended.execution, &suspended.decision)?;
                     self.ask_term = Some(AskTerm::Library);
                     self.ask_text = program(&(remaining, any_number))?;
                     if let Some(name) = name {
@@ -2109,7 +2109,7 @@ impl<'game> Projection<'game> {
                         }
                         SpendCompletion::Resolution(payment) => {
                             let node =
-                                self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                                self.resolving_choice(&suspended.execution, &suspended.decision)?;
                             self.cost_objects(node, &payment.receipt)?;
                         }
                         SpendCompletion::Foretell(card)
@@ -2215,7 +2215,8 @@ impl<'game> Projection<'game> {
                 Decision::EachPlayerMay {
                     effects, accepting, ..
                 } => {
-                    let holder = self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    let holder =
+                        self.resolving_choice(&suspended.execution, &suspended.decision)?;
                     self.ask_text = effect_program(effects)?;
                     for &seat in accepting {
                         let target = self.target(Target::Player(seat));
@@ -2238,7 +2239,8 @@ impl<'game> Projection<'game> {
                     return self.target_offers(actions);
                 }
                 Decision::Proliferate { chosen, .. } => {
-                    let holder = self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    let holder =
+                        self.resolving_choice(&suspended.execution, &suspended.decision)?;
                     self.ask_term = Some(AskTerm::Proliferate);
                     for &target in chosen {
                         let target = self.target(target);
@@ -2249,7 +2251,7 @@ impl<'game> Projection<'game> {
                 Decision::ChooseConniver {
                     candidates, count, ..
                 } => {
-                    self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    self.resolving_choice(&suspended.execution, &suspended.decision)?;
                     if *count != 1 {
                         self.ask_text = program(count)?;
                     }
@@ -2266,7 +2268,7 @@ impl<'game> Projection<'game> {
                     });
                 }
                 Decision::OrderMeldedCards { cards, .. } => {
-                    self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    self.resolving_choice(&suspended.execution, &suspended.decision)?;
                     self.ask_term = Some(AskTerm::Order);
                     return self.offers(actions, |view, action| {
                         let Action::ChooseMode { mode, .. } = action else {
@@ -2282,7 +2284,7 @@ impl<'game> Projection<'game> {
                 Decision::OrderGraveyard {
                     object_ids, next, ..
                 } => {
-                    let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    let node = self.resolving_choice(&suspended.execution, &suspended.decision)?;
                     self.ask_term = Some(AskTerm::Order);
                     for (rank, &id) in object_ids[..*next].iter().enumerate() {
                         let card = self.card(id)?;

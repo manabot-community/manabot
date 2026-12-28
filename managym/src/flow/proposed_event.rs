@@ -12,7 +12,7 @@ use crate::state::ability::{InlineTrigger, TriggerCarrier};
 use std::{cell::LazyCell, collections::VecDeque, sync::Arc};
 
 use super::{
-    decision::{Decision, EffectFrame, FrameEnv},
+    decision::{Decision, Frame, FrameEnv},
     identity::{DepartedObject, LatestAppearance, Transition},
     knowledge::Audience,
     layers::{EnteringPermanent, EntryMoment},
@@ -70,7 +70,7 @@ impl DiscardCause {
         }
     }
 
-    pub(crate) fn effect(frame: &super::decision::EffectFrame) -> Self {
+    pub(crate) fn effect(frame: &super::decision::Frame) -> Self {
         Self::Effect {
             controller: frame.env.resolving_controller,
             source: frame.source_ref(),
@@ -352,8 +352,8 @@ fn entry_x<S: serde::Serializer>(
 }
 
 impl ZoneEntry {
-    fn replacement_frame(&self, controller: PlayerId, source: ObjectId) -> EffectFrame {
-        EffectFrame::from_env(
+    fn replacement_frame(&self, controller: PlayerId, source: ObjectId) -> Frame {
+        Frame::from_env(
             FrameEnv {
                 source_identity: Some(AbilitySource::exact(source)),
                 announced_costs: self
@@ -1486,7 +1486,7 @@ pub(crate) struct PendingEvent {
     /// (CR 614.1a), as the replacement's source controller. Draws among them
     /// carry this event's applied replacements (CR 614.5).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) instead: Option<Box<super::decision::EffectFrame>>,
+    pub(crate) instead: Option<Box<super::decision::Frame>>,
     /// "When you do": the reflexive trigger an applied replacement creates
     /// once this event commits as replaced (CR 603.12).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2466,7 +2466,7 @@ impl Game {
     /// CR 101.2 applies to sacrifices caused by effects, including pile choices.
     pub(super) fn effect_sacrifice(
         &self,
-        frame: &EffectFrame,
+        frame: &Frame,
         permanent: &Permanent,
     ) -> Option<ProposedEvent> {
         if self.opponent_effect_prohibits(
@@ -2537,7 +2537,7 @@ impl Game {
     /// already applied to the original event (CR 614.5).
     pub(super) fn event_with_inherited_replacements(
         &self,
-        frame: &EffectFrame,
+        frame: &Frame,
         binding: EventBinding,
         event: Option<ProposedEvent>,
     ) -> EventBatch {
@@ -4959,7 +4959,7 @@ impl Game {
 
     /// Execute an event whose caller requires an immediate result. Game
     /// operations that can ask a replacement question retain an EventBatch on
-    /// their EffectFrame; this entry point must never turn Pending into success.
+    /// their Frame; this entry point must never turn Pending into success.
     pub(crate) fn apply_immediate_event(&mut self, event: ProposedEvent) -> bool {
         let batch = self.event_batch(EventBinding::None, [event]);
         self.complete_immediate_batch(batch)
@@ -6595,7 +6595,7 @@ impl Game {
             CandidateEffect::Dredge(n) => {
                 let source = candidate.source();
                 let controller = self.state[source].owner;
-                let mut frame = EffectFrame::new(
+                let mut frame = Frame::new(
                     controller,
                     vec![
                         crate::state::ability::Effect::mill(i32::from(*n)),
@@ -7243,7 +7243,7 @@ impl Game {
             | (ProposedEvent::Connive { .. }, ReplacementEffect::ConniveInstead { effects, .. }) => {
                 let source = candidate.source();
                 let controller = self.source_controller(source).unwrap_or(PlayerId(0));
-                let mut frame = EffectFrame::new(controller, effects.clone());
+                let mut frame = Frame::new(controller, effects.clone());
                 frame.bind_source(Some(source), Some(source));
                 if let ProposedEvent::Connive { conniver, .. } = pending.event {
                     frame.remember_exact(conniver);
@@ -8550,7 +8550,7 @@ mod tests {
         use super::{Decision, EntryFace, ReplacementEffect};
         use crate::{
             cards::content_pack::default_content_pack,
-            flow::decision::EffectFrame,
+            flow::decision::Frame,
             state::{
                 ability::{Actor, Whose},
                 predicate::CardPredicate,
@@ -8631,7 +8631,7 @@ mod tests {
             };
             2
         ];
-        let mut frame = EffectFrame::new(active, vec![]);
+        let mut frame = Frame::new(active, vec![]);
         frame.batch = Some(game.event_batch(
             EventBinding::Destroyed,
             [melded, creature].map(|target| ProposedEvent::destroy(target)),

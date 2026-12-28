@@ -1016,7 +1016,7 @@ impl CoupledSearch<'_, '_> {
                         complete_upfront(
                             input.as_mut()?,
                             SuspendedResolution {
-                                frame: caller.frame.clone(),
+                                execution: caller.execution.clone(),
                                 decision: (**activation).clone(),
                             },
                         )?;

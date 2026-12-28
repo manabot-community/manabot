@@ -22,9 +22,9 @@ use crate::{
         cast_permission::{CastPermissions, FaceDownExile, FaceDownViewer, PlayGrant, PlayRoute},
         combat::{AttackTarget, CombatState},
         decision::{
-            AfterNaming, CastOffer, Decision, EffectFrame, FrameCompletion, FrameEnv, FrameResults,
-            FrameScope, Leftover, ManaProduction, OfferedCards, PendingManaBonus, ResolutionTarget,
-            SpendCompletion, SuspendedResolution, TargetIteration,
+            AfterNaming, CastOffer, Decision, Frame, FrameEnv, FrameResults, FrameScope, Leftover,
+            ManaProduction, OfferedCards, PendingManaBonus, ResolutionTarget, ReturnAction,
+            RootCompletion, SpendCompletion, SuspendedResolution, TargetIteration,
         },
         event::{CombatPlayerHit, DamageTarget, GameEvent},
         game::{
@@ -1629,13 +1629,19 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
     }
 
     fn walk_suspended(&mut self, suspended: &SuspendedResolution, is_current: bool) {
-        let SuspendedResolution { frame, decision } = suspended;
-        self.walk_effect_frame(frame);
+        let SuspendedResolution {
+            execution,
+            decision,
+        } = suspended;
+        for frame in execution.callers.iter().chain([&execution.active]) {
+            self.walk_effect_frame(frame);
+        }
+        self.walk_root_completion(&execution.root);
         self.walk_decision(decision, is_current);
     }
 
-    fn walk_effect_frame(&mut self, frame: &EffectFrame) {
-        let EffectFrame {
+    fn walk_effect_frame(&mut self, frame: &Frame) {
+        let Frame {
             env: _,
             scope: _,
             results: _,
@@ -1643,11 +1649,10 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             iteration,
             mana_split: _,
             actor: _,
-            iterating_colors: _,
             targets,
             program: _,
             blocks: _,
-            completion,
+            return_to,
         } = frame;
         let FrameEnv {
             program: _,
@@ -1793,32 +1798,50 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
         self.mark_opt_object(*entered_attached_to);
         self.mark_opt_object(*grantor);
         self.mark_opt_grant_key(*acquired);
-        self.walk_frame_completion(completion);
+        match return_to {
+            ReturnAction::Connive { remaining, .. } => {
+                for &object in remaining {
+                    self.mark_object(object);
+                }
+            }
+            ReturnAction::Event(event) => self.walk_game_event(event),
+            ReturnAction::ManaOutput(output) => self.mark_opt_object(output.source),
+            ReturnAction::Root
+            | ReturnAction::StateBased
+            | ReturnAction::Return
+            | ReturnAction::Selection { .. }
+            | ReturnAction::Pass
+            | ReturnAction::Manifested
+            | ReturnAction::ResolutionPayment
+            | ReturnAction::Resume(_)
+            | ReturnAction::DiscardDuringResolution(_) => {}
+        }
+        if let Some(decision) = return_to.decision() {
+            self.walk_decision(decision, false);
+        }
     }
 
-    fn walk_frame_completion(&mut self, completion: &FrameCompletion) {
+    fn walk_root_completion(&mut self, completion: &RootCompletion) {
         match completion {
-            FrameCompletion::Priority
-            | FrameCompletion::Ability(_)
-            | FrameCompletion::Continue
-            | FrameCompletion::PlayLand { .. }
-            | FrameCompletion::EndTurn => {}
-            FrameCompletion::TurnFaceUp(object) | FrameCompletion::UnlockDoor { object, .. } => {
+            RootCompletion::Priority
+            | RootCompletion::Ability(_)
+            | RootCompletion::Continue
+            | RootCompletion::PlayLand { .. }
+            | RootCompletion::EndTurn => {}
+            RootCompletion::TurnFaceUp(object) | RootCompletion::UnlockDoor { object, .. } => {
                 self.mark_object(*object)
             }
-            FrameCompletion::TakeCompanion(card) => {
+            RootCompletion::TakeCompanion(card) => {
                 self.mark_object(self.game.state.object_of(*card))
             }
-            FrameCompletion::StateBased { next } => self.walk_frame_completion(next),
-            FrameCompletion::CostStep { payment, delve } => {
+            RootCompletion::CostStep { payment, delve } => {
                 self.walk_payment(payment);
                 if let Some(object) = delve {
                     self.mark_object(*object);
                 }
             }
-            FrameCompletion::DiscardDuringResolution(caller) => self.walk_suspended(caller, false),
-            FrameCompletion::Paid { player: _, payment } => self.walk_payment(payment),
-            FrameCompletion::Activated {
+            RootCompletion::Paid { player: _, payment } => self.walk_payment(payment),
+            RootCompletion::Activated {
                 ability,
                 source_after_cost,
                 ..
@@ -1826,32 +1849,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                 self.walk_activated_ability_on_stack(ability);
                 self.mark_opt_object(*source_after_cost);
             }
-            FrameCompletion::Pass(frame) => self.walk_effect_frame(frame),
-            FrameCompletion::Frame(frame)
-            | FrameCompletion::Manifested(frame)
-            | FrameCompletion::Selection(frame)
-            | FrameCompletion::ResolutionPayment(frame) => self.walk_effect_frame(frame),
-            FrameCompletion::Connive {
-                frame, remaining, ..
-            } => {
-                for &object in remaining {
-                    self.mark_object(object);
-                }
-                self.walk_effect_frame(frame);
-            }
-            FrameCompletion::Event { event, frame } => {
-                self.walk_game_event(event);
-                self.walk_effect_frame(frame);
-            }
-            FrameCompletion::Decision(caller) => self.walk_suspended(caller, false),
-            FrameCompletion::ManaOutput(output) => {
-                self.mark_opt_object(output.source);
-                self.walk_effect_frame(&output.caller);
-                if let Some(resume) = &output.resume {
-                    self.walk_decision(resume, false);
-                }
-            }
-            FrameCompletion::Spell { object, attach_to } => {
+            RootCompletion::Spell { object, attach_to } => {
                 self.mark_object(*object);
                 self.mark_opt_object(attach_to.and_then(AttachmentTarget::object));
             }

@@ -10680,7 +10680,7 @@ pub enum AbilityOrigin {
 /// leaves its zone and returns donates a new set.
 ///
 /// Stores slots as `Option<NonZeroU32>` (`slot + 1`) so `GrantKey` stays
-/// compact inline on `EffectFrame` and stack carriers.
+/// compact inline on `Frame` and stack carriers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct GrantKey {
     grantor_plus_one: Option<std::num::NonZeroU32>,

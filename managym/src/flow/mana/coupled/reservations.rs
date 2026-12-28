@@ -167,7 +167,7 @@ fn spending(player: PlayerId, completion: SpendCompletion) -> Decision {
 
 fn suspend(game: &mut Game, decision: Decision) {
     *game.state.suspended_decision_mut() = Some(SuspendedResolution {
-        frame: EffectFrame::new(PLAYER, Vec::new()),
+        execution: Frame::new(PLAYER, Vec::new()).into(),
         decision,
     });
 }

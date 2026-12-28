@@ -11,7 +11,7 @@ use crate::flow::view::View;
 use crate::{
     agent::action::{ActionSpace, ActionSpaceKind, AgentError},
     flow::{
-        decision::{Decision, FrameCompletion, ResolutionRef, SelectionDomain, SpendCompletion},
+        decision::{Decision, ResolutionRef, RootCompletion, SelectionDomain, SpendCompletion},
         game::{Game, PendingChoice},
         proposed_event::LibraryDeparture,
         selection_sampling::HiddenCommitments,
@@ -586,18 +586,15 @@ impl View<'_> {
                     _ => {}
                 },
                 ResolutionRef::Frame(frame) => {
-                    let mut completion = &frame.completion;
-                    while let FrameCompletion::StateBased { next } = completion {
-                        completion = next;
-                    }
-                    let retains_payment = match completion {
-                        FrameCompletion::CostStep { .. } => frame.actor == opponent,
-                        FrameCompletion::Paid { player, .. } => *player == opponent,
-                        FrameCompletion::Activated { ability, .. } => {
-                            ability.controller == opponent
-                        }
-                        _ => false,
-                    };
+                    let retains_payment = frame.callers.is_empty()
+                        && match frame.root {
+                            RootCompletion::CostStep { .. } => frame.actor == opponent,
+                            RootCompletion::Paid { player, .. } => *player == opponent,
+                            RootCompletion::Activated { ability, .. } => {
+                                ability.controller == opponent
+                            }
+                            _ => false,
+                        };
                     if private_choices && retains_payment {
                         return Err(casting_or_activating());
                     }

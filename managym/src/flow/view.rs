@@ -221,7 +221,7 @@ impl Game {
 impl<'a> View<'a> {
     pub(crate) fn frame_references(
         &self,
-        effect: &crate::flow::decision::EffectFrame,
+        effect: crate::flow::decision::FrameRef<'_>,
         parent: Option<&[VisibleReference]>,
     ) -> Vec<VisibleReference> {
         let mut remembered = Vec::with_capacity(effect.scope().remembered.len());
@@ -524,10 +524,8 @@ impl<'a> View<'a> {
         }
         // Announcing the special action shows the creature and its cost
         // before the controller chooses which mana to spend.
-        use super::decision::{FrameCompletion, ResolutionRef};
         let showing = self.game.state.suspended_decision.as_ref().is_some_and(|pending| {
-            pending.continuation().into_iter().any(|part| matches!(part, ResolutionRef::Frame(frame)
-                if matches!(frame.completion, FrameCompletion::TurnFaceUp(id) if id == permanent.object)))
+            matches!(pending.execution.root, super::decision::RootCompletion::TurnFaceUp(id) if id == permanent.object)
         });
         (showing
             || self.shares(permanent.controller)

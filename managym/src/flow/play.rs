@@ -29,7 +29,7 @@ use crate::{
     cards::tokens::public_activation,
     flow::{
         cast_permission::{PlayGrant, PlayPermission, PlayRoute},
-        decision::{CastOffer, EffectFrame, FrameCompletion},
+        decision::{CastOffer, Frame, RootCompletion},
         event::GameEvent,
         game::{
             ActivatedTargeting, ActivationSource, CastAlternative, CastChoiceStep, CastChoices,
@@ -863,7 +863,7 @@ impl Game {
             object,
             CostComponent::mana(cost),
             Announcement::Companion,
-            FrameCompletion::TakeCompanion(card),
+            RootCompletion::TakeCompanion(card),
         )
     }
 
@@ -1836,7 +1836,7 @@ impl Game {
 
     /// What a permanent played under `terms` gains as it enters (CR 611.2a).
     fn play_entry_modifications(&self, player: PlayerId, terms: &PlayTerms) -> Vec<Modification> {
-        let frame = EffectFrame::new(player, Vec::new());
+        let frame = Frame::new(player, Vec::new());
         terms
             .entry_modifications
             .iter()
@@ -1884,7 +1884,7 @@ impl Game {
                 exiled: object,
             });
         }
-        let mut frame = EffectFrame::new(player, Vec::new());
+        let mut frame = Frame::new(player, Vec::new());
         frame.batch = Some(self.event_batch(
             EventBinding::None,
             [self.zone_move_proposal(
@@ -1906,10 +1906,14 @@ impl Game {
                 },
             )],
         ));
-        if let Some(card) = self.state.card_of(object) {
-            frame.completion = FrameCompletion::PlayLand { card, from };
-        }
-        self.run_frame(frame);
+        let root = self
+            .state
+            .card_of(object)
+            .map_or(RootCompletion::Priority, |card| RootCompletion::PlayLand {
+                card,
+                from,
+            });
+        self.run_frame(frame.with_root(root));
     }
 
     pub(crate) fn cast_spell_action(

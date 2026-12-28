@@ -1293,7 +1293,7 @@ fn heuristic_surviving_mana_casts_with_magus_of_the_moon() {
 #[test]
 fn heuristic_surviving_mana_pays_with_imprisoned_land_and_saves_red() {
     use crate::{
-        flow::decision::EffectFrame,
+        flow::decision::Frame,
         state::{
             ability::{EffectValue, PaymentCost},
             mana::{Color, ManaCost},
@@ -1321,7 +1321,7 @@ fn heuristic_surviving_mana_pays_with_imprisoned_land_and_saves_red() {
     assert!(game.attach_permanent_to(aura, ogre));
     game.scenario_force_card_in_hand(player, "Lightning Bolt")
         .unwrap();
-    game.run_frame(EffectFrame::new(
+    game.run_frame(Frame::new(
         player,
         vec![Effect::OptionalPayment {
             cost: Box::new(PaymentCost::Mana(ManaCost::parse("{1}"))),
@@ -1354,7 +1354,7 @@ fn heuristic_surviving_mana_pays_with_imprisoned_land_and_saves_red() {
 #[test]
 fn heuristic_source_reluctance_excludes_plain_intrinsic_mana() {
     use crate::{
-        flow::{decision::EffectFrame, mana::Reluctance},
+        flow::{decision::Frame, mana::Reluctance},
         state::{
             ability::{EffectValue, PaymentCost},
             card::ActivatedAbilityDefinition,
@@ -1420,7 +1420,7 @@ fn heuristic_source_reluctance_excludes_plain_intrinsic_mana() {
             .scenario_force_battlefield(player, "Imprisoned in the Moon", true)
             .unwrap();
         assert!(game.attach_permanent_to(aura, sources[usize::from(order[1] == "Gray Ogre")]));
-        game.run_frame(EffectFrame::new(
+        game.run_frame(Frame::new(
             player,
             vec![Effect::OptionalPayment {
                 cost: Box::new(PaymentCost::Mana(ManaCost::parse("1"))),

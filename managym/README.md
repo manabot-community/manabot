@@ -340,7 +340,8 @@ compute the requested facts from the actual face.
   once per position to share visibility checks across observations, policy input,
   descriptions and sampling. See [viewer roles](../docs/engine.md#observations).
 - **Execution stack** lives in [`Execution`](src/flow/decision.rs)
-  (`frames: Vec<Frame>`, single stack-bottom `root: RootCompletion`). Each
+  with an inline active frame, a `Vec<Frame>` of callers and a single
+  `RootCompletion`. Each
   `Frame` shares invocation metadata through `Arc<FrameEnv>` and splits boxed
   locals by lifetime into `FrameScope` (inherited by child scopes) and
   `FrameResults` (fresh per scope, merged up only by `ReturnAction`).
@@ -2059,7 +2060,7 @@ cards kept on top and keeps the chosen prefix private. The obligation codes
 are 27 for top order and 23 for bottom order. For top order, the mode gives
 the committed prefix length.
 
-`Execution` owns the flat `Vec<Frame>` call stack and its single stack-bottom
+`Execution` owns the active frame, a flat `Vec<Frame>` of callers and a single
 `RootCompletion` (spell cleanup, ability resolution, cost step, priority, and
 similar roots), while each `Frame.return_to` (`ReturnAction`) states how that
 frame hands results back to its parent, resumes a saved caller decision, or

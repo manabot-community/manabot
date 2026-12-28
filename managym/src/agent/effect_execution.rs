@@ -28,8 +28,8 @@ use crate::{
     },
     flow::{
         decision::{
-            pile_members, Decision, DecisionBranch, EffectFrame, FrameCompletion, PileOutcome,
-            ResolutionRef, RetainedDeparture, SpendCompletion,
+            pile_members, Decision, DecisionBranch, FrameRef, PileOutcome, ResolutionRef,
+            RetainedDeparture, ReturnAction, RootCompletion, SpendCompletion,
         },
         event::GameEvent,
         game::{ActivationSource, CastChoices, DivisionParent, Game, HarmonizeTap, PendingChoice},
@@ -847,48 +847,29 @@ impl<'a, 'game> Projection<'a, 'game> {
         }
     }
 
-    fn completion(&mut self, completion: &FrameCompletion) -> Result<(), AgentError> {
-        // Caller frames themselves appear once in the borrowed root-first walk.
-        // A standalone root frame returning to priority retains nothing.
-        match completion {
-            FrameCompletion::Priority => {}
-            FrameCompletion::TurnFaceUp(object) => self.object_id(field::TURN_FACE_UP, *object),
-            FrameCompletion::UnlockDoor { object, .. } => {
-                self.object_id(field::UNLOCK_DOOR, *object)
-            }
-            FrameCompletion::TakeCompanion(card) => self.object_id(
-                field::TAKE_COMPANION,
-                self.visible.game.state.object_of(*card),
-            ),
-            FrameCompletion::Continue | FrameCompletion::PlayLand { .. } => {
-                self.text_field(field::RETURN, field::TURN_ACTION)
-            }
-            FrameCompletion::EndTurn => {
-                self.summary(|| {
-                    "The turn is ending. Cleanup follows the state-based actions.".into()
-                });
-                self.text_field(field::RETURN, field::END_THE_TURN);
-            }
-            FrameCompletion::StateBased { next } => {
+    fn return_action(&mut self, frame: FrameRef<'_>) -> Result<(), AgentError> {
+        match &frame.return_to {
+            ReturnAction::Root => self.completion(frame.root)?,
+            ReturnAction::StateBased => {
                 self.summary(|| "Finish the pending state-based actions before priority.".into());
                 self.text_field(field::RETURN, field::FINISH_STATE_BASED_ACTIONS);
-                self.completion(next)?;
+                self.completion(frame.root)?;
             }
-            FrameCompletion::Connive {
+            ReturnAction::Connive {
                 remaining, count, ..
             } => {
                 self.connive_count(*count);
                 self.objects(field::STILL_TO_CONNIVE, remaining);
             }
-            FrameCompletion::Frame(_)
-            | FrameCompletion::Manifested(_)
-            | FrameCompletion::Selection(_)
-            | FrameCompletion::Pass(_)
-            | FrameCompletion::ResolutionPayment(_) => {
+            ReturnAction::Return
+            | ReturnAction::Manifested
+            | ReturnAction::Selection { .. }
+            | ReturnAction::Pass
+            | ReturnAction::ResolutionPayment => {
                 self.text_field(field::RETURN, field::CALLER_FRAME)
             }
-            FrameCompletion::Decision(_) => self.text_field(field::RETURN, field::SAVED_DECISION),
-            FrameCompletion::ManaOutput(output) => {
+            ReturnAction::Resume(_) => self.text_field(field::RETURN, field::SAVED_DECISION),
+            ReturnAction::ManaOutput(output) => {
                 self.summary(|| "Produce the mana after the remaining costs.".into());
                 self.text_field(field::RETURN, field::PAID_ACTIVATION);
                 self.field(field::PAYER, &output.player);
@@ -904,7 +885,7 @@ impl<'a, 'game> Projection<'a, 'game> {
                 );
                 self.effects(field::REMAINING_INSTRUCTIONS, &output.suffix);
             }
-            FrameCompletion::Event { event, .. } => {
+            ReturnAction::Event(event) => {
                 self.summary(|| {
                     format!(
                         "Complete the {} after these choices.",
@@ -929,11 +910,40 @@ impl<'a, 'game> Projection<'a, 'game> {
                     _ => unreachable!("only operation completion events are retained"),
                 }
             }
-            FrameCompletion::Ability(id) => {
+            ReturnAction::DiscardDuringResolution(_) => {
+                self.text_field(field::RETURN, field::RESUME_DISCARD_PAYMENT)
+            }
+        }
+        Ok(())
+    }
+
+    fn completion(&mut self, completion: &RootCompletion) -> Result<(), AgentError> {
+        // Caller frames themselves appear once in the borrowed root-first walk.
+        // A standalone root frame returning to priority retains nothing.
+        match completion {
+            RootCompletion::Priority => {}
+            RootCompletion::TurnFaceUp(object) => self.object_id(field::TURN_FACE_UP, *object),
+            RootCompletion::UnlockDoor { object, .. } => {
+                self.object_id(field::UNLOCK_DOOR, *object)
+            }
+            RootCompletion::TakeCompanion(card) => self.object_id(
+                field::TAKE_COMPANION,
+                self.visible.game.state.object_of(*card),
+            ),
+            RootCompletion::Continue | RootCompletion::PlayLand { .. } => {
+                self.text_field(field::RETURN, field::TURN_ACTION)
+            }
+            RootCompletion::EndTurn => {
+                self.summary(|| {
+                    "The turn is ending. Cleanup follows the state-based actions.".into()
+                });
+                self.text_field(field::RETURN, field::END_THE_TURN);
+            }
+            RootCompletion::Ability(id) => {
                 self.text_field(field::RETURN, field::FINISH_ABILITY);
                 self.target(field::ABILITY, Target::StackAbility(*id));
             }
-            FrameCompletion::Spell {
+            RootCompletion::Spell {
                 object: object_id,
                 attach_to,
             } => {
@@ -943,10 +953,7 @@ impl<'a, 'game> Projection<'a, 'game> {
                     self.attachment(field::ATTACH_TO, *attachment);
                 }
             }
-            FrameCompletion::DiscardDuringResolution(_) => {
-                self.text_field(field::RETURN, field::RESUME_DISCARD_PAYMENT)
-            }
-            FrameCompletion::CostStep { payment, delve } => {
+            RootCompletion::CostStep { payment, delve } => {
                 self.text_field(field::RETURN, field::RESUME_PAYMENT_AFTER_ITS_COSTS);
                 if let Some(object) = delve {
                     self.object_id(field::DELVE, *object);
@@ -954,7 +961,7 @@ impl<'a, 'game> Projection<'a, 'game> {
                 self.announced_receipt(payment)?;
                 self.payment(payment)?;
             }
-            FrameCompletion::Paid { player, payment } => {
+            RootCompletion::Paid { player, payment } => {
                 self.paid_summary();
                 // Unfinished: the source's own printed cost is paid last.
                 if !payment.receipt.is_empty() {
@@ -964,7 +971,7 @@ impl<'a, 'game> Projection<'a, 'game> {
                 self.field(field::PAYER, player);
                 self.payment(payment)?;
             }
-            FrameCompletion::Activated {
+            RootCompletion::Activated {
                 ability,
                 source_after_cost,
                 cycling,
@@ -2229,7 +2236,7 @@ impl Game {
             match part {
                 ResolutionRef::Frame(effect) => {
                     triggered(
-                        visible.effect_source_reference(effect).definition,
+                        visible.effect_source_reference(effect.frame).definition,
                         effect.env.triggering_amount,
                     );
                     project_frame(&mut out, effect, &parts[index + 1..])?;
@@ -2440,7 +2447,7 @@ fn project_pending_trigger(
 }
 
 /// Decisions following this frame resume with its receipt up to the next frame.
-fn frame_reads_paid_cost(frame: &EffectFrame, following: &[ResolutionRef<'_>]) -> bool {
+fn frame_reads_paid_cost(frame: FrameRef<'_>, following: &[ResolutionRef<'_>]) -> bool {
     let paid = |effects: &[Effect]| ContextMask::effects(effects).reads(ContextMask::PAID_COST);
     if ContextMask::effects(frame.remaining()).reads(ContextMask::PAID_COST)
         || frame
@@ -2466,7 +2473,7 @@ fn frame_reads_paid_cost(frame: &EffectFrame, following: &[ResolutionRef<'_>]) -
 /// either way.
 fn project_frame(
     out: &mut Projection<'_, '_>,
-    effect: &EffectFrame,
+    effect: FrameRef<'_>,
     following: &[ResolutionRef<'_>],
 ) -> Result<(), AgentError> {
     let game = out.visible.game;
@@ -2631,7 +2638,7 @@ fn project_frame(
         }
         out.effects(field::ITERATION_INSTRUCTIONS, &iteration.effects);
     }
-    out.completion(&effect.completion)?;
+    out.return_action(effect)?;
     if let Some(batch) = &effect.batch {
         out.batch(batch);
     }
@@ -3387,6 +3394,7 @@ fn completion_event_words(event: &GameEvent) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    use crate::flow::decision::Frame;
     use crate::state::ability::DamageKind;
     use crate::state::ability::DamageRecipientFilter;
     use crate::state::ability::Per;
@@ -3575,7 +3583,7 @@ mod tests {
         let player = PlayerId(0);
         let source_object = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
         let frame = projected_frame(&game, |out| {
-            out.completion(&FrameCompletion::Activated {
+            out.completion(&RootCompletion::Activated {
                 ability: ActivatedAbilityOnStack {
                     bound: Default::default(),
                     copiable_ability: None,
@@ -3779,7 +3787,7 @@ mod tests {
         target: ObjectId,
         duration: Option<EffectDuration>,
     ) {
-        let mut frame = EffectFrame::new(
+        let mut frame = Frame::new(
             PlayerId(0),
             vec![Effect::BecomeCopy {
                 what: ObjectSelector::This,
@@ -3795,7 +3803,7 @@ mod tests {
     }
 
     fn create_copy(game: &mut Game, source: ObjectId) {
-        let mut frame = EffectFrame::new(
+        let mut frame = Frame::new(
             PlayerId(0),
             vec![Effect::CreateTokenCopy {
                 count: 1.into(),
@@ -4293,13 +4301,14 @@ mod tests {
         .into();
         game.scenario_refresh_priority().unwrap();
         *game.state.cast_caller_mut() = Some(Box::new(SuspendedResolution {
-            frame: EffectFrame {
+            execution: Frame {
                 results: Some(Box::new(crate::flow::decision::FrameResults {
                     moved_from: departed.into_iter().map(RetainedDeparture::new).collect(),
                     ..Default::default()
                 })),
-                ..EffectFrame::new(viewer, Vec::new())
-            },
+                ..Frame::new(viewer, Vec::new())
+            }
+            .into(),
             decision: Decision::Surveil {
                 player: viewer,
                 looked: Vec::new(),
@@ -4468,7 +4477,7 @@ mod tests {
             .unwrap();
 
         let kind = CounterKind::PlusOnePlusOne;
-        let mut effect = EffectFrame::new(
+        let mut effect = Frame::new(
             viewer,
             vec![Effect::PutCounters {
                 on: ObjectSelector::chosen(CardPredicate::creature()),
@@ -4483,7 +4492,7 @@ mod tests {
             .contribute(payer, How::Sacrificed, Toward::Printed);
         game.run_frame(effect);
         let suspended = game.state.suspended_decision.as_ref().unwrap();
-        assert!(!suspended.frame.has_work());
+        assert!(!suspended.execution.has_work());
         assert!(matches!(suspended.decision, Decision::ChooseObject { .. }));
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
 
@@ -4546,7 +4555,7 @@ mod tests {
         payment
             .receipt
             .contribute(resolving, How::Tapped, Toward::Waterbend);
-        let mut frame = EffectFrame::new(viewer, Vec::new());
+        let mut frame = Frame::new(viewer, Vec::new());
         frame
             .env_mut()
             .spent
@@ -4608,7 +4617,7 @@ mod tests {
                     count: Some(1),
                 },
             ];
-            let mut frame = EffectFrame::new(viewer, effects.clone());
+            let mut frame = Frame::new(viewer, effects.clone());
             frame.env_mut().program = effects;
             game.run_frame(frame);
             game.publish_action_space(game.suspended_decision_action_space().unwrap());

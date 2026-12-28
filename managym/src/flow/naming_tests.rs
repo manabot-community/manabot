@@ -12,7 +12,7 @@ use crate::{
     },
     decision::Command,
     flow::{
-        decision::{Decision, EffectFrame, ResolutionTarget},
+        decision::{Decision, Frame, ResolutionTarget},
         game::Game,
         scenario::naming_fixture_vocabulary,
     },
@@ -37,7 +37,7 @@ fn naming_game() -> Game {
         false,
     );
     game.keep_opening_hands();
-    game.run_frame(EffectFrame {
+    game.run_frame(Frame {
         targets: crate::flow::decision::FrameTargets {
             slots: vec![ResolutionTarget {
                 division: 0,
@@ -47,7 +47,7 @@ fn naming_game() -> Game {
             }],
             ..Default::default()
         },
-        ..EffectFrame::new(
+        ..Frame::new(
             PlayerId(0),
             vec![Effect::NameAndExileFromTargetPlayer {
                 player: crate::state::ability::PlayerSelector::target(

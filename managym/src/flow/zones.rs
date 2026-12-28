@@ -12,7 +12,7 @@ use crate::{
     cards::content_pack::default_content_pack,
     experience::PresentationRule,
     flow::{
-        decision::{Decision, EffectFrame, FrameCompletion},
+        decision::{Decision, Frame, RootCompletion},
         event::GameEvent,
         game::{CastChoices, Game},
         identity::{DepartedObject, LatestAppearance, Transition},
@@ -360,7 +360,7 @@ impl Game {
         &mut self,
         player: PlayerId,
     ) -> Option<crate::agent::action::ActionSpace> {
-        use crate::flow::decision::{Decision, EffectFrame, FrameCompletion, SuspendedResolution};
+        use crate::flow::decision::{Decision, Frame, RootCompletion, SuspendedResolution};
         use crate::state::ability::{Effect, ObjectSelector};
         use crate::state::card::Restriction;
         use crate::state::effect::{EffectDuration, Modification};
@@ -380,12 +380,11 @@ impl Game {
                     && !self.cant_become_untapped(*id)
             })
             .find_map(|(id, _)| self.permanent_object(id))?;
-        let mut frame = EffectFrame::new(player, Vec::new());
-        frame.completion = FrameCompletion::Continue;
+        let mut frame = Frame::new(player, Vec::new()).with_root(RootCompletion::Continue);
         frame.bind_source(Some(asked), Some(asked));
         let this = || ObjectSelector::This;
         *self.state.suspended_decision_mut() = Some(SuspendedResolution {
-            frame,
+            execution: frame,
             decision: Decision::ChooseOption {
                 player,
                 options: vec![
@@ -408,7 +407,7 @@ impl Game {
         player: PlayerId,
     ) -> Option<crate::agent::action::ActionSpace> {
         use super::statics::Asker;
-        use crate::flow::decision::{Decision, EffectFrame, FrameCompletion, SuspendedResolution};
+        use crate::flow::decision::{Decision, Frame, RootCompletion, SuspendedResolution};
         use crate::state::card::Restriction;
         use crate::state::{
             ability::{Effect, ObjectSelector},
@@ -480,11 +479,10 @@ impl Game {
                 );
                 continue;
             }
-            let mut frame = EffectFrame::new(player, Vec::new());
-            frame.completion = FrameCompletion::Continue;
+            let mut frame = Frame::new(player, Vec::new()).with_root(RootCompletion::Continue);
             frame.bind_source(Some(source), Some(source));
             *self.state.suspended_decision_mut() = Some(SuspendedResolution {
-                frame,
+                execution: frame,
                 decision: Decision::SelectObjects {
                     origin: crate::flow::decision::SelectionOrigin::UntapLimit,
                     player,
@@ -566,17 +564,16 @@ impl Game {
     /// Draw `amount` cards one at a time (CR 121.2) as a frame of its own:
     /// the turn-based draw (CR 504.1) and draws outside a resolution.
     pub(super) fn run_draws(&mut self, player: PlayerId, amount: usize, draw_step: bool) {
-        let mut frame = EffectFrame::new(player, Vec::new());
+        let mut frame = Frame::new(player, Vec::new());
         frame.batch = Some(self.draw_instruction(&frame, [(player, amount)], draw_step));
-        frame.completion = FrameCompletion::Continue;
-        self.run_frame(frame);
+        self.run_frame(frame.with_root(RootCompletion::Continue));
     }
 
     /// CR 702.94a: as `player` draws `card`, the first card they've drawn
     /// this turn, each miracle it has lets them reveal it. The reveal's linked
     /// trigger then offers the cast at that miracle's cost. The returned frame
     /// asks before any further draw.
-    pub(crate) fn miracle_reveals(&self, player: PlayerId, card: ObjectId) -> Option<EffectFrame> {
+    pub(crate) fn miracle_reveals(&self, player: PlayerId, card: ObjectId) -> Option<Frame> {
         let mut reveals = Vec::new();
         let mut offer = |cost: &ManaCost| {
             let cast = CastWindow {
@@ -617,7 +614,7 @@ impl Game {
         if reveals.is_empty() {
             return None;
         }
-        let mut frame = EffectFrame::new(player, reveals);
+        let mut frame = Frame::new(player, reveals);
         frame.env_mut().source_identity = Some(AbilitySource::exact(card));
         Some(frame)
     }
@@ -662,7 +659,7 @@ impl Game {
     /// as a whole before its first draw is proposed (CR 121.2a).
     pub(super) fn draw_instruction(
         &self,
-        frame: &EffectFrame,
+        frame: &Frame,
         instruction: impl IntoIterator<Item = (PlayerId, usize)>,
         draw_step: bool,
     ) -> EventBatch {
@@ -683,7 +680,7 @@ impl Game {
     /// starts from each seat's draws this turn when the instruction began.
     pub(crate) fn draw_batch(
         &self,
-        frame: &EffectFrame,
+        frame: &Frame,
         mut owed: VecDeque<(PlayerId, usize)>,
         start: [u32; 2],
         applied: Vec<(PlayerId, ReplacementId)>,

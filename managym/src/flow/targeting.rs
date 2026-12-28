@@ -7,7 +7,7 @@ use serde::ser::SerializeMap;
 use crate::{
     agent::action::{Action, ActionSpace, ActionSpaceKind, AgentError},
     flow::{
-        decision::EffectFrame,
+        decision::Frame,
         game::{
             ActivatedTargeting, ActivationSource, CastChoices, DivisionParent, Game, PendingChoice,
             SpellTargeting,
@@ -641,7 +641,7 @@ impl Game {
         )) {
             return None;
         }
-        let frame = EffectFrame::at_announcement(context.controller, None, context.x, false);
+        let frame = Frame::at_announcement(context.controller, None, context.x, false);
         let equipment = self.cost_objects(
             context.controller,
             context.identity.map(AbilitySource::object),
@@ -726,7 +726,7 @@ impl Game {
     fn target_limit(&self, context: TargetContext, clause: BoundClause) -> (usize, Option<i32>) {
         let mut max = clause.max_for(context.x, context.announced_costs);
         let announcement = || {
-            let mut frame = EffectFrame::at_announcement(
+            let mut frame = Frame::at_announcement(
                 context.controller,
                 context
                     .identity
@@ -1197,7 +1197,7 @@ impl Game {
         move |target| {
             !chosen.clone().any(|previous| previous == target)
                 && requirement.total_mana_value_at_most().is_none_or(|limit| {
-                    let frame = EffectFrame::at_announcement(controller, None, x, false);
+                    let frame = Frame::at_announcement(controller, None, x, false);
                     let total: u32 = chosen
                         .clone()
                         .chain([target])

@@ -20,7 +20,7 @@ use crate::{
     flow::{
         combat::AttackTarget,
         combat_actions::AttackObligation,
-        decision::EffectFrame,
+        decision::Frame,
         game::{Game, Revisions, TrackedState},
         history_reads::HistoryMask,
         layers::{
@@ -85,7 +85,7 @@ pub(crate) enum Asker<'a> {
     /// A chosen-type check fails until that choice exists on the copy.
     PendingSpell(&'a PrintedCharacteristics),
     /// A resolving frame. A frame made by the rules can have no source.
-    Frame(&'a EffectFrame),
+    Frame(&'a Frame),
     /// An ability predicate evaluated without a retained source.
     /// The catalog audit rejects source relations in this authored slot.
     SourceNotKept,
@@ -2069,7 +2069,7 @@ impl Game {
                 && ability.has_dynamic_mana_output()
                 && ability.mana_exile().is_none()
             {
-                let mut frame = EffectFrame::new(permanent.controller, Vec::new());
+                let mut frame = Frame::new(permanent.controller, Vec::new());
                 frame.bind_source(Some(permanent.object), Some(permanent.object));
                 ability.mana_parts().and_then(|(output, _)| {
                     self.current_mana_output(output, &frame, permanent.chosen.as_deref())
@@ -2638,7 +2638,7 @@ impl Game {
 
     pub(super) fn card_this_way_matches(
         &self,
-        frame: &EffectFrame,
+        frame: &Frame,
         object: ObjectId,
         predicate: &CardPredicate,
         asker: Asker<'_>,
@@ -3507,7 +3507,7 @@ impl Game {
         // and the triggering spell is the object a cast-history count is
         // measured against (CR 601.2i).
         let frame = has_frame.then(|| {
-            EffectFrame::for_remembered(
+            Frame::for_remembered(
                 super::decision::FrameEnv {
                     context: triggering,
                     source_identity: Some(crate::state::game_object::AbilitySource::exact(source)),
@@ -3534,7 +3534,7 @@ impl Game {
         &self,
         condition: &Condition,
         controller: PlayerId,
-        frame: Option<&EffectFrame>,
+        frame: Option<&Frame>,
     ) -> bool {
         self.condition_holds(
             condition,
@@ -3555,7 +3555,7 @@ impl Game {
         &self,
         condition: &Condition,
         controller: PlayerId,
-        frame: Option<&EffectFrame>,
+        frame: Option<&Frame>,
         source: Option<ObjectId>,
         triggering: Option<super::value::TriggeringContext>,
     ) -> bool {
@@ -3568,7 +3568,7 @@ impl Game {
         &self,
         condition: &Condition,
         controller: PlayerId,
-        frame: Option<&EffectFrame>,
+        frame: Option<&Frame>,
         source: Option<ObjectId>,
         triggering: Option<super::value::TriggeringContext>,
         announced: Option<&crate::state::stack_object::AnnouncedCosts>,
@@ -3877,7 +3877,7 @@ impl Game {
                 another,
                 predicate,
             } => frame
-                .and_then(EffectFrame::primary_target)
+                .and_then(Frame::primary_target)
                 .is_some_and(|target| match target {
                     Target::Permanent(id) => {
                         let allows = |object, target_controller, owner| {
@@ -4091,7 +4091,7 @@ impl Game {
             ),
             Condition::TargetCardExiled(predicate) => {
                 let Some(Target::GraveyardCard(object)) =
-                    frame.and_then(EffectFrame::primary_target)
+                    frame.and_then(Frame::primary_target)
                 else {
                     return false;
                 };
@@ -5698,11 +5698,11 @@ mod cache_tests {
             game.scenario_force_battlefield(player, "Sol Ring", true)
                 .unwrap()
         });
-        let mut frame = EffectFrame::new(player, vec![]);
+        let mut frame = Frame::new(player, vec![]);
         frame.remember_exact(game.permanent_object(first).unwrap());
         let remembered = &mut frame.scope_mut().remembered;
         remembered.push(remembered[0].clone());
-        let shares = |game: &Game, frame: &EffectFrame| {
+        let shares = |game: &Game, frame: &Frame| {
             game.condition_holds(
                 &Condition::ObjectsShareName {
                     of: Box::new(ObjectSelector::Remembered),

@@ -18,8 +18,8 @@ use crate::flow::view::View;
 use crate::{
     flow::{
         decision::{
-            CastOffer, Decision, EffectFrame, FrameCompletion, OfferedCards, ResolutionRef,
-            SelectionDomain, SpendCompletion, SuspendedResolution,
+            CastOffer, Decision, Frame, OfferedCards, ResolutionRef, ReturnAction, SelectionDomain,
+            SpendCompletion, SuspendedResolution,
         },
         game::{Game, GameState},
         proposed_event::{EventBatch, LibraryDeparture, ProposedEvent},
@@ -459,7 +459,7 @@ impl Game {
     pub(crate) fn capture_bindings(
         &self,
         what: &ObjectSelector,
-        frame: &EffectFrame,
+        frame: &Frame,
     ) -> Vec<ObjectBinding> {
         let mut objects = self.select(what, frame);
         // CR 603.10a, 608.2h: a look-back trigger remembers what the
@@ -569,22 +569,9 @@ impl Game {
     /// the suspended continuation, outermost first.
     pub(crate) fn captured_bindings(&self) -> impl Iterator<Item = &ObjectBinding> {
         let frames = self
-            .state
-            .cast_caller
-            .as_deref()
-            .into_iter()
-            .chain(self.state.suspended_decision.as_ref())
-            .flat_map(|suspended| {
-                suspended
-                    .callers()
-                    .filter_map(|(frame, _)| {
-                        let captures = frame.new_captures();
-                        (!captures.is_empty()).then_some(captures)
-                    })
-                    .collect::<smallvec::SmallVec<[_; 4]>>()
-                    .into_iter()
-                    .rev()
-            });
+            .suspended_resolutions()
+            .flat_map(|suspended| suspended.callers().rev())
+            .map(|(frame, _)| frame.new_captures());
         self.state.trigger_bindings().chain(frames.flatten())
     }
 
@@ -593,11 +580,8 @@ impl Game {
         self.state
             .suspended_decision
             .iter()
-            .flat_map(|suspended| suspended.callers())
-            .filter_map(|(frame, _)| frame.batch.as_ref())
-            .collect::<smallvec::SmallVec<[_; 2]>>()
-            .into_iter()
-            .rev()
+            .flat_map(|suspended| suspended.callers().rev())
+            .filter_map(|(frame, _)| frame.frame.batch.as_ref())
     }
 
     /// Objects outside public zones that every player sees: prospective
@@ -1210,11 +1194,26 @@ impl Game {
         suspended: &mut SuspendedResolution,
         rebinding: &Rebinding<'_>,
     ) {
-        self.rebind_frame_selection(&mut suspended.frame, rebinding);
+        let stack = &mut suspended.execution;
+        for frame in stack.callers.iter_mut().chain([&mut stack.active]) {
+            self.rebind_frame_selection(frame, rebinding);
+            match &mut frame.return_to {
+                ReturnAction::Resume(decision)
+                | ReturnAction::DiscardDuringResolution(decision) => {
+                    self.rebind_decision_selection(decision, rebinding)
+                }
+                ReturnAction::ManaOutput(output) => {
+                    if let Some(resume) = &mut output.resume {
+                        self.rebind_decision_selection(resume, rebinding);
+                    }
+                }
+                _ => {}
+            }
+        }
         self.rebind_decision_selection(&mut suspended.decision, rebinding);
     }
 
-    fn rebind_frame_selection(&self, frame: &mut EffectFrame, rebinding: &Rebinding<'_>) {
+    fn rebind_frame_selection(&self, frame: &mut Frame, rebinding: &Rebinding<'_>) {
         // Eligibility belongs to the joint mapping, not this alias's selector.
         // A selection from Remembered has no zone marker of its own, and a
         // child may remember or otherwise alias a selected exact object.
@@ -1262,41 +1261,6 @@ impl Game {
                     })
                     .collect();
             }
-        }
-        self.rebind_completion_selection(&mut frame.completion, rebinding);
-    }
-
-    fn rebind_completion_selection(
-        &self,
-        completion: &mut FrameCompletion,
-        rebinding: &Rebinding<'_>,
-    ) {
-        match completion {
-            FrameCompletion::Pass(parent) => {
-                self.rebind_frame_selection(std::sync::Arc::make_mut(parent), rebinding)
-            }
-            FrameCompletion::Frame(parent)
-            | FrameCompletion::Manifested(parent)
-            | FrameCompletion::Selection(parent)
-            | FrameCompletion::ResolutionPayment(parent)
-            | FrameCompletion::Connive { frame: parent, .. }
-            | FrameCompletion::Event { frame: parent, .. } => {
-                self.rebind_frame_selection(parent, rebinding)
-            }
-            FrameCompletion::Decision(parent)
-            | FrameCompletion::DiscardDuringResolution(parent) => {
-                self.rebind_suspended_selection(parent, rebinding)
-            }
-            FrameCompletion::ManaOutput(output) => {
-                self.rebind_frame_selection(&mut output.caller, rebinding);
-                if let Some(resume) = &mut output.resume {
-                    self.rebind_decision_selection(resume, rebinding);
-                }
-            }
-            FrameCompletion::StateBased { next } => {
-                self.rebind_completion_selection(next, rebinding)
-            }
-            _ => {}
         }
     }
 

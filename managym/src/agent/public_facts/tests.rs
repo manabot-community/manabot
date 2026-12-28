@@ -1231,7 +1231,7 @@ fn public_facts_sacrificed_source_has_no_commit_board_role() {
 #[test]
 fn public_facts_resolution_payment_records_waterbend_taps() {
     use crate::{
-        flow::decision::EffectFrame,
+        flow::decision::Frame,
         state::ability::{Effect, PaymentCost},
     };
 
@@ -1242,7 +1242,7 @@ fn public_facts_resolution_payment_records_waterbend_taps() {
         .unwrap();
     let creature_id = game.permanent_event_ref(creature).unwrap().entity;
     game.enable_public_facts();
-    game.run_frame(EffectFrame::new(
+    game.run_frame(Frame::new(
         player,
         vec![Effect::OptionalPayment {
             cost: Box::new(PaymentCost::waterbend(1)),
@@ -1279,7 +1279,7 @@ fn public_facts_resolution_payment_records_waterbend_taps() {
 #[test]
 fn public_facts_resolution_sacrifice_records_the_committed_board() {
     use crate::{
-        flow::decision::EffectFrame,
+        flow::decision::Frame,
         state::{
             ability::{Effect, PaymentCost},
             card::SacrificeCost,
@@ -1294,7 +1294,7 @@ fn public_facts_resolution_sacrifice_records_the_committed_board() {
         .unwrap();
     let creature_id = game.permanent_event_ref(creature).unwrap().entity;
     game.enable_public_facts();
-    game.run_frame(EffectFrame::new(
+    game.run_frame(Frame::new(
         player,
         vec![Effect::OptionalPayment {
             cost: Box::new(PaymentCost::Sacrifice(SacrificeCost {
@@ -1441,7 +1441,7 @@ fn public_facts_blocker_bindings_change_with_assignments() {
 #[test]
 fn public_facts_private_scry_order_is_invariant() {
     use crate::{
-        flow::decision::{EffectFrame, FrameCompletion},
+        flow::decision::{Frame, RootCompletion},
         state::ability::Effect,
     };
 
@@ -1451,9 +1451,8 @@ fn public_facts_private_scry_order_is_invariant() {
     root.enable_public_facts();
     let pair = [false, true].map(|reverse| {
         let mut game = root.rollback_snapshot();
-        let mut frame = EffectFrame::new(player, vec![Effect::scry(2)]);
-        frame.completion = FrameCompletion::Continue;
-        game.run_frame(frame);
+        let frame = Frame::new(player, vec![Effect::scry(2)]);
+        game.run_frame(frame.with_root(RootCompletion::Continue));
         for _ in 0..2 {
             game.publish_action_space(game.suspended_decision_action_space().unwrap());
             let space = game.action_space().unwrap();
@@ -1479,7 +1478,7 @@ fn public_facts_private_scry_order_is_invariant() {
     assert_eq!(pair[0], pair[1]);
 
     let mut branch = root.rollback_snapshot();
-    branch.run_frame(EffectFrame::new(player, vec![Effect::scry(2)]));
+    branch.run_frame(Frame::new(player, vec![Effect::scry(2)]));
     for to_bottom in [true, false] {
         branch.publish_action_space(branch.suspended_decision_action_space().unwrap());
         choose(
@@ -1496,14 +1495,14 @@ fn public_facts_private_scry_order_is_invariant() {
 #[test]
 fn public_facts_surveil_commits_counts_and_the_public_graveyard() {
     use crate::{
-        flow::decision::EffectFrame,
+        flow::decision::Frame,
         state::ability::{Effect, ObjectSelector},
     };
 
     let mut game = ready_game(false, DecklistMode::Closed);
     let player = game.active_player();
     game.enable_public_facts();
-    game.run_frame(EffectFrame::new(
+    game.run_frame(Frame::new(
         player,
         vec![
             Effect::surveil(3),

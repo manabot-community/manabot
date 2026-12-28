@@ -2,7 +2,7 @@ use super::*;
 use crate::{
     agent::action::Action,
     flow::{
-        decision::{Decision, EffectFrame, ManaProduction},
+        decision::{Decision, Frame, ManaProduction},
         payment::{CostComponent, PaymentProgress},
     },
     state::{
@@ -98,7 +98,7 @@ fn rollout_auto_mana_preserves_optional_pay_or_decline_and_finishes_spending() {
         .mana_pool_mut(player)
         .add(&Mana::parse("UUGG"), None);
     game.continue_resolution(
-        EffectFrame::new(player, Vec::new()),
+        Frame::new(player, Vec::new()),
         Some(Decision::Payment(PaymentProgress::new(
             player,
             vec![CostComponent::mana(ManaCost::parse("{2}"))],
@@ -215,7 +215,7 @@ fn rollout_auto_mana_pays_a_coupled_waterbend_restored_mid_payment() {
         game.scenario_force_battlefield(player, "Gray Ogre", true)
             .unwrap();
     }
-    game.run_frame(EffectFrame::new(
+    game.run_frame(Frame::new(
         player,
         vec![Effect::OptionalPayment {
             cost: Box::new(PaymentCost::waterbend(2)),

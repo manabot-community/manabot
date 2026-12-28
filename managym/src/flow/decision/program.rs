@@ -1,7 +1,7 @@
 //! A block changes the interpretation of "you" or the chosen color. Only
 //! the suffix and that binding need saving. Targets, scope and results stay
 //! live throughout, including across decisions and nested child scopes.
-use super::EffectFrame;
+use super::Frame;
 use crate::state::{
     ability::Effect, bound_program::BoundSegment, game_object::PlayerId, mana::Color,
     permanent::ValueChoice,
@@ -69,7 +69,7 @@ pub(crate) struct Block {
     pub(crate) return_to: BlockReturn,
 }
 
-impl EffectFrame {
+impl Frame {
     pub(crate) fn programs(&self) -> impl Iterator<Item = (Option<BlockReturn>, &FrameProgram)> {
         std::iter::once((None, &self.program)).chain(
             self.blocks
@@ -111,12 +111,11 @@ impl EffectFrame {
             color = Some(next);
             iterating = true;
         }
-        self.bind_color(color, iterating);
+        self.bind_color(color);
     }
 
-    fn bind_color(&mut self, color: Option<Color>, iterating: bool) {
+    fn bind_color(&mut self, color: Option<Color>) {
         self.scope_mut().chosen_value = color.map(|color| Box::new(ValueChoice::Color(color)));
-        self.iterating_colors = iterating;
     }
 
     pub(super) fn leave_block(&mut self) -> bool {
@@ -126,7 +125,7 @@ impl EffectFrame {
         self.program = block.suffix;
         match block.return_to {
             BlockReturn::PopForPlayer(actor) => self.actor = actor,
-            BlockReturn::NextColor { color, iterating } => self.bind_color(color, iterating),
+            BlockReturn::NextColor { color, .. } => self.bind_color(color),
         }
         true
     }

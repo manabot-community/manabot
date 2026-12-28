@@ -176,7 +176,7 @@ fn production_totals_preserve_first_modes_classes_and_trigger_choices() {
 #[test]
 fn announced_payment_owes_life_after_mana_across_nested_callers() {
     use crate::flow::{
-        decision::{Decision, EffectFrame, SpendCompletion, SuspendedResolution},
+        decision::{Decision, Frame, SpendCompletion, SuspendedResolution},
         game::{ActivationSource, Game, PendingChoice},
         payment::{CostComponent, Operation, Payment},
     };
@@ -261,7 +261,7 @@ fn announced_payment_owes_life_after_mana_across_nested_callers() {
             },
         ] {
             *game.state.suspended_decision_mut() = Some(SuspendedResolution {
-                frame: EffectFrame::new(player, vec![]),
+                execution: Frame::new(player, vec![]).into(),
                 decision,
             });
             let model = game.payment_model(player, None);

@@ -10,7 +10,7 @@ use crate::{
     agent::action::AgentError,
     flow::{
         cast_permission::{FaceDownExile, FaceDownViewer},
-        decision::{Decision, EffectFrame},
+        decision::{Decision, Frame},
         event::GameEvent,
         game::{Game, GameState, TrackedState},
         proposed_event::LibraryDeparture,
@@ -416,7 +416,7 @@ impl Game {
         &mut self,
         object: ObjectId,
         previous: ObjectId,
-        frame: &EffectFrame,
+        frame: &Frame,
     ) {
         let owner = self.state[object].owner;
         let definition = self.state[object].definition_id;

@@ -11,7 +11,7 @@ use crate::{
     agent::action::{Action, ActionSpaceKind, AgentError},
     flow::{
         decision::{
-            CastOffer, Decision, EffectFrame, ManaProduction, ManaUpfrontActivation, OfferedCards,
+            CastOffer, Decision, Frame, ManaProduction, ManaUpfrontActivation, OfferedCards,
             SuspendedResolution,
         },
         game::{ActivationSource, Game, PendingChoice},
@@ -360,7 +360,7 @@ fn resolving_cast_payornot_mana_ability() {
         .mana_pool_mut(player)
         .add(&Mana::parse("2"), None);
     game.continue_resolution(
-        EffectFrame::new(player, vec![Effect::gain_life(1)]),
+        Frame::new(player, vec![Effect::gain_life(1)]),
         Some(Decision::CastDuringResolution {
             player,
             offer: CastOffer::new(OfferedCards::Zone(ZoneType::Hand)),
@@ -1572,10 +1572,8 @@ fn ordinary_mana_boards_stay_on_the_pure_solver() {
             game.scenario_force_battlefield(player, name, true).unwrap();
         }
         if matches!(first, "Badgermole Cub" | "Air Nomad Legacy") {
-            let mut frame =
-                EffectFrame::new(player, vec![Effect::create_tokens("token.treasure", 1)]);
-            frame.completion = crate::flow::decision::FrameCompletion::Continue;
-            game.run_frame(frame);
+            let frame = Frame::new(player, vec![Effect::create_tokens("token.treasure", 1)]);
+            game.run_frame(frame.with_root(crate::flow::decision::RootCompletion::Continue));
         }
         assert!(
             game.can_pay_with_mana_abilities(player, &ManaCost::parse(cost), None),
@@ -2433,7 +2431,7 @@ fn mana_counter_cost_preserves_enclosing_payment() {
             );
             payment.committed = true;
             game.continue_resolution(
-                EffectFrame::new(player, Vec::new()),
+                Frame::new(player, Vec::new()),
                 Some(Decision::Payment(payment)),
             );
             game.tick().unwrap();
@@ -2523,7 +2521,7 @@ fn declinable_ward_with_life_allows_floating_mana() {
         .mana_pool_mut(player)
         .add(&Mana::parse("2"), None);
     game.continue_resolution(
-        EffectFrame::new(player, Vec::new()),
+        Frame::new(player, Vec::new()),
         Some(Decision::Payment(PaymentProgress::new(
             player,
             vec![
@@ -3213,7 +3211,7 @@ fn pending_mana_activation_reserves_its_counter() {
     game.state.change_counters(permanent, kind, 1);
     assert!(!game.can_activate_mana_ability(player, permanent, 0));
     *game.state.suspended_decision_mut() = Some(SuspendedResolution {
-        frame: EffectFrame::new(player, Vec::new()),
+        execution: Frame::new(player, Vec::new()).into(),
         decision: Decision::ManaUpfront {
             player,
             permanent,
@@ -3926,7 +3924,7 @@ fn rockets_could_produce_all_colors_without_funding() {
     let artifacts =
         ManaTypeSource::CouldProduce(Box::new(CardPredicate::card_type(CardType::Artifact)));
     assert_eq!(
-        game.mana_types(&artifacts, &EffectFrame::new(player, Vec::new())),
+        game.mana_types(&artifacts, &Frame::new(player, Vec::new())),
         crate::flow::mana::mana_types_of(&Mana::parse("WUBRG"))
     );
 }
@@ -3947,7 +3945,7 @@ fn player_counter_payment_checks_the_whole_cost_and_spends_once() {
         game.keep_opening_hands();
         game.state.change_player_counters(player, energy, balance);
         game.continue_resolution(
-            EffectFrame::new(player, Vec::new()),
+            Frame::new(player, Vec::new()),
             Some(Decision::Payment(PaymentProgress::new(
                 player,
                 parts.clone(),

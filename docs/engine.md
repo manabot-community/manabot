@@ -6341,10 +6341,11 @@ triggers again at pre-priority stabilization.
 A single instruction can make several changes between checks. The untap step
 also has no mid-step check.
 
-**Execution frames.** A suspended resolution owns one flat
-`Execution { frames: Vec<Frame>, root: RootCompletion }` call stack in
-[`flow/decision.rs`](../managym/src/flow/decision.rs) instead of nested parent
-pointers. [`FrameProgram`](../managym/src/flow/decision/program.rs) reads a
+**Execution frames.** A suspended resolution owns one
+[`Execution`](../managym/src/flow/decision.rs). It keeps the active `Frame`
+inline, interrupted callers in a flat `Vec<Frame>` and a single
+`RootCompletion`. A resolution without child scopes allocates no caller stack.
+[`FrameProgram`](../managym/src/flow/decision/program.rs) reads a
 single unmodified segment through its shared `BoundSegment` and a program
 counter. Lowering target clauses, joining segments or inserting a branch
 uses an owned queue of the remaining instructions.
@@ -6357,11 +6358,13 @@ moved and `CountersPut` accumulates across colors. The v61 projections encode
 block boundaries as `Effect::RestoreController` and `Effect::BindColor` for
 `0.4.x` compatibility.
 
-Scope frames (`Selection`, `NextTarget`, `Pass`, `Connive`, `Event`,
-`Manifested`, `ResolutionPayment`, `StateBased`, `Resume`, `Return`) share
-immutable invocation metadata via `Arc<FrameEnv>`, clone
-`Option<Box<FrameScope>>` down, start `Option<Box<FrameResults>>` empty, and
-merge results back only through their `ReturnAction`.
+Child scopes inherit `FrameScope` and share invocation metadata through
+`Arc<FrameEnv>`. They start with fresh `FrameResults`. Selection and event
+scopes retain the latest movement, and selections also inherit counter results.
+A target loop keeps its remaining subjects on the interrupted frame.
+`ReturnAction` describes what to hand back, which decision to resume or
+which cost to finish. A nested payment interrupts the enclosing ability
+until its caller resumes.
 [`state/hash.rs`](../managym/src/state/hash.rs) projects the stack to the v61
 JSON layout so `MATCH_STATE_HASH_VERSION = 61` digests and `PolicyInput` rows
 stay identical.

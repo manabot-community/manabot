@@ -7,7 +7,7 @@ use crate::state::cost_modification::{CostModification, CostSubject};
 use crate::{
     agent::action::Action,
     flow::{
-        decision::{Decision, EffectFrame},
+        decision::{Decision, Frame},
         game::Game,
         mana::PaymentMask,
         payment::{
@@ -82,7 +82,7 @@ fn pay_during_resolution(game: &mut Game, mana: &str, life: u32) {
     let mut payment = PaymentProgress::new(PAYER, owed, Vec::new(), Vec::new());
     payment.committed = true;
     game.continue_resolution(
-        EffectFrame::new(PAYER, Vec::new()),
+        Frame::new(PAYER, Vec::new()),
         Some(Decision::Payment(payment)),
     );
     game.tick().unwrap();
@@ -1587,9 +1587,8 @@ fn delve_with_combat_and_cast_rules_uses_the_pure_solver() {
     game.keep_opening_hands();
     put(&mut game, "Teval, Arbiter of Virtue");
     let ovika = put(&mut game, "Ovika, Enigma Goliath");
-    let mut spirits = EffectFrame::new(PAYER, vec![Effect::create_tokens("token.spirit", 1)]);
-    spirits.completion = crate::flow::decision::FrameCompletion::Continue;
-    game.run_frame(spirits);
+    let spirits = Frame::new(PAYER, vec![Effect::create_tokens("token.spirit", 1)]);
+    game.run_frame(spirits.with_root(crate::flow::decision::RootCompletion::Continue));
     for _ in 0..10 {
         put(&mut game, "Forest");
         put_in_graveyard(&mut game, "Forest");
@@ -2659,7 +2658,7 @@ fn coupled_sacrifice_history_counts_a_treasure_token() {
         .into(),
         ..Default::default()
     }];
-    game.run_frame(EffectFrame::new(
+    game.run_frame(Frame::new(
         PAYER,
         vec![Effect::create_tokens("token.treasure", 1)],
     ));
@@ -3167,7 +3166,7 @@ fn coupled_resolution_waterbend_offers_fixed_taps_in_both_modes() {
         );
         payment.committed = true;
         game.continue_resolution(
-            EffectFrame::new(PAYER, Vec::new()),
+            Frame::new(PAYER, Vec::new()),
             Some(Decision::Payment(payment)),
         );
         game.tick().unwrap();
@@ -4760,7 +4759,7 @@ fn forage_availability_tracks_reserved_food_and_partial_exile() {
     let food = game.permanent_object(food).unwrap();
     let first = put_in_graveyard(&mut game, "Forest");
     put_in_graveyard(&mut game, "Forest");
-    let frame = EffectFrame::new(PAYER, Vec::new());
+    let frame = Frame::new(PAYER, Vec::new());
     let payable = |game: &Game, exiled, receipt: &PaymentReceipt| {
         game.can_pay_component(
             PAYER,

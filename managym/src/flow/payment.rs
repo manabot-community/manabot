@@ -18,8 +18,8 @@ use crate::{
     cards::names::{NameOption, NameScope},
     flow::{
         decision::{
-            Decision, EffectFrame, FrameCompletion, FrameEnv, ResolutionRef, SpendCompletion,
-            SuspendedResolution,
+            Decision, Execution, Frame, FrameEnv, ResolutionRef, ReturnAction, RootCompletion,
+            SpendCompletion, SuspendedResolution,
         },
         event::GameEvent,
         game::{serialize_announced_ability, ActivationSource, CastChoices, Game, PendingChoice},
@@ -1817,8 +1817,8 @@ impl Game {
         }
     }
 
-    pub(crate) fn cost_frame(&self, player: PlayerId, source: Option<ObjectId>) -> EffectFrame {
-        let mut frame = EffectFrame::new(player, Vec::new());
+    pub(crate) fn cost_frame(&self, player: PlayerId, source: Option<ObjectId>) -> Frame {
+        let mut frame = Frame::new(player, Vec::new());
         frame.bind_source(source, source);
         frame
     }
@@ -1874,7 +1874,7 @@ impl Game {
         &'a self,
         player: PlayerId,
         source: Option<ObjectId>,
-        frame: &'a EffectFrame,
+        frame: &'a Frame,
         receipt: &PaymentReceipt,
         owed: &[CostComponent],
     ) -> impl Iterator<Item = ObjectId> + 'a {
@@ -1896,7 +1896,7 @@ impl Game {
         &self,
         player: PlayerId,
         source: Option<ObjectId>,
-        frame: &EffectFrame,
+        frame: &Frame,
         component: &CostComponent,
         receipt: &PaymentReceipt,
         owed: &[CostComponent],
@@ -2367,7 +2367,7 @@ impl Game {
         &self,
         player: PlayerId,
         source: Option<ObjectId>,
-        frame: &EffectFrame,
+        frame: &Frame,
         component: &CostComponent,
         receipt: &PaymentReceipt,
     ) -> bool {
@@ -2528,7 +2528,7 @@ impl Game {
     fn opponent_effect_bars_components(
         &self,
         payment: &PaymentProgress,
-        resolving: &EffectFrame,
+        resolving: &Frame,
         components: &[CostComponent],
     ) -> bool {
         if payment.entry.is_some() {
@@ -2556,7 +2556,7 @@ impl Game {
     pub(crate) fn can_pay_remaining_tail(
         &self,
         payment: &PaymentProgress,
-        resolving: &EffectFrame,
+        resolving: &Frame,
     ) -> bool {
         if !self.can_pay_player_counter_components(payment.player, &payment.owed)
             || self.opponent_effect_bars_components(payment, resolving, &payment.owed)
@@ -2605,7 +2605,7 @@ impl Game {
     pub(crate) fn resolving_tap_source(
         &self,
         payment: &PaymentProgress,
-        resolving: &EffectFrame,
+        resolving: &Frame,
     ) -> Option<PermanentId> {
         let source = payment.entry.or_else(|| resolving.source_ref())?;
         let permanent = self.state.permanent_of(source)?;
@@ -2620,8 +2620,8 @@ impl Game {
     fn resolution_payment_frame<'a>(
         &self,
         payment: &PaymentProgress,
-        resolving: &'a EffectFrame,
-    ) -> (Option<ObjectId>, std::borrow::Cow<'a, EffectFrame>) {
+        resolving: &'a Frame,
+    ) -> (Option<ObjectId>, std::borrow::Cow<'a, Frame>) {
         let source = payment.entry.or_else(|| resolving.source_ref());
         let frame = match payment.entry {
             Some(_) => std::borrow::Cow::Owned(self.cost_frame(payment.player, source)),
@@ -2633,7 +2633,7 @@ impl Game {
     pub(super) fn can_select_payment_object(
         &self,
         payment: &PaymentProgress,
-        resolving: &EffectFrame,
+        resolving: &Frame,
         object: ObjectId,
     ) -> bool {
         let Some(component) = payment.current() else {
@@ -2670,7 +2670,7 @@ impl Game {
     pub(crate) fn payment_object_choices(
         &self,
         payment: &PaymentProgress,
-        resolving: &EffectFrame,
+        resolving: &Frame,
     ) -> Vec<ObjectId> {
         let Some(component) = payment.current() else {
             return Vec::new();
@@ -2711,7 +2711,7 @@ impl Game {
     pub(crate) fn can_pay_payment_branch(
         &self,
         payment: &PaymentProgress,
-        resolving: &EffectFrame,
+        resolving: &Frame,
         branch: &[CostComponent],
     ) -> bool {
         let (source, frame) = self.resolution_payment_frame(payment, resolving);
@@ -2731,7 +2731,7 @@ impl Game {
     pub(crate) fn advance_resolution_payment(
         &mut self,
         mut payment: PaymentProgress,
-        frame: EffectFrame,
+        frame: Execution,
     ) {
         if payment.waterbends() {
             payment.waterbend = true;
@@ -2777,7 +2777,7 @@ impl Game {
     pub(crate) fn finish_resolution_payment(
         &mut self,
         payment: PaymentProgress,
-        mut frame: EffectFrame,
+        mut frame: Execution,
     ) {
         if let Some(key) = payment.spends {
             self.spend_once_each_turn(key);
@@ -2820,24 +2820,27 @@ impl Game {
         frame.prepend_effects(payment.if_paid.into_iter());
         if cost_events.is_empty() {
             if !matches!(
-                frame.completion,
-                FrameCompletion::TurnFaceUp(_) | FrameCompletion::UnlockDoor { .. }
+                frame.active_root(),
+                Some(RootCompletion::TurnFaceUp(_) | RootCompletion::UnlockDoor { .. })
             ) {
                 self.record_public_resolution_payment(payment.player, &payment.receipt);
             }
             self.run_frame(frame);
         } else {
-            self.run_frame(EffectFrame {
-                batch: Some(self.event_batch(EventBinding::None, cost_events)),
-                completion: FrameCompletion::ResolutionPayment(Box::new(frame)),
-                ..EffectFrame::from_env(
-                    FrameEnv {
-                        spent: payment.receipt,
-                        ..FrameEnv::new(payment.player)
-                    },
-                    Vec::new(),
-                )
-            });
+            frame.push(
+                Frame {
+                    batch: Some(self.event_batch(EventBinding::None, cost_events)),
+                    ..Frame::from_env(
+                        FrameEnv {
+                            spent: payment.receipt,
+                            ..FrameEnv::new(payment.player)
+                        },
+                        Vec::new(),
+                    )
+                },
+                ReturnAction::ResolutionPayment,
+            );
+            self.run_frame(frame);
         }
     }
 }
@@ -2849,16 +2852,16 @@ impl Game {
         object: ObjectId,
         cost: CostComponent,
         announcement: super::knowledge::Announcement,
-        completion: FrameCompletion,
+        completion: RootCompletion,
     ) -> Result<(), AgentError> {
         self.announce(announcement, |game| {
-            let mut frame = EffectFrame::new(player, Vec::new());
+            let mut frame = Frame::new(player, Vec::new());
             frame.bind_source(Some(object), Some(object));
-            frame.completion = completion;
+            let frame = frame.with_root(completion);
             let mut payment = PaymentProgress::new(player, vec![cost], vec![], vec![]);
             payment.committed = true;
             *game.state.suspended_decision_mut() = Some(SuspendedResolution {
-                frame,
+                execution: frame,
                 decision: Decision::Payment(payment),
             });
             Ok(())
@@ -3555,7 +3558,7 @@ impl Game {
     fn counter_costs_payable(
         &self,
         parts: &[impl Borrow<CostComponent>],
-        frame: &EffectFrame,
+        frame: &Frame,
         receipt: &PaymentReceipt,
         picked: Option<(ObjectId, CounterKind)>,
     ) -> bool {
@@ -3640,7 +3643,7 @@ impl Game {
     fn counter_choices(
         &self,
         parts: &[CostComponent],
-        frame: &EffectFrame,
+        frame: &Frame,
         receipt: &PaymentReceipt,
         object: ObjectId,
     ) -> Vec<CounterKind> {
@@ -3679,7 +3682,7 @@ impl Game {
     pub(crate) fn resolution_counter_choices(
         &self,
         payment: &PaymentProgress,
-        resolving: &EffectFrame,
+        resolving: &Frame,
         object: ObjectId,
     ) -> Vec<CounterKind> {
         let (_, frame) = self.resolution_payment_frame(payment, resolving);
@@ -4171,7 +4174,7 @@ impl Game {
         player: PlayerId,
         source: Option<ObjectId>,
         cost: &'a TapCost,
-        frame: &'a EffectFrame,
+        frame: &'a Frame,
     ) -> impl Iterator<Item = ObjectId> + 'a {
         self.tap_cost_candidates(
             player,
@@ -4245,15 +4248,19 @@ impl Game {
         objects: impl IntoIterator<Item = ObjectId>,
         caller: Box<SuspendedResolution>,
     ) -> Result<(), AgentError> {
-        self.run_payment_frame(EffectFrame {
-            batch: Some(self.discard_batch(
-                EventBinding::ThisWay,
-                DiscardCause::effect(&caller.frame),
-                objects,
-            )),
-            completion: FrameCompletion::DiscardDuringResolution(caller),
-            ..EffectFrame::new(player, Vec::new())
-        })
+        let mut frame = caller.execution;
+        frame.push(
+            Frame {
+                batch: Some(self.discard_batch(
+                    EventBinding::ThisWay,
+                    DiscardCause::effect(&frame),
+                    objects,
+                )),
+                ..Frame::new(player, Vec::new())
+            },
+            ReturnAction::DiscardDuringResolution(Box::new(caller.decision)),
+        );
+        self.run_execution(frame)
     }
 
     /// Pay the component being paid with `object`. Crew and saddle reserve
@@ -4774,7 +4781,7 @@ impl Game {
             player,
             cost,
             SpendCompletion::Announced(*payment),
-            EffectFrame::new(player, Vec::new()),
+            Frame::new(player, Vec::new()),
         )
     }
 
@@ -4797,14 +4804,16 @@ impl Game {
         self.commit_announced_taps(player, &payment)?;
         let batch = self.announced_cost_batch(&payment.receipt, counters, events);
         payment.stage = CostStage::ChosenCostsMade;
-        self.run_payment_frame(EffectFrame {
-            batch: Some(batch),
-            completion: FrameCompletion::CostStep {
+        self.run_execution(
+            Frame {
+                batch: Some(batch),
+                ..Frame::new(player, Vec::new())
+            }
+            .with_root(RootCompletion::CostStep {
                 payment: Box::new(payment),
                 delve: Some(object),
-            },
-            ..EffectFrame::new(player, Vec::new())
-        })
+            }),
+        )
     }
 
     /// Reserve the chosen arrival if it reached the graveyard, then resume payment.
@@ -5036,11 +5045,11 @@ impl Game {
         let life = payment.life();
         self.pay_life_cost(player, life, &mut payment.receipt);
         let tap = payment.owes(&CostComponent::Source(How::Tapped));
-        let mut frame = EffectFrame::new(player, Vec::new());
-        frame.completion = match payment.operation {
+        let mut frame = Frame::new(player, Vec::new());
+        let root = match payment.operation {
             Operation::Spell { .. } => {
                 frame.batch = Some(self.announced_cost_batch(&payment.receipt, counters, chosen));
-                FrameCompletion::Paid { player, payment }
+                RootCompletion::Paid { player, payment }
             }
             Operation::Activation {
                 source,
@@ -5180,7 +5189,7 @@ impl Game {
                     chosen.into_iter().chain(source_costs),
                 ));
                 ability.paid = payment.receipt;
-                FrameCompletion::Activated {
+                RootCompletion::Activated {
                     ability,
                     cycling,
                     exhaust,
@@ -5191,7 +5200,7 @@ impl Game {
                 }
             }
         };
-        self.run_frame(frame);
+        self.run_frame(frame.with_root(root));
         Ok(())
     }
 

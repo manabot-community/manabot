@@ -24,7 +24,7 @@ use crate::{
     flow::{
         combat::{AttackTarget, CombatState, DeclarationKind},
         decision::{
-            Decision, EffectFrame, FrameCompletion, FrameEnv, ResolutionTarget, SelectionOrigin,
+            Decision, Frame, FrameEnv, ResolutionTarget, RootCompletion, SelectionOrigin,
             SuspendedResolution,
         },
         game::{Game, GameProcedure},
@@ -896,7 +896,7 @@ impl Game {
         };
         let identity = AbilitySource::exact(source);
         let x = i32::from(item.announced.x.unwrap_or_default());
-        let mut frame = EffectFrame::from_env(
+        let frame = Frame::from_env(
             FrameEnv {
                 source_identity: Some(identity),
                 ability_face: Some(definition_id),
@@ -906,7 +906,7 @@ impl Game {
             },
             Vec::new(),
         );
-        frame.completion = FrameCompletion::Continue;
+        let mut frame = frame.with_root(RootCompletion::Continue);
         let requirements = bound.requirements();
         match (
             requirements.as_ref(),
@@ -948,7 +948,10 @@ impl Game {
         let decision = self
             .execute_frame_effect(effect, &mut frame)
             .ok_or_else(unmatched)?;
-        *self.state.suspended_decision_mut() = Some(SuspendedResolution { frame, decision });
+        *self.state.suspended_decision_mut() = Some(SuspendedResolution {
+            execution: frame,
+            decision,
+        });
         self.suspended_decision_action_space().ok_or_else(unmatched)
     }
 

@@ -3878,7 +3878,7 @@ impl Observation {
                     _ => {}
                 }
                 let source = suspended
-                    .and_then(|s| s.frame.source())
+                    .and_then(|s| s.execution.source())
                     .or_else(|| game.pending_choice.as_ref()?.focus_object(game));
                 visible.source_focus(source).into_iter().collect()
             }
@@ -4284,7 +4284,7 @@ mod focus_tests {
     #[test]
     fn pending_ability_focus_respects_the_chooser_and_has_no_off_stack_fallback() {
         use crate::{
-            flow::{decision::EffectFrame, turn::PlayerControl},
+            flow::{decision::Frame, turn::PlayerControl},
             state::{
                 ability::{Effect, PlayerControlDuration},
                 game_object::PlayerId,
@@ -4294,7 +4294,7 @@ mod focus_tests {
         let mut game = focus_game();
         let source = game.state.zones.zone_objects(ZoneType::Hand, owner)[0];
         let id = game.state[source].id.0 as i32;
-        let mut frame = EffectFrame::new(
+        let mut frame = Frame::new(
             player,
             vec![Effect::ChooseOne {
                 options: vec![vec![Effect::gain_life(1)], vec![Effect::gain_life(2)]],
@@ -4341,7 +4341,7 @@ mod focus_tests {
         use crate::{
             agent::action::Action,
             flow::{
-                decision::{Decision, EffectFrame},
+                decision::{Decision, Frame},
                 proposed_event::{EventBinding, ZoneEntry},
             },
             state::{
@@ -4364,7 +4364,7 @@ mod focus_tests {
                 then: Vec::new(),
             }];
         let entry = game.zone_move_proposal(token, ZoneType::Battlefield, ZoneEntry::default());
-        let mut frame = EffectFrame::new(player, Vec::new());
+        let mut frame = Frame::new(player, Vec::new());
         frame.batch = Some(game.event_batch(EventBinding::None, [entry]));
         game.run_frame(frame);
         assert!(matches!(
@@ -5134,7 +5134,7 @@ mod tests {
     fn graveyard_lessons_count_each_card_once_during_a_pending_entry() {
         use crate::{
             agent::env::{Env, RestoreOptions},
-            flow::{decision::EffectFrame, proposed_event::EventBinding},
+            flow::{decision::Frame, proposed_event::EventBinding},
         };
 
         let (first, second) = (PlayerId(0), PlayerId(1));
@@ -5172,7 +5172,7 @@ mod tests {
         let copy =
             game.create_spell_copy(game.state[source].clone(), id, second, ZoneType::Graveyard);
 
-        let mut frame = EffectFrame::new(first, vec![]);
+        let mut frame = Frame::new(first, vec![]);
         let entry = game.zone_move_proposal(voice, ZoneType::Battlefield, ZoneEntry::default());
         frame.batch = Some(game.event_batch(EventBinding::None, [entry]));
         game.run_frame(frame);

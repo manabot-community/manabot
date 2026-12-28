@@ -203,7 +203,7 @@ fn walk_values(
                     }
                     ("OpeningHandReveal", "program") => Needs::RESOLUTION,
                     // A delayed trigger checks its condition with the frame
-                    // that created it (`EffectFrame::for_delayed_check`).
+                    // that created it (`Frame::for_delayed_check`).
                     ("CreateDelayedTrigger", "intervening_if") => Needs::RESOLUTION,
                     ("Triggered", "intervening_if") if binds_announced_x(&fields["condition"]) => {
                         Needs::SOURCE
@@ -211,7 +211,7 @@ fn walk_values(
                             .union(Needs::ANNOUNCED_X)
                     }
                     // A batched entry trigger checks its condition over "those
-                    // creatures" (CR 603.4, `EffectFrame::for_remembered`).
+                    // creatures" (CR 603.4, `Frame::for_remembered`).
                     ("Triggered", "intervening_if")
                         if fields["condition"]
                             .pointer("/EntersTheBattlefield/per")

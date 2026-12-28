@@ -1184,14 +1184,14 @@ impl Game {
             .suspended_decision
             .as_ref()
             .and_then(|suspended| {
-                let frame = &suspended.frame;
+                let frame = &suspended.execution;
                 let resolving = self.state.stack_objects.iter().rev().find(|stacked| {
-                    match (frame.completion.root(), stacked) {
-                        (crate::flow::decision::FrameCompletion::Ability(id), _) => {
+                    match (frame.current().resolution_root(), stacked) {
+                        (Some(crate::flow::decision::RootCompletion::Ability(id)), _) => {
                             stacked.id() == *id
                         }
                         (
-                            crate::flow::decision::FrameCompletion::Spell { object, .. },
+                            Some(crate::flow::decision::RootCompletion::Spell { object, .. }),
                             crate::state::stack_object::StackObject::Spell(spell),
                         ) => spell.object == *object,
                         _ => false,
@@ -1265,7 +1265,7 @@ impl Game {
                 }) = payment.current()
                 {
                     let kind = self
-                        .resolution_counter_choices(payment, &suspended.frame, *object)
+                        .resolution_counter_choices(payment, &suspended.execution, *object)
                         .into_iter()
                         .find(|kind| *kind as usize == mode)?;
                     return Some(format!(
@@ -1627,7 +1627,7 @@ impl Game {
                     kind,
                     amount: EffectValue::Fixed(amount),
                 }] => {
-                    let frame = &self.state.suspended_decision.as_ref()?.frame;
+                    let frame = &self.state.suspended_decision.as_ref()?.execution;
                     let object = frame.scope().remembered.first()?.object;
                     Some(format!(
                         "Put {amount} {} counter{} on {}",
@@ -3113,7 +3113,7 @@ impl Game {
                 }
             }
             Action::TurnFaceUp { player, object } => {
-                use super::decision::FrameCompletion;
+                use super::decision::RootCompletion;
                 if self.state.zones.holder_in(*object, ZoneType::Command) == Some(*player) {
                     if self.state.priority.holder != *player
                         || !self.hidden_agenda(*object, *player)
@@ -3154,7 +3154,7 @@ impl Game {
                     *object,
                     cost,
                     super::knowledge::Announcement::TurnFaceUp,
-                    FrameCompletion::TurnFaceUp(*object),
+                    RootCompletion::TurnFaceUp(*object),
                 )
             }
             Action::UnlockDoor { .. } | Action::LockDoor { .. }
@@ -3170,7 +3170,7 @@ impl Game {
                 object,
                 door,
             } => {
-                use super::decision::FrameCompletion;
+                use super::decision::RootCompletion;
                 if self.state.priority.holder != *player
                     || !self.can_cast_sorceries(*player)
                     || self
@@ -3189,7 +3189,7 @@ impl Game {
                     *object,
                     CostComponent::mana(cost),
                     super::knowledge::Announcement::UnlockDoor,
-                    FrameCompletion::UnlockDoor {
+                    RootCompletion::UnlockDoor {
                         object: *object,
                         door: *door,
                     },
@@ -4061,12 +4061,12 @@ mod identity_tests {
 
     #[test]
     fn priority_play_grants_share_terms_but_keep_distinct_land_plays() {
-        use crate::{flow::decision::EffectFrame, state::permission::PlayDuration};
+        use crate::{flow::decision::Frame, state::permission::PlayDuration};
         use std::sync::Arc;
         let deck = BTreeMap::from([("Island".into(), 40)]);
         let (mut game, player, hand) = priority_hand(deck, "Island", PhaseKind::PrecombatMain);
         // Exceed the inline capacity and keep every appearance in issue order.
-        game.run_frame(EffectFrame::new(
+        game.run_frame(Frame::new(
             player,
             Effect::exile_top_to_play(17, PlayDuration::ThisTurn),
         ));
@@ -4679,7 +4679,7 @@ mod identity_tests {
         let pays_energy = cost == PlayCost::PayCountersManaValue(energy);
         use crate::{
             agent::observation::Observation,
-            flow::decision::{CastOffer, Decision, EffectFrame, OfferedCards, SuspendedResolution},
+            flow::decision::{CastOffer, Decision, Frame, OfferedCards, SuspendedResolution},
             state::card::SpellProfile,
         };
         let deck = BTreeMap::from([
@@ -4720,7 +4720,7 @@ mod identity_tests {
             profile: SpellProfile::Adventure,
         };
         game.state.suspended_decision = Some(SuspendedResolution {
-            frame: EffectFrame::new(player, vec![]),
+            execution: Frame::new(player, vec![]).into(),
             decision: Decision::CastDuringResolution {
                 player,
                 spends: None,
@@ -4797,7 +4797,7 @@ mod identity_tests {
     /// creates several keeps its count. Either keeps how the token enters.
     #[test]
     fn a_mode_creating_tokens_names_its_count() {
-        use crate::flow::decision::{EffectFrame, SuspendedResolution};
+        use crate::flow::decision::{Frame, SuspendedResolution};
 
         let mut game = Game::new(
             vec![
@@ -4810,7 +4810,7 @@ mod identity_tests {
         game.keep_opening_hands();
         let player = PlayerId(0);
         *game.state.suspended_decision_mut() = Some(SuspendedResolution {
-            frame: EffectFrame::new(player, vec![]),
+            execution: Frame::new(player, vec![]).into(),
             decision: Decision::ChooseOption {
                 player,
                 options: vec![

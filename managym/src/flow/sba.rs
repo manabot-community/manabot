@@ -4,7 +4,7 @@
 use crate::{
     experience::PresentationRule,
     flow::{
-        decision::{EffectFrame, FrameCompletion},
+        decision::{Frame, RootCompletion},
         event::GameEvent,
         game::{Game, GameOutcome, GameProcedure, LossCauses},
         proposed_event::{EventBinding, EventCause, ProposedEvent},
@@ -399,12 +399,10 @@ impl Game {
                         self.presentation_rule(object, rule);
                     }
                 }
-                let mut frame = EffectFrame::new(self.active_player(), Vec::new());
+                let mut frame = Frame::new(self.active_player(), Vec::new());
                 frame.batch = Some(batch);
-                frame.completion = FrameCompletion::StateBased {
-                    next: Box::new(FrameCompletion::Continue),
-                };
-                self.run_frame(frame);
+                frame.return_to = super::decision::ReturnAction::StateBased;
+                self.run_frame(frame.with_root(RootCompletion::Continue));
                 return if self.state.suspended_decision.is_some() {
                     SbaProgress::Pending
                 } else {
@@ -783,7 +781,7 @@ mod tests {
     use crate::{
         agent::observation::Observation,
         flow::{
-            decision::EffectFrame,
+            decision::Frame,
             event::GameEvent,
             game::{Game, GameOutcome},
             proposed_event::ZoneEntry,
@@ -859,7 +857,7 @@ mod tests {
             game.take_observation_events();
 
             if let Some((player, effect)) = instruction {
-                game.run_frame(EffectFrame::new(player, vec![effect]));
+                game.run_frame(Frame::new(player, vec![effect]));
             } else {
                 game.scenario_set_life(seats[1], 0);
                 game.tick().unwrap();

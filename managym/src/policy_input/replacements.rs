@@ -13,7 +13,7 @@ use crate::{
         tokens::{copiable_definition_tokens_unchecked, name_value, TokenKind},
     },
     flow::{
-        decision::{AfterNaming, Decision, EffectFrame, FrameCompletion},
+        decision::{AfterNaming, Decision, Execution, RootCompletion},
         proposed_event::{
             CandidateEffect, DiscardCause, EventBatch, EventBinding, MemberQuestion,
             ProposedDamageTarget, ProposedEvent, ReplacementCandidate, ReplacementFocus,
@@ -264,7 +264,7 @@ impl Projection<'_> {
     /// both during a replacement order and while choosing a resolving mode.
     pub(super) fn event_prompt<'frame>(
         &mut self,
-        frame: &'frame EffectFrame,
+        frame: &'frame Execution,
     ) -> Result<&'frame ProposedEvent, PolicyInputError> {
         let batch = frame
             .batch
@@ -353,17 +353,18 @@ impl Projection<'_> {
                 let mut source = frame.source();
                 if let Some(discard) = entry.discard {
                     let (cause, player) = discard.cause_and_player();
-                    source = match (discard, &frame.completion) {
+                    source = match (discard, frame.active_root()) {
                         (DiscardCause::Effect { source, .. }, _) => source,
-                        (DiscardCause::Cost(_), FrameCompletion::CostStep { payment, .. }) => {
+                        (DiscardCause::Cost(_), Some(RootCompletion::CostStep { payment, .. })) => {
                             self.view.game.payment_source_object(&payment.operation)
                         }
-                        (DiscardCause::Cost(_), FrameCompletion::Paid { payment, .. }) => {
+                        (DiscardCause::Cost(_), Some(RootCompletion::Paid { payment, .. })) => {
                             self.view.game.payment_source_object(&payment.operation)
                         }
-                        (DiscardCause::Cost(_), FrameCompletion::Activated { ability, .. }) => {
-                            Some(ability.source_object)
-                        }
+                        (
+                            DiscardCause::Cost(_),
+                            Some(RootCompletion::Activated { ability, .. }),
+                        ) => Some(ability.source_object),
                         _ => source,
                     };
                     terms.push(EventWord::Discard.word());
@@ -472,7 +473,7 @@ impl Projection<'_> {
 
     pub(super) fn entry_copy(
         &mut self,
-        frame: &EffectFrame,
+        frame: &Execution,
         replacement_index: usize,
         actions: &[Action],
     ) -> Result<(), PolicyInputError> {
@@ -502,7 +503,7 @@ impl Projection<'_> {
 
     pub(super) fn entry_attack(
         &mut self,
-        frame: &EffectFrame,
+        frame: &Execution,
         actions: &[Action],
     ) -> Result<(), PolicyInputError> {
         self.event_prompt(frame)?;
@@ -518,7 +519,7 @@ impl Projection<'_> {
 
     pub(super) fn entry_order(
         &mut self,
-        frame: &EffectFrame,
+        frame: &Execution,
         questions: &[MemberQuestion],
         actions: &[Action],
     ) -> Result<(), PolicyInputError> {
@@ -650,7 +651,7 @@ impl Projection<'_> {
 
     pub(super) fn name_card(
         &mut self,
-        frame: &EffectFrame,
+        frame: &Execution,
         decision: &Decision,
         actions: &[Action],
     ) -> Result<(), PolicyInputError> {
@@ -719,7 +720,7 @@ impl Projection<'_> {
     /// stack by now, so recipients and destination carry the choice.
     pub(super) fn redirection_allocation(
         &mut self,
-        frame: &EffectFrame,
+        frame: &Execution,
         allocation: &crate::flow::proposed_event::RedirectionAllocation,
         actions: &[Action],
     ) -> Result<(), PolicyInputError> {
@@ -782,7 +783,7 @@ impl Projection<'_> {
     /// Only published actions are offers: a payment can exclude some candidates.
     pub(super) fn replacement_order(
         &mut self,
-        frame: &EffectFrame,
+        frame: &Execution,
         candidates: &[ReplacementCandidate],
         actions: &[Action],
     ) -> Result<(), PolicyInputError> {
