@@ -519,6 +519,12 @@ impl ExecutionNote for CastChoices {
             LeaveStack::ExileInsteadOfGraveyard => {
                 facts.push("exiled instead of going to a graveyard".into());
             }
+            LeaveStack::BottomOfLibraryInsteadOfGraveyard => {
+                facts.push(
+                    "put on the bottom of its owner's library instead of going to a graveyard"
+                        .into(),
+                );
+            }
         }
         if facts.is_empty() {
             "normal".into()
@@ -667,7 +673,9 @@ impl ExecutionNote for CostComponent {
                 color.note(),
                 predicate.note()
             ),
-            Self::CollectEvidence { min_value, value } => {
+            Self::CollectEvidence {
+                min_value, value, ..
+            } => {
                 format!("collect evidence {min_value} ({value} mana value so far)")
             }
             Self::ExileFromGraveyardCardTypes {

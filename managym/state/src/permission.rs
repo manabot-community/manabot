@@ -535,4 +535,7 @@ pub enum LeaveStack {
     Exile,
     /// Exile instead of moving from the stack to a graveyard.
     ExileInsteadOfGraveyard,
+    /// "Put it on the bottom of its owner's library instead of into a
+    /// graveyard" (CR 614.1a).
+    BottomOfLibraryInsteadOfGraveyard,
 }

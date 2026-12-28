@@ -283,9 +283,10 @@ pub(crate) enum EntryFace {
     /// with that face up (CR 712.9, 712.10). It never transforms.
     ModalBack,
     /// A face-down nameless 2/2 creature (CR 708.2a): a manifest
-    /// (CR 701.40a) or a resolving face-down spell (CR 702.37c).
+    /// (CR 701.40a) or a resolving face-down morph spell (CR 702.37c).
     FaceDown,
-    /// A face-down 2/2 creature with ward {2}: a cloaked card (CR 701.58a).
+    /// A face-down 2/2 creature with ward {2}: a cloaked card (CR 701.58a) or a
+    /// resolving face-down disguise spell (CR 702.168a).
     Cloaked,
     /// This card and `partner` enter melded as the `result` card
     /// (CR 701.42a, 713.6).
@@ -308,6 +309,7 @@ impl EntryFace {
         match profile {
             SpellProfile::BackFace if card.retained_base().1.modal_back => Self::ModalBack,
             SpellProfile::BackFace => Self::Transformed,
+            SpellProfile::FaceDown if card.retained_base().1.disguise().is_some() => Self::Cloaked,
             SpellProfile::FaceDown => Self::FaceDown,
             _ => Self::Front,
         }
@@ -3638,23 +3640,39 @@ impl Game {
                     }
                 }
                 if let Some((object_id, controller)) = pending.sacrifice {
-                    let was_food = self.recorded_object_matches_predicate(
-                        object_id,
-                        &CardPredicate::subtype("Food"),
-                        Asker::Rules,
-                    );
-                    let facts: &[PlayerHistoryFact] = if was_food {
-                        &[
-                            PlayerHistoryFact::PermanentsSacrificed,
-                            PlayerHistoryFact::FoodsSacrificed,
-                        ]
-                    } else {
-                        &[PlayerHistoryFact::PermanentsSacrificed]
-                    };
-                    let history = self.state.record_players(controller, facts);
+                    let (was_food, was_artifact) =
+                        if let Some(id) = self.state.permanent_of(object_id) {
+                            self.with_layer_board(|board| {
+                                let view = board.view(id);
+                                (view.has_subtype("Food"), view.types.is_artifact())
+                            })
+                        } else if let Some(lki) = self.object_lki(object_id) {
+                            let facts = &lki.battlefield;
+                            (
+                                facts.subtypes.iter().any(|s| s == "Food"),
+                                facts.types.is_artifact(),
+                            )
+                        } else {
+                            let face = self.state.source_base(object_id).1;
+                            (face.has_subtype("Food"), face.types.is_artifact())
+                        };
+                    let mut facts = [PlayerHistoryFact::PermanentsSacrificed; 3];
+                    let mut recorded = 1;
+                    if was_food {
+                        facts[recorded] = PlayerHistoryFact::FoodsSacrificed;
+                        recorded += 1;
+                    }
+                    if was_artifact {
+                        facts[recorded] = PlayerHistoryFact::ArtifactsSacrificed;
+                        recorded += 1;
+                    }
+                    let history = self.state.record_players(controller, &facts[..recorded]);
                     super::turn::saturating_bump(&mut history.permanents_sacrificed, 1);
                     if was_food {
                         super::turn::saturating_bump(&mut history.foods_sacrificed, 1);
+                    }
+                    if was_artifact {
+                        super::turn::saturating_bump(&mut history.artifacts_sacrificed, 1);
                     }
                     self.emit(GameEvent::PermanentSacrificed {
                         object_id,
@@ -5541,6 +5559,25 @@ impl Game {
                 ));
             }
             use crate::state::permission::LeaveStack;
+            if graveyard
+                && spell
+                    .is_some_and(|s| s.leave_stack == LeaveStack::BottomOfLibraryInsteadOfGraveyard)
+            {
+                out.push(ReplacementCandidate::rule(
+                    object,
+                    &face.replacement_effects,
+                    1,
+                    ReplacementEffect::GraveyardInstead {
+                        what: GraveyardMover::This,
+                        to: ReplacementZone::OwnerLibrary {
+                            end: Some(LibraryEnd::Bottom),
+                            reveal: false,
+                        },
+                        counter: None,
+                        linked: false,
+                    },
+                ));
+            }
             if spell.is_some_and(|s| {
                 s.leave_stack == LeaveStack::Exile
                     || graveyard && s.leave_stack == LeaveStack::ExileInsteadOfGraveyard

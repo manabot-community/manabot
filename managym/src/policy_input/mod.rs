@@ -571,6 +571,9 @@ impl Projection<'_> {
             LeaveStack::ExileInsteadOfGraveyard => {
                 Some(replacements::exile_instead_of_graveyard()?)
             }
+            LeaveStack::BottomOfLibraryInsteadOfGraveyard => {
+                Some(replacements::bottom_of_library_instead_of_graveyard()?)
+            }
             route => Some(program(&route)?),
         };
         self.nodes[node].programs.extend(consequence);

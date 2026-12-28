@@ -2972,3 +2972,1744 @@ mod deadly_cover_up {
         assert_eq!(zone_of(&s, forest), Some(ZoneType::Exile));
     }
 }
+
+/// Karlov Manor Clue Equipment, Food Equipment, and library-leaving enchantments.
+mod part_1_compositions {
+    use crate::support::{
+        game::{five_color_setup, move_card, plant_in_graveyard, put_onto_battlefield, Scenario},
+        inspect::{keywords, permanent_named, zone_of},
+        play::{activate, cast, resolve_top, settle, spend_colorless},
+    };
+    use managym::state::{
+        card::Keyword,
+        game_object::{PermanentId, Target},
+        player::ManaPayment,
+        zone::ZoneType,
+    };
+
+    fn board(names: &[&str]) -> Scenario {
+        let mut s = five_color_setup(names);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s
+    }
+
+    fn pt(s: &Scenario, id: PermanentId) -> (i32, i32) {
+        let c = s.game().characteristics(id);
+        (c.power, c.toughness)
+    }
+
+    fn equip(s: &mut Scenario, gear: PermanentId, index: usize, to: PermanentId) {
+        activate(s, gear, index);
+        assert!(s.choose_target(Target::Permanent(to)));
+        settle(s);
+    }
+
+    fn deploy(name: &str) -> (Scenario, PermanentId, PermanentId) {
+        let mut s = board(&[name, "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        cast(&mut s, name);
+        settle(&mut s);
+        let gear = permanent_named(&s, name);
+        (s, gear, giant)
+    }
+
+    #[test]
+    fn clue_equipment_sacrifices_itself_to_draw() {
+        for name in ["Candlestick", "Knife", "Lead Pipe", "Rope", "Wrench"] {
+            let (mut s, gear, _) = deploy(name);
+            let hand = s.zone_size(0, ZoneType::Hand);
+            activate(&mut s, gear, 0);
+            settle(&mut s);
+            assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1, "{name}");
+            assert_eq!(
+                s.zone_size(0, ZoneType::Battlefield),
+                1,
+                "{name} is sacrificed, leaving only the giant"
+            );
+        }
+    }
+
+    #[test]
+    fn equipment_grants_its_printed_bonuses() {
+        let (mut s, gear, giant) = deploy("Lead Pipe");
+        equip(&mut s, gear, 1, giant);
+        assert_eq!(pt(&s, giant), (5, 3));
+        let (mut s, gear, giant) = deploy("Rope");
+        equip(&mut s, gear, 1, giant);
+        assert_eq!(pt(&s, giant), (4, 5));
+        assert!(keywords(&s, giant).has(Keyword::Reach));
+        let (mut s, gear, giant) = deploy("Wrench");
+        equip(&mut s, gear, 1, giant);
+        assert_eq!(pt(&s, giant), (4, 4));
+        assert!(keywords(&s, giant).has(Keyword::Vigilance));
+        let (mut s, gear, giant) = deploy("Krovod Haunch");
+        equip(&mut s, gear, 1, giant);
+        assert_eq!(pt(&s, giant), (5, 3));
+    }
+
+    #[test]
+    fn knife_bonus_applies_only_on_its_controllers_turn() {
+        let (mut s, gear, giant) = deploy("Knife");
+        equip(&mut s, gear, 1, giant);
+        assert_eq!(pt(&s, giant), (4, 3));
+        assert!(keywords(&s, giant).has(Keyword::FirstStrike));
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+        assert_eq!(pt(&s, giant), (3, 3));
+        assert!(!keywords(&s, giant).has(Keyword::FirstStrike));
+    }
+
+    #[test]
+    fn thinking_cap_equips_detectives_for_one_and_others_for_three() {
+        let mut s = board(&["Thinking Cap", "Novice Inspector", "Hill Giant"]);
+        let inspector = s.force_permanent_on_battlefield(0, "Novice Inspector");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.set_player_mana_pool(0, "1");
+        cast(&mut s, "Thinking Cap");
+        settle(&mut s);
+        let cap = permanent_named(&s, "Thinking Cap");
+        s.set_player_mana_pool(0, "1");
+        activate(&mut s, cap, 0);
+        assert!(
+            !s.choose_target(Target::Permanent(giant)),
+            "not a Detective"
+        );
+        assert!(s.choose_target(Target::Permanent(inspector)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(pt(&s, inspector), (2, 4));
+    }
+
+    #[test]
+    fn thinking_cap_equip_three_attaches_to_a_non_detective() {
+        let mut s = board(&["Thinking Cap", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.set_player_mana_pool(0, "1");
+        cast(&mut s, "Thinking Cap");
+        settle(&mut s);
+        let cap = permanent_named(&s, "Thinking Cap");
+        s.set_player_mana_pool(0, "3");
+        equip(&mut s, cap, 1, giant);
+        assert_eq!(pt(&s, giant), (4, 5));
+    }
+
+    #[test]
+    fn candlestick_gives_plus_one_and_surveils_two_when_the_creature_attacks() {
+        use crate::support::{
+            game::clear_summoning_sickness,
+            play::{attack_with, resolve_everything},
+        };
+        use managym::flow::{event::GameEvent, turn::StepKind};
+        let (mut s, gear, giant) = deploy("Candlestick");
+        equip(&mut s, gear, 1, giant);
+        assert_eq!(pt(&s, giant), (4, 4));
+        clear_summoning_sickness(&mut s, giant);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        let _ = s.drain_events();
+        attack_with(&mut s, giant);
+        resolve_everything(&mut s);
+        let surveils = s
+            .drain_events()
+            .iter()
+            .filter(|event| matches!(event, GameEvent::Surveilled { .. }))
+            .count();
+        assert_eq!(surveils, 1);
+    }
+
+    #[test]
+    fn lead_pipe_drains_the_opponent_when_the_equipped_creature_dies() {
+        let mut s = board(&["Lead Pipe", "Hill Giant", "Lightning Bolt"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        cast(&mut s, "Lead Pipe");
+        settle(&mut s);
+        let gear = permanent_named(&s, "Lead Pipe");
+        equip(&mut s, gear, 1, giant);
+        s.assert_life(1, 20);
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Battlefield),
+            1,
+            "only the Pipe remains"
+        );
+        s.assert_life(1, 19);
+        s.assert_life(0, 20);
+    }
+
+    #[test]
+    fn soul_enervation_gives_a_creature_minus_four_minus_four_when_it_enters() {
+        let mut s = board(&["Soul Enervation", "Hill Giant"]);
+        let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let object = s.game().permanent_object(theirs).unwrap();
+        cast(&mut s, "Soul Enervation");
+        resolve_top(&mut s);
+        let _ = s.choose_target(Target::Permanent(theirs)); // lone legal target is chosen for you
+        settle(&mut s);
+        assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+        s.assert_life(1, 20);
+    }
+
+    #[test]
+    fn lost_in_the_maze_with_x_zero_taps_nothing_and_untapped_creatures_lose_hexproof() {
+        use crate::support::inspect::tapped;
+        let mut s = board(&["Lost in the Maze", "Hill Giant"]);
+        let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.game_mut().state.permanents[mine].as_mut().unwrap().tapped = false;
+        s.set_player_mana_pool(0, "UU");
+        cast(&mut s, "Lost in the Maze");
+        crate::support::play::choose_mode(&mut s, 0);
+        resolve_top(&mut s);
+        settle(&mut s);
+        let _ = permanent_named(&s, "Lost in the Maze");
+        assert!(!tapped(&s, mine));
+        assert!(!keywords(&s, mine).has(Keyword::Hexproof), "untapped");
+        s.game_mut().state.permanents[mine].as_mut().unwrap().tapped = true;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(keywords(&s, mine).has(Keyword::Hexproof), "tapped");
+        s.game_mut().state.permanents[mine].as_mut().unwrap().tapped = false;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!keywords(&s, mine).has(Keyword::Hexproof), "untapped again");
+    }
+
+    #[test]
+    fn krovod_haunch_sacrifices_itself_for_three_life_and_counts_as_a_food() {
+        use crate::support::play::settle_answering_may;
+        let mut s = board(&["Krovod Haunch"]);
+        let haunch = put_onto_battlefield(&mut s, 0, "Krovod Haunch");
+        s.game_mut().state.permanents[haunch]
+            .as_mut()
+            .unwrap()
+            .tapped = false;
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, haunch, 0);
+        spend_colorless(&mut s);
+        settle_answering_may(&mut s, false);
+        s.assert_life(0, 23);
+        let history = &s.game().state.turn.history[0];
+        assert_eq!(history.permanents_sacrificed, 1);
+        assert_eq!(history.foods_sacrificed, 1);
+        assert_eq!(history.artifacts_sacrificed, 1);
+        assert_eq!(s.zone_size(0, ZoneType::Battlefield), 0);
+        assert_eq!(s.battlefield_permanents_named(0, "Dog Token").len(), 0);
+    }
+
+    #[test]
+    fn makeshift_binding_exiles_until_it_leaves_and_gains_two() {
+        let mut s = board(&["Makeshift Binding", "Hill Giant"]);
+        let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let object = s.game().permanent_object(theirs).unwrap();
+        cast(&mut s, "Makeshift Binding");
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
+        assert_eq!(s.game().state.players[0].life, 22);
+        let binding = permanent_named(&s, "Makeshift Binding");
+        let binding_card = s.game().permanent_object(binding).unwrap();
+        move_card(&mut s, binding_card, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(s.zone_size(1, ZoneType::Battlefield), 1);
+    }
+
+    fn leave_graveyard_with_regrowth(enchantment: &str) -> Scenario {
+        let mut s = board(&[enchantment, "Regrowth", "Hill Giant", "Lightning Bolt"]);
+        put_onto_battlefield(&mut s, 0, enchantment);
+        let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        cast(&mut s, "Regrowth");
+        assert!(s.choose_target(Target::GraveyardCard(bolt)));
+        settle(&mut s);
+        s
+    }
+
+    #[test]
+    fn chalk_outline_ignores_noncreature_cards_leaving_and_triggers_for_creatures() {
+        let s = leave_graveyard_with_regrowth("Chalk Outline");
+        assert_eq!(
+            s.zone_size(0, ZoneType::Battlefield),
+            1,
+            "noncreature: no token"
+        );
+        let mut s = board(&["Chalk Outline", "Regrowth", "Hill Giant"]);
+        put_onto_battlefield(&mut s, 0, "Chalk Outline");
+        let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        cast(&mut s, "Regrowth");
+        assert!(s.choose_target(Target::GraveyardCard(giant)));
+        settle(&mut s);
+        let _ = permanent_named(&s, "Detective Token");
+        let _ = permanent_named(&s, "Clue Token");
+    }
+
+    #[test]
+    fn soul_enervation_drains_when_a_creature_card_leaves_your_graveyard() {
+        let mut s = board(&["Soul Enervation", "Regrowth", "Hill Giant"]);
+        put_onto_battlefield(&mut s, 0, "Soul Enervation");
+        let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        cast(&mut s, "Regrowth");
+        assert!(s.choose_target(Target::GraveyardCard(giant)));
+        settle(&mut s);
+        assert_eq!(s.game().state.players[1].life, 19);
+        assert_eq!(s.game().state.players[0].life, 21);
+    }
+
+    #[test]
+    fn scene_of_the_crime_enters_tapped_and_taps_a_creature_for_any_color() {
+        let mut s = board(&["Scene of the Crime", "Hill Giant", "Lightning Bolt"]);
+        let scene = put_onto_battlefield(&mut s, 0, "Scene of the Crime");
+        assert!(crate::support::inspect::tapped(&s, scene), "enters tapped");
+        // Only the creature-tapping ability yields colored mana.
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.game_mut().state.permanents[giant]
+            .as_mut()
+            .unwrap()
+            .tapped = false;
+        s.game_mut().state.permanents[scene]
+            .as_mut()
+            .unwrap()
+            .tapped = false;
+        let hand = s.zone_size(0, ZoneType::Hand);
+        activate(&mut s, scene, 2);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1, "Clue land draws");
+        assert!(!crate::support::inspect::tapped(&s, giant));
+    }
+
+    fn setup_top(
+        enchantment: &str,
+        top: &[&str],
+    ) -> (Scenario, Vec<managym::state::game_object::ObjectId>) {
+        let mut s = board(&[
+            enchantment,
+            "Savannah Lions",
+            "Hill Giant",
+            "Lightning Bolt",
+        ]);
+        put_onto_battlefield(&mut s, 0, enchantment);
+        let cards = crate::support::game::pin_top(&mut s, top);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        (s, cards)
+    }
+
+    #[test]
+    fn assemble_the_players_casts_one_small_creature_from_the_top_each_turn() {
+        use crate::support::{inspect::can_cast, play::cast_card};
+        let (s, cards) = setup_top("Assemble the Players", &["Hill Giant"]);
+        assert!(!can_cast(&s, cards[0]), "power 3 is too large");
+        let (mut s, cards) = setup_top(
+            "Assemble the Players",
+            &["Savannah Lions", "Savannah Lions"],
+        );
+        assert!(can_cast(&s, cards[0]));
+        cast_card(&mut s, cards[0]);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Savannah Lions").len(), 1);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            !can_cast(&s, cards[1]),
+            "once each turn, even for another power 2 creature"
+        );
+    }
+
+    #[test]
+    fn expedited_inheritance_lets_the_damaged_creatures_controller_exile_that_many() {
+        use crate::support::{
+            inspect::library,
+            play::{bolt, settle_answering_may},
+        };
+        let mut s = board(&["Expedited Inheritance", "Hill Giant", "Lightning Bolt"]);
+        put_onto_battlefield(&mut s, 0, "Expedited Inheritance");
+        let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let before_library = library(&s, 1).len();
+        let before_exile = s.zone_size(1, ZoneType::Exile);
+        bolt(&mut s, theirs);
+        settle_answering_may(&mut s, true);
+        assert_eq!(library(&s, 1).len(), before_library - 3);
+        assert_eq!(s.zone_size(1, ZoneType::Exile), before_exile + 3);
+    }
+
+    #[test]
+    fn expedited_inheritance_may_be_declined() {
+        use crate::support::play::{bolt, settle_answering_may};
+        let mut s = board(&["Expedited Inheritance", "Hill Giant", "Lightning Bolt"]);
+        put_onto_battlefield(&mut s, 0, "Expedited Inheritance");
+        let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+        bolt(&mut s, mine);
+        settle_answering_may(&mut s, false);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Exile),
+            0,
+            "declined: nothing exiled"
+        );
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2, "giant and bolt");
+    }
+
+    #[test]
+    fn connecting_the_dots_exiles_face_down_on_attack_and_returns_them_for_a_price() {
+        use crate::support::{game::clear_summoning_sickness, inspect::library, play::attack_with};
+        let mut s = board(&["Connecting the Dots", "Hill Giant"]);
+        let dots = put_onto_battlefield(&mut s, 0, "Connecting the Dots");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        clear_summoning_sickness(&mut s, giant);
+        let before_library = library(&s, 0).len();
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        attack_with(&mut s, giant);
+        settle(&mut s);
+        assert_eq!(library(&s, 0).len(), before_library - 1);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::PostcombatMain);
+        s.set_player_mana_pool(0, "1R");
+        activate(&mut s, dots, 0);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 0);
+        assert!(s.zone_size(0, ZoneType::Hand) >= 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Connecting the Dots")
+                .len(),
+            0
+        );
+    }
+
+    #[test]
+    fn lost_in_the_maze_taps_x_creatures_and_stuns_only_opposing_ones() {
+        use crate::support::inspect::{counters_of, tapped};
+        use managym::state::permanent::CounterKind;
+        let mut s = board(&["Lost in the Maze", "Hill Giant"]);
+        let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+        s.set_player_mana_pool(0, "2UU");
+        cast(&mut s, "Lost in the Maze");
+        crate::support::play::choose_mode(&mut s, 2);
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(mine)));
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        settle(&mut s);
+        assert!(tapped(&s, mine) && tapped(&s, theirs));
+        assert_eq!(counters_of(&s, theirs, CounterKind::Stun), 1);
+        assert_eq!(counters_of(&s, mine, CounterKind::Stun), 0);
+    }
+
+    #[test]
+    fn polygraph_orb_takes_two_of_the_top_four_and_costs_two_life() {
+        use crate::support::game::pin_top;
+        let mut s = board(&["Polygraph Orb", "Hill Giant", "Lightning Bolt"]);
+        pin_top(
+            &mut s,
+            &[
+                "Hill Giant",
+                "Hill Giant",
+                "Lightning Bolt",
+                "Lightning Bolt",
+            ],
+        );
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.set_player_mana_pool(0, "4B");
+        cast(&mut s, "Polygraph Orb");
+        resolve_top(&mut s);
+        crate::support::play::select_cost_cards(&mut s);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
+        s.assert_life(0, 18);
+    }
+
+    /// Polygraph Orb's evidence activation (ruling 01d41c7a6672): the opponent,
+    /// holding cards and a creature, may discard, sacrifice, or decline and
+    /// lose 3 life.
+    #[test]
+    fn polygraph_orb_evidence_activation_lets_the_opponent_pay_or_lose_three() {
+        use crate::support::play::{choose, select_cost_cards};
+        use managym::{agent::action::Action, state::game_object::PlayerId};
+        let setup = || {
+            let mut s = board(&["Polygraph Orb", "Hill Giant"]);
+            let orb = s.force_permanent_on_battlefield(0, "Polygraph Orb");
+            plant_in_graveyard(&mut s, 0, "Hill Giant");
+            let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+            crate::support::game::force_new_card_in_hand(&mut s, 1, "Hill Giant");
+            s.set_player_mana_pool(0, "2");
+            activate(&mut s, orb, 0);
+            select_cost_cards(&mut s);
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+            resolve_top(&mut s);
+            (s, giant)
+        };
+        let (mut s, giant) = setup();
+        let hand = s.zone_size(1, ZoneType::Hand);
+        assert!(hand > 0, "the opponent holds cards to discard");
+        let offered = s.action_space().actions.clone();
+        assert!(offered.contains(&Action::ChooseMode {
+            player: PlayerId(1),
+            mode: 0
+        }));
+        assert!(offered.contains(&Action::ChooseMode {
+            player: PlayerId(1),
+            mode: 1
+        }));
+        assert!(offered.contains(&Action::Decline {
+            player: PlayerId(1)
+        }));
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        s.assert_life(1, 17);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), hand);
+        assert!(s.game().state.permanents[giant].is_some());
+
+        let (mut s, giant) = setup();
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        settle(&mut s);
+        s.assert_life(1, 20);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), hand - 1, "discarded");
+        assert!(s.game().state.permanents[giant].is_some());
+
+        let (mut s, giant) = setup();
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        settle(&mut s);
+        s.assert_life(1, 20);
+        assert!(s.game().state.permanents[giant].is_none(), "sacrificed");
+        assert_eq!(s.zone_size(1, ZoneType::Hand), hand);
+    }
+
+    fn krovod_dies(accept: bool) -> Scenario {
+        use crate::support::play::settle_answering_may;
+        let mut s = board(&["Krovod Haunch", "Hill Giant"]);
+        let haunch = put_onto_battlefield(&mut s, 0, "Krovod Haunch");
+        s.set_player_mana_pool(0, "1W");
+        let object = s.game().permanent_object(haunch).unwrap();
+        move_card(&mut s, object, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        settle_answering_may(&mut s, accept);
+        s
+    }
+
+    #[test]
+    fn krovod_haunch_pays_one_white_for_two_dogs_or_declines() {
+        let s = krovod_dies(true);
+        assert_eq!(s.battlefield_permanents_named(0, "Dog Token").len(), 2);
+        let s = krovod_dies(false);
+        assert_eq!(s.battlefield_permanents_named(0, "Dog Token").len(), 0);
+    }
+
+    #[test]
+    fn lost_in_the_maze_gives_tapped_creatures_you_control_hexproof() {
+        let mut s = board(&["Lost in the Maze", "Hill Giant"]);
+        put_onto_battlefield(&mut s, 0, "Lost in the Maze");
+        let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+        assert!(!keywords(&s, mine).has(Keyword::Hexproof));
+        s.game_mut().state.permanents[mine].as_mut().unwrap().tapped = true;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(keywords(&s, mine).has(Keyword::Hexproof));
+    }
+
+    #[test]
+    fn wrench_grants_equipped_creature_a_tap_ability() {
+        let (mut s, gear, giant) = deploy("Wrench");
+        equip(&mut s, gear, 1, giant);
+        let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+        crate::support::game::clear_summoning_sickness(&mut s, giant);
+        s.set_player_mana_pool(0, "3");
+        activate(&mut s, giant, 0);
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        settle(&mut s);
+        assert!(crate::support::inspect::tapped(&s, theirs));
+    }
+
+    #[test]
+    fn scene_of_the_crime_pays_a_colored_cost_only_by_tapping_a_creature() {
+        use crate::support::{
+            game::{five_color_unfunded_setup, force_new_card_in_hand},
+            inspect::{can_cast, tapped},
+            play::{cast_card, resolve_everything},
+        };
+        // No lands and no floating mana: only Scene can produce {R}.
+        let mut s =
+            five_color_unfunded_setup(&["Scene of the Crime", "Hill Giant", "Lightning Bolt"]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        let scene = put_onto_battlefield(&mut s, 0, "Scene of the Crime");
+        s.game_mut().state.permanents[scene]
+            .as_mut()
+            .unwrap()
+            .tapped = false;
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, bolt), "{{T}}: Add {{C}} cannot pay {{R}}");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, bolt), "tapping the giant makes any color");
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+        resolve_everything(&mut s);
+        s.assert_life(1, 17);
+        assert!(tapped(&s, scene) && tapped(&s, giant));
+    }
+
+    #[test]
+    fn two_creature_cards_leaving_one_graveyard_together_trigger_once() {
+        use crate::support::game::{five_color_unfunded_setup, force_new_card_in_hand};
+        use crate::support::play::{cast_card, resolve_everything};
+        for (name, check) in [("Chalk Outline", true), ("Soul Enervation", false)] {
+            let mut s = five_color_unfunded_setup(&[name, "Murderous Cut", "Gray Ogre"]);
+            s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+            put_onto_battlefield(&mut s, 0, name);
+            let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            let cut = force_new_card_in_hand(&mut s, 0, "Murderous Cut");
+            for _ in 0..3 {
+                plant_in_graveyard(&mut s, 0, "Gray Ogre");
+            }
+            s.set_player_mana_pool(0, "1B");
+            cast_card(&mut s, cut);
+            assert!(s.choose_target(Target::Permanent(target)));
+            resolve_everything(&mut s);
+            if check {
+                assert_eq!(
+                    s.battlefield_permanents_named(0, "Detective Token").len(),
+                    1
+                );
+                assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+            } else {
+                s.assert_life(1, 19);
+                s.assert_life(0, 21);
+            }
+        }
+    }
+
+    #[test]
+    fn makeshift_binding_fizzles_without_its_target_and_still_gains_if_it_left_first() {
+        // Target gone before the ETB resolves: the trigger fizzles, no life.
+        let mut s = board(&["Makeshift Binding", "Hill Giant"]);
+        let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let giant = s.game().permanent_object(theirs).unwrap();
+        cast(&mut s, "Makeshift Binding");
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        move_card(&mut s, giant, ZoneType::Graveyard);
+        settle(&mut s);
+        s.assert_life(0, 20);
+        // Binding gone before the ETB resolves: nothing stays exiled, life is gained.
+        let mut s = board(&["Makeshift Binding", "Hill Giant"]);
+        let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let giant = s.game().permanent_object(theirs).unwrap();
+        cast(&mut s, "Makeshift Binding");
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        let binding = permanent_named(&s, "Makeshift Binding");
+        let card = s.game().permanent_object(binding).unwrap();
+        move_card(&mut s, card, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, giant), Some(ZoneType::Battlefield));
+        s.assert_life(0, 22);
+    }
+
+    #[test]
+    fn assemble_the_players_casts_a_morph_face_down_but_never_a_land_creature() {
+        use crate::support::{game::pin_top, inspect::can_cast, play::cast_profiles};
+        use managym::state::card::SpellProfile;
+        let mut s = board(&["Assemble the Players", "Grim Haruspex"]);
+        put_onto_battlefield(&mut s, 0, "Assemble the Players");
+        let cards = pin_top(&mut s, &["Grim Haruspex"]);
+        s.set_player_mana_pool(0, "3B");
+        let profiles = cast_profiles(&mut s, cards[0]);
+        assert!(profiles.contains(&SpellProfile::FaceDown), "{profiles:?}");
+        assert!(!profiles.contains(&SpellProfile::Front), "{profiles:?}");
+        let mut s = board(&["Assemble the Players", "Dryad Arbor"]);
+        put_onto_battlefield(&mut s, 0, "Assemble the Players");
+        let [arbor] = pin_top(&mut s, &["Dryad Arbor"]).try_into().unwrap();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, arbor));
+    }
+
+    #[test]
+    fn connecting_the_dots_leaving_unlinks_its_exiled_cards() {
+        use crate::support::{game::clear_summoning_sickness, play::attack_with};
+        let mut s = board(&["Connecting the Dots", "Hill Giant"]);
+        let dots = put_onto_battlefield(&mut s, 0, "Connecting the Dots");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        clear_summoning_sickness(&mut s, giant);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        attack_with(&mut s, giant);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
+        let card = s.game().permanent_object(dots).unwrap();
+        move_card(&mut s, card, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 1, "stays exiled for good");
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 0);
+    }
+
+    /// Rope on a creature that already has menace: no pair of blockers can
+    /// satisfy both "two or more" and "no more than one" (ruling ddd0e0b1b785).
+    #[test]
+    fn rope_on_a_menace_creature_leaves_it_unblockable() {
+        use crate::support::{game::clear_summoning_sickness, play::attack_with};
+        use managym::{
+            agent::action::{Action, ActionSpaceKind},
+            flow::turn::StepKind,
+        };
+        for rope in [false, true] {
+            let mut s = board(&["Rope", "Glint-Sleeve Siphoner", "Gray Ogre"]);
+            let siphoner = s.force_permanent_on_battlefield(0, "Glint-Sleeve Siphoner");
+            let blockers = [
+                s.force_permanent_on_battlefield(1, "Gray Ogre"),
+                s.force_permanent_on_battlefield(1, "Gray Ogre"),
+            ];
+            if rope {
+                cast(&mut s, "Rope");
+                settle(&mut s);
+                let gear = permanent_named(&s, "Rope");
+                equip(&mut s, gear, 1, siphoner);
+            }
+            clear_summoning_sickness(&mut s, siphoner);
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with(&mut s, siphoner);
+            let siphoner_id = siphoner;
+            let mut blockable = false;
+            for _ in 0..12 {
+                if s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+                    blockable |= s.action_space().actions.iter().any(|a| {
+                        matches!(a, Action::DeclareBlocker { blocker, attacker: Some(at), .. }
+                            if blockers.contains(blocker) && *at == siphoner_id)
+                    });
+                    break;
+                }
+                if s.action_space().kind != ActionSpaceKind::Priority {
+                    break;
+                }
+                s.step_action(0);
+            }
+            assert_eq!(blockable, !rope, "rope {rope}");
+        }
+    }
+
+    /// A nontoken Food artifact is "a Food": Krovod Haunch alone pays forage
+    /// for Feed the Cycle with only two lands (ruling 69ddca486ff1).
+    #[test]
+    fn krovod_haunch_is_a_food_that_forage_can_sacrifice() {
+        use crate::support::{
+            game::{five_color_unfunded_setup, force_new_card_in_hand},
+            inspect::can_cast,
+        };
+        for haunch in [false, true] {
+            let mut s =
+                five_color_unfunded_setup(&["Feed the Cycle", "Krovod Haunch", "Gray Ogre"]);
+            s.force_permanent_on_battlefield(1, "Gray Ogre");
+            s.force_permanent_on_battlefield(0, "Swamp");
+            s.force_permanent_on_battlefield(0, "Mountain");
+            if haunch {
+                s.force_permanent_on_battlefield(0, "Krovod Haunch");
+            }
+            let feed = force_new_card_in_hand(&mut s, 0, "Feed the Cycle");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            assert_eq!(can_cast(&s, feed), haunch, "haunch {haunch}");
+        }
+    }
+
+    /// Two Assemble the Players each grant their own once-per-turn casting
+    /// permission, so two power-2 creatures may be cast from the top in a turn
+    /// (ruling b09240c3010f).
+    #[test]
+    fn each_assemble_the_players_grants_its_own_cast_each_turn() {
+        use crate::support::{game::pin_top, inspect::can_cast, play::cast_card};
+        let mut s = board(&["Assemble the Players", "Savannah Lions"]);
+        put_onto_battlefield(&mut s, 0, "Assemble the Players");
+        put_onto_battlefield(&mut s, 0, "Assemble the Players");
+        let cards = pin_top(
+            &mut s,
+            &["Savannah Lions", "Savannah Lions", "Savannah Lions"],
+        );
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, cards[0]);
+        settle(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, cards[1]), "second permission is unused");
+        cast_card(&mut s, cards[1]);
+        settle(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, cards[2]), "both permissions are spent");
+    }
+
+    /// Blood Spatter Analysis is sacrificed at five counters only while its
+    /// own ability resolves; counters from elsewhere leave it in play
+    /// (ruling f207509f19ae).
+    #[test]
+    fn blood_spatter_analysis_survives_a_fifth_counter_from_another_source() {
+        use crate::support::{game::set_counters, inspect::counters_of};
+        use managym::state::permanent::CounterKind;
+        let mut s = board(&["Blood Spatter Analysis"]);
+        let spatter = put_onto_battlefield(&mut s, 0, "Blood Spatter Analysis");
+        set_counters(&mut s, spatter, CounterKind::Bloodstain, 5);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        settle(&mut s);
+        assert_eq!(counters_of(&s, spatter, CounterKind::Bloodstain), 5);
+        assert_eq!(
+            zone_of(&s, s.game().permanent_object(spatter).unwrap()),
+            Some(ZoneType::Battlefield)
+        );
+    }
+
+    /// Connecting the Dots returns only the cards it exiled itself
+    /// (ruling 267434ad4d71).
+    #[test]
+    fn each_connecting_the_dots_returns_only_its_own_exiled_cards() {
+        use crate::support::{game::clear_summoning_sickness, play::attack_with};
+        let mut s = board(&["Connecting the Dots", "Hill Giant"]);
+        let first = put_onto_battlefield(&mut s, 0, "Connecting the Dots");
+        let _second = put_onto_battlefield(&mut s, 0, "Connecting the Dots");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        clear_summoning_sickness(&mut s, giant);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        attack_with(&mut s, giant);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 2, "one per enchantment");
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::PostcombatMain);
+        s.set_player_mana_pool(0, "1R");
+        activate(&mut s, first, 0);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 1, "the other's card stays");
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            1,
+            "only its own card returns"
+        );
+    }
+
+    /// Cards exiled with Expedited Inheritance are played with ordinary
+    /// timing: a land only in a main phase with an empty stack
+    /// (ruling 67ca8c5fce24).
+    #[test]
+    fn expedited_inheritance_exiled_land_follows_land_timing() {
+        use crate::support::{
+            game::{force_new_card_in_hand, pin_top},
+            inspect::can_play_land,
+            play::{bolt, cast_card, settle_answering_may},
+        };
+        use managym::state::game_object::PlayerId;
+        let mut s = board(&[
+            "Expedited Inheritance",
+            "Hill Giant",
+            "Lightning Bolt",
+            "Forest",
+        ]);
+        put_onto_battlefield(&mut s, 0, "Expedited Inheritance");
+        let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let tops = pin_top(&mut s, &["Forest", "Forest", "Forest"]);
+        bolt(&mut s, mine);
+        settle_answering_may(&mut s, true);
+        for &card in &tops {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_play_land(&s, tops[0]), "main phase, empty stack");
+        let spell = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        s.set_player_mana_pool(0, "R");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        assert!(!can_play_land(&s, tops[0]), "spell on the stack");
+    }
+
+    /// The grant lasts until the end of the damaged creature's controller's next
+    /// turn, so an opponent plays the exiled land on their turn and loses it after.
+    #[test]
+    fn expedited_inheritance_opponent_plays_exiled_land_on_their_turn_then_loses_it() {
+        use crate::support::{
+            game::pin_library_top,
+            inspect::can_play_land,
+            play::{bolt, settle_answering_may},
+        };
+        use managym::flow::turn::StepKind;
+        let mut s = board(&[
+            "Expedited Inheritance",
+            "Hill Giant",
+            "Lightning Bolt",
+            "Forest",
+        ]);
+        put_onto_battlefield(&mut s, 0, "Expedited Inheritance");
+        let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let tops = pin_library_top(&mut s, 1, &["Forest", "Forest", "Forest"]);
+        bolt(&mut s, theirs);
+        settle_answering_may(&mut s, true);
+        let exiled = tops;
+        assert_eq!(zone_of(&s, exiled[0]), Some(ZoneType::Exile));
+        s.advance_to_active_step(1, StepKind::Main);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_play_land(&s, exiled[0]), "their next turn");
+        s.advance_to_active_step(0, StepKind::Main);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_play_land(&s, exiled[0]), "expired after that turn");
+    }
+
+    fn face_down_weapon(
+        giants: usize,
+    ) -> (
+        Scenario,
+        managym::state::game_object::ObjectId,
+        Vec<PermanentId>,
+    ) {
+        use crate::support::{
+            game::move_to_hand,
+            inspect::now,
+            play::{cast_profile, spend_colorless},
+        };
+        use managym::state::card::SpellProfile;
+        let mut s = five_color_setup(&["Concealed Weapon", "Hill Giant"]);
+        let giants: Vec<_> = (0..giants)
+            .map(|_| s.force_permanent_on_battlefield(0, "Hill Giant"))
+            .collect();
+        let card = move_to_hand(&mut s, "Concealed Weapon");
+        s.set_player_mana_pool(0, "3");
+        cast_profile(&mut s, card, SpellProfile::FaceDown);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let object = now(&s, card);
+        (s, object, giants)
+    }
+
+    fn turn_weapon_up(s: &mut Scenario) {
+        use managym::agent::action::{Action, ActionSpaceKind};
+        s.set_player_mana_pool(0, "RRR");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let index = s
+            .game_mut()
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::TurnFaceUp { .. }))
+            .expect("turn face up offered");
+        s.step_action(index);
+        while s.action_space().kind == ActionSpaceKind::PayOrNot {
+            let pay = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::PayCost { .. }))
+                .expect("a payment");
+            s.step_action(pay);
+        }
+    }
+
+    /// Turning Concealed Weapon up is a special action that never uses the
+    /// stack and is legal with no creature to attach to; a face-down spell
+    /// cannot be turned up (rulings 270315166e4f, d5d545cb95b8).
+    #[test]
+    fn concealed_weapon_turns_up_as_a_special_action_without_creatures() {
+        use crate::support::{
+            game::move_to_hand,
+            play::{cast_profile, spend_colorless},
+        };
+        use managym::{agent::action::Action, state::card::SpellProfile};
+        let mut s = five_color_setup(&["Concealed Weapon"]);
+        let card = move_to_hand(&mut s, "Concealed Weapon");
+        s.set_player_mana_pool(0, "3");
+        cast_profile(&mut s, card, SpellProfile::FaceDown);
+        spend_colorless(&mut s);
+        s.set_player_mana_pool(0, "RRR");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let offered = s
+            .game_mut()
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::TurnFaceUp { .. }));
+        assert!(!offered, "a face-down spell cannot be turned up");
+        settle(&mut s);
+
+        let object = crate::support::inspect::now(&s, card);
+        turn_weapon_up(&mut s);
+        assert!(!s.game().state[object].is_face_down());
+        assert!(
+            s.game().state.stack_objects.is_empty(),
+            "no stack object for the special action, and no target for the trigger"
+        );
+        assert!(s.game().state.permanent_of(object).is_some());
+    }
+
+    /// The turn-up trigger attaches without equip's mana or sorcery timing
+    /// (ruling f765b419f3e4), and a target that becomes illegal leaves the
+    /// Equipment unattached on the battlefield (ruling fa50267d1a60).
+    #[test]
+    fn concealed_weapon_attaches_at_instant_speed_and_stays_if_its_target_is_gone() {
+        let (mut s, object, giants) = face_down_weapon(1);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::BeginningOfCombat);
+        turn_weapon_up(&mut s);
+        assert!(s.choose_target(Target::Permanent(giants[0])));
+        settle(&mut s);
+        assert_eq!(
+            pt(&s, giants[0]).0,
+            6,
+            "attached outside a main phase for no mana"
+        );
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+        let _ = object;
+
+        let (mut s, object, giants) = face_down_weapon(1);
+        turn_weapon_up(&mut s);
+        assert!(s.choose_target(Target::Permanent(giants[0])));
+        let giant_object = s.game().permanent_object(giants[0]).unwrap();
+        move_card(&mut s, giant_object, ZoneType::Graveyard);
+        settle(&mut s);
+        let weapon = s.game().state.permanent_of(object).expect("weapon stays");
+        assert_eq!(s.game().characteristics(weapon).name, "Concealed Weapon");
+    }
+}
+
+/// Detective's Satchel investigates twice, and its Thopter ability is offered
+/// only once you have sacrificed an artifact this turn (a Clue counts).
+#[test]
+fn detectives_satchel_makes_a_thopter_only_after_you_sacrifice_an_artifact() {
+    use crate::support::{
+        game::enter_battlefield,
+        play::{activate, resolve_everything},
+    };
+
+    let mut s = five_color_setup(&["Detective's Satchel"]);
+    let satchel = enter_battlefield(&mut s, "Detective's Satchel");
+    resolve_everything(&mut s);
+    let clues = s.battlefield_permanents_named(0, "Clue Token");
+    assert_eq!(clues.len(), 2, "investigates twice");
+    assert!(
+        !offers_ability(&mut s, satchel, 0),
+        "nothing sacrificed yet"
+    );
+
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, clues[0], 0);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    assert_eq!(s.game().state.turn.history[0].foods_sacrificed, 0);
+    assert!(offers_ability(&mut s, satchel, 0), "a Clue was sacrificed");
+    activate(&mut s, satchel, 0);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Thopter Token").len(), 1);
+}
+
+/// Sacrificing a nonartifact does not unlock the Satchel.
+#[test]
+fn detectives_satchel_ignores_nonartifact_sacrifices() {
+    use crate::support::game::enter_battlefield;
+
+    let mut s = five_color_setup(&["Detective's Satchel", "Aftermath Analyst"]);
+    let satchel = enter_battlefield(&mut s, "Detective's Satchel");
+    crate::support::play::resolve_everything(&mut s);
+    let analyst = s.force_permanent_on_battlefield(0, "Aftermath Analyst");
+    activate(&mut s, analyst, 0);
+    crate::support::play::resolve_everything(&mut s);
+    assert_eq!(s.game().state.turn.history[0].permanents_sacrificed, 1);
+    assert_eq!(s.game().state.turn.history[0].artifacts_sacrificed, 0);
+    assert!(!offers_ability(&mut s, satchel, 0));
+}
+
+/// Blood Spatter Analysis: the enters trigger kills an opposing creature, the
+/// death mills a card and adds a bloodstain counter; at five counters it
+/// sacrifices itself and returns a creature card from the graveyard.
+#[test]
+fn blood_spatter_analysis_counts_deaths_and_returns_a_creature_at_five() {
+    use crate::support::{
+        game::{enter_battlefield, pin_top},
+        inspect::counters_of,
+        play::resolve_everything,
+    };
+
+    let mut s = five_color_setup(&["Blood Spatter Analysis", "Hill Giant"]);
+    pin_top(&mut s, &["Forest", "Forest", "Forest"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let first = enter_battlefield(&mut s, "Blood Spatter Analysis");
+    let _ = s.choose_target(Target::Permanent(giant)); // lone legal target is chosen for you
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, first, CounterKind::Bloodstain), 1);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1, "milled one card");
+
+    // A second creature dying with four counters on the first copy reaches five.
+    set_counters(&mut s, first, CounterKind::Bloodstain, 4);
+    let recruit = crate::support::game::plant_in_graveyard(&mut s, 0, "Hill Giant");
+    let giant_two = s.force_permanent_on_battlefield(1, "Hill Giant");
+    enter_battlefield(&mut s, "Blood Spatter Analysis");
+    let _ = s.choose_target(Target::Permanent(giant_two)); // lone legal target is chosen for you
+    resolve_everything(&mut s);
+    assert_eq!(zone_of_permanent(&s, first), None, "sacrificed at five");
+    let _ = s.choose_target(Target::GraveyardCard(recruit));
+    resolve_everything(&mut s);
+    assert_eq!(
+        zone_of(&s, recruit),
+        Some(ZoneType::Hand),
+        "creature returned"
+    );
+}
+
+/// Blood Spatter Analysis leaving play while its death trigger is on the stack
+/// (CR 603.12): the trigger still mills a card, but the enchantment is gone, so
+/// it is not sacrificed by its own ability and no reflexive return trigger
+/// fires (ruling 418e87304f46).
+#[test]
+fn blood_spatter_analysis_removed_before_its_trigger_resolves_returns_nothing() {
+    use crate::support::{
+        game::{enter_battlefield, move_card, pin_top, plant_in_graveyard},
+        inspect::card_of,
+        play::resolve_everything,
+    };
+
+    let mut s = five_color_setup(&["Blood Spatter Analysis", "Hill Giant"]);
+    pin_top(&mut s, &["Forest", "Forest", "Forest"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let spatter = enter_battlefield(&mut s, "Blood Spatter Analysis");
+    set_counters(&mut s, spatter, CounterKind::Bloodstain, 5);
+    let recruit = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    s.pass_priority(); // put the enters trigger on the stack
+    let _ = s.choose_target(Target::Permanent(giant));
+    s.pass_priority(); // the enters trigger resolves
+    s.pass_priority(); // the giant dies; its death trigger is next
+    assert!(s.game().state.permanents[giant].is_none(), "the giant died");
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "the death trigger is on the stack"
+    );
+    let graveyard = s.zone_size(0, ZoneType::Graveyard);
+    let spatter_card = card_of(&s, spatter);
+    move_card(&mut s, spatter_card, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Graveyard),
+        graveyard + 2,
+        "the enchantment and one milled card"
+    );
+    assert_ne!(
+        zone_of(&s, recruit),
+        Some(ZoneType::Hand),
+        "no reflexive return"
+    );
+}
+
+fn zone_of_permanent(s: &Scenario, id: PermanentId) -> Option<ZoneType> {
+    s.game().state.permanents[id]
+        .as_ref()
+        .map(|_| ZoneType::Battlefield)
+}
+
+/// Concealed Weapon cast face down (CR 702.168a) is a nameless 2/2 creature
+/// spell with ward {2}; turning it face up for its disguise cost (CR 702.168b)
+/// reveals the Equipment, which attaches itself to a creature you control.
+#[test]
+fn concealed_weapon_disguise_casts_as_nameless_ward_two_creature() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::now,
+        play::{cast_profile, cast_profiles, spend_colorless},
+    };
+    use managym::{agent::observation::Observation, state::card::SpellProfile};
+
+    let mut s = five_color_setup(&["Concealed Weapon", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let card = move_to_hand(&mut s, "Concealed Weapon");
+    s.set_player_mana_pool(0, "3");
+    assert!(cast_profiles(&mut s, card).contains(&SpellProfile::FaceDown));
+    cast_profile(&mut s, card, SpellProfile::FaceDown);
+    spend_colorless(&mut s);
+
+    let spell = s
+        .game()
+        .state
+        .stack_objects
+        .last()
+        .and_then(|item| item.source_object())
+        .unwrap();
+    assert_eq!(s.game().state[spell].name, "");
+    let observed = Observation::new(s.game(), &[]);
+    let row = observed.stack_objects[0].spell.as_ref().unwrap();
+    assert_eq!(row.effective_mana_value, 0);
+
+    settle(&mut s);
+    let object = now(&s, spell);
+    let permanent = s.game().state.permanent_of(object).expect("entered");
+    let view = s.game().characteristics(permanent);
+    assert_eq!((view.power, view.toughness), (2, 2));
+    assert!(view.name.is_empty());
+    assert!(s.game().state[object].is_cloaked(), "ward {{2}} face");
+
+    s.set_player_mana_pool(0, "RRR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let index = s
+        .game_mut()
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::TurnFaceUp { .. }))
+        .expect("turn face up offered");
+    s.step_action(index);
+    while s.action_space().kind == ActionSpaceKind::PayOrNot {
+        let pay = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::PayCost { .. }))
+            .expect("a payment");
+        s.step_action(pay);
+    }
+    assert!(!s.game().state[object].is_face_down());
+    let _ = s.choose_target(Target::Permanent(giant));
+    crate::support::play::resolve_everything(&mut s);
+    let weapon = s.game().state.permanent_of(object).unwrap();
+    let giant_view = s.game().characteristics(giant);
+    assert_eq!(giant_view.power, 6, "equipped creature gets +3/+0");
+    assert_eq!(s.game().characteristics(weapon).name, "Concealed Weapon");
+}
+
+/// CR 708.2/708.5: the opponent's `Observation` of a face-down Concealed Weapon
+/// shows no name, printing, mana cost or disguise cost, on the stack and on the
+/// battlefield; only the controller's view carries the printing.
+#[test]
+fn concealed_weapon_face_down_visible_only_to_controller() {
+    use crate::support::{
+        game::move_to_hand,
+        play::{cast_profile, spend_colorless},
+    };
+    use managym::{agent::observation::Observation, state::card::SpellProfile};
+
+    let mut s = five_color_setup(&["Concealed Weapon"]);
+    let card = move_to_hand(&mut s, "Concealed Weapon");
+    let printing = s.game().state[card].definition_id.0 as i32;
+    s.set_player_mana_pool(0, "3");
+    cast_profile(&mut s, card, SpellProfile::FaceDown);
+    spend_colorless(&mut s);
+
+    let theirs = Observation::for_player(s.game(), PlayerId(1));
+    let spell = theirs.stack_objects[0].spell.as_ref().expect("spell row");
+    assert_eq!(spell.registry_key, -1);
+    assert!(spell.characteristics.name.is_empty());
+    assert_eq!(spell.effective_mana_value, 0);
+    assert_eq!(spell.characteristics.mana_cost.mana_value, 0);
+    let mine = Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(
+        mine.stack_objects[0].spell.as_ref().unwrap().registry_key,
+        printing
+    );
+
+    settle(&mut s);
+    let theirs = Observation::for_player(s.game(), PlayerId(1));
+    let row = &theirs.opponent_permanents[0];
+    assert_eq!(row.registry_key, -1);
+    assert!(row.characteristics.name.is_empty());
+    assert_eq!(row.characteristics.mana_cost.mana_value, 0);
+    assert_eq!(row.characteristics.ward_cost, 2, "ward {{2}} is public");
+    let mine = Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(mine.agent_permanents[0].registry_key, printing);
+}
+
+/// A face-down Concealed Weapon that lost all abilities cannot turn up for its
+/// disguise cost (CR 702.168e); a cloaked one can (CR 701.58b, ruling 68f0e811c54a).
+#[test]
+fn concealed_weapon_without_abilities_cannot_turn_up_but_cloaked_one_can() {
+    use crate::support::{
+        game::{move_to_hand, pin_top},
+        inspect::now,
+        play::{cast, cast_profile, resolve_top, spend_colorless},
+    };
+    use managym::{state::card::SpellProfile, state::game_object::Target};
+
+    let mut s = five_color_setup(&["Concealed Weapon", "Witness Protection"]);
+    let card = move_to_hand(&mut s, "Concealed Weapon");
+    s.set_player_mana_pool(0, "3");
+    cast_profile(&mut s, card, SpellProfile::FaceDown);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let object = now(&s, card);
+    let id = s.game().state.permanent_of(object).expect("entered");
+    s.set_player_mana_pool(0, "2WU");
+    cast(&mut s, "Witness Protection");
+    assert!(s.choose_target(Target::Permanent(id)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.game().characteristics(id).abilities_lost);
+    s.set_player_mana_pool(0, "RRR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let offered = s
+        .game_mut()
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::TurnFaceUp { .. }));
+    assert!(!offered, "disguise ability lost with all abilities");
+
+    let mut s = five_color_setup(&["Cryptic Coat", "Concealed Weapon"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let card = pin_top(&mut s, &["Concealed Weapon"])[0];
+    cast(&mut s, "Cryptic Coat");
+    settle(&mut s);
+    let object = now(&s, card);
+    s.set_player_mana_pool(0, "RRR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TurnFaceUp { object: o, .. } if *o == object),
+    );
+    assert!(!s.game().state[object].is_face_down());
+}
+
+/// Creature-only ability loss (Dress Down) judges the face-up object: a
+/// face-down Concealed Weapon, a noncreature, still turns up (CR 702.168e,
+/// 708.8) while a face-down Morph creature cannot (CR 702.37e).
+#[test]
+fn dress_down_stops_face_down_creatures_but_not_a_face_down_noncreature_turning_up() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::now,
+        play::{cast, cast_profile, resolve_top, spend_colorless},
+    };
+    use managym::state::{card::SpellProfile, game_object::Target};
+
+    let mut s = five_color_setup(&[
+        "Concealed Weapon",
+        "Grim Haruspex",
+        "Dress Down",
+        "Witness Protection",
+    ]);
+    let [first, creature, last] =
+        ["Concealed Weapon", "Grim Haruspex", "Concealed Weapon"].map(|name| {
+            let card = move_to_hand(&mut s, name);
+            s.set_player_mana_pool(0, "3");
+            cast_profile(&mut s, card, SpellProfile::FaceDown);
+            spend_colorless(&mut s);
+            settle(&mut s);
+            now(&s, card)
+        });
+    let offers = |s: &mut crate::support::game::Scenario| {
+        // Pay for either disguise or morph so loss of the ability decides legality.
+        s.set_player_mana_pool(0, "RRRB");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.game_mut()
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::TurnFaceUp { object, .. } => Some(*object),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(offers(&mut s), [first, creature, last]);
+    s.set_player_mana_pool(0, "1U");
+    cast(&mut s, "Dress Down");
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(offers(&mut s), [first, last]);
+
+    // The Aura still strips the first Equipment when previewed face up.
+    let id = s.game().state.permanent_of(first).unwrap();
+    s.set_player_mana_pool(0, "2WU");
+    cast(&mut s, "Witness Protection");
+    assert!(s.choose_target(Target::Permanent(id)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(offers(&mut s), [last]);
+}
+
+/// A manifested Concealed Weapon is a plain 2/2 (CR 701.40a); only a card cast
+/// face down for its disguise cost carries ward {2} (CR 702.168a).
+#[test]
+fn manifested_concealed_weapon_is_a_plain_two_two_without_ward() {
+    use crate::support::{
+        game::pin_top,
+        inspect::now,
+        play::{cast, select_card},
+    };
+    let mut s = five_color_setup(&["Manifest Dread", "Concealed Weapon", "Hill Giant"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    cast(&mut s, "Manifest Dread");
+    let card = pin_top(&mut s, &["Concealed Weapon", "Forest"])[0];
+    resolve_top(&mut s);
+    select_card(&mut s, card);
+    settle(&mut s);
+    let object = now(&s, card);
+    assert!(s.game().state[object].is_face_down());
+    assert!(!s.game().state[object].is_cloaked(), "no ward {{2}} face");
+    let permanent = s.game().state.permanent_of(object).unwrap();
+    let view = s.game().characteristics(permanent);
+    assert_eq!((view.power, view.toughness), (2, 2));
+}
+
+/// Collect evidence 6 links every card it exiles to this Vehicle (CR 701.59a,
+/// 607.2a); attacking offers only the instant or sorcery among them, and the
+/// spell cast that way goes to the bottom of its owner's library instead of
+/// the graveyard (CR 614.1a).
+#[test]
+fn kylox_s_voltstrider_casts_exiled_spell_during_trigger_and_bottoms_it() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        inspect::{library, offered_cards},
+        play::attack_with,
+    };
+    let mut s = five_color_setup(&[
+        "Kylox's Voltstrider",
+        "Lightning Bolt",
+        "Hill Giant",
+        "Bear Cub",
+        "Mountain",
+    ]);
+    let voltstrider = s.force_permanent_on_battlefield(0, "Kylox's Voltstrider");
+    clear_summoning_sickness(&mut s, voltstrider);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    let cub = plant_in_graveyard(&mut s, 0, "Bear Cub");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    // Ability 0 is collect evidence; below 6 total mana value it can't finish.
+    activate(&mut s, voltstrider, 0);
+    for card in [giant, cub, bolt] {
+        select_card(&mut s, card);
+    }
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    for card in [bolt, giant, cub] {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+    assert_eq!(s.game().state.exile_links.len(), 3);
+    assert!(s.game().state.exile_links.iter().all(|link| link.source
+        == s.game().state.permanents[voltstrider]
+            .as_ref()
+            .unwrap()
+            .object));
+
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, voltstrider);
+    s.set_player_mana_pool(0, "R");
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
+        "the Voltstrider's cast offer".into(),
+    );
+    assert_eq!(
+        offered_cards(&s).len(),
+        1,
+        "only the instant is offered, not the creatures"
+    );
+    let offered = offered_cards(&s)[0];
+    select_card(&mut s, offered);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.players[1].life, 17);
+    let bottom = library(&s, 0)[0];
+    assert_eq!(s.game().state[bottom].name, "Lightning Bolt");
+    assert!(s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Graveyard, PlayerId(0))
+        .iter()
+        .all(|&o| s.game().state[o].name != "Lightning Bolt"));
+}
+
+/// Collect evidence 6 with a Sorcery and a creature, then attack: returns the
+/// scenario at the Voltstrider's cast offer.
+fn voltstrider_cast_offer(extra: &[&str]) -> (Scenario, ObjectId) {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        inspect::offered_cards,
+        play::attack_with,
+    };
+    let mut names = vec!["Kylox's Voltstrider", "Divination", "Hill Giant"];
+    names.extend_from_slice(extra);
+    let mut s = five_color_setup(&names);
+    let voltstrider = s.force_permanent_on_battlefield(0, "Kylox's Voltstrider");
+    clear_summoning_sickness(&mut s, voltstrider);
+    let divination = plant_in_graveyard(&mut s, 0, "Divination");
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, voltstrider, 0);
+    for card in [divination, giant] {
+        select_card(&mut s, card);
+    }
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, voltstrider);
+    s.set_player_mana_pool(0, "2UUU");
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
+        "the Voltstrider's cast offer".into(),
+    );
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 1, "only the sorcery is offered");
+    (s, offered[0])
+}
+
+/// The Voltstrider casts a Sorcery during its attack trigger, ignoring sorcery
+/// timing (ruling 9a19a1ee7081), and the spell goes to the bottom of the
+/// library (CR 614.1a).
+#[test]
+fn kylox_s_voltstrider_casts_a_sorcery_from_exile_during_combat() {
+    use crate::support::inspect::library;
+    let (mut s, offered) = voltstrider_cast_offer(&[]);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    select_card(&mut s, offered);
+    settle(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand + 2,
+        "Divination drew two"
+    );
+    let bottom = library(&s, 0)[0];
+    assert_eq!(s.game().state[bottom].name, "Divination");
+}
+
+/// A spell cast this way that is countered still goes to the bottom of its
+/// owner's library instead of the graveyard (CR 614.1a).
+#[test]
+fn kylox_s_voltstrider_countered_spell_goes_to_the_bottom_of_the_library() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{library, top_spell},
+        play::{cast_card, spend_colorless},
+    };
+    let (mut s, offered) = voltstrider_cast_offer(&["Counterspell"]);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    select_card(&mut s, offered);
+    spend_colorless(&mut s);
+    let spell = top_spell(&s).object;
+    let counter = force_new_card_in_hand(&mut s, 0, "Counterspell");
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand,
+        "Divination never drew"
+    );
+    let bottom = library(&s, 0)[0];
+    assert_eq!(s.game().state[bottom].name, "Divination");
+}
+
+/// Collect evidence 6 needs chosen graveyard cards totalling at least 6 mana
+/// value (CR 701.59a): Gray Ogre (3) and Bear Cub (2), five in all, cannot finish the cost,
+/// adding Lightning Bolt (6) can.
+#[test]
+fn kylox_s_voltstrider_collect_evidence_6_requires_mv6() {
+    use crate::support::game::{clear_summoning_sickness, plant_in_graveyard};
+    let mut s = five_color_setup(&[
+        "Kylox's Voltstrider",
+        "Gray Ogre",
+        "Bear Cub",
+        "Lightning Bolt",
+    ]);
+    let voltstrider = s.force_permanent_on_battlefield(0, "Kylox's Voltstrider");
+    clear_summoning_sickness(&mut s, voltstrider);
+    let giant = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let cub = plant_in_graveyard(&mut s, 0, "Bear Cub");
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let can_finish = |s: &mut Scenario| {
+        s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. }))
+    };
+    activate(&mut s, voltstrider, 0);
+    select_card(&mut s, giant);
+    select_card(&mut s, cub);
+    assert!(!can_finish(&mut s), "mana value 5 < 6");
+    select_card(&mut s, bolt);
+    assert!(can_finish(&mut s), "mana value 6 suffices");
+}
+
+fn impostor_ogre() -> (Scenario, PermanentId, ObjectId) {
+    use crate::support::game::{enter_battlefield, plant_in_graveyard};
+    let mut s = five_color_setup(&[
+        "Illicit Masquerade",
+        "Gray Ogre",
+        "Hill Giant",
+        "Bear Cub",
+        "Lightning Bolt",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    enter_battlefield(&mut s, "Illicit Masquerade");
+    crate::support::play::resolve_everything(&mut s);
+    (s, ogre, giant)
+}
+
+/// Illicit Masquerade puts an impostor counter on each creature you control as
+/// it enters; a creature with one dying is exiled and returns another creature
+/// card from your graveyard (ruling 3fb6bf1849e7).
+#[test]
+fn illicit_masquerade_exiles_the_dying_creature_and_returns_another_card() {
+    use crate::support::{
+        inspect::counters_of,
+        play::{bolt, resolve_everything},
+    };
+    let (mut s, ogre, giant) = impostor_ogre();
+    assert_eq!(counters_of(&s, ogre, CounterKind::Impostor), 1);
+    let ogre_card = s.game().state.permanents[ogre].as_ref().unwrap().object;
+    bolt(&mut s, ogre);
+    resolve_everything(&mut s);
+    let _ = s.choose_target(Target::GraveyardCard(giant)); // a lone legal target may be chosen for you
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+}
+
+/// The dying creature is never a legal target for its own trigger, so with no
+/// other creature card the trigger has no target and the creature is exiled.
+#[test]
+fn illicit_masquerade_cannot_return_the_dying_creature() {
+    use crate::support::play::{bolt, resolve_everything};
+    let (mut s, ogre, giant) = impostor_ogre();
+    let ogre_card = s.game().state.permanents[ogre].as_ref().unwrap().object;
+    move_card(&mut s, giant, ZoneType::Exile);
+    bolt(&mut s, ogre);
+    resolve_everything(&mut s);
+    assert_ne!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+}
+
+/// A creature that entered after Illicit Masquerade and got its impostor
+/// counter from elsewhere triggers it just the same (ruling 3fb6bf1849e7).
+#[test]
+fn illicit_masquerade_triggers_for_a_counter_placed_by_another_source() {
+    use crate::support::play::{bolt, resolve_everything};
+    let (mut s, _ogre, giant) = impostor_ogre();
+    let late = s.force_permanent_on_battlefield(0, "Bear Cub");
+    s.game_mut().state.permanents[late]
+        .as_mut()
+        .unwrap()
+        .change_counters(CounterKind::Impostor, 1);
+    let late_card = s.game().state.permanents[late].as_ref().unwrap().object;
+    bolt(&mut s, late);
+    resolve_everything(&mut s);
+    let _ = s.choose_target(Target::GraveyardCard(giant));
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, late_card), Some(ZoneType::Exile));
+}
+
+/// A creature without an impostor counter just dies; nothing is exiled or returned.
+#[test]
+fn illicit_masquerade_ignores_creatures_without_an_impostor_counter() {
+    use crate::support::play::{bolt, resolve_everything};
+    let (mut s, _ogre, giant) = impostor_ogre();
+    let plain = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let plain_card = s.game().state.permanents[plain].as_ref().unwrap().object;
+    bolt(&mut s, plain);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, plain_card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+}
+
+/// A token with an impostor counter dies: it cannot be exiled (CR 111.7), but
+/// the trigger still returns another creature card (ruling 3fb6bf1849e7).
+#[test]
+fn illicit_masquerade_token_with_an_impostor_counter_still_returns_another_card() {
+    use crate::support::play::{bolt, resolve_everything};
+    let (mut s, _ogre, giant) = impostor_ogre();
+    let token = s
+        .game_mut()
+        .create_token("token.ally", PlayerId(0))
+        .unwrap();
+    s.game_mut().state.permanents[token]
+        .as_mut()
+        .unwrap()
+        .change_counters(CounterKind::Impostor, 1);
+    bolt(&mut s, token);
+    resolve_everything(&mut s);
+    let _ = s.choose_target(Target::GraveyardCard(giant));
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Battlefield));
+}
+
+/// Blood Spatter Analysis adds one bloodstain counter for a batch of creatures
+/// dying together, however many die (CR 603.2c).
+#[test]
+fn blood_spatter_analysis_batched_deaths_add_one_counter() {
+    use crate::support::{
+        game::{enter_battlefield, pin_top},
+        inspect::counters_of,
+        play::{cast, resolve_everything, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Blood Spatter Analysis", "Hill Giant", "Day of Judgment"]);
+    pin_top(&mut s, &["Forest", "Forest", "Forest", "Forest"]);
+    let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let spatter = enter_battlefield(&mut s, "Blood Spatter Analysis");
+    let _ = s.choose_target(Target::Permanent(victim));
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, spatter, CounterKind::Bloodstain), 1);
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "2WW");
+    cast(&mut s, "Day of Judgment");
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, spatter, CounterKind::Bloodstain), 2);
+}
+
+/// Connecting the Dots exiles face down: the opponent's `Observation` shows no
+/// card in the exile row, and neither does the owner's ("You can't look at it", CR 406.3).
+#[test]
+fn connecting_the_dots_face_down_exile_is_hidden_from_the_opponent() {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with};
+    use managym::agent::observation::Observation;
+    let mut s = five_color_setup(&["Connecting the Dots", "Hill Giant"]);
+    put_onto_battlefield(&mut s, 0, "Connecting the Dots");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_summoning_sickness(&mut s, giant);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, giant);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
+    let theirs = Observation::for_player(s.game(), PlayerId(1));
+    let mine = Observation::for_player(s.game(), PlayerId(0));
+    let in_exile = |cards: &[managym::agent::observation::CardData]| {
+        cards.iter().filter(|c| c.zone == ZoneType::Exile).count()
+    };
+    assert_eq!(
+        in_exile(&theirs.opponent_cards),
+        0,
+        "hidden from the opponent"
+    );
+    assert_eq!(in_exile(&mine.agent_cards), 0, "nobody may look at it");
+}
+
+/// "Discard your hand" is payable with an empty hand (ruling 3a941c527ad8).
+#[test]
+fn connecting_the_dots_discard_hand_cost_is_payable_with_an_empty_hand() {
+    use crate::support::{inspect::hand, play::activate};
+    let mut s = five_color_setup(&["Connecting the Dots"]);
+    let dots = put_onto_battlefield(&mut s, 0, "Connecting the Dots");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::PostcombatMain);
+    for card in hand(&s, 0) {
+        move_card(&mut s, card, ZoneType::Graveyard);
+    }
+    s.set_player_mana_pool(0, "1R");
+    activate(&mut s, dots, 0);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Connecting the Dots")
+        .is_empty());
+}
+
+/// CR 616.1: Rest in Peace and the Voltstrider both replace the cast spell
+/// going to the graveyard, so its owner chooses library bottom or exile.
+#[test]
+fn kylox_s_voltstrider_and_rest_in_peace_follow_the_owners_chosen_order() {
+    use crate::support::{
+        inspect::library,
+        play::{choose_replacement, resolve_top, spend_colorless},
+    };
+    let mut outcomes = Vec::new();
+    for pick in 0..2 {
+        let (mut s, offered) = voltstrider_cast_offer(&["Rest in Peace"]);
+        s.force_permanent_on_battlefield(1, "Rest in Peace");
+        select_card(&mut s, offered);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        choose_replacement(&mut s, pick);
+        settle(&mut s);
+        s.assert_zone_size(0, ZoneType::Graveyard, 0);
+        let bottom = library(&s, 0)[0];
+        let in_library = s.game().state[bottom].name == "Divination";
+        let exiled = zone_of(&s, offered) == Some(ZoneType::Exile);
+        assert!(in_library != exiled, "exactly one replacement applies");
+        outcomes.push((in_library, exiled));
+    }
+    assert_ne!(outcomes[0], outcomes[1], "the two picks differ");
+}

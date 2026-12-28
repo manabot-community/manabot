@@ -1514,6 +1514,12 @@ fn turn_history_at_least_text(
         TurnCount::FoodsSacrificed => {
             format!("{subject} sacrificed {}", amount("a Food", "Foods"))
         }
+        TurnCount::ArtifactsSacrificed => {
+            format!(
+                "{subject} sacrificed {}",
+                amount("an artifact", "artifacts")
+            )
+        }
         TurnCount::CountersPutOnCreatures => format!(
             "{subject} put {}",
             amount("a counter on a creature", "counters on creatures")
@@ -3713,6 +3719,7 @@ fn turn_history_description(
         TurnCount::CreaturesLeft => by_player("the number of creatures that left the battlefield"),
         TurnCount::CreaturesExiled => by_player("the number of creatures exiled from the battlefield"),
         TurnCount::FoodsSacrificed => by_player("the number of Foods sacrificed"),
+        TurnCount::ArtifactsSacrificed => by_player("the number of artifacts sacrificed"),
         TurnCount::Descended => {
             by_player("the number of permanent cards put into a graveyard from anywhere")
         }
@@ -3921,7 +3928,9 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
             predicate_description(predicate, "cards"),
             color_word(*color)
         ),
-        PaymentCost::CollectEvidence(n) => format!("collect evidence {n}"),
+        PaymentCost::CollectEvidence(n) | PaymentCost::CollectEvidenceLinked(n) => {
+            format!("collect evidence {n}")
+        }
         PaymentCost::ExileFromGraveyardCardTypes {
             predicate,
             min_types,
@@ -4201,7 +4210,9 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
             predicate_description(predicate, "cards"),
             color_word(*color)
         ),
-        PaymentCost::CollectEvidence(n) => format!("collect evidence {n}"),
+        PaymentCost::CollectEvidence(n) | PaymentCost::CollectEvidenceLinked(n) => {
+            format!("collect evidence {n}")
+        }
         PaymentCost::ExileFromGraveyardCardTypes {
             predicate,
             min_types,
@@ -4600,8 +4611,14 @@ fn cast_window_description(triggering: TriggerText, window: &CastWindow) -> Stri
     if window.play_lands {
         text += ". You may play a land card from among them instead";
     }
-    if window.leave_stack == crate::state::permission::LeaveStack::ExileInsteadOfGraveyard {
-        text += ". If an instant or sorcery spell cast this way would be put into your graveyard, exile it instead";
+    match window.leave_stack {
+        crate::state::permission::LeaveStack::ExileInsteadOfGraveyard => {
+            text += ". If an instant or sorcery spell cast this way would be put into your graveyard, exile it instead";
+        }
+        crate::state::permission::LeaveStack::BottomOfLibraryInsteadOfGraveyard => {
+            text += ". If a spell cast this way would be put into a graveyard, put it on the bottom of its owner's library instead";
+        }
+        _ => {}
     }
     if !window.if_none_cast.is_empty() {
         text += &format!(
@@ -6741,6 +6758,7 @@ pub(crate) fn toward_words(toward: Toward) -> &'static str {
         Toward::GraveyardExile => "graveyard exile",
         Toward::Teamwork => "teamwork",
         Toward::LinkedExile => "linked exile",
+        Toward::LinkedGraveyardExile => "linked graveyard exile",
         Toward::Casualty => "casualty",
         Toward::Conspire => "conspire",
         Toward::Harmonize => "harmonize",

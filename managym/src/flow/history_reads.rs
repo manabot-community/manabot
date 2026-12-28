@@ -67,6 +67,7 @@ player_history_facts! {
     CreaturesLeft,
     CreaturesExiled,
     FoodsSacrificed,
+    ArtifactsSacrificed,
     Descended,
 }
 
@@ -125,6 +126,7 @@ impl PlayerHistoryFact {
             TurnCount::CreaturesLeft => Self::CreaturesLeft,
             TurnCount::CreaturesExiled => Self::CreaturesExiled,
             TurnCount::FoodsSacrificed => Self::FoodsSacrificed,
+            TurnCount::ArtifactsSacrificed => Self::ArtifactsSacrificed,
             TurnCount::Descended => Self::Descended,
             TurnCount::DamageTaken => {
                 return Self::CombatDamageTaken
