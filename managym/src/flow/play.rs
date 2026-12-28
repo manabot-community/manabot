@@ -2770,9 +2770,10 @@ impl Game {
         let emerged = cast
             .emerge
             .and_then(|permanent| self.state.permanent_of(permanent));
-        // A creature tapped to conspire can't also tap for the mana.
+        // A permanent tapped as a cost (conspire or a printed tap) can't also
+        // tap for the mana.
         let taps = extra.iter().find_map(|component| match component {
-            CostComponent::Tap(cost, Toward::Conspire) => Some((
+            CostComponent::Tap(cost, Toward::Conspire | Toward::Printed) => Some((
                 self.cost_candidates(player, How::Tapped, &cost.predicate, Asker::Source(object))
                     .filter(|&id| !self.live_permanent(id).tapped && Some(id) != harmonizer)
                     .collect::<Vec<_>>(),

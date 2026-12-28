@@ -542,6 +542,8 @@ pub enum GameEvent {
     /// The same permanent with its face revealed (CR 708.8).
     PermanentTurnedFaceUp {
         permanent: PermanentId,
+        /// The player who turned it face up (CR 708.8).
+        by: PlayerId,
     },
     /// CR 709.5, 116.2k: a Room's door became unlocked.
     DoorUnlocked {

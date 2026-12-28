@@ -2852,6 +2852,242 @@
     "text_box": "When this creature enters, it deals 4 damage to each opponent.\nDelirium — Whenever a source you control deals noncombat damage to an opponent, if there are four or more card types among cards in your graveyard, this creature deals that amount of damage to target creature that player controls."
   },
   {
+    "key": "dsk.fear_of_exposure",
+    "scryfall_id": "93bb4abc-5af1-4cf5-919b-244b6a36f8ec",
+    "name": "Fear of Exposure",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Nightmare"],
+    "power": 5,
+    "toughness": 4,
+    "keywords": ["trample"],
+    "additional_costs": [
+      {
+        "Pay": {
+          "Tap": [{"predicate": {"card_types_any": ["Creature", "Land"]}, "count": 2}, "Printed"]
+        }
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, tap two untapped creatures and/or lands you control.\nTrample"
+  },
+  {
+    "key": "dsk.fear_of_failed_tests",
+    "scryfall_id": "a87c39df-7636-454b-8485-a1cc9362fd84",
+    "name": "Fear of Failed Tests",
+    "mana_cost": "{4}{U}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Nightmare"],
+    "power": 2,
+    "toughness": 7,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [{"effect": "DrawCards", "count": "TriggeringAmount"}]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature deals combat damage to a player, draw that many cards."
+  },
+  {
+    "key": "dsk.fear_of_falling",
+    "scryfall_id": "0e814e48-cd9d-428f-90e2-74d97cb9c8f1",
+    "name": "Fear of Falling",
+    "mana_cost": "{3}{U}{U}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Nightmare"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"ModifyPt": {"power": -2, "toughness": 0}},
+                  "duration": "UntilYourNextTurn"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"LoseKeywords": ["flying"]},
+                  "duration": "UntilYourNextTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever this creature attacks, target creature defending player controls gets -2/-0 and loses flying until your next turn."
+  },
+  {
+    "key": "dsk.fear_of_immobility",
+    "scryfall_id": "9220c8fa-6ef7-4bc1-acb9-fc54cc43e498",
+    "name": "Fear of Immobility",
+    "mana_cost": "{4}{W}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Nightmare"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Tap", "what": "Target"},
+                {
+                  "effect": "If",
+                  "condition": {"if": "TargetMatches", "whose": {"controlled_by": "Opponent"}},
+                  "then": [{"effect": "PutCounters", "on": "Target", "kind": "stun", "amount": 1}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, tap up to one target creature. If an opponent controls that creature, put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)"
+  },
+  {
+    "key": "dsk.fear_of_impostors",
+    "scryfall_id": "bdee441e-14ab-42d1-b447-5a6488fd713a",
+    "name": "Fear of Impostors",
+    "mana_cost": "{1}{U}{U}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Nightmare"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "Counter", "what": {"select": "Target", "zones": ["Stack"]}},
+            {"effect": "ForPlayer", "player": "TargetController", "effects": ["ManifestDread"]}
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nWhen this creature enters, counter target spell. Its controller manifests dread. (That player looks at the top two cards of their library, then puts one onto the battlefield face down as a 2/2 creature and the other into their graveyard. If it's a creature card, it can be turned face up any time for its mana cost.)"
+  },
+  {
+    "key": "dsk.fear_of_infinity",
+    "scryfall_id": "81756844-c642-406f-842d-35c1e404fec0",
+    "name": "Fear of Infinity",
+    "mana_cost": "{1}{U}{B}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Nightmare"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying", "lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "InGraveyard",
+            "condition": {
+              "AnyOf": [
+                {
+                  "when": "EntersTheBattlefield",
+                  "subject": {
+                    "Matching": {
+                      "whose": {"controlled_by": "You"},
+                      "predicate": {"card_type": "Enchantment"}
+                    }
+                  }
+                },
+                {"when": "FullyUnlocksRoom", "who": "You"}
+              ]
+            }
+          },
+          "program": [
+            {"effect": "May", "effects": [{"effect": "Move", "what": "This", "to": "Hand"}]}
+          ]
+        }
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "CantBlock"}],
+    "text_box": "Flying, lifelink\nThis creature can't block.\nEerie — Whenever an enchantment you control enters and whenever you fully unlock a Room, you may return this card from your graveyard to your hand."
+  },
+  {
+    "key": "dsk.fear_of_isolation",
+    "scryfall_id": "69aa6054-8c59-4bbc-a283-adb453639786",
+    "name": "Fear of Isolation",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Nightmare"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "additional_costs": [{"Pay": {"cost": "ReturnToHand"}}],
+    "text_box": "As an additional cost to cast this spell, return a permanent you control to its owner's hand.\nFlying"
+  },
+  {
+    "key": "dsk.fear_of_lost_teeth",
+    "scryfall_id": "259045fe-f349-4be1-bf29-465d084ed35e",
+    "name": "Fear of Lost Teeth",
+    "mana_cost": "{B}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Nightmare"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "players": "AnyPlayer",
+                  "zones": ["Battlefield"],
+                  "card_types_any": ["Creature", "Planeswalker", "Battle"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "DealDamage", "amount": 1, "what": "Target"},
+                {"effect": "GainLife", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature dies, it deals 1 damage to any target and you gain 1 life."
+  },
+  {
     "key": "dsk.fear_of_missing_out",
     "scryfall_id": "9d48aaff-46ab-411b-9456-171d4709f951",
     "name": "Fear of Missing Out",
@@ -2903,6 +3139,69 @@
     "text_box": "When this creature enters, discard a card, then draw a card.\nDelirium — Whenever this creature attacks for the first time each turn, if there are four or more card types among cards in your graveyard, untap target creature. After this phase, there is an additional combat phase."
   },
   {
+    "key": "dsk.fear_of_surveillance",
+    "scryfall_id": "6e98559d-d9fd-4bdf-8df9-389eee756a3a",
+    "name": "Fear of Surveillance",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Nightmare"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [{"effect": "Surveil", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Vigilance\nWhenever this creature attacks, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
+  },
+  {
+    "key": "dsk.fear_of_the_dark",
+    "scryfall_id": "8700eb8d-1cc0-45ff-b769-c875ee6500ea",
+    "name": "Fear of the Dark",
+    "mana_cost": "{4}{B}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Nightmare"],
+    "power": 5,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature",
+                  "subtype": "Glimmer"
+                }
+              }
+            },
+            "op": "Eq",
+            "right": 0
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"AddKeywords": ["deathtouch", "menace"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature attacks, if defending player controls no Glimmer creatures, it gains menace and deathtouch until end of turn. (A creature with menace can't be blocked except by two or more creatures.)"
+  },
+  {
     "key": "dsk.final_vengeance",
     "scryfall_id": "648da934-71f6-4945-a08f-09698414417b",
     "name": "Final Vengeance",
@@ -2919,6 +3218,48 @@
       }
     ],
     "text_box": "As an additional cost to cast this spell, sacrifice a creature or enchantment.\nExile target creature."
+  },
+  {
+    "key": "dsk.flesh_burrower",
+    "scryfall_id": "60499c90-a512-4abb-98eb-0735a7138421",
+    "name": "Flesh Burrower",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Insect"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddKeywords": ["deathtouch"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Deathtouch\nWhenever this creature attacks, another target creature you control gains deathtouch until end of turn."
   },
   {
     "key": "dsk.floodfarm_verge",
@@ -3049,6 +3390,62 @@
       {"static": "KeywordGrant", "scope": "Attached", "keywords": ["trample"]}
     ],
     "text_box": "Flash\nEnchant creature\nEnchanted creature gets +2/+2 and has trample."
+  },
+  {
+    "key": "dsk.friendly_ghost",
+    "scryfall_id": "20e0dba2-d15c-4d55-9b68-00648175e760",
+    "name": "Friendly Ghost",
+    "mana_cost": "{3}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Spirit"],
+    "power": 2,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"ModifyPt": {"power": 2, "toughness": 4}},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, target creature gets +2/+4 until end of turn."
+  },
+  {
+    "key": "dsk.friendly_teddy",
+    "scryfall_id": "82b142be-4586-487a-8dd8-a55eff776458",
+    "name": "Friendly Teddy",
+    "mana_cost": "{2}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Bear", "Toy"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "DrawCards", "who": "EachPlayer", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When this creature dies, each player draws a card."
   },
   {
     "key": "dsk.funeral_room",
@@ -3276,6 +3673,44 @@
     "text_box": "Flying\nWhen this creature enters, return an enchantment card from your graveyard to your hand or unlock a locked door of a Room you control.\nEerie — Whenever an enchantment you control enters and whenever you fully unlock a Room, create a 3/1 white Spirit creature token with flying."
   },
   {
+    "key": "dsk.ghostly_keybearer",
+    "scryfall_id": "11d04a98-6997-4653-9719-e6b215567599",
+    "name": "Ghostly Keybearer",
+    "mana_cost": "{3}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Spirit"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Room"
+                },
+                "max": 1
+              },
+              "effects": [{"effect": "UnlockDoor", "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever this creature deals combat damage to a player, unlock a locked door of up to one target Room you control."
+  },
+  {
     "key": "dsk.give_in_to_violence",
     "scryfall_id": "00ac1759-d4cc-41d5-a9b7-a89b80d2190c",
     "name": "Give In to Violence",
@@ -3353,6 +3788,49 @@
         }
       }
     }
+  },
+  {
+    "key": "dsk.glimmer_seeker",
+    "scryfall_id": "7f06bbb1-0c7d-4803-9b35-8a2206803eed",
+    "name": "Glimmer Seeker",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Survivor"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "SecondMain", "whose": "You"},
+          "intervening_if": "SourceTapped",
+          "program": [
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Creature",
+                      "subtype": "Glimmer"
+                    }
+                  }
+                },
+                "op": "Ge",
+                "right": 1
+              },
+              "then": [{"effect": "DrawCards", "count": 1}],
+              "otherwise": [{"effect": "CreateToken", "token": "token.glimmer", "count": 1}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Survival — At the beginning of your second main phase, if this creature is tapped, draw a card if you control a Glimmer creature. If you don't control a Glimmer creature, create a 1/1 white Glimmer enchantment creature token."
   },
   {
     "key": "dsk.glimmerburst",
@@ -3533,6 +4011,26 @@
     }
   },
   {
+    "key": "dsk.grasping_longneck",
+    "scryfall_id": "7fddcd48-3efe-4b56-9d69-9659b3dc6021",
+    "name": "Grasping Longneck",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Horror"],
+    "power": 4,
+    "toughness": 2,
+    "keywords": ["reach"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "GainLife", "amount": 2}]
+        }
+      }
+    ],
+    "text_box": "Reach\nWhen this creature dies, you gain 2 life."
+  },
+  {
     "key": "dsk.greenhouse",
     "scryfall_id": "a22e8038-0706-47ec-bfda-f421a4912774",
     "name": "Greenhouse // Rickety Gazebo",
@@ -3583,6 +4081,38 @@
         }
       }
     }
+  },
+  {
+    "key": "dsk.gremlin_tamer",
+    "scryfall_id": "3593a222-21c5-4f91-bde1-763ea08071da",
+    "name": "Gremlin Tamer",
+    "mana_cost": "{W}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Scout"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {
+                "when": "EntersTheBattlefield",
+                "subject": {
+                  "Matching": {
+                    "whose": {"controlled_by": "You"},
+                    "predicate": {"card_type": "Enchantment"}
+                  }
+                }
+              },
+              {"when": "FullyUnlocksRoom", "who": "You"}
+            ]
+          },
+          "program": [{"effect": "CreateToken", "token": "token.gremlin", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Eerie — Whenever an enchantment you control enters and whenever you fully unlock a Room, create a 1/1 red Gremlin creature token."
   },
   {
     "key": "dsk.grievous_wound",
@@ -3641,10 +4171,7 @@
       },
       {
         "Triggered": {
-          "condition": {
-            "when": "TurnedFaceUp",
-            "subject": {"Matching": {"whose": {"controlled_by": "You"}}}
-          },
+          "condition": {"when": "TurnedFaceUp", "subject": {"Matching": {}}, "by": "You"},
           "program": [
             {"effect": "PutCounters", "on": "Triggering", "kind": "plus_one_plus_one", "amount": 1}
           ]
@@ -3652,6 +4179,107 @@
       }
     ],
     "text_box": "Flash\nWhen this enchantment enters, manifest dread.\nWhenever you turn a permanent face up, put a +1/+1 counter on it."
+  },
+  {
+    "key": "dsk.hand_that_feeds",
+    "scryfall_id": "297c2860-5a68-4a18-a23a-ca5cfdfbcac8",
+    "name": "Hand That Feeds",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Mutant"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": {
+              "if": "Compare",
+              "left": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+                },
+                "property": "CardTypes",
+                "aggregate": "Distinct"
+              },
+              "op": "Ge",
+              "right": 4
+            },
+            "condition": {
+              "when": "Attacks",
+              "subject": "This",
+              "per": "Object",
+              "attackers": "Any"
+            }
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"AddKeywords": ["menace"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Delirium — Whenever this creature attacks while there are four or more card types among cards in your graveyard, it gets +2/+0 and gains menace until end of turn. (It can't be blocked except by two or more creatures.)"
+  },
+  {
+    "key": "dsk.hardened_escort",
+    "scryfall_id": "12054e10-46d6-4581-a7e5-ff277cb0e229",
+    "name": "Hardened Escort",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 2,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddKeywords": ["indestructible"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature attacks, another target creature you control gets +1/+0 and gains indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy it.)"
   },
   {
     "key": "dsk.haunted_screen",
@@ -3714,6 +4342,41 @@
       }
     ],
     "text_box": "{T}: Add {W} or {B}.\n{T}, Pay 1 life: Add {G}, {U}, or {R}.\n{7}: Put seven +1/+1 counters on this artifact. It becomes a 0/0 Spirit creature in addition to its other types. Activate only once."
+  },
+  {
+    "key": "dsk.hauntwoods_shrieker",
+    "scryfall_id": "0c6148f7-01cb-4789-87a6-53d741f44ec2",
+    "name": "Hauntwoods Shrieker",
+    "mana_cost": "{1}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Beast", "Mutant"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": ["ManifestDread"]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}{G}",
+        "effects": [
+          {
+            "effect": "Reveal",
+            "what": {"select": "Target", "zones": ["Battlefield"], "face_down": true}
+          },
+          {
+            "effect": "If",
+            "condition": {"if": "CardsThisWayMatch", "card_type": "Creature"},
+            "then": [{"effect": "May", "effects": [{"effect": "TurnFaceUp", "what": "Target"}]}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever this creature attacks, manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)\n{1}{G}: Reveal target face-down permanent. If it's a creature card, you may turn it face up."
   },
   {
     "key": "dsk.hedge_shredder",
@@ -3781,6 +4444,40 @@
       }
     ],
     "text_box": "Target creature gains deathtouch and indestructible until end of turn."
+  },
+  {
+    "key": "dsk.house_cartographer",
+    "scryfall_id": "2a534918-a009-4f7d-87c9-5ef600b6e7c2",
+    "name": "House Cartographer",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Scout", "Survivor"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "SecondMain", "whose": "You"},
+          "intervening_if": "SourceTapped",
+          "program": [
+            {
+              "effect": "RevealUntil",
+              "predicate": {"card_type": "Land"},
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Hand"},
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Survival — At the beginning of your second main phase, if this creature is tapped, reveal cards from the top of your library until you reveal a land card. Put that card into your hand and the rest on the bottom of your library in a random order."
   },
   {
     "key": "dsk.hushwood_verge",
@@ -3859,6 +4556,245 @@
       }
     ],
     "text_box": "Impossible Inferno deals 6 damage to target creature.\nDelirium — If there are four or more card types among cards in your graveyard, exile the top card of your library. You may play it until the end of your next turn."
+  },
+  {
+    "key": "dsk.infernal_phantom",
+    "scryfall_id": "f0c5999f-a185-4fc7-86fa-c4e5b091e768",
+    "name": "Infernal Phantom",
+    "mana_cost": "{3}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Spirit"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {
+                "when": "EntersTheBattlefield",
+                "subject": {
+                  "Matching": {
+                    "whose": {"controlled_by": "You"},
+                    "predicate": {"card_type": "Enchantment"}
+                  }
+                }
+              },
+              {"when": "FullyUnlocksRoom", "who": "You"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "players": "AnyPlayer",
+                  "zones": ["Battlefield"],
+                  "card_types_any": ["Creature", "Planeswalker", "Battle"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "DealDamage",
+                  "amount": {"value": "Property", "of": "This", "property": "Power"},
+                  "what": "Target"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Eerie — Whenever an enchantment you control enters and whenever you fully unlock a Room, this creature gets +2/+0 until end of turn.\nWhen this creature dies, it deals damage equal to its power to any target."
+  },
+  {
+    "key": "dsk.innocuous_rat",
+    "scryfall_id": "94edbbc5-5673-4753-bfad-4432c4b7dca4",
+    "name": "Innocuous Rat",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Rat"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": ["ManifestDread"]
+        }
+      }
+    ],
+    "text_box": "When this creature dies, manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
+  },
+  {
+    "key": "dsk.inquisitive_glimmer",
+    "scryfall_id": "e8cc1465-ee00-40f4-aaa9-02f0465beb88",
+    "name": "Inquisitive Glimmer",
+    "mana_cost": "{W}{U}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Fox", "Glimmer"],
+    "power": 2,
+    "toughness": 3,
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {
+          "subject": "Spells",
+          "predicate": {"card_type": "Enchantment"},
+          "origin": "Any"
+        },
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      },
+      {
+        "static": "CostModification",
+        "subject": "Unlock",
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      }
+    ],
+    "text_box": "Enchantment spells you cast cost {1} less to cast.\nUnlock costs you pay cost {1} less."
+  },
+  {
+    "key": "dsk.insidious_fungus",
+    "scryfall_id": "68fadf08-c799-47da-8330-5d0df7b41ca1",
+    "name": "Insidious Fungus",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Fungus"],
+    "power": 1,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{2}",
+        "effects": {
+          "Modes": {
+            "modes": [
+              [
+                {
+                  "effect": "Destroy",
+                  "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Artifact"}
+                }
+              ],
+              [
+                {
+                  "effect": "Destroy",
+                  "what": {
+                    "select": "Target",
+                    "zones": ["Battlefield"],
+                    "card_type": "Enchantment"
+                  }
+                }
+              ],
+              [
+                {"effect": "DrawCards", "count": 1},
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Hand"},
+                  "predicate": {"card_type": "Land"},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true}
+                  ]
+                }
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    "text_box": "{2}, Sacrifice this creature: Choose one —\n• Destroy target artifact.\n• Destroy target enchantment.\n• Draw a card. Then you may put a land card from your hand onto the battlefield tapped."
+  },
+  {
+    "key": "dsk.intruding_soulrager",
+    "scryfall_id": "adffc298-0219-4807-ab05-d94460e767bc",
+    "name": "Intruding Soulrager",
+    "mana_cost": "{U}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Spirit"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["vigilance"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Sacrifice", "predicate": {"subtype": "Room"}}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "DealDamage", "amount": 2, "what": {"Players": "EachOpponent"}},
+          {"effect": "DrawCards", "count": 1}
+        ]
+      }
+    ],
+    "text_box": "Vigilance\n{T}, Sacrifice a Room: This creature deals 2 damage to each opponent. Draw a card."
+  },
+  {
+    "key": "dsk.irreverent_gremlin",
+    "scryfall_id": "8da254f5-53f2-41d2-a4f0-a90b3dd6209c",
+    "name": "Irreverent Gremlin",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Gremlin"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature", "max_power": 2},
+                "another": true
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+                "op": "Ge",
+                "right": 1
+              },
+              "then": [
+                {
+                  "effect": "MayOnceEachTurn",
+                  "effects": [
+                    {"effect": "Discard"},
+                    {
+                      "effect": "If",
+                      "condition": {"if": "CardsThisWayMatch"},
+                      "then": [{"effect": "DrawCards", "count": 1}]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Menace (This creature can't be blocked except by two or more creatures.)\nWhenever another creature you control with power 2 or less enters, you may discard a card. If you do, draw a card. Do this only once each turn."
   },
   {
     "key": "dsk.jump_scare",
@@ -4066,6 +5002,44 @@
       {"static": "Continuous", "scope": "Attached", "modifications": [{"AddKeywords": ["menace"]}]}
     ],
     "text_box": "When this Equipment enters, manifest dread, then attach this Equipment to that creature.\nEquipped creature has menace.\nEquip {2}"
+  },
+  {
+    "key": "dsk.kona_rescue_beastie",
+    "scryfall_id": "3c3bfb93-c7f2-4a96-8c57-c356d8ce21c0",
+    "name": "Kona, Rescue Beastie",
+    "mana_cost": "{3}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Beast", "Survivor"],
+    "power": 4,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "SecondMain", "whose": "You"},
+          "intervening_if": "SourceTapped",
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Hand"},
+              "predicate": {
+                "card_types_any": [
+                  "Artifact",
+                  "Battle",
+                  "Creature",
+                  "Enchantment",
+                  "Land",
+                  "Planeswalker"
+                ]
+              },
+              "max": 1,
+              "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Survival — At the beginning of your second main phase, if Kona is tapped, you may put a permanent card from your hand onto the battlefield."
   },
   {
     "key": "dsk.lakeside_shack",
