@@ -15,3 +15,10 @@ mkm.no_more_lies
 mkm.aftermath_analyst
 mkm.worldsouls_rage
 mkm.hard_hitting_question
+mkm.candlestick
+mkm.knife
+mkm.lead_pipe
+mkm.lost_in_the_maze
+mkm.scene_of_the_crime
+mkm.thinking_cap
+mkm.wrench
