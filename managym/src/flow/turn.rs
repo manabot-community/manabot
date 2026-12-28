@@ -4,6 +4,7 @@ use std::{
 };
 
 use ecow::EcoVec;
+use smallvec::SmallVec;
 
 use crate::state::{
     ability::{
@@ -1065,10 +1066,13 @@ impl TurnState {
         })
     }
 
-    /// Distinct sources `player` controlled when they dealt damage this turn.
+    /// Distinct sources the given players controlled when they dealt damage this turn.
     pub(crate) fn damage_sources(&self, players: &[PlayerId]) -> usize {
-        let mut sources: Vec<ObjectId> = self
-            .damage_dealt_this_turn()
+        let damage = self.damage_dealt_this_turn();
+        if damage.is_empty() {
+            return 0;
+        }
+        let mut sources: SmallVec<[ObjectId; 32]> = damage
             .iter()
             .filter(|dealt| players.contains(&dealt.controller))
             .filter_map(|dealt| dealt.source)
