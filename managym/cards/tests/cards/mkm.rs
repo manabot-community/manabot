@@ -5754,3 +5754,102 @@ fn behind_the_mask_animates_leyline_axe_to_attack_on_turn_one_as_a_plain_four_th
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, axe);
 }
+
+/// Cast J. Jonah Jameson at `target` (suspecting it), then return Jonah to hand.
+fn jonah_suspects(s: &mut Scenario, target: PermanentId) {
+    use crate::support::play::{cast, pay_rest};
+    s.set_player_mana_pool(0, "2R");
+    cast(s, "J. Jonah Jameson");
+    pay_rest(s);
+    pass_until(s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(target)));
+    settle(s);
+    let jonah = s.battlefield_permanents_named(0, "J. Jonah Jameson")[0];
+    let object = card_of(s, jonah);
+    move_card(s, object, ZoneType::Hand);
+}
+
+fn eliminate_the_impossible(s: &mut Scenario) {
+    use crate::support::{game::force_new_card_in_hand, play::cast_card};
+    let eliminate = force_new_card_in_hand(s, 0, "Eliminate the Impossible");
+    s.set_player_mana_pool(0, "1U");
+    cast_card(s, eliminate);
+    settle(s);
+}
+
+#[test]
+fn unsuspecting_keeps_a_printed_menace() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&[
+        "J. Jonah Jameson",
+        "Glint-Sleeve Siphoner",
+        "Eliminate the Impossible",
+    ]);
+    let siphoner = s.force_permanent_on_battlefield(1, "Glint-Sleeve Siphoner");
+    jonah_suspects(&mut s, siphoner);
+    assert!(suspected(&s, siphoner));
+    eliminate_the_impossible(&mut s);
+    assert!(!suspected(&s, siphoner));
+    assert!(
+        keywords(&s, siphoner).has(Keyword::Menace),
+        "the printed menace is not the suspected one"
+    );
+}
+
+#[test]
+fn resuspecting_after_losing_all_abilities_restores_menace_by_timestamp() {
+    use crate::support::{game::until_end_of_turn, inspect::keywords};
+    use managym::state::{card::Keyword, effect::Modification};
+    let mut s = five_color_setup(&[
+        "J. Jonah Jameson",
+        "Gray Ogre",
+        "Eliminate the Impossible",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    jonah_suspects(&mut s, ogre);
+    until_end_of_turn(&mut s, ogre, Modification::LoseAllAbilities);
+    // CR 613.7d: the later ability-loss outranks the earlier suspected grant.
+    assert!(suspected(&s, ogre));
+    assert!(!keywords(&s, ogre).has(Keyword::Menace));
+    eliminate_the_impossible(&mut s);
+    assert!(!suspected(&s, ogre));
+    jonah_suspects(&mut s, ogre);
+    // Re-suspecting creates fresh grants that postdate the ability loss.
+    assert!(suspected(&s, ogre));
+    assert!(keywords(&s, ogre).has(Keyword::Menace));
+}
+
+#[test]
+fn a_suspected_creature_phased_back_in_keeps_menace_and_cant_block() {
+    use crate::support::{cards::cant_block_sources, inspect::keywords};
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["J. Jonah Jameson", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    jonah_suspects(&mut s, ogre);
+    s.game_mut().phase_out([ogre]);
+    // Phasing in happens in its controller's untap step (CR 502.1).
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+    assert!(suspected(&s, ogre));
+    assert!(keywords(&s, ogre).has(Keyword::Menace));
+    assert_eq!(cant_block_sources(&s, ogre).len(), 1);
+}
+
+#[test]
+fn sudden_setback_counters_a_spell_and_rejects_a_land() {
+    use crate::support::inspect::{now, stack_spell_card};
+    let mut s = five_color_setup(&["Sudden Setback", "Hill Giant", "Forest"]);
+    let land = s.force_permanent_on_battlefield(1, "Forest");
+    s.set_player_mana_pool(0, "3R");
+    let giant = cast_owned(&mut s, "Hill Giant");
+    s.set_player_mana_pool(0, "2UU");
+    cast_owned(&mut s, "Sudden Setback");
+    assert!(
+        !s.choose_target(Target::Permanent(land)),
+        "a land is not a nonland permanent"
+    );
+    let spell = stack_spell_card(&s, "Hill Giant");
+    assert!(s.choose_target(Target::StackSpell(now(&s, spell))));
+    settle_choosing_top(&mut s);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Library));
+}
