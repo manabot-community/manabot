@@ -3703,6 +3703,31 @@ mod suspect_and_mana_auras {
         assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("GUR"));
     }
 
+    /// The land's controller, not the Aura's, gets the bonus mana.
+    #[test]
+    fn buried_in_the_garden_on_an_opponents_land_adds_mana_for_that_player() {
+        let mut s = five_color_unfunded_setup(&["Buried in the Garden", "Lightning Bolt"]);
+        let forest = s.force_permanent_on_battlefield(1, "Forest");
+        let host = permanent(&s, forest).object;
+        let aura = s.force_permanent_on_battlefield(0, "Buried in the Garden");
+        s.game_mut().state.permanents[aura]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(host));
+        s.game_mut().mana_floats[1] = ManaFloats::All;
+        s.allow_priority_floats();
+        // Seat 0 holds a Bolt on the stack so seat 1 gets priority.
+        s.set_player_mana_pool(0, "R");
+        let spell = crate::support::game::force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        crate::support::play::cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+        s.pass_priority();
+        tap(&mut s, forest);
+        choose_mode(&mut s, 2);
+        assert_eq!(s.game().state.players[1].mana_pool, Mana::parse("GB"));
+        assert_eq!(s.game().state.players[0].mana_pool, Mana::parse(""));
+    }
+
     #[test]
     fn buried_in_the_garden_exiles_a_nonland_permanent_until_it_leaves() {
         let mut s = board(&["Buried in the Garden", "Forest", "Hill Giant"]);
@@ -5715,6 +5740,23 @@ mod turn_history_cases {
             end_step(&mut s);
             assert_eq!(solved(&s, case), solves, "{bolts} bolts");
         }
+    }
+
+    /// Instant and sorcery spells cost {1} less, before and after solving; a
+    /// creature spell does not.
+    #[test]
+    fn ransacked_lab_reduces_instant_and_sorcery_costs_by_one() {
+        use crate::support::{game::five_color_unfunded_setup, play::castable_with_pool};
+        let mut s = five_color_unfunded_setup(&[LAB, "Divination", "Gray Ogre"]);
+        let divination = force_new_card_in_hand(&mut s, 0, "Divination");
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        assert!(!castable_with_pool(&mut s, "1U", divination), "full cost 2U");
+        let case = s.force_permanent_on_battlefield(0, LAB);
+        assert!(castable_with_pool(&mut s, "1U", divination), "unsolved: {{1}} less");
+        assert!(!castable_with_pool(&mut s, "U", divination), "only {{1}} less");
+        assert!(!castable_with_pool(&mut s, "2", ogre), "creatures: no reduction");
+        mark_solved(&mut s, case);
+        assert!(castable_with_pool(&mut s, "1U", divination), "solved: still reduced");
     }
 
     /// Solved, each instant or sorcery you cast draws a card.
