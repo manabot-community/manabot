@@ -5748,6 +5748,12 @@ fn behind_the_mask_animates_leyline_axe_to_attack_on_turn_one_as_a_plain_four_th
     assert!(s.choose_target(Target::Permanent(axe)));
     settle(&mut s);
     assert_eq!(s.game().characteristics(axe).pt(), (4, 3));
+    {
+        use crate::support::inspect::keywords;
+        use managym::state::card::Keyword;
+        let kws = keywords(&s, axe);
+        assert!(!kws.has(Keyword::DoubleStrike) && !kws.has(Keyword::Trample));
+    }
     // The opening-hand Axe has been under its controller's control since the
     // turn began, so it has no summoning sickness.
     crate::support::game::clear_summoning_sickness(&mut s, axe);
