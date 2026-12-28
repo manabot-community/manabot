@@ -47,21 +47,54 @@ pub(super) const STATES: &[State] = &[
         "mkm-tokens",
         "Declare attacks with N tokens, alternating Soldiers and Goblins",
     ),
-    State::new("mkm-dress-down","As mkm-disguise with Dress Down removing abilities from creatures but not face-up Equipment"),
+    State::new(
+        "mkm-dress-down",
+        "As mkm-disguise with Dress Down removing abilities from creatures but not face-up Equipment",
+    ),
     State::new(
         "mkm-disguise",
         "N Concealed Weapons cast face down under four Assemble the Players",
     ),
-    State::new("mkm-garden", "N Gardens stacked four per Hallowed Fountain to pay for Niv-Mizzet Reborn"),
-    State::new("mkm-branch", "N disguised Branches, N cloaked Ogres and N Branches in hand with step and turn mana"),
-    State::new("mkm-cases", "Lingering Souls under N solved Pilfered Proofs and N solved Locked Hothouses with lands on top"),
-    State::new("mkm-justice", "Kaya watches Lantern of the Lost exile N creatures beside N tokens"),
-    State::new("mkm-masks", "Guttersnipe pings then attacks alongside N other creatures before Burning Masks checks sources"),
-    State::new("mkm-expose", "Expose the Culprit cloaks N Gray Ogres given disguise"),
-    State::new("mkm-officious", "Officious Interrogation investigates for N creatures split across both players"),
-    State::new("mkm-robbery", "Outrageous Robbery exiles N Lightning Bolts face down with mana to cast them"),
-    State::new("mkm-reenact", "Reenact the Crime targets Demand Answers among N discarded nonlands with a card to discard"),
-    State::new("mkm-eliminate", "Eliminate the Impossible removes suspicion from N opposing Gray Ogres"),
+    State::new(
+        "mkm-garden",
+        "N Gardens stacked four per Hallowed Fountain to pay for Niv-Mizzet Reborn",
+    ),
+    State::new(
+        "mkm-branch",
+        "N disguised Branches, N cloaked Ogres and N Branches in hand with step and turn mana",
+    ),
+    State::new(
+        "mkm-cases",
+        "Lingering Souls under N solved Pilfered Proofs and N solved Locked Hothouses with lands on top",
+    ),
+    State::new(
+        "mkm-justice",
+        "Kaya watches Lantern of the Lost exile N creatures beside N tokens",
+    ),
+    State::new(
+        "mkm-masks",
+        "Guttersnipe pings then attacks alongside N other creatures before Burning Masks checks sources",
+    ),
+    State::new(
+        "mkm-expose",
+        "Expose the Culprit cloaks N Gray Ogres given disguise",
+    ),
+    State::new(
+        "mkm-officious",
+        "Officious Interrogation investigates for N creatures split across both players",
+    ),
+    State::new(
+        "mkm-robbery",
+        "Outrageous Robbery exiles N Lightning Bolts face down with mana to cast them",
+    ),
+    State::new(
+        "mkm-reenact",
+        "Reenact the Crime targets Demand Answers among N discarded nonlands with a card to discard",
+    ),
+    State::new(
+        "mkm-eliminate",
+        "Eliminate the Impossible removes suspicion from N opposing Gray Ogres",
+    ),
 ];
 
 pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
@@ -96,6 +129,7 @@ pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
             a.add("Gray Ogre", n);
             a.add("Mountain", 2);
             a.hand = vec!["Crash Through".into(), "Lightning Bolt".into()];
+        }
         "mkm-expose" => {
             a.add("Gray Ogre", n);
             a.hand.push("Expose the Culprit".into());
@@ -245,6 +279,7 @@ pub(super) fn prepare(r: &Recipe, env: &mut Env) {
         "mkm-masks" => {
             g.state.players[1].life = 200;
             return;
+        }
         "mkm-expose" => {
             // As in the card witness, grant disguise to a creature for mode two.
             let state = &mut *g.state;
@@ -432,7 +467,6 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
             rows.push(("damage".into(), damage));
             rows.push(("resolution".into(), before_resolution(end, false)));
         }
-        "mkm-branch" | "mkm-disguise" | "mkm-dress-down" => {
         "mkm-expose" | "mkm-officious" | "mkm-robbery" | "mkm-reenact" | "mkm-eliminate" => {
             rows.push(("priority".into(), root.fork().unwrap()));
             let mut cast = follow(root, &[("cast", 0)]);
@@ -518,7 +552,7 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
             }
             rows.push(("after".into(), after));
         }
-        "mkm-disguise" | "mkm-dress-down" => {
+        "mkm-branch" | "mkm-disguise" | "mkm-dress-down" => {
             let mut e = root.fork().unwrap();
             for _ in 0..n {
                 let i = actions(&mut e)
