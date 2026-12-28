@@ -249,6 +249,10 @@ pub(super) fn value_history(value: &EffectValue) -> HistoryMask {
             HistoryMask::ATTACKS
         }
         EffectValue::DamageDealtThisTurn { .. } => HistoryMask::DAMAGE_DEALT_LOG,
+        EffectValue::DamageSourcesThisTurn { .. } => {
+            HistoryMask::DAMAGE_DEALT_LOG.union(HistoryMask::DAMAGE_SOURCES)
+        }
+        EffectValue::SpellsCastThisTurn { .. } => Player::SpellsCast.bit(ThisTurn),
         _ => HistoryMask::EMPTY,
     }
 }

@@ -2619,6 +2619,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "foods_sacrificed": "sacrificed N Foods",
         "artifacts_sacrificed": "sacrificed N artifacts",
         "descended": "descended N times",
+        "creature_cards_put_into_graveyard": "had N creature cards put into their graveyard",
         "face_down_permanents_entered": "had N permanents enter the battlefield face down",
         "permanents_turned_face_up": "turned N permanents face up",
         "plus_one_counters_put_on_creatures": "put N +1/+1 counters on creatures",
@@ -2689,6 +2690,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "spent_graveyard_types": "graveyard play this turn",
         "combat_damage_sources": "Dealt combat damage this turn by",
         "damage_dealt_this_turn": "Sources dealt",
+        "damage_sources_this_turn": "dealt damage this turn.",
         "hand_only_until": "Can cast spells only from hand",
         "venture_marker": "Venture marker is in",
         "completed_dungeons": "Has completed",
@@ -3028,6 +3030,10 @@ def test_damage_dealt_this_turn_reaches_text() -> None:
     text = render_decision(_redigest(payload)).text
     assert "Sources dealt 4 noncombat damage this turn (red then)." in text
     assert "Sources dealt 2 combat damage this turn (colorless then)." in text
+
+    del agent["damage_dealt_this_turn"]
+    agent["damage_sources_this_turn"] = 2
+    assert "2 sources dealt damage this turn." in render_decision(_redigest(payload)).text
 
 
 def test_pooled_mana_text_puts_amounts_before_optional_qualifiers() -> None:
@@ -3859,7 +3865,7 @@ def test_joo_dee_surveil_and_copy_play_through_the_text_decision() -> None:
     assert (
         "This turn: sacrificed 1 permanent; had 1 creature they controlled die; "
         "had 1 permanent they controlled leave the battlefield (1 nonland); surveilled; "
-        "created 1 token; had 1 creature leave the battlefield; descended 1 time."
+        "created 1 token; had 1 creature leave the battlefield; descended 1 time; had 1 creature card put into their graveyard."
         in text
     )
 

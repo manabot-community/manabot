@@ -1194,6 +1194,10 @@ impl Game {
             return;
         }
         let (source, controller) = (permanent.object, permanent.controller);
+        // CR 101.2: "can't become suspected" beats the instruction.
+        if self.has_restriction(id, crate::state::card::Restriction::CantBecomeSuspected) {
+            return;
+        }
         self.state
             .edit_permanent(id, |p| p.set_designation(Designation::Suspected, true));
         let timestamp = self.state.id_gen_mut().next_timestamp();
@@ -2120,6 +2124,18 @@ impl Game {
                         .state
                         .record_player(owner, PlayerHistoryFact::Descended)
                         .descended,
+                    1,
+                );
+            }
+            if is_card
+                && old_zone.is_some_and(|zone| zone != to_zone)
+                && self.state[object_id].types.is_creature()
+            {
+                super::turn::saturating_bump(
+                    &mut self
+                        .state
+                        .record_player(owner, PlayerHistoryFact::CreatureCardsPutIntoGraveyard)
+                        .creature_cards_put_into_graveyard,
                     1,
                 );
             }

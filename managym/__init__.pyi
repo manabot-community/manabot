@@ -971,6 +971,9 @@ class Player:
     # Damage this player's sources dealt this turn: (combat, source color
     # bits, amount), present only while a card in the game reads it.
     damage_dealt_this_turn: list[tuple[bool, int, int]]
+    # Distinct sources that dealt damage this turn, present only while a card
+    # in the game reads it.
+    damage_sources_this_turn: int
     hand_only_until: Optional[int]
     # Continuous effects on this player, in timestamp order.
     effects: list[ContinuousEffect]
@@ -994,6 +997,7 @@ class PlayerTurnHistory:
     foods_sacrificed: int
     artifacts_sacrificed: int
     descended: int
+    creature_cards_put_into_graveyard: int
     nontoken_creatures_died: int
     permanents_left: int
     nonland_permanents_left: int

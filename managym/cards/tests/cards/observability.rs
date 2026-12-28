@@ -778,6 +778,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         creatures_exiled: _,
         foods_sacrificed: _,
         descended: _,
+        creature_cards_put_into_graveyard: _,
         face_down_permanents_entered: _,
         permanents_turned_face_up: _,
         plus_one_counters_put_on_creatures: _,
@@ -840,6 +841,10 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ("history.artifacts_sacrificed", Seen::Via("player turn history")),
         ("history.foods_sacrificed", Seen::Via("player turn history")),
         ("history.descended", Seen::Via("player turn history")),
+        (
+            "history.creature_cards_put_into_graveyard",
+            Seen::Via("player turn history"),
+        ),
         (
             "history.face_down_permanents_entered",
             Seen::Via("player turn history"),
@@ -1834,6 +1839,7 @@ fn effect_witnesses() -> Vec<Effect> {
             what: ObjectSelector::target(TargetSpec::spell_or_ability_with_single_target()),
         },
         Effect::AddOneColorManaValue {
+            expiry: Default::default(),
             spend_effect: None,
             chosen_color: false,
             restriction: Some(ManaRestriction::only_predicates(
@@ -2106,6 +2112,9 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::PutIntoExile {
             from: managym::state::zone::ZoneSet::of(&[ZoneType::Graveyard, ZoneType::Battlefield]),
             whose: Actor::AnyPlayer,
+            predicate: CardPredicate::creature(),
+            include_tokens: true,
+            controlled_on_battlefield: true,
         },
         TriggerCondition::PutIntoLibrary,
         TriggerCondition::DealsCombatDamage {
@@ -3688,6 +3697,7 @@ fn every_triggered_mana_output_and_actor_reaches_the_learning_tokens() {
             TriggeredManaOutput::FixedIfProduced { .. } => "TriggeredManaOutput::FixedIfProduced",
             TriggeredManaOutput::OneProducedType => "TriggeredManaOutput::OneProducedType",
             TriggeredManaOutput::ChosenColor => "TriggeredManaOutput::ChosenColor",
+            TriggeredManaOutput::AnyColor => "TriggeredManaOutput::AnyColor",
         }
     }
     for (who, actor) in [
@@ -3702,6 +3712,7 @@ fn every_triggered_mana_output_and_actor_reaches_the_learning_tokens() {
             },
             TriggeredManaOutput::OneProducedType,
             TriggeredManaOutput::ChosenColor,
+            TriggeredManaOutput::AnyColor,
         ] {
             let definition = ObjectDefinition::face(PrintedCharacteristics {
                 name: "Gray Ogre".into(),

@@ -1192,6 +1192,21 @@ pub enum TriggerCondition {
         #[author(default = Actor::AnyPlayer)]
         #[serde(skip_serializing_if = "Actor::is_any")]
         whose: Actor,
+        /// What each one was where it left (CR 603.10a): "creature cards in
+        /// your graveyard", "creatures you control".
+        #[author(default)]
+        #[serde(default, skip_serializing_if = "CardPredicate::is_default")]
+        predicate: CardPredicate,
+        /// Tokens count too (CR 111.7): "creatures you control" that cease
+        /// in exile still trigger.
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        include_tokens: bool,
+        /// `whose` names the battlefield controller, not the owner, for
+        /// objects leaving the battlefield (CR 108.4, 603.10a).
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        controlled_on_battlefield: bool,
     },
     /// "Whenever one or more cards are put into a library from anywhere
     /// but a library": once for each simultaneous move, looking back to the
@@ -2728,6 +2743,10 @@ pub enum TurnCount {
     /// Permanents the player turned face up (CR 708.8). An instant or sorcery
     /// revealed instead of turned up does not count (CR 701.40g).
     PermanentsTurnedFaceUp,
+    /// Creature cards put into the player's graveyard from anywhere, tokens
+    /// excluded (CR 111.7, 400.7), judged by the face the graveyard shows
+    /// (CR 712.8a), whoever put them there.
+    CreatureCardsPutIntoGraveyard,
 }
 
 /// A phase or step that can occur more than once in a turn (CR 500.8).
@@ -3741,6 +3760,17 @@ pub enum EffectValue {
         #[author(default = Box::<CardPredicate>::default())]
         predicate: Box<CardPredicate>,
         who: Actor,
+    },
+    /// Distinct sources `who` controlled when they dealt damage this turn
+    /// (CR 120.2, 608.2h). A source that leaves and returns is a new object
+    /// (CR 400.7) and counts again.
+    DamageSourcesThisTurn { who: PlayerSelector },
+    /// Matching spells `who` cast this turn, read as cast (CR 601.2i); copies
+    /// are never cast (CR 707.10).
+    SpellsCastThisTurn {
+        who: Actor,
+        #[author(default = Box::<CardPredicate>::default())]
+        predicate: Box<CardPredicate>,
     },
 }
 
@@ -5509,9 +5539,9 @@ pub enum Effect {
     Suspect {
         what: ObjectSelector,
     },
-    /// A permanent that isn't suspected anymore (CR 701.60a): it loses the
-    /// designation, and with it menace and "can't block" from being suspected.
-    /// One that isn't suspected is unchanged.
+    /// Each suspected permanent `what` names is no longer suspected
+    /// (CR 701.60a): it loses the menace and "can't block" that came with
+    /// the designation and keeps every other source's.
     Unsuspect {
         what: ObjectSelector,
     },
@@ -6576,6 +6606,10 @@ pub enum Effect {
         /// Additional effect when this mana is spent (CR 106.6).
         #[serde(skip_serializing_if = "Option::is_none")]
         spend_effect: Option<crate::mana::SpendEffect>,
+        /// CR 106.4: "you don't lose this mana as steps and phases end".
+        #[author(default)]
+        #[serde(default, skip_serializing_if = "crate::mana::ManaExpiry::is_step")]
+        expiry: crate::mana::ManaExpiry,
     },
 
     /// "Add X mana in any combination of [colors]" (CR 106.1, 605.1a), X
@@ -10480,6 +10514,7 @@ impl EffectValue {
             Self::Player { who, .. }
             | Self::TurnHistory { who, .. }
             | Self::DamageDealtThisTurn { who, .. }
+            | Self::DamageSourcesThisTurn { who }
             | Self::Devotion { who, .. } => who.context_reads(),
             Self::Arithmetic { left, right, .. } => left.context_reads() | right.context_reads(),
             Self::Objects { of, .. } => of.context_reads(),
@@ -10500,6 +10535,7 @@ impl EffectValue {
             | Self::PermanentsEnteredThisTurn { .. }
             | Self::AttackedThisTurn(_)
             | Self::AttackedThisTurnBy { .. }
+            | Self::SpellsCastThisTurn { .. }
             | Self::CreaturesDiedThisTurn { .. } => ContextMask::NONE,
         }
     }
@@ -10512,6 +10548,7 @@ impl EffectValue {
             | Self::MostPermanentsSharingName(predicate)
             | Self::AttackedThisTurn(predicate)
             | Self::AttackedThisTurnBy { predicate, .. }
+            | Self::SpellsCastThisTurn { predicate, .. }
             | Self::CreaturesDiedThisTurn { predicate, .. } => Needs::predicate(predicate),
             Self::PermanentsEnteredThisTurn { predicate, another } => {
                 let needs = Needs::predicate(predicate);
@@ -10525,6 +10562,7 @@ impl EffectValue {
             Self::Player { who, .. }
             | Self::TurnHistory { who, .. }
             | Self::DamageDealtThisTurn { who, .. }
+            | Self::DamageSourcesThisTurn { who }
             | Self::Devotion { who, .. } => who.needs(),
             Self::Property { of, .. } | Self::Objects { of, .. } => of.needs(),
             Self::SpellsCastBeforeTriggering { spells, .. } => Needs::FRAME

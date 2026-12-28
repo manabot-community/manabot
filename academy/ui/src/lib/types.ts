@@ -163,7 +163,8 @@ export type PermanentRestriction =
   | 'cant_be_sacrificed'
   | 'cant_be_beamed_up'
   | 'cant_block_alone'
-  | 'cant_turn_face_up';
+  | 'cant_turn_face_up'
+  | 'cant_become_suspected';
 
 export interface RestrictionView {
   kind: PermanentRestriction;
@@ -326,6 +327,8 @@ export interface PlayerTurnHistory {
   /** Permanents turned face up this turn (CR 701.40). */
   permanents_turned_face_up?: number;
   creatures_exiled?: number;
+  /** Creature cards put into a graveyard from anywhere this turn (CR 700.4). */
+  creature_cards_put_into_graveyard?: number;
   nontoken_creatures_died?: number;
   permanents_left?: number;
   nonland_permanents_left?: number;
@@ -373,6 +376,7 @@ export interface PlayerState {
   combat_damage_sources?: [number | null, boolean][];
   /** Damage this player's sources dealt this turn: combat, source color bits, amount. */
   damage_dealt_this_turn?: [boolean, number, number][];
+  damage_sources_this_turn?: number;
   hand_only_until?: number;
   hexproof?: boolean;
   no_maximum_hand_size?: boolean;

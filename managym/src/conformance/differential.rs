@@ -291,6 +291,11 @@ impl HistoryFold {
                             && from.is_some_and(|zone| zone != to)
                             && game.state.objects[object_id.slot()].types.is_permanent(),
                     );
+                    history[owner.0].creature_cards_put_into_graveyard += u16::from(
+                        card.is_card()
+                            && from.is_some_and(|zone| zone != to)
+                            && game.state.objects[object_id.slot()].types.is_creature(),
+                    );
                     self.graveyard.push((
                         object_id,
                         GraveyardArrival::from_move(from, discarded || madness_fallback),
@@ -636,6 +641,7 @@ impl TurnHistory {
                 foods_sacrificed: actual.foods_sacrificed,
                 artifacts_sacrificed: actual.artifacts_sacrificed,
                 descended: actual.descended,
+                creature_cards_put_into_graveyard: actual.creature_cards_put_into_graveyard,
                 // Face-down entry and turn-face-up are not in the ledger.
                 face_down_permanents_entered: 0,
                 permanents_turned_face_up: 0,
@@ -820,12 +826,14 @@ mod tests {
                     combat: false,
                     amount: 2,
                     colors: Color::White.bit(),
+                    source: None,
                 },
                 RecordedDamageDealt {
                     controller: PlayerId(1),
                     combat: true,
                     amount: 2,
                     colors: Color::Green.bit(),
+                    source: None,
                 },
             ]
         );
@@ -903,6 +911,7 @@ mod tests {
                 g.state.turn.damage_pairs = DamageHistory::default()
             }),
             ("turn.damage_dealt_this_turn", |g| {
+                let source = g.permanent_object(PermanentId(0)).unwrap();
                 g.state
                     .turn
                     .push_damage_dealt(crate::flow::turn::RecordedDamageDealt {
@@ -910,6 +919,7 @@ mod tests {
                         combat: false,
                         amount: 99,
                         colors: 0,
+                        source: Some(source),
                     })
             }),
             ("turn.combat_hit_sources", |g| {

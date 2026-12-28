@@ -174,7 +174,10 @@
     const names = COLOR_NAMES.filter((_, bit) => colors & (1 << bit));
     return `Sources dealt ${amount} ${combat ? 'combat' : 'noncombat'} damage this turn (${names.join(' ') || 'colorless'} then).`;
   }));
-  const label = $derived([name, `${player.life} life`, declared ?? '', player.hexproof ? 'hexproof' : '', player.speed ? `speed ${player.speed}` : '', player.ring_temptations ? `Ring tempted ${player.ring_temptations}` : '', player.monarch ? 'monarch' : '', player.citys_blessing ? 'city’s blessing' : '', counters, ...statuses, ...dealt]
+  const sources = $derived(player.damage_sources_this_turn
+    ? [`${player.damage_sources_this_turn} source${player.damage_sources_this_turn === 1 ? '' : 's'} dealt damage this turn.`]
+    : []);
+  const label = $derived([name, `${player.life} life`, declared ?? '', player.hexproof ? 'hexproof' : '', player.speed ? `speed ${player.speed}` : '', player.ring_temptations ? `Ring tempted ${player.ring_temptations}` : '', player.monarch ? 'monarch' : '', player.citys_blessing ? 'city’s blessing' : '', counters, ...statuses, ...dealt, ...sources]
     .filter(Boolean).join(', ') + (offers.length ? ` — ${offers.map(placed => `${placed.offer.label} (${placed.number})`).join('; ')}` : ''));
 </script>
 

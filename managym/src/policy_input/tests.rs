@@ -2492,6 +2492,7 @@ fn input_projects_a_double_faced_permanent_under_a_temporary_token_copy() {
     let object = game.permanent_object(delver).unwrap();
     let mut grant = green_mana_tap();
     grant.effects.effects_mut().unwrap()[0] = Effect::AddOneColorManaValue {
+        expiry: Default::default(),
         spend_effect: None,
         amount: crate::state::ability::EffectValue::Fixed(2),
         chosen_color: false,
@@ -6132,30 +6133,42 @@ fn input_projects_damage_dealt_this_turn_when_the_roster_reads_it() {
     use crate::flow::turn::RecordedDamageDealt;
     use crate::state::mana::Color;
     let player = PlayerId(0);
-    let facts = |game: &Game, card_frames: bool| -> Vec<Vec<(u16, i32)>> {
-        let input = admitted_input(game, card_frames);
+    let facts = |input: &PolicyInput, term: TextTerm| -> Vec<Vec<(u16, i32)>> {
         let mut found: Vec<_> = input
             .nodes
             .iter()
             .flat_map(|node| node.programs.iter())
-            .filter(|program| program.first() == Some(&TextTerm::DamageDealtThisTurn.word()))
+            .filter(|program| program.first() == Some(&term.word()))
             .cloned()
             .collect();
         found.sort();
         found
     };
-    for (roster_card, reads) in [("Island", false), ("Ojer Axonil, Deepest Might", true)] {
-        let mut game = priority_fixture_with_decklists(&[roster_card], DecklistMode::Open);
-        for (combat, amount, colors) in [
-            (false, 3, Color::Red.bit()),
-            (false, 1, Color::Red.bit()),
-            (true, 2, 0),
+    let temple = "Ojer Axonil, Deepest Might";
+    let masks = "Case of the Burning Masks";
+    for (roster, mode, reads, distinct) in [
+        (&["Island"][..], DecklistMode::Open, false, false),
+        (&[temple], DecklistMode::Open, true, false),
+        (&[masks], DecklistMode::Open, true, true),
+        (&[temple, masks], DecklistMode::Open, true, true),
+        (&["Island"], DecklistMode::Closed, true, true),
+        (&[masks], DecklistMode::Closed, true, true),
+    ] {
+        let mut game = priority_fixture_with_decklists(roster, mode);
+        let [source, opponent] = [player, PlayerId(1)]
+            .map(|seat| game.state.zones.zone_objects(ZoneType::Library, seat)[0]);
+        let next = crate::state::zone::ZoneManager::successor_id(source).unwrap();
+        for (combat, amount, colors, source) in [
+            (false, 3, Color::Red.bit(), source),
+            (false, 1, Color::Red.bit(), source),
+            (true, 2, 0, next),
         ] {
             game.state.record_damage_dealt_log(RecordedDamageDealt {
                 controller: player,
                 combat,
                 amount,
                 colors,
+                source: Some(source),
             });
         }
         game.state.record_damage_dealt_log(RecordedDamageDealt {
@@ -6163,17 +6176,32 @@ fn input_projects_damage_dealt_this_turn_when_the_roster_reads_it() {
             combat: false,
             amount: 9,
             colors: Color::Black.bit(),
+            source: Some(opponent),
         });
         game.scenario_refresh_priority().unwrap();
         let fork = game.fork_unobserved();
         for card_frames in [false, true] {
-            let seen = facts(&game, card_frames);
+            let input = admitted_input(&game, card_frames);
+            let forked = admitted_input(&fork, card_frames);
+            let sources = facts(&input, TextTerm::DamageSourcesThisTurn);
+            let counts: Vec<_> = sources.iter().map(|p| p[1].1).collect();
+            assert_eq!(
+                counts,
+                if distinct { &[1, 2][..] } else { &[] },
+                "{roster:?}"
+            );
+            assert_eq!(sources, facts(&forked, TextTerm::DamageSourcesThisTurn));
+            let seen = facts(&input, TextTerm::DamageDealtThisTurn);
             assert_eq!(
                 seen.len(),
                 if reads { 3 } else { 0 },
-                "{roster_card} frames={card_frames} {seen:?}"
+                "{roster:?} frames={card_frames} {seen:?}"
             );
-            assert_eq!(seen, facts(&fork, card_frames), "fork keeps the log");
+            assert_eq!(
+                seen,
+                facts(&forked, TextTerm::DamageDealtThisTurn),
+                "fork keeps the log"
+            );
             if reads {
                 let amounts: Vec<_> = seen.iter().map(|p| p[1].1).collect();
                 assert_eq!(amounts, [2, 4, 9], "per seat, red noncombat 3+1 summed");
@@ -6190,6 +6218,20 @@ fn input_projects_damage_dealt_this_turn_when_the_roster_reads_it() {
         let black = &[(false, Color::Black.bit(), 9)][..];
         for (viewer, own, other) in [(player, red, black), (PlayerId(1), black, red)] {
             let view = Observation::for_player(&fork, viewer);
+            let counts = if !distinct {
+                (0, 0)
+            } else if viewer == player {
+                (2, 1)
+            } else {
+                (1, 2)
+            };
+            assert_eq!(
+                (
+                    view.agent.damage_sources_this_turn,
+                    view.opponent.damage_sources_this_turn
+                ),
+                counts
+            );
             assert_eq!(view.agent.damage_dealt_this_turn, own);
             assert_eq!(view.opponent.damage_dealt_this_turn, other);
         }
@@ -6199,6 +6241,8 @@ fn input_projects_damage_dealt_this_turn_when_the_roster_reads_it() {
             game.state.turn.advance_step();
         }
         let view = Observation::for_player(&game, player);
+        assert_eq!(view.agent.damage_sources_this_turn, 0);
+        assert_eq!(view.opponent.damage_sources_this_turn, 0);
         assert!(view.agent.damage_dealt_this_turn.is_empty());
         assert!(view.opponent.damage_dealt_this_turn.is_empty());
     }

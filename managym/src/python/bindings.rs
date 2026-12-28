@@ -1073,6 +1073,9 @@ pub struct PyPlayer {
     /// card in the game reads it.
     #[pyo3(get)]
     pub damage_dealt_this_turn: Vec<(bool, u8, u32)>,
+    /// Distinct sources that dealt damage this turn (CR 120.2, 608.2h).
+    #[pyo3(get)]
+    pub damage_sources_this_turn: u32,
     /// Player id whose next turn ends this player's hand-only casting.
     #[pyo3(get)]
     pub hand_only_until: Option<i32>,
@@ -1353,6 +1356,7 @@ impl From<PlayerData> for PyPlayer {
             spent_graveyard_types: value.spent_graveyard_types,
             combat_damage_sources: value.combat_damage_sources,
             damage_dealt_this_turn: value.damage_dealt_this_turn,
+            damage_sources_this_turn: value.damage_sources_this_turn,
             hand_only_until: value.hand_only_until,
             effects: value.effects.into_iter().map(Into::into).collect(),
         }
@@ -1416,6 +1420,7 @@ impl From<PyPlayer> for PlayerData {
             spent_graveyard_types: value.spent_graveyard_types,
             combat_damage_sources: value.combat_damage_sources,
             damage_dealt_this_turn: value.damage_dealt_this_turn,
+            damage_sources_this_turn: value.damage_sources_this_turn,
             hand_only_until: value.hand_only_until,
             effects: value.effects.into_iter().map(Into::into).collect(),
         }

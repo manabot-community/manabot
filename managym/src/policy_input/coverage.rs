@@ -318,6 +318,7 @@ coverage!(PLAYER, PlayerData {
     spent_graveyard_types => Term(TextTerm::SpentGraveyardType),
     combat_damage_sources => Term(TextTerm::CombatDamageSource),
     damage_dealt_this_turn => Term(TextTerm::DamageDealtThisTurn),
+    damage_sources_this_turn => Term(TextTerm::DamageSourcesThisTurn),
     no_maximum_hand_size => EffectNode,
     enduring_story => Term(TextTerm::EnduringStory),
     citys_blessing => Term(TextTerm::CitysBlessing),
@@ -601,6 +602,7 @@ fn every_object_history_bit_maps_to_a_input_fact() {
             HistoryMask::DAMAGE_TAKEN => vec![DealtDamageThisTurn.word()],
             HistoryMask::DAMAGE_DEALT => vec![HasDealtDamageThisTurn.word()],
             HistoryMask::DAMAGE_DEALT_LOG => vec![DamageDealtThisTurn.word()],
+            HistoryMask::DAMAGE_SOURCES => vec![DamageSourcesThisTurn.word()],
             HistoryMask::DAMAGE_RECEIVED_AMOUNT => vec![DamageReceivedThisTurn.word()],
             HistoryMask::COUNTERS_PUT | HistoryMask::SOURCE_COUNTERS_PUT => {
                 vec![CounterPutThisTurn.word()]

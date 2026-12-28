@@ -140,6 +140,10 @@ pub struct PlayerData {
     /// card in the game reads it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub damage_dealt_this_turn: Vec<(bool, u8, u32)>,
+    /// Distinct sources that dealt damage this turn (CR 120.2, 608.2h);
+    /// present only while a card in the game reads it.
+    #[serde(default, skip_serializing_if = "managym_state::is_zero")]
+    pub damage_sources_this_turn: u32,
     /// No maximum hand size for the rest of the game (Spirit Water Revival).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_maximum_hand_size: bool,
@@ -881,7 +885,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 126] = [
+pub const MODIFICATION_NAMES: [&str; 127] = [
     "SetCreatureTypes",
     "AddTypes",
     "RemoveTypes",
@@ -1008,6 +1012,7 @@ pub const MODIFICATION_NAMES: [&str; 126] = [
     "ExileLibraryInsteadOfPayLife",
     "CantActivate",
     "CantPlayFromHand",
+    Restriction::CantBecomeSuspected.name(),
 ];
 
 impl ContinuousEffectData {
@@ -2155,6 +2160,14 @@ impl Observation {
                 Vec::new()
             } else {
                 game.state.turn.damage_totals(player).collect()
+            },
+            damage_sources_this_turn: if game
+                .pool_history_reads
+                .reads(crate::flow::history_reads::HistoryMask::DAMAGE_SOURCES)
+            {
+                game.state.turn.damage_sources(&[player]) as u32
+            } else {
+                0
             },
             hand_only_until: game
                 .hand_only_until(player)

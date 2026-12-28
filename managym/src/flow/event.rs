@@ -83,6 +83,21 @@ pub enum BlockerStatus {
     EnteredBlocking,
 }
 
+/// One object a batch put into exile (CR 400.7, 603.10a).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ExiledMove {
+    /// The new object in exile.
+    pub arrived: ObjectId,
+    /// The object as it was in `from`, whose last known information a
+    /// look-back trigger reads.
+    pub departed: ObjectId,
+    pub from: ZoneType,
+    /// Who controlled it on the battlefield, else whose zone it left.
+    pub controller: PlayerId,
+    /// A card rather than a token (CR 111.7).
+    pub is_card: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum GameEvent {
     PermanentSacrificed {
@@ -436,11 +451,11 @@ pub enum GameEvent {
         #[serde(skip)]
         cards: Vec<ObjectId>,
     },
-    /// Cards put into exile in one batch, each with the zone it left. Built
+    /// Objects put into exile in one batch, each with the zone it left. Built
     /// for trigger matching.
     CardsExiled {
         #[serde(skip)]
-        cards: Vec<(ObjectId, ZoneType)>,
+        cards: Vec<ExiledMove>,
     },
     /// Cards put into a library in one batch, each with the zone it left.
     /// Built for trigger matching.

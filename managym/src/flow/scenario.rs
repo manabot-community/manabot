@@ -221,6 +221,18 @@ impl Game {
         Ok(self.place_injected_permanent(object_id, player, ZoneEntry::default(), 0, !ready))
     }
 
+    /// Exile `object` face down through the zone-change authority (CR 406.3a),
+    /// as foretell does, and return the exiled object.
+    pub fn scenario_exile_face_down(&mut self, object: ObjectId) -> Option<ObjectId> {
+        let appearance = self.latest_appearance(object)?;
+        let face_down = ZoneEntry {
+            face_down: true,
+            ..ZoneEntry::default()
+        };
+        self.move_object_with_entry(appearance, ZoneType::Exile, face_down)
+            .map(|moved| moved.arrival.into_id())
+    }
+
     /// Recompute the current priority action space after state injection.
     ///
     /// Injection leaves `current_action_space` stale (it was computed before

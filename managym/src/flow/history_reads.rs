@@ -71,6 +71,7 @@ player_history_facts! {
     Descended,
     FaceDownPermanentsEntered,
     PermanentsTurnedFaceUp,
+    CreatureCardsPutIntoGraveyard,
 }
 
 impl PlayerHistoryFact {
@@ -132,6 +133,7 @@ impl PlayerHistoryFact {
             TurnCount::Descended => Self::Descended,
             TurnCount::FaceDownPermanentsEntered => Self::FaceDownPermanentsEntered,
             TurnCount::PermanentsTurnedFaceUp => Self::PermanentsTurnedFaceUp,
+            TurnCount::CreatureCardsPutIntoGraveyard => Self::CreatureCardsPutIntoGraveyard,
             TurnCount::DamageTaken => {
                 return Self::CombatDamageTaken
                     .bit(turn)
@@ -259,6 +261,7 @@ object_history_bits! {
     DAMAGE_DEALT_LOG = 21,
     DAMAGE_RECEIVED_AMOUNT = 22,
     DIED_THIS_TURN = 23,
+    DAMAGE_SOURCES = 24,
 }
 
 impl HistoryMask {
@@ -463,6 +466,11 @@ mod tests {
             (HistoryMask::FIRST_TAP, "msh.captain_america_living_legend"),
             (HistoryMask::DAMAGE_TAKEN, "fin.qutrub_forayer"),
             (HistoryMask::DAMAGE_DEALT, "msh.red_guardian_super_soldier"),
+            (
+                HistoryMask::DAMAGE_DEALT_LOG,
+                "lci.ojer_axonil_deepest_might",
+            ),
+            (HistoryMask::DAMAGE_SOURCES, "mkm.case_of_the_burning_masks"),
             (HistoryMask::COUNTERS_PUT, "msh.kid_loki"),
             (HistoryMask::COUNTERS_PUT, "tdm.stalwart_successor"),
             (HistoryMask::TARGETED_THIS_TURN, "blb.emberheart_challenger"),

@@ -2751,6 +2751,36 @@ impl Game {
         self.recorded_spell_matches_predicate(cast.object, cast.profile, predicate, asker)
     }
 
+    /// Matching casts by `who` this turn (CR 601.2i). A referee's
+    /// unidentified casts are some spell of unknown kind.
+    pub(super) fn spells_cast_this_turn(
+        &self,
+        controller: PlayerId,
+        who: Actor,
+        predicate: &CardPredicate,
+        asker: Asker<'_>,
+    ) -> usize {
+        let turn = &self.state.turn;
+        [PlayerId(0), PlayerId(1)]
+            .into_iter()
+            .filter(|&seat| who.includes(controller, seat))
+            .map(|seat| {
+                let unidentified = if predicate.is_default() {
+                    turn.casts.unidentified[seat.0] as usize
+                } else {
+                    0
+                };
+                unidentified
+                    + turn.casts.this_turn[seat.0]
+                        .iter()
+                        .filter(|&&cast| {
+                            self.recorded_cast_matches_predicate(cast, predicate, asker)
+                        })
+                        .count()
+            })
+            .sum()
+    }
+
     /// Creature types a global addition gives a spell or card (CR 613.1d);
     /// a departed spell keeps its controller's.
     fn recorded_predicate_subtypes(

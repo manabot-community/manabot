@@ -1053,7 +1053,13 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             "Whenever one or more cards are put into a library from anywhere other than a library"
                 .to_string()
         }
-        TriggerCondition::PutIntoExile { from, whose } => {
+        TriggerCondition::PutIntoExile {
+            from,
+            whose,
+            predicate,
+            include_tokens,
+            controlled_on_battlefield,
+        } => {
             let zones: Vec<_> = from.iter().map(|zone| match zone {
                 ZoneType::Graveyard => "graveyards".to_string(),
                 ZoneType::Battlefield => "the battlefield".to_string(),
@@ -1061,11 +1067,18 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             }).collect();
             let owned = match whose {
                 Actor::AnyPlayer => "",
+                Actor::You if *controlled_on_battlefield => " you control or own",
                 Actor::You => " you own",
+                Actor::Opponent if *controlled_on_battlefield => " an opponent controls or owns",
                 Actor::Opponent => " an opponent owns",
             };
+            let noun = match (*include_tokens, predicate.is_default()) {
+                (true, true) => "cards and tokens".to_string(),
+                (false, true) => "cards".to_string(),
+                (_, false) => predicate_description(predicate, "objects"),
+            };
             format!(
-                "Whenever one or more cards{owned} are put into exile from {}",
+                "Whenever one or more {noun}{owned} are put into exile from {}",
                 zones.join(" and/or ")
             )
         }
@@ -1503,6 +1516,16 @@ fn turn_history_at_least_text(
             "{} put into {} graveyard from anywhere",
             amount("a permanent card was", "permanent cards were"),
             possessive
+        ),
+        TurnCount::CreatureCardsPutIntoGraveyard => format!(
+            "{} put into {} graveyard from anywhere",
+            amount("a creature card was", "creature cards were"),
+            match who {
+                PlayerSelector::You => "your",
+                PlayerSelector::EachPlayer => "a",
+                PlayerSelector::EachOpponent => "an opponent's",
+                _ => "that player's",
+            }
         ),
         TurnCount::PermanentsReturnedToHand => format!(
             "{} returned to {} hand from the battlefield",
@@ -3370,6 +3393,19 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 Actor::AnyPlayer => "that attacked",
             },
         ),
+        EffectValue::DamageSourcesThisTurn { who } => format!(
+            "the number of sources controlled by {} that dealt damage this turn",
+            player_description(triggering, who)
+        ),
+        EffectValue::SpellsCastThisTurn { who, predicate } => format!(
+            "the number of {}{} cast this turn",
+            predicate_description(predicate, "spells"),
+            match who {
+                Actor::You => " you",
+                Actor::Opponent => " your opponents",
+                Actor::AnyPlayer => "",
+            }
+        ),
         EffectValue::CreaturesDiedThisTurn { predicate, who } => format!(
             "the number of {} {} died this turn",
             predicate_description(predicate, "creatures"),
@@ -3743,6 +3779,9 @@ fn turn_history_description(
         TurnCount::PermanentsTurnedFaceUp => by_player("the number of permanents turned face up"),
         TurnCount::Descended => {
             by_player("the number of permanent cards put into a graveyard from anywhere")
+        }
+        TurnCount::CreatureCardsPutIntoGraveyard => {
+            by_player("the number of creature cards put into a graveyard from anywhere")
         }
         TurnCount::PermanentsReturnedToHand => {
             by_player("the number of permanents returned to hand from the battlefield")
@@ -4763,7 +4802,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             selector_description(triggering, what)
         ),
         Suspect { what } => format!("Suspect {}", selector_description(triggering, what)),
-        Unsuspect { what } => format!("Unsuspect {}", selector_description(triggering, what)),
+        Unsuspect { what } => format!(
+            "{} is no longer suspected",
+            selector_description(triggering, what)
+        ),
         RingTemptsYou => "The Ring tempts you".into(),
         Enlist => "Tap an untapped creature you control to enlist".into(),
         ChooseRingBearer { what } => format!("Choose {} as your Ring-bearer", selector_description(triggering, what)),
@@ -5405,7 +5447,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Learn => "Learn: you may reveal a Lesson you own from outside the game and put it into your hand, or discard a card to draw a card, or decline".into(),
         CounterUnlessPays { what, cost, x, exile_if, if_paid } => format!("Counter {} unless its controller pays {}{}{}{}",selector_description(triggering, what),payment_description(cost), x.as_ref().map_or_else(String::new, |x| format!(", where X is {}", value_description(triggering, x))), countered_exile_description(exile_if.as_deref()), if if_paid.is_empty() { String::new() } else { format!(". If they do, {}", effects_description(if_paid)) }),
         Earthbend { count, what } => { let count = value_description(triggering.targeting_only(), count); format!("Earthbend {count} {}: it becomes a 0/0 creature with haste that's still a land; put {count} +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped",selector_description(triggering, what)) },
-        AddOneColorManaValue { amount, chosen_color, restriction, spend_effect } => {
+        AddOneColorManaValue { amount, chosen_color, restriction, spend_effect, expiry } => {
             let color = if *chosen_color { "the chosen color" } else { "any one color" };
             let mut description = format!("Add X mana of {color}, where X is {}", value_description(triggering, amount));
             if let Some(restriction) = restriction {
@@ -5413,6 +5455,9 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             }
             if let Some(effect) = spend_effect {
                 description.push_str(&format!(". When spent, {}", spend_effect_description(effect)));
+            }
+            if *expiry == crate::state::mana::ManaExpiry::EndOfTurn {
+                description.push_str(". Until end of turn, you don't lose this mana as steps and phases end");
             }
             description
         },
@@ -6183,6 +6228,7 @@ fn modification_sentence(
             Restriction::CantAttackAlone => format!("{subject} can't attack alone{until}"),
             Restriction::CantAttack => format!("{subject} can't attack{until}"),
             Restriction::CantAttackYou => format!("{subject} can't attack you{until}"),
+            Restriction::CantBecomeSuspected => format!("{subject} can't become suspected{until}"),
             Restriction::CantAttackYouOrPlaneswalkers => {
                 format!("{subject} can't attack you or planeswalkers you control{until}")
             }

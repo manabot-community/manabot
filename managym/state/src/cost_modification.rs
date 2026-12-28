@@ -159,6 +159,8 @@ fn value_reads_zones(value: &EffectValue, zones: [ZoneType; 2]) -> bool {
         EffectValue::PermanentsEnteredThisTurn { .. }
         | EffectValue::AttackedThisTurn(_)
         | EffectValue::AttackedThisTurnBy { .. }
+        | EffectValue::DamageSourcesThisTurn { .. }
+        | EffectValue::SpellsCastThisTurn { .. }
         | EffectValue::CreaturesDiedThisTurn { .. } => false,
         EffectValue::DistinctPermanentNames(predicate)
         | EffectValue::MostPermanentsSharingName(predicate) => {

@@ -371,6 +371,7 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "foods_sacrificed": history.foods_sacrificed,
         "artifacts_sacrificed": history.artifacts_sacrificed,
         "descended": history.descended,
+        "creature_cards_put_into_graveyard": history.creature_cards_put_into_graveyard,
         "face_down_permanents_entered": history.face_down_permanents_entered,
         "permanents_turned_face_up": history.permanents_turned_face_up,
         "plus_one_counters_put_on_creatures": history.plus_one_counters_put_on_creatures,
@@ -651,6 +652,11 @@ def _serialize_player(
         **(
             {"damage_dealt_this_turn": dealt}
             if (dealt := player.damage_dealt_this_turn)
+            else {}
+        ),
+        **(
+            {"damage_sources_this_turn": count}
+            if (count := player.damage_sources_this_turn)
             else {}
         ),
         **({"hexproof": True} if player.hexproof else {}),
