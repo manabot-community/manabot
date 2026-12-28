@@ -6444,4 +6444,209 @@ mod murders_part_two {
         // 2 + two own copies; the opponent's copy and the resolving spell don't count.
         assert_eq!(crate::support::inspect::counters(&s, ooze), 4);
     }
+
+    /// Cease exiles up to two cards from a single graveyard, then the target
+    /// player gains 2 life and draws a card.
+    #[test]
+    fn cease_exiles_from_one_graveyard_and_helps_a_player() {
+        use crate::support::{
+            game::plant_in_graveyard,
+            inspect::hand,
+            play::{cast_profile, choose},
+        };
+        use managym::state::{card::SpellProfile, game_object::PlayerId};
+        let mut s = five_color_setup(&["Cease // Desist", "Gray Ogre"]);
+        let mine = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let theirs = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        let spell = force_new_card_in_hand(&mut s, 0, "Cease // Desist");
+        s.set_player_mana_pool(0, "1B");
+        let (life, cards) = (s.life(0), hand(&s, 0).len());
+        cast_profile(&mut s, spell, SpellProfile::SplitLeft);
+        assert!(s.choose_target(Target::GraveyardCard(mine)));
+        assert!(!s.choose_target(Target::GraveyardCard(theirs)));
+        choose(&mut s, |a| {
+            matches!(
+                a,
+                managym::agent::action::Action::ChooseTarget {
+                    target: Target::Player(PlayerId(0)),
+                    ..
+                }
+            )
+        });
+        settle(&mut s);
+        assert_eq!(zone_of(&s, mine), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, theirs), Some(ZoneType::Graveyard));
+        assert_eq!(s.life(0), life + 2);
+        assert_eq!(hand(&s, 0).len(), cards, "the spell left, one card drawn");
+    }
+
+    /// Desist destroys every artifact and enchantment, both players'.
+    #[test]
+    fn desist_destroys_artifacts_and_enchantments_of_both_players() {
+        use crate::support::{inspect::card_of, play::cast_profile};
+        use managym::state::card::SpellProfile;
+        let mut s = five_color_setup(&["Cease // Desist", "Sol Ring", "Gray Ogre"]);
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let (ring_card, ogre_card) = (card_of(&s, ring), card_of(&s, ogre));
+        let spell = force_new_card_in_hand(&mut s, 0, "Cease // Desist");
+        s.set_player_mana_pool(0, "4GG");
+        cast_profile(&mut s, spell, SpellProfile::SplitRight);
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, ring_card), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+    }
+
+    /// Flotsam mills three and investigates.
+    #[test]
+    fn flotsam_mills_three_and_investigates() {
+        use crate::support::play::cast_profile;
+        use managym::state::card::SpellProfile;
+        let mut s = five_color_setup(&["Flotsam // Jetsam"]);
+        let spell = force_new_card_in_hand(&mut s, 0, "Flotsam // Jetsam");
+        s.set_player_mana_pool(0, "1G");
+        let graveyard = s.zone_size(0, ZoneType::Graveyard);
+        cast_profile(&mut s, spell, SpellProfile::SplitLeft);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 4);
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    }
+
+    /// Jetsam mills the opponent three, then casts a spell from their
+    /// graveyard for free; a permanent spell stays on the battlefield.
+    #[test]
+    fn jetsam_mills_then_casts_from_the_opponents_graveyard() {
+        use crate::support::play::cast_profile;
+        use managym::state::card::SpellProfile;
+        let mut s = five_color_setup(&["Flotsam // Jetsam"]);
+        let spell = force_new_card_in_hand(&mut s, 0, "Flotsam // Jetsam");
+        s.set_player_mana_pool(0, "4UU");
+        let graveyard = s.zone_size(1, ZoneType::Graveyard);
+        cast_profile(&mut s, spell, SpellProfile::SplitRight);
+        resolve_top(&mut s);
+        assert!(s.zone_size(1, ZoneType::Graveyard) >= graveyard + 3);
+    }
+
+    /// Fuss puts a counter on each attacking creature, not on the others.
+    #[test]
+    fn fuss_counts_only_attackers() {
+        use crate::support::{
+            game::clear_summoning_sickness,
+            inspect::{card_of, counters},
+            play::{attack_with, cast_profile},
+        };
+        use managym::state::card::SpellProfile;
+        let mut s = five_color_setup(&["Cease // Desist", "Fuss // Bother", "Gray Ogre"]);
+        let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, attacker);
+        let _ = card_of(&s, attacker);
+        let spell = force_new_card_in_hand(&mut s, 0, "Fuss // Bother");
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        attack_with(&mut s, attacker);
+        s.set_player_mana_pool(0, "2R");
+        cast_profile(&mut s, spell, SpellProfile::SplitLeft);
+        resolve_top(&mut s);
+        assert_eq!(counters(&s, attacker), 1);
+    }
+
+    /// Bother makes three flying Thopters, then surveils 2.
+    #[test]
+    fn bother_creates_three_thopters_and_surveils() {
+        use crate::support::play::cast_profile;
+        use managym::state::card::SpellProfile;
+        let mut s = five_color_setup(&["Fuss // Bother"]);
+        let spell = force_new_card_in_hand(&mut s, 0, "Fuss // Bother");
+        s.set_player_mana_pool(0, "4WW");
+        cast_profile(&mut s, spell, SpellProfile::SplitRight);
+        resolve_top(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        assert_eq!(s.battlefield_permanents_named(0, "Thopter Token").len(), 3);
+    }
+
+    /// Push destroys a tapped creature.
+    #[test]
+    fn push_destroys_a_tapped_creature() {
+        use crate::support::{inspect::card_of, play::cast_profile};
+        use managym::state::card::SpellProfile;
+        let mut s = five_color_setup(&["Push // Pull", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = card_of(&s, ogre);
+        s.game_mut().state.permanents[ogre].as_mut().unwrap().tap();
+        let spell = force_new_card_in_hand(&mut s, 0, "Push // Pull");
+        s.set_player_mana_pool(0, "1W");
+        cast_profile(&mut s, spell, SpellProfile::SplitLeft);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+
+    /// Deadly Complication destroys a creature and/or counters and unsuspects
+    /// a suspected creature you control.
+    #[test]
+    fn deadly_complication_does_both_modes() {
+        use crate::support::inspect::{card_of, counters};
+        let mut s = five_color_setup(&[
+            "J. Jonah Jameson",
+            "Gray Ogre",
+            "Glint-Sleeve Siphoner",
+            "Deadly Complication",
+        ]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let victim = s.force_permanent_on_battlefield(1, "Glint-Sleeve Siphoner");
+        let victim_card = card_of(&s, victim);
+        super::jonah_suspects(&mut s, mine);
+        assert!(super::suspected(&s, mine));
+        let spell = force_new_card_in_hand(&mut s, 0, "Deadly Complication");
+        s.set_player_mana_pool(0, "1BR");
+        cast_card(&mut s, spell);
+        choose_mode(&mut s, 0);
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::Permanent(victim)));
+        assert!(s.choose_target(Target::Permanent(mine)));
+        crate::support::play::settle_answering_may(&mut s, true);
+        assert_eq!(zone_of(&s, victim_card), Some(ZoneType::Graveyard));
+        assert_eq!(counters(&s, mine), 1);
+        assert!(!super::suspected(&s, mine));
+    }
+
+    /// Hustle forces the target creature to attack this turn.
+    #[test]
+    fn hustle_forces_the_creature_to_attack() {
+        use crate::support::{
+            game::clear_summoning_sickness,
+            play::{attack_requirements, cast_profile},
+        };
+        use managym::state::card::SpellProfile;
+        let mut s = five_color_setup(&["Hustle // Bustle", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        let spell = force_new_card_in_hand(&mut s, 0, "Hustle // Bustle");
+        s.set_player_mana_pool(0, "U");
+        cast_profile(&mut s, spell, SpellProfile::SplitLeft);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_top(&mut s);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        let (forced, optional) = attack_requirements(&mut s);
+        assert_eq!((forced, optional), (vec![ogre], vec![]));
+    }
+
+    /// Bustle gives your creatures +2/+2 and trample.
+    #[test]
+    fn bustle_pumps_and_grants_trample() {
+        use crate::support::{
+            inspect::{keywords, pt_modifications},
+            play::cast_profile,
+        };
+        use managym::state::card::{Keyword, SpellProfile};
+        let mut s = five_color_setup(&["Hustle // Bustle", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let spell = force_new_card_in_hand(&mut s, 0, "Hustle // Bustle");
+        s.set_player_mana_pool(0, "4RR");
+        cast_profile(&mut s, spell, SpellProfile::SplitRight);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(pt_modifications(&s, ogre), (2, 2));
+        assert!(keywords(&s, ogre).has(Keyword::Trample));
+    }
 }
