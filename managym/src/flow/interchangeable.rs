@@ -2277,6 +2277,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                 look: _,
                 may: _,
                 distinct_names: _,
+                distinct_powers: _,
                 candidates,
                 selected,
                 max_total_mana_value: _,

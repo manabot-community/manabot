@@ -496,6 +496,7 @@ impl Game {
                     min: max,
                     max,
                     distinct_names: false,
+                    distinct_powers: false,
                     may: false,
                     walk: None,
                     effects: vec![Effect::ApplyContinuous {

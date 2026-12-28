@@ -4456,6 +4456,99 @@ fn paranormal_analyst_triggers_on_a_short_library_and_returns_nothing() {
     }
 }
 
+/// Rip at its second main phase, tapped, with `top` pinned over its library.
+fn rip_reveals(top: &[&str]) -> (Scenario, Vec<ObjectId>) {
+    use crate::support::game::pin_top;
+    let mut names = vec![
+        "Rip, Spawn Hunter",
+        "Gray Ogre",
+        "Hill Giant",
+        "Smuggler's Copter",
+    ];
+    names.extend_from_slice(top);
+    let mut s = five_color_unfunded_setup(&names);
+    let rip = s.force_permanent_on_battlefield(0, "Rip, Spawn Hunter");
+    clear_summoning_sickness(&mut s, rip);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[rip]);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    let cards = pin_top(&mut s, top);
+    // Let the trigger resolve up to its card selection.
+    for _ in 0..20 {
+        if crate::support::inspect::has_action(&s, |a| {
+            matches!(a, Action::SelectCard { .. } | Action::Decline { .. })
+        }) {
+            break;
+        }
+        choose(&mut s, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    (s, cards)
+}
+
+/// CR 208.3, 701.20a: the picks must have different powers; a Vehicle card
+/// has its printed power in the library (CR 301.7b), and the rest go to the
+/// bottom.
+#[test]
+fn rip_spawn_hunter_offers_only_cards_with_powers_the_picks_lack() {
+    use crate::support::{
+        inspect::{hand, library, offered_cards, zone_of},
+        play::select_card,
+    };
+    let (mut s, cards) = rip_reveals(&["Gray Ogre", "Hill Giant", "Smuggler's Copter", "Forest"]);
+    let [ogre, giant, copter, forest] = cards[..] else {
+        panic!()
+    };
+    let mut offered = offered_cards(&s);
+    offered.sort();
+    let mut all = vec![ogre, giant, copter];
+    all.sort();
+    assert_eq!(offered, all, "the Forest is not a creature or Vehicle");
+    select_card(&mut s, giant);
+    assert_eq!(
+        offered_cards(&s),
+        vec![ogre],
+        "the 3-power Vehicle shares Hill Giant's power"
+    );
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    for card in [giant, ogre] {
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Hand));
+    }
+    let library = library(&s, 0);
+    assert_eq!(library.len() >= 2, true);
+    let bottom: Vec<_> = library.iter().take(2).copied().collect();
+    for card in [copter, forest] {
+        assert!(bottom.contains(&now(&s, card)));
+    }
+    assert!(hand(&s, 0).contains(&now(&s, giant)));
+}
+
+/// Declining takes no card; all X revealed cards go to the bottom.
+#[test]
+fn rip_spawn_hunter_can_decline_and_puts_every_revealed_card_on_the_bottom() {
+    use crate::support::inspect::{library, zone_of};
+    let (mut s, cards) = rip_reveals(&["Gray Ogre", "Hill Giant", "Forest", "Forest"]);
+    let before = library(&s, 0).len();
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    let library = library(&s, 0);
+    assert_eq!(library.len(), before);
+    let bottom: Vec<_> = library.iter().take(4).copied().collect();
+    for card in cards {
+        assert!(bottom.contains(&now(&s, card)));
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Library));
+    }
+}
+
+/// Ruling: an untapped Rip does not trigger.
+#[test]
+fn rip_spawn_hunter_does_nothing_when_untapped() {
+    let (mut s, _) = survive("Rip, Spawn Hunter", false);
+    let before = s.zone_size(0, ZoneType::Library);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Library), before);
+}
+
 #[test]
 fn unable_to_scream_shows_its_turn_up_restriction_only_on_face_down_creatures() {
     use managym::state::game_object::Target;

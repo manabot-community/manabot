@@ -2134,6 +2134,7 @@ fn completed_private_capture(player: PlayerId) -> Game {
         vec![Effect::SelectObjects {
             may: false,
             distinct_names: false,
+            distinct_powers: false,
             random: false,
             from: ObjectSelector::Zone(ZoneType::Hand),
             predicate: Box::new(CardPredicate::default()),
@@ -2292,6 +2293,7 @@ fn hidden_selection_moved_capture_uses_its_new_zone() {
         vec![Effect::SelectObjects {
             may: false,
             distinct_names: false,
+            distinct_powers: false,
             random: false,
             from: ObjectSelector::Zone(ZoneType::Hand),
             predicate: Box::new(CardPredicate::default()),
@@ -2415,6 +2417,7 @@ fn hidden_selection_from_remembered_keeps_decision_and_child_aliases() {
         trigger.effects = crate::flow::trigger::DelayedEffects::new(vec![Effect::SelectObjects {
             may: false,
             distinct_names: false,
+            distinct_powers: false,
             random: false,
             from: ObjectSelector::Remembered,
             predicate: Box::new(CardPredicate::default()),
@@ -3927,6 +3930,7 @@ fn hypothesize_decklist_library_only_search_redraws_unseen_hand_and_manifest() {
             vec![Effect::SelectObjects {
                 may: false,
                 distinct_names: false,
+                distinct_powers: false,
                 random: false,
                 from: ObjectSelector::ZoneOf {
                     player: crate::state::ability::PlayerSelector::target(TargetSpec::opponent()),
@@ -4593,6 +4597,7 @@ fn destruction_count_survives_a_child_returning_one_of_the_destroyed_creatures()
             Effect::SelectObjects {
                 may: false,
                 distinct_names: false,
+                distinct_powers: false,
                 random: false,
                 from: ObjectSelector::Moved,
                 predicate: Box::new(CardPredicate::creature()),
@@ -5404,6 +5409,7 @@ fn selected_cards_bind_exact_objects_and_keep_the_callers_mill_result() {
         let select = |min, max, effects| Effect::SelectObjects {
             may: false,
             distinct_names: false,
+            distinct_powers: false,
             random: false,
             max_total_mana_value: None,
             exact_mana_value: None,
@@ -6505,6 +6511,7 @@ fn hidden_selection_child_and_saved_caller_share_one_sampled_binding() {
             Effect::SelectObjects {
                 may: false,
                 distinct_names: false,
+                distinct_powers: false,
                 random: false,
                 from: ObjectSelector::Zone(ZoneType::Hand),
                 predicate: Box::new(CardPredicate::default()),
@@ -6967,6 +6974,7 @@ fn hidden_selection_public_entry_is_pinned_through_both_samplers() {
             vec![Effect::SelectObjects {
                 may: false,
                 distinct_names: false,
+                distinct_powers: false,
                 random: false,
                 from: ObjectSelector::Zone(zone),
                 predicate: Box::new(CardPredicate::creature()),
@@ -7453,6 +7461,7 @@ fn hidden_hand_slotted_selection_rereads_candidates_in_a_resampled_hand() {
         vec![Effect::SelectObjects {
             may: true,
             distinct_names: false,
+            distinct_powers: false,
             random: false,
             from: ObjectSelector::Zone(ZoneType::Hand),
             predicate: Box::new(CardPredicate::default()),
@@ -7508,6 +7517,7 @@ fn selection_mana_value_bound_below_zero_admits_no_card() {
             vec![Effect::SelectObjects {
                 may: false,
                 distinct_names: false,
+                distinct_powers: false,
                 random: false,
                 from: ObjectSelector::Zone(ZoneType::Library),
                 predicate: Box::new(CardPredicate::default()),
@@ -8749,6 +8759,7 @@ fn snapshot_constrained_determinize_retry_preserves_live_capture() {
         vec![Effect::SelectObjects {
             may: false,
             distinct_names: false,
+            distinct_powers: false,
             random: false,
             max_total_mana_value: None,
             exact_mana_value: None,
@@ -8994,6 +9005,7 @@ fn hidden_selection_manifest_fill_leaves_the_committed_library_cards() {
         vec![Effect::SelectObjects {
             may: false,
             distinct_names: false,
+            distinct_powers: false,
             random: false,
             max_total_mana_value: None,
             exact_mana_value: None,
@@ -9096,6 +9108,7 @@ fn sole_forest_manifest_selecting(card_type: CardType, library: &[&str], picked:
         vec![Effect::SelectObjects {
             may: false,
             distinct_names: false,
+            distinct_powers: false,
             random: false,
             max_total_mana_value: None,
             exact_mana_value: None,
@@ -9391,6 +9404,7 @@ fn constrained_foretold_deals_match_labeled_library_frequencies() {
         vec![Effect::SelectObjects {
             may: false,
             distinct_names: false,
+            distinct_powers: false,
             random: false,
             max_total_mana_value: None,
             exact_mana_value: None,
@@ -12293,6 +12307,7 @@ fn zone_of_library_search_counts_only_the_controllers_own_library() {
             vec![Effect::SelectObjects {
                 may: false,
                 distinct_names: false,
+                distinct_powers: false,
                 random: false,
                 from: ObjectSelector::ZoneOf {
                     player: who,

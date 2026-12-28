@@ -7723,6 +7723,56 @@
     "text_box": "Delirium — {2}{B}{B}: Return this card from your graveyard to the battlefield with a finality counter on it. Activate only if there are four or more card types among cards in your graveyard and only as a sorcery. (If a creature with a finality counter on it would die, exile it instead.)"
   },
   {
+    "key": "dsk.rip_spawn_hunter",
+    "scryfall_id": "5f12e3b3-a260-4913-b13a-7fbb753dd702",
+    "name": "Rip, Spawn Hunter",
+    "mana_cost": "{2}{W}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Survivor"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "SecondMain", "whose": "You"},
+          "intervening_if": "SourceTapped",
+          "program": [
+            {
+              "effect": "Reveal",
+              "what": {"LibraryTop": {"value": "Property", "of": "This", "property": "Power"}}
+            },
+            {
+              "effect": "SelectCards",
+              "from": "CardsThisWay",
+              "predicate": {"any_of": [{"card_type": "Creature"}, {"subtype": "Vehicle"}]},
+              "max": {"value": "Objects", "of": "CardsThisWay"},
+              "distinct_powers": true,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Hand"},
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ],
+              "if_declined": [
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Survival — At the beginning of your second main phase, if Rip is tapped, reveal the top X cards of your library, where X is its power. Put any number of creature and/or Vehicle cards with different powers from among them into your hand. Put the rest on the bottom of your library in a random order."
+  },
+  {
     "key": "dsk.ripchain_razorkin",
     "scryfall_id": "effad662-3309-434c-addc-4394db1f359c",
     "name": "Ripchain Razorkin",

@@ -590,6 +590,7 @@ fn cr_608_2c_declining_an_optional_mode_keeps_the_next_mode() {
                 max: EffectValue::Fixed(1),
                 may: true,
                 distinct_names: false,
+                distinct_powers: false,
                 random: false,
                 effects: vec![Effect::move_to(
                     ObjectSelector::Selected,

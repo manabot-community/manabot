@@ -4793,7 +4793,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 _ => format!("Discard {cards} at random"),
             }
         },
-        SelectObjects { from, predicate, max_mana_value, max_total_mana_value, exact_mana_value, slots, min, max, distinct_names, random, effects, if_declined, .. } => {
+        SelectObjects { from, predicate, max_mana_value, max_total_mana_value, exact_mana_value, slots, min, max, distinct_names, distinct_powers, random, effects, if_declined, .. } => {
             let mut wanted = if *random {
                 match max {
                     EffectValue::Fixed(1) => with_indefinite_article(&predicate_description(predicate, "card")),
@@ -4806,6 +4806,9 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             };
             if *distinct_names {
                 wanted.push_str(" with different names");
+            }
+            if *distinct_powers {
+                wanted.push_str(" with different powers");
             }
             for (limit, property, comparison) in [
                 (max_mana_value, "mana value", " or less"),

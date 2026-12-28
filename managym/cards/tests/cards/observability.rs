@@ -1349,6 +1349,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::SelectObjects {
             may: false,
             distinct_names: false,
+            distinct_powers: false,
             random: false,
             from: ObjectSelector::CardsThisWay,
             predicate: Box::new(creature()),
@@ -2655,6 +2656,16 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "Thranduil, the Elvenking",
             "hob",
             "thranduil_graveyard_elf_abilities_owner_zone_and_lost_regained_links",
+        ),
+        StaticAbility::HasActivatedAbilitiesOf {
+            source: InheritedAbilitySource::Battlefield { .. },
+            ..
+        } => witnessed(
+            "StaticAbility::HasActivatedAbilitiesOf",
+            Seen::Actions("abilities of differently named creatures you control are offered"),
+            "Marvin, Murderous Mimic",
+            "dsk",
+            "marvin_gains_only_activated_abilities_of_differently_named_controlled_creatures",
         ),
         StaticAbility::BlockRestriction(rule) if !rule.scope.is_this() => witnessed(
             "StaticAbility::BlockRestriction",

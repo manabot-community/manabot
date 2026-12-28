@@ -1811,6 +1811,8 @@ pub enum Decision {
         may: bool,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         distinct_names: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        distinct_powers: bool,
         effects: Vec<Effect>,
         if_declined: Vec<Effect>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -2025,6 +2027,7 @@ impl Decision {
             min: 1,
             max: 1,
             distinct_names: false,
+            distinct_powers: false,
             may: false,
             walk: None,
             effects,
@@ -2715,6 +2718,7 @@ impl Game {
                     max,
                     may: false,
                     distinct_names: false,
+                    distinct_powers: false,
                     effects,
                     if_declined: Vec::new(),
                     walk: Some(Box::new(walk)),
@@ -6742,6 +6746,7 @@ impl Game {
             candidates,
             selected,
             distinct_names,
+            distinct_powers,
             walk,
             max_total_mana_value,
             slots,
@@ -6785,9 +6790,15 @@ impl Game {
             .filter(|_| *distinct_names)
             .map(|&object| self.state.entry_object(object).name.as_str())
             .collect();
+        let powers: Vec<i32> = selected
+            .iter()
+            .filter(|_| *distinct_powers)
+            .map(|&object| self.object_pt(object).0)
+            .collect();
         candidates.iter().copied().filter(move |&object| {
             self.selection_present(*origin, object)
                 && !chosen.contains(&object)
+                && (powers.is_empty() || !powers.contains(&self.object_pt(object).0))
                 && (!*distinct_names
                     || !names.contains(self.state.entry_object(object).name.as_str()))
                 && power_left.is_none_or(|left| self.selection_power(object) <= left)

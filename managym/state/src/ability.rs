@@ -5650,6 +5650,9 @@ pub enum Effect {
         may: bool,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         distinct_names: bool,
+        /// Each pick must have a power the earlier picks lack (CR 208.3).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        distinct_powers: bool,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         random: bool,
         effects: Vec<Effect>,
@@ -9792,6 +9795,7 @@ impl Effect {
             if_declined,
             may: false,
             distinct_names: false,
+            distinct_powers: false,
             random: false,
             max_mana_value: None,
             max_total_mana_value: None,
@@ -9880,6 +9884,7 @@ impl Effect {
         Effect::SelectObjects {
             may: false,
             distinct_names: false,
+            distinct_powers: false,
             random: true,
             from,
             predicate: Box::new(CardPredicate::default()),
@@ -11208,6 +11213,7 @@ mod tests {
                 max: 1.into(),
                 may: false,
                 distinct_names: false,
+                distinct_powers: false,
                 random: false,
                 effects: vec![],
                 if_declined: vec![],

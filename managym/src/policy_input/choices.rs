@@ -1708,6 +1708,7 @@ impl<'game> Projection<'game> {
                     effects,
                     if_declined,
                     distinct_names,
+                    distinct_powers,
                     max_total_mana_value,
                     slots,
                     walk,
@@ -1727,6 +1728,8 @@ impl<'game> Projection<'game> {
                     let is_search = zones.iter().any(|source| source.zone == ZoneType::Library);
                     self.ask_term = if *distinct_names {
                         Some(AskTerm::DistinctNames)
+                    } else if *distinct_powers {
+                        Some(AskTerm::DistinctPowers)
                     } else if is_search {
                         Some(AskTerm::Library)
                     } else {
@@ -1796,7 +1799,7 @@ impl<'game> Projection<'game> {
                         }
                     }
                     let take = effect_program(effects)?;
-                    let finish = if selected.is_empty() && !distinct_names {
+                    let finish = if selected.is_empty() && !distinct_names && !distinct_powers {
                         literal(Some(TextTerm::Decline.word()), effect_program(if_declined)?)
                     } else {
                         literal(Some(TextTerm::Decline.word()), take.clone())
