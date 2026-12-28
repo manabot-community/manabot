@@ -4327,6 +4327,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         attachment: None,
                     });
                     let base = view.activated_abilities.len();
+                    let first = activated.len();
                     activated.extend(
                         view.activated_abilities
                             .iter()
@@ -4336,8 +4337,9 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                             .enumerate()
                             .map(|(slot, mut ability)| {
                                 // Printed and granted donor abilities can share
-                                // a slot; the copy's identity is its position.
-                                ability.slot = slot;
+                                // a slot; the copy's identity is its position
+                                // among everything inherited.
+                                ability.slot = first + slot;
                                 ability.acquired = set;
                                 ability
                             }),

@@ -4482,7 +4482,12 @@ fn paranormal_analyst_returns_nothing_when_leyline_exiles_the_milled_card() {
     resolve_top(&mut s);
     resolve_top(&mut s);
     select_card(&mut s, kept);
-    settle(&mut s);
+    // Ruling 7ba80c11d6e6: the Analyst still triggers; it just finds nothing.
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "Analyst's trigger is on the stack"
+    );
     while s.game().state.stack_objects.len() > 0 {
         resolve_top(&mut s);
     }
@@ -15849,6 +15854,16 @@ fn marvin_gains_only_activated_abilities_of_differently_named_controlled_creatur
     s.allow_priority_floats();
     assert_eq!(s.game().producible_mana(PlayerId(0)), Mana::parse("G"));
     assert!(offers_tap_for_mana(&mut s, marvin));
+    // Ruling d1eb069ca1dd: Eyetwitch's Flying (static) and its death trigger
+    // (triggered) are not activated abilities, so Marvin gains neither.
+    let view = s.game().characteristics(marvin);
+    assert!(!view.keywords.has(managym::state::card::Keyword::Flying));
+    assert!(view.triggered_abilities.is_empty());
+    assert_eq!(
+        view.activated_abilities.len(),
+        1,
+        "only Elves' mana ability"
+    );
     choose(
         &mut s,
         |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == marvin),
@@ -15898,6 +15913,23 @@ fn marvin_loses_a_donated_ability_when_a_later_aura_strips_the_donor() {
         !offers_tap_for_mana(&mut s, marvin),
         "the donor lost the ability, so Marvin no longer inherits it"
     );
+}
+
+/// CR 201.2a, 613.8: two identical donors each grant Marvin an independent
+/// copy; every inherited copy keeps its own slot identity.
+#[test]
+fn marvin_two_identical_donors_grant_two_independent_abilities() {
+    let mut s = five_color_setup(&["Marvin, Murderous Mimic", "Spectral Sailor"]);
+    let marvin = s.force_permanent_on_battlefield(0, "Marvin, Murderous Mimic");
+    s.force_permanent_on_battlefield(0, "Spectral Sailor");
+    s.force_permanent_on_battlefield(0, "Spectral Sailor");
+    let view = s.game().characteristics(marvin);
+    let slots: Vec<_> = view.activated_abilities.iter().map(|a| a.slot).collect();
+    let mut unique = slots.clone();
+    unique.sort_unstable();
+    unique.dedup();
+    assert_eq!(slots.len(), 2, "one copy per donor");
+    assert_eq!(slots.len(), unique.len(), "slots never collide: {slots:?}");
 }
 
 /// An Aura that strips Marvin removes his static ability, not the donors'.
