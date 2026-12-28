@@ -2156,6 +2156,21 @@ impl Game {
             // face-down permanents never fork.
             let face_down_cost = printing.face_down_cost().filter(|_| {
                 !self.state.permanent_of(object).is_some_and(|id| {
+                    // Boards with no ability loss in play never fork.
+                    let may_lose = self.characteristics(id).abilities_lost
+                        || self.layer_board().removes_abilities
+                        || self.effects_on(id).any(|effect| {
+                            matches!(
+                                effect.modification,
+                                crate::state::effect::Modification::LoseAllAbilities
+                                    | crate::state::effect::Modification::LoseNonManaAbilities
+                                    | crate::state::effect::Modification::SetBasicLandType(_)
+                                    | crate::state::effect::Modification::SetChosenBasicLandType
+                            )
+                        });
+                    if !may_lose {
+                        return false;
+                    }
                     let mut face_up = self.fork_observed();
                     face_up.state[object].turn_face_up();
                     face_up.characteristics(id).abilities_lost
