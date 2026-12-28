@@ -23,6 +23,21 @@ use crate::{
     },
 };
 
+#[cfg(test)]
+pub(crate) fn exile_card(game: &mut Game, object: ObjectId, face_down: bool) -> ObjectId {
+    game.move_object_with_entry(
+        game.latest_appearance(object).unwrap(),
+        ZoneType::Exile,
+        ZoneEntry {
+            face_down,
+            ..Default::default()
+        },
+    )
+    .unwrap()
+    .arrival
+    .into_id()
+}
+
 /// The checked-in, provenance-bearing name fixture adds no playable definitions.
 /// Shared by native, policy and Academy proofs; never installed by game setup.
 pub(crate) fn naming_fixture_vocabulary() -> Arc<NameVocabulary> {

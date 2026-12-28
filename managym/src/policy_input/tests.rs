@@ -10,10 +10,11 @@ use crate::{
         tokens::{definition_tokens_unchecked, name_value, TokenKind},
     },
     flow::{
-        cast_permission::PlayRoute,
+        cast_permission::{FaceDownViewer, PlayRoute},
         event::GameEvent,
         mana::{preview_action, PaymentPreviewState},
         proposed_event::{DiscardCause, EventBinding, EventCause},
+        scenario::exile_card,
     },
     possible_worlds::{MaterializeError, MaterializeMode, PossibleWorldSpace},
     state::{
@@ -791,10 +792,7 @@ fn play_grant_foretold_card_and_grant_are_private_to_the_owner() {
 
 #[test]
 fn play_grant_face_down_adventure_only_ends_when_its_source_leaves() {
-    use crate::{
-        flow::{cast_permission::FaceDownViewer, proposed_event::ZoneEntry},
-        state::permission::{PlayFace, PlayTerms},
-    };
+    use crate::state::permission::{PlayFace, PlayTerms};
     let owner = PlayerId(0);
     let mut game = priority_fixture(&["Mosswood Dreadknight", "Hill Giant"]);
     let source = game
@@ -804,19 +802,7 @@ fn play_grant_face_down_adventure_only_ends_when_its_source_leaves() {
     let source = game.permanent_object(source).unwrap();
     let knight = hand_card(&mut game, owner, "Mosswood Dreadknight");
     let before = game.known_decklist(PlayerId(1)).unwrap();
-    let appearance = game.latest_appearance(knight).unwrap();
-    let exiled = game
-        .move_object_with_entry(
-            appearance,
-            ZoneType::Exile,
-            ZoneEntry {
-                face_down: true,
-                ..Default::default()
-            },
-        )
-        .unwrap()
-        .arrival
-        .into_id();
+    let exiled = exile_card(&mut game, knight, true);
     game.let_look_at_face_down(
         exiled,
         FaceDownViewer::Player(owner),
@@ -1492,6 +1478,131 @@ fn input_projects_behold_exile_and_remaining_picks() {
         "three picks owed: {:?}",
         ask_text(&input)
     );
+}
+
+#[test]
+fn siphon_insight_keeps_the_pick_and_bottom_private_to_the_caster() {
+    let [caster, owner] = [PlayerId(0), PlayerId(1)];
+    let mut game = priority_fixture(&["Siphon Insight", "Forest", "Hill Giant"]);
+    hand_card(&mut game, caster, "Siphon Insight");
+    let [giant, forest] = ["Hill Giant", "Forest"].map(|name| {
+        let card = hand_card(&mut game, owner, name);
+        game.state.place_object(card, owner, ZoneType::Library);
+        card
+    });
+    let top = [forest, giant];
+    let definitions = top.map(|card| game.state[card].definition_id.0);
+    *game.state.mana_pool_mut(caster) = Mana::parse("UB").into();
+    game.scenario_refresh_priority().unwrap();
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Player(p), .. } if *p == owner),
+    );
+    step_offer(&mut game, pass_priority);
+    step_offer(&mut game, pass_priority);
+
+    check_projections(&game, |obs, input| {
+        let expected = if input.viewer == caster {
+            &definitions[..]
+        } else {
+            &[]
+        };
+        let inspected: Vec<_> = obs
+            .opponent_cards
+            .iter()
+            .chain(&obs.agent_cards)
+            .filter(|card| card.zone == ZoneType::Library)
+            .map(|card| card.registry_key as u32)
+            .collect();
+        assert_eq!(inspected, expected);
+        assert_eq!(zone_definitions(input, ZoneType::Library), expected);
+    });
+
+    let [first, second] = [0, 1].map(|pick| {
+        let mut branch = game.clone();
+        step_offer(
+            &mut branch,
+            |a| matches!(a, Action::SelectCard { object, .. } if *object == top[pick]),
+        );
+        let bottom = branch.library_from_top(owner).count() as u32 - 1;
+        check_projections(&branch, |obs, input| {
+            let exile = zone_definitions(input, ZoneType::Exile);
+            let library = zone_definitions(input, ZoneType::Library);
+            if input.viewer == caster {
+                let exiled = obs
+                    .opponent_cards
+                    .iter()
+                    .find(|c| c.zone == ZoneType::Exile)
+                    .unwrap();
+                assert!(exiled.face_down);
+                assert_eq!(exiled.registry_key as u32, definitions[pick]);
+                assert_eq!(
+                    obs.opponent.known_library,
+                    BTreeMap::from([(bottom, definitions[1 - pick])])
+                );
+                assert_eq!(exile, [definitions[pick]]);
+                assert_eq!(library, [definitions[1 - pick]]);
+            } else {
+                assert!(obs.agent_cards.iter().all(|c| c.zone != ZoneType::Exile));
+                assert!(obs.agent.known_library.is_empty());
+                assert!(exile.is_empty() && library.is_empty());
+            }
+        });
+        branch
+    });
+    assert_same_view(&first, &second, owner);
+}
+
+#[test]
+fn huskburster_swarm_ignores_face_down_creatures_even_when_inspectable() {
+    let [caster, opponent] = [PlayerId(0), PlayerId(1)];
+    let mut game = priority_fixture(&["Huskburster Swarm", "Savannah Lions", "Gray Ogre"]);
+    let swarm = hand_card(&mut game, caster, "Huskburster Swarm");
+    let lions = hand_card(&mut game, caster, "Savannah Lions");
+    game.move_object(lions, ZoneType::Graveyard);
+    *game.state.mana_pool_mut(caster) = Mana::parse("6B").into();
+    let [mut creature, land] = ["Gray Ogre", "Island"].map(|name| {
+        let mut branch = game.clone();
+        let card = hand_card(&mut branch, caster, name);
+        exile_card(&mut branch, card, true);
+        branch.scenario_refresh_priority().unwrap();
+        branch
+    });
+    for viewer in [caster, opponent] {
+        assert_same_view(&creature, &land, viewer);
+    }
+    let exiled = creature.state.zones.zone_objects(ZoneType::Exile, caster)[0];
+    creature.let_look_at_face_down(
+        exiled,
+        FaceDownViewer::Player(caster),
+        None,
+        Default::default(),
+    );
+    creature.scenario_refresh_priority().unwrap();
+    assert_same_view(&creature, &land, opponent);
+    check_private_exile(&creature, exiled, None);
+    // Ordinary hand casts expose their cost through legality at the payment boundary.
+    for mana in ["5B", "6B"] {
+        *creature.state.mana_pool_mut(caster) = Mana::parse(mana).into();
+        creature.scenario_refresh_priority().unwrap();
+        check_projections(&creature, |obs, input| {
+            let expected = input.viewer == caster && mana == "6B";
+            let cast = obs
+                .action_space
+                .actions
+                .iter()
+                .any(|a| a.action_type == crate::agent::action::ActionType::PriorityCastSpell);
+            assert_eq!(cast, expected);
+            let offered = offers(input).any(|edge| {
+                matches!(
+                    creature.action_space().unwrap().actions[edge.offered.unwrap()],
+                    Action::CastSpell { object, .. } if object == swarm
+                )
+            });
+            assert_eq!(offered, expected);
+        });
+    }
 }
 
 #[test]
@@ -8916,6 +9027,37 @@ fn checked_frame(game: &Game) -> crate::decision::DecisionFrame {
     frame
 }
 
+pub(crate) fn assert_same_view(first: &Game, second: &Game, viewer: PlayerId) {
+    let observe = |game| Observation::for_player(game, viewer);
+    assert_eq!(observe(first), observe(second), "{viewer:?}");
+    for frames in [false, true] {
+        let project = |game| {
+            project_for_player(game, viewer, usize::MAX, frames)
+                .unwrap()
+                .admit()
+                .unwrap()
+        };
+        assert_eq!(
+            project(first),
+            project(second),
+            "{viewer:?} frames={frames}"
+        );
+    }
+}
+
+fn check_projections(game: &Game, check: impl Fn(&Observation, &PolicyInput)) {
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let obs = Observation::for_player(game, viewer);
+        for frames in [false, true] {
+            let input = project_for_player(game, viewer, usize::MAX, frames)
+                .unwrap()
+                .admit()
+                .unwrap();
+            check(&obs, &input);
+        }
+    }
+}
+
 fn check_sampled_views(game: &Game, viewer: PlayerId) -> PossibleWorldSpace {
     let fork = game.fork_unobserved();
     let space = PossibleWorldSpace::for_viewer(&fork, viewer);
@@ -8928,13 +9070,7 @@ fn check_sampled_views(game: &Game, viewer: PlayerId) -> PossibleWorldSpace {
     let hash = game.semantic_viewer_state_hash(viewer).unwrap();
     for branch in [&fork, &exact, &sampled] {
         assert_eq!(hash, branch.semantic_viewer_state_hash(viewer).unwrap());
-    }
-    for frames in [false, true] {
-        let project = |g| project_for_player(g, viewer, usize::MAX, frames).unwrap();
-        let expected = project(game);
-        for branch in [&fork, &exact, &sampled] {
-            assert_eq!(expected, project(branch));
-        }
+        assert_same_view(game, branch, viewer);
     }
     space
 }
@@ -13473,7 +13609,25 @@ fn room_door_states() {
     }
     let id = default_content_pack().definition_id(ROOM).unwrap().0;
     for doors in 0..=2 {
-        check_sampled_views(env.game.as_ref().unwrap(), PlayerId(1));
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let game = env.game.as_ref().unwrap();
+            check_sampled_views(game, viewer);
+            let obs = Observation::for_player(game, viewer);
+            let room = obs
+                .agent_permanents
+                .iter()
+                .chain(&obs.opponent_permanents)
+                .find(|p| p.registry_key == id as i32)
+                .unwrap();
+            for (door, open) in [(Right, doors >= 1), (Left, doors == 2)] {
+                assert_eq!(
+                    room.designations
+                        .iter()
+                        .any(|d| d == door.designation().name()),
+                    open
+                );
+            }
+        }
         check_cold_views(&env, |input| {
             let (room, o) = input
                 .nodes
@@ -13628,7 +13782,35 @@ fn battle_siege_projects() {
         )
     });
     check_defense(&env);
-    check_sampled_views(env.game.as_ref().unwrap(), PlayerId(1));
+    let game = env.game.as_ref().unwrap();
+    let combat = game.state.combat.as_ref().unwrap();
+    let [(_, Some(AttackTarget::Permanent(target)))] = combat.attack_targets.as_slice() else {
+        panic!("expected one attack on the Siege");
+    };
+    let battle = game.state.permanent_of(*target).unwrap();
+    assert_eq!(game.protector(battle), Some(PlayerId(1)));
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        check_sampled_views(game, viewer);
+        let obs = Observation::for_player(game, viewer);
+        let siege = obs
+            .agent_permanents
+            .iter()
+            .chain(&obs.opponent_permanents)
+            .find(|p| p.characteristics.name == "Invasion of Gobakhan")
+            .unwrap();
+        assert_eq!(siege.characteristics.printed_defense, Some(3));
+        assert_eq!(siege.counters["defense"], 3);
+        assert_eq!(siege.controller_id, game.state.players[0].id.0 as i32);
+        assert_eq!(
+            siege.id,
+            game.state.permanents[battle].as_ref().unwrap().id.0 as i32
+        );
+        assert!(obs
+            .agent_permanents
+            .iter()
+            .chain(&obs.opponent_permanents)
+            .any(|p| p.attacked_permanent == Some(siege.id)));
+    }
     check_cold_views(&env, |input| {
         let attacks = links(input, EdgeKind::Attacks.word());
         let [(attacker, battle)] = attacks[..] else {
@@ -13911,6 +14093,51 @@ fn check_cold_views(env: &crate::agent::env::Env, check: impl Fn(&PolicyInput)) 
     });
 }
 
+fn check_emrakul_inspection(game: &Game, active: bool) {
+    let [controller, owner] = [PlayerId(0), PlayerId(1)];
+    let mut fork = game.fork_unobserved();
+    fork.scenario_clear_hand(owner);
+    let hand = hand_card(&mut fork, owner, "Island");
+    let card = hand_card(&mut fork, owner, "Emrakul, the Promised End");
+    let exiled = exile_card(&mut fork, card, true);
+    fork.let_look_at_face_down(
+        exiled,
+        FaceDownViewer::Player(owner),
+        None,
+        Default::default(),
+    );
+    fork.refresh_priority_actions(owner);
+    let chooser = if active { controller } else { owner };
+    let space = fork.action_space().unwrap();
+    assert_eq!(space.player, Some(chooser));
+    assert!(space.actions.iter().all(|a| a.player() == owner));
+    check_projections(&fork, |obs, input| {
+        let sees = input.viewer == owner || active;
+        let cards = if input.viewer == owner {
+            &obs.agent_cards
+        } else {
+            &obs.opponent_cards
+        };
+        for (zone, object) in [(ZoneType::Hand, hand), (ZoneType::Exile, exiled)] {
+            let definition = fork.state[object].definition_id.0;
+            let expected = sees.then_some(definition);
+            assert_eq!(
+                cards
+                    .iter()
+                    .find(|c| c.zone == zone)
+                    .map(|c| c.registry_key as u32),
+                expected
+            );
+            assert_eq!(zone_definitions(input, zone), expected.as_slice());
+        }
+        assert_eq!(
+            !obs.action_space.actions.is_empty(),
+            input.viewer == chooser
+        );
+        assert_eq!(offers(input).next().is_some(), input.viewer == chooser);
+    });
+}
+
 #[test]
 fn player_control_and_extra_turn_after() {
     use crate::state::ability::{PlayerControlDuration, PlayerSelector};
@@ -13932,6 +14159,9 @@ fn player_control_and_extra_turn_after() {
         let owner = space.actions[0].player();
         let priority = active && space.actions.iter().any(pass_priority);
         if (control.is_some() && !scheduled) || (priority && !priorities[owner.0]) || ended {
+            if !scheduled || (priority && owner == PlayerId(1)) || ended {
+                check_emrakul_inspection(game, active);
+            }
             if !scheduled && !active {
                 let mut fork = game.fork_unobserved();
                 hand_card(&mut fork, PlayerId(1), "Island");

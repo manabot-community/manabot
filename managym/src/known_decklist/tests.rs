@@ -17,6 +17,7 @@ use crate::{
         },
         event::GameEvent,
         proposed_event::{EntryFace, EventBinding, ZoneEntry},
+        scenario::exile_card,
         turn::{PhaseKind, PlayerControl},
     },
     state::{
@@ -714,20 +715,6 @@ fn known_decklist_keeps_a_printing_after_its_capture_expires() {
     assert_eq!(main(&game), counts(&[("Island", 1)]));
 }
 
-fn exile_card(game: &mut Game, object: ObjectId, face_down: bool) -> ObjectId {
-    game.move_object_with_entry(
-        game.latest_appearance(object).unwrap(),
-        ZoneType::Exile,
-        ZoneEntry {
-            face_down,
-            ..Default::default()
-        },
-    )
-    .unwrap()
-    .arrival
-    .into_id()
-}
-
 #[test]
 fn exile_returns_preserve_seen_copies_across_public_moves_and_shuffles() {
     for telepathy in [false, true] {
@@ -1416,6 +1403,54 @@ fn known_decklist_counts_both_physical_cards_in_a_meld() {
     });
     game.shuffle_library(OWNER);
     assert_eq!(main(&game), counts(&[(FIRST, 1), (SECOND, 1)]));
+}
+
+#[test]
+fn closed_decklist_sampling_depends_only_on_the_view_and_foretold_slot() {
+    use crate::policy_input::tests::assert_same_view;
+
+    let [islands, plains] = ["Island", "Plains"].map(|land| {
+        let mut game = game(&[("Sozin's Comet", 1), (land, 29)], &[]);
+        game.scenario_clear_hand(OWNER);
+        game.scenario_force_card_in_hand(OWNER, "Sozin's Comet")
+            .unwrap();
+        let comet = game.state.zones.zone_objects(ZoneType::Hand, OWNER)[0];
+        game.complete_foretell(OWNER, game.state.card_id(comet).unwrap());
+        game.scenario_force_card_in_hand(OWNER, land).unwrap();
+        game.refresh_priority_actions(VIEWER);
+        game
+    });
+    assert_same_view(&islands, &plains, VIEWER);
+    let known = islands.known_decklist(VIEWER).unwrap();
+    assert_eq!(plains.known_decklist(VIEWER).unwrap(), known);
+    assert!(known.known_main.is_empty());
+    let classes = islands.hidden_slot_classes(VIEWER).unwrap();
+    assert_eq!(plains.hidden_slot_classes(VIEWER).unwrap(), classes);
+    assert_eq!(classes.len(), 1);
+    assert_eq!(classes[0].kind, "foretold");
+    assert_eq!(classes[0].count, 1);
+
+    let proposed = Deck::new(
+        counts(&[("Sozin's Comet", 1), ("Swamp", 29)]),
+        BTreeMap::new(),
+    );
+    let no_foretell = Deck::new(counts(&[("Swamp", 30)]), BTreeMap::new());
+    let [first, second] = [&islands, &plains].map(|source| {
+        assert!(matches!(
+            source.hypothesize_decklist(&known, &no_foretell, 17),
+            Err(HypothesisError::InfeasibleHypothesis)
+        ));
+        let branch = source.hypothesize_decklist(&known, &proposed, 17).unwrap();
+        assert_same_view(source, &branch, VIEWER);
+        let exiled = branch.state.zones.zone_objects(ZoneType::Exile, OWNER)[0];
+        assert_eq!(branch.state[exiled].name, "Sozin's Comet");
+        let hand = branch.state.zones.zone_objects(ZoneType::Hand, OWNER)[0];
+        assert_eq!(branch.state[hand].name, "Swamp");
+        branch
+    });
+    for viewer in [VIEWER, OWNER] {
+        assert_same_view(&first, &second, viewer);
+    }
 }
 
 #[test]

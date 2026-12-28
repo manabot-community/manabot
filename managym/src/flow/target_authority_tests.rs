@@ -1838,26 +1838,13 @@ fn trigger_order_same_source_joins_preserve_ability_and_causal_context() {
 
 #[test]
 fn trigger_event_labels_follow_the_chooser_inspecting_face_down_exile() {
-    use crate::flow::{
-        cast_permission::FaceDownViewer, proposed_event::ZoneEntry, turn::PlayerControl,
-    };
+    use crate::flow::{cast_permission::FaceDownViewer, scenario::exile_card, turn::PlayerControl};
     use crate::state::ability::PlayerControlDuration;
 
     let (mut game, source, ..) = fixture();
     let (owner, chooser) = (PlayerId(0), PlayerId(1));
     let top = game.library_from_top(owner).next().unwrap();
-    let exiled = game
-        .move_object_with_entry(
-            game.latest_appearance(top).unwrap(),
-            ZoneType::Exile,
-            ZoneEntry {
-                face_down: true,
-                ..Default::default()
-            },
-        )
-        .unwrap()
-        .arrival
-        .into_id();
+    let exiled = exile_card(&mut game, top, true);
     game.let_look_at_face_down(
         exiled,
         FaceDownViewer::Player(chooser),
