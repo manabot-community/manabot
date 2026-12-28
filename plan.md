@@ -2,6 +2,7 @@
 
 ## Review targets
 
+**Pass 6 done (target 4 complete):** added 5 mkm witnesses (Expedited opponent expiry, Dots privacy + empty-hand discard repointed 3a941c527ad8, Blood Spatter batch, Masquerade token); Assemble morph and printed-ability tests already existed; 158 mkm pass, oracle_rulings ledger ok. Next: target 5 gates (rebuild .so, rulings_census, judge_qa_census, 3 py tests, clippy, public_api, coverage).
 **Pass 5 done:** Concealed Weapon privacy witness (`mkm::concealed_weapon_face_down_visible_only_to_controller`, 7db57e19b0a1 repointed, ledger test passes). Remaining target 4: Assemble the Players (44f6be6c784a), Blood Spatter batched deaths, Expedited Inheritance, Connecting the Dots privacy, Illicit Masquerade token, printed abilities (Candlestick, Lead Pipe, Soul Enervation, Magnifying Glass in soi.rs, Krovod Haunch, Lost in the Maze, Thinking Cap); then target 5 gates.
 **Pass 4 done (commit bf8c5a776):** target 3 met (3 false witnesses replaced; jsonl updated; oracle_rulings ledger test passes; mkm 152 pass). Voltstrider+Rest in Peace ordering case dropped (see questions.md). Remaining: target 4 (missing scenarios, Concealed Weapon Observation privacy 7db57e19b0a1 first), target 5 (rebuild .so, census/judge_qa/python/clippy/fmt gates).
 
