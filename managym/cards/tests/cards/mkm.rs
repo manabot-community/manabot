@@ -4713,3 +4713,108 @@ fn kylox_s_voltstrider_and_rest_in_peace_follow_the_owners_chosen_order() {
     }
     assert_ne!(outcomes[0], outcomes[1], "the two picks differ");
 }
+
+// ---------------------------------------------------------------------------
+// Murders at Karlov Manor instants (part 1)
+// ---------------------------------------------------------------------------
+
+/// Casts `spell` with `mana` at the player's own `Hill Giant` (3/3) and
+/// resolves it, returning the scenario and the giant.
+fn pump_hill_giant(spell: &str, mana: &str) -> (Scenario, PermanentId) {
+    let mut s = five_color_setup(&[spell, "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.set_player_mana_pool(0, mana);
+    cast_owned(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    (s, giant)
+}
+
+fn clues(s: &Scenario) -> usize {
+    s.battlefield_permanents_named(0, "Clue Token").len()
+}
+
+#[test]
+fn fanatical_strength_pumps_three_and_tramples() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let (s, giant) = pump_hill_giant("Fanatical Strength", "1G");
+    assert_eq!(s.game().characteristics(giant).pt(), (6, 6));
+    assert!(keywords(&s, giant).has(Keyword::Trample));
+}
+
+#[test]
+fn the_chase_is_on_gives_first_strike_and_investigates() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let (s, giant) = pump_hill_giant("The Chase Is On", "2R");
+    assert_eq!(s.game().characteristics(giant).pt(), (6, 3));
+    assert!(keywords(&s, giant).has(Keyword::FirstStrike));
+    assert_eq!(clues(&s), 1);
+}
+
+#[test]
+fn toxin_analysis_gives_deathtouch_lifelink_and_investigates() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let (s, giant) = pump_hill_giant("Toxin Analysis", "B");
+    assert!(keywords(&s, giant).has(Keyword::Deathtouch));
+    assert!(keywords(&s, giant).has(Keyword::Lifelink));
+    assert_eq!(clues(&s), 1);
+}
+
+#[test]
+fn auspicious_arrival_pumps_two_and_investigates() {
+    let (s, giant) = pump_hill_giant("Auspicious Arrival", "1W");
+    assert_eq!(s.game().characteristics(giant).pt(), (5, 5));
+    assert_eq!(clues(&s), 1);
+}
+
+#[test]
+fn get_a_leg_up_counts_creatures_at_resolution_and_grants_reach() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Get a Leg Up", "Hill Giant", "Gray Ogre"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "G");
+    cast_owned(&mut s, "Get a Leg Up");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    // Two creatures you control, not the opponent's.
+    assert_eq!(s.game().characteristics(giant).pt(), (5, 5));
+    assert!(keywords(&s, giant).has(Keyword::Reach));
+}
+
+#[test]
+fn on_the_job_pumps_only_your_creatures_and_investigates() {
+    let mut s = five_color_setup(&["On the Job", "Hill Giant", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "2WW");
+    cast_owned(&mut s, "On the Job");
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(mine).pt(), (5, 4));
+    assert_eq!(s.game().characteristics(theirs).pt(), (2, 2));
+    assert_eq!(clues(&s), 1);
+}
+
+#[test]
+fn galvanize_deals_five_after_two_draws_this_turn() {
+    for draws in [0, 2] {
+        let mut s = five_color_setup(&["Galvanize", "Hill Giant", "Serra Angel"]);
+        let target = s.force_permanent_on_battlefield(1, "Serra Angel");
+        let angel = card_of(&s, target);
+        s.game_mut().draw_cards(PlayerId(0), draws);
+        s.set_player_mana_pool(0, "1R");
+        cast_owned(&mut s, "Galvanize");
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(&mut s);
+        // Serra Angel has toughness 4: only the five-damage mode kills it.
+        assert_eq!(
+            permanent_of(&s, angel).is_none(),
+            draws >= 2
+        );
+    }
+}
