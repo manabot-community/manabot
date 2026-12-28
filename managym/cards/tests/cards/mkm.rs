@@ -3867,6 +3867,21 @@ mod branch_of_vitu_ghazi {
         s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
         assert_eq!(pool(&s), 0, "gone after cleanup");
     }
+
+    /// No longer a creature once face up, it taps for {C} the turn it entered.
+    #[test]
+    fn face_up_land_taps_for_mana_the_turn_it_entered() {
+        let mut s = five_color_setup(&[BRANCH]);
+        let (_, permanent) = disguised(&mut s);
+        turn_face_up(&mut s);
+        settle(&mut s);
+        s.allow_priority_floats();
+        assert!(s.action_space().actions.iter().any(|a| matches!(
+            a,
+            Action::TapForMana { permanent: p, .. } | Action::ActivateAbility { permanent: p, .. }
+                if *p == permanent
+        )));
+    }
 }
 
 /// Karlov Manor Clue Equipment, Food Equipment, and library-leaving enchantments.
@@ -6005,5 +6020,339 @@ mod kaya_exile_batch {
                 assert_eq!(pt(&s, spirit), (2, 2), "copy of the exiled Gray Ogre");
             }
         }
+    }
+}
+
+/// Review witnesses for rulings on MKM Auras, Cases, lands and Kaya.
+mod ruling_witnesses {
+    use super::{mark_solved, solved};
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_setup, five_color_unfunded_setup,
+            force_new_card_in_hand, move_card, planeswalker_with_loyalty, Scenario,
+        },
+        inspect::{
+            can_play_land, card_of, keywords, now, permanent_named, stack_text, tapped, zone_of,
+        },
+        play::{
+            activate, attack_with_group, bolt, cast, choose, enchant_with, flicker_permanent,
+            pass_until, play_land, resolve_top, select_card, settle,
+        },
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{
+            card::Keyword,
+            game_object::{AttachmentTarget, PermanentId, PlayerId, Target},
+            player::ManaPayment,
+            zone::ZoneType,
+        },
+    };
+
+    fn board(names: &[&str]) -> Scenario {
+        let mut s = five_color_setup(names);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s
+    }
+
+    fn pt(s: &Scenario, id: PermanentId) -> (i32, i32) {
+        s.game().characteristics(id).pt()
+    }
+
+    fn end_step(s: &mut Scenario) {
+        s.advance_to_active_step(0, StepKind::End);
+        settle(s);
+    }
+
+    /// Two Locked Hothouses stack: three land plays in one turn, not four.
+    #[test]
+    fn locked_hothouse_land_plays_are_cumulative() {
+        let mut s = board(&["Case of the Locked Hothouse", "Forest"]);
+        s.force_permanent_on_battlefield(0, "Case of the Locked Hothouse");
+        s.force_permanent_on_battlefield(0, "Case of the Locked Hothouse");
+        s.advance_to_active_step(0, StepKind::Main);
+        for _ in 0..3 {
+            play_land(&mut s, "Forest");
+        }
+        let fourth = force_new_card_in_hand(&mut s, 0, "Forest");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_play_land(&s, fourth));
+    }
+
+    /// Base 0/0 plus four counters stays 4/4 after a Vehicle is crewed.
+    #[test]
+    fn filched_falcon_vehicle_stays_base_zero_after_crew() {
+        let mut s = board(&[
+            "Case of the Filched Falcon",
+            "Air Response Unit",
+            "Llanowar Elves",
+        ]);
+        let case = s.force_permanent_on_battlefield(0, "Case of the Filched Falcon");
+        let unit = s.force_permanent_on_battlefield(0, "Air Response Unit");
+        let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        clear_summoning_sickness(&mut s, elves);
+        mark_solved(&mut s, case);
+        activate(&mut s, case, 0);
+        assert!(s.choose_target(Target::Permanent(unit)));
+        settle(&mut s);
+        assert_eq!(pt(&s, unit), (4, 4));
+        activate(&mut s, unit, 0);
+        settle(&mut s);
+        assert!(s.game().characteristics(unit).is_creature());
+        assert_eq!(pt(&s, unit), (4, 4), "crewing leaves the 0/0 base alone");
+    }
+
+    /// Counters apply on top of Coerced to Kill's base 1/1; a later base-P/T
+    /// effect overwrites it, and it overwrites an earlier one.
+    #[test]
+    fn coerced_to_kill_base_pt_follows_timestamps_and_counters_apply() {
+        use crate::support::game::set_counters;
+        use managym::state::permanent::CounterKind;
+        let mut s = board(&["Coerced to Kill", "Unable to Scream", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        enchant_with(&mut s, "Coerced to Kill", "3UB", giant);
+        set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 1);
+        assert_eq!(pt(&s, giant), (2, 2), "counter on top of 1/1");
+        enchant_with(&mut s, "Unable to Scream", "U", giant);
+        assert_eq!(
+            pt(&s, giant),
+            (1, 3),
+            "later setter 0/2 wins, counter stays"
+        );
+
+        let mut s = board(&["Coerced to Kill", "Unable to Scream", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        enchant_with(&mut s, "Unable to Scream", "U", giant);
+        enchant_with(&mut s, "Coerced to Kill", "3UB", giant);
+        assert_eq!(pt(&s, giant), (1, 1), "Coerced to Kill is the later setter");
+    }
+
+    /// Only the Aura's controller may activate it, even on the opponent's creature.
+    #[test]
+    fn dramatic_accusation_is_not_offered_to_the_creatures_controller() {
+        let mut s =
+            five_color_unfunded_setup(&["Dramatic Accusation", "Hill Giant", "Lightning Bolt"]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let aura = enchant_with(&mut s, "Dramatic Accusation", "5UU", giant);
+        s.set_player_mana_pool(1, "UU");
+        s.set_player_mana_pool(0, "R");
+        let spell = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        crate::support::play::cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        s.pass_priority();
+        assert!(
+            !s.action_space().actions.iter().any(|a| matches!(
+                a,
+                Action::ActivateAbility { permanent, .. } if *permanent == aura
+            )),
+            "seat 1 holds priority without the Aura's ability"
+        );
+    }
+
+    /// CR 608.2b: if Due Diligence moves onto its own trigger's target, the
+    /// target is no longer "other than enchanted creature" and the trigger fizzles.
+    #[test]
+    fn due_diligence_trigger_fizzles_when_it_attaches_to_its_target() {
+        let mut s = board(&["Due Diligence", "Hill Giant"]);
+        let host = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let other = s.force_permanent_on_battlefield(0, "Hill Giant");
+        cast(&mut s, "Due Diligence");
+        assert!(s.choose_target(Target::Permanent(host)));
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(other)));
+        let aura = permanent_named(&s, "Due Diligence");
+        let object = s.game().state.permanents[other].as_ref().unwrap().object;
+        s.game_mut().state.permanents[aura]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(object));
+        settle(&mut s);
+        assert_eq!(pt(&s, other), (5, 5), "only the Aura's +2/+2");
+    }
+
+    /// An untapped Public Thoroughfare may pay its own trigger.
+    #[test]
+    fn public_thoroughfare_may_tap_itself_for_its_own_trigger() {
+        let mut s = board(&["Public Thoroughfare"]);
+        let land = play_land(&mut s, "Public Thoroughfare");
+        s.game_mut().state.permanents[land].as_mut().unwrap().tapped = false;
+        resolve_top(&mut s);
+        let card = card_of(&s, land);
+        select_card(&mut s, card);
+        settle(&mut s);
+        assert!(s.game().state.permanents[land].is_some());
+        assert!(tapped(&s, land));
+    }
+
+    /// CR 603.4: if Buried in the Garden leaves first, its trigger exiles nothing.
+    #[test]
+    fn buried_in_the_garden_leaving_before_its_trigger_exiles_nothing() {
+        let mut s = board(&["Buried in the Garden", "Forest", "Hill Giant"]);
+        let forest = s.force_permanent_on_battlefield(0, "Forest");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        cast(&mut s, "Buried in the Garden");
+        assert!(s.choose_target(Target::Permanent(forest)));
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        let aura = card_of(&s, permanent_named(&s, "Buried in the Garden"));
+        move_card(&mut s, aura, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+    }
+
+    /// CR 106.12a: a non-mana {T} ability adds nothing extra.
+    #[test]
+    fn buried_in_the_garden_ignores_a_tap_that_is_not_a_mana_ability() {
+        let mut s = board(&["Buried in the Garden", "Bazaar of Baghdad"]);
+        let bazaar = s.force_permanent_on_battlefield(0, "Bazaar of Baghdad");
+        let before = s.game().state.players[0].mana_pool.total();
+        let aura = s.force_permanent_on_battlefield(0, "Buried in the Garden");
+        let host = s.game().state.permanents[bazaar].as_ref().unwrap().object;
+        s.game_mut().state.permanents[aura]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(host));
+        activate(&mut s, bazaar, 0);
+        assert!(tapped(&s, bazaar));
+        assert!(!stack_text(&s).contains("Buried"), "{}", stack_text(&s));
+        assert_eq!(s.game().state.players[0].mana_pool.total(), before);
+    }
+
+    fn masks_with_pinger(extra_bolts: usize, flicker: bool) -> bool {
+        let mut s = board(&[
+            "Case of the Burning Masks",
+            "Goblin Sharpshooter",
+            "Gray Ogre",
+            "Lightning Bolt",
+            "Unsummon",
+        ]);
+        let case = s.force_permanent_on_battlefield(0, "Case of the Burning Masks");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let mut pinger = s.force_permanent_on_battlefield(0, "Goblin Sharpshooter");
+        clear_summoning_sickness(&mut s, pinger);
+        activate(&mut s, pinger, 0);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        if flicker {
+            flicker_permanent(&mut s, pinger);
+            pinger = s.battlefield_permanents_named(0, "Goblin Sharpshooter")[0];
+            clear_summoning_sickness(&mut s, pinger);
+            activate(&mut s, pinger, 0);
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+            settle(&mut s);
+        }
+        for _ in 0..extra_bolts {
+            bolt(&mut s, ogre);
+        }
+        end_step(&mut s);
+        solved(&s, case)
+    }
+
+    /// Ability damage credits its source; a flickered pinger is a new source (CR 400.7).
+    #[test]
+    fn burning_masks_counts_ability_sources_and_a_flickered_source_twice() {
+        assert!(!masks_with_pinger(1, false), "pinger + bolt = 2");
+        assert!(masks_with_pinger(1, true), "pinger, new pinger, bolt = 3");
+    }
+
+    /// A double striker's two damage events are one source.
+    #[test]
+    fn burning_masks_counts_a_double_striker_once() {
+        for (bolts, solves) in [(1, false), (2, true)] {
+            let mut s = board(&[
+                "Case of the Burning Masks",
+                "Shrike Force",
+                "Gray Ogre",
+                "Lightning Bolt",
+            ]);
+            let case = s.force_permanent_on_battlefield(0, "Case of the Burning Masks");
+            let striker = s.force_permanent_on_battlefield(0, "Shrike Force");
+            clear_summoning_sickness(&mut s, striker);
+            for _ in 0..bolts {
+                let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+                bolt(&mut s, ogre);
+            }
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with_group(&mut s, &[striker]);
+            end_step(&mut s);
+            assert_eq!(solved(&s, case), solves, "{bolts} bolts");
+        }
+    }
+
+    /// An animated Vehicle dying is an artifact card, not a creature card.
+    #[test]
+    fn gorgons_kiss_ignores_an_animated_vehicle() {
+        let mut s = board(&[
+            "Case of the Gorgon's Kiss",
+            "Air Response Unit",
+            "Llanowar Elves",
+            "Gray Ogre",
+        ]);
+        let case = s.force_permanent_on_battlefield(0, "Case of the Gorgon's Kiss");
+        let unit = s.force_permanent_on_battlefield(0, "Air Response Unit");
+        let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        clear_summoning_sickness(&mut s, elves);
+        activate(&mut s, unit, 0);
+        settle(&mut s);
+        assert!(s.game().characteristics(unit).is_creature());
+        let unit_card = card_of(&s, unit);
+        move_card(&mut s, unit_card, ZoneType::Graveyard);
+        for _ in 0..2 {
+            let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+            move_card(&mut s, ogre, ZoneType::Graveyard);
+        }
+        end_step(&mut s);
+        assert!(!solved(&s, case), "two creature cards and a Vehicle");
+    }
+
+    /// A creature card that left exile before the trigger resolves cannot be chosen.
+    #[test]
+    fn kaya_cannot_choose_a_card_that_left_exile() {
+        let mut s = five_color_setup(&["Kaya, Spirits' Justice", "Gray Ogre"]);
+        let kaya = planeswalker_with_loyalty(&mut s, "Kaya, Spirits' Justice", 3);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let spirit = s
+            .game_mut()
+            .create_token("token.spirit_1_1_wb_flying", PlayerId(0))
+            .unwrap();
+        let object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+        activate(&mut s, kaya, 2);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(spirit)));
+        let exiled = now(&s, object);
+        move_card(&mut s, exiled, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(pt(&s, spirit), (1, 1), "nothing left to copy");
+        assert_eq!(zone_of(&s, now(&s, object)), Some(ZoneType::Graveyard));
+    }
+
+    /// The token copies Clone's printed 0/0, not the creature Clone copied, so it dies.
+    #[test]
+    fn kaya_token_copies_the_printed_clone_not_what_it_copied() {
+        let mut s = five_color_setup(&["Kaya, Spirits' Justice", "Clone", "Hill Giant"]);
+        let kaya = planeswalker_with_loyalty(&mut s, "Kaya, Spirits' Justice", 3);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        crate::support::play::cast_clone_as(&mut s, giant);
+        let clone = s.battlefield_permanents_named(0, "Hill Giant")[0];
+        let spirit = s
+            .game_mut()
+            .create_token("token.spirit_1_1_wb_flying", PlayerId(0))
+            .unwrap();
+        let object = s.game().state.permanents[clone].as_ref().unwrap().object;
+        activate(&mut s, kaya, 2);
+        assert!(s.choose_target(Target::Permanent(clone)));
+        assert!(s.choose_target(Target::Permanent(giant)));
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(spirit)));
+        resolve_top(&mut s);
+        select_card(&mut s, object);
+        settle(&mut s);
+        assert!(
+            s.game().state.permanents[spirit].is_none(),
+            "a printed 0/0 Clone copy dies"
+        );
     }
 }
