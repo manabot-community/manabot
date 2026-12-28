@@ -1,0 +1,1 @@
+Compression keeps the existing layer fingerprint and serialized choices. Use the Task's one-job mini-heart limit under both native locks. Focused Rust tests cover source-only refactors, with existing catalog and projection evidence retained for unchanged inputs.
