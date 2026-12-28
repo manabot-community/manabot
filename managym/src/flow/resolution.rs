@@ -4634,6 +4634,13 @@ impl Game {
                 }
                 None
             }
+            Effect::TurnFaceUp { what } => {
+                for id in self.selected_permanents(what, frame) {
+                    let object = self.live_permanent(id).object;
+                    self.turn_permanent_face_up(object, frame.controller);
+                }
+                None
+            }
             Effect::UnlockDoor { what, mode } => {
                 let rooms = self.selected_permanents(what, frame);
                 for &id in &rooms {

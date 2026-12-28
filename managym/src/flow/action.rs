@@ -683,11 +683,8 @@ impl Game {
                 ) {
                     return Some(format!("Unlock {}", half.name));
                 }
-                Some(format!(
-                    "Unlock {} for {}",
-                    half.name,
-                    cost_description(half.mana_cost.as_ref()?)
-                ))
+                let cost = self.locked_door_cost(*object, *door)?;
+                Some(format!("Unlock {} for {}", half.name, cost_description(&cost)))
             }
             Action::LockDoor { object, door, .. } => {
                 let (left, right) = self.state[*object].copiable_face().split_halves()?;
@@ -2166,8 +2163,7 @@ impl Game {
         })
     }
 
-    /// The mana cost of a Room's locked `door` (CR 709.5, 116.2k), read from
-    /// the combined card; `None` when the door is not a locked half.
+    /// Only the Room's controller can pay to unlock a door (CR 709.5e).
     pub(crate) fn locked_door_cost(&self, object: ObjectId, door: RoomDoor) -> Option<ManaCost> {
         let permanent = self.state.permanents[self.state.permanent_of(object)?].as_ref()?;
         if permanent.has_designation(door.designation()) {
@@ -2178,13 +2174,16 @@ impl Game {
             RoomDoor::Left => left,
             RoomDoor::Right => right,
         };
-        Some(ManaCost {
+        let cost = ManaCost {
             purpose: SpendingContext::UnlockDoor,
             ..half.mana_cost.clone()?
-        })
+        };
+        let board = self.layer_board();
+        let rules = &board.play_rules[permanent.controller.0];
+        Some(rules.unlock_costs.price(self, cost))
     }
 
-    /// CR 116.2k: offer each affordable locked door of the player's Rooms.
+    /// CR 709.5e: offer each affordable locked door of the player's Rooms.
     fn append_door_unlocks(&self, player: PlayerId, actions: &mut Vec<Action>) {
         for id in self.iter_battlefield_permanents(player) {
             let object = self.live_permanent(id).object;
@@ -3496,6 +3495,7 @@ fn choice_verb(effect: &Effect) -> &'static str {
         Effect::Harness { .. } => "Harness",
         Effect::Solve { .. } => "Solve",
         Effect::UnlockDoor { .. } => "UnlockDoor",
+        Effect::TurnFaceUp { .. } => "TurnFaceUp",
         Effect::Suspect { .. } => "Suspect",
         Effect::Monstrosity { .. } => "Monstrosity",
         Effect::Connive { .. } => "Connive",
@@ -3771,6 +3771,61 @@ mod identity_tests {
         game.scenario_force_card_in_hand(player, card).unwrap();
         let object = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
         (game, player, object)
+    }
+
+    #[test]
+    fn room_door_discount_tracks_each_board_until_payment_begins() {
+        use crate::state::mana::Mana;
+        let room = "Unholy Annex // Ritual Chamber";
+        let glimmer = "Inquisitive Glimmer";
+        let deck = BTreeMap::from([(room.into(), 20), (glimmer.into(), 20)]);
+        let (mut game, player, card) = priority_hand(deck, room, PhaseKind::PrecombatMain);
+        game.move_object(card, ZoneType::Battlefield);
+        let id = game
+            .scenario_force_battlefield(player, glimmer, false)
+            .unwrap();
+        let source = game.permanent_object(id).unwrap();
+        let labels = |game: &mut Game, pool: &str| {
+            *game.state.mana_pool_mut(player) = Mana::parse(pool).into();
+            game.scenario_refresh_priority().unwrap();
+            game.semantic_decision_frame()
+                .unwrap()
+                .offers
+                .into_iter()
+                .map(|offer| offer.label)
+                .filter(|label| label.starts_with("Unlock "))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(labels(&mut game, "1B"), ["Unlock Unholy Annex for {1}{B}"]);
+        let mut branch = game.fork_observed();
+        branch.move_object(source, ZoneType::Graveyard);
+        assert!(labels(&mut branch, "1B").is_empty());
+        assert_eq!(
+            labels(&mut branch, "2B"),
+            ["Unlock Unholy Annex for {2}{B}"]
+        );
+
+        assert_eq!(labels(&mut game, "1BR"), ["Unlock Unholy Annex for {1}{B}"]);
+        let slot = game
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::UnlockDoor { .. }))
+            .unwrap();
+        game.step(slot).unwrap();
+        game.move_object(source, ZoneType::Graveyard);
+        let Decision::Payment(payment) = &game.state.suspended_decision.as_ref().unwrap().decision
+        else {
+            panic!("expected a choice of mana to spend");
+        };
+        assert_eq!(
+            payment.owed,
+            [CostComponent::mana(ManaCost {
+                purpose: SpendingContext::UnlockDoor,
+                ..ManaCost::parse("1B")
+            })]
+        );
     }
 
     #[test]

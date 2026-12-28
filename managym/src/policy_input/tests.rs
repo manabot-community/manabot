@@ -8896,6 +8896,7 @@ fn turned_face_up_trigger_is_admitted_in_both_layouts() {
     let card = hand_card(&mut game, player, "Llanowar Elves");
     let condition = TriggerCondition::TurnedFaceUp {
         subject: TriggerSubject::This,
+        by: crate::state::ability::Actor::AnyPlayer,
     };
     // The printing carries the condition. Pending triggers expose their rule body.
     let tokens = program(&condition).unwrap();

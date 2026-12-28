@@ -569,7 +569,10 @@ fn delney_doubles_ardents_trigger_when_a_manifest_enters() {
 
 fn face_up_trigger(subject: TriggerSubject, program: impl Into<Program>) -> TriggeredAbility {
     TriggeredAbility {
-        condition: TriggerCondition::TurnedFaceUp { subject },
+        condition: TriggerCondition::TurnedFaceUp {
+            subject,
+            by: Default::default(),
+        },
         intervening_if: None,
         program: program.into(),
     }
