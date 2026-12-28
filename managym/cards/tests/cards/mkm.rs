@@ -8144,6 +8144,21 @@ mod murders_part_two {
         assert_eq!(crate::support::inspect::counters(&s, ooze), 2);
     }
 
+    /// A Constructed deck may hold more than four Slime Against Humanity
+    /// (ruling abcfc86b3b6f); the format's other limits still apply.
+    #[test]
+    fn slime_against_humanity_is_admitted_in_any_number_in_constructed() {
+        use managym::{format::constructed::Constructed, state::deck::Deck};
+        let name = "Slime Against Humanity".to_owned();
+        let format =
+            Constructed::new(std::slice::from_ref(&name), 60, 4, Some(15), &[], true).unwrap();
+        let deck = Deck::new(
+            [(name, 6), ("Island".into(), 54)].into(),
+            Default::default(),
+        );
+        assert_eq!(format.issues(&deck), [], "6 copies admitted");
+    }
+
     /// Cease exiles up to two cards from a single graveyard, then the target
     /// player gains 2 life and draws a card.
     #[test]
@@ -8347,6 +8362,42 @@ mod murders_part_two {
         settle(&mut s);
         assert_eq!(pt_modifications(&s, ogre), (2, 2));
         assert!(keywords(&s, ogre).has(Keyword::Trample));
+    }
+
+    /// Bustle may turn a cloaked creature you control face up for free;
+    /// declining leaves it face down.
+    #[test]
+    fn bustle_turns_a_cloaked_creature_face_up_or_declines() {
+        use crate::support::{
+            game::pin_top,
+            inspect::now,
+            play::{cast, cast_profile, choose, select_card},
+        };
+        use managym::{
+            agent::action::Action,
+            state::{card::SpellProfile, player::ManaPayment},
+        };
+        for turn_up in [true, false] {
+            let mut s = five_color_setup(&["Cryptic Coat", "Hustle // Bustle", "Gray Ogre"]);
+            s.game_mut().mana_payment[0] = ManaPayment::Auto;
+            let card = pin_top(&mut s, &["Gray Ogre"])[0];
+            cast(&mut s, "Cryptic Coat");
+            settle(&mut s);
+            let object = now(&s, card);
+            assert!(s.game().state[object].is_face_down());
+            let spell = force_new_card_in_hand(&mut s, 0, "Hustle // Bustle");
+            s.set_player_mana_pool(0, "4RR");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            cast_profile(&mut s, spell, SpellProfile::SplitRight);
+            resolve_top(&mut s);
+            if turn_up {
+                select_card(&mut s, object);
+            } else {
+                choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            }
+            settle(&mut s);
+            assert_eq!(!s.game().state[object].is_face_down(), turn_up);
+        }
     }
 
     /// Anzrag's Rampage counts every artifact that went to a graveyard this
