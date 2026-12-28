@@ -341,7 +341,7 @@ impl Characteristics {
         }
     }
 
-    fn keeps_printed_abilities(&self) -> bool {
+    pub(super) fn keeps_printed_abilities(&self) -> bool {
         !self.abilities_lost
     }
 

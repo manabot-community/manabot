@@ -2169,7 +2169,7 @@ impl Game {
     // effect can stop applying as a noncreature turns up.
     fn loses_turn_up_ability(&self, id: PermanentId, object: ObjectId) -> bool {
         use crate::state::effect::Modification;
-        let may_lose = self.characteristics(id).abilities_lost
+        let may_lose = !self.characteristics(id).keeps_printed_abilities()
             || self.layer_board().removes_abilities
             || self.effects_on(id).any(|effect| {
                 matches!(
@@ -2209,7 +2209,7 @@ impl Game {
     fn face_up_loses_abilities(&self, id: PermanentId, object: ObjectId) -> bool {
         let mut face_up = self.fork_observed();
         face_up.state[object].turn_face_up();
-        face_up.characteristics(id).abilities_lost
+        !face_up.characteristics(id).keeps_printed_abilities()
     }
 
     /// Only the Room's controller can pay to unlock a door (CR 709.5e).
