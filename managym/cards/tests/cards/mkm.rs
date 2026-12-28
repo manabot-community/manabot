@@ -5801,11 +5801,7 @@ fn unsuspecting_keeps_a_printed_menace() {
 fn resuspecting_after_losing_all_abilities_restores_menace_by_timestamp() {
     use crate::support::{game::until_end_of_turn, inspect::keywords};
     use managym::state::{card::Keyword, effect::Modification};
-    let mut s = five_color_setup(&[
-        "J. Jonah Jameson",
-        "Gray Ogre",
-        "Eliminate the Impossible",
-    ]);
+    let mut s = five_color_setup(&["J. Jonah Jameson", "Gray Ogre", "Eliminate the Impossible"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     jonah_suspects(&mut s, ogre);
     until_end_of_turn(&mut s, ogre, Modification::LoseAllAbilities);
@@ -5897,6 +5893,41 @@ fn expose_the_culprit_does_not_offer_a_disguise_creature_that_lost_its_abilities
 }
 
 #[test]
+fn expose_the_culprit_dual_mode_turns_face_up_then_cloaks_a_disguise_creature() {
+    use crate::support::play::choose_mode;
+    let mut s = five_color_setup(&["Expose the Culprit", "Gray Ogre"]);
+    let top = crate::support::game::pin_top(&mut s, &["Gray Ogre"])[0];
+    let manifested = s.game_mut().manifest(top, PlayerId(1));
+    let mine = disguise_ogre(&mut s, 0);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.set_player_mana_pool(0, "1R");
+    cast_owned(&mut s, "Expose the Culprit");
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 1);
+    let manifest_id = (0..s.game().state.permanents.len())
+        .map(PermanentId)
+        .find(|i| {
+            s.game().state.permanents[*i]
+                .as_ref()
+                .is_some_and(|p| p.object == manifested)
+        })
+        .expect("the manifest is on the battlefield");
+    assert!(s.choose_target(Target::Permanent(manifest_id)));
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, mine);
+    settle(&mut s);
+    // Mode one resolves first: the opposing manifest is face up again (CR 701.40).
+    assert!(!s.game().state[manifested].is_face_down());
+    // Mode two then cloaks my disguise creature as a new face-down object.
+    let face_down: Vec<_> = (0..s.game().state.permanents.len())
+        .filter_map(|i| s.game().state.permanents[PermanentId(i)].as_ref())
+        .filter(|p| s.game().state[p.object].is_face_down())
+        .collect();
+    assert_eq!(face_down.len(), 1);
+    assert_eq!(face_down[0].controller, PlayerId(0));
+}
+
+#[test]
 fn reasonable_doubt_lets_the_spell_resolve_when_its_controller_pays_two() {
     use crate::support::inspect::{now, stack_spell_card};
     let mut s = five_color_setup(&["Reasonable Doubt", "Hill Giant", "Gray Ogre"]);
@@ -5953,7 +5984,9 @@ fn archdruids_charm_search_puts_a_creature_in_hand_and_mode_three_removes_an_art
     settle(&mut s);
     assert!(permanent_of(&s, creature).is_none());
     assert_eq!(library(&s, 0).len(), before - 1);
-    assert!(hand(&s, 0).iter().any(|c| s.game().state[*c].name.as_str() == "Hill Giant"));
+    assert!(hand(&s, 0)
+        .iter()
+        .any(|c| s.game().state[*c].name.as_str() == "Hill Giant"));
 
     // Mode 3: target artifact or enchantment leaves the battlefield.
     let mut s = five_color_setup(&["Archdruid's Charm", "Sol Ring"]);
@@ -5976,7 +6009,11 @@ fn reenact_the_crime_can_target_a_nonland_permanent_card() {
     let reenact = force_new_card_in_hand(&mut s, 0, "Reenact the Crime");
     s.set_player_mana_pool(0, "1UUU");
     crate::support::play::cast_card(&mut s, reenact);
-    assert!(s.choose_target(Target::GraveyardCard(crate::support::inspect::now(&s, giant))));
+    assert!(
+        s.choose_target(Target::GraveyardCard(crate::support::inspect::now(
+            &s, giant
+        )))
+    );
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     let copy = match s.action_space().actions.as_slice() {
         [Action::SelectCard { object, .. }, Action::Decline { .. }] => *object,
