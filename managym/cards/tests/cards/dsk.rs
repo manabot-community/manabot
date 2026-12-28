@@ -11562,6 +11562,29 @@ mod richer_rooms {
     }
 
     #[test]
+    fn meathook_massacre_ii_makes_each_player_sacrifice_x_creatures() {
+        let mut s = five_color_unfunded_setup(&[MASSACRE, "Gray Ogre", "Hill Giant"]);
+        for _ in 0..3 {
+            put_onto_battlefield(&mut s, 0, "Gray Ogre");
+            put_onto_battlefield(&mut s, 1, "Hill Giant");
+        }
+        let card = move_to_hand(&mut s, MASSACRE);
+        s.set_player_mana_pool(0, "4BBBB");
+        cast_card(&mut s, card);
+        choose_mode(&mut s, 2);
+        // Both players decline to pay, so only the opposing sacrifices return.
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
+        assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+        let returned = s.battlefield_permanents_named(0, "Hill Giant");
+        assert_eq!(returned.len(), 2);
+        for giant in returned {
+            assert_eq!(counters_of(&s, giant, CounterKind::Finality), 1);
+        }
+    }
+
+    #[test]
     fn meathook_massacre_ii_returns_your_dying_creature_for_three_life() {
         let mut s = five_color_unfunded_setup(&[MASSACRE, "Hill Giant"]);
         put_onto_battlefield(&mut s, 0, "Hill Giant");
