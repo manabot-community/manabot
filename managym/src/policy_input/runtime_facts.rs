@@ -230,6 +230,8 @@ pub(super) fn player_programs(
             text.extend(program(&(kind, &colors))?);
             programs.push(text);
         }
+    }
+    if reads.reads(HistoryMask::DAMAGE_SOURCES) {
         let sources = turn.damage_sources(&[seat]);
         if sources > 0 {
             programs.push(fact(

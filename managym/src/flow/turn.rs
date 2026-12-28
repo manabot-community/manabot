@@ -636,8 +636,10 @@ pub struct RecordedDamageDealt {
     /// Bit set over [`Color::bit`] of the source when it dealt the damage.
     pub colors: u8,
     /// The object that dealt it: a new incarnation after a zone change counts
-    /// as another source (CR 400.7).
-    pub source: ObjectId,
+    /// as another source (CR 400.7). Totals-only games omit the identity
+    /// to preserve their canonical replay bytes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<ObjectId>,
 }
 
 /// One cast this turn: the spell's stack appearance and the printed profile
@@ -1066,7 +1068,7 @@ impl TurnState {
             .damage_dealt_this_turn()
             .iter()
             .filter(|dealt| players.contains(&dealt.controller))
-            .map(|dealt| dealt.source)
+            .filter_map(|dealt| dealt.source)
             .collect();
         sources.sort_unstable();
         sources.dedup();
@@ -1759,7 +1761,7 @@ mod schedule_tests {
                 combat: false,
                 amount: 1,
                 colors: 0,
-                source,
+                source: Some(source),
             });
         }
         assert_eq!(turn.damage_sources(&[PlayerId(0)]), 2);
@@ -1783,7 +1785,7 @@ mod schedule_tests {
                 combat,
                 colors,
                 amount,
-                source,
+                source: Some(source),
             });
         }
         assert_eq!(

@@ -2160,7 +2160,14 @@ impl Observation {
             } else {
                 game.state.turn.damage_totals(player).collect()
             },
-            damage_sources_this_turn: game.state.turn.damage_sources(&[player]) as u32,
+            damage_sources_this_turn: if game
+                .pool_history_reads
+                .reads(crate::flow::history_reads::HistoryMask::DAMAGE_SOURCES)
+            {
+                game.state.turn.damage_sources(&[player]) as u32
+            } else {
+                0
+            },
             hand_only_until: game
                 .hand_only_until(player)
                 .map(|until| game.state.players[until.0].id.0 as i32),

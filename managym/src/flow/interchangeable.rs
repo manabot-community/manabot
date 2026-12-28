@@ -661,10 +661,12 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                 }
             }
         }
-        if reads.reads(HistoryMask::DAMAGE_DEALT_LOG) {
+        if reads.reads(HistoryMask::DAMAGE_SOURCES) {
             // Distinct sources are counted by identity.
             for dealt in damage_dealt_this_turn.iter().flat_map(|log| log.iter()) {
-                self.mark_object(dealt.source);
+                if let Some(source) = dealt.source {
+                    self.mark_object(source);
+                }
             }
         }
         if reads.reads(HistoryMask::DAMAGE_PAIRS) {

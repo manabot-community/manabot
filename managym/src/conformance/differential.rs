@@ -826,14 +826,14 @@ mod tests {
                     combat: false,
                     amount: 2,
                     colors: Color::White.bit(),
-                    source: knight,
+                    source: None,
                 },
                 RecordedDamageDealt {
                     controller: PlayerId(1),
                     combat: true,
                     amount: 2,
                     colors: Color::Green.bit(),
-                    source: elves,
+                    source: None,
                 },
             ]
         );
@@ -919,7 +919,7 @@ mod tests {
                         combat: false,
                         amount: 99,
                         colors: 0,
-                        source,
+                        source: Some(source),
                     })
             }),
             ("turn.combat_hit_sources", |g| {

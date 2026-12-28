@@ -601,9 +601,8 @@ fn every_object_history_bit_maps_to_a_input_fact() {
             HistoryMask::FIRST_TAP => vec![TappedThisTurn.word()],
             HistoryMask::DAMAGE_TAKEN => vec![DealtDamageThisTurn.word()],
             HistoryMask::DAMAGE_DEALT => vec![HasDealtDamageThisTurn.word()],
-            HistoryMask::DAMAGE_DEALT_LOG => {
-                vec![DamageDealtThisTurn.word(), DamageSourcesThisTurn.word()]
-            }
+            HistoryMask::DAMAGE_DEALT_LOG => vec![DamageDealtThisTurn.word()],
+            HistoryMask::DAMAGE_SOURCES => vec![DamageSourcesThisTurn.word()],
             HistoryMask::DAMAGE_RECEIVED_AMOUNT => vec![DamageReceivedThisTurn.word()],
             HistoryMask::COUNTERS_PUT | HistoryMask::SOURCE_COUNTERS_PUT => {
                 vec![CounterPutThisTurn.word()]

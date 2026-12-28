@@ -6033,7 +6033,7 @@ fn damage_dealt_log_invalidates_the_layer_board() {
             combat: false,
             amount: 3,
             colors: Color::Red.bit(),
-            source,
+            source: Some(source),
         });
     assert_eq!(game.characteristics(ogre).pt(), (5, 2));
 }
