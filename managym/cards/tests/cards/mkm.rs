@@ -4828,39 +4828,46 @@ fn controller_of(s: &Scenario, id: PermanentId) -> PlayerId {
 }
 
 #[test]
-fn archdruids_charm_fetches_a_land_tapped_or_fights_with_a_counter() {
-    use crate::support::inspect::{library, tapped};
+fn archdruids_charm_puts_lands_onto_the_battlefield_tapped_and_creatures_in_hand() {
+    use crate::support::inspect::{library, offered_cards, tapped};
     use crate::support::play::choose_mode;
-    // Mode 1: search for a creature or land; a land enters tapped.
-    let mut s = five_color_setup(&["Archdruid's Charm", "Hill Giant"]);
-    s.set_player_mana_pool(0, "GGG");
-    cast_owned(&mut s, "Archdruid's Charm");
-    choose_mode(&mut s, 0);
-    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-    let land = crate::support::inspect::offered_cards(&s)
-        .into_iter()
-        .find(|c| s.game().state[*c].name.as_str().ends_with("Forest"))
-        .expect("a land is offered");
-    let before = library(&s, 0).len();
-    select_card(&mut s, land);
-    settle(&mut s);
-    let permanent = permanent_of(&s, land).expect("land entered");
-    assert!(tapped(&s, permanent));
-    assert_eq!(library(&s, 0).len(), before - 1);
 
-    // Mode 2: +1/+1 counter, then it deals damage equal to its power.
-    let mut s = five_color_setup(&["Archdruid's Charm", "Hill Giant", "Gray Ogre"]);
-    let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
-    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    let theirs_card = card_of(&s, theirs);
+    for (name, destination) in [
+        ("Forest", ZoneType::Battlefield),
+        ("Hill Giant", ZoneType::Hand),
+    ] {
+        let mut s = five_color_setup(&["Archdruid's Charm", "Hill Giant"]);
+        s.set_player_mana_pool(0, "GGG");
+        cast_owned(&mut s, "Archdruid's Charm");
+        choose_mode(&mut s, 0);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let card = offered_cards(&s)
+            .into_iter()
+            .find(|c| s.game().state[*c].name.as_str() == name)
+            .expect("search offers the card");
+        let before = library(&s, 0).len();
+        select_card(&mut s, card);
+        settle(&mut s);
+        assert_eq!(library(&s, 0).len(), before - 1);
+        assert_eq!(zone_of(&s, card), Some(destination));
+        if destination == ZoneType::Battlefield {
+            assert!(tapped(&s, permanent_of(&s, card).unwrap()));
+        }
+    }
+}
+
+#[test]
+fn archdruids_charm_exiles_an_artifact() {
+    use crate::support::play::choose_mode;
+    let mut s = five_color_setup(&["Archdruid's Charm", "Sol Ring"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let ring_card = card_of(&s, ring);
     s.set_player_mana_pool(0, "GGG");
     cast_owned(&mut s, "Archdruid's Charm");
-    choose_mode(&mut s, 1);
-    assert!(s.choose_target(Target::Permanent(mine)));
-    assert!(s.choose_target(Target::Permanent(theirs)));
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Permanent(ring)));
     settle(&mut s);
-    assert_eq!(counters(&s, mine), 1);
-    assert_eq!(zone_of(&s, theirs_card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ring_card), Some(ZoneType::Exile));
 }
 
 #[test]
@@ -5179,73 +5186,32 @@ fn outrageous_robbery_exiles_x_face_down_and_lets_any_mana_cast_or_land_play() {
 fn eliminate_the_impossible_shrinks_opposing_creatures_and_unsuspects_them() {
     use crate::support::{
         cards::cant_block_sources,
-        game::force_new_card_in_hand,
         inspect::{keywords, pt_modifications},
-        play::{cast, cast_card, pay_rest},
     };
-    use managym::state::{card::Keyword, permanent::Designation};
+    use managym::state::card::Keyword;
     let mut s = five_color_setup(&["J. Jonah Jameson", "Gray Ogre", "Eliminate the Impossible"]);
     let suspected_ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let plain_ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let own_ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let is_suspected = |s: &Scenario, id: PermanentId| {
-        s.game().state.permanents[id]
-            .as_ref()
-            .unwrap()
-            .has_designation(Designation::Suspected)
-    };
-    let jonah_on = |s: &mut Scenario, target| {
-        cast(s, "J. Jonah Jameson");
-        pay_rest(s);
-        pass_until(s, ActionSpaceKind::ChooseTarget);
-        assert!(s.choose_target(Target::Permanent(target)));
-        settle(s);
-        let jonah = s.battlefield_permanents_named(0, "J. Jonah Jameson")[0];
-        let object = card_of(s, jonah);
-        move_card(s, object, ZoneType::Hand);
-    };
-    jonah_on(&mut s, suspected_ogre);
-    jonah_on(&mut s, own_ogre);
+    jonah_suspects(&mut s, suspected_ogre);
+    jonah_suspects(&mut s, own_ogre);
     assert!(keywords(&s, suspected_ogre).has(Keyword::Menace));
     assert_eq!(cant_block_sources(&s, suspected_ogre).len(), 1);
 
-    let eliminate = force_new_card_in_hand(&mut s, 0, "Eliminate the Impossible");
-    s.set_player_mana_pool(0, "1U");
-    cast_card(&mut s, eliminate);
-    settle(&mut s);
+    eliminate_the_impossible(&mut s);
 
-    assert!(!is_suspected(&s, suspected_ogre));
+    assert!(!suspected(&s, suspected_ogre));
     assert!(!keywords(&s, suspected_ogre).has(Keyword::Menace));
     assert!(cant_block_sources(&s, suspected_ogre).is_empty());
     assert_eq!(pt_modifications(&s, suspected_ogre), (-2, 0));
     assert_eq!(pt_modifications(&s, plain_ogre), (-2, 0));
     assert_eq!(pt_modifications(&s, own_ogre), (0, 0));
-    assert!(is_suspected(&s, own_ogre), "only opponents' creatures");
+    assert!(suspected(&s, own_ogre), "only opponents' creatures");
     assert!(keywords(&s, own_ogre).has(Keyword::Menace));
 
     // A creature they control only after resolution is untouched.
     let later = s.force_permanent_on_battlefield(1, "Gray Ogre");
     assert_eq!(pt_modifications(&s, later), (0, 0));
-}
-
-#[test]
-fn a_suspected_creature_keeps_its_designation_and_abilities_through_phasing() {
-    use crate::support::play::{cast, pay_rest};
-    use managym::state::permanent::Designation;
-    let mut s = five_color_setup(&["J. Jonah Jameson", "Gray Ogre"]);
-    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    cast(&mut s, "J. Jonah Jameson");
-    pay_rest(&mut s);
-    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-    assert!(s.choose_target(Target::Permanent(ogre)));
-    settle(&mut s);
-    s.game_mut().phase_out([ogre]);
-    assert!(s.game().state.permanents[ogre]
-        .as_ref()
-        .unwrap()
-        .has_designation(Designation::Suspected));
-    // CR 702.26d: the Layer 6 records survive phasing out too.
-    assert_eq!(s.game().effects_on(ogre).count(), 2);
 }
 
 #[test]
@@ -5283,10 +5249,34 @@ fn officious_interrogation_with_one_target_costs_only_its_printed_cost() {
     );
 }
 
-/// A Gray Ogre that has disguise (CR 702.168a), standing in for a printed one.
-fn disguise_ogre(s: &mut Scenario, player: usize) -> ObjectId {
+fn face_down_permanents(s: &Scenario) -> Vec<PermanentId> {
+    let state = &s.game().state;
+    (0..state.permanents.len())
+        .map(PermanentId)
+        .filter(|&id| {
+            state.permanents[id]
+                .as_ref()
+                .is_some_and(|p| state[p.object].is_face_down())
+        })
+        .collect()
+}
+
+fn cast_expose_cloak_mode(s: &mut Scenario) {
+    s.set_player_mana_pool(0, "1R");
+    cast_owned(s, "Expose the Culprit");
+    crate::support::play::choose_mode(s, 1);
+}
+
+fn select_for_cloak(s: &mut Scenario, cards: &[ObjectId]) {
+    pass_until(s, ActionSpaceKind::LookAndSelect);
+    for &card in cards {
+        select_card(s, card);
+    }
+    settle(s);
+}
+
+fn give_disguise(s: &mut Scenario, id: PermanentId) -> ObjectId {
     use managym::state::{card::StaticAbility, mana::ManaCost};
-    let id = s.force_permanent_on_battlefield(player, "Gray Ogre");
     let object = card_of(s, id);
     s.game_mut().state[object]
         .statics
@@ -5297,15 +5287,14 @@ fn disguise_ogre(s: &mut Scenario, player: usize) -> ObjectId {
 
 #[test]
 fn expose_the_culprit_cloaks_only_the_face_up_disguise_creatures_you_choose() {
-    use crate::support::play::choose_mode;
     let mut s = five_color_setup(&["Expose the Culprit", "Gray Ogre"]);
-    let first = disguise_ogre(&mut s, 0);
-    let second = disguise_ogre(&mut s, 0);
+    let first_id = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let first = give_disguise(&mut s, first_id);
+    let second_id = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let second = give_disguise(&mut s, second_id);
     let plain = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let plain = card_of(&s, plain);
-    s.set_player_mana_pool(0, "1R");
-    cast_owned(&mut s, "Expose the Culprit");
-    choose_mode(&mut s, 1);
+    cast_expose_cloak_mode(&mut s);
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     let offered = crate::support::inspect::offered_cards(&s);
     assert!(offered.contains(&first) && offered.contains(&second));
@@ -5313,23 +5302,19 @@ fn expose_the_culprit_cloaks_only_the_face_up_disguise_creatures_you_choose() {
     select_card(&mut s, first);
     select_card(&mut s, second);
     settle(&mut s);
-    let cloaked: Vec<_> = (0..s.game().state.permanents.len())
-        .filter_map(|i| s.game().state.permanents[PermanentId(i)].as_ref())
-        .filter(|p| s.game().state[p.object].is_face_down())
-        .collect();
+    let cloaked = face_down_permanents(&s);
     assert_eq!(cloaked.len(), 2);
-    assert!(cloaked.iter().all(|p| p.controller == PlayerId(0)));
+    assert!(cloaked
+        .iter()
+        .all(|&id| controller_of(&s, id) == PlayerId(0)));
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
 }
 
 #[test]
 fn expose_the_culprit_mode_two_with_no_disguise_creatures_does_nothing() {
-    use crate::support::play::choose_mode;
     let mut s = five_color_setup(&["Expose the Culprit", "Gray Ogre"]);
     s.force_permanent_on_battlefield(0, "Gray Ogre");
-    s.set_player_mana_pool(0, "1R");
-    cast_owned(&mut s, "Expose the Culprit");
-    choose_mode(&mut s, 1);
+    cast_expose_cloak_mode(&mut s);
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
 }
@@ -5358,47 +5343,60 @@ fn replace_with_new_object(s: &mut Scenario, id: PermanentId) {
     move_card(s, object, ZoneType::Battlefield);
 }
 
-fn archdruids_fight(mine_leaves: bool) -> (Scenario, PermanentId, ObjectId) {
+fn cast_archdruids_damage_mode() -> (Scenario, PermanentId, PermanentId) {
     use crate::support::play::choose_mode;
     let mut s = five_color_setup(&["Archdruid's Charm", "Hill Giant", "Gray Ogre"]);
     let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
     let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    let theirs_card = card_of(&s, theirs);
     s.set_player_mana_pool(0, "GGG");
     cast_owned(&mut s, "Archdruid's Charm");
     choose_mode(&mut s, 1);
     assert!(s.choose_target(Target::Permanent(mine)));
     assert!(s.choose_target(Target::Permanent(theirs)));
-    replace_with_new_object(&mut s, if mine_leaves { mine } else { theirs });
-    settle(&mut s);
-    (s, mine, theirs_card)
+    (s, mine, theirs)
 }
 
 #[test]
-fn archdruids_charm_fight_mode_needs_a_creature_on_each_side() {
+fn archdruids_charm_adds_a_counter_and_only_your_creature_deals_damage() {
+    let (mut s, mine, theirs) = cast_archdruids_damage_mode();
+    let target = card_of(&s, theirs);
+    settle(&mut s);
+    assert_eq!(counters(&s, mine), 1);
+    assert_eq!(crate::support::inspect::permanent(&s, mine).damage, 0);
+    assert_eq!(zone_of(&s, target), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn archdruids_charm_damage_mode_needs_a_creature_on_each_side() {
     let mut s = five_color_setup(&["Archdruid's Charm", "Hill Giant"]);
     s.force_permanent_on_battlefield(0, "Hill Giant");
     s.set_player_mana_pool(0, "GGG");
     cast_owned(&mut s, "Archdruid's Charm");
-    let offers_fight = s
+    let offers_damage = s
         .action_space()
         .actions
         .iter()
         .any(|a| matches!(a, Action::ChooseMode { mode: 1, .. }));
-    assert!(!offers_fight, "no creature you don't control to target");
+    assert!(!offers_damage, "no creature you don't control to target");
 }
 
 #[test]
 fn archdruids_charm_deals_no_damage_when_your_creature_is_no_longer_a_legal_target() {
-    let (s, _mine, theirs) = archdruids_fight(true);
-    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Battlefield));
+    let (mut s, mine, theirs) = cast_archdruids_damage_mode();
+    let target = card_of(&s, theirs);
+    replace_with_new_object(&mut s, mine);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, target), Some(ZoneType::Battlefield));
 }
 
 #[test]
 fn archdruids_charm_still_adds_the_counter_when_the_other_creature_is_illegal() {
-    let (s, mine, theirs) = archdruids_fight(false);
+    let (mut s, mine, theirs) = cast_archdruids_damage_mode();
+    let target = card_of(&s, theirs);
+    replace_with_new_object(&mut s, theirs);
+    settle(&mut s);
     assert_eq!(counters(&s, mine), 1);
-    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, target), Some(ZoneType::Battlefield));
 }
 
 #[test]
@@ -5651,35 +5649,45 @@ fn reenact_the_crime_free_cast_of_demand_answers_still_pays_its_discard() {
 
 #[test]
 fn expose_the_culprit_cloaks_hide_which_creature_is_which_from_opponents() {
-    use crate::support::play::choose_mode;
+    use crate::support::inspect::library;
     use managym::agent::observation::Observation;
-    let mut s = five_color_setup(&["Expose the Culprit", "Gray Ogre"]);
-    let first = disguise_ogre(&mut s, 0);
-    let second = disguise_ogre(&mut s, 0);
-    s.set_player_mana_pool(0, "1R");
-    cast_owned(&mut s, "Expose the Culprit");
-    choose_mode(&mut s, 1);
-    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-    select_card(&mut s, first);
-    select_card(&mut s, second);
-    settle(&mut s);
-    let opponent = Observation::for_player(s.game(), PlayerId(1));
-    let seen: Vec<_> = opponent
-        .opponent_permanents
-        .iter()
-        .filter(|p| p.face_down)
-        .collect();
-    assert_eq!(seen.len(), 2);
-    let owner = Observation::for_player(s.game(), PlayerId(0));
-    let own: Vec<_> = owner
-        .agent_permanents
-        .iter()
-        .filter(|p| p.face_down)
-        .collect();
-    assert_eq!(own.len(), 2, "you may look at the creatures you cloaked");
-    let ogre = own[0].registry_key;
-    assert!(own.iter().all(|p| p.registry_key == ogre));
-    assert!(seen.iter().all(|p| p.registry_key != ogre));
+
+    fn run() -> [Observation; 2] {
+        let mut s = five_color_setup(&["Expose the Culprit", "Gray Ogre", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let cards = [ogre, giant].map(|id| give_disguise(&mut s, id));
+        let mut expected = cards.map(|object| s.game().state[object].definition_id.0 as i32);
+        cast_expose_cloak_mode(&mut s);
+        let before = [0, 1].map(|seat| library(&s, seat));
+        select_for_cloak(&mut s, &cards);
+        assert_eq!([0, 1].map(|seat| library(&s, seat)), before);
+
+        let views = [0, 1].map(|seat| Observation::for_player(s.game(), PlayerId(seat)));
+        let mut own: Vec<_> = views[0]
+            .agent_permanents
+            .iter()
+            .filter(|p| p.face_down)
+            .map(|p| p.registry_key)
+            .collect();
+        own.sort_unstable();
+        expected.sort_unstable();
+        assert_eq!(own, expected);
+        let hidden: Vec<_> = views[1]
+            .opponent_permanents
+            .iter()
+            .filter(|p| p.face_down)
+            .collect();
+        assert_eq!(hidden.len(), 2);
+        assert!(hidden
+            .iter()
+            .all(|p| p.registry_key == -1 && p.characteristics.name.is_empty()));
+        let fork = s.game().clone();
+        assert_eq!(views[1], Observation::for_player(&fork, PlayerId(1)));
+        views
+    }
+
+    assert_eq!(run(), run(), "same choices reproduce both players' views");
 }
 
 #[test]
@@ -5830,6 +5838,8 @@ fn a_suspected_creature_phased_back_in_keeps_menace_and_cant_block() {
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     jonah_suspects(&mut s, ogre);
     s.game_mut().phase_out([ogre]);
+    assert!(suspected(&s, ogre));
+    assert_eq!(s.game().effects_on(ogre).count(), 2);
     // Phasing in happens in its controller's untap step (CR 502.1).
     s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
     assert!(suspected(&s, ogre));
@@ -5858,40 +5868,27 @@ fn sudden_setback_counters_a_spell_and_rejects_a_land() {
 
 #[test]
 fn expose_the_culprit_cloaks_the_creature_without_its_counters() {
-    use crate::support::{inspect::counters_of, play::choose_mode};
+    use crate::support::inspect::counters_of;
     let mut s = five_color_setup(&["Expose the Culprit", "Gray Ogre"]);
-    let ogre = disguise_ogre(&mut s, 0);
-    let ogre_id = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    let ogre_id = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre = give_disguise(&mut s, ogre_id);
     set_counters(&mut s, ogre_id, CounterKind::PlusOnePlusOne, 2);
-    s.set_player_mana_pool(0, "1R");
-    cast_owned(&mut s, "Expose the Culprit");
-    choose_mode(&mut s, 1);
-    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-    select_card(&mut s, ogre);
-    settle(&mut s);
+    cast_expose_cloak_mode(&mut s);
+    select_for_cloak(&mut s, &[ogre]);
     // CR 400.7: the cloaked creature is a new object with no memory of the old one.
-    let cloaked = (0..s.game().state.permanents.len())
-        .map(PermanentId)
-        .find(|i| {
-            s.game().state.permanents[*i]
-                .as_ref()
-                .is_some_and(|p| s.game().state[p.object].is_face_down())
-        })
-        .expect("a cloaked creature");
+    let [cloaked]: [_; 1] = face_down_permanents(&s)
+        .try_into()
+        .expect("one cloaked creature");
     assert_eq!(counters_of(&s, cloaked, CounterKind::PlusOnePlusOne), 0);
 }
 
 #[test]
 fn expose_the_culprit_does_not_offer_a_disguise_creature_that_lost_its_abilities() {
-    use crate::support::{game::until_end_of_turn, play::choose_mode};
-    use managym::state::effect::Modification;
     let mut s = five_color_setup(&["Expose the Culprit", "Gray Ogre"]);
-    let ogre = disguise_ogre(&mut s, 0);
-    let ogre_id = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    let ogre_id = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre = give_disguise(&mut s, ogre_id);
     until_end_of_turn(&mut s, ogre_id, Modification::LoseAllAbilities);
-    s.set_player_mana_pool(0, "1R");
-    cast_owned(&mut s, "Expose the Culprit");
-    choose_mode(&mut s, 1);
+    cast_expose_cloak_mode(&mut s);
     settle(&mut s);
     // Without disguise it is not a creature "with disguise", so nothing happens.
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
@@ -5904,88 +5901,40 @@ fn expose_the_culprit_dual_mode_turns_face_up_then_cloaks_a_disguise_creature() 
     let mut s = five_color_setup(&["Expose the Culprit", "Gray Ogre"]);
     let top = crate::support::game::pin_top(&mut s, &["Gray Ogre"])[0];
     let manifested = s.game_mut().manifest(top, PlayerId(1));
-    let mine = disguise_ogre(&mut s, 0);
+    let mine_id = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let mine = give_disguise(&mut s, mine_id);
     s.game_mut().scenario_refresh_priority().unwrap();
     s.set_player_mana_pool(0, "1R");
     cast_owned(&mut s, "Expose the Culprit");
     choose_mode(&mut s, 0);
     choose_mode(&mut s, 1);
-    let manifest_id = (0..s.game().state.permanents.len())
-        .map(PermanentId)
-        .find(|i| {
-            s.game().state.permanents[*i]
-                .as_ref()
-                .is_some_and(|p| p.object == manifested)
-        })
-        .expect("the manifest is on the battlefield");
+    let manifest_id = permanent_of(&s, manifested).unwrap();
     assert!(s.choose_target(Target::Permanent(manifest_id)));
-    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-    select_card(&mut s, mine);
-    settle(&mut s);
+    select_for_cloak(&mut s, &[mine]);
     // Mode one resolves first: the opposing manifest is face up again (CR 701.40).
     assert!(!s.game().state[manifested].is_face_down());
     // Mode two then cloaks my disguise creature as a new face-down object.
-    let face_down: Vec<_> = (0..s.game().state.permanents.len())
-        .filter_map(|i| s.game().state.permanents[PermanentId(i)].as_ref())
-        .filter(|p| s.game().state[p.object].is_face_down())
-        .collect();
-    assert_eq!(face_down.len(), 1);
-    assert_eq!(face_down[0].controller, PlayerId(0));
+    let cloaked = face_down_permanents(&s);
+    assert_eq!(cloaked.len(), 1);
+    assert!(cloaked
+        .iter()
+        .all(|&id| controller_of(&s, id) == PlayerId(0)));
 }
 
 #[test]
 fn expose_the_culprit_cannot_cloak_a_token_that_has_disguise() {
-    use crate::support::play::choose_mode;
-    use managym::state::{card::StaticAbility, mana::ManaCost};
     let mut s = five_color_setup(&["Expose the Culprit", "Gray Ogre"]);
     let token = s
         .game_mut()
         .create_token("token.ally", PlayerId(0))
         .expect("the token enters");
-    let object = s.game().state.permanents[token].as_ref().unwrap().object;
-    s.game_mut().state[object]
-        .statics
-        .push(StaticAbility::Disguise(ManaCost::parse("{1}")));
-    s.game_mut().scenario_refresh_priority().unwrap();
-    s.set_player_mana_pool(0, "1R");
-    cast_owned(&mut s, "Expose the Culprit");
-    choose_mode(&mut s, 1);
-    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-    select_card(&mut s, object);
-    settle(&mut s);
+    let object = give_disguise(&mut s, token);
+    cast_expose_cloak_mode(&mut s);
+    select_for_cloak(&mut s, &[object]);
     // CR 111.8: a token that leaves the battlefield ceases to exist, so there
     // is nothing to return face down.
-    let face_down = (0..s.game().state.permanents.len())
-        .filter_map(|i| s.game().state.permanents[PermanentId(i)].as_ref())
-        .filter(|p| s.game().state[p.object].is_face_down())
-        .count();
-    assert_eq!(face_down, 0);
+    assert!(face_down_permanents(&s).is_empty());
     assert!(s.game().state.permanents[token].is_none());
-}
-
-#[test]
-fn expose_the_culprit_cloak_is_deterministic_across_identical_runs() {
-    use crate::support::play::choose_mode;
-    use managym::agent::observation::Observation;
-    fn run() -> (String, String) {
-        let mut s = five_color_setup(&["Expose the Culprit", "Gray Ogre"]);
-        let first = disguise_ogre(&mut s, 0);
-        let second = disguise_ogre(&mut s, 0);
-        s.set_player_mana_pool(0, "1R");
-        cast_owned(&mut s, "Expose the Culprit");
-        choose_mode(&mut s, 1);
-        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-        select_card(&mut s, first);
-        select_card(&mut s, second);
-        settle(&mut s);
-        let view = |p| format!("{:?}", Observation::for_player(s.game(), PlayerId(p)));
-        (view(0), view(1))
-    }
-    assert_eq!(
-        run(),
-        run(),
-        "same setup and choices reproduce both viewers' observations"
-    );
 }
 
 #[test]
@@ -6027,41 +5976,6 @@ fn outrageous_robbery_with_x_zero_exiles_nothing() {
 }
 
 #[test]
-fn archdruids_charm_search_puts_a_creature_in_hand_and_mode_three_removes_an_artifact() {
-    use crate::support::inspect::{hand, library};
-    use crate::support::play::choose_mode;
-    // Mode 1 with a creature: it goes to hand, not the battlefield.
-    let mut s = five_color_setup(&["Archdruid's Charm", "Hill Giant"]);
-    s.set_player_mana_pool(0, "GGG");
-    cast_owned(&mut s, "Archdruid's Charm");
-    choose_mode(&mut s, 0);
-    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-    let creature = crate::support::inspect::offered_cards(&s)
-        .into_iter()
-        .find(|c| s.game().state[*c].name.as_str() == "Hill Giant")
-        .expect("a creature is offered");
-    let before = library(&s, 0).len();
-    select_card(&mut s, creature);
-    settle(&mut s);
-    assert!(permanent_of(&s, creature).is_none());
-    assert_eq!(library(&s, 0).len(), before - 1);
-    assert!(hand(&s, 0)
-        .iter()
-        .any(|c| s.game().state[*c].name.as_str() == "Hill Giant"));
-
-    // Mode 3: target artifact or enchantment leaves the battlefield.
-    let mut s = five_color_setup(&["Archdruid's Charm", "Sol Ring"]);
-    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
-    let ring_card = card_of(&s, ring);
-    s.set_player_mana_pool(0, "GGG");
-    cast_owned(&mut s, "Archdruid's Charm");
-    choose_mode(&mut s, 2);
-    assert!(s.choose_target(Target::Permanent(ring)));
-    settle(&mut s);
-    assert_ne!(zone_of(&s, ring_card), Some(ZoneType::Battlefield));
-}
-
-#[test]
 fn reenact_the_crime_can_target_a_nonland_permanent_card() {
     use crate::support::game::force_new_card_in_hand;
     let mut s = five_color_setup(&["Reenact the Crime", "Hill Giant"]);
@@ -6092,75 +6006,23 @@ fn reenact_the_crime_can_target_a_nonland_permanent_card() {
 
 #[test]
 fn expose_the_culprit_cloaks_a_stolen_disguise_creature_under_the_cloakers_control() {
-    use crate::support::play::choose_mode;
     let mut s = five_color_setup(&["Expose the Culprit", "Caught Red-Handed", "Gray Ogre"]);
     let id = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    let object = card_of(&s, id);
-    {
-        use managym::state::{card::StaticAbility, mana::ManaCost};
-        s.game_mut().state[object]
-            .statics
-            .push(StaticAbility::Disguise(ManaCost::parse("{1}")));
-    }
-    s.game_mut().scenario_refresh_priority().unwrap();
+    let object = give_disguise(&mut s, id);
     s.set_player_mana_pool(0, "4R");
     cast_owned(&mut s, "Caught Red-Handed");
     assert!(s.choose_target(Target::Permanent(id)));
     settle(&mut s);
     assert_eq!(controller_of(&s, id), PlayerId(0));
-    s.set_player_mana_pool(0, "1R");
-    cast_owned(&mut s, "Expose the Culprit");
-    choose_mode(&mut s, 1);
-    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-    select_card(&mut s, object);
-    settle(&mut s);
+    cast_expose_cloak_mode(&mut s);
+    select_for_cloak(&mut s, &[object]);
     // CR 110.2a: the cloaked card enters under the control of the player who
     // puts it onto the battlefield, not its owner.
-    let cloaked: Vec<_> = (0..s.game().state.permanents.len())
-        .filter_map(|i| s.game().state.permanents[PermanentId(i)].as_ref())
-        .filter(|p| s.game().state[p.object].is_face_down())
-        .collect();
+    let cloaked = face_down_permanents(&s);
     assert_eq!(cloaked.len(), 1);
-    assert_eq!(cloaked[0].controller, PlayerId(0));
-}
-
-#[test]
-fn expose_the_culprit_distinct_cloaks_keep_libraries_and_privacy_stable() {
-    use crate::support::play::choose_mode;
-    use managym::agent::observation::Observation;
-    let mut s = five_color_setup(&["Expose the Culprit", "Gray Ogre", "Hill Giant"]);
-    let ogre = disguise_ogre(&mut s, 0);
-    let giant_id = s.force_permanent_on_battlefield(0, "Hill Giant");
-    let giant = card_of(&s, giant_id);
-    {
-        use managym::state::{card::StaticAbility, mana::ManaCost};
-        s.game_mut().state[giant]
-            .statics
-            .push(StaticAbility::Disguise(ManaCost::parse("{1}")));
-    }
-    s.game_mut().scenario_refresh_priority().unwrap();
-    s.set_player_mana_pool(0, "1R");
-    cast_owned(&mut s, "Expose the Culprit");
-    let library_before = crate::support::inspect::library(&s, 0).len();
-    choose_mode(&mut s, 1);
-    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-    select_card(&mut s, ogre);
-    select_card(&mut s, giant);
-    settle(&mut s);
-    assert_eq!(
-        crate::support::inspect::library(&s, 0).len(),
-        library_before,
-        "cloaking does not touch the library"
-    );
-    // The opponent's observation names neither cloaked creature.
-    let theirs = format!("{:?}", Observation::for_player(s.game(), PlayerId(1)));
-    assert!(!theirs.contains("recent_events") || !theirs.contains("Hill Giant"));
-    let forked = s.game().clone();
-    assert_eq!(
-        format!("{:?}", Observation::for_player(&forked, PlayerId(1))),
-        theirs,
-        "a fork reproduces the opponent's view"
-    );
+    assert!(cloaked
+        .iter()
+        .all(|&id| controller_of(&s, id) == PlayerId(0)));
 }
 
 #[test]
