@@ -598,6 +598,15 @@ impl StateReads {
 /// Reads by a mana ability are evaluated at its actual payment step, outside
 /// the layer plans that build its source's characteristics.
 pub(crate) fn mana_ability_reads(ability: &ActivatedAbilityDefinition) -> Option<StateReads> {
+    let (output, suffix) = ability.mana_parts()?;
+    Some(mana_parts_reads(ability, output, suffix))
+}
+
+pub(crate) fn mana_parts_reads(
+    ability: &ActivatedAbilityDefinition,
+    output: &Effect,
+    suffix: &[Effect],
+) -> StateReads {
     fn effect_reads(reads: &mut StateReads, effect: &Effect) {
         match effect {
             Effect::If {
@@ -669,7 +678,6 @@ pub(crate) fn mana_ability_reads(ability: &ActivatedAbilityDefinition) -> Option
             _ => {}
         }
     }
-    let (output, suffix) = ability.mana_parts()?;
     let mut reads = StateReads::default();
     if let Some(condition) = &ability.restrictions.condition {
         reads.condition(condition);
@@ -691,7 +699,7 @@ pub(crate) fn mana_ability_reads(ability: &ActivatedAbilityDefinition) -> Option
             effect_reads(&mut reads, effect);
         }
     }
-    Some(reads)
+    reads
 }
 
 #[test]

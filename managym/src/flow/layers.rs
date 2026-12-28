@@ -780,7 +780,6 @@ pub(super) struct SourceSeed {
     pub(super) is_aura: bool,
     pub(super) has_printed_replacements: bool,
     pub(super) has_shared_activations: bool,
-    pub(super) has_dynamic_activations: bool,
     pub(super) arithmetic: PaymentProfileBuilder,
 }
 
@@ -1209,14 +1208,10 @@ impl BattlefieldDonor<'_> {
         )
     }
 
-    fn abilities<'a>(
-        &'a self,
-        mana: &'a Option<EffectiveActivation>,
-    ) -> impl Iterator<Item = &'a EffectiveActivation> {
+    fn abilities(&self) -> impl Iterator<Item = &EffectiveActivation> {
         self.view
             .activated_abilities
             .iter()
-            .chain(mana)
             .filter(|ability| ability.zone == ActivationZone::Battlefield)
     }
 }
@@ -1224,10 +1219,13 @@ impl BattlefieldDonor<'_> {
 impl PartialEq for BattlefieldDonor<'_> {
     fn eq(&self, other: &Self) -> bool {
         self.id == other.id
-            && (std::ptr::eq(self.view, other.view)
+            && (Arc::ptr_eq(&self.view.details, &other.view.details)
+                || (self.view.activated_abilities == other.view.activated_abilities
+                    && self.view.mana_abilities == other.view.mana_abilities)
                 || self
-                    .abilities(&self.mana())
-                    .eq(other.abilities(&other.mana())))
+                    .abilities()
+                    .chain(&self.mana())
+                    .eq(other.abilities().chain(&other.mana())))
     }
 }
 
@@ -1472,7 +1470,6 @@ impl Drop for ScratchGuard {
         self.0.nodes.clear();
         self.0.pass.granted.clear();
         self.0.pass.probe_objects.clear();
-        self.0.pass.probe_views.clear();
         let scratch = std::mem::take(&mut self.0);
         let _ = LAYER_SCRATCH.try_with(|cell| {
             let prev = cell.take();
@@ -2249,7 +2246,6 @@ fn build_seed(
             nodes_reads.merge_state(node.plan.reads);
         }
     }
-    let has_dynamic_activations = view.has_dynamic_activations();
     let arithmetic = compiled
         .and_then(|face| face.payment)
         .unwrap_or_else(|| PaymentProfileBuilder::of(&view, &source.replacement_effects));
@@ -2268,7 +2264,6 @@ fn build_seed(
         nodes_layers,
         nodes_reads,
         nodes_keyword_reads,
-        has_dynamic_activations,
         arithmetic,
     }
 }
@@ -3230,6 +3225,8 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             *probe_objects = after.objects;
             *probe_views = after.owned_views;
         }
+        // Release shared details before applying the selected effects with Arc::make_mut.
+        probe_views.clear();
         if independent || animations {
             debug_assert!(!selected.is_empty());
             debug_assert!(selected
@@ -4348,14 +4345,18 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 {
                     let donated = key.donated_by(self.input.permanent(donor.id).object);
                     // Slots are local to each donor so another donor leaving cannot renumber them.
-                    for (slot, ability) in donor.abilities(&donor.mana()).enumerate() {
+                    let abilities = donor.abilities().cloned().chain(donor.mana());
+                    for (slot, ability) in abilities.enumerate() {
+                        if activated.is_empty() {
+                            activated.reserve(self.live.len());
+                        }
                         activated.push(EffectiveActivation {
                             slot,
                             acquired: Some(AbilityGrant {
                                 key: donated,
                                 attachment: ability.acquired.and_then(|grant| grant.attachment),
                             }),
-                            ..ability.clone()
+                            ..ability
                         });
                     }
                 }
@@ -5807,6 +5808,31 @@ fn prepared_subtype_scope_matches_exact_names_and_keeps_other_restrictions() {
     let noncreature = CreatureSubtypeMatch::new(&["Food".into(), "Equipment".into()]);
     assert!(!noncreature.includes_creature_type);
     assert!(noncreature.set.contains("Equipment"));
+}
+
+#[cfg(test)]
+#[test]
+fn donor_dependency_compares_the_combined_fixed_tap() {
+    use crate::state::card::ManaAbility;
+    fn donor(view: &Characteristics) -> BattlefieldDonor<'_> {
+        BattlefieldDonor {
+            id: PermanentId(0),
+            view,
+        }
+    }
+    let mut split = Characteristics::default();
+    split.details_mut().mana_abilities = ["G", "R"]
+        .map(|mana| ManaAbility {
+            mana: Mana::parse(mana),
+        })
+        .into();
+    let mut combined = split.clone();
+    combined.details_mut().mana_abilities = vec![ManaAbility {
+        mana: Mana::parse("GR"),
+    }];
+    assert!(donor(&split) == donor(&combined));
+    combined.details_mut().mana_abilities.clear();
+    assert!(donor(&split) != donor(&combined));
 }
 
 #[cfg(test)]
