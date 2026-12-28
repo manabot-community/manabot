@@ -3817,6 +3817,7 @@ fn impostor_ogre() -> (Scenario, PermanentId, ObjectId) {
         "Illicit Masquerade",
         "Gray Ogre",
         "Hill Giant",
+        "Bear Cub",
         "Lightning Bolt",
     ]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -3858,4 +3859,37 @@ fn illicit_masquerade_cannot_return_the_dying_creature() {
     resolve_everything(&mut s);
     assert_ne!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
     assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+}
+
+/// A creature that entered after Illicit Masquerade and got its impostor
+/// counter from elsewhere triggers it just the same (ruling 3fb6bf1849e7).
+#[test]
+fn illicit_masquerade_triggers_for_a_counter_placed_by_another_source() {
+    use crate::support::play::{bolt, resolve_everything};
+    let (mut s, _ogre, giant) = impostor_ogre();
+    let late = s.force_permanent_on_battlefield(0, "Bear Cub");
+    s.game_mut().state.permanents[late]
+        .as_mut()
+        .unwrap()
+        .change_counters(CounterKind::Impostor, 1);
+    let late_card = s.game().state.permanents[late].as_ref().unwrap().object;
+    bolt(&mut s, late);
+    resolve_everything(&mut s);
+    let _ = s.choose_target(Target::GraveyardCard(giant));
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, late_card), Some(ZoneType::Exile));
+}
+
+/// A creature without an impostor counter just dies; nothing is exiled or returned.
+#[test]
+fn illicit_masquerade_ignores_creatures_without_an_impostor_counter() {
+    use crate::support::play::{bolt, resolve_everything};
+    let (mut s, _ogre, giant) = impostor_ogre();
+    let plain = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let plain_card = s.game().state.permanents[plain].as_ref().unwrap().object;
+    bolt(&mut s, plain);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, plain_card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
 }
