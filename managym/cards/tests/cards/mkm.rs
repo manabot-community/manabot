@@ -5975,7 +5975,11 @@ fn expose_the_culprit_cloak_is_deterministic_across_identical_runs() {
         let view = |p| format!("{:?}", Observation::for_player(s.game(), PlayerId(p)));
         (view(0), view(1))
     }
-    assert_eq!(run(), run(), "same setup and choices reproduce both viewers' observations");
+    assert_eq!(
+        run(),
+        run(),
+        "same setup and choices reproduce both viewers' observations"
+    );
 }
 
 #[test]
