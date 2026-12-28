@@ -702,6 +702,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         drawn_this_turn: _,
         entered_this_turn: _,
         entered_characteristics: _,
+        died_this_turn: _,
         ability_uses_this_turn: _,
         attacks_this_turn: _,
         crewed_this_turn: _,
@@ -2319,6 +2320,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::CastAnotherNamedThisGame { .. } => "Condition::CastAnotherNamedThisGame",
         Condition::AllOf(_) => "Condition::AllOf",
         Condition::Compare { .. } => "Condition::Compare",
+        Condition::IsPrime(_) => "Condition::IsPrime",
         Condition::PerformedThisTurn { .. } => "Condition::PerformedThisTurn",
         Condition::SourceDealtCombatDamage => "Condition::SourceDealtCombatDamage",
         Condition::SourceDealtDamage => "Condition::SourceDealtDamage",
@@ -2426,6 +2428,7 @@ fn condition_witnesses() -> Vec<Condition> {
             op: managym::state::ability::CompareOp::Ge,
             right: Box::new(1.into()),
         },
+        Condition::IsPrime(Box::new(3.into())),
         Condition::PerformedThisTurn {
             who: Actor::You,
             any_of: vec![KeywordAction::Scry, KeywordAction::Surveil],
@@ -6852,6 +6855,12 @@ fn maximum_hand_size_effect_program_distinguishes_setting_and_adjustment() {
             "Adjust",
             Some(5),
             "maximum hand size is increased by 5",
+        ),
+        (
+            MaxHandSize::SetTo(5),
+            "SetTo",
+            Some(5),
+            "maximum hand size is 5",
         ),
         (
             MaxHandSize::Unlimited,

@@ -1815,6 +1815,9 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         {
             text
         }
+        Condition::IsPrime(value) => {
+            format!("{} is a prime number", value_description(triggering, value))
+        }
         Condition::Compare { left, op, right } => format!(
             "{} {} {}",
             value_description(triggering, left),
@@ -1932,6 +1935,10 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
                     with_indefinite_article(&predicate_description(predicate, "permanent"))
                 )
             }
+            Condition::IsPrime(value) => format!(
+                "{} isn't a prime number",
+                value_description(triggering, value)
+            ),
             Condition::Compare { left, op, right } => format!(
                 "{} {} {}",
                 value_description(triggering, left),
@@ -3328,6 +3335,15 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 Actor::You => "you attacked with",
                 Actor::Opponent => "an opponent attacked with",
                 Actor::AnyPlayer => "that attacked",
+            },
+        ),
+        EffectValue::CreaturesDiedThisTurn { predicate, who } => format!(
+            "the number of {} {} died this turn",
+            predicate_description(predicate, "creatures"),
+            match who {
+                Actor::You => "you controlled that",
+                Actor::Opponent => "an opponent controlled that",
+                Actor::AnyPlayer => "that",
             },
         ),
         EffectValue::TimesAdditionalCostPaid(kind) => {
@@ -6312,6 +6328,10 @@ fn modification_sentence(
                         delta.unsigned_abs()
                     )
                 }
+                MaxHandSize::SetTo(value) => format!(
+                    "{whose} maximum hand size is {}{until}",
+                    describe_value(value)
+                ),
                 MaxHandSize::Unlimited => match affected {
                     ObjectSelector::Players(PlayerSelector::You) => format!("You have no maximum hand size{until}"),
                     ObjectSelector::This => format!("no maximum hand size{until}"),

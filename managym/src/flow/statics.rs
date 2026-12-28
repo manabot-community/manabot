@@ -6,6 +6,7 @@ use super::effects::ActivationLock;
 pub(crate) use board_features::BoardFeatures;
 pub(super) use board_features::{BoardFeature, StaticMask};
 
+use crate::state::ability::is_prime;
 #[cfg(test)]
 use crate::state::ability::EffectValue;
 use crate::state::ability::{AbilityKey, AbilitySet, AbilitySlot};
@@ -1141,8 +1142,16 @@ impl Game {
                                             .map(|condition| (condition, controller)),
                                     });
                                 }
+                                // `maximum_hand_size` reads its own amount in
+                                // timestamp order (CR 613.11).
+                                None if matches!(**modification, Modification::MaxHandSize(_)) => {}
                                 None => player_modifications[seat].push(PlayerRule {
-                                    modification: modification.as_ref().clone(),
+                                    modification: modification.map_amount(|value| match value {
+                                        crate::state::ability::EffectValue::Fixed(amount) => {
+                                            *amount
+                                        }
+                                        _ => 0,
+                                    }),
                                     source: object_id,
                                     slot,
                                     controller,
@@ -2177,6 +2186,7 @@ impl Game {
         debug_assert!(!matches!(
             condition,
             Condition::Compare { .. }
+                | Condition::IsPrime(_)
                 | Condition::ControlsDistinctNamesAtLeast { .. }
                 | Condition::AllOf(_)
                 | Condition::AnyOf(_)
@@ -3627,6 +3637,13 @@ impl Game {
                     .next()
                     .is_some()
             }),
+            Condition::IsPrime(value) => {
+                let read = match frame {
+                    Some(frame) => self.effect_value(value, frame),
+                    None => self.bound_value(value, controller, source, triggering),
+                };
+                is_prime(read)
+            }
             Condition::Compare { left, op, right } => {
                 if condition.is_default_attacked_this_turn() {
                     return self.state.turn.history[controller.0].attacked;
@@ -5106,7 +5123,7 @@ mod cache_tests {
             assert!(!restricted(&game, opponent), "{modification:?} absent");
             game.state[object].statics = vec![StaticAbility::PlayerHas {
                 who: Actor::Opponent,
-                modification: Box::new(modification.clone()),
+                modification: Box::new(modification.map_amount(|&amount| amount.into())),
                 condition: Some(Condition::YourTurn),
                 enchanted: false,
             }];

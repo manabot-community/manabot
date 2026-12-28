@@ -1179,6 +1179,7 @@ impl ContinuousEffectData {
                 data.amount = match change {
                     MaxHandSize::Set(size) => Some(i32::from(*size)),
                     MaxHandSize::Adjust(delta) => Some(*delta),
+                    MaxHandSize::SetTo(size) => Some(*size),
                     MaxHandSize::Unlimited => None,
                 };
                 data.describe_program(modification, &ObjectSelector::This);

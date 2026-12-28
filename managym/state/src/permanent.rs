@@ -187,6 +187,8 @@ pub enum CounterKind {
     Flood,
     /// CR 122.1: no rules meaning of its own; Stocking the Pantry adds and removes it.
     Supply,
+    /// CR 122.1: no rules meaning of its own; Unwilling Vessel adds it and counts every counter on it.
+    Possession,
 }
 
 impl CounterKind {
@@ -275,6 +277,7 @@ impl CounterKind {
             CounterKind::Skewer => "skewer",
             CounterKind::Flood => "flood",
             CounterKind::Supply => "supply",
+            CounterKind::Possession => "possession",
         }
     }
 
@@ -313,7 +316,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 82] = [
+    pub const ALL: [CounterKind; 83] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -396,6 +399,7 @@ impl CounterKind {
         CounterKind::Skewer,
         CounterKind::Flood,
         CounterKind::Supply,
+        CounterKind::Possession,
     ];
 }
 
