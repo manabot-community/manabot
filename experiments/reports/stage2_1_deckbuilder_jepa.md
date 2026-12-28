@@ -4,7 +4,7 @@ Stage 2.1 asked whether a deckbuilder can reach 50% against 7-win human Limited 
 
 The cause is a single head. Basic-land allocation never trained in any of the six runs: its loss sat at `ln(5) = 1.609` from first cycle to last (`1.608–1.612` at the start, `1.609–1.610` at the end; lead chart), so every deck split its basics evenly across all five colors. A two-color deck therefore ran 6–7 on-color basics and 10–11 dead ones. Win-rate search then adapted to the broken mana base. It pushed decks toward 20 lands and four colors, which is why ExIt made the BC kickstart worse (`24.7% -> 20.8%`).
 
-**Verdict: inconclusive on JEPA, keep the two-stage action space.** Under a uniform mana base, JEPA vs. win-rate-only is noise (`16.9%` vs `17.8%`; direct head-to-head split `46.7%` / `57.0%` across seeds). JEPA did train cleanly (`cos_sim 0.903`) at almost no throughput cost, and it preserved the frozen pilot's unseen-`DFT` deck-belief representation best of the three arms. Stage 2.2 should first repair basic allocation: attend only to selected spells, drop the `5!` WUBRG permutation on the unpermuted pretrained encoder, and require `stage2_basic_ce < 0.85` in a cheap BC smoke before renting a GPU. It should also add an explicit color-pair commitment to Stage 1, then rerun the three arms.
+**Verdict: inconclusive on JEPA, keep the two-stage action space.** Under a uniform mana base, JEPA vs. win-rate-only is noise (`16.9%` vs `17.8%`; direct head-to-head split `46.7%` / `57.0%` across seeds). JEPA did train cleanly (`cos_sim 0.903`) at almost no throughput cost, and its unseen-`DFT` deck-belief representation stayed closest to the frozen pilot's (`4.049` vs `4.039` nats), though the seed ranges overlap `exit-winrate`'s, so that edge is suggestive only. Stage 2.2 should first repair basic allocation: attend only to selected spells, drop the `5!` WUBRG permutation on the unpermuted pretrained encoder, and require `stage2_basic_ce < 0.85` in a cheap BC smoke before renting a GPU. It should also add an explicit color-pair commitment to Stage 1, then rerun the three arms.
 
 ## Main Results
 
@@ -55,7 +55,7 @@ Held-out `V_deck` correlation (scored against realized win rates of `96` diverse
 
 ### 3. Strictly Zero-Shot Representation Check (`DFT` E0 & Unseen Role Clustering)
 
-None of the trained deckbuilders beat `frozen-rl-scene` (`geo-fast u2500`) on unseen `DFT` E0 deck belief or unseen Standard/Cube functional role clustering, though `exit-jepa` preserved `frozen-rl-scene`'s E0 representation most closely (`+0.010` nats vs `+0.034` for `exit-winrate` and `+0.073` for `bc-exit`). All learned `CatalogTokens` encoders continued to beat `yardstick-21d` by `+29–32 pp` on unseen functional role Macro-F1 while `yardstick-21d` still led strictly unseen `DFT` E0 IWAE (`3.911` vs `4.039`).
+None of the trained deckbuilders beat `frozen-rl-scene` (`geo-fast u2500`) on unseen `DFT` E0 deck belief or unseen Standard/Cube functional role clustering, though `exit-jepa` preserved `frozen-rl-scene`'s E0 representation most closely (`+0.010` nats vs `+0.034` for `exit-winrate` and `+0.073` for `bc-exit`; the `exit-jepa` and `exit-winrate` seed ranges overlap). All learned `CatalogTokens` encoders continued to beat `yardstick-21d` by `+29–32 pp` on unseen functional role Macro-F1 while `yardstick-21d` still led strictly unseen `DFT` E0 IWAE (`3.911` vs `4.039`).
 
 | Representation | Unseen `DFT` E0 Mean IWAE (↓) | Basic / Nonbasic IWAE | Unseen Role Macro-F1 (↑) | Role Accuracy | Effective Rank |
 | --- | ---: | ---: | ---: | ---: | ---: |
