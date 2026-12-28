@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept &amp; Card Coverage Review — DSK 6b (5 Engine-Primitive Creatures)</title>
+<title>Concept &amp; Card Coverage Review — DSK 6b (Pass 2)</title>
 <style>
 /* Written by scripts/theme_catalogue.py from Loopflow Light and Loopflow Dark. Do not edit.
  * Override individual properties in .lf/theme.css. */
@@ -1142,32 +1142,37 @@ button.lf-mark-number {
 </head>
 <body>
 <main class="lf-page">
-<h1>Concept &amp; Card Coverage Review — DSK 6b (5 Engine-Primitive Creatures)</h1>
+<h1>Concept &amp; Card Coverage Review — DSK 6b (Pass 2)</h1>
 
 <p>
   <strong>Area &amp; setup:</strong> Five Duskmourn engine-primitive creatures
   (<em>Marvin, Murderous Mimic</em>; <em>Niko, Light of Hope</em> + <code>token.shard</code>;
   <em>Oblivious Bookworm</em>; <em>Paranormal Analyst</em>; <em>Rip, Spawn Hunter</em>)
-  and their five shared rules/projection primitives across <code>managym-state</code>,
+  and their shared rules/projection primitives across <code>managym-state</code>,
   <code>managym-engine</code>, <code>managym-cards</code>, <code>PolicyInput</code>,
   <code>text_observation</code>, and Academy UI, validated on <code>mini-heart</code>
-  (single native build slot + local Scryfall snapshot).
+  (single native build slot + local Scryfall snapshot) at HEAD <code>144a722c4</code>.
 </p>
 
-<h2>Review Targets (Pass 1)</h2>
+<h2>Review Targets (Pass 1 &rarr; Pass 2 Status)</h2>
 <p>
-  <code>plan.md</code> had no prior <code>## Review targets</code> section. This review
-  verifies the built branch against CR fidelity, other engines' scenarios (Phase, Forge, XMage),
-  Scryfall printing agreement, Oracle ruling witnesses, and cross-consumer projections, and
-  records four concrete blocking targets in <code>.lf/scratch/plan.md</code>.
-  <strong>Decision: <code>iterate</code>.</strong>
+  Significant progress landed since Pass 1: <code>dsk.oblivious_bookworm</code> matches Scryfall
+  (<code>test_check_scryfall.py</code> + <code>test_card_coverage_audit.py</code> + model tests: 98/98 pass),
+  <code>UntilNextEndStep</code> and turn-history counters project to <code>text_observation.py</code>
+  (253/253 pass) and Academy UI, <code>PolicyInput</code> encodes <code>if_declined</code> for
+  <code>distinct_powers</code>, Niko's three missing scenarios landed, and Marvin gained
+  <code>ResolvedValue::InheritedFingerprint</code>. However, Pass 2 surfaced <strong>two real Marvin
+  bugs in <code>layers.rs</code></strong> (cross-donor slot renumbering breaking <code>once_each_turn</code>/<code>Exhaust</code>
+  and stripped <code>AbilityGrant.attachment</code> breaking <code>Grantor</code> abilities and crashing
+  <code>PolicyInput</code>), five unmet Marvin scenarios from Target 2, and a vacuous Analyst left-graveyard
+  test. <strong>Decision: <code>iterate</code>.</strong>
 </p>
 
 <ul>
-  <li><strong>Unmet — Scryfall printing agreement:</strong> <code>tests/infra/test_check_scryfall.py::test_native_catalog_face_join_and_snapshot_agreement</code> <strong>fails</strong> — <code>dsk.oblivious_bookworm</code> is authored as <code>1/4 Elf Wizard</code> instead of printed <code>2/3 Human Wizard</code>.</li>
-  <li><strong>Unmet — Marvin CR 613.8 Layer 6 dependency &amp; slot uniqueness:</strong> <code>Operation::InheritedActivated</code> (Battlefield) resolves to <code>ResolvedValue::None</code>, so <code>next_effects()</code> never detects dependencies on Layer 6 ability losses or grants; same-donor printed + granted abilities also collide on <code>AbilityKey</code> slot 0.</li>
-  <li><strong>Unmet — Cross-consumer projection:</strong> <code>EffectDuration::UntilNextEndStep</code> is missing from <code>manabot/semantic/text_observation.py</code> and <code>academy/ui/src/lib/board/inspect.ts</code> (rendering Niko's temporary Shard copies as permanent), and <code>PolicyInput</code> mislabels Rip's zero-selected <code>Decline</code> edge as running <code>effects</code> instead of <code>if_declined</code>.</li>
-  <li><strong>Unmet — Oracle ruling witnesses &amp; other-engine scenarios:</strong> Three ruling witnesses are hollow or mispointed (Marvin <code data-no-check>d1eb069ca1dd</code> never checks non-inheritance of Eyetwitch's static/triggered abilities; Analyst <code data-no-check>2341bf1c3af0</code> points at a triggerless test; Analyst <code data-no-check>7ba80c11d6e6</code> doesn't assert the stack trigger), and key Marvin/Niko scenarios (Layer 6 dependency order, two identical donors, same-name/face-down, stolen creature returned to owner, creature token exile, Clone copying X=0) are untested.</li>
+  <li><strong>Met — Target 1 (Oblivious Bookworm printed face):</strong> <code>dsk.oblivious_bookworm</code> is now <code>2/3 Human Wizard</code>; extension rebuilt; <code>tests/infra/test_check_scryfall.py</code>, <code>tests/infra/test_card_coverage_audit.py</code>, <code>tests/model/{test_input_readings,test_admission,test_pinned_pilot}.py</code> (98 passed), <code>scripts/public_api.py check</code>, <code>scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv</code>, <code>scripts/rulings_census.py --set dsk</code>, and <code>scripts/judge_qa_census.py check</code> all pass.</li>
+  <li><strong>Unmet — Target 2 (Marvin Layer 6 &amp; ability identity):</strong> <code>ResolvedValue::InheritedFingerprint</code> fixed later-Aura removal (CR 613.8a), but commit <code>b3b6014d6</code> regressed <code>ability.slot</code> to <code>first + slot</code> across all donors (violating <code>EffectiveActivation.slot</code>'s per-set invariant and resetting <code>once_each_turn</code>/<code>Exhaust</code> when an earlier donor leaves), <code>layers.rs:4325</code> drops <code>attachment: None</code> on inherited <code>AttachedHas</code> abilities (breaking <code>Grantor</code> costs/effects and throwing <code>PolicyInputError::projection("missing activation grantor")</code>), and 5 of 7 required Marvin scenarios remain missing.</li>
+  <li><strong>Met (minor test note) — Target 3 (Outward consumer projections):</strong> <code>text_observation.py</code> (253/253 passed), <code>academy/ui/src/lib/board/inspect.ts</code>, <code>academy/ui/src/lib/types.ts</code>, and <code>policy_input/choices.rs</code> + <code>distinct_powers_decline_encodes_if_declined</code> all landed; add a focused assertion in <code>tests/semantic/test_text_observation.py</code> for <code>UntilNextEndStep</code> in the next pass.</li>
+  <li><strong>Unmet — Target 4 (Oracle ruling witnesses &amp; Niko scenarios):</strong> Marvin <code data-no-check>d1eb069ca1dd</code>, Analyst <code data-no-check>2341bf1c3af0</code>, Analyst <code data-no-check>7ba80c11d6e6</code>, and Niko's three new scenarios all landed, <strong>but</strong> <code>paranormal_analyst_returns_nothing_when_the_milled_card_left_the_graveyard</code> calls <code>settle(&amp;mut s)</code> before moving the card to Exile (resolving Analyst first and exiling from hand instead of graveyard), and Niko ruling <code data-no-check>80c0abd3f8dd</code> still points at the Gray Ogre Clone test instead of the new <code>X = 0</code> Clone test.</li>
 </ul>
 
 <h2>Domain vs Code Concepts</h2>
@@ -1181,245 +1186,186 @@ button.lf-mark-number {
   </thead>
   <tbody>
     <tr>
-      <td><strong>CR 613.1f / 613.8 / 201.2a:</strong> Battlefield activated-ability sharing with Layer 6 dependency ordering and per-donor independent instances (Marvin)</td>
+      <td><strong>CR 613.1f / 613.8 / 607.5 / 201.5c:</strong> Battlefield activated-ability sharing with stable per-donor <code>AbilityKey</code> identity and preserved granting-attachment linkage (Marvin)</td>
       <td><code>InheritedAbilitySource::Battlefield</code> in <code>managym/state/src/card.rs</code>; <code>Operation::InheritedActivated</code> in <code>managym/src/flow/layers.rs</code></td>
-      <td><strong>Mismatch (blocking):</strong> Noun and static owner match cleanly, but <code>resolve_operation</code> returns <code>ResolvedValue::None</code> so <code>next_effects()</code> compares identical instructions and drops all Layer 6 dependencies (CR 613.8). Also preserves donor <code>ability.slot</code> instead of assigning sequential slots under <code>donated_by</code>, colliding printed + granted slot 0 on one donor.</td>
+      <td><strong>Mismatch (blocking):</strong> (1) <code>ability.slot = first + slot</code> encodes list position across donors rather than slot within <code>key.donated_by(donor)</code>, shifting <code>AbilityKey</code> when earlier donors leave and resetting <code>once_each_turn</code>/<code>Exhaust</code>; (2) <code>attachment: None</code> erases <code>AttachedGrant</code> from inherited <code>AttachedHas</code> abilities (e.g., <em>Fishing Pole</em>), breaking <code>Grantor</code> costs/effects and crashing <code>PolicyInput</code>; (3) <code>inherited_fingerprint</code> uses <code>self.controller</code> instead of <code>eval.controller(me)</code>.</td>
     </tr>
     <tr>
       <td><strong>CR 611.2a / 513.1a / 608.2h / 111.10g:</strong> Temporary copy expiring at next end step before triggers check, reading target LKI, and predefined Shard token (Niko)</td>
-      <td><code>EffectDuration::UntilNextEndStep</code> in <code>effect.rs</code> / <code>effects.rs</code> / <code>tick.rs</code>; <code>select_one_or_lki</code> in <code>resolution.rs</code>; <code>token.shard</code></td>
-      <td><strong>Engine aligned; consumer mismatch (blocking):</strong> Engine timing (including end-step activation surviving cleanup and Cranial 4298#q3) and LKI copy reading match CR. Missing from <code>text_observation.py</code> and <code>academy/ui/src/lib/board/inspect.ts</code>, where Shard copies silently display as permanent.</td>
+      <td><code>EffectDuration::UntilNextEndStep</code> in <code>effect.rs</code> / <code>effects.rs</code> / <code>tick.rs</code>; <code>select_one_or_lki</code>; <code>token.shard</code>; <code>text_observation.py</code>; <code>inspect.ts</code></td>
+      <td><strong>Aligned (one witness pointer + one Python assertion left):</strong> Engine, Academy UI, and text observation match CR; update ruling <code data-no-check>80c0abd3f8dd</code> to cite the new <code>X = 0</code> Clone test and add a small <code>UntilNextEndStep</code> assertion in <code>test_text_observation.py</code>.</td>
     </tr>
     <tr>
-      <td><strong>CR 708.2 / 708.8 / 701.40g:</strong> Per-turn counts of permanents entering face down under your control and permanents you turned face up (Oblivious Bookworm)</td>
-      <td><code>TurnCount::{FaceDownPermanentsEntered, PermanentsTurnedFaceUp}</code>, <code>PlayerTurnHistory</code>, <code>PlayerHistoryFact</code>, <code>zones.rs</code></td>
-      <td><strong>Engine aligned; card printing mismatch (blocking):</strong> Turn-history primitive, policy runtime facts, protocol schema, and text observation match CR cleanly. The authored card in <code>dsk.json</code> has wrong printed stats (<code>1/4 Elf Wizard</code> vs Scryfall <code>2/3 Human Wizard</code>), failing <code>test_check_scryfall.py</code>.</td>
+      <td><strong>CR 708.2 / 708.8 / 701.40g:</strong> Face-down entry &amp; turn-face-up turn history (Oblivious Bookworm)</td>
+      <td><code>TurnCount::{FaceDownPermanentsEntered, PermanentsTurnedFaceUp}</code>, <code>PlayerTurnHistory</code>, <code>PlayerHistoryFact</code>, <code>zones.rs</code>, <code>dsk.json</code></td>
+      <td><strong>Aligned:</strong> Printed stats, CR 701.40g negative, protocol schema, public API, Academy types, and text observation all pass cleanly.</td>
     </tr>
     <tr>
-      <td><strong>CR 701.62 / 701.62b / 400.7:</strong> Manifest dread keyword action event carrying cards that actually arrived in graveyard (Paranormal Analyst)</td>
-      <td><code>KeywordAction::ManifestDread</code>, <code>GameEvent::ManifestedDread</code>, <code>ReturnAction::Event</code> in <code>decision.rs</code>, <code>triggers.rs</code></td>
-      <td><strong>Aligned (witnesses need repair):</strong> Completion frame cleanly captures actual graveyard arrivals (excluding replacements like Leyline of the Void), preserves caller <code>moved</code> bindings (<code>Dissection Tools</code>), and fires on 0/1-card libraries. Two ruling rows in <code>oracle_rulings/dsk.jsonl</code> cite hollow/wrong tests.</td>
+      <td><strong>CR 701.62 / 701.62b / 400.7:</strong> Manifest dread event carrying actual graveyard arrivals (Paranormal Analyst)</td>
+      <td><code>KeywordAction::ManifestDread</code>, <code>GameEvent::ManifestedDread</code>, <code>complete_with_event</code> in <code>resolution.rs</code> / <code>decision.rs</code>, <code>triggers.rs</code></td>
+      <td><strong>Engine aligned (one vacuous test):</strong> Completion frame cleanly captures actual graveyard arrivals and preserves caller <code>moved</code> bindings. Fix <code>paranormal_analyst_returns_nothing_when_the_milled_card_left_the_graveyard</code> so it exiles the card while Analyst's trigger is still on the stack.</td>
     </tr>
     <tr>
       <td><strong>CR 208.3 / 604.3 / 301.7b / 701.20a:</strong> Selection of cards with distinct powers using contextual off-battlefield power (Rip, Spawn Hunter)</td>
-      <td><code>SelectObjects.distinct_powers</code> in <code>ability.rs</code> / <code>resolution.rs</code> / <code>decision.rs</code>; <code>AskTerm::DistinctPowers</code></td>
-      <td><strong>Engine aligned; policy edge mismatch (blocking):</strong> Correctly uses <code>Game::object_pt(object).0</code> (handling Vehicles and <code>*/*</code> CDAs). However, <code>policy_input/choices.rs:1802</code> treats <code>!distinct_powers</code> like <code>!distinct_names</code>, mislabeling the zero-selected <code>Decline</code> edge as running <code>effects</code> instead of <code>if_declined</code>.</td>
+      <td><code>SelectObjects.distinct_powers</code>, <code>Game::object_pt</code>, <code>AskTerm::DistinctPowers</code>, <code>policy_input/choices.rs</code></td>
+      <td><strong>Aligned:</strong> Distinct-power filtering (creatures, Vehicles, <code>*/*</code> CDAs), <code>if_declined</code> PolicyInput encoding, and all 6 Oracle rulings hold.</td>
     </tr>
   </tbody>
 </table>
 
-<h2>Biggest Mismatch &amp; Recommendation: Marvin's Layer 6 Dependency Probe</h2>
+<h2>Biggest Mismatch &amp; Recommendation: Marvin's Inherited Ability Identity &amp; Attachment Linkage</h2>
 <p>
-  <code>managym/src/flow/layers.rs</code> documents that CR 613.8 orders Marvin's
-  <code>Operation::InheritedActivated</code> by read/write masks, but read/write masks
-  in <code>next_effects()</code> are only a conservative pre-filter (<code>plausible(a, b)</code>).
-  Actual dependency edges come from comparing <code>instructions[ranges[a]] != *probe</code>
-  after applying writer <code>b</code>. Because <code>resolve_operation</code> leaves
-  <code>Operation::InheritedActivated</code> at <code>ResolvedValue::None</code>, the instruction
-  before and after <code>Unable to Scream</code> or an Equipment's <code>GrantActivated</code>
-  is byte-identical, so Marvin always applies in raw timestamp order.
+  <code>EffectiveActivation.slot</code> is defined as the slot <em>within its printed or acquired ability set</em>
+  (<code>managym/state/src/card.rs:3716</code>), so an ability keeps its <code>AbilityKey</code> when earlier
+  abilities come or go. Because Marvin stamps each donor with its own set
+  <code>key.donated_by(donor_object)</code>, two identical donors already have distinct <code>AbilityKey</code>s
+  at <code>slot = 0</code>. Numbering <code>ability.slot = first + slot</code> across all donors broke that
+  invariant: losing an earlier donor shifts later donors' <code>AbilityKey</code>s and resets
+  <code>once_each_turn</code> / <code>Exhaust</code> limits on Marvin. At the same time, setting
+  <code>attachment: None</code> wipes the <code>AttachedGrant</code> off inherited <code>AttachedHas</code>
+  abilities (like <em>Fishing Pole</em>), breaking <code>can_tap_grantor</code> / <code>ObjectSelector::Grantor</code>
+  and causing <code>PolicyInput</code> to fail with <code>missing activation grantor</code>.
 </p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-    <h4>Current: <code>ResolvedValue::None</code> hides Layer 6 changes &amp; keeps donor slot numbers</h4>
-    <div class="lf-codeblock" data-path="managym/src/flow/layers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/layers.rs</span><span class="lf-codeblock-range">:2473-2504</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="2473"><td class="lf-ln lf-ln-single">2473</td><td>    fn resolve_operation(&amp;self, op: &amp;Operation) -&gt; ResolvedValue {</td></tr>
-<tr class="lf-code-row" data-line="2474"><td class="lf-ln lf-ln-single">2474</td><td>        let resolve = |n| evaluate_value(self, n);</td></tr>
-<tr class="lf-code-row" data-line="2475"><td class="lf-ln lf-ln-single">2475</td><td>        match op {</td></tr>
-<tr class="lf-code-row" data-line="2476"><td class="lf-ln lf-ln-single">2476</td><td>            Operation::Modify(Modification::Control) =&gt; ResolvedValue::Control(self.controller),</td></tr>
-<tr class="lf-code-row" data-line="2477"><td class="lf-ln lf-ln-single">2477</td><td>            Operation::Control(player) =&gt; ResolvedValue::Control(*player),</td></tr>
-<tr class="lf-code-row" data-line="2478"><td class="lf-ln lf-ln-single">2478</td><td>            Operation::Modify(Modification::SetBasePt { power, toughness }) =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="2479"><td class="lf-ln lf-ln-single">2479</td><td>                let p = power.as_ref().map(resolve);</td></tr>
-<tr class="lf-code-row" data-line="2480"><td class="lf-ln lf-ln-single">2480</td><td>                let t = if toughness == power {</td></tr>
-<tr class="lf-code-row" data-line="2481"><td class="lf-ln lf-ln-single">2481</td><td>                    p</td></tr>
-<tr class="lf-code-row" data-line="2482"><td class="lf-ln lf-ln-single">2482</td><td>                } else {</td></tr>
-<tr class="lf-code-row" data-line="2483"><td class="lf-ln lf-ln-single">2483</td><td>                    toughness.as_ref().map(resolve)</td></tr>
-<tr class="lf-code-row" data-line="2484"><td class="lf-ln lf-ln-single">2484</td><td>                };</td></tr>
-<tr class="lf-code-row" data-line="2485"><td class="lf-ln lf-ln-single">2485</td><td>                ResolvedValue::SetBasePt {</td></tr>
-<tr class="lf-code-row" data-line="2486"><td class="lf-ln lf-ln-single">2486</td><td>                    power: p,</td></tr>
-<tr class="lf-code-row" data-line="2487"><td class="lf-ln lf-ln-single">2487</td><td>                    toughness: t,</td></tr>
-<tr class="lf-code-row" data-line="2488"><td class="lf-ln lf-ln-single">2488</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="2489"><td class="lf-ln lf-ln-single">2489</td><td>            }</td></tr>
-<tr class="lf-code-row" data-line="2490"><td class="lf-ln lf-ln-single">2490</td><td>            Operation::Modify(Modification::ModifyPt { power, toughness }) =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="2491"><td class="lf-ln lf-ln-single">2491</td><td>                let p = resolve(power);</td></tr>
-<tr class="lf-code-row" data-line="2492"><td class="lf-ln lf-ln-single">2492</td><td>                let t = if toughness == power {</td></tr>
-<tr class="lf-code-row" data-line="2493"><td class="lf-ln lf-ln-single">2493</td><td>                    p</td></tr>
-<tr class="lf-code-row" data-line="2494"><td class="lf-ln lf-ln-single">2494</td><td>                } else {</td></tr>
-<tr class="lf-code-row" data-line="2495"><td class="lf-ln lf-ln-single">2495</td><td>                    resolve(toughness)</td></tr>
-<tr class="lf-code-row" data-line="2496"><td class="lf-ln lf-ln-single">2496</td><td>                };</td></tr>
-<tr class="lf-code-row" data-line="2497"><td class="lf-ln lf-ln-single">2497</td><td>                ResolvedValue::ModifyPt {</td></tr>
-<tr class="lf-code-row" data-line="2498"><td class="lf-ln lf-ln-single">2498</td><td>                    power: p,</td></tr>
-<tr class="lf-code-row" data-line="2499"><td class="lf-ln lf-ln-single">2499</td><td>                    toughness: t,</td></tr>
-<tr class="lf-code-row" data-line="2500"><td class="lf-ln lf-ln-single">2500</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="2501"><td class="lf-ln lf-ln-single">2501</td><td>            }</td></tr>
-<tr class="lf-code-row" data-line="2502"><td class="lf-ln lf-ln-single">2502</td><td>            _ =&gt; ResolvedValue::None,</td></tr>
-<tr class="lf-code-row" data-line="2503"><td class="lf-ln lf-ln-single">2503</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="2504"><td class="lf-ln lf-ln-single">2504</td><td>    }</td></tr>
+    <h4>Current: cross-donor <code>first + slot</code> &amp; dropped <code>attachment</code></h4>
+    <div class="lf-codeblock" data-path="managym/src/flow/layers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/layers.rs</span><span class="lf-codeblock-range">:4318-4354</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="4318"><td class="lf-ln lf-ln-single">4318</td><td>                        continue;</td></tr>
+<tr class="lf-code-row" data-line="4319"><td class="lf-ln lf-ln-single">4319</td><td>                    }</td></tr>
+<tr class="lf-code-row" data-line="4320"><td class="lf-ln lf-ln-single">4320</td><td>                    let view = self.view(donor);</td></tr>
+<tr class="lf-code-row" data-line="4321"><td class="lf-ln lf-ln-single">4321</td><td>                    // CR 201.2a: an object without a name shares none.</td></tr>
+<tr class="lf-code-row" data-line="4322"><td class="lf-ln lf-ln-single">4322</td><td>                    if *different_name &amp;&amp; !view.name.is_empty() &amp;&amp; view.name == name {</td></tr>
+<tr class="lf-code-row" data-line="4323"><td class="lf-ln lf-ln-single">4323</td><td>                        continue;</td></tr>
+<tr class="lf-code-row" data-line="4324"><td class="lf-ln lf-ln-single">4324</td><td>                    }</td></tr>
+<tr class="lf-code-row" data-line="4325"><td class="lf-ln lf-ln-single">4325</td><td>                    let set = Some(AbilityGrant {</td></tr>
+<tr class="lf-code-row" data-line="4326"><td class="lf-ln lf-ln-single">4326</td><td>                        key: key.donated_by(self.input.permanent(donor).object),</td></tr>
+<tr class="lf-code-row" data-line="4327"><td class="lf-ln lf-ln-single">4327</td><td>                        attachment: None,</td></tr>
+<tr class="lf-code-row" data-line="4328"><td class="lf-ln lf-ln-single">4328</td><td>                    });</td></tr>
+<tr class="lf-code-row" data-line="4329"><td class="lf-ln lf-ln-single">4329</td><td>                    let base = view.activated_abilities.len();</td></tr>
+<tr class="lf-code-row" data-line="4330"><td class="lf-ln lf-ln-single">4330</td><td>                    let first = activated.len();</td></tr>
+<tr class="lf-code-row" data-line="4331"><td class="lf-ln lf-ln-single">4331</td><td>                    activated.extend(</td></tr>
+<tr class="lf-code-row" data-line="4332"><td class="lf-ln lf-ln-single">4332</td><td>                        view.activated_abilities</td></tr>
+<tr class="lf-code-row" data-line="4333"><td class="lf-ln lf-ln-single">4333</td><td>                            .iter()</td></tr>
+<tr class="lf-code-row" data-line="4334"><td class="lf-ln lf-ln-single">4334</td><td>                            .cloned()</td></tr>
+<tr class="lf-code-row" data-line="4335"><td class="lf-ln lf-ln-single">4335</td><td>                            .chain(fixed_activation(&amp;view.mana_abilities, base))</td></tr>
+<tr class="lf-code-row" data-line="4336"><td class="lf-ln lf-ln-single">4336</td><td>                            .filter(|ability| ability.zone == ActivationZone::Battlefield)</td></tr>
+<tr class="lf-code-row" data-line="4337"><td class="lf-ln lf-ln-single">4337</td><td>                            .enumerate()</td></tr>
+<tr class="lf-code-row" data-line="4338"><td class="lf-ln lf-ln-single">4338</td><td>                            .map(|(slot, mut ability)| {</td></tr>
+<tr class="lf-code-row" data-line="4339"><td class="lf-ln lf-ln-single">4339</td><td>                                // Printed and granted donor abilities can share</td></tr>
+<tr class="lf-code-row" data-line="4340"><td class="lf-ln lf-ln-single">4340</td><td>                                // a slot; the copy&#39;s identity is its position</td></tr>
+<tr class="lf-code-row" data-line="4341"><td class="lf-ln lf-ln-single">4341</td><td>                                // among everything inherited.</td></tr>
+<tr class="lf-code-row" data-line="4342"><td class="lf-ln lf-ln-single">4342</td><td>                                ability.slot = first + slot;</td></tr>
+<tr class="lf-code-row" data-line="4343"><td class="lf-ln lf-ln-single">4343</td><td>                                ability.acquired = set;</td></tr>
+<tr class="lf-code-row" data-line="4344"><td class="lf-ln lf-ln-single">4344</td><td>                                ability</td></tr>
+<tr class="lf-code-row" data-line="4345"><td class="lf-ln lf-ln-single">4345</td><td>                            }),</td></tr>
+<tr class="lf-code-row" data-line="4346"><td class="lf-ln lf-ln-single">4346</td><td>                    );</td></tr>
+<tr class="lf-code-row" data-line="4347"><td class="lf-ln lf-ln-single">4347</td><td>                }</td></tr>
+<tr class="lf-code-row" data-line="4348"><td class="lf-ln lf-ln-single">4348</td><td>                if !activated.is_empty() {</td></tr>
+<tr class="lf-code-row" data-line="4349"><td class="lf-ln lf-ln-single">4349</td><td>                    let details = self.view_mut(id).details_mut();</td></tr>
+<tr class="lf-code-row" data-line="4350"><td class="lf-ln lf-ln-single">4350</td><td>                    details.activated_abilities.extend(activated);</td></tr>
+<tr class="lf-code-row" data-line="4351"><td class="lf-ln lf-ln-single">4351</td><td>                    self.object_mut(id).dirty |= DIRTY_ACTIVATIONS;</td></tr>
+<tr class="lf-code-row" data-line="4352"><td class="lf-ln lf-ln-single">4352</td><td>                }</td></tr>
+<tr class="lf-code-row" data-line="4353"><td class="lf-ln lf-ln-single">4353</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="4354"><td class="lf-ln lf-ln-single">4354</td><td>            Operation::InheritedActivated { source, predicate } =&gt; {</td></tr>
 </tbody></table></div></div>
-    <div class="lf-codeblock" data-path="managym/src/flow/layers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/layers.rs</span><span class="lf-codeblock-range">:4237-4285</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -4232,6 +4234,55 @@ impl&lt;I: LayerInput&gt; Eval&lt;&#39;_, &#39;_, I&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="4237"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4237</td><td class="lf-sign">+</td><td>            Operation::InheritedActivated {</td></tr>
-<tr class="lf-add lf-code-row" data-line="4238"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4238</td><td class="lf-sign">+</td><td>                source:</td></tr>
-<tr class="lf-add lf-code-row" data-line="4239"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4239</td><td class="lf-sign">+</td><td>                    InheritedAbilitySource::Battlefield {</td></tr>
-<tr class="lf-add lf-code-row" data-line="4240"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4240</td><td class="lf-sign">+</td><td>                        who,</td></tr>
-<tr class="lf-add lf-code-row" data-line="4241"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4241</td><td class="lf-sign">+</td><td>                        different_name,</td></tr>
-<tr class="lf-add lf-code-row" data-line="4242"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4242</td><td class="lf-sign">+</td><td>                    },</td></tr>
-<tr class="lf-add lf-code-row" data-line="4243"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4243</td><td class="lf-sign">+</td><td>                predicate,</td></tr>
-<tr class="lf-add lf-code-row" data-line="4244"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4244</td><td class="lf-sign">+</td><td>            } =&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="4245"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4245</td><td class="lf-sign">+</td><td>                // CR 613.1f: donors&#39; abilities as the layers have left them, so</td></tr>
-<tr class="lf-add lf-code-row" data-line="4246"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4246</td><td class="lf-sign">+</td><td>                // an earlier loss or grant is inherited (CR 613.8 orders by reads).</td></tr>
-<tr class="lf-add lf-code-row" data-line="4247"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4247</td><td class="lf-sign">+</td><td>                let you = self.controller(id);</td></tr>
-<tr class="lf-add lf-code-row" data-line="4248"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4248</td><td class="lf-sign">+</td><td>                let name = self.view(id).name;</td></tr>
-<tr class="lf-add lf-code-row" data-line="4249"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4249</td><td class="lf-sign">+</td><td>                let mut activated = Vec::new();</td></tr>
-<tr class="lf-add lf-code-row" data-line="4250"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4250</td><td class="lf-sign">+</td><td>                for &amp;donor in self.live.iter() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="4251"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4251</td><td class="lf-sign">+</td><td>                    if donor == id</td></tr>
-<tr class="lf-add lf-code-row" data-line="4252"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4252</td><td class="lf-sign">+</td><td>                        || !self.input.phased_in(donor)</td></tr>
-<tr class="lf-add lf-code-row" data-line="4253"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4253</td><td class="lf-sign">+</td><td>                        || !who.includes(you, self.controller(donor))</td></tr>
-<tr class="lf-add lf-code-row" data-line="4254"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4254</td><td class="lf-sign">+</td><td>                        || !self.matches(donor, predicate, Some(ctx.source))</td></tr>
-<tr class="lf-add lf-code-row" data-line="4255"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4255</td><td class="lf-sign">+</td><td>                    {</td></tr>
-<tr class="lf-add lf-code-row" data-line="4256"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4256</td><td class="lf-sign">+</td><td>                        continue;</td></tr>
-<tr class="lf-add lf-code-row" data-line="4257"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4257</td><td class="lf-sign">+</td><td>                    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="4258"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4258</td><td class="lf-sign">+</td><td>                    let view = self.view(donor);</td></tr>
-<tr class="lf-add lf-code-row" data-line="4259"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4259</td><td class="lf-sign">+</td><td>                    // CR 201.2a: an object without a name shares none.</td></tr>
-<tr class="lf-add lf-code-row" data-line="4260"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4260</td><td class="lf-sign">+</td><td>                    if *different_name &amp;&amp; !view.name.is_empty() &amp;&amp; view.name == name {</td></tr>
-<tr class="lf-add lf-code-row" data-line="4261"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4261</td><td class="lf-sign">+</td><td>                        continue;</td></tr>
-<tr class="lf-add lf-code-row" data-line="4262"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4262</td><td class="lf-sign">+</td><td>                    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="4263"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4263</td><td class="lf-sign">+</td><td>                    let set = Some(AbilityGrant {</td></tr>
-<tr class="lf-add lf-code-row" data-line="4264"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4264</td><td class="lf-sign">+</td><td>                        key: key.donated_by(self.input.permanent(donor).object),</td></tr>
-<tr class="lf-add lf-code-row" data-line="4265"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4265</td><td class="lf-sign">+</td><td>                        attachment: None,</td></tr>
-<tr class="lf-add lf-code-row" data-line="4266"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4266</td><td class="lf-sign">+</td><td>                    });</td></tr>
-<tr class="lf-add lf-code-row" data-line="4267"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4267</td><td class="lf-sign">+</td><td>                    let base = view.activated_abilities.len();</td></tr>
-<tr class="lf-add lf-code-row" data-line="4268"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4268</td><td class="lf-sign">+</td><td>                    activated.extend(</td></tr>
-<tr class="lf-add lf-code-row" data-line="4269"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4269</td><td class="lf-sign">+</td><td>                        view.activated_abilities</td></tr>
-<tr class="lf-add lf-code-row" data-line="4270"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4270</td><td class="lf-sign">+</td><td>                            .iter()</td></tr>
-<tr class="lf-add lf-code-row" data-line="4271"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4271</td><td class="lf-sign">+</td><td>                            .cloned()</td></tr>
-<tr class="lf-add lf-code-row" data-line="4272"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4272</td><td class="lf-sign">+</td><td>                            .chain(fixed_activation(&amp;view.mana_abilities, base))</td></tr>
-<tr class="lf-add lf-code-row" data-line="4273"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4273</td><td class="lf-sign">+</td><td>                            .filter(|ability| ability.zone == ActivationZone::Battlefield)</td></tr>
-<tr class="lf-add lf-code-row" data-line="4274"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4274</td><td class="lf-sign">+</td><td>                            .map(|mut ability| {</td></tr>
-<tr class="lf-add lf-code-row" data-line="4275"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4275</td><td class="lf-sign">+</td><td>                                ability.acquired = set;</td></tr>
-<tr class="lf-add lf-code-row" data-line="4276"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4276</td><td class="lf-sign">+</td><td>                                ability</td></tr>
-<tr class="lf-add lf-code-row" data-line="4277"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4277</td><td class="lf-sign">+</td><td>                            }),</td></tr>
-<tr class="lf-add lf-code-row" data-line="4278"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4278</td><td class="lf-sign">+</td><td>                    );</td></tr>
-<tr class="lf-add lf-code-row" data-line="4279"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4279</td><td class="lf-sign">+</td><td>                }</td></tr>
-<tr class="lf-add lf-code-row" data-line="4280"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4280</td><td class="lf-sign">+</td><td>                if !activated.is_empty() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="4281"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4281</td><td class="lf-sign">+</td><td>                    let details = self.view_mut(id).details_mut();</td></tr>
-<tr class="lf-add lf-code-row" data-line="4282"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4282</td><td class="lf-sign">+</td><td>                    details.activated_abilities.extend(activated);</td></tr>
-<tr class="lf-add lf-code-row" data-line="4283"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4283</td><td class="lf-sign">+</td><td>                    self.object_mut(id).dirty |= DIRTY_ACTIVATIONS;</td></tr>
-<tr class="lf-add lf-code-row" data-line="4284"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4284</td><td class="lf-sign">+</td><td>                }</td></tr>
-<tr class="lf-add lf-code-row" data-line="4285"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4285</td><td class="lf-sign">+</td><td>            }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="4237" data-line="4288"><td class="lf-ln lf-ln-old">4237</td><td class="lf-ln lf-ln-new">4288</td><td class="lf-sign"> </td><td>                // Fixed mana abilities are activated abilities too (CR 605.1a).</td></tr>
+    <div class="lf-codeblock" data-path="managym/src/policy_input/choices.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/policy_input/choices.rs</span><span class="lf-codeblock-range">:1242-1251</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1242"><td class="lf-ln lf-ln-single">1242</td><td>                let focus = if ability.has_grantor_cost() {</td></tr>
+<tr class="lf-code-row" data-line="1243"><td class="lf-ln lf-ln-single">1243</td><td>                    let grant = ability</td></tr>
+<tr class="lf-code-row" data-line="1244"><td class="lf-ln lf-ln-single">1244</td><td>                        .acquired</td></tr>
+<tr class="lf-code-row" data-line="1245"><td class="lf-ln lf-ln-single">1245</td><td>                        .and_then(|grant| grant.attachment)</td></tr>
+<tr class="lf-code-row" data-line="1246"><td class="lf-ln lf-ln-single">1246</td><td>                        .ok_or_else(|| {</td></tr>
+<tr class="lf-code-row" data-line="1247"><td class="lf-ln lf-ln-single">1247</td><td>                            PolicyInputError::projection(&quot;missing activation grantor&quot;)</td></tr>
+<tr class="lf-code-row" data-line="1248"><td class="lf-ln lf-ln-single">1248</td><td>                        })?;</td></tr>
+<tr class="lf-code-row" data-line="1249"><td class="lf-ln lf-ln-single">1249</td><td>                    let grantor = self.card(grant.grantor)?;</td></tr>
+<tr class="lf-code-row" data-line="1250"><td class="lf-ln lf-ln-single">1250</td><td>                    let node = self.announced_ability(a.player(), None, body.clone(), 0);</td></tr>
+<tr class="lf-code-row" data-line="1251"><td class="lf-ln lf-ln-single">1251</td><td>                    self.edge(node, source, (EdgeKind::Source, None));</td></tr>
 </tbody></table></div></div>
   
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-    <h4>Recommended: <code>ResolvedValue::InheritedFingerprint(u64)</code> + sequential per-donor slots</h4>
+    <h4>Recommended: per-donor <code>slot</code> &amp; preserved <code>ability.acquired.attachment</code></h4>
     <p>
-      1. Mark <code>Operation::InheritedActivated { source: InheritedAbilitySource::Battlefield { .. }, .. }</code>
-      in <code>operation_reads_affected</code> so <code>resolve_operation</code> runs per host with
-      <code>affected: Some(host_object)</code>.<br>
-      2. Compute <code>ResolvedValue::InheritedFingerprint(hash)</code> over the host's matching
-      battlefield donors' layered battlefield activations + fixed mana abilities. Non-Marvin boards
-      incur zero work; Layer 6 probes detect any ability removal (<code>Unable to Scream</code>,
-      <code>Dress Down</code>) or grant (Equipment/Aura) regardless of timestamp (CR 613.8a) and
-      resolve mutual loops in timestamp order (CR 613.8b).<br>
-      3. In <code>apply</code>, assign sequential slots via <code>.enumerate()</code> under
-      <code>key.donated_by(donor_obj)</code> so a donor's printed slot 0 and granted slot 0 never
-      collide on <code>AbilityKey</code>.
+      1. In <code>layers.rs::apply</code> for <code>InheritedAbilitySource::Battlefield</code>:
+      remove <code>let first = activated.len();</code>, set <code>ability.slot = slot;</code>
+      (per donor under <code>key.donated_by(donor_object)</code>), and set
+      <code>ability.acquired = Some(AbilityGrant { key: donated_key, attachment: ability.acquired.and_then(|g| g.attachment) });</code>.<br>
+      2. In <code>layers.rs::inherited_fingerprint</code> (line 2545), use
+      <code>eval.controller(me)</code> instead of <code>self.controller</code> so non-<code>This</code>
+      scopes match <code>apply</code>.<br>
+      3. Update <code>marvin_two_identical_donors_grant_two_independent_abilities</code> to test
+      <code>AbilityKey::for_activation</code> uniqueness and real <code>once_each_turn</code> behavior
+      (two <em>Three Tree Mascot</em>s + <em>Llanowar Elves</em> dying mid-turn), and add the remaining
+      Marvin scenarios (<em>Fishing Pole</em> later attach + <code>PolicyInput</code> projection,
+      crewed <em>Smuggler's Copter</em>, two Marvins via <em>Sakashima</em> vs face-down creature,
+      and <em>Bedhead Beastie</em> hand-only cycling).
     </p>
   
   </div>
 </div>
 
 
-<h2>Additional Code Excerpts for Blocking Findings</h2>
-
-<h3>1. Oblivious Bookworm printed face mismatch (fails <code>test_check_scryfall.py</code>)</h3>
-<div class="lf-codeblock" data-path="managym/cards/data/dsk.json"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/data/dsk.json</span><span class="lf-codeblock-range">:6226-6237</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -6126,6 +6223,67 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="6226"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">6226</td><td class="lf-sign">+</td><td>  {</td></tr>
-<tr class="lf-add lf-code-row" data-line="6227"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">6227</td><td class="lf-sign">+</td><td>    &quot;key&quot;: &quot;dsk.oblivious_bookworm&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="6228"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">6228</td><td class="lf-sign">+</td><td>    &quot;scryfall_id&quot;: &quot;c7b4c50b-fe76-430d-8f96-208f15ca4cd7&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="6229"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">6229</td><td class="lf-sign">+</td><td>    &quot;name&quot;: &quot;Oblivious Bookworm&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="6230"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">6230</td><td class="lf-sign">+</td><td>    &quot;mana_cost&quot;: &quot;{U}{G}&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="6231"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">6231</td><td class="lf-sign">+</td><td>    &quot;types&quot;: [&quot;Creature&quot;],</td></tr>
-<tr class="lf-add lf-code-row" data-line="6232"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">6232</td><td class="lf-sign">+</td><td>    &quot;subtypes&quot;: [&quot;Elf&quot;, &quot;Wizard&quot;],</td></tr>
-<tr class="lf-add lf-code-row" data-line="6233"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">6233</td><td class="lf-sign">+</td><td>    &quot;power&quot;: 1,</td></tr>
-<tr class="lf-add lf-code-row" data-line="6234"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">6234</td><td class="lf-sign">+</td><td>    &quot;toughness&quot;: 4,</td></tr>
-<tr class="lf-add lf-code-row" data-line="6235"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">6235</td><td class="lf-sign">+</td><td>    &quot;abilities&quot;: [</td></tr>
-<tr class="lf-add lf-code-row" data-line="6236"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">6236</td><td class="lf-sign">+</td><td>      {</td></tr>
-<tr class="lf-add lf-code-row" data-line="6237"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">6237</td><td class="lf-sign">+</td><td>        &quot;Triggered&quot;: {</td></tr>
-</tbody></table></div></div>
-
-<h3>2. Missing <code>UntilNextEndStep</code> in <code>text_observation.py</code> and Academy <code>inspect.ts</code></h3>
-<div class="lf-codeblock" data-path="manabot/semantic/text_observation.py"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">manabot/semantic/text_observation.py</span><span class="lf-codeblock-range">:1852-1868</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1852"><td class="lf-ln lf-ln-single">1852</td><td>    def _effect(self, effect: managym.ContinuousEffect) -&gt; str:</td></tr>
-<tr class="lf-code-row" data-line="1853"><td class="lf-ln lf-ln-single">1853</td><td>        &quot;&quot;&quot;One continuous-effect record: how long, what, and its source.&quot;&quot;&quot;</td></tr>
-<tr class="lf-code-row" data-line="1854"><td class="lf-ln lf-ln-single">1854</td><td>        until = {</td></tr>
-<tr class="lf-code-row" data-line="1855"><td class="lf-ln lf-ln-single">1855</td><td>            &quot;EndOfTurn&quot;: &quot;until end of turn: &quot;,</td></tr>
-<tr class="lf-code-row" data-line="1856"><td class="lf-ln lf-ln-single">1856</td><td>            &quot;WhileYouControlSource&quot;: &quot;while its source&#39;s controller controls it: &quot;,</td></tr>
-<tr class="lf-code-row" data-line="1857"><td class="lf-ln lf-ln-single">1857</td><td>            &quot;UntilYourNextTurn&quot;: &quot;until its controller&#39;s next turn: &quot;,</td></tr>
-<tr class="lf-code-row" data-line="1858"><td class="lf-ln lf-ln-single">1858</td><td>            &quot;UntilEndOfYourNextTurn&quot;: &quot;until the end of its controller&#39;s next turn: &quot;,</td></tr>
-<tr class="lf-code-row" data-line="1859"><td class="lf-ln lf-ln-single">1859</td><td>            &quot;UntilSourceCastFromExile&quot;: &quot;until its source card is cast from exile: &quot;,</td></tr>
-<tr class="lf-code-row" data-line="1860"><td class="lf-ln lf-ln-single">1860</td><td>            &quot;ControllersNextUntapStep&quot;: &quot;through its controller&#39;s next untap step: &quot;,</td></tr>
-<tr class="lf-code-row" data-line="1861"><td class="lf-ln lf-ln-single">1861</td><td>            &quot;ControllersNextTurn&quot;: &quot;during its controller&#39;s next turn: &quot;,</td></tr>
-<tr class="lf-code-row" data-line="1862"><td class="lf-ln lf-ln-single">1862</td><td>            &quot;YourNextUntapStep&quot;: &quot;through its record controller&#39;s next untap step: &quot;,</td></tr>
-<tr class="lf-code-row" data-line="1863"><td class="lf-ln lf-ln-single">1863</td><td>            &quot;WhileSourceTapped&quot;: &quot;while its source remains tapped: &quot;,</td></tr>
-<tr class="lf-code-row" data-line="1864"><td class="lf-ln lf-ln-single">1864</td><td>            &quot;WhileSourceOnBattlefield&quot;: &quot;while its source remains on the battlefield: &quot;,</td></tr>
-<tr class="lf-code-row" data-line="1865"><td class="lf-ln lf-ln-single">1865</td><td>            &quot;EndOfCombat&quot;: &quot;until end of combat: &quot;,</td></tr>
-<tr class="lf-code-row" data-line="1866"><td class="lf-ln lf-ln-single">1866</td><td>            &quot;WhileYouControlAffected&quot;: &quot;until its record controller loses control of it: &quot;,</td></tr>
-<tr class="lf-code-row" data-line="1867"><td class="lf-ln lf-ln-single">1867</td><td>        }.get(effect.duration, &quot;&quot;)</td></tr>
-<tr class="lf-code-row" data-line="1868"><td class="lf-ln lf-ln-single">1868</td><td>        if match := re.fullmatch(r&quot;WhileAffectedHasCounter\((\w+)\)&quot;, effect.duration):</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="academy/ui/src/lib/board/inspect.ts"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">academy/ui/src/lib/board/inspect.ts</span><span class="lf-codeblock-range">:24-36</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="24"><td class="lf-ln lf-ln-single">24</td><td>const DURATIONS: Record&lt;string, string&gt; = {</td></tr>
-<tr class="lf-code-row" data-line="25"><td class="lf-ln lf-ln-single">25</td><td>  EndOfTurn: &#39;until end of turn&#39;,</td></tr>
-<tr class="lf-code-row" data-line="26"><td class="lf-ln lf-ln-single">26</td><td>  EndOfCombat: &#39;until end of combat&#39;,</td></tr>
-<tr class="lf-code-row" data-line="27"><td class="lf-ln lf-ln-single">27</td><td>  UntilEndOfYourNextTurn: &#39;until the end of your next turn&#39;,</td></tr>
-<tr class="lf-code-row" data-line="28"><td class="lf-ln lf-ln-single">28</td><td>  UntilSourceCastFromExile: &#39;until its source card is cast from exile&#39;,</td></tr>
-<tr class="lf-code-row" data-line="29"><td class="lf-ln lf-ln-single">29</td><td>  ControllersNextUntapStep: &quot;through its controller&#39;s next untap step&quot;,</td></tr>
-<tr class="lf-code-row" data-line="30"><td class="lf-ln lf-ln-single">30</td><td>  WhileYouControlAffected: &quot;until the effect&#39;s controller loses control of it&quot;,</td></tr>
-<tr class="lf-code-row" data-line="31"><td class="lf-ln lf-ln-single">31</td><td>  WhileSourceTapped: &#39;while its source remains tapped&#39;,</td></tr>
-<tr class="lf-code-row" data-line="32"><td class="lf-ln lf-ln-single">32</td><td>  UntilYourNextTurn: &#39;until your next turn&#39;,</td></tr>
-<tr class="lf-code-row" data-line="33"><td class="lf-ln lf-ln-single">33</td><td>  YourNextUntapStep: &#39;through its exerter\&#39;s next untap step&#39;,</td></tr>
-<tr class="lf-code-row" data-line="34"><td class="lf-ln lf-ln-single">34</td><td>  WhileYouControlSource: &#39;while its source is controlled&#39;,</td></tr>
-<tr class="lf-code-row" data-line="35"><td class="lf-ln lf-ln-single">35</td><td>  WhileSourceOnBattlefield: &#39;while its source remains on the battlefield&#39;,</td></tr>
-<tr class="lf-code-row" data-line="36"><td class="lf-ln lf-ln-single">36</td><td>};</td></tr>
-</tbody></table></div></div>
-
-<h3>3. Mislabelled zero-selected <code>Decline</code> edge in <code>PolicyInput</code> for <code>distinct_powers</code></h3>
-<div class="lf-codeblock" data-path="managym/src/policy_input/choices.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/policy_input/choices.rs</span><span class="lf-codeblock-range">:1798-1806</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1796,7 +1799,7 @@ impl&lt;&#39;game&gt; Projection&lt;&#39;game&gt; {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1796" data-line="1799"><td class="lf-ln lf-ln-old">1796</td><td class="lf-ln lf-ln-new">1799</td><td class="lf-sign"> </td><td>                        }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1797" data-line="1800"><td class="lf-ln lf-ln-old">1797</td><td class="lf-ln lf-ln-new">1800</td><td class="lf-sign"> </td><td>                    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1798" data-line="1801"><td class="lf-ln lf-ln-old">1798</td><td class="lf-ln lf-ln-new">1801</td><td class="lf-sign"> </td><td>                    let take = effect_program(effects)?;</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1799"><td class="lf-ln lf-ln-old">1799</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    let finish = if selected.is_empty() &amp;&amp; !distinct_names {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1802"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1802</td><td class="lf-sign">+</td><td>                    let finish = if selected.is_empty() &amp;&amp; !distinct_names &amp;&amp; !distinct_powers {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1800" data-line="1803"><td class="lf-ln lf-ln-old">1800</td><td class="lf-ln lf-ln-new">1803</td><td class="lf-sign"> </td><td>                        literal(Some(TextTerm::Decline.word()), effect_program(if_declined)?)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1801" data-line="1804"><td class="lf-ln lf-ln-old">1801</td><td class="lf-ln lf-ln-new">1804</td><td class="lf-sign"> </td><td>                    } else {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1802" data-line="1805"><td class="lf-ln lf-ln-old">1802</td><td class="lf-ln lf-ln-new">1805</td><td class="lf-sign"> </td><td>                        literal(Some(TextTerm::Decline.word()), take.clone())</td></tr>
+<h2>Additional Blocking Finding: Vacuous Analyst Left-Graveyard Test</h2>
+<p>
+  <code>paranormal_analyst_returns_nothing_when_the_milled_card_left_the_graveyard</code> calls
+  <code>settle(&amp;mut s)</code> right after <code>select_card(&amp;mut s, kept)</code>, which resolves
+  Analyst's trigger and puts <code>milled</code> into hand before line 4517 moves it to Exile. Removing
+  <code>settle</code> and asserting <code>stack_objects.len() == 1</code> + <code>zone_of == Graveyard</code>
+  before exiling makes the test genuinely verify CR 400.7.
+</p>
+<div class="lf-codeblock" data-path="managym/cards/tests/cards/dsk.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/tests/cards/dsk.rs</span><span class="lf-codeblock-range">:4500-4526</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="4500"><td class="lf-ln lf-ln-single">4500</td><td>/// if it left the graveyard before the trigger resolved there is nothing to return.</td></tr>
+<tr class="lf-code-row" data-line="4501"><td class="lf-ln lf-ln-single">4501</td><td>#[test]</td></tr>
+<tr class="lf-code-row" data-line="4502"><td class="lf-ln lf-ln-single">4502</td><td>fn paranormal_analyst_returns_nothing_when_the_milled_card_left_the_graveyard() {</td></tr>
+<tr class="lf-code-row" data-line="4503"><td class="lf-ln lf-ln-single">4503</td><td>    use crate::support::{</td></tr>
+<tr class="lf-code-row" data-line="4504"><td class="lf-ln lf-ln-single">4504</td><td>        inspect::{now, zone_of},</td></tr>
+<tr class="lf-code-row" data-line="4505"><td class="lf-ln lf-ln-single">4505</td><td>        play::{cast, resolve_top, select_card, spend_colorless},</td></tr>
+<tr class="lf-code-row" data-line="4506"><td class="lf-ln lf-ln-single">4506</td><td>    };</td></tr>
+<tr class="lf-code-row" data-line="4507"><td class="lf-ln lf-ln-single">4507</td><td></td></tr>
+<tr class="lf-code-row" data-line="4508"><td class="lf-ln lf-ln-single">4508</td><td>    let mut s = five_color_setup(&amp;[&quot;Dissection Tools&quot;, &quot;Paranormal Analyst&quot;, &quot;Gray Ogre&quot;]);</td></tr>
+<tr class="lf-code-row" data-line="4509"><td class="lf-ln lf-ln-single">4509</td><td>    s.game_mut().mana_payment[0] = ManaPayment::Auto;</td></tr>
+<tr class="lf-code-row" data-line="4510"><td class="lf-ln lf-ln-single">4510</td><td>    s.force_permanent_on_battlefield(0, &quot;Paranormal Analyst&quot;);</td></tr>
+<tr class="lf-code-row" data-line="4511"><td class="lf-ln lf-ln-single">4511</td><td>    let [kept, milled] = pin_top(&amp;mut s, &amp;[&quot;Gray Ogre&quot;, &quot;Forest&quot;])</td></tr>
+<tr class="lf-code-row" data-line="4512"><td class="lf-ln lf-ln-single">4512</td><td>        .try_into()</td></tr>
+<tr class="lf-code-row" data-line="4513"><td class="lf-ln lf-ln-single">4513</td><td>        .unwrap();</td></tr>
+<tr class="lf-code-row" data-line="4514"><td class="lf-ln lf-ln-single">4514</td><td>    cast(&amp;mut s, &quot;Dissection Tools&quot;);</td></tr>
+<tr class="lf-code-row" data-line="4515"><td class="lf-ln lf-ln-single">4515</td><td>    spend_colorless(&amp;mut s);</td></tr>
+<tr class="lf-code-row" data-line="4516"><td class="lf-ln lf-ln-single">4516</td><td>    resolve_top(&amp;mut s);</td></tr>
+<tr class="lf-code-row" data-line="4517"><td class="lf-ln lf-ln-single">4517</td><td>    resolve_top(&amp;mut s);</td></tr>
+<tr class="lf-code-row" data-line="4518"><td class="lf-ln lf-ln-single">4518</td><td>    select_card(&amp;mut s, kept);</td></tr>
+<tr class="lf-code-row" data-line="4519"><td class="lf-ln lf-ln-single">4519</td><td>    settle(&amp;mut s);</td></tr>
+<tr class="lf-code-row" data-line="4520"><td class="lf-ln lf-ln-single">4520</td><td>    let milled_now = now(&amp;s, milled);</td></tr>
+<tr class="lf-code-row" data-line="4521"><td class="lf-ln lf-ln-single">4521</td><td>    s.game_mut().move_object(milled_now, ZoneType::Exile);</td></tr>
+<tr class="lf-code-row" data-line="4522"><td class="lf-ln lf-ln-single">4522</td><td>    while s.game().state.stack_objects.len() &gt; 0 {</td></tr>
+<tr class="lf-code-row" data-line="4523"><td class="lf-ln lf-ln-single">4523</td><td>        resolve_top(&amp;mut s);</td></tr>
+<tr class="lf-code-row" data-line="4524"><td class="lf-ln lf-ln-single">4524</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="4525"><td class="lf-ln lf-ln-single">4525</td><td></td></tr>
+<tr class="lf-code-row" data-line="4526"><td class="lf-ln lf-ln-single">4526</td><td>    assert_eq!(zone_of(&amp;s, now(&amp;s, milled)), Some(ZoneType::Exile));</td></tr>
 </tbody></table></div></div>
 
 <h2>Findings &amp; Open Questions</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Oblivious Bookworm authored as 1/4 Elf Wizard instead of printed 2/3 Human Wizard</span>
+    <span class="lf-decision-title">Restore per-donor slot numbering and preserve AttachedGrant on Marvin&#39;s inherited abilities</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
   <p>
-    <strong>Scope:</strong> This work (low cost — 4-line JSON fix + extension rebuild).<br>
-    <strong>Evidence:</strong> <code>tests/infra/test_check_scryfall.py::test_native_catalog_face_join_and_snapshot_agreement</code>
-    fails with 3 mismatches against Scryfall snapshot <code data-no-check>c7b4c50b-fe76-430d-8f96-208f15ca4cd7</code>
-    (<code>Human Wizard</code>, <code>2/3</code>, <code>{G}{U}</code>).
+    <strong>Scope:</strong> This work (low cost — ~10 lines in <code>managym/src/flow/layers.rs</code>).<br>
+    <strong>Evidence:</strong> <code>layers.rs:4342</code> violates <code>EffectiveActivation.slot</code>'s contract
+    and resets <code>once_each_turn</code>/<code>Exhaust</code> when an unrelated donor leaves;
+    <code>layers.rs:4325</code> clears <code>attachment</code> to <code>None</code>, breaking <code>Grantor</code>
+    and crashing <code>PolicyInput</code> at <code>choices.rs:1247</code> on <code>AttachedHas</code> abilities
+    like <em>Fishing Pole</em>; <code>layers.rs:2545</code> reads <code>self.controller</code> instead of
+    <code>eval.controller(me)</code>.
   </p>
 </div>
-  <div data-choice="f1" data-label="Oblivious Bookworm authored as 1/4 Elf Wizard instead of printed 2/3 Human Wizard">
+  <div data-choice="f1" data-label="Restore per-donor slot numbering and preserve AttachedGrant on Marvin&#39;s inherited abilities">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1429,21 +1375,17 @@ button.lf-mark-number {
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Marvin Layer 6 CR 613.8 dependency probe and same-donor AbilityKey slot collision</span>
+    <span class="lf-decision-title">Add the five missing Marvin scenarios (CR 613.8a Equipment grant, Layer 4 animation, once_each_turn stability, CR 201.2a same-name vs face-down, CR 113.6 hand-only)</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
   <p>
-    <strong>Scope:</strong> This work (medium cost — localized to <code>managym/src/flow/layers.rs</code> + directed tests).<br>
-    <strong>Evidence:</strong> <code>layers.rs::resolve_operation</code> returns <code>ResolvedValue::None</code>
-    for <code>InheritedActivated</code>, so <code>next_effects()</code> never sees Layer 6 dependencies
-    on <code>Unable to Scream</code> or Equipment/Aura grants; <code>layers.rs:4274</code> rewrites
-    <code>ability.acquired</code> without renumbering <code>ability.slot</code>. Also add Phase/CR scenarios
-    (two identical donors granting independent once-each-turn instances, same-name vs nameless face-down,
-    animated noncreature donor, hand/graveyard-only exclusion).
+    <strong>Scope:</strong> This work (low-medium cost — directed tests in <code>dsk.rs</code> and <code>policy_input/tests.rs</code>).<br>
+    <strong>Evidence:</strong> Five scenarios from Pass 1 Target 2 were deferred in review-fix pass 2; the
+    <em>Fishing Pole</em> and <em>Three Tree Mascot</em> tests directly catch the two bugs in Finding 1.
   </p>
 </div>
-  <div data-choice="f2" data-label="Marvin Layer 6 CR 613.8 dependency probe and same-donor AbilityKey slot collision">
+  <div data-choice="f2" data-label="Add the five missing Marvin scenarios (CR 613.8a Equipment grant, Layer 4 animation, once_each_turn stability, CR 201.2a same-name vs face-down, CR 113.6 hand-only)">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1453,76 +1395,26 @@ button.lf-mark-number {
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Missing UntilNextEndStep projection in text_observation / Academy UI and PolicyInput Decline edge for distinct_powers</span>
+    <span class="lf-decision-title">Fix vacuous Analyst left-graveyard test, point Niko ruling 80c0abd3f8dd at the X=0 test, and add UntilNextEndStep text_observation test</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
   <p>
-    <strong>Scope:</strong> This work (low cost — 3 small consumer edits + unit tests).<br>
-    <strong>Evidence:</strong> <code>manabot/semantic/text_observation.py:1854</code> and
-    <code>academy/ui/src/lib/board/inspect.ts:24</code> omit <code>UntilNextEndStep</code>;
-    <code>academy/ui/src/lib/types.ts</code> omits the two new <code>PlayerTurnHistory</code> fields;
-    <code>managym/src/policy_input/choices.rs:1802</code> encodes Rip's zero-selected <code>Decline</code>
-    action as <code>effects</code> instead of <code>if_declined</code>.
+    <strong>Scope:</strong> This work (low cost — 3 small test/ledger edits).<br>
+    <strong>Evidence:</strong> <code>dsk.rs:4514</code> calls <code>settle</code> before exiling <code>milled</code>;
+    <code>oracle_rulings/dsk.jsonl</code> ruling <code data-no-check>80c0abd3f8dd</code> cites the Gray Ogre test
+    instead of <code>niko_exiling_a_clone_of_an_x_creature_copies_it_with_x_zero</code>;
+    <code>tests/semantic/test_text_observation.py</code> has no assertion yet for <code>UntilNextEndStep</code>.
   </p>
 </div>
-  <div data-choice="f3" data-label="Missing UntilNextEndStep projection in text_observation / Academy UI and PolicyInput Decline edge for distinct_powers">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f4">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Hollow/mispointed Oracle ruling witnesses and missing Niko scenarios</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p>
-    <strong>Scope:</strong> This work (low-medium cost — test additions and 2 JSONL pointer fixes).<br>
-    <strong>Evidence:</strong> Marvin's <code data-no-check>d1eb069ca1dd</code> test never checks Eyetwitch's static/triggered
-    abilities; Analyst's <code data-no-check>2341bf1c3af0</code> points at triggerless <code>manifest_dread_resolves_with_one_or_zero_library_cards</code>
-    instead of <code>paranormal_analyst_triggers_on_a_short_library_and_returns_nothing</code>; Analyst's
-    <code data-no-check>7ba80c11d6e6</code> test doesn't assert the trigger went on the stack; Niko lacks tests for
-    returning a stolen creature to its owner, exiling a creature token, and copying a permanent with <code>{X}</code> = 0.
-  </p>
-</div>
-  <div data-choice="f4" data-label="Hollow/mispointed Oracle ruling witnesses and missing Niko scenarios">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f5">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Deferred polish notes (SelectionOrigin::Milled on Rip, Analyst single-card selector, heuristic duration)</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
-  </div>
-  <div class="lf-decision-body">
-  <p>
-    <strong>Scope:</strong> Note / separate outcome if ever needed (zero blocking impact today).<br>
-    <strong>Details:</strong> (a) <code>resolution.rs:5246</code> marks Rip's <code>CardsThisWay</code> selection
-    with <code>SelectionOrigin::Milled</code> even when <code>look == Some(LibraryLook::Revealed)</code>
-    (benign today because <code>decision_context.rs</code> checks <code>library_look()</code> first);
-    (b) Analyst's <code>Move { what: Remembered, to: Hand }</code> matches CR 701.62a's single milled card
-    today (would need <code>SelectCards(1..=1)</code> only if a future effect ever mills 2+ cards during
-    manifest dread); (c) <code>PlayerTurnHistory::performed_action</code> returns <code>false</code> for
-    <code>ManifestDread</code> like <code>Connive</code>/<code>Forage</code>; (d) heuristic combat/knowledge
-    checks treat <code>UntilNextEndStep</code> as lasting.
-  </p>
-</div>
-  <div data-choice="f5" data-label="Deferred polish notes (SelectionOrigin::Milled on Rip, Analyst single-card selector, heuristic duration)">
+  <div data-choice="f3" data-label="Fix vacuous Analyst left-graveyard test, point Niko ruling 80c0abd3f8dd at the X=0 test, and add UntilNextEndStep text_observation test">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
 </main>
-<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-02381722/17b17c-dsk-6b-duskmourn","work":{"kind":"task","issue":"17b17c"},"steer":{"kind":"work","work_id":"17b17c69-cba5-8197-b9f6-6cc36c667700"},"operations":[],"images":[],"base":"fc923a8e830ab14b0bb69846d27bb25071aab65d","head":"fb43ddda0","path":".lf/scratch/concept-review.html","build_id":"6b85400489f6a580","controls":[{"kind":"choice","id":"f1","label":"Oblivious Bookworm authored as 1/4 Elf Wizard instead of printed 2/3 Human Wizard","reference":"`.lf/scratch/concept-review.html` § Oblivious Bookworm authored as 1/4 Elf Wizard instead of printed 2/3 Human Wizard: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f2","label":"Marvin Layer 6 CR 613.8 dependency probe and same-donor AbilityKey slot collision","reference":"`.lf/scratch/concept-review.html` § Marvin Layer 6 CR 613.8 dependency probe and same-donor AbilityKey slot collision: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"Missing UntilNextEndStep projection in text_observation / Academy UI and PolicyInput Decline edge for distinct_powers","reference":"`.lf/scratch/concept-review.html` § Missing UntilNextEndStep projection in text_observation / Academy UI and PolicyInput Decline edge for distinct_powers: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f4","label":"Hollow/mispointed Oracle ruling witnesses and missing Niko scenarios","reference":"`.lf/scratch/concept-review.html` § Hollow/mispointed Oracle ruling witnesses and missing Niko scenarios: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f5","label":"Deferred polish notes (SelectionOrigin::Milled on Rip, Analyst single-card selector, heuristic duration)","reference":"`.lf/scratch/concept-review.html` § Deferred polish notes (SelectionOrigin::Milled on Rip, Analyst single-card selector, heuristic duration): ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":50,"min_revision":50}}</script>
+<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-02381722/17b17c-dsk-6b-duskmourn","work":{"kind":"task","issue":"17b17c"},"steer":{"kind":"work","work_id":"17b17c69-cba5-8197-b9f6-6cc36c667700"},"operations":[],"images":[],"base":"fc923a8e830ab14b0bb69846d27bb25071aab65d","head":"144a722c4","path":".lf/scratch/concept-review.html","build_id":"28a8cd1ca9afacf5","controls":[{"kind":"choice","id":"f1","label":"Restore per-donor slot numbering and preserve AttachedGrant on Marvin's inherited abilities","reference":"`.lf/scratch/concept-review.html` § Restore per-donor slot numbering and preserve AttachedGrant on Marvin's inherited abilities: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f2","label":"Add the five missing Marvin scenarios (CR 613.8a Equipment grant, Layer 4 animation, once_each_turn stability, CR 201.2a same-name vs face-down, CR 113.6 hand-only)","reference":"`.lf/scratch/concept-review.html` § Add the five missing Marvin scenarios (CR 613.8a Equipment grant, Layer 4 animation, once_each_turn stability, CR 201.2a same-name vs face-down, CR 113.6 hand-only): ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"Fix vacuous Analyst left-graveyard test, point Niko ruling 80c0abd3f8dd at the X=0 test, and add UntilNextEndStep text_observation test","reference":"`.lf/scratch/concept-review.html` § Fix vacuous Analyst left-graveyard test, point Niko ruling 80c0abd3f8dd at the X=0 test, and add UntilNextEndStep text_observation test: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":50,"min_revision":50}}</script>
 <script>
 (function () {
   "use strict";
