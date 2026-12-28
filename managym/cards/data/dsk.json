@@ -6229,9 +6229,9 @@
     "name": "Oblivious Bookworm",
     "mana_cost": "{U}{G}",
     "types": ["Creature"],
-    "subtypes": ["Elf", "Wizard"],
-    "power": 1,
-    "toughness": 4,
+    "subtypes": ["Human", "Wizard"],
+    "power": 2,
+    "toughness": 3,
     "abilities": [
       {
         "Triggered": {

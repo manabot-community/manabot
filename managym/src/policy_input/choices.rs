@@ -1799,7 +1799,7 @@ impl<'game> Projection<'game> {
                         }
                     }
                     let take = effect_program(effects)?;
-                    let finish = if selected.is_empty() && !distinct_names && !distinct_powers {
+                    let finish = if selected.is_empty() && !distinct_names {
                         literal(Some(TextTerm::Decline.word()), effect_program(if_declined)?)
                     } else {
                         literal(Some(TextTerm::Decline.word()), take.clone())

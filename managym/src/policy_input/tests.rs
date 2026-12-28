@@ -4504,10 +4504,9 @@ fn nested_library_selections_show_their_looked_at_pool() {
     assert_eq!(looked(&game), 3, "the land pick");
 }
 
-/// "Different powers" picks ask with the `distinct_powers` word, not the
-/// plain card-selection one.
-#[test]
-fn distinct_powers_selection_asks_with_its_own_word() {
+/// Resolves a "different powers" pick over three library cards and returns
+/// the projected input; `if_declined` is what an empty pick does instead.
+fn distinct_powers_input(if_declined: Vec<Effect>) -> PolicyInput {
     use crate::state::{ability::EffectValue, player::PlayerConfig, predicate::CardPredicate};
     use std::collections::BTreeMap;
 
@@ -4551,7 +4550,7 @@ fn distinct_powers_selection_asks_with_its_own_word() {
         min: 0,
         max: EffectValue::Fixed(2),
         effects: Vec::new(),
-        if_declined: Vec::new(),
+        if_declined,
         slot_per_color: false,
     }]
     .into();
@@ -4559,9 +4558,33 @@ fn distinct_powers_selection_asks_with_its_own_word() {
         .unwrap();
     game.resolve_top_of_stack().unwrap();
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
-    let input = project(&game).unwrap().admit().unwrap();
+    project(&game).unwrap().admit().unwrap()
+}
+
+/// "Different powers" picks ask with the `distinct_powers` word, not the
+/// plain card-selection one.
+#[test]
+fn distinct_powers_selection_asks_with_its_own_word() {
+    let input = distinct_powers_input(Vec::new());
     assert!(ask_text(&input).contains(&AskTerm::DistinctPowers.word()));
     assert!(!ask_text(&input).contains(&AskTerm::SelectCards.word()));
+}
+
+/// Declining a "different powers" pick (CR 608.2d "up to") runs `if_declined`,
+/// so the Decline offer must encode it rather than the take effects.
+#[test]
+fn distinct_powers_decline_encodes_if_declined() {
+    use crate::state::{ability::{EffectValue, PlayerSelector}};
+    let plain = distinct_powers_input(Vec::new());
+    let declined = distinct_powers_input(vec![Effect::DrawCards {
+        who: PlayerSelector::You,
+        count: EffectValue::Fixed(1),
+    }]);
+    assert_ne!(
+        plain.nodes.iter().map(|n| n.programs.clone()).collect::<Vec<_>>(),
+        declined.nodes.iter().map(|n| n.programs.clone()).collect::<Vec<_>>(),
+        "the Decline offer carries the if_declined program"
+    );
 }
 
 #[test]

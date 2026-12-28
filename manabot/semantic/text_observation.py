@@ -1863,6 +1863,7 @@ class _Renderer:
             "WhileSourceTapped": "while its source remains tapped: ",
             "WhileSourceOnBattlefield": "while its source remains on the battlefield: ",
             "EndOfCombat": "until end of combat: ",
+            "UntilNextEndStep": "until the next end step: ",
             "WhileYouControlAffected": "until its record controller loses control of it: ",
         }.get(effect.duration, "")
         if match := re.fullmatch(r"WhileAffectedHasCounter\((\w+)\)", effect.duration):
