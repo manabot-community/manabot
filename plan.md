@@ -352,3 +352,5 @@ Still owed: Rip rulings witnesses (LKI power on leave, pump before resolution, t
 
 ## Slice-5 pass 2 (committed): Rip witnesses for pump-before-resolution (X=6) and LKI power when Rip leaves; d_g rip 5/5.
 Pass 3 (committed): Analyst+Leyline witness. Still owed: Rip tapped-then-untapped response, `*/*` CDA library witness, record_vocabulary distinct_powers witness; Analyst left-graveyard/two-Analysts/observability witnesses; Bookworm no-priority-window; CR 701.40g negative; policy-input + differential tests; then handoff checks (extension rebuild, printings/fixture refresh, coverage report, rulings/judge_qa census, public_api, text_observation pytest, clippy).
+
+Pass 4 (committed): Analyst left-graveyard + two-Analysts witnesses, Rip untapped-in-response, Tarmogoyf `*/*` CDA library witness; d_g analyst/rip 12/12. Still owed: Analyst observability, Bookworm no-priority-window, record_vocabulary distinct_powers witness, CR 701.40g negative, policy-input/differential tests, then handoff checks (none run). Note: the two-Analysts test only asserts the milled card ends in hand (settle resolves the stack, so no mid-stack count).
