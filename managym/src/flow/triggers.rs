@@ -658,6 +658,7 @@ fn keyword_action_event(action: KeywordAction) -> EventKind {
         KeywordAction::Search => EventKind::LibrarySearched,
         KeywordAction::Scry => EventKind::Scried,
         KeywordAction::Surveil => EventKind::Surveilled,
+        KeywordAction::ManifestDread => EventKind::ManifestedDread,
         KeywordAction::Connive => EventKind::Connived,
         KeywordAction::Investigate => EventKind::Investigated,
         KeywordAction::Forage => EventKind::Foraged,
@@ -678,6 +679,7 @@ fn performed_action(event: &GameEvent) -> Option<(PlayerId, KeywordAction)> {
         GameEvent::LibrarySearched { player } => Some((*player, KeywordAction::Search)),
         GameEvent::Scried { player } => Some((*player, KeywordAction::Scry)),
         GameEvent::Surveilled { player } => Some((*player, KeywordAction::Surveil)),
+        GameEvent::ManifestedDread { player, .. } => Some((*player, KeywordAction::ManifestDread)),
         GameEvent::Connived { player } => Some((*player, KeywordAction::Connive)),
         GameEvent::Investigated { player } => Some((*player, KeywordAction::Investigate)),
         GameEvent::Foraged { player } => Some((*player, KeywordAction::Forage)),
@@ -2878,6 +2880,9 @@ impl Game {
                 GameEvent::PermanentTargeted { permanent, .. } => {
                     self.permanent_object(*permanent).into_iter().collect()
                 }
+                GameEvent::ManifestedDread {
+                    graveyard_cards, ..
+                } => graveyard_cards.clone(),
                 // CR 603.2, 707.10d: remember the cast occurrence even if redirected.
                 GameEvent::SpellCast { targets, .. } => {
                     let mut objects = Vec::new();

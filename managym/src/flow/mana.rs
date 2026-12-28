@@ -32,7 +32,9 @@ pub(crate) use preview::{preview as preview_action, PaymentPreviewState};
 use problem::{PaymentProblem, SearchMode};
 use profile::ActivationFacts;
 pub(crate) use profile::PaymentProfileBuilder;
-pub(super) use profile::{keywords_payment_inert, BoardArithmeticProfile, PaymentMask};
+pub(super) use profile::{
+    activation_cost_is_dynamic, keywords_payment_inert, BoardArithmeticProfile, PaymentMask,
+};
 use smallvec::SmallVec;
 
 use crate::state::player::{ManaFloats, ManaPayment};

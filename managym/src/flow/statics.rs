@@ -291,12 +291,7 @@ impl Characteristics {
     /// Dynamic outputs and reductions can change without changing source plans.
     pub(super) fn has_dynamic_activations(&self) -> bool {
         self.activated_abilities.iter().any(|ability| {
-            ability.restrictions.power_up
-                || ability
-                    .cost_modifications
-                    .iter()
-                    .any(|modifier| modifier.target.is_none())
-                || ability.has_dynamic_mana_output()
+            super::mana::activation_cost_is_dynamic(ability) || ability.has_dynamic_mana_output()
         })
     }
 
@@ -1282,28 +1277,31 @@ impl Game {
                 if entry.controller != permanent.controller && !self.is_phased_out(id) {
                     control_changes.push((id, entry.controller));
                 }
-                if use_seed_summaries && entry.shares_seed_details {
+                let profile = if use_seed_summaries && entry.shares_seed_details {
                     if entry.seed.has_shared_activations {
                         shared_activations.push(id);
                     }
                     has_auras |= entry.seed.is_aura;
-                    dynamic_activations |= entry.seed.has_dynamic_activations;
-                    arithmetic.merge(entry.seed.arithmetic);
+                    entry.seed.arithmetic
                 } else {
                     if entry.view.has_shared_activations() {
                         shared_activations.push(id);
                     }
                     has_auras = has_auras || entry.view.has_subtype("Aura");
-                    dynamic_activations =
-                        dynamic_activations || entry.view.has_dynamic_activations();
-                    arithmetic.merge(PaymentProfileBuilder::of(
-                        &entry.view,
-                        &self.copiable_printed(permanent.object).replacement_effects,
-                    ));
                     // A payment step may restore abilities suppressed by a
                     // layer. Keep their dependencies in the search.
                     arithmetic.keep_suppressed(entry.seed.arithmetic);
-                }
+                    PaymentProfileBuilder::of(
+                        &entry.view,
+                        &self.copiable_printed(permanent.object).replacement_effects,
+                    )
+                };
+                debug_assert_eq!(
+                    profile.has_dynamic_activations(),
+                    entry.view.has_dynamic_activations()
+                );
+                dynamic_activations |= profile.has_dynamic_activations();
+                arithmetic.merge(profile);
                 if !entry.view.static_abilities.is_empty() {
                     let controller = entry.controller;
                     let mut has_static = false;

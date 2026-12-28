@@ -532,6 +532,12 @@ def _turn_history(player: managym.Player) -> str:
         parts.append(f"descended {count} time{'' if count == 1 else 's'}")
     if count := history.creature_cards_put_into_graveyard:
         parts.append(f"put {count} creature card{'' if count == 1 else 's'} into graveyards")
+    if count := history.face_down_permanents_entered:
+        parts.append(
+            f"had {count} permanent{'' if count == 1 else 's'} enter the battlefield face down"
+        )
+    if count := history.permanents_turned_face_up:
+        parts.append(f"turned {count} permanent{'' if count == 1 else 's'} face up")
     if count := history.plus_one_counters_put_on_creatures:
         parts.append(
             f"put {count} +1/+1 counter{'' if count == 1 else 's'} on creatures"
@@ -1862,6 +1868,7 @@ class _Renderer:
             "WhileSourceTapped": "while its source remains tapped: ",
             "WhileSourceOnBattlefield": "while its source remains on the battlefield: ",
             "EndOfCombat": "until end of combat: ",
+            "UntilNextEndStep": "until the next end step: ",
             "WhileYouControlAffected": "until its record controller loses control of it: ",
         }.get(effect.duration, "")
         if match := re.fullmatch(r"WhileAffectedHasCounter\((\w+)\)", effect.duration):

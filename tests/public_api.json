@@ -3284,6 +3284,9 @@
           "exhaust_abilities_activated": {
             "kind": "attribute"
           },
+          "face_down_permanents_entered": {
+            "kind": "attribute"
+          },
           "flipped_coin": {
             "kind": "attribute"
           },
@@ -3327,6 +3330,9 @@
             "kind": "attribute"
           },
           "permanents_sacrificed": {
+            "kind": "attribute"
+          },
+          "permanents_turned_face_up": {
             "kind": "attribute"
           },
           "plays_outside_hand": {

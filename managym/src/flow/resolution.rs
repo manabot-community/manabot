@@ -1526,6 +1526,7 @@ impl Game {
             max: 1,
             may: false,
             distinct_names: false,
+            distinct_powers: false,
             effects: vec![Effect::move_to(ObjectSelector::Selected, ZoneType::Hand)],
             if_declined: Vec::new(),
             walk: None,
@@ -5012,6 +5013,7 @@ impl Game {
                 max,
                 may,
                 distinct_names,
+                distinct_powers,
                 random,
                 effects,
                 if_declined,
@@ -5173,7 +5175,13 @@ impl Game {
                         Asker::Frame(frame),
                     ));
                 }
-                let available = if *distinct_names {
+                let available = if *distinct_powers {
+                    candidates
+                        .iter()
+                        .map(|&object| self.object_pt(object).0)
+                        .collect::<std::collections::HashSet<_>>()
+                        .len()
+                } else if *distinct_names {
                     candidates
                         .iter()
                         .map(|&object| self.state.entry_object(object).name.as_str())
@@ -5287,6 +5295,7 @@ impl Game {
                         max,
                         may: *may,
                         distinct_names: *distinct_names,
+                        distinct_powers: *distinct_powers,
                         effects: effects.clone(),
                         if_declined: if_declined.clone(),
                         walk: None,
@@ -5497,6 +5506,7 @@ impl Game {
                         min: 1,
                         max: 1,
                         distinct_names: false,
+                        distinct_powers: false,
                         may: false,
                         walk: None,
                         effects: vec![Effect::CopySpell {
@@ -7676,6 +7686,14 @@ impl Game {
                 let looked = self.library_top_objects(player, count);
                 self.remember_library_objects(player, &looked, Audience::Owner);
                 let bind = entry.face == EntryFace::Cloaked || super::decision::reads_moved(frame);
+                if entry.face != EntryFace::Cloaked {
+                    // CR 701.62b: manifesting dread is announced even from a
+                    // library of fewer than two cards.
+                    frame.complete_with_event(GameEvent::ManifestedDread {
+                        player,
+                        graveyard_cards: Vec::new(),
+                    });
+                }
                 match looked.as_slice() {
                     [] => {
                         if bind {
@@ -8326,6 +8344,14 @@ impl Game {
         frame: &Frame,
     ) -> Option<ObjectId> {
         if let (ObjectSelector::Triggering, Some(Target::Permanent(id))) = (what, frame.env.context)
+        {
+            return self
+                .permanent_object(id)
+                .or_else(|| self.departed_permanent_lki(id).map(|lki| lki.object));
+        }
+        // The chosen target as it last was, once this resolution has moved it.
+        if let (ObjectSelector::Target(_), Some(Target::Permanent(id))) =
+            (what, frame.primary_target())
         {
             return self
                 .permanent_object(id)

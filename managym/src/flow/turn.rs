@@ -365,6 +365,15 @@ pub struct PlayerTurnHistory {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub creature_cards_put_into_graveyard: u16,
+    /// Permanents that entered face down under this player's control
+    /// (CR 708.2).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub face_down_permanents_entered: u16,
+    /// Permanents this player turned face up (CR 708.8).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub permanents_turned_face_up: u16,
 }
 
 impl PlayerTurnHistory {
@@ -402,6 +411,8 @@ impl PlayerTurnHistory {
             TurnCount::CreatureCardsPutIntoGraveyard => {
                 u32::from(self.creature_cards_put_into_graveyard)
             }
+            TurnCount::FaceDownPermanentsEntered => u32::from(self.face_down_permanents_entered),
+            TurnCount::PermanentsTurnedFaceUp => u32::from(self.permanents_turned_face_up),
         })
     }
 
@@ -414,6 +425,7 @@ impl PlayerTurnHistory {
             KeywordAction::Connive
             | KeywordAction::Investigate
             | KeywordAction::Forage
+            | KeywordAction::ManifestDread
             | KeywordAction::GiveGift => false,
             KeywordAction::Proliferate => self.proliferated,
             KeywordAction::Discard => self.cards_discarded > 0,

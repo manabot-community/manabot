@@ -4486,6 +4486,7 @@ impl Game {
             max,
             may: false,
             distinct_names: false,
+            distinct_powers: false,
             effects: Vec::new(),
             if_declined: Vec::new(),
             walk: None,

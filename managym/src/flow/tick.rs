@@ -477,6 +477,7 @@ impl Game {
                     .record_player(active, PlayerHistoryFact::EndSteps);
                 super::turn::saturating_bump(&mut history.end_steps, 1);
                 self.expire_end_step_cast_grants(active);
+                self.end_next_end_step_effects();
             }
             _ => {}
         }

@@ -642,6 +642,9 @@ impl TurnHistory {
                 artifacts_sacrificed: actual.artifacts_sacrificed,
                 descended: actual.descended,
                 creature_cards_put_into_graveyard: actual.creature_cards_put_into_graveyard,
+                // Face-down entry and turn-face-up are not in the ledger.
+                face_down_permanents_entered: 0,
+                permanents_turned_face_up: 0,
                 land_entered: false,
                 plus_one_counters_put_on_creatures: 0,
                 counters_put_on_creatures: 0,

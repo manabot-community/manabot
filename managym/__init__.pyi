@@ -1013,6 +1013,8 @@ class PlayerTurnHistory:
     cards_put_into_exile: int
     tokens_created: int
     dilemmas_faced: int
+    face_down_permanents_entered: int
+    permanents_turned_face_up: int
     permanents_returned_to_hand: int
     plus_one_counters_put_on_creatures: int
     counters_put_on_creatures: int
