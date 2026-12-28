@@ -213,16 +213,36 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             scope,
         } => {
             let cards = predicate_description(predicate, "cards");
-            let source = match source {
+            let place = match source {
                 InheritedAbilitySource::ExiledWithSource => "exiled with it",
                 InheritedAbilitySource::Graveyard(Actor::You) => "in your graveyard",
                 InheritedAbilitySource::Graveyard(Actor::Opponent) => {
                     "in your opponents' graveyards"
                 }
                 InheritedAbilitySource::Graveyard(Actor::AnyPlayer) => "in all graveyards",
+                InheritedAbilitySource::Battlefield { .. } => "",
             };
             let subject = capitalized(scope_subject(scope).0);
-            format!("{subject} has all activated abilities of all {cards} {source}")
+            if let InheritedAbilitySource::Battlefield {
+                who,
+                different_name,
+            } = source
+            {
+                let controlled = match who {
+                    Actor::You => " you control",
+                    Actor::Opponent => " your opponents control",
+                    Actor::AnyPlayer => "",
+                };
+                let named = if *different_name {
+                    " that don't have the same name as it"
+                } else {
+                    ""
+                };
+                return format!(
+                    "{subject} has all activated abilities of all {cards}{controlled}{named}"
+                );
+            }
+            format!("{subject} has all activated abilities of all {cards} {place}")
         }
         StaticAbility::BlockRestriction(rule) => {
             let (subject, affected) = scope_subject(&rule.scope);

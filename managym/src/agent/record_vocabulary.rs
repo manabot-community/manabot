@@ -26,7 +26,7 @@ use crate::{
     },
     flow::turn::PlayerTurnHistory,
     state::{
-        card::{Keyword, Restriction, Skipped, SourceQuality},
+        card::{CardDefId, Keyword, Restriction, Skipped, SourceQuality},
         mana::Color,
         permanent::CounterKind,
         subtype::subtypes,
@@ -254,14 +254,21 @@ pub(crate) static PROGRAM_VOCABULARY: LazyLock<HashSet<(u16, i32)>> = LazyLock::
         .collect()
 });
 
-/// Distinct missing pairs in diagnostic order. Numeric literals carry their own value.
+/// Distinct missing pairs in diagnostic order. Definition references address
+/// catalog rows directly, including rows never referenced by a printed program.
 #[doc(hidden)]
 pub fn missing_program_tokens(tokens: &[(u16, i32)]) -> BTreeSet<(u16, i32)> {
     let vocabulary = &*PROGRAM_VOCABULARY;
     tokens
         .iter()
         .copied()
-        .filter(|token| !TokenKind::of(token.0).is_numeric() && !vocabulary.contains(token))
+        .filter(|&(kind, value)| match TokenKind::of(kind) {
+            TokenKind::DefinitionRef => default_content_pack()
+                .definition(CardDefId(value as u32))
+                .is_none(),
+            kind if kind.is_numeric() => false,
+            _ => !vocabulary.contains(&(kind, value)),
+        })
         .collect()
 }
 
@@ -326,6 +333,8 @@ pub(crate) const PLAYER_HISTORY_WITNESS: PlayerTurnHistory = PlayerTurnHistory {
     foods_sacrificed: 1,
     artifacts_sacrificed: 1,
     descended: 1,
+    face_down_permanents_entered: 1,
+    permanents_turned_face_up: 1,
 };
 
 fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
@@ -546,7 +555,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         UntilSourceCastFromExile, ControllersNextUntapStep, YourNextUntapStep,
         ControllersNextTurn,
         WhileSourceOnBattlefield, WhileSourceTapped, WhileAffectedHasCounter(counter),
-        EndOfCombat, WhileYouControlAffected, WhileAttached,
+        EndOfCombat, WhileYouControlAffected, WhileAttached, UntilNextEndStep,
     );
     let two = OfferedMana::new(&ManaCost::parse("{2}")).expect("plain cost");
     witnesses!(out, CastAlternative; PayCountersManaValue(counter), Discard, Free, Permission, Warp, FaceDown, Cost(0), Mana(two), TextSwap(TextSwap::Cleave));
@@ -593,6 +602,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         NoncombatDamageTaken, PlaysOutsideHand,
         CardsLeftGraveyard, CardsPutIntoExile, TokensCreated, DilemmasFaced,
         PermanentsReturnedToHand, CreaturesLeft, CreaturesExiled, FoodsSacrificed, ArtifactsSacrificed, Descended,
+        FaceDownPermanentsEntered, PermanentsTurnedFaceUp,
     );
     witnesses!(out, HistoryTurn; ThisTurn, LastTurn);
     register_rules(
@@ -611,7 +621,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, DamageKind; Any, Combat, Noncombat);
     witnesses!(out, KeywordAction;
         Search, Scry, Surveil, Connive, Waterbend, Earthbend, Firebend, Airbend, Discard,
-        Proliferate, FaceDilemma, Investigate, Forage, GiveGift,
+        Proliferate, FaceDilemma, Investigate, Forage, GiveGift, ManifestDread,
     );
     for kind in Restriction::ALL {
         register_rules(out, &kind);
@@ -1247,6 +1257,13 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &GameEvent::Proliferated { player });
     register_rules(out, &GameEvent::FacedDilemma { player });
     register_rules(out, &GameEvent::Surveilled { player });
+    register_rules(
+        out,
+        &GameEvent::ManifestedDread {
+            player,
+            graveyard_cards: Vec::new(),
+        },
+    );
     register_rules(out, &GameEvent::Connived { player });
     register_rules(
         out,

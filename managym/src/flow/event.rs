@@ -392,6 +392,14 @@ pub enum GameEvent {
     Surveilled {
         player: PlayerId,
     },
+    /// A player manifested dread (CR 701.62), even with fewer than two cards
+    /// in their library (CR 701.62b). `graveyard_cards` are the cards that
+    /// actually arrived in the graveyard this way.
+    ManifestedDread {
+        player: PlayerId,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        graveyard_cards: Vec<ObjectId>,
+    },
     /// A permanent connived, even when its draw or discard did not happen (CR 701.50f).
     Connived {
         player: PlayerId,
@@ -623,6 +631,7 @@ pub enum EventKind {
     CombatDamageTotals,
     StepStarted,
     Surveilled,
+    ManifestedDread,
     Connived,
     Proliferated,
     FacedDilemma,
@@ -742,6 +751,7 @@ impl GameEvent {
             GameEvent::Bent { .. } => EventKind::Bent,
             GameEvent::Scried { .. } => EventKind::Scried,
             GameEvent::Surveilled { .. } => EventKind::Surveilled,
+            GameEvent::ManifestedDread { .. } => EventKind::ManifestedDread,
             GameEvent::Connived { .. } => EventKind::Connived,
             GameEvent::RingTempted { .. } => EventKind::RingTempted,
             GameEvent::Investigated { .. } => EventKind::Investigated,

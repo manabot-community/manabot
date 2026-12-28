@@ -778,6 +778,8 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         creatures_exiled: _,
         foods_sacrificed: _,
         descended: _,
+        face_down_permanents_entered: _,
+        permanents_turned_face_up: _,
         plus_one_counters_put_on_creatures: _,
         counters_put_on_creatures: _,
         searched_library: _,
@@ -838,6 +840,14 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ("history.artifacts_sacrificed", Seen::Via("player turn history")),
         ("history.foods_sacrificed", Seen::Via("player turn history")),
         ("history.descended", Seen::Via("player turn history")),
+        (
+            "history.face_down_permanents_entered",
+            Seen::Via("player turn history"),
+        ),
+        (
+            "history.permanents_turned_face_up",
+            Seen::Via("player turn history"),
+        ),
         ("casts.previous.casts", Seen::Via("PlayerData.spells_cast_last_turn")),
         ("casts.previous.unidentified", Seen::Via("PlayerData.spells_cast_last_turn")),
         ("casts.previous.active_player", Seen::Via("TurnData.last_turn_player_id")),
@@ -1341,6 +1351,24 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::SelectObjects {
             may: false,
             distinct_names: false,
+            distinct_powers: false,
+            random: false,
+            from: ObjectSelector::CardsThisWay,
+            predicate: Box::new(creature()),
+            max_total_mana_value: None,
+            exact_mana_value: None,
+            slots: Vec::new(),
+            max_mana_value: None,
+            min: 0,
+            max: EffectValue::Fixed(2),
+            effects: draw(),
+            if_declined: draw(),
+            slot_per_color: false,
+        },
+        Effect::SelectObjects {
+            may: false,
+            distinct_names: false,
+            distinct_powers: true,
             random: false,
             from: ObjectSelector::CardsThisWay,
             predicate: Box::new(creature()),
@@ -2647,6 +2675,16 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "Thranduil, the Elvenking",
             "hob",
             "thranduil_graveyard_elf_abilities_owner_zone_and_lost_regained_links",
+        ),
+        StaticAbility::HasActivatedAbilitiesOf {
+            source: InheritedAbilitySource::Battlefield { .. },
+            ..
+        } => witnessed(
+            "StaticAbility::HasActivatedAbilitiesOf",
+            Seen::Actions("abilities of differently named creatures you control are offered"),
+            "Marvin, Murderous Mimic",
+            "dsk",
+            "marvin_gains_only_activated_abilities_of_differently_named_controlled_creatures",
         ),
         StaticAbility::BlockRestriction(rule) if !rule.scope.is_this() => witnessed(
             "StaticAbility::BlockRestriction",
@@ -7482,6 +7520,17 @@ fn lunar_insight_catalog_tokens_describe_its_draw_amount() {
 fn felling_blow_catalog_tokens_describe_both_instructions() {
     let tokens = tokens_of(&card_definition("Felling Blow"));
     for variant in ["Effect::PutCounters", "Effect::DealDamage"] {
+        assert!(
+            tokens.contains(&(TokenKind::Variant, name_value(variant))),
+            "{variant}"
+        );
+    }
+}
+
+#[test]
+fn paranormal_analyst_catalog_tokens_move_the_remembered_card() {
+    let tokens = tokens_of(&card_definition("Paranormal Analyst"));
+    for variant in ["Effect::Move", "ObjectSelector::Remembered"] {
         assert!(
             tokens.contains(&(TokenKind::Variant, name_value(variant))),
             "{variant}"

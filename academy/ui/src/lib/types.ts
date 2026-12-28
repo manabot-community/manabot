@@ -321,6 +321,10 @@ export interface PlayerTurnHistory {
   life_gains?: number;
   life_gained?: number;
   creatures_died?: number;
+  /** Face-down permanents that entered this turn (CR 708.2). */
+  face_down_permanents_entered?: number;
+  /** Permanents turned face up this turn (CR 701.40). */
+  permanents_turned_face_up?: number;
   creatures_exiled?: number;
   nontoken_creatures_died?: number;
   permanents_left?: number;

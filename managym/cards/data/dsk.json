@@ -5500,6 +5500,25 @@
     "text_box": "When Marina Vendrell's Grimoire enters, if you cast it, draw five cards.\nYou have no maximum hand size and don't lose the game for having 0 or less life.\nWhenever you gain life, draw that many cards.\nWhenever you lose life, discard that many cards. Then if you have no cards in hand, you lose the game."
   },
   {
+    "key": "dsk.marvin_murderous_mimic",
+    "scryfall_id": "66898970-b99b-48f2-9240-68c301c95500",
+    "name": "Marvin, Murderous Mimic",
+    "mana_cost": "{2}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Toy"],
+    "power": 2,
+    "toughness": 2,
+    "statics": [
+      {
+        "static": "HasActivatedAbilitiesOf",
+        "source": {"Battlefield": {"different_name": true}},
+        "predicate": {"card_type": "Creature"}
+      }
+    ],
+    "text_box": "Marvin has all activated abilities of creatures you control that don't have the same name as this creature."
+  },
+  {
     "key": "dsk.meat_locker",
     "scryfall_id": "b3c773f0-9e65-48de-a362-a9a943198693",
     "name": "Meat Locker // Drowned Diner",
@@ -6043,6 +6062,84 @@
     "text_box": "This land enters tapped unless a player has 13 or less life.\n{T}: Add {W} or {B}."
   },
   {
+    "key": "dsk.niko_light_of_hope",
+    "scryfall_id": "91ad013f-de8d-4980-b4b6-c7f91ff495b1",
+    "name": "Niko, Light of Hope",
+    "mana_cost": "{2}{W}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 3,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.shard", "count": 2}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "none_of": [{"supertype": "Legendary"}],
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {"effect": "Move", "what": "Target", "to": "Exile"},
+              {
+                "effect": "BecomeCopy",
+                "what": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtype": "Shard"
+                  }
+                },
+                "of": "Target",
+                "duration": "UntilNextEndStep"
+              },
+              {
+                "effect": "If",
+                "condition": "Moved",
+                "then": [
+                  {
+                    "effect": "CreateDelayedTrigger",
+                    "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+                    "frequency": "Once",
+                    "expiry": "Never",
+                    "remember": "Moved",
+                    "program": [
+                      {
+                        "effect": "Move",
+                        "what": "Remembered",
+                        "to": "Battlefield",
+                        "under": "Owner"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "When Niko enters, create two Shard tokens. (They're enchantments with \"{2}, Sacrifice this token: Scry 1, then draw a card.\")\n{2}, {T}: Exile target nonlegendary creature you control. Shards you control become copies of it until the next end step. Return it to the battlefield under its owner's control at the beginning of the next end step."
+  },
+  {
     "key": "dsk.norin_swift_survivalist",
     "scryfall_id": "49f0fdf4-3881-4327-924f-2c1b67ccda93",
     "name": "Norin, Swift Survivalist",
@@ -6125,6 +6222,67 @@
       {"static": "SuppressWardTriggers", "card_types_any": ["Creature"]}
     ],
     "text_box": "Flash\nWhen this enchantment enters, target creature an opponent controls gets -3/-3 until end of turn.\nCreatures your opponents control can be the targets of spells and abilities as though they didn't have hexproof. Ward abilities of those creatures don't trigger."
+  },
+  {
+    "key": "dsk.oblivious_bookworm",
+    "scryfall_id": "c7b4c50b-fe76-430d-8f96-208f15ca4cd7",
+    "name": "Oblivious Bookworm",
+    "mana_cost": "{U}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {"effect": "DrawCards", "count": 1},
+                {
+                  "effect": "If",
+                  "condition": {
+                    "AllOf": [
+                      {"if": "Compare", "left": "CardsDrawnThisWay", "op": "Ge", "right": 1},
+                      {
+                        "Not": {
+                          "AnyOf": [
+                            {
+                              "if": "Compare",
+                              "left": {
+                                "value": "TurnHistory",
+                                "who": "You",
+                                "count": "FaceDownPermanentsEntered"
+                              },
+                              "op": "Ge",
+                              "right": 1
+                            },
+                            {
+                              "if": "Compare",
+                              "left": {
+                                "value": "TurnHistory",
+                                "who": "You",
+                                "count": "PermanentsTurnedFaceUp"
+                              },
+                              "op": "Ge",
+                              "right": 1
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  "then": [{"effect": "Discard"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your end step, you may draw a card. If you do, discard a card unless a permanent entered the battlefield face down under your control this turn or you turned a permanent face up this turn."
   },
   {
     "key": "dsk.omnivorous_flytrap",
@@ -6920,6 +7078,25 @@
     }
   },
   {
+    "key": "dsk.paranormal_analyst",
+    "scryfall_id": "60cf954a-5503-460c-8720-8960842eea47",
+    "name": "Paranormal Analyst",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Detective"],
+    "power": 1,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Performs", "who": "You", "any_of": ["ManifestDread"]},
+          "program": [{"effect": "Move", "what": "Remembered", "to": "Hand"}]
+        }
+      }
+    ],
+    "text_box": "Whenever you manifest dread, put a card you put into your graveyard this way into your hand."
+  },
+  {
     "key": "dsk.patched_plaything",
     "scryfall_id": "513da431-4f3a-4f4a-8be4-7e162dd93307",
     "name": "Patched Plaything",
@@ -7544,6 +7721,56 @@
       }
     ],
     "text_box": "Delirium — {2}{B}{B}: Return this card from your graveyard to the battlefield with a finality counter on it. Activate only if there are four or more card types among cards in your graveyard and only as a sorcery. (If a creature with a finality counter on it would die, exile it instead.)"
+  },
+  {
+    "key": "dsk.rip_spawn_hunter",
+    "scryfall_id": "5f12e3b3-a260-4913-b13a-7fbb753dd702",
+    "name": "Rip, Spawn Hunter",
+    "mana_cost": "{2}{W}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Survivor"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "SecondMain", "whose": "You"},
+          "intervening_if": "SourceTapped",
+          "program": [
+            {
+              "effect": "Reveal",
+              "what": {"LibraryTop": {"value": "Property", "of": "This", "property": "Power"}}
+            },
+            {
+              "effect": "SelectCards",
+              "from": "CardsThisWay",
+              "predicate": {"any_of": [{"card_type": "Creature"}, {"subtype": "Vehicle"}]},
+              "max": {"value": "Objects", "of": "CardsThisWay"},
+              "distinct_powers": true,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Hand"},
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ],
+              "if_declined": [
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Survival — At the beginning of your second main phase, if Rip is tapped, reveal the top X cards of your library, where X is its power. Put any number of creature and/or Vehicle cards with different powers from among them into your hand. Put the rest on the bottom of your library in a random order."
   },
   {
     "key": "dsk.ripchain_razorkin",

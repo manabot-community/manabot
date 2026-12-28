@@ -1209,6 +1209,14 @@ impl Game {
         self.state.effects.begin_controllers_next_turn(&due);
     }
 
+    /// CR 611.2a, 513.1a: the next end step begins, ending every "until the
+    /// next end step" record before its beginning-of-end-step triggers look.
+    pub(crate) fn end_next_end_step_effects(&mut self) {
+        if self.end_effects(|effect| effect.duration == EffectDuration::UntilNextEndStep) {
+            self.refresh_control();
+        }
+    }
+
     /// `player`'s turn begins: their "until your next turn" records and
     /// delayed triggers end.
     pub(crate) fn end_until_your_next_turn_effects(&mut self, player: PlayerId) {

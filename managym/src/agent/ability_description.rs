@@ -1335,6 +1335,7 @@ fn keyword_action_text(who: Actor, action: KeywordAction) -> String {
         KeywordAction::Scry => ("scry", "scries"),
         KeywordAction::Proliferate => ("proliferate", "proliferates"),
         KeywordAction::Surveil => ("surveil", "surveils"),
+        KeywordAction::ManifestDread => ("manifest dread", "manifests dread"),
         KeywordAction::Connive => ("connive", "connives"),
         KeywordAction::Investigate => ("investigate", "investigates"),
         KeywordAction::Forage => ("forage", "forages"),
@@ -1488,6 +1489,15 @@ fn turn_history_at_least_text(
             "{} exiled from the battlefield under {} control",
             amount("a creature was", "creatures were"),
             possessive
+        ),
+        TurnCount::FaceDownPermanentsEntered => format!(
+            "{} entered the battlefield face down under {} control",
+            amount("a permanent", "permanents"),
+            possessive
+        ),
+        TurnCount::PermanentsTurnedFaceUp => format!(
+            "{subject} turned {} face up",
+            amount("a permanent", "permanents")
         ),
         TurnCount::Descended => format!(
             "{} put into {} graveyard from anywhere",
@@ -1753,6 +1763,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
                             }
                             KeywordAction::Scry => "scried".into(),
                             KeywordAction::Surveil => "surveilled".into(),
+                            KeywordAction::ManifestDread => "manifested dread".into(),
                             KeywordAction::Connive => "connived".into(),
                             KeywordAction::Investigate => "investigated".into(),
                             KeywordAction::Forage => "foraged".into(),
@@ -3720,6 +3731,10 @@ fn turn_history_description(
         TurnCount::CreaturesExiled => by_player("the number of creatures exiled from the battlefield"),
         TurnCount::FoodsSacrificed => by_player("the number of Foods sacrificed"),
         TurnCount::ArtifactsSacrificed => by_player("the number of artifacts sacrificed"),
+        TurnCount::FaceDownPermanentsEntered => {
+            by_player("the number of permanents that entered the battlefield face down")
+        }
+        TurnCount::PermanentsTurnedFaceUp => by_player("the number of permanents turned face up"),
         TurnCount::Descended => {
             by_player("the number of permanent cards put into a graveyard from anywhere")
         }
@@ -4795,7 +4810,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 _ => format!("Discard {cards} at random"),
             }
         },
-        SelectObjects { from, predicate, max_mana_value, max_total_mana_value, exact_mana_value, slots, min, max, distinct_names, random, effects, if_declined, .. } => {
+        SelectObjects { from, predicate, max_mana_value, max_total_mana_value, exact_mana_value, slots, min, max, distinct_names, distinct_powers, random, effects, if_declined, .. } => {
             let mut wanted = if *random {
                 match max {
                     EffectValue::Fixed(1) => with_indefinite_article(&predicate_description(predicate, "card")),
@@ -4808,6 +4823,9 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             };
             if *distinct_names {
                 wanted.push_str(" with different names");
+            }
+            if *distinct_powers {
+                wanted.push_str(" with different powers");
             }
             for (limit, property, comparison) in [
                 (max_mana_value, "mana value", " or less"),
@@ -5529,6 +5547,7 @@ fn duration_text(duration: EffectDuration) -> &'static str {
         EffectDuration::Indefinite => "",
         EffectDuration::WhileAttached => " while attached",
         EffectDuration::WhileYouControlSource => " for as long as you control this",
+        EffectDuration::UntilNextEndStep => " until the next end step",
         EffectDuration::UntilYourNextTurn => " until your next turn",
         EffectDuration::UntilEndOfYourNextTurn => " until the end of your next turn",
         EffectDuration::UntilSourceCastFromExile => " until the source card is cast from exile",

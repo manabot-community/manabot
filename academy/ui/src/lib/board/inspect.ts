@@ -24,6 +24,7 @@ export interface PtProvenance {
 const DURATIONS: Record<string, string> = {
   EndOfTurn: 'until end of turn',
   EndOfCombat: 'until end of combat',
+  UntilNextEndStep: 'until the next end step',
   UntilEndOfYourNextTurn: 'until the end of your next turn',
   UntilSourceCastFromExile: 'until its source card is cast from exile',
   ControllersNextUntapStep: "through its controller's next untap step",
