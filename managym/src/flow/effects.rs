@@ -16,6 +16,7 @@
 //     control, then their untap step phases their permanents in (CR 702.26a).
 
 use crate::{
+    agent::action::AgentError,
     experience::PresentationRule,
     flow::{
         game::Game,
@@ -981,22 +982,23 @@ impl Game {
     }
 
     /// CR 119.4, 118.11: callers have already checked the life total.
-    pub(crate) fn pay_life(&mut self, player: PlayerId, life: u32) {
+    pub(crate) fn pay_life(&mut self, player: PlayerId, life: u32) -> Result<(), AgentError> {
         if life == 0 {
-            return;
+            return Ok(());
         }
         if self
             .library_for_life(player)
             .is_some_and(|size| size >= life)
         {
-            self.exile_for_life(player, life);
+            self.exile_for_life(player, life)?;
         } else {
-            self.change_life(player, -(life as i32));
+            self.change_life(player, -(life as i32))?;
         }
+        Ok(())
     }
 
     /// CR 614.1a, 701.10: exile the top cards simultaneously.
-    pub(super) fn exile_for_life(&mut self, player: PlayerId, life: u32) {
+    pub(super) fn exile_for_life(&mut self, player: PlayerId, life: u32) -> Result<(), AgentError> {
         let moves = self
             .library_top_objects(player, life as usize)
             .into_iter()
@@ -1004,8 +1006,9 @@ impl Game {
                 self.zone_move_proposal(object, ZoneType::Exile, ZoneEntry::library_top())
             });
         let batch = self.event_batch(EventBinding::None, moves);
-        self.complete_immediate_batch(batch);
+        self.complete_immediate_batch(batch)?;
         self.refresh_visible_cards();
+        Ok(())
     }
 
     /// Whether the permanent is phased out (CR 702.26b): the one authority

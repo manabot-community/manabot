@@ -789,13 +789,15 @@ mod tests {
             .unwrap()
             .object;
         let deal = |game: &mut Game, source, player, combat| {
-            assert!(game.apply_immediate_event(ProposedEvent::Damage {
-                source: Some(source),
-                target: ProposedDamageTarget::Player(PlayerId(player)),
-                amount: 2,
-                combat,
-                cant_be_prevented: false,
-            }));
+            assert!(game
+                .apply_immediate_event(ProposedEvent::Damage {
+                    source: Some(source),
+                    target: ProposedDamageTarget::Player(PlayerId(player)),
+                    amount: 2,
+                    combat,
+                    cant_be_prevented: false,
+                })
+                .unwrap());
         };
         deal(&mut game, knight, 1, false);
         assert!(
@@ -838,25 +840,27 @@ mod tests {
             .as_ref()
             .unwrap()
             .object;
-        assert!(game.change_life(PlayerId(0), 2));
+        assert!(game.change_life(PlayerId(0), 2).unwrap());
         game.draw_cards(PlayerId(0), 1);
         let player = PlayerId(0);
         let hand_card = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
         let discard =
             game.discard_batch(EventBinding::None, DiscardCause::Cost(player), [hand_card]);
-        assert!(game.complete_immediate_batch(discard)[0].committed);
+        assert!(game.complete_immediate_batch(discard).unwrap()[0].committed);
         game.set_day_night(DayNight::Day);
         for target in [
             ProposedDamageTarget::Object(target),
             ProposedDamageTarget::Player(PlayerId(1)),
         ] {
-            assert!(game.apply_immediate_event(ProposedEvent::Damage {
-                source: Some(source),
-                target,
-                amount: 1,
-                combat: true,
-                cant_be_prevented: false,
-            }));
+            assert!(game
+                .apply_immediate_event(ProposedEvent::Damage {
+                    source: Some(source),
+                    target,
+                    amount: 1,
+                    combat: true,
+                    cant_be_prevented: false,
+                })
+                .unwrap());
         }
         check_history_views(&game, &baseline).unwrap();
 
@@ -959,7 +963,9 @@ mod tests {
 
         // The pair and the recipient's damage flag were both resolved by
         // battlefield slot. A later move must not substitute its new object.
-        assert!(game.apply_immediate_event(ProposedEvent::destroy(target)));
+        assert!(game
+            .apply_immediate_event(ProposedEvent::destroy(target))
+            .unwrap());
         assert!(game.state.object_lki.get(target).is_some());
         check_history_views(&game, &baseline).unwrap();
     }
@@ -967,7 +973,7 @@ mod tests {
     #[test]
     fn rejects_ledger_faults_before_comparing_the_views() {
         let (mut game, baseline) = board();
-        assert!(game.change_life(PlayerId(0), 1));
+        assert!(game.change_life(PlayerId(0), 1).unwrap());
         game.draw_cards(PlayerId(0), 1);
         game.set_day_night(DayNight::Day);
         let player = PlayerId(0);
@@ -1066,7 +1072,7 @@ mod tests {
         let (mut game, baseline) = board();
         let active = game.active_player();
         game.set_player_speed(active, 1);
-        assert!(game.change_life(PlayerId(1 - active.0), -1));
+        assert!(game.change_life(PlayerId(1 - active.0), -1).unwrap());
         game.process_game_events();
         assert!(game.state.turn.history[active.0].speed_trigger_fired);
         check_history_views(&game, &baseline).unwrap();
@@ -1075,7 +1081,7 @@ mod tests {
     #[test]
     fn checks_previous_turn_after_current_turn_resets() {
         let (mut game, baseline) = board();
-        assert!(game.change_life(PlayerId(0), -2));
+        assert!(game.change_life(PlayerId(0), -2).unwrap());
         for _ in 0..24 {
             if game.state.turn.turn_number > 1 {
                 break;

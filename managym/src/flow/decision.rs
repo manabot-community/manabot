@@ -4,6 +4,9 @@
 // action arrives. The suspended state (remaining effects + the pending
 // decision) lives on GameState so clones/forks carry it.
 
+mod program;
+pub(crate) use program::{Block, BlockReturn, FrameProgram};
+
 use crate::state::bound_program::{ClauseId, ClauseLayout};
 use crate::state::card::SpellProfile;
 #[cfg(test)]
@@ -155,16 +158,13 @@ pub struct PendingManaOutput {
     pub(crate) spent: PaymentReceipt,
     pub(crate) output: Effect,
     pub(crate) suffix: Vec<Effect>,
-    pub(crate) caller: EffectFrame,
+    #[serde(skip)]
     pub(crate) resume: Option<Box<Decision>>,
 }
 
-/// The caller awaiting a frame's completion. A child owns exactly one return
-/// destination; unfinished effects never grant priority or expose a saved
-/// decision. Spells and abilities leave the stack as their final step
-/// (CR 608.2m/n).
+/// Finalization shared by the entire execution (CR 608.2m/n).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
-pub enum FrameCompletion {
+pub enum RootCompletion {
     /// CR 116.2g: committed payment for a revealed companion.
     TakeCompanion(CardId),
     /// A root frame with no stack object restarts the priority round.
@@ -186,9 +186,6 @@ pub enum FrameCompletion {
         card: CardId,
         from: Option<ZoneType>,
     },
-    StateBased {
-        next: Box<FrameCompletion>,
-    },
     /// After stack exile, finish state-based actions before starting cleanup.
     EndTurn,
     /// Reserve the selected discard or sacrifice for exile once it reaches
@@ -201,14 +198,9 @@ pub enum FrameCompletion {
         )]
         delve: Option<ObjectId>,
     },
-    /// A discard paid during resolution belongs to this saved caller.
-    DiscardDuringResolution(Box<SuspendedResolution>),
     /// The spell's whole cost is paid; `payment.receipt` is what it actually
     /// took (CR 601.2h).
-    Paid {
-        player: PlayerId,
-        payment: Payment,
-    },
+    Paid { player: PlayerId, payment: Payment },
     Activated {
         ability: crate::state::stack_object::ActivatedAbilityOnStack,
         source_after_cost: Option<ObjectId>,
@@ -218,40 +210,6 @@ pub enum FrameCompletion {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         exhaust: bool,
     },
-    /// Read the mana output after all counter and sacrifice costs commit.
-    ManaOutput(Box<PendingManaOutput>),
-    /// An iteration child returns to its interrupted scope.
-    Frame(Box<EffectFrame>),
-    /// Resume after the face-down entry, retaining its move result.
-    Manifested(Box<EffectFrame>),
-    /// After this connive finishes, choose from the remaining permanents (CR 701.50c).
-    Connive {
-        #[serde(skip_serializing_if = "is_one")]
-        count: i32,
-        frame: Box<EffectFrame>,
-        #[serde(serialize_with = "crate::state::game_object::exact")]
-        remaining: Vec<ObjectId>,
-    },
-    /// A selection's scope returns to its caller. When the caller is one
-    /// pass of a repeated process, what the selection moved is that pass's
-    /// movement ("you may put a land card ... If you do, ... repeat this
-    /// process"); any other caller keeps its own latest movement.
-    Selection(Box<EffectFrame>),
-    /// One pass of a repeated process (`Effect::RepeatWhile`) returns to
-    /// its caller.
-    /// Forks share the suspended prefix until a branch resumes or rebinds it.
-    Pass(Arc<EffectFrame>),
-    /// Publish the resolution payment after its sacrifice batch and any followups.
-    ResolutionPayment(Box<EffectFrame>),
-    /// Announce a completed rules operation before resuming its caller.
-    /// Keyword events happen after every selection and ordering choice.
-    Event {
-        event: GameEvent,
-        frame: Box<EffectFrame>,
-    },
-    /// Cost effects finish before the saved caller decision becomes available.
-    /// Its frame, output and parent payment remain owned here across choices.
-    Decision(Box<SuspendedResolution>),
     /// Spells: remove the stack object, then put the card into the
     /// battlefield (permanents) or graveyard, through the ordinary entry
     /// batch and its replacement choices, then announce the resolution. A
@@ -266,78 +224,153 @@ pub enum FrameCompletion {
     },
 }
 
-impl FrameCompletion {
-    /// The completion of the whole spell or ability this scope belongs to.
-    pub(super) fn root(&self) -> &Self {
-        match self {
-            Self::Frame(parent)
-            | Self::Manifested(parent)
-            | Self::Selection(parent)
-            | Self::Connive { frame: parent, .. }
-            | Self::Event { frame: parent, .. } => parent.completion.root(),
-            Self::Pass(parent) => parent.completion.root(),
-            root => root,
-        }
-    }
+/// The work owed when a child finishes. The caller itself stays on the stack.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ReturnAction {
+    Root,
+    StateBased,
+    Return,
+    Manifested,
+    Connive {
+        count: i32,
+        remaining: Vec<ObjectId>,
+    },
+    Selection {
+        in_colors: bool,
+    },
+    Pass,
+    ResolutionPayment,
+    Event(GameEvent),
+    Resume(Box<Decision>),
+    DiscardDuringResolution(Box<Decision>),
+    ManaOutput(Box<PendingManaOutput>),
+}
 
-    /// Child effect scopes resolve the same ability as their parent. Costs
-    /// and replacement procedures are separate work, even with a saved caller.
-    pub(super) fn resolving_ability(&self) -> Option<PublicId> {
+impl ReturnAction {
+    pub(crate) fn decision(&self) -> Option<&Decision> {
         match self {
-            Self::Ability(id) => Some(*id),
-            Self::Frame(parent)
-            | Self::Manifested(parent)
-            | Self::Selection(parent)
-            | Self::Connive { frame: parent, .. }
-            | Self::Event { frame: parent, .. } => parent.completion.resolving_ability(),
-            Self::Pass(parent) => parent.completion.resolving_ability(),
+            Self::Resume(decision) | Self::DiscardDuringResolution(decision) => Some(decision),
+            Self::ManaOutput(output) => output.resume.as_deref(),
             _ => None,
         }
     }
+}
 
-    /// Whether this completion finishes a whole spell, ability or rule
-    /// batch rather than returning to a caller inside the same resolution.
-    fn ends_instruction(&self) -> bool {
-        match self {
-            Self::Priority
-            | Self::Ability(_)
-            | Self::TurnFaceUp(_)
-            | Self::UnlockDoor { .. }
-            | Self::TakeCompanion(_)
-            | Self::Continue
-            | Self::PlayLand { .. }
-            | Self::EndTurn
-            | Self::Spell { .. } => true,
-            Self::StateBased { .. }
-            | Self::CostStep { .. }
-            | Self::DiscardDuringResolution(_)
-            | Self::Paid { .. }
-            | Self::Activated { .. }
-            | Self::ManaOutput(_)
-            | Self::Frame(_)
-            | Self::Manifested(_)
-            | Self::Connive { .. }
-            | Self::Selection(_)
-            | Self::Pass(_)
-            | Self::ResolutionPayment(_)
-            | Self::Event { .. }
-            | Self::Decision(_) => false,
+/// Keep the active frame inline so an ordinary resolution needs no stack allocation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Execution {
+    pub(crate) active: Frame,
+    pub(crate) callers: Vec<Frame>,
+    pub(crate) root: RootCompletion,
+}
+
+impl std::ops::Deref for Execution {
+    type Target = Frame;
+
+    fn deref(&self) -> &Frame {
+        &self.active
+    }
+}
+
+impl std::ops::DerefMut for Execution {
+    fn deref_mut(&mut self) -> &mut Frame {
+        &mut self.active
+    }
+}
+
+impl From<Frame> for Execution {
+    fn from(active: Frame) -> Self {
+        active.with_root(RootCompletion::Priority)
+    }
+}
+
+/// A borrowed stack prefix for projecting one scope in its caller context.
+#[derive(Clone, Copy)]
+pub(crate) struct FrameRef<'a> {
+    pub(crate) frame: &'a Frame,
+    pub(crate) callers: &'a [Frame],
+    pub(crate) root: &'a RootCompletion,
+}
+
+impl std::ops::Deref for FrameRef<'_> {
+    type Target = Frame;
+    fn deref(&self) -> &Frame {
+        self.frame
+    }
+}
+
+impl<'a> FrameRef<'a> {
+    pub(crate) fn parent(self) -> Option<Self> {
+        let (frame, callers) = self.callers.split_last()?;
+        Some(Self {
+            frame,
+            callers,
+            root: self.root,
+        })
+    }
+
+    /// Costs and saved decisions interrupt the enclosing ability.
+    pub(crate) fn resolution_root(self) -> Option<&'a RootCompletion> {
+        let mut current = self;
+        loop {
+            match current.frame.return_to {
+                ReturnAction::Root => return Some(self.root),
+                ReturnAction::ResolutionPayment
+                | ReturnAction::Resume(_)
+                | ReturnAction::DiscardDuringResolution(_)
+                | ReturnAction::ManaOutput(_)
+                | ReturnAction::StateBased => return None,
+                ReturnAction::Return
+                | ReturnAction::Pass
+                | ReturnAction::Manifested
+                | ReturnAction::Connive { .. }
+                | ReturnAction::Selection { .. }
+                | ReturnAction::Event(_) => current = current.parent()?,
+            }
+        }
+    }
+}
+
+impl Execution {
+    pub(crate) fn current(&self) -> FrameRef<'_> {
+        FrameRef {
+            frame: &self.active,
+            callers: &self.callers,
+            root: &self.root,
         }
     }
 
-    fn then(&mut self, completion: FrameCompletion) {
-        match self {
-            Self::Continue => *self = completion,
-            Self::StateBased { next } => next.then(completion),
-            Self::Frame(frame)
-            | Self::Manifested(frame)
-            | Self::ResolutionPayment(frame)
-            | Self::Event { frame, .. }
-            | Self::Connive { frame, .. } => frame.completion.then(completion),
-            Self::Decision(caller) => caller.frame.completion.then(completion),
-            Self::ManaOutput(output) => output.caller.completion.then(completion),
-            _ => panic!("rule continuation must return to its caller"),
+    pub(crate) fn active_root_mut(&mut self) -> Option<&mut RootCompletion> {
+        matches!(self.return_to, ReturnAction::Root).then_some(&mut self.root)
+    }
+
+    pub(crate) fn active_root(&self) -> Option<&RootCompletion> {
+        matches!(self.return_to, ReturnAction::Root).then_some(&self.root)
+    }
+
+    pub(crate) fn push(&mut self, mut child: Frame, action: ReturnAction) {
+        child.return_to = action;
+        // Most nested resolutions need just one caller. Avoid reserving
+        // four full frames for the first scope.
+        if self.callers.capacity() == 0 {
+            self.callers.reserve_exact(1);
         }
+        self.callers
+            .push(std::mem::replace(&mut self.active, child));
+    }
+
+    /// Spliced text runs after the current segment, before its caller.
+    pub(super) fn append_segment(&mut self, mut segment: Frame) {
+        segment.return_to = std::mem::replace(&mut self.return_to, ReturnAction::Return);
+        self.callers.push(segment);
+    }
+
+    fn pop(&mut self) -> Result<Frame, AgentError> {
+        let parent = self
+            .callers
+            .pop()
+            .ok_or_else(|| AgentError("missing resolution caller".into()))?;
+        Ok(std::mem::replace(&mut self.active, parent))
     }
 }
 
@@ -470,7 +503,7 @@ impl std::ops::Deref for FrameCaptures {
 }
 
 impl FrameCaptures {
-    fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.bindings.is_empty()
     }
     pub(crate) fn push(&mut self, binding: ObjectBinding) {
@@ -482,251 +515,204 @@ impl FrameCaptures {
     }
 }
 
-/// Everything a resolving spell/ability needs while its effects execute,
-/// including what's left to do if it suspends for a decision.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
-pub struct EffectFrame {
+/// Invocation metadata shared by scopes of one spell or ability.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FrameEnv {
     /// Original dynamically granted program, retained across branch selection.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub program: Vec<Effect>,
-    #[serde(rename = "copy_ability", skip_serializing_if = "Option::is_none")]
     pub copiable_ability: Option<Arc<CopyException>>,
-    /// The current instruction owns this batch through replacement and child choices.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) batch: Option<EventBatch>,
-    /// An iteration owns its remaining subjects while one child scope runs.
-    /// Boxed to stay within `TrackedState`'s inline footprint ceiling.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub iteration: Option<Box<TargetIteration>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) mana_split: Option<Box<super::resolution::ManaSplit>>,
-    /// Exact subjects captured at delayed-trigger creation, independent of event context.
-    #[serde(skip_serializing_if = "FrameCaptures::is_empty")]
-    pub remembered: FrameCaptures,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub inherited_from: Option<crate::state::card::CardDefId>,
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub source_transforms: u32,
     /// The single exact source, inherited unchanged by child scopes.
-    #[serde(
-        flatten,
-        serialize_with = "crate::state::game_object::serialize_frame_source"
-    )]
     pub source_identity: Option<crate::state::game_object::AbilitySource>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub follows_departure: bool,
-    /// The player the effects resolve for ("you").
-    pub controller: PlayerId,
     /// The spell or ability's controller when an instruction acts for a different player.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub resolving_controller: Option<PlayerId>,
+    pub resolving_controller: PlayerId,
     /// For triggered abilities: how many times this ability has resolved
     /// this turn, counting this resolution. Zero for spells and activated
     /// abilities.
     pub resolutions_this_turn: u32,
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub triggering_amount: i32,
     /// Modes chosen for the spell that fired this cast trigger (CR 700.2d).
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub triggering_modes: u8,
-    #[serde(
-        flatten,
-        serialize_with = "crate::state::stack_object::AnnouncedCosts::serialize_choices"
-    )]
     pub announced_costs: crate::state::stack_object::AnnouncedCosts,
     /// CR 601.2i: the spell's "as you cast" condition held as it was cast.
-    #[serde(
-        rename = "cast_condition_met",
-        skip_serializing_if = "crate::state::is_zero"
-    )]
     pub cast_conditions: crate::state::bound_program::CastConditions,
     /// The resolving spell's or ability's announced X; 0 without one.
     pub x: i32,
-    /// Payments made by the resolving repeatable `OptionalPayment` (CR 118.12).
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
-    pub times_paid: i32,
     /// What was paid to cast the resolving spell, to cast the permanent whose
     /// entering triggered the resolving ability, or to activate the
     /// resolving ability; empty otherwise.
-    #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
     pub spent: PaymentReceipt,
-    /// Excess damage (CR 120.4a) the latest damage instruction dealt to its
-    /// creature, read by a later "the excess damage dealt this way".
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
-    pub excess_damage: i32,
-    /// Committed loss across all players in the scope's latest LoseLife.
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
-    pub life_lost: i32,
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
-    pub cards_drawn: i32,
-    /// Counters actually removed by this scope's `RemoveCounters`
-    /// instructions; a child scope starts its own count.
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
-    pub counters_removed: i32,
-    /// Counters the scope's latest `MoveCounters` actually moved (CR 122.5).
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
-    pub counters_moved: i32,
-    /// Spells and abilities the scope's latest `Counter` actually countered.
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
-    pub countered: i32,
-    /// Controllers of the abilities the scope's `Counter` removed from the
-    /// stack, so "its controller" still finds them (CR 608.2h).
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub countered_abilities: Vec<(PublicId, PlayerId)>,
-    /// Exact permanent sources of abilities countered by the latest instruction (CR 113.7a).
-    #[serde(
-        skip_serializing_if = "Vec::is_empty",
-        serialize_with = "crate::state::game_object::exact"
-    )]
-    pub countered_ability_sources: Vec<ObjectId>,
     /// Inside a draw or connive replacement's instructions: the replacements
     /// already applied to the event they replace, which never apply to the
     /// events those instructions make (CR 614.5).
-    #[serde(rename = "draw_applied", skip_serializing_if = "Option::is_none")]
-    pub(crate) applied_replacements: Option<Box<Vec<crate::flow::proposed_event::ReplacementId>>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) chosen_value: Option<Box<ValueChoice>>,
-    #[serde(skip_serializing_if = "is_no_player")]
-    pub(crate) accepting: [bool; 2],
-    /// The objects discarded, milled or revealed by the latest such instruction.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[serde(serialize_with = "crate::state::game_object::exact")]
-    pub this_way: Vec<ObjectId>,
-    /// Cards discarded this way into a library unrevealed. They count, but
-    /// have no characteristics for an effect to match (CR 701.9c).
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub hidden_this_way: Vec<ObjectId>,
-    /// The permanents the latest damage instruction dealt damage to.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[serde(serialize_with = "crate::state::game_object::exact")]
-    pub damaged: Vec<ObjectId>,
-    /// The players the latest damage instruction dealt damage to.
-    #[serde(skip_serializing_if = "is_no_player")]
-    pub(crate) damaged_players: [bool; 2],
-    /// Exact objects selected by the enclosing selection operation.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[serde(serialize_with = "crate::state::game_object::exact")]
-    pub selected: Vec<ObjectId>,
-    /// Exact objects from the enclosing selection's `from` domain that were
-    /// not chosen (`ObjectSelector::Unselected`).
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[serde(serialize_with = "crate::state::game_object::exact")]
-    pub unselected: Vec<ObjectId>,
-    /// Private membership from which the selected exact objects were chosen.
-    /// The decision and its child scopes share the immutable source predicate.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub selected_from: Option<Arc<ZoneSelection>>,
-    /// The objects the resolution's latest `Move` or `Sacrifice` moved, as
-    /// they now exist ("it", "if you do").
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[serde(serialize_with = "crate::state::game_object::exact")]
-    pub moved: Vec<ObjectId>,
-    /// One pre-move battlefield appearance per committed departure, including melds.
-    #[serde(skip_serializing_if = "<[_]>::is_empty")]
-    pub(crate) moved_from: Arc<[RetainedDeparture]>,
-    /// Characteristic-defined power and toughness of graveyard cards this
-    /// resolution moved, as they last existed there (CR 608.2h, 604.3).
-    #[serde(skip_serializing_if = "<[_]>::is_empty")]
-    pub(crate) departed_pt: Arc<[DepartedPt]>,
-    /// Whether `Effect::Reveal` revealed the `selected` objects; a later
-    /// placement of one on top of its library keeps it public ("reveal it,
-    /// then shuffle and put that card on top"). Inline as a flag: the frame
-    /// is part of `GameState`'s size budget.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub selected_revealed: bool,
-    /// The enclosing selection looked at exactly the top card of a library
-    /// (`LibraryTop` of one), so revealing what it selected discloses that
-    /// card's position. A nested selection names its own pool, never this.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub selected_library_top: bool,
-    /// CR 101.4: each player chose among the objects they control, so the
-    /// object's controller (not the resolving player) performed what is done to
-    /// it, e.g. tapping it (CR 701.26a).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub selected_by_each: bool,
-    /// Coins that came up heads in the scope's latest flip (CR 705.1).
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
-    pub heads: i32,
-    /// The scope's latest die roll result (CR 706.2).
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
-    pub die_result: i32,
-    /// Whether the scope's latest `PutCounters` placed a counter on any
-    /// permanent or player (`Condition::CountersPut`).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub counters_put: bool,
-    /// The permanents among those recipients (CR 122.6). Both accumulate
-    /// across the instructions of a running `ForEachColor`.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub counters_put_on: Vec<ObjectId>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub iterating_colors: bool,
-    /// The permanent the resolving player chose for the instruction now
-    /// running over a `Chosen` selector; cleared once it has run.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(serialize_with = "crate::state::game_object::exact")]
-    pub chosen: Option<ObjectId>,
-    /// All exact objects from the latest creation, including replacement
-    /// multiplicity. A following "that token" refers to the whole result.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[serde(serialize_with = "crate::state::game_object::exact")]
-    pub created: Vec<ObjectId>,
-    /// The Army the scope's latest amass chose (CR 701.47c).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(serialize_with = "crate::state::game_object::exact")]
-    pub amassed: Option<ObjectId>,
-    /// Chosen slots, with eligibility retained across instructions and choices.
-    #[serde(flatten)]
-    pub targets: FrameTargets,
+    pub(crate) applied_replacements: Option<Vec<crate::flow::proposed_event::ReplacementId>>,
     /// Trigger-context object: the triggering event's object, never a chosen
     /// target or the source's attachment.
-    #[serde(rename = "context_target")]
     pub context: Option<Target>,
     /// The exact object an activated Aura or Equipment ability's source was
     /// attached to as it was activated (CR 602.2, last known information once
     /// the source has left). Triggered abilities leave it empty and read the
     /// source's attachment at resolution.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(serialize_with = "crate::state::game_object::exact")]
     pub attached: Option<ObjectId>,
     /// The host an Aura entered attached to, for its own enters trigger.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(serialize_with = "crate::state::game_object::exact")]
     pub entered_attached_to: Option<ObjectId>,
     /// The trigger's player ("they": the caster of the triggering spell).
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub triggering_player: Option<PlayerId>,
     /// What the triggering attacker was attacking (CR 508.1, 608.2c).
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub attacked: Option<crate::state::game_object::AttackTarget>,
     /// The exact object that granted the resolving ability (CR 400.7: once
     /// it leaves the battlefield, references to it find nothing).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(serialize_with = "crate::state::game_object::exact")]
     pub grantor: Option<ObjectId>,
     /// The resolving triggered ability's per-turn identity. The canonical frame
     /// writes its slot here; the source, printed face and grant are adjacent.
-    #[serde(
-        rename = "ability",
-        skip_serializing_if = "Option::is_none",
-        serialize_with = "serialize_ability_index"
-    )]
     pub ability_key: Option<crate::state::ability::AbilityKey>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub ability_face: Option<crate::state::card::CardDefId>,
     /// CR 607.5: the Layer-6 acquiring effect that granted or inherited the
     /// resolving ability, or `None` for printed / Layer-1 copied abilities.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub acquired: Option<crate::state::ability::GrantKey>,
-    /// Effects still to execute.
-    pub queue: VecDeque<Effect>,
-    pub completion: FrameCompletion,
 }
 
-fn serialize_ability_index<S: serde::Serializer>(
-    key: &Option<crate::state::ability::AbilityKey>,
-    serializer: S,
-) -> Result<S::Ok, S::Error> {
-    serde::Serialize::serialize(&key.map(|key| key.slot.index()), serializer)
+impl FrameEnv {
+    pub(crate) fn new(resolving_controller: PlayerId) -> Self {
+        Self {
+            program: Vec::new(),
+            copiable_ability: None,
+            inherited_from: None,
+            source_transforms: 0,
+            source_identity: None,
+            follows_departure: false,
+            resolving_controller,
+            resolutions_this_turn: 0,
+            triggering_amount: 0,
+            triggering_modes: 0,
+            announced_costs: Default::default(),
+            cast_conditions: Default::default(),
+            x: 0,
+            spent: Default::default(),
+            applied_replacements: None,
+            context: None,
+            attached: None,
+            entered_attached_to: None,
+            triggering_player: None,
+            attacked: None,
+            grantor: None,
+            ability_key: None,
+            ability_face: None,
+            acquired: None,
+        }
+    }
+}
+
+/// Bindings inherited by child scopes.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FrameScope {
+    /// Exact subjects captured at delayed-trigger creation, independent of event context.
+    pub remembered: FrameCaptures,
+    pub chosen_value: Option<Box<ValueChoice>>,
+    pub accepting: [bool; 2],
+    /// Exact objects selected by the enclosing selection operation.
+    pub selected: Vec<ObjectId>,
+    /// Exact objects from the enclosing selection's `from` domain that were
+    /// not chosen (`ObjectSelector::Unselected`).
+    pub unselected: Vec<ObjectId>,
+    /// Private membership from which the selected exact objects were chosen.
+    /// The decision and its child scopes share the immutable source predicate.
+    pub selected_from: Option<Arc<ZoneSelection>>,
+    /// Whether `Effect::Reveal` revealed the `selected` objects; a later
+    /// placement of one on top of its library keeps it public ("reveal it,
+    /// then shuffle and put that card on top").
+    pub selected_revealed: bool,
+    /// The enclosing selection looked at exactly the top card of a library
+    /// (`LibraryTop` of one), so revealing what it selected discloses that
+    /// card's position. A nested selection names its own pool, never this.
+    pub selected_library_top: bool,
+    /// CR 101.4: each player chose among the objects they control, so the
+    /// object's controller (not the resolving player) performed what is done to
+    /// it, e.g. tapping it (CR 701.26a).
+    pub selected_by_each: bool,
+    /// All exact objects from the latest creation, including replacement
+    /// multiplicity. A following "that token" refers to the whole result.
+    pub created: Vec<ObjectId>,
+}
+
+/// Instruction results local to one scope.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FrameResults {
+    /// Payments made by the resolving repeatable `OptionalPayment` (CR 118.12).
+    pub times_paid: i32,
+    /// Excess damage (CR 120.4a) the latest damage instruction dealt to its
+    /// creature, read by a later "the excess damage dealt this way".
+    pub excess_damage: i32,
+    /// Committed loss across all players in the scope's latest LoseLife.
+    pub life_lost: i32,
+    pub cards_drawn: i32,
+    /// Counters actually removed by this scope's `RemoveCounters`
+    /// instructions; a child scope starts its own count.
+    pub counters_removed: i32,
+    /// Counters the scope's latest `MoveCounters` actually moved (CR 122.5).
+    pub counters_moved: i32,
+    /// Spells and abilities the scope's latest `Counter` actually countered.
+    pub countered: i32,
+    /// Controllers of the abilities the scope's `Counter` removed from the
+    /// stack, so "its controller" still finds them (CR 608.2h).
+    pub countered_abilities: Vec<(PublicId, PlayerId)>,
+    /// Exact permanent sources of abilities countered by the latest instruction (CR 113.7a).
+    pub countered_ability_sources: Vec<ObjectId>,
+    /// The objects discarded, milled or revealed by the latest such instruction.
+    pub this_way: Vec<ObjectId>,
+    /// Cards discarded this way into a library unrevealed. They count, but
+    /// have no characteristics for an effect to match (CR 701.9c).
+    pub hidden_this_way: Vec<ObjectId>,
+    /// The permanents the latest damage instruction dealt damage to.
+    pub damaged: Vec<ObjectId>,
+    /// The players the latest damage instruction dealt damage to.
+    pub damaged_players: [bool; 2],
+    /// The objects the resolution's latest `Move` or `Sacrifice` moved, as
+    /// they now exist ("it", "if you do").
+    pub moved: Vec<ObjectId>,
+    /// One pre-move battlefield appearance per committed departure, including melds.
+    pub(crate) moved_from: Arc<[RetainedDeparture]>,
+    /// Characteristic-defined power and toughness of graveyard cards this
+    /// resolution moved, as they last existed there (CR 608.2h, 604.3).
+    pub(crate) departed_pt: Arc<[DepartedPt]>,
+    /// Coins that came up heads in the scope's latest flip (CR 705.1).
+    pub heads: i32,
+    /// The scope's latest die roll result (CR 706.2).
+    pub die_result: i32,
+    /// Whether the scope's latest `PutCounters` placed a counter on any
+    /// permanent or player (`Condition::CountersPut`).
+    pub counters_put: bool,
+    /// The permanents among those recipients (CR 122.6). Both accumulate
+    /// across the instructions of a running `ForEachColor`.
+    pub counters_put_on: Vec<ObjectId>,
+    /// The permanent the resolving player chose for the instruction now
+    /// running over a `Chosen` selector; cleared once it has run.
+    pub chosen: Option<ObjectId>,
+    /// The Army the scope's latest amass chose (CR 701.47c).
+    pub amassed: Option<ObjectId>,
+}
+
+/// Retained progress of a resolving spell or ability.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Frame {
+    pub env: Arc<FrameEnv>,
+    pub(crate) scope: Option<Box<FrameScope>>,
+    pub(crate) results: Option<Box<FrameResults>>,
+    /// The current instruction owns this batch through replacement and child choices.
+    pub(crate) batch: Option<EventBatch>,
+    /// The loop remains visible on its owner before and between child scopes.
+    pub(crate) iteration: Option<Box<TargetIteration>>,
+    pub(crate) mana_split: Option<Box<super::resolution::ManaSplit>>,
+    /// The player the effects resolve for ("you").
+    pub actor: PlayerId,
+    /// Chosen slots, with eligibility retained across instructions and choices.
+    pub targets: FrameTargets,
+    /// Effects still to execute.
+    pub(crate) program: FrameProgram,
+    pub(crate) blocks: Vec<Block>,
+    pub(crate) return_to: ReturnAction,
 }
 
 /// Runtime progress through one authored `ForEachTarget`, not another program.
@@ -752,30 +738,17 @@ impl serde::Serialize for TargetIteration {
     }
 }
 
-fn is_no_player(seats: &[bool; 2]) -> bool {
-    !seats.iter().any(|&seat| seat)
-}
-
-impl EffectFrame {
+impl Frame {
     pub fn source(&self) -> Option<ObjectId> {
-        self.source_identity.map(|source| source.object())
+        self.env.source_identity.map(|source| source.object())
     }
     pub fn source_ref(&self) -> Option<ObjectId> {
-        self.source_identity.and_then(|source| source.reference())
+        self.env
+            .source_identity
+            .and_then(|source| source.reference())
     }
-    /// The spell or ability retains its controller inside ForPlayer.
-    pub(crate) fn effect_controller(&self) -> PlayerId {
-        self.resolving_controller.unwrap_or(self.controller)
-    }
-
-    pub(crate) fn resolve_for(&mut self, player: PlayerId) {
-        let controller = self.effect_controller();
-        self.controller = player;
-        self.resolving_controller = (player != controller).then_some(controller);
-    }
-
     pub(crate) fn bind_source(&mut self, source: Option<ObjectId>, reference: Option<ObjectId>) {
-        self.source_identity = AbilitySource::optional(source, reference);
+        self.env_mut().source_identity = AbilitySource::optional(source, reference);
     }
 
     pub(super) fn at_announcement(
@@ -784,17 +757,20 @@ impl EffectFrame {
         x: i32,
         follows_departure: bool,
     ) -> Self {
-        Self {
-            source_identity,
-            follows_departure,
-            x,
-            ..Self::new(controller, Vec::new())
-        }
+        Self::from_env(
+            FrameEnv {
+                source_identity,
+                follows_departure,
+                x,
+                ..FrameEnv::new(controller)
+            },
+            Vec::new(),
+        )
     }
 
     /// Make `object` the one thing `ObjectSelector::Remembered` names.
     pub(super) fn remember_exact(&mut self, object: ObjectId) {
-        self.remembered = vec![ObjectBinding {
+        self.scope_mut().remembered = vec![ObjectBinding {
             object,
             selection: None,
             known_to: [false; 2],
@@ -802,134 +778,72 @@ impl EffectFrame {
         .into();
     }
 
-    /// Give the current instruction an isolated scope and retain its suffix.
-    /// Completing the scope emits its fact exactly once through `run_frame`.
-    pub(crate) fn complete_with_event(&mut self, event: GameEvent) {
-        let mut child = self.child_scope(Vec::new());
-        // The search the event announces is part of this scope's instruction,
-        // so what the resolution last moved stays readable inside it.
-        child.moved = self.moved.clone();
-        child.moved_from = self.moved_from.clone();
-        let parent = std::mem::replace(self, child);
-        self.completion = FrameCompletion::Event {
-            event,
-            frame: Box::new(parent),
-        };
+    pub(crate) fn with_root(self, root: RootCompletion) -> Execution {
+        Execution {
+            active: self,
+            callers: Vec::new(),
+            root,
+        }
     }
 
     /// A fresh scope with no source, results or stack cleanup. Callers bind
     /// their source and targets; only a root spell supplies finalization.
     pub(crate) fn new(controller: PlayerId, effects: Vec<Effect>) -> Self {
+        Self::from_env(FrameEnv::new(controller), effects)
+    }
+
+    pub(crate) fn from_env(env: impl Into<Arc<FrameEnv>>, effects: Vec<Effect>) -> Self {
+        let env = env.into();
         Self {
-            program: Vec::new(),
-            copiable_ability: None,
+            actor: env.resolving_controller,
+            env,
+            scope: None,
+            results: None,
             batch: None,
             iteration: None,
             mana_split: None,
-            remembered: FrameCaptures::default(),
-            inherited_from: None,
-            source_transforms: 0,
-            source_identity: None,
-            follows_departure: false,
-            controller,
-            resolving_controller: None,
-            resolutions_this_turn: 0,
-            triggering_amount: 0,
-            triggering_modes: 0,
-            announced_costs: Default::default(),
-            cast_conditions: Default::default(),
-            x: 0,
-            times_paid: 0,
-            spent: Default::default(),
-            excess_damage: 0,
-            life_lost: 0,
-            cards_drawn: 0,
-            counters_removed: 0,
-            counters_moved: 0,
-            countered: 0,
-            countered_abilities: Vec::new(),
-            countered_ability_sources: Vec::new(),
-            applied_replacements: None,
-            chosen_value: None,
-            accepting: [false; 2],
-            this_way: Vec::new(),
-            hidden_this_way: Vec::new(),
-            damaged: Vec::new(),
-            damaged_players: [false; 2],
-            selected: Vec::new(),
-            unselected: Vec::new(),
-            selected_revealed: false,
-            selected_library_top: false,
-            selected_by_each: false,
-            heads: 0,
-            die_result: 0,
-            counters_put: false,
-            counters_put_on: Vec::new(),
-            iterating_colors: false,
-            selected_from: None,
-            moved: Vec::new(),
-            moved_from: Arc::default(),
-            departed_pt: Arc::default(),
-            chosen: None,
-            created: Vec::new(),
-            amassed: None,
             targets: FrameTargets::default(),
-            context: None,
-            attached: None,
-            entered_attached_to: None,
-            triggering_player: None,
-            attacked: None,
-            grantor: None,
-            ability_key: None,
-            ability_face: None,
-            acquired: None,
-            queue: effects.into(),
-            completion: FrameCompletion::Priority,
+            program: effects.into(),
+            blocks: Vec::new(),
+            return_to: ReturnAction::Root,
         }
     }
 
-    pub(super) fn child_scope(&self, effects: Vec<Effect>) -> Self {
-        self.child_scope_with_targets(effects, self.targets.clone())
+    /// A new source, announced X or payment receipt belongs only to this invocation.
+    pub(crate) fn env_mut(&mut self) -> &mut FrameEnv {
+        Arc::make_mut(&mut self.env)
     }
 
-    fn child_scope_with_targets(&self, effects: Vec<Effect>, targets: FrameTargets) -> Self {
+    pub(crate) fn scope(&self) -> &FrameScope {
+        static EMPTY: std::sync::LazyLock<FrameScope> =
+            std::sync::LazyLock::new(FrameScope::default);
+        self.scope.as_deref().unwrap_or_else(|| &EMPTY)
+    }
+
+    pub(crate) fn scope_mut(&mut self) -> &mut FrameScope {
+        self.scope.get_or_insert_default()
+    }
+
+    pub(crate) fn results(&self) -> &FrameResults {
+        static EMPTY: std::sync::LazyLock<FrameResults> =
+            std::sync::LazyLock::new(FrameResults::default);
+        self.results.as_deref().unwrap_or_else(|| &EMPTY)
+    }
+
+    pub(crate) fn results_mut(&mut self) -> &mut FrameResults {
+        self.results.get_or_insert_default()
+    }
+
+    pub(super) fn child_scope(&self, effects: Vec<Effect>) -> Self {
+        self.child(effects, self.targets.clone())
+    }
+
+    fn child(&self, effects: Vec<Effect>, targets: FrameTargets) -> Self {
         Self {
-            resolving_controller: self.resolving_controller,
-            program: self.program.clone(),
-            copiable_ability: self.copiable_ability.clone(),
-            selected: self.selected.clone(),
-            unselected: self.unselected.clone(),
-            selected_revealed: self.selected_revealed,
-            selected_library_top: self.selected_library_top,
-            selected_by_each: self.selected_by_each,
-            selected_from: self.selected_from.clone(),
-            chosen_value: self.chosen_value.clone(),
-            accepting: self.accepting,
-            remembered: self.remembered.clone(),
-            inherited_from: self.inherited_from,
-            source_transforms: self.source_transforms,
-            source_identity: self.source_identity,
-            follows_departure: self.follows_departure,
-            resolutions_this_turn: self.resolutions_this_turn,
-            triggering_amount: self.triggering_amount,
-            triggering_modes: self.triggering_modes,
-            announced_costs: self.announced_costs.clone(),
-            cast_conditions: self.cast_conditions,
-            x: self.x,
-            spent: self.spent.clone(),
+            actor: self.actor,
+            scope: self.scope.clone(),
             targets,
-            context: self.context,
-            attached: self.attached,
-            entered_attached_to: self.entered_attached_to,
-            triggering_player: self.triggering_player,
-            attacked: self.attacked,
-            grantor: self.grantor,
-            ability_key: self.ability_key,
-            ability_face: self.ability_face,
-            acquired: self.acquired,
-            applied_replacements: self.applied_replacements.clone(),
-            created: self.created.clone(),
-            ..Self::new(self.controller, effects)
+            ..Self::from_env(Arc::clone(&self.env), effects)
         }
     }
 
@@ -944,48 +858,85 @@ impl EffectFrame {
             game.coverage_entry_value(&batch.events[batch.cursor].event);
             batch.cursor_entry_mut().chosen = Some(Arc::new(value));
         } else {
-            self.chosen_value = Some(Box::new(value));
+            self.scope_mut().chosen_value = Some(Box::new(value));
         }
     }
 
-    /// Run `child` now; this frame continues when it completes.
-    pub(crate) fn enter_child(&mut self, child: Self) {
-        let parent = std::mem::replace(self, child);
-        self.completion = FrameCompletion::Frame(Box::new(parent));
+    pub(crate) fn iterating_colors(&self) -> bool {
+        matches!(self.return_to, ReturnAction::Selection { in_colors: true })
+            || self
+                .blocks
+                .iter()
+                .any(|block| matches!(block.return_to, BlockReturn::NextColor { .. }))
     }
+}
 
+impl<'a> FrameRef<'a> {
     /// A repeat pass inherits its parent's captures. Compare entire bindings
     /// so a replacement witness or changed knowledge is still visited.
-    pub(crate) fn new_captures(&self) -> &[ObjectBinding] {
-        if let FrameCompletion::Pass(parent) = &self.completion {
-            let inherited = self.remembered.inherited;
-            if inherited != 0 {
-                debug_assert_eq!(
-                    self.remembered.strip_prefix(&parent.remembered[..]),
-                    Some(&self.remembered[inherited..])
-                );
-                return &self.remembered[inherited..];
-            }
-            // Rebinding may have changed both frames identically.
-            return self
-                .remembered
-                .strip_prefix(&parent.remembered[..])
-                .unwrap_or(&self.remembered);
+    pub(crate) fn new_captures(self) -> &'a [ObjectBinding] {
+        let remembered = &self.frame.scope().remembered;
+        let (ReturnAction::Pass, Some(parent)) = (&self.frame.return_to, self.callers.last())
+        else {
+            return remembered;
+        };
+        let inherited = remembered.inherited;
+        if inherited != 0 {
+            debug_assert_eq!(
+                remembered.strip_prefix(&parent.scope().remembered[..]),
+                Some(&remembered[inherited..])
+            );
+            return &remembered[inherited..];
         }
-        &self.remembered
+        // Rebinding may have changed both frames identically.
+        remembered
+            .strip_prefix(&parent.scope().remembered[..])
+            .unwrap_or(remembered)
+    }
+}
+
+impl Execution {
+    // A search or selection still reads the last move in its enclosing
+    // instruction (CR 608.2h). A new pass or target starts with no results.
+    fn child_with_movement(&self, effects: Vec<Effect>) -> Frame {
+        let mut child = self.child_scope(effects);
+        if let Some(results) = &self.results {
+            let inherited = child.results_mut();
+            inherited.moved = results.moved.clone();
+            inherited.moved_from = results.moved_from.clone();
+        }
+        child
+    }
+
+    pub(crate) fn complete_with_event(&mut self, event: GameEvent) {
+        self.push(
+            self.child_with_movement(Vec::new()),
+            ReturnAction::Event(event),
+        );
     }
 
     /// Run one pass of a repeated process in its own scope, so the pass's
     /// results, a selection's movement included, are its own.
     pub(crate) fn repeat_pass(&mut self, effects: Vec<Effect>) {
         let child = self.child_scope(effects);
-        let parent = std::mem::replace(self, child);
-        self.remembered.inherited = parent.remembered.len();
-        self.completion = FrameCompletion::Pass(Arc::new(parent));
+        self.push(child, ReturnAction::Pass);
+        if let Some(scope) = &mut self.scope {
+            scope.remembered.inherited = scope.remembered.len();
+        }
     }
 
     pub(crate) fn choose_value_scope(&mut self, effects: Vec<Effect>) {
-        self.enter_child(self.child_scope(effects));
+        self.push(self.child_scope(effects), ReturnAction::Return);
+    }
+
+    /// A surveil batch commits before any pending ordering choice. The saved
+    /// order belongs to the surveil scope, even if another choice intervenes.
+    fn bind_surveilled(&mut self, objects: Vec<ObjectId>) {
+        let destination = match (&self.active.return_to, self.callers.last_mut()) {
+            (ReturnAction::Resume(_), Some(caller)) => caller,
+            _ => &mut self.active,
+        };
+        destination.results_mut().this_way = objects;
     }
 
     pub(crate) fn select_scope(
@@ -995,34 +946,84 @@ impl EffectFrame {
         from: Option<Arc<ZoneSelection>>,
         effects: Vec<Effect>,
     ) {
-        let mut child = self.child_scope(effects);
-        child.selected = selected;
-        child.unselected = unselected;
-        child.selected_revealed = false;
-        child.selected_library_top = false;
-        child.selected_by_each = false;
-        child.selected_from = from;
-        child.iterating_colors = self.iterating_colors;
-        child.counters_put = self.counters_put;
-        child.counters_put_on = self.counters_put_on.clone();
-        // A selection moves nothing itself, so what the resolution last moved
-        // stays readable inside it (CR 608.2h).
-        child.moved = self.moved.clone();
-        child.moved_from = self.moved_from.clone();
-        let parent = std::mem::replace(self, child);
-        self.completion = FrameCompletion::Selection(Box::new(parent));
+        let mut child = self.child_with_movement(effects);
+        let scope = child.scope_mut();
+        scope.selected = selected;
+        scope.unselected = unselected;
+        scope.selected_revealed = false;
+        scope.selected_library_top = false;
+        scope.selected_by_each = false;
+        scope.selected_from = from;
+        if let Some(results) = &self.results {
+            let inherited = child.results_mut();
+            inherited.counters_put = results.counters_put;
+            inherited.counters_put_on = results.counters_put_on.clone();
+        }
+        self.push(
+            child,
+            ReturnAction::Selection {
+                in_colors: self.iterating_colors(),
+            },
+        );
+    }
+
+    fn finish_selection(&mut self, selection: Frame, in_colors: bool) {
+        if let Some(scope) = selection.scope {
+            for binding in scope.remembered.bindings {
+                if !self
+                    .scope()
+                    .remembered
+                    .iter()
+                    .any(|b| b.object == binding.object)
+                {
+                    self.scope_mut().remembered.push(binding);
+                }
+            }
+        }
+        let Some(child) = selection.results else {
+            return;
+        };
+        // A pass can hold several selections (each player's choice). The
+        // loop condition reads the union of every move and departure.
+        if matches!(self.return_to, ReturnAction::Pass) && !child.moved.is_empty() {
+            let parent = self.results_mut();
+            if parent.moved.is_empty() {
+                parent.moved = child.moved;
+                parent.moved_from = child.moved_from;
+            } else {
+                let mut departed = Vec::new();
+                for d in parent.moved_from.iter().chain(child.moved_from.iter()) {
+                    if !departed.contains(&d.object) {
+                        departed.push(d.object);
+                    }
+                }
+                parent.moved_from = departed.into_iter().map(RetainedDeparture::new).collect();
+                for id in child.moved {
+                    if !parent.moved.contains(&id) {
+                        parent.moved.push(id);
+                    }
+                }
+            }
+        }
+        if in_colors {
+            let parent = self.results_mut();
+            parent.counters_put = child.counters_put;
+            parent.counters_put_on = child.counters_put_on;
+        }
     }
 
     /// Start the next child with an isolated result scope. The interrupted
     /// scope keeps its targets, results, suffix and finalization unchanged.
-    fn next_iteration(mut self) -> Self {
-        let iteration = self.iteration.as_mut().expect("pending iteration");
+    fn next_iteration(&mut self) -> bool {
+        let Some(iteration) = self.iteration.as_mut() else {
+            return false;
+        };
         let Some(target) = iteration.remaining.pop_front() else {
             self.iteration = None;
-            return self;
+            return true;
         };
         let effects = iteration.effects.clone();
-        let mut child = self.child_scope_with_targets(
+        let child = self.child(
             effects,
             FrameTargets {
                 slots: vec![ResolutionTarget {
@@ -1032,14 +1033,16 @@ impl EffectFrame {
                 ..Default::default()
             },
         );
-        child.completion = FrameCompletion::Frame(Box::new(self));
-        child
+        self.push(child, ReturnAction::Return);
+        true
     }
+}
 
+impl Frame {
     /// Run a selected branch before the remaining effects, in authored order.
     pub fn prepend_effects(&mut self, effects: impl DoubleEndedIterator<Item = Effect>) {
         for effect in effects.rev() {
-            self.queue.push_front(effect);
+            self.program.edit().push_front(effect);
         }
     }
 
@@ -1087,7 +1090,11 @@ impl EffectFrame {
         let Target::GraveyardCard(object) = target else {
             return None;
         };
-        let departed = self.departed_pt.iter().find(|row| row.object == object)?;
+        let departed = self
+            .results()
+            .departed_pt
+            .iter()
+            .find(|row| row.object == object)?;
         match property {
             ObjectProperty::Power => Some(PropertyValue::Number(departed.power)),
             ObjectProperty::Toughness => Some(PropertyValue::Number(departed.toughness)),
@@ -1102,7 +1109,7 @@ impl EffectFrame {
 }
 
 /// Whether any part of a remaining instruction matches.
-fn queue_reads(queue: &VecDeque<Effect>, matches: fn(&dyn std::any::Any) -> bool) -> bool {
+fn queue_reads(frame: &Frame, matches: fn(&dyn std::any::Any) -> bool) -> bool {
     struct Reads(fn(&dyn std::any::Any) -> bool, bool);
     impl Visitor for Reads {
         fn node(&mut self, node: &dyn std::any::Any) {
@@ -1110,7 +1117,7 @@ fn queue_reads(queue: &VecDeque<Effect>, matches: fn(&dyn std::any::Any) -> bool
         }
     }
     let mut reads = Reads(matches, false);
-    for effect in queue {
+    for effect in frame.remaining() {
         effect.walk(&mut reads);
     }
     reads.1
@@ -1118,8 +1125,8 @@ fn queue_reads(queue: &VecDeque<Effect>, matches: fn(&dyn std::any::Any) -> bool
 
 /// Drawn duplicates remain interchangeable unless a later instruction
 /// refers to the cards drawn this way.
-pub(super) fn reads_moved(queue: &VecDeque<Effect>) -> bool {
-    queue_reads(queue, |node| {
+pub(super) fn reads_moved(frame: &Frame) -> bool {
+    queue_reads(frame, |node| {
         matches!(
             node.downcast_ref::<ObjectSelector>(),
             Some(ObjectSelector::Moved)
@@ -1131,8 +1138,8 @@ pub(super) fn reads_moved(queue: &VecDeque<Effect>) -> bool {
 }
 
 /// "A player dealt damage this way".
-fn reads_damaged_players(queue: &VecDeque<Effect>) -> bool {
-    queue_reads(queue, |node| {
+fn reads_damaged_players(frame: &Frame) -> bool {
+    queue_reads(frame, |node| {
         matches!(
             node.downcast_ref::<PlayerSelector>(),
             Some(PlayerSelector::DamagedThisWay)
@@ -1141,8 +1148,8 @@ fn reads_damaged_players(queue: &VecDeque<Effect>) -> bool {
 }
 
 /// An object's power or toughness.
-pub(super) fn reads_power_or_toughness(queue: &VecDeque<Effect>) -> bool {
-    queue_reads(queue, |node| {
+pub(super) fn reads_power_or_toughness(frame: &Frame) -> bool {
+    queue_reads(frame, |node| {
         matches!(
             node.downcast_ref::<ObjectProperty>(),
             Some(ObjectProperty::Power | ObjectProperty::Toughness)
@@ -1343,7 +1350,7 @@ pub struct TappedForMana {
     pub multiplier: u8,
 }
 
-fn is_one<T: From<u8> + PartialEq>(value: &T) -> bool {
+pub(crate) fn is_one<T: From<u8> + PartialEq>(value: &T) -> bool {
     *value == T::from(1)
 }
 
@@ -2335,14 +2342,15 @@ fn select_objects(
 /// A resolution paused on a decision.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct SuspendedResolution {
-    pub frame: EffectFrame,
+    #[serde(rename = "frame")]
+    pub execution: Execution,
     pub decision: Decision,
 }
 
 /// A borrowed part of the retained caller chain, not a separate rules program.
 #[derive(Clone, Copy)]
 pub(crate) enum ResolutionRef<'a> {
-    Frame(&'a EffectFrame),
+    Frame(FrameRef<'a>),
     Decision(&'a Decision),
 }
 
@@ -2353,7 +2361,7 @@ impl SuspendedResolution {
                 production: ManaProduction::Split { split, .. },
                 ..
             } => Some(split),
-            _ => self.frame.mana_split.as_deref(),
+            _ => self.execution.mana_split.as_deref(),
         }
     }
 
@@ -2374,43 +2382,25 @@ impl SuspendedResolution {
         chain[start..].reverse();
     }
 
-    /// Follow the single caller link from the active frame outwards.
-    pub(crate) fn callers(&self) -> impl Iterator<Item = (&EffectFrame, Option<&Decision>)> {
-        std::iter::successors(Some((&self.frame, Some(&self.decision))), |(frame, _)| {
-            let mut completion = &frame.completion;
-            while let FrameCompletion::StateBased { next } = completion {
-                completion = next;
-            }
-            match completion {
-                FrameCompletion::Frame(parent)
-                | FrameCompletion::Manifested(parent)
-                | FrameCompletion::Selection(parent)
-                | FrameCompletion::ResolutionPayment(parent)
-                | FrameCompletion::Connive { frame: parent, .. }
-                | FrameCompletion::Event { frame: parent, .. } => Some((parent, None)),
-                FrameCompletion::Pass(parent) => Some((parent, None)),
-                FrameCompletion::Decision(caller)
-                | FrameCompletion::DiscardDuringResolution(caller) => {
-                    Some((&caller.frame, Some(&caller.decision)))
-                }
-                FrameCompletion::ManaOutput(output) => {
-                    Some((&output.caller, output.resume.as_deref()))
-                }
-                FrameCompletion::StateBased { .. } => unreachable!(),
-                FrameCompletion::CostStep { .. }
-                | FrameCompletion::Paid { .. }
-                | FrameCompletion::Activated { .. }
-                | FrameCompletion::EndTurn
-                | FrameCompletion::Priority
-                | FrameCompletion::Ability(_)
-                | FrameCompletion::TurnFaceUp(_)
-                | FrameCompletion::UnlockDoor { .. }
-                | FrameCompletion::TakeCompanion(_)
-                | FrameCompletion::PlayLand { .. }
-                | FrameCompletion::Continue
-                | FrameCompletion::Spell { .. } => None,
-            }
-        })
+    /// Each saved decision belongs to the frame immediately below the child
+    /// that interrupted it. Walk from the active frame toward the root.
+    pub(crate) fn callers(
+        &self,
+    ) -> impl DoubleEndedIterator<Item = (FrameRef<'_>, Option<&Decision>)> {
+        let execution = &self.execution;
+        let callers = &execution.callers;
+        let active = (execution.current(), Some(&self.decision));
+        std::iter::once(active).chain(callers.iter().enumerate().rev().map(move |(i, frame)| {
+            let child = callers.get(i + 1).unwrap_or(&execution.active);
+            (
+                FrameRef {
+                    frame,
+                    callers: &callers[..i],
+                    root: &execution.root,
+                },
+                child.return_to.decision(),
+            )
+        }))
     }
 
     fn decision_chain(decision: Option<&Decision>) -> impl Iterator<Item = &Decision> {
@@ -2478,7 +2468,7 @@ impl Game {
                 if !self.can_pay_player_counters(player, kind, count) {
                     return Err(AgentError("unpayable counters".into()));
                 }
-                self.pay_player_counters(player, kind, count);
+                self.pay_player_counters(player, kind, count)?;
                 ValueChoice::Number(count)
             }
             ValueChoiceKind::Opponent => ValueChoice::Opponent(self.next_player(player)),
@@ -2501,7 +2491,7 @@ impl Game {
                 if !self.can_pay_life(player, life) {
                     return Err(AgentError("unpayable life".into()));
                 }
-                self.pay_life(player, life);
+                self.pay_life(player, life)?;
                 ValueChoice::Number(life)
             }
             kind @ (ValueChoiceKind::NoncreatureCardType | ValueChoiceKind::CardType) => {
@@ -2522,29 +2512,29 @@ impl Game {
     }
 
     /// Outermost first, including the caller saved while a nested spell is cast.
-    pub(crate) fn resolution_continuation(&self) -> Vec<ResolutionRef<'_>> {
-        let mut parts = Vec::new();
-        for suspended in self
-            .state
+    pub(super) fn suspended_resolutions(
+        &self,
+    ) -> impl DoubleEndedIterator<Item = &SuspendedResolution> {
+        self.state
             .cast_caller
             .as_deref()
             .into_iter()
             .chain(self.state.suspended_decision.as_ref())
-        {
+    }
+
+    pub(crate) fn resolution_continuation(&self) -> Vec<ResolutionRef<'_>> {
+        let mut parts = Vec::new();
+        for suspended in self.suspended_resolutions() {
             suspended.append_continuation(&mut parts);
         }
         parts
     }
 
-    /// Stack entries for resolving abilities in the caller chain, outermost first.
+    /// An interrupted ability stays on the stack throughout its payment.
     pub(crate) fn resolving_abilities(&self) -> impl DoubleEndedIterator<Item = PublicId> + '_ {
-        self.resolution_continuation()
-            .into_iter()
-            .filter_map(|part| match part {
-                ResolutionRef::Frame(EffectFrame {
-                    completion: FrameCompletion::Ability(id),
-                    ..
-                }) => Some(*id),
+        self.suspended_resolutions()
+            .filter_map(|suspended| match suspended.execution.root {
+                RootCompletion::Ability(id) => Some(id),
                 _ => None,
             })
     }
@@ -2609,7 +2599,7 @@ impl Game {
         &mut self,
         mut walk: SelectionWalk,
         effects: Vec<Effect>,
-        frame: &mut EffectFrame,
+        frame: &mut Execution,
     ) -> Option<Decision> {
         let has_categories = !walk.card_types.is_empty() || !walk.subtypes.is_empty();
         while let Some(&player) = walk.waiting.first() {
@@ -2707,11 +2697,7 @@ impl Game {
                     } else {
                         SelectionOrigin::Other
                     },
-                    player: if walk.by_you {
-                        frame.controller
-                    } else {
-                        player
-                    },
+                    player: if walk.by_you { frame.actor } else { player },
                     from: from_hand.then(|| {
                         SelectionDomain::Zone(Arc::new(ZoneSelection {
                             owner: player,
@@ -2764,7 +2750,7 @@ impl Game {
         unchosen.retain(|object| !chosen.contains(object));
         unchosen.retain(|object| seen.insert(*object));
         frame.select_scope(chosen, unchosen, None, effects);
-        frame.selected_by_each = by_each;
+        frame.scope_mut().selected_by_each = by_each;
         None
     }
 
@@ -2848,9 +2834,9 @@ impl Game {
         candidates
     }
 
-    pub(super) fn controls_army(&self, frame: &EffectFrame) -> bool {
+    pub(super) fn controls_army(&self, frame: &Frame) -> bool {
         let army = CardPredicate::army_creature();
-        self.iter_battlefield_permanents(frame.controller)
+        self.iter_battlefield_permanents(frame.actor)
             .any(|id| self.permanent_matches_predicate(id, &army, Asker::Frame(frame)))
     }
 
@@ -2886,14 +2872,14 @@ impl Game {
         &mut self,
         owner: PlayerId,
         hand_exiles: Option<u16>,
-        mut frame: EffectFrame,
-    ) {
+        mut frame: Execution,
+    ) -> Result<(), AgentError> {
         self.shuffle_library(owner);
         // Keep draw replacements on the suspended spell's frame.
         if let Some(count) = hand_exiles.filter(|&count| count > 0) {
             frame.batch = Some(self.draw_instruction(&frame, [(owner, usize::from(count))], false));
         }
-        self.run_frame(frame);
+        self.run_execution(frame)
     }
 
     fn named_search_match(&self, object: ObjectId, name: Option<&str>) -> bool {
@@ -2917,34 +2903,43 @@ impl Game {
             .collect()
     }
 
-    pub(crate) fn suspend_rule_decision(&mut self, decision: Decision) {
+    pub(super) fn suspend_resolution(&mut self, execution: Execution, decision: Decision) {
         *self.state.suspended_decision_mut() = Some(SuspendedResolution {
-            frame: EffectFrame {
-                completion: FrameCompletion::Continue,
-                ..EffectFrame::new(decision.player(), Vec::new())
-            },
+            execution,
             decision,
         });
     }
 
+    pub(crate) fn suspend_rule_decision(&mut self, decision: Decision) {
+        let frame = Frame::new(decision.player(), Vec::new()).with_root(RootCompletion::Continue);
+        self.suspend_resolution(frame, decision);
+    }
+
     /// Finish the instruction's batch before exposing its next decision.
-    /// Without a next decision, the frame runs the batch and its remaining effects.
-    pub(crate) fn continue_resolution(&mut self, mut frame: EffectFrame, next: Option<Decision>) {
-        match next {
-            Some(decision) => {
-                if let Some(batch) = frame.batch.take() {
-                    let child = EffectFrame {
-                        batch: Some(batch),
-                        ..EffectFrame::new(frame.controller, Vec::new())
-                    };
-                    self.run_before_decision(child, SuspendedResolution { frame, decision });
-                } else {
-                    *self.state.suspended_decision_mut() =
-                        Some(SuspendedResolution { frame, decision });
-                }
-            }
-            None => self.run_frame(frame),
+    pub(crate) fn continue_resolution(
+        &mut self,
+        frame: impl Into<Execution>,
+        next: Option<Decision>,
+    ) -> Result<(), AgentError> {
+        let mut frame = frame.into();
+        if let Some(decision) = next {
+            let Some(batch) = frame.batch.take() else {
+                self.suspend_resolution(frame, decision);
+                return Ok(());
+            };
+            let child = Frame {
+                batch: Some(batch),
+                ..Frame::new(frame.actor, Vec::new())
+            };
+            return self.run_before_decision(
+                child,
+                SuspendedResolution {
+                    execution: frame,
+                    decision,
+                },
+            );
         }
+        self.run_execution(frame)
     }
 
     /// Run cost effects before making the caller's next decision available.
@@ -2952,43 +2947,34 @@ impl Game {
     /// its exact progress instead of invoking the payment entry point again.
     pub(crate) fn run_before_decision(
         &mut self,
-        mut child: EffectFrame,
+        child: Frame,
         caller: SuspendedResolution,
-    ) {
-        child.completion = FrameCompletion::Decision(Box::new(caller));
-        self.run_frame(child);
+    ) -> Result<(), AgentError> {
+        let mut frame = caller.execution;
+        frame.push(child, ReturnAction::Resume(Box::new(caller.decision)));
+        self.run_execution(frame)
     }
 
-    /// Reach a stable board without granting priority. If an SBA needs a
-    /// decision, its frame inherits the interrupted rule's return point.
-    fn finish_sbas_before(&mut self, resume: FrameCompletion) -> bool {
+    /// CR 725.1: finish state-based actions without granting priority. A
+    /// pending decision must still return to the end-of-turn procedure.
+    fn finish_end_turn_sbas(&mut self) -> Result<bool, AgentError> {
         while !self.is_game_over() {
-            if matches!(resume, FrameCompletion::EndTurn) {
-                self.collect_waiting_triggers();
-            }
-            match self.perform_state_based_actions() {
-                SbaProgress::Stable => return true,
+            self.collect_waiting_triggers();
+            match self.perform_state_based_actions()? {
+                SbaProgress::Stable => return Ok(true),
                 SbaProgress::Changed => continue,
                 SbaProgress::Pending => {
-                    self.state
+                    let pending = self
+                        .state
                         .suspended_decision_mut()
                         .as_mut()
-                        .expect("pending SBA")
-                        .frame
-                        .completion
-                        .then(resume);
-                    return false;
+                        .ok_or_else(|| AgentError("missing state-based decision".into()))?;
+                    pending.execution.root = RootCompletion::EndTurn;
+                    return Ok(false);
                 }
             }
         }
-        false
-    }
-
-    /// Execute a frame's remaining effects. If an effect suspends for a
-    /// decision, park the frame; otherwise finalize the resolution.
-    pub(crate) fn run_frame(&mut self, frame: EffectFrame) {
-        self.run_payment_frame(frame)
-            .expect("only a discard payment resumes an announced cost");
+        Ok(false)
     }
 
     pub(super) fn permanent_controller_or_lki(&self, object: ObjectId) -> Option<PlayerId> {
@@ -3043,7 +3029,7 @@ impl Game {
 
     pub(super) fn next_conniver(
         &self,
-        frame: &mut EffectFrame,
+        frame: &mut Execution,
         connivers: Vec<ObjectId>,
         count: i32,
     ) -> Option<Decision> {
@@ -3080,7 +3066,7 @@ impl Game {
 
     fn start_conniver(
         &self,
-        frame: &mut EffectFrame,
+        frame: &mut Execution,
         controller: PlayerId,
         conniver: ObjectId,
         count: i32,
@@ -3088,12 +3074,7 @@ impl Game {
     ) {
         if !remaining.is_empty() {
             let child = frame.child_scope(Vec::new());
-            let parent = std::mem::replace(frame, child);
-            frame.completion = FrameCompletion::Connive {
-                count,
-                frame: Box::new(parent),
-                remaining,
-            };
+            frame.push(child, ReturnAction::Connive { count, remaining });
         }
         frame.batch = Some(self.event_with_inherited_replacements(
             frame,
@@ -3106,20 +3087,90 @@ impl Game {
         ));
     }
 
-    pub(crate) fn run_payment_frame(&mut self, mut frame: EffectFrame) -> Result<(), AgentError> {
+    /// Transfer only the results named by this scope. A saved decision or
+    /// payment takes ownership of the stack until execution resumes.
+    fn return_to_caller(&mut self, mut frame: Execution) -> Result<Option<Execution>, AgentError> {
+        if matches!(frame.return_to, ReturnAction::StateBased) {
+            self.finish_state_based_batch();
+            frame.return_to = ReturnAction::Root;
+            return Ok(Some(frame));
+        }
+        let child = frame.pop()?;
+        match child.return_to {
+            ReturnAction::Resume(decision) => {
+                self.suspend_resolution(frame, *decision);
+                return Ok(None);
+            }
+            ReturnAction::ManaOutput(output) => {
+                self.complete_mana_output(*output, frame)?;
+                return Ok(None);
+            }
+            ReturnAction::DiscardDuringResolution(decision) => {
+                let Decision::Payment(mut payment) = *decision else {
+                    return Err(AgentError("discard without resolution payment".into()));
+                };
+                for discarded in child.results.into_iter().flat_map(|r| r.this_way) {
+                    payment
+                        .receipt
+                        .contribute(discarded, How::Discarded, Toward::Printed);
+                }
+                self.advance_resolution_payment(payment, frame)?;
+                return Ok(None);
+            }
+            ReturnAction::Event(event) => {
+                if matches!(event, GameEvent::Surveilled { .. }) {
+                    frame.results_mut().this_way =
+                        child.results.map(|r| r.this_way).unwrap_or_default();
+                } else if matches!(event, GameEvent::Investigated { .. }) {
+                    frame.scope_mut().created = child.scope.map(|s| s.created).unwrap_or_default();
+                }
+                self.emit(event);
+                // Capture eligible sources before the caller can remove them.
+                self.process_game_events();
+            }
+            ReturnAction::Manifested => {
+                let results = frame.results_mut();
+                (results.moved, results.moved_from) = child
+                    .results
+                    .map(|r| (r.moved, r.moved_from))
+                    .unwrap_or_default();
+            }
+            ReturnAction::Pass | ReturnAction::Return => {}
+            ReturnAction::Connive { count, remaining } => {
+                if let Some(decision) = self.next_conniver(&mut frame, remaining, count) {
+                    self.suspend_resolution(frame, decision);
+                    return Ok(None);
+                }
+            }
+            ReturnAction::Selection { in_colors } => frame.finish_selection(child, in_colors),
+            ReturnAction::ResolutionPayment => {
+                if !matches!(
+                    frame.active_root(),
+                    Some(RootCompletion::TurnFaceUp(_) | RootCompletion::UnlockDoor { .. })
+                ) {
+                    self.record_public_resolution_payment(child.actor, &child.env.spent);
+                }
+            }
+            ReturnAction::Root | ReturnAction::StateBased => {
+                return Err(AgentError("unexpected nested root".into()))
+            }
+        }
+        Ok(Some(frame))
+    }
+
+    /// Run until completion or park the execution on its next decision.
+    pub(crate) fn run_execution(&mut self, frame: impl Into<Execution>) -> Result<(), AgentError> {
+        let mut frame = frame.into();
         let mut followup_watch = None;
         while !self.is_game_over() {
             self.refresh_control();
             self.refresh_visible_cards();
             if let Some(mut batch) = frame.batch.take() {
-                let actor = batch.binding.actor().unwrap_or(frame.controller);
-                match self.advance_event_batch(&mut batch, Some(actor)) {
+                let actor = batch.binding.actor().unwrap_or(frame.actor);
+                match self.advance_event_batch(&mut batch, Some(actor))? {
                     BatchProgress::Decision(decision) => {
                         frame.batch = Some(batch);
-                        *self.state.suspended_decision_mut() = Some(SuspendedResolution {
-                            frame,
-                            decision: *decision,
-                        });
+                        self.suspend_resolution(frame, *decision);
                         return Ok(());
                     }
                     BatchProgress::Complete { results, followups } => {
@@ -3154,19 +3205,16 @@ impl Game {
                         let decision = match (self.graveyard_order(&results), library) {
                             (Some(graveyard), Some(decision)) => {
                                 // Resume library ordering after both graveyards are ordered.
-                                frame = EffectFrame {
-                                    completion: FrameCompletion::Decision(Box::new(
-                                        SuspendedResolution { frame, decision },
-                                    )),
-                                    ..EffectFrame::new(self.active_player(), Vec::new())
-                                };
+                                frame.push(
+                                    Frame::new(self.active_player(), Vec::new()),
+                                    ReturnAction::Resume(Box::new(decision)),
+                                );
                                 Some(graveyard)
                             }
                             (graveyard, library) => graveyard.or(library),
                         };
                         if let Some(decision) = decision {
-                            *self.state.suspended_decision_mut() =
-                                Some(SuspendedResolution { frame, decision });
+                            self.suspend_resolution(frame, decision);
                             return Ok(());
                         }
                         if frame.batch.is_some() {
@@ -3175,451 +3223,32 @@ impl Game {
                     }
                 }
             }
-            if frame.iteration.is_some() {
-                frame = frame.next_iteration();
+            if frame.next_iteration() {
                 continue;
             }
             self.settle_event_boundary();
-            let Some(effect) = frame.queue.pop_front() else {
-                if frame.completion.ends_instruction() {
-                    self.end_instruction_reveals();
+            if let Some(effect) = frame.program.pop_front() {
+                if let Some(decision) =
+                    self.execute_frame_effect(&effect, &mut frame).transpose()?
+                {
+                    self.suspend_resolution(frame, decision);
+                    return Ok(());
                 }
-                match frame.completion {
-                    FrameCompletion::Event {
-                        event,
-                        frame: mut parent,
-                    } => {
-                        if matches!(event, GameEvent::Surveilled { .. }) {
-                            parent.this_way = frame.this_way;
-                        } else if matches!(event, GameEvent::Investigated { .. }) {
-                            parent.created = frame.created;
-                        }
-                        self.emit(event);
-                        // Capture eligible sources at completion, before a
-                        // caller's next instruction can remove them. Matching
-                        // enqueues occurrences; it does not grant priority.
-                        self.process_game_events();
-                        frame = *parent;
-                        continue;
-                    }
-                    FrameCompletion::Manifested(mut parent) => {
-                        parent.moved = frame.moved;
-                        parent.moved_from = frame.moved_from;
-                        frame = *parent;
-                        continue;
-                    }
-                    FrameCompletion::Pass(parent) => {
-                        // An exhausted pass returning to another pass only needs
-                        // its continuation. Keep the event boundary on each return
-                        // without copying remembered objects held by a sibling.
-                        if parent.queue.is_empty()
-                            && parent.batch.is_none()
-                            && parent.iteration.is_none()
-                            && matches!(parent.completion, FrameCompletion::Pass(_))
-                        {
-                            frame.remembered.inherited = 0;
-                            frame.completion = parent.completion.clone();
-                        } else {
-                            frame = Arc::unwrap_or_clone(parent);
-                        }
-                        continue;
-                    }
-                    FrameCompletion::Frame(parent) => {
-                        frame = *parent;
-                        continue;
-                    }
-                    FrameCompletion::Connive {
-                        count,
-                        frame: parent,
-                        remaining,
-                    } => {
-                        frame = *parent;
-                        if let Some(decision) = self.next_conniver(&mut frame, remaining, count) {
-                            *self.state.suspended_decision_mut() =
-                                Some(SuspendedResolution { frame, decision });
-                            return Ok(());
-                        }
-                        continue;
-                    }
-                    FrameCompletion::Selection(mut parent) => {
-                        if matches!(parent.completion, FrameCompletion::Pass(_))
-                            && !frame.moved.is_empty()
-                        {
-                            // A pass can hold several selections (each player's
-                            // choice); the loop condition reads all of them.
-                            if parent.moved.is_empty() {
-                                parent.moved = frame.moved;
-                                parent.moved_from = frame.moved_from;
-                            } else {
-                                let mut departed: Vec<ObjectId> = Vec::new();
-                                for d in parent.moved_from.iter().chain(frame.moved_from.iter()) {
-                                    if !departed.contains(&d.object) {
-                                        departed.push(d.object);
-                                    }
-                                }
-                                parent.moved_from =
-                                    departed.into_iter().map(RetainedDeparture::new).collect();
-                                for id in frame.moved {
-                                    if !parent.moved.contains(&id) {
-                                        parent.moved.push(id);
-                                    }
-                                }
-                            }
-                        }
-                        for binding in frame.remembered.bindings {
-                            if !parent.remembered.iter().any(|b| b.object == binding.object) {
-                                parent.remembered.push(binding);
-                            }
-                        }
-                        if parent.iterating_colors {
-                            parent.counters_put = frame.counters_put;
-                            parent.counters_put_on = frame.counters_put_on;
-                        }
-                        frame = *parent;
-                        continue;
-                    }
-                    FrameCompletion::ResolutionPayment(parent) => {
-                        if !matches!(
-                            parent.completion,
-                            FrameCompletion::TurnFaceUp(_) | FrameCompletion::UnlockDoor { .. }
-                        ) {
-                            self.record_public_resolution_payment(frame.controller, &frame.spent);
-                        }
-                        frame = *parent;
-                        continue;
-                    }
-                    FrameCompletion::Decision(caller) => {
-                        *self.state.suspended_decision_mut() = Some(*caller);
-                        return Ok(());
-                    }
-                    FrameCompletion::ManaOutput(output) => {
-                        self.complete_mana_output(*output);
-                        return Ok(());
-                    }
-                    FrameCompletion::StateBased { next } => {
-                        self.finish_state_based_batch();
-                        frame.completion = *next;
-                        continue;
-                    }
-                    FrameCompletion::EndTurn => {
-                        self.presentation_resolution_finished();
-                        if self.finish_sbas_before(FrameCompletion::EndTurn) {
-                            self.end_step_for_cleanup();
-                        }
-                        return Ok(());
-                    }
-                    FrameCompletion::CostStep { payment, delve } => {
-                        return self.resume_cost_step(frame.controller, *payment, delve);
-                    }
-                    FrameCompletion::DiscardDuringResolution(caller) => {
-                        let Decision::Payment(mut payment) = caller.decision else {
-                            unreachable!("discard payment")
-                        };
-                        for &discarded in &frame.this_way {
-                            payment
-                                .receipt
-                                .contribute(discarded, How::Discarded, Toward::Printed);
-                        }
-                        self.advance_resolution_payment(payment, caller.frame);
-                        return Ok(());
-                    }
-                    FrameCompletion::Paid { player, payment } => {
-                        self.commit_spell_payment(player, payment)?;
-                        match self.resume_cast_caller() {
-                            Some(Some(caller_frame)) => {
-                                frame = caller_frame;
-                                continue;
-                            }
-                            Some(None) => return Ok(()),
-                            None => {}
-                        }
-                        self.state.priority_mut().on_non_pass_action();
-                        return Ok(());
-                    }
-                    FrameCompletion::Activated {
-                        mut ability,
-                        source_after_cost,
-                        cycling,
-                        exhaust,
-                    } => {
-                        ability
-                            .paid
-                            .finish_hand_exiles(|object| self.state.zones.successor(object));
-                        let activated_from = ability.source_object;
-                        // CR 400.7j: a cost that discarded the source finds
-                        // the object it became.
-                        if let Some(source) =
-                            source_after_cost.and_then(|object| self.state.zones.successor(object))
-                        {
-                            ability.source_object = source;
-                        }
-                        // CR 607.2a: evidence collected for a linked cost is
-                        // exiled with the ability's source.
-                        let linked: Vec<ObjectId> = ability
-                            .paid
-                            .contributed(How::Exiled, Toward::LinkedGraveyardExile)
-                            .collect();
-                        for exiled in linked {
-                            let exiled = self.state.zones.successor(exiled).unwrap_or(exiled);
-                            if self.state.zones.zone_of(exiled) == Some(ZoneType::Exile) {
-                                let set = self.linked_with(ability.source_object, ability.linked_set).set;
-                                self.state.link_exile(
-                                    ability.source_object,
-                                    set,
-                                    exiled,
-                                    crate::flow::trigger::ExileReturn::Never,
-                                );
-                            }
-                        }
-                        let ability_id = ability.id;
-                        let target = Target::StackAbility(ability.id);
-                        let controller = ability.controller;
-                        self.emit_announcement_targets(&ability.answers.chosen, target, controller);
-                        let loyalty = ability.loyalty_change.map(|change| {
-                            GameEvent::LoyaltyAbilityActivated {
-                                player: controller,
-                                source_object: ability.source_object,
-                                counters_removed: (-change).max(0) as u32,
-                            }
-                        });
-                        let cycled = cycling.then_some(GameEvent::CardCycled {
-                            object: ability.source_object,
-                            player: controller,
-                            x: u8::try_from(ability.x).unwrap_or(u8::MAX),
-                        });
-                        if let Some(target) = self.state.permanent_of(ability.source_object) {
-                            use crate::state::payment::{How, Toward};
-                            for toward in [Toward::Crew, Toward::Saddle] {
-                                for object in ability.paid.contributed(How::Tapped, toward) {
-                                    // CR 702.122d, 702.171c: paying the cost crews or
-                                    // saddles the permanent.
-                                    if toward == Toward::Crew {
-                                        self.state.record_crew(object, ability.source_object);
-                                    }
-                                    if let Some(creature) = self.state.permanent_of(object) {
-                                        self.emit_trigger_event(GameEvent::CrewsOrSaddles {
-                                            creature,
-                                            target,
-                                            toward,
-                                        });
-                                    }
-                                }
-                            }
-                        }
-                        let ability =
-                            crate::state::stack_object::StackObject::ActivatedAbility(ability);
-                        self.presentation_activated(&ability);
-                        self.push_to_stack(ability);
-                        // CR 602.2b, 601.2i: the ability is activated once on the stack and paid for.
-                        if let Some(event) = loyalty {
-                            self.emit(event);
-                        }
-                        self.emit_ability_activated(
-                            controller,
-                            activated_from,
-                            Some(ability_id),
-                            |_| exhaust,
-                        );
-                        if let Some(event) = cycled {
-                            self.emit_trigger_event(event);
-                        }
-                        self.complete_announcement(Announcement::Ability);
-                        self.record_public_stack(controller, target);
-                        self.state.priority_mut().on_non_pass_action();
-                        return Ok(());
-                    }
-                    FrameCompletion::TakeCompanion(card) => {
-                        self.complete_companion(frame.controller, card);
-                        return Ok(());
-                    }
-                    FrameCompletion::TurnFaceUp(object) => {
-                        if self.turn_permanent_face_up(object, frame.controller) {
-                            self.process_game_events();
-                        }
-                        self.complete_announcement(Announcement::TurnFaceUp);
-                        self.state.priority_mut().on_non_pass_action();
-                        return Ok(());
-                    }
-                    FrameCompletion::UnlockDoor { object, door } => {
-                        if let Ok(permanent) = self.lookup_current_permanent(object) {
-                            if self.unlock_door(permanent, door) {
-                                self.state.invalidate_all();
-                                self.process_game_events();
-                            }
-                        }
-                        self.complete_announcement(Announcement::UnlockDoor);
-                        self.state.priority_mut().on_non_pass_action();
-                        return Ok(());
-                    }
-                    FrameCompletion::Continue => return Ok(()),
-                    FrameCompletion::PlayLand { card, from } => {
-                        let land = self.state.object_of(card);
-                        if self.state.zones.zone_of(land) == Some(ZoneType::Battlefield) {
-                            self.emit_trigger_event(GameEvent::LandPlayed {
-                                nth_this_turn: self.state.turn.lands_played,
-                                player: frame.controller,
-                                land,
-                                from,
-                            });
-                            self.process_game_events();
-                        }
-                        // A land an instruction offered returns to its window.
-                        match self.resume_cast_caller() {
-                            Some(Some(caller_frame)) => {
-                                frame = caller_frame;
-                                continue;
-                            }
-                            Some(None) => return Ok(()),
-                            None => {}
-                        }
-                        self.complete_announcement(Announcement::Land);
-                        self.state.priority_mut().on_non_pass_action();
-                        return Ok(());
-                    }
-                    FrameCompletion::Spell { object, attach_to } => {
-                        // A spell that exiled itself ("Exile Avatar's Wrath")
-                        // has already left the stack (CR 608.2n); the entry
-                        // batch always moves a card still on it.
-                        if self.state.zones.zone_of(object) == Some(ZoneType::Stack) {
-                            let stack_spell = self
-                                .spell_on_stack(object)
-                                .expect("resolving spell on stack");
-                            let profile = stack_spell.profile;
-                            let cast_from = stack_spell.cast_from;
-                            let (to, entry) = if self.state[object].types.is_permanent() {
-                                let sneaked = stack_spell
-                                    .spent
-                                    .was_cast_with(crate::state::permission::PlayKeyword::Sneak);
-                                let spell = SpellEntry {
-                                    announced_costs: frame.announced_costs.clone(),
-                                    x: frame.x.try_into().expect("spell X fits in cast units"),
-                                    payment: self
-                                        .spell_was_cast(stack_spell)
-                                        .then(|| frame.spent.clone()),
-                                    cast_from,
-                                    cast_keyword: frame.spent.cast_keyword(),
-                                    gift_recipient: stack_spell.gift_recipient,
-                                    cast_spell: self.spell_was_cast(stack_spell).then_some(object),
-                                };
-                                (
-                                    ZoneType::Battlefield,
-                                    ZoneEntry {
-                                        attached_to: attach_to,
-                                        cast_from,
-                                        // CR 702.190b, 508.4a: tapped and attacking
-                                        // the returned creature's defender if it is
-                                        // still there to be attacked.
-                                        tapped: sneaked,
-                                        attack_target: stack_spell.sneak_defender.filter(
-                                            |&defender| {
-                                                self.state.combat.is_some()
-                                                    && self.is_active_player(frame.controller)
-                                                    && self
-                                                        .attack_targets(frame.controller)
-                                                        .any(|target| target == defender)
-                                            },
-                                        ),
-                                        face: EntryFace::played_as(profile, &self.state[object]),
-                                        ..ZoneEntry::from_spell(
-                                            frame.controller,
-                                            spell,
-                                            stack_spell.extra_entry_counters.as_deref(),
-                                        )
-                                    },
-                                )
-                            } else {
-                                (
-                                    if profile == SpellProfile::Omen {
-                                        ZoneType::Library
-                                    } else {
-                                        ZoneType::Graveyard
-                                    },
-                                    crate::flow::proposed_event::ZoneEntry {
-                                        resolved_spell: true,
-                                        resolving_adventure: (profile == SpellProfile::Adventure)
-                                            .then_some(frame.controller),
-                                        // CR 702.88a: a card (not a copy) cast from its
-                                        // owner's hand.
-                                        rebound: (self.state[object].is_card()
-                                            && cast_from == Some(ZoneType::Hand)
-                                            && self.state[object].owner == frame.controller
-                                            && self
-                                                .spell_keywords(object, frame.controller)
-                                                .has(crate::state::card::Keyword::Rebound))
-                                        .then_some(crate::flow::proposed_event::Rebound::Resolving),
-                                        ..Default::default()
-                                    },
-                                )
-                            };
-                            let binding = if profile == SpellProfile::Omen {
-                                EventBinding::Shuffle {
-                                    players: vec![self.state[object].owner],
-                                }
-                            } else {
-                                EventBinding::None
-                            };
-                            frame.batch = Some(self.event_batch(
-                                binding,
-                                [self.zone_move_proposal(object, to, entry)],
-                            ));
-                            frame.completion = FrameCompletion::Spell { object, attach_to };
-                            continue;
-                        }
-                        // CR 608.3a: the permanent is the object the spell
-                        // became by resolving.
-                        if let Some(entered) = self
-                            .state
-                            .zones
-                            .successor(object)
-                            .filter(|&entered| self.state.permanent_of(entered).is_some())
-                        {
-                            if frame
-                                .spent
-                                .was_cast_with(crate::state::permission::PlayKeyword::Warp)
-                            {
-                                self.schedule_warp_exile(entered, frame.controller);
-                            }
-                            if frame
-                                .spent
-                                .was_cast_with(crate::state::permission::PlayKeyword::Dash)
-                            {
-                                self.schedule_dash_return(entered, frame.controller);
-                            }
-                            // A keyword the spell gained from mana spent
-                            // on it lasts the turn on the permanent.
-                            let gained = frame.spent.keywords_gained();
-                            if gained != crate::state::card::Keywords::default() {
-                                self.record_continuous(
-                                    Some(entered),
-                                    None,
-                                    frame.controller,
-                                    [crate::state::effect::Affected::Object(entered)],
-                                    crate::state::effect::Modification::AddKeywords(gained),
-                                    crate::state::effect::EffectDuration::EndOfTurn,
-                                );
-                            }
-                        }
-                        self.capture_resolution(&frame);
-                        self.presentation_resolution_finished();
-                        self.emit(GameEvent::SpellResolved { object_id: object });
-                    }
-                    FrameCompletion::Ability(id) => {
-                        self.presentation_resolution_finished();
-                        self.remove_stack_ability(id);
-                        self.capture_resolution(&frame);
-                    }
-                    FrameCompletion::Priority => self.capture_resolution(&frame),
+                // A chosen permanent belongs to the one instruction that ran.
+                if let Some(results) = &mut frame.results {
+                    results.chosen = None;
                 }
-                self.restart_priority_round();
-                return Ok(());
-            };
-            if let Some(decision) = self.execute_frame_effect(&effect, &mut frame) {
-                *self.state.suspended_decision_mut() =
-                    Some(SuspendedResolution { frame, decision });
-                return Ok(());
+                continue;
             }
-            // A chosen permanent belongs to the one instruction that ran.
-            frame.chosen = None;
+            if frame.leave_block() {
+                continue;
+            }
+            let next = match frame.return_to {
+                ReturnAction::Root => self.finish_root(frame)?,
+                _ => self.return_to_caller(frame)?,
+            };
+            let Some(next) = next else { return Ok(()) };
+            frame = next;
         }
         self.presentation_resolution_finished();
         // An instruction ended the game (Felidar Sovereign's win): the spell
@@ -3630,11 +3259,317 @@ impl Game {
         Ok(())
     }
 
+    /// A spell may still need its final move. A cast or land play can
+    /// return to the resolution window that offered it.
+    fn finish_root(&mut self, mut frame: Execution) -> Result<Option<Execution>, AgentError> {
+        if !matches!(
+            frame.root,
+            RootCompletion::CostStep { .. }
+                | RootCompletion::Paid { .. }
+                | RootCompletion::Activated { .. }
+        ) {
+            self.end_instruction_reveals();
+        }
+        match frame.root {
+            RootCompletion::EndTurn => {
+                self.presentation_resolution_finished();
+                if self.finish_end_turn_sbas()? {
+                    self.end_step_for_cleanup();
+                }
+                return Ok(None);
+            }
+            RootCompletion::CostStep { payment, delve } => {
+                self.resume_cost_step(frame.active.actor, *payment, delve)?;
+                return Ok(None);
+            }
+            RootCompletion::Paid { player, payment } => {
+                self.commit_spell_payment(player, payment)?;
+                if let Some(caller) = self.state.cast_caller_mut().take() {
+                    return Ok(self.resume_cast_caller(*caller));
+                }
+                self.state.priority_mut().on_non_pass_action();
+                return Ok(None);
+            }
+            RootCompletion::Activated {
+                mut ability,
+                source_after_cost,
+                cycling,
+                exhaust,
+            } => {
+                ability
+                    .paid
+                    .finish_hand_exiles(|object| self.state.zones.successor(object));
+                let activated_from = ability.source_object;
+                // CR 400.7j: a cost that discarded the source finds
+                // the object it became.
+                if let Some(source) =
+                    source_after_cost.and_then(|object| self.state.zones.successor(object))
+                {
+                    ability.source_object = source;
+                }
+                // CR 607.2a: evidence collected for a linked cost is
+                // exiled with the ability's source.
+                let linked: Vec<ObjectId> = ability
+                    .paid
+                    .contributed(How::Exiled, Toward::LinkedGraveyardExile)
+                    .collect();
+                for exiled in linked {
+                    let exiled = self.state.zones.successor(exiled).unwrap_or(exiled);
+                    if self.state.zones.zone_of(exiled) == Some(ZoneType::Exile) {
+                        let set = self
+                            .linked_with(ability.source_object, ability.linked_set)
+                            .set;
+                        self.state.link_exile(
+                            ability.source_object,
+                            set,
+                            exiled,
+                            crate::flow::trigger::ExileReturn::Never,
+                        );
+                    }
+                }
+                let ability_id = ability.id;
+                let target = Target::StackAbility(ability.id);
+                let controller = ability.controller;
+                self.emit_announcement_targets(&ability.answers.chosen, target, controller);
+                let loyalty =
+                    ability
+                        .loyalty_change
+                        .map(|change| GameEvent::LoyaltyAbilityActivated {
+                            player: controller,
+                            source_object: ability.source_object,
+                            counters_removed: (-change).max(0) as u32,
+                        });
+                let cycled = cycling.then_some(GameEvent::CardCycled {
+                    object: ability.source_object,
+                    player: controller,
+                    x: u8::try_from(ability.x).unwrap_or(u8::MAX),
+                });
+                if let Some(target) = self.state.permanent_of(ability.source_object) {
+                    use crate::state::payment::{How, Toward};
+                    for toward in [Toward::Crew, Toward::Saddle] {
+                        for object in ability.paid.contributed(How::Tapped, toward) {
+                            // CR 702.122d, 702.171c: paying the cost crews or
+                            // saddles the permanent.
+                            if toward == Toward::Crew {
+                                self.state.record_crew(object, ability.source_object);
+                            }
+                            if let Some(creature) = self.state.permanent_of(object) {
+                                self.emit_trigger_event(GameEvent::CrewsOrSaddles {
+                                    creature,
+                                    target,
+                                    toward,
+                                });
+                            }
+                        }
+                    }
+                }
+                let ability = crate::state::stack_object::StackObject::ActivatedAbility(ability);
+                self.presentation_activated(&ability);
+                self.push_to_stack(ability);
+                // CR 602.2b, 601.2i: the ability is activated once on the stack and paid for.
+                if let Some(event) = loyalty {
+                    self.emit(event);
+                }
+                self.emit_ability_activated(controller, activated_from, Some(ability_id), |_| {
+                    exhaust
+                });
+                if let Some(event) = cycled {
+                    self.emit_trigger_event(event);
+                }
+                self.complete_announcement(Announcement::Ability);
+                self.record_public_stack(controller, target);
+                self.state.priority_mut().on_non_pass_action();
+                return Ok(None);
+            }
+            RootCompletion::TakeCompanion(card) => {
+                self.complete_companion(frame.actor, card);
+                return Ok(None);
+            }
+            RootCompletion::TurnFaceUp(object) => {
+                if self.turn_permanent_face_up(object, frame.actor) {
+                    self.process_game_events();
+                }
+                self.complete_announcement(Announcement::TurnFaceUp);
+                self.state.priority_mut().on_non_pass_action();
+                return Ok(None);
+            }
+            RootCompletion::UnlockDoor { object, door } => {
+                if let Ok(permanent) = self.lookup_current_permanent(object) {
+                    if self.unlock_door(permanent, door) {
+                        self.state.invalidate_all();
+                        self.process_game_events();
+                    }
+                }
+                self.complete_announcement(Announcement::UnlockDoor);
+                self.state.priority_mut().on_non_pass_action();
+                return Ok(None);
+            }
+            RootCompletion::Continue => return Ok(None),
+            RootCompletion::PlayLand { card, from } => {
+                let land = self.state.object_of(card);
+                if self.state.zones.zone_of(land) == Some(ZoneType::Battlefield) {
+                    self.emit_trigger_event(GameEvent::LandPlayed {
+                        nth_this_turn: self.state.turn.lands_played,
+                        player: frame.actor,
+                        land,
+                        from,
+                    });
+                    self.process_game_events();
+                }
+                // A land an instruction offered returns to its window.
+                if let Some(caller) = self.state.cast_caller_mut().take() {
+                    return Ok(self.resume_cast_caller(*caller));
+                }
+                self.complete_announcement(Announcement::Land);
+                self.state.priority_mut().on_non_pass_action();
+                return Ok(None);
+            }
+            RootCompletion::Spell { object, attach_to } => {
+                // A spell that exiled itself ("Exile Avatar's Wrath")
+                // has already left the stack (CR 608.2n); the entry
+                // batch always moves a card still on it.
+                if self.state.zones.zone_of(object) == Some(ZoneType::Stack) {
+                    let stack_spell = self
+                        .spell_on_stack(object)
+                        .ok_or_else(|| AgentError("missing resolving spell on stack".into()))?;
+                    let profile = stack_spell.profile;
+                    let cast_from = stack_spell.cast_from;
+                    let (to, entry) = if self.state[object].types.is_permanent() {
+                        let sneaked = stack_spell
+                            .spent
+                            .was_cast_with(crate::state::permission::PlayKeyword::Sneak);
+                        let spell = SpellEntry {
+                            announced_costs: frame.env.announced_costs.clone(),
+                            x: frame
+                                .env
+                                .x
+                                .try_into()
+                                .map_err(|_| AgentError("invalid resolving spell X".into()))?,
+                            payment: self
+                                .spell_was_cast(stack_spell)
+                                .then(|| frame.env.spent.clone()),
+                            cast_from,
+                            cast_keyword: frame.env.spent.cast_keyword(),
+                            gift_recipient: stack_spell.gift_recipient,
+                            cast_spell: self.spell_was_cast(stack_spell).then_some(object),
+                        };
+                        (
+                            ZoneType::Battlefield,
+                            ZoneEntry {
+                                attached_to: attach_to,
+                                cast_from,
+                                // CR 702.190b, 508.4a: tapped and attacking
+                                // the returned creature's defender if it is
+                                // still there to be attacked.
+                                tapped: sneaked,
+                                attack_target: stack_spell.sneak_defender.filter(|&defender| {
+                                    self.state.combat.is_some()
+                                        && self.is_active_player(frame.actor)
+                                        && self
+                                            .attack_targets(frame.actor)
+                                            .any(|target| target == defender)
+                                }),
+                                face: EntryFace::played_as(profile, &self.state[object]),
+                                ..ZoneEntry::from_spell(
+                                    frame.actor,
+                                    spell,
+                                    stack_spell.extra_entry_counters.as_deref(),
+                                )
+                            },
+                        )
+                    } else {
+                        (
+                            if profile == SpellProfile::Omen {
+                                ZoneType::Library
+                            } else {
+                                ZoneType::Graveyard
+                            },
+                            crate::flow::proposed_event::ZoneEntry {
+                                resolved_spell: true,
+                                resolving_adventure: (profile == SpellProfile::Adventure)
+                                    .then_some(frame.actor),
+                                // CR 702.88a: a card (not a copy) cast from its
+                                // owner's hand.
+                                rebound: (self.state[object].is_card()
+                                    && cast_from == Some(ZoneType::Hand)
+                                    && self.state[object].owner == frame.actor
+                                    && self
+                                        .spell_keywords(object, frame.actor)
+                                        .has(crate::state::card::Keyword::Rebound))
+                                .then_some(crate::flow::proposed_event::Rebound::Resolving),
+                                ..Default::default()
+                            },
+                        )
+                    };
+                    let binding = if profile == SpellProfile::Omen {
+                        EventBinding::Shuffle {
+                            players: vec![self.state[object].owner],
+                        }
+                    } else {
+                        EventBinding::None
+                    };
+                    frame.batch = Some(
+                        self.event_batch(binding, [self.zone_move_proposal(object, to, entry)]),
+                    );
+
+                    return Ok(Some(frame));
+                }
+                // CR 608.3a: the permanent is the object the spell
+                // became by resolving.
+                if let Some(entered) = self
+                    .state
+                    .zones
+                    .successor(object)
+                    .filter(|&entered| self.state.permanent_of(entered).is_some())
+                {
+                    if frame
+                        .env
+                        .spent
+                        .was_cast_with(crate::state::permission::PlayKeyword::Warp)
+                    {
+                        self.schedule_warp_exile(entered, frame.actor);
+                    }
+                    if frame
+                        .env
+                        .spent
+                        .was_cast_with(crate::state::permission::PlayKeyword::Dash)
+                    {
+                        self.schedule_dash_return(entered, frame.actor);
+                    }
+                    // A keyword the spell gained from mana spent
+                    // on it lasts the turn on the permanent.
+                    let gained = frame.env.spent.keywords_gained();
+                    if gained != crate::state::card::Keywords::default() {
+                        self.record_continuous(
+                            Some(entered),
+                            None,
+                            frame.actor,
+                            [crate::state::effect::Affected::Object(entered)],
+                            crate::state::effect::Modification::AddKeywords(gained),
+                            crate::state::effect::EffectDuration::EndOfTurn,
+                        );
+                    }
+                }
+                self.capture_resolution(&frame);
+                self.presentation_resolution_finished();
+                self.emit(GameEvent::SpellResolved { object_id: object });
+            }
+            RootCompletion::Ability(id) => {
+                self.presentation_resolution_finished();
+                self.remove_stack_ability(id);
+                self.capture_resolution(&frame);
+            }
+            RootCompletion::Priority => self.capture_resolution(&frame),
+        }
+        self.restart_priority_round();
+        Ok(None)
+    }
+
     /// Consume the instruction's results once its whole batch has committed.
     /// `results` pair with `batch.events` in order.
     fn bind_event_results(
         &mut self,
-        frame: &mut EffectFrame,
+        frame: &mut Execution,
         batch: EventBatch,
         results: &[EventResult],
     ) {
@@ -3647,18 +3582,18 @@ impl Game {
                 | EventBinding::Destroyed
                 | EventBinding::Shuffle { .. }
         ) {
-            frame.moved.clear();
+            frame.results_mut().moved.clear();
             let mut departures = Vec::new();
             for (pending, result) in batch.events.iter().zip(results) {
                 if !result.committed
                     || (batch.binding == EventBinding::OwnSacrifices
                         && !pending
                             .sacrifice
-                            .is_some_and(|(_, player)| player == frame.controller))
+                            .is_some_and(|(_, player)| player == frame.actor))
                 {
                     continue;
                 }
-                frame.moved.extend(result.arrivals());
+                frame.results_mut().moved.extend(result.arrivals());
                 if let (
                     ProposedEvent::ZoneMove {
                         from: Some(ZoneType::Battlefield),
@@ -3670,22 +3605,23 @@ impl Game {
                     departures.push(RetainedDeparture::new(departed.id()));
                 }
             }
-            frame.moved_from = departures.into();
+            frame.results_mut().moved_from = departures.into();
         }
         match batch.binding {
             EventBinding::CountersPut => {
-                frame.counters_put = (frame.iterating_colors && frame.counters_put)
+                frame.results_mut().counters_put = (frame.iterating_colors()
+                    && frame.results().counters_put)
                     || results.iter().any(|result| result.committed);
                 for (event, result) in batch.events.iter().zip(results) {
                     if let ProposedEvent::CounterChange { target, .. } = event.event {
-                        if result.committed && !frame.counters_put_on.contains(&target) {
-                            frame.counters_put_on.push(target);
+                        if result.committed && !frame.results().counters_put_on.contains(&target) {
+                            frame.results_mut().counters_put_on.push(target);
                         }
                     }
                 }
             }
             EventBinding::CountersMoved => {
-                frame.counters_moved = batch
+                frame.results_mut().counters_moved = batch
                     .events
                     .iter()
                     .zip(results)
@@ -3705,28 +3641,28 @@ impl Game {
             | EventBinding::OwnSacrifices
             | EventBinding::Exploit { .. } => {}
             EventBinding::Countered { by, ref exiled } => {
-                frame.moved.clear();
+                frame.results_mut().moved.clear();
                 for (event, result) in batch.events.iter().zip(results) {
                     if let (ProposedEvent::ZoneMove { to, .. }, Some(departed)) =
                         (&event.event, result.departed())
                     {
                         let object_id = departed.id();
                         self.emit(GameEvent::SpellCountered { object_id, by });
-                        frame.countered += 1;
+                        frame.results_mut().countered += 1;
                         if *to == ZoneType::Exile && exiled.contains(&object_id) {
-                            frame.moved.extend(result.arrivals());
+                            frame.results_mut().moved.extend(result.arrivals());
                         }
                     }
                 }
             }
-            EventBinding::Destroyed => frame.moved = moved.collect(),
+            EventBinding::Destroyed => frame.results_mut().moved = moved.collect(),
             EventBinding::LifeLost => {
-                frame.life_lost = results.iter().fold(0_i32, |lost, result| {
+                frame.results_mut().life_lost = results.iter().fold(0_i32, |lost, result| {
                     lost.saturating_sub(result.life_delta.min(0))
                 });
             }
             EventBinding::LifeExchange { player } => {
-                frame.life_lost = batch
+                frame.results_mut().life_lost = batch
                     .events
                     .iter()
                     .zip(results.iter())
@@ -3757,19 +3693,22 @@ impl Game {
                     self.shuffle_library(player);
                 }
             }
-            EventBinding::Created { .. } => frame.created = moved.collect(),
+            EventBinding::Created { .. } => frame.scope_mut().created = moved.collect(),
             // The Army creation may have been replaced by something else
             // (CR 701.47a): without an Army there is nothing to choose.
             EventBinding::Amass => {
                 if !self.controls_army(frame) {
-                    debug_assert!(matches!(frame.queue.front(), Some(Effect::Amass { .. })));
-                    frame.queue.pop_front();
+                    debug_assert!(matches!(
+                        frame.program.iter().next(),
+                        Some(Effect::Amass { .. })
+                    ));
+                    frame.program.pop_front();
                 }
             }
             EventBinding::Damage { result: measured } => {
                 // Each damage instruction measures its own excess: prevented
                 // or redirected damage leaves none, never an earlier one's.
-                frame.excess_damage = batch
+                frame.results_mut().excess_damage = batch
                     .events
                     .iter()
                     .zip(results)
@@ -3777,7 +3716,7 @@ impl Game {
                     .filter_map(|(_, result)| result.excess_damage)
                     .next_back()
                     .unwrap_or(0);
-                frame.damaged = batch
+                frame.results_mut().damaged = batch
                     .events
                     .iter()
                     .zip(results)
@@ -3790,49 +3729,46 @@ impl Game {
                         _ => None,
                     })
                     .collect();
-                frame.damaged_players = [false; 2];
+                frame.results_mut().damaged_players = [false; 2];
                 for (pending, result) in batch.events.iter().zip(results) {
                     if let super::proposed_event::ProposedEvent::Damage {
                         target: super::proposed_event::ProposedDamageTarget::Player(player),
                         ..
                     } = pending.event
                     {
-                        frame.damaged_players[player.0] |= result.committed;
+                        frame.results_mut().damaged_players[player.0] |= result.committed;
                     }
                 }
                 // Kept only for an instruction that asks, so other games'
                 // frames are unchanged.
-                if frame.damaged_players != [false; 2] && !reads_damaged_players(&frame.queue) {
-                    frame.damaged_players = [false; 2];
+                if frame.results().damaged_players != [false; 2] && !reads_damaged_players(frame) {
+                    frame.results_mut().damaged_players = [false; 2];
                 }
             }
             EventBinding::Moved { .. } => {
-                let is_discard = |event: &super::proposed_event::PendingEvent| matches!(&event.event, super::proposed_event::ProposedEvent::ZoneMove { entry, .. } if entry.discard.is_some());
+                let is_discard = |event: &super::proposed_event::EventNode| matches!(&event.event, super::proposed_event::ProposedEvent::ZoneMove { entry, .. } if entry.discard.is_some());
                 if batch.events.iter().any(is_discard) {
-                    frame.hidden_this_way = batch.discards_into_library(results);
-                    frame.this_way = results
+                    frame.results_mut().hidden_this_way = batch.discards_into_library(results);
+                    frame.results_mut().this_way = results
                         .iter()
-                        .zip(&batch.events)
+                        .zip(batch.events.iter())
                         .filter(|(_, event)| is_discard(event))
                         .flat_map(|(result, _)| result.arrivals())
                         .collect();
                 }
             }
             EventBinding::ThisWay => {
-                frame.hidden_this_way = batch.discards_into_library(results);
-                frame.this_way = moved.collect();
+                frame.results_mut().hidden_this_way = batch.discards_into_library(results);
+                frame.results_mut().this_way = moved.collect();
             }
             EventBinding::Surveil => {
-                frame.this_way = moved
+                let surveilled = moved
                     .filter(|&object| self.state.zones.zone_of(object) == Some(ZoneType::Graveyard))
                     .collect();
-                // A pending order choice resumes with the same surveilled cards.
-                if let FrameCompletion::Decision(caller) = &mut frame.completion {
-                    caller.frame.this_way = std::mem::take(&mut frame.this_way);
-                }
+                frame.bind_surveilled(surveilled);
             }
             EventBinding::Milled => {
-                frame.this_way = moved
+                frame.results_mut().this_way = moved
                     .filter(|object| {
                         self.state
                             .zones
@@ -3846,49 +3782,47 @@ impl Game {
                 start,
                 applied,
             } => {
-                if reads_moved(&frame.queue)
-                    || matches!(frame.completion, FrameCompletion::Selection(_))
-                {
-                    frame.moved.extend(moved);
+                if reads_moved(frame) || matches!(frame.return_to, ReturnAction::Selection { .. }) {
+                    frame.results_mut().moved.extend(moved);
                 }
                 let drawn = self.cards_drawn_by_seat();
-                frame.cards_drawn = (0..2)
+                frame.results_mut().cards_drawn = (0..2)
                     .map(|seat| drawn[seat].saturating_sub(start[seat]))
                     .sum::<u32>() as i32;
                 let miracle =
                     batch
                         .events
-                        .first()
+                        .get(0)
                         .zip(results.first())
                         .and_then(|(draw, result)| match draw.event {
                             ProposedEvent::Draw { player, .. }
-                                if draw.instead.is_none()
+                                if draw.extras().instead.is_none()
                                     && self.state.turn.history[player.0].cards_drawn == 1 =>
                             {
                                 self.miracle_reveals(player, result.arrivals().into_iter().next()?)
                             }
                             _ => None,
                         });
-                let instead = batch.events.into_iter().next().and_then(|draw| {
-                    if let (None, ProposedEvent::Draw { player, .. }, Some(&(next, _))) =
-                        (&draw.instead, draw.event, owed.front())
-                    {
-                        if next == player
-                            && self.state.players[player.0].drew_when_empty
-                            && self.state.zones.size(ZoneType::Library, player) == 0
-                            && !self.draw_replacements(player).any(|candidate| {
-                                !frame
-                                    .applied_replacements
-                                    .as_ref()
-                                    .is_some_and(|applied| applied.contains(&candidate.identity))
-                            })
+                let instead =
+                    batch.events.into_first().and_then(|draw| {
+                        if let (None, ProposedEvent::Draw { player, .. }, Some(&(next, _))) =
+                            (&draw.extras().instead, &draw.event, owed.front())
                         {
-                            // Further failed draws of this run cannot change state (CR 121.4).
-                            owed.pop_front();
+                            if next == *player
+                                && self.state.players[player.0].drew_when_empty
+                                && self.state.zones.size(ZoneType::Library, *player) == 0
+                                && !self.draw_replacements(*player).any(|candidate| {
+                                    !frame.env.applied_replacements.as_ref().is_some_and(
+                                        |applied| applied.contains(&candidate.identity),
+                                    )
+                                })
+                            {
+                                // Further failed draws of this run cannot change state (CR 121.4).
+                                owed.pop_front();
+                            }
                         }
-                    }
-                    draw.instead
-                });
+                        draw.extras.and_then(|extras| extras.instead)
+                    });
                 // A replaced draw runs its replacement's instructions first
                 // (CR 614.6), then the draws still owed; the batch after them
                 // recounts the cards drawn this way, those instructions' included.
@@ -3897,17 +3831,17 @@ impl Game {
                 }
                 // A replaced draw draws nothing, so at most one of these runs.
                 if let Some(child) = instead.map(|instead| *instead).or(miracle) {
-                    frame.enter_child(child);
+                    frame.push(child, ReturnAction::Return);
                 }
             }
             EventBinding::Connive => {
-                let Some(pending) = batch.events.into_iter().next() else {
+                let Some(pending) = batch.events.into_first() else {
                     return;
                 };
                 // This event was replaced (CR 614.6). The replacement's
                 // own connive, if any, announces its own completion.
-                if let Some(instead) = pending.instead {
-                    frame.enter_child(*instead);
+                if let Some(instead) = pending.extras.and_then(|extras| extras.instead) {
+                    frame.push(*instead, ReturnAction::Return);
                 } else if let ProposedEvent::Connive {
                     count,
                     conniver,
@@ -3917,7 +3851,7 @@ impl Game {
                     // Connive still completes when nothing was drawn or
                     // discarded (CR 701.50f).
                     frame.complete_with_event(GameEvent::Connived { player: controller });
-                    frame.resolve_for(controller);
+                    frame.actor = controller;
                     frame.remember_exact(conniver);
                     // Keep the plain connive continuation stable in replays and policy input.
                     let put_counters = |amount: crate::state::ability::EffectValue| {
@@ -3937,7 +3871,7 @@ impl Game {
                     } else {
                         put_counters(ObjectSelector::CardsThisWay.matching(nonland).count())
                     };
-                    frame.queue = vec![
+                    frame.program = vec![
                         Effect::draw_cards(count.into()),
                         Effect::Discard {
                             who: PlayerSelector::You,
@@ -3970,7 +3904,7 @@ impl Game {
         let visible = self.view_for_seat(self.decision_controller(suspended.decision.player()));
         let source_focus = || {
             visible
-                .source_focus(suspended.frame.source())
+                .source_focus(suspended.execution.source())
                 .into_iter()
                 .collect()
         };
@@ -4174,7 +4108,7 @@ impl Game {
                         player: Some(player),
                         kind: ActionSpaceKind::Modal,
                         actions: self
-                            .resolution_counter_choices(payment, &suspended.frame, *object)
+                            .resolution_counter_choices(payment, &suspended.execution, *object)
                             .into_iter()
                             .map(|kind| Action::ChooseMode {
                                 player,
@@ -4212,7 +4146,7 @@ impl Game {
                 };
                 if let Some((kind, focus)) = selection {
                     let mut actions: Vec<_> = self
-                        .payment_object_choices(payment, &suspended.frame)
+                        .payment_object_choices(payment, &suspended.execution)
                         .into_iter()
                         .map(|object| Action::SelectCard { player, object })
                         .collect();
@@ -4236,7 +4170,7 @@ impl Game {
                         .iter()
                         .enumerate()
                         .filter(|(_, branch)| {
-                            self.can_pay_payment_branch(payment, &suspended.frame, branch)
+                            self.can_pay_payment_branch(payment, &suspended.execution, branch)
                         })
                         .map(|(mode, _)| Action::ChooseMode { player, mode })
                         .collect();
@@ -4250,7 +4184,7 @@ impl Game {
                         focus: source_focus(),
                     });
                 }
-                let tail_payable = self.can_pay_remaining_tail(payment, &suspended.frame);
+                let tail_payable = self.can_pay_remaining_tail(payment, &suspended.execution);
                 let payable = match payment.current() {
                     Some(CostComponent::Life(life)) => {
                         tail_payable && self.can_pay_life(player, *life)
@@ -4268,7 +4202,7 @@ impl Game {
                             && self.can_pay_component(
                                 player,
                                 None,
-                                &suspended.frame,
+                                &suspended.execution,
                                 component,
                                 &payment.receipt,
                             )
@@ -4276,7 +4210,7 @@ impl Game {
                     Some(CostComponent::Source(How::Tapped)) => {
                         tail_payable
                             && self
-                                .resolving_tap_source(payment, &suspended.frame)
+                                .resolving_tap_source(payment, &suspended.execution)
                                 .is_some()
                     }
                     Some(CostComponent::Mana { cost, help }) => {
@@ -4356,7 +4290,7 @@ impl Game {
                 kind: ActionSpaceKind::LookAndSelect,
                 actions: select_objects(
                     *player,
-                    self.choice_candidates(&suspended.decision, Asker::Frame(&suspended.frame))
+                    self.choice_candidates(&suspended.decision, Asker::Frame(&suspended.execution))
                         .into_iter()
                         .map(|id| self.state.permanents[id].as_ref().unwrap().object),
                     *optional,
@@ -4411,11 +4345,10 @@ impl Game {
                 focus: source_focus(),
             },
             Decision::ExileLinked { player, up_to, .. } => {
-                let cards =
-                    self.card_objects(self.linked_exile_candidates(
-                        &suspended.decision,
-                        Asker::Frame(&suspended.frame),
-                    ));
+                let cards = self.card_objects(self.linked_exile_candidates(
+                    &suspended.decision,
+                    Asker::Frame(&suspended.execution),
+                ));
                 ActionSpace {
                     player: Some(*player),
                     kind: ActionSpaceKind::LookAndSelect,
@@ -4742,17 +4675,17 @@ impl Game {
         source: Option<ObjectId>,
         mana: &crate::state::mana::Mana,
         then: Vec<Effect>,
-    ) {
+    ) -> Result<(), AgentError> {
         let color = crate::state::mana::Color::COLORS
             .into_iter()
             .find(|&color| mana.mana[color as usize] > 0);
         if let (Some(color), false) = (color, then.is_empty()) {
-            let mut child = EffectFrame::new(player, then);
+            let mut child = Frame::new(player, then);
             child.bind_source(source, source);
-            child.chosen_value = Some(Box::new(ValueChoice::Color(color)));
-            child.completion = FrameCompletion::Continue;
-            self.run_frame(child);
+            child.scope_mut().chosen_value = Some(Box::new(ValueChoice::Color(color)));
+            self.run_execution(child.with_root(RootCompletion::Continue))?;
         }
+        Ok(())
     }
 
     /// The board a pending color choice would leave, when the choice also
@@ -4773,7 +4706,7 @@ impl Game {
         let (player, source, then) = (*player, *source, then.clone());
         let mut probe = self.fork_unobserved();
         let mut suspended = probe.state.suspended_decision_mut().take()?;
-        probe.run_color_suffix(player, source, mana, then);
+        probe.run_color_suffix(player, source, mana, then).ok()?;
         if let Decision::ManaChoice {
             production: ManaProduction::Output { then, .. },
             ..
@@ -4835,7 +4768,7 @@ impl Game {
         if let ManaProduction::Output { source, then, .. }
         | ManaProduction::Split { source, then, .. } = production
         {
-            self.run_color_suffix(player, *source, mana, std::mem::take(then));
+            self.run_color_suffix(player, *source, mana, std::mem::take(then))?;
         }
         if let Some(sink) = &mut self.ability_coverage {
             let key = match production {
@@ -4902,7 +4835,7 @@ impl Game {
             return Err(AgentError("illegal replacement".into()));
         };
         let batch = suspended
-            .frame
+            .execution
             .batch
             .as_mut()
             .expect("retained event batch");
@@ -4912,7 +4845,7 @@ impl Game {
             return Ok(());
         }
         self.choose_replacement(batch, candidate);
-        self.run_payment_frame(suspended.frame)
+        self.run_execution(suspended.execution)
     }
 
     /// Feed a player action into the pending mid-resolution decision.
@@ -4996,7 +4929,7 @@ impl Game {
             (Decision::Payment(payment), Action::ChooseMode { mode, .. })
                 if matches!(payment.current(), Some(CostComponent::Mana { .. })) =>
             {
-                let choice = self.resolution_life_payment(payment, &suspended.frame, *mode)?;
+                let choice = self.resolution_life_payment(payment, &suspended.execution, *mode)?;
                 let suspended = self.state.suspended_decision_mut().take().unwrap();
                 let Decision::Payment(mut payment) = suspended.decision else {
                     unreachable!()
@@ -5005,12 +4938,9 @@ impl Game {
                 payment.committed = true;
                 if matches!(payment.current(), Some(CostComponent::Mana { cost, .. }) if cost.mana_value == 0)
                 {
-                    self.advance_resolution_payment(payment, suspended.frame);
+                    self.advance_resolution_payment(payment, suspended.execution)?;
                 } else {
-                    *self.state.suspended_decision_mut() = Some(SuspendedResolution {
-                        decision: Decision::Payment(payment),
-                        frame: suspended.frame,
-                    });
+                    self.suspend_resolution(suspended.execution, Decision::Payment(payment));
                 }
                 return Ok(());
             }
@@ -5059,7 +4989,7 @@ impl Game {
                     .find(|&d| self.attack_target_subject(d) == Some(*target)) =>
             {
                 let batch = suspended
-                    .frame
+                    .execution
                     .batch
                     .as_mut()
                     .expect("attacking token entry batch");
@@ -5068,8 +4998,7 @@ impl Game {
                 {
                     entry.attack_target = Some(defender);
                 }
-                self.run_frame(suspended.frame);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             (
                 Decision::EnterAsCopy {
@@ -5089,11 +5018,14 @@ impl Game {
                         return Err(AgentError("illegal object to copy".into()));
                     }
                 };
-                let mut batch = suspended.frame.batch.take().expect("retained event batch");
+                let mut batch = suspended
+                    .execution
+                    .batch
+                    .take()
+                    .expect("retained event batch");
                 self.choose_entry_copy(&mut batch, *replacement_index, of);
-                suspended.frame.batch = Some(batch);
-                self.run_frame(suspended.frame);
-                Ok(())
+                suspended.execution.batch = Some(batch);
+                self.run_execution(suspended.execution)
             }
             (
                 Decision::ChooseConniver {
@@ -5107,24 +5039,25 @@ impl Game {
                 let conniver = candidates.remove(*mode);
                 candidates.append(others);
                 self.start_conniver(
-                    &mut suspended.frame,
+                    &mut suspended.execution,
                     *player,
                     conniver,
                     *count,
                     std::mem::take(candidates),
                 );
-                self.run_frame(suspended.frame);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             (Decision::OrderMeldedCards { .. }, Action::ChooseMode { mode, .. }) if *mode < 2 => {
                 let batch = suspended
-                    .frame
+                    .execution
                     .batch
                     .as_mut()
                     .expect("retained meld departure");
-                batch.events[batch.cursor].second_card_first = Some(*mode == 1);
-                self.run_frame(suspended.frame);
-                Ok(())
+                batch.events[batch.cursor]
+                    .extras
+                    .get_or_insert_default()
+                    .second_card_first = Some(*mode == 1);
+                self.run_execution(suspended.execution)
             }
             (
                 Decision::AssignCombatDamage {
@@ -5149,11 +5082,11 @@ impl Game {
                 };
                 assigned.push(amount);
                 self.assign_combat_damage(
-                    suspended.frame,
+                    suspended.execution,
                     *pass,
                     std::mem::take(assigned),
                     blocker.is_none().then_some(*attacker),
-                );
+                )?;
                 Ok(())
             }
             (Decision::OrderEntryChoices { questions, .. }, Action::ChooseMode { mode, .. }) => {
@@ -5162,7 +5095,7 @@ impl Game {
                     return Err(AgentError("unknown entering object".into()));
                 }
                 suspended.decision = self.begin_member_question(
-                    suspended.frame.batch.as_mut().expect("entry batch"),
+                    suspended.execution.batch.as_mut().expect("entry batch"),
                     questions.swap_remove(*mode),
                 );
                 *self.state.suspended_decision_mut() = Some(suspended);
@@ -5191,7 +5124,7 @@ impl Game {
                         }
                         let bid = bid.as_mut().expect("guarded");
                         if life > 0 {
-                            self.pay_life(*player, life);
+                            self.pay_life(*player, life)?;
                             bid.totals[player.0] += life;
                             bid.passes = 0;
                         } else {
@@ -5213,12 +5146,12 @@ impl Game {
                                     entry: ZoneEntry::default(),
                                 })
                                 .collect::<Vec<_>>();
-                            suspended.frame.batch =
+                            suspended.execution.batch =
                                 Some(self.event_batch(
                                     EventBinding::Created { attacking: false },
                                     events,
                                 ));
-                            self.run_frame(suspended.frame);
+                            self.run_execution(suspended.execution)?;
                         } else {
                             *player = self.next_player(*player);
                             let Decision::ChooseEntryValue { scope: next, .. } =
@@ -5233,12 +5166,12 @@ impl Game {
                     Some(NameOption::Name(row)) => {
                         if question.kind == ValueChoiceKind::Riot {
                             suspended
-                                .frame
+                                .execution
                                 .batch
                                 .as_mut()
                                 .expect("entry batch")
                                 .answer_riot(row == 0, *player);
-                            self.run_frame(suspended.frame);
+                            self.run_execution(suspended.execution)?;
                             return Ok(());
                         }
                         let value = match self.entry_value(*player, &question.kind, row) {
@@ -5249,9 +5182,9 @@ impl Game {
                             }
                         };
                         suspended
-                            .frame
+                            .execution
                             .bind_chosen_value(self, question.object, value);
-                        self.run_frame(suspended.frame);
+                        self.run_execution(suspended.execution)?;
                     }
                     None => {
                         *self.state.suspended_decision_mut() = Some(suspended);
@@ -5264,10 +5197,14 @@ impl Game {
                 if ReplacementCandidate::can_decline(candidates) =>
             {
                 let candidates = std::mem::take(candidates);
-                let mut batch = suspended.frame.batch.take().expect("retained event batch");
+                let mut batch = suspended
+                    .execution
+                    .batch
+                    .take()
+                    .expect("retained event batch");
                 self.decline_replacement(&mut batch, &candidates);
-                suspended.frame.batch = Some(batch);
-                self.run_payment_frame(suspended.frame)
+                suspended.execution.batch = Some(batch);
+                self.run_execution(suspended.execution)
             }
             (Decision::OrderReplacement { .. }, Action::ChooseMode { mode, .. }) => {
                 self.apply_replacement_order(suspended, *mode)
@@ -5279,12 +5216,12 @@ impl Game {
                 }
                 if allocation.is_complete() {
                     let batch = suspended
-                        .frame
+                        .execution
                         .batch
                         .as_mut()
                         .expect("retained event batch");
                     self.commit_redirection(batch, allocation);
-                    return self.run_payment_frame(suspended.frame);
+                    return self.run_execution(suspended.execution);
                 }
                 *self.state.suspended_decision_mut() = Some(suspended);
                 Ok(())
@@ -5319,17 +5256,15 @@ impl Game {
                 if unit.is_some() {
                     payment.times_paid = x;
                 } else {
-                    suspended.frame.x = i32::from(x);
+                    suspended.execution.env_mut().x = i32::from(x);
                 }
-                self.continue_resolution(suspended.frame, Some(Decision::Payment(payment)));
-                Ok(())
+                self.continue_resolution(suspended.execution, Some(Decision::Payment(payment)))
             }
             (Decision::ChoosePaymentX { if_declined, .. }, Action::Decline { .. }) => {
                 suspended
-                    .frame
+                    .execution
                     .prepend_effects(std::mem::take(if_declined).into_iter());
-                self.run_frame(suspended.frame);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             (
                 Decision::SearchNamed {
@@ -5375,7 +5310,7 @@ impl Game {
                     *remaining -= 1;
                 }
                 if *remaining == Some(0) {
-                    self.finish_named_search(*owner, *hand_exiles, suspended.frame);
+                    self.finish_named_search(*owner, *hand_exiles, suspended.execution)?;
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                 }
@@ -5392,8 +5327,7 @@ impl Game {
                 },
                 Action::Decline { .. },
             ) if self.can_stop_named_search(*owner, name.as_deref(), *remaining, *any_number) => {
-                self.finish_named_search(*owner, *hand_exiles, suspended.frame);
-                Ok(())
+                self.finish_named_search(*owner, *hand_exiles, suspended.execution)
             }
             (
                 Decision::Payment(payment) | Decision::Behold(payment),
@@ -5419,11 +5353,12 @@ impl Game {
                 )
             ) =>
             {
-                if !self.can_select_payment_object(payment, &suspended.frame, *object) {
+                if !self.can_select_payment_object(payment, &suspended.execution, *object) {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("object cannot pay this cost".into()));
                 }
-                let counters = self.resolution_counter_choices(payment, &suspended.frame, *object);
+                let counters =
+                    self.resolution_counter_choices(payment, &suspended.execution, *object);
                 let (Decision::Payment(mut payment) | Decision::Behold(mut payment)) =
                     suspended.decision
                 else {
@@ -5452,11 +5387,11 @@ impl Game {
                     )
                 };
                 if complete {
-                    self.advance_resolution_payment(payment, suspended.frame);
+                    self.advance_resolution_payment(payment, suspended.execution)?;
                 } else {
                     // Part of the cost is spent; the payer cannot back out.
                     payment.committed = true;
-                    self.continue_resolution(suspended.frame, Some(payment.decision()));
+                    self.continue_resolution(suspended.execution, Some(payment.decision()))?;
                 }
                 Ok(())
             }
@@ -5480,7 +5415,7 @@ impl Game {
                 };
                 let object = *object;
                 let Some(kind) = self
-                    .resolution_counter_choices(payment, &suspended.frame, object)
+                    .resolution_counter_choices(payment, &suspended.execution, object)
                     .into_iter()
                     .find(|kind| *kind as usize == *mode)
                 else {
@@ -5498,9 +5433,9 @@ impl Game {
                     object,
                     kind,
                 ) {
-                    self.advance_resolution_payment(payment, suspended.frame);
+                    self.advance_resolution_payment(payment, suspended.execution)?;
                 } else {
-                    self.continue_resolution(suspended.frame, Some(payment.decision()));
+                    self.continue_resolution(suspended.execution, Some(payment.decision()))?;
                 }
                 Ok(())
             }
@@ -5511,7 +5446,7 @@ impl Game {
                     unreachable!()
                 };
                 let Some(branch) = branches.get(*mode).filter(|branch| {
-                    self.can_pay_payment_branch(payment, &suspended.frame, branch)
+                    self.can_pay_payment_branch(payment, &suspended.execution, branch)
                 }) else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("unpayable alternative".into()));
@@ -5521,8 +5456,7 @@ impl Game {
                 let Decision::Payment(payment) = suspended.decision else {
                     unreachable!()
                 };
-                self.continue_resolution(suspended.frame, Some(payment.decision()));
-                Ok(())
+                self.continue_resolution(suspended.execution, Some(payment.decision()))
             }
             (Decision::Payment(payment), Action::SelectCard { object, .. })
                 if matches!(
@@ -5530,14 +5464,14 @@ impl Game {
                     Some(CostComponent::Discard | CostComponent::DiscardMatching(_))
                 ) =>
             {
-                if !self.can_pay_remaining_tail(payment, &suspended.frame) {
+                if !self.can_pay_remaining_tail(payment, &suspended.execution) {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("cannot pay remaining resolution cost".into()));
                 }
                 let player = payment.player;
                 let object = *object;
                 if !self
-                    .payment_object_choices(payment, &suspended.frame)
+                    .payment_object_choices(payment, &suspended.execution)
                     .contains(&object)
                 {
                     *self.state.suspended_decision_mut() = Some(suspended);
@@ -5546,7 +5480,7 @@ impl Game {
                 self.pay_resolution_discard(player, [object], Box::new(suspended))
             }
             (Decision::Payment(payment), Action::WaterbendTap { permanent, .. }) => {
-                if !self.can_pay_remaining_tail(payment, &suspended.frame) {
+                if !self.can_pay_remaining_tail(payment, &suspended.execution) {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("cannot pay remaining resolution cost".into()));
                 }
@@ -5571,7 +5505,7 @@ impl Game {
                 tapped
             }
             (Decision::Payment(payment), Action::PayCost { .. }) => {
-                if !self.can_pay_remaining_tail(payment, &suspended.frame) {
+                if !self.can_pay_remaining_tail(payment, &suspended.execution) {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("cannot pay remaining resolution cost".into()));
                 }
@@ -5582,11 +5516,11 @@ impl Game {
                             *self.state.suspended_decision_mut() = Some(suspended);
                             return Err(AgentError("cannot pay life cost".into()));
                         }
-                        self.pay_life_cost(player, life, &mut payment.receipt);
+                        self.pay_life_cost(player, life, &mut payment.receipt)?;
                         let Decision::Payment(payment) = suspended.decision else {
                             unreachable!()
                         };
-                        self.advance_resolution_payment(payment, suspended.frame);
+                        self.advance_resolution_payment(payment, suspended.execution)?;
                         return Ok(());
                     }
                     Some(CostComponent::OpponentGainsLife(life)) => {
@@ -5596,16 +5530,17 @@ impl Game {
                                 *self.state.suspended_decision_mut() = Some(suspended);
                                 return Err(AgentError("opponent cannot gain life".into()));
                             }
-                            self.change_life(opponent, i32::try_from(*life).unwrap_or(i32::MAX));
+                            self.change_life(opponent, i32::try_from(*life).unwrap_or(i32::MAX))?;
                         }
                         let Decision::Payment(payment) = suspended.decision else {
                             unreachable!()
                         };
-                        self.advance_resolution_payment(payment, suspended.frame);
+                        self.advance_resolution_payment(payment, suspended.execution)?;
                         return Ok(());
                     }
                     Some(CostComponent::Source(How::Tapped)) => {
-                        let Some(permanent) = self.resolving_tap_source(payment, &suspended.frame)
+                        let Some(permanent) =
+                            self.resolving_tap_source(payment, &suspended.execution)
                         else {
                             *self.state.suspended_decision_mut() = Some(suspended);
                             return Err(AgentError("cannot tap the source".into()));
@@ -5614,7 +5549,7 @@ impl Game {
                         let Decision::Payment(payment) = suspended.decision else {
                             unreachable!()
                         };
-                        self.advance_resolution_payment(payment, suspended.frame);
+                        self.advance_resolution_payment(payment, suspended.execution)?;
                         return Ok(());
                     }
                     Some(&CostComponent::SacrificePower { power }) => {
@@ -5625,7 +5560,7 @@ impl Game {
                         let Decision::Payment(payment) = suspended.decision else {
                             unreachable!()
                         };
-                        self.advance_resolution_payment(payment, suspended.frame);
+                        self.advance_resolution_payment(payment, suspended.execution)?;
                         return Ok(());
                     }
                     Some(component @ CostComponent::CollectEvidence { .. }) => {
@@ -5636,7 +5571,7 @@ impl Game {
                         let Decision::Payment(payment) = suspended.decision else {
                             unreachable!()
                         };
-                        self.advance_resolution_payment(payment, suspended.frame);
+                        self.advance_resolution_payment(payment, suspended.execution)?;
                         return Ok(());
                     }
                     Some(CostComponent::DiscardAtRandom) => {
@@ -5658,11 +5593,11 @@ impl Game {
                             *self.state.suspended_decision_mut() = Some(suspended);
                             return Err(AgentError("cannot pay player counters".into()));
                         }
-                        self.pay_player_counters(payment.player, kind, count.into());
+                        self.pay_player_counters(payment.player, kind, count.into())?;
                         let Decision::Payment(payment) = suspended.decision else {
                             unreachable!()
                         };
-                        self.advance_resolution_payment(payment, suspended.frame);
+                        self.advance_resolution_payment(payment, suspended.execution)?;
                         return Ok(());
                     }
                     Some(&CostComponent::GetCounters(kind, count)) => {
@@ -5672,11 +5607,11 @@ impl Game {
                             kind,
                             delta: i32::from(count),
                             by: Some(player),
-                        });
+                        })?;
                         let Decision::Payment(payment) = suspended.decision else {
                             unreachable!()
                         };
-                        self.advance_resolution_payment(payment, suspended.frame);
+                        self.advance_resolution_payment(payment, suspended.execution)?;
                         return Ok(());
                     }
                     Some(CostComponent::Mana { cost, .. }) => cost.clone(),
@@ -5707,19 +5642,18 @@ impl Game {
                     payment.player,
                     cost,
                     SpendCompletion::Resolution(payment),
-                    suspended.frame,
+                    suspended.execution,
                 )
             }
             (Decision::ChooseObject { optional: true, .. }, Action::Decline { .. }) => {
-                self.run_frame(suspended.frame);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             (Decision::Payment(payment) | Decision::Behold(payment), Action::Decline { .. })
                 if payment.can_decline() =>
             {
                 if payment.entry.is_some() {
                     suspended
-                        .frame
+                        .execution
                         .batch
                         .as_mut()
                         .expect("retained entry")
@@ -5728,24 +5662,23 @@ impl Game {
                 match payment.counters_on_decline {
                     Some(Target::StackSpell(object_id)) => {
                         let batch =
-                            self.counter_spells([object_id], suspended.frame.source(), |_| {
+                            self.counter_spells([object_id], suspended.execution.source(), |_| {
                                 if payment.exiles_countered {
                                     crate::flow::resolution::CounterFate::Exile
                                 } else {
                                     crate::flow::resolution::CounterFate::Graveyard
                                 }
                             });
-                        suspended.frame.batch = Some(batch);
+                        suspended.execution.batch = Some(batch);
                     }
                     Some(Target::StackAbility(id)) => {
-                        self.counter_ability(id, suspended.frame.source());
+                        self.counter_ability(id, suspended.execution.source());
                     }
                     _ => {}
                 }
                 let effects = std::mem::take(&mut payment.if_declined);
-                suspended.frame.prepend_effects(effects.into_iter());
-                self.run_frame(suspended.frame);
-                Ok(())
+                suspended.execution.prepend_effects(effects.into_iter());
+                self.run_execution(suspended.execution)
             }
             (Decision::ManaChoice { player, .. }, Action::ChooseMode { mode, .. }) => {
                 let player = *player;
@@ -5759,7 +5692,7 @@ impl Game {
                 },
             ) => {
                 let selected = self
-                    .choice_candidates(&suspended.decision, Asker::Frame(&suspended.frame))
+                    .choice_candidates(&suspended.decision, Asker::Frame(&suspended.execution))
                     .into_iter()
                     .find(|id| {
                         self.state.permanents[*id]
@@ -5775,10 +5708,9 @@ impl Game {
                     unreachable!()
                 };
                 // The instruction runs next, over the chosen permanent.
-                suspended.frame.chosen = Some(selected);
-                suspended.frame.queue.push_front(*effect);
-                self.run_frame(suspended.frame);
-                Ok(())
+                suspended.execution.results_mut().chosen = Some(selected);
+                suspended.execution.program.edit().push_front(*effect);
+                self.run_execution(suspended.execution)
             }
             (
                 Decision::Retarget {
@@ -5808,8 +5740,7 @@ impl Game {
                     unreachable!()
                 };
                 let next = self.finish_retarget(player, object, chosen, may_keep);
-                self.continue_resolution(suspended.frame, next);
-                Ok(())
+                self.continue_resolution(suspended.execution, next)
             }
             (
                 Decision::DistributeCounters {
@@ -5839,9 +5770,8 @@ impl Game {
                 let events = allocations.drain(..).filter_map(|(target, amount)| {
                     ProposedEvent::put_counters(Affected::Object(target), *kind, amount, *player)
                 });
-                suspended.frame.batch = Some(self.event_batch(EventBinding::None, events));
-                self.run_frame(suspended.frame);
-                Ok(())
+                suspended.execution.batch = Some(self.event_batch(EventBinding::None, events));
+                self.run_execution(suspended.execution)
             }
             (
                 Decision::Discard {
@@ -5869,17 +5799,19 @@ impl Game {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Ok(());
                 }
-                suspended.frame.batch = Some(self.discard_batch(
+                suspended.execution.batch = Some(self.discard_batch(
                     EventBinding::ThisWay,
-                    if matches!(suspended.frame.completion, FrameCompletion::Continue) {
+                    if matches!(
+                        suspended.execution.active_root(),
+                        Some(RootCompletion::Continue)
+                    ) {
                         DiscardCause::Cleanup
                     } else {
-                        DiscardCause::effect(&suspended.frame)
+                        DiscardCause::effect(&suspended.execution)
                     },
                     std::mem::take(selected),
                 ));
-                self.run_frame(suspended.frame);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
 
             (
@@ -5919,7 +5851,7 @@ impl Game {
                         looked.len() as u32,
                         bottom.len() as u32,
                     );
-                    self.run_frame(suspended.frame);
+                    self.run_execution(suspended.execution)?;
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                 }
@@ -5939,14 +5871,13 @@ impl Game {
                     _ => return Err(AgentError("invalid entry attachment".into())),
                 };
                 suspended
-                    .frame
+                    .execution
                     .batch
                     .as_mut()
                     .expect("entry batch")
                     .cursor_entry_mut()
                     .attached_to = Some(attachment);
-                self.run_frame(suspended.frame);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             (
                 Decision::EachPlayerMay {
@@ -5963,13 +5894,13 @@ impl Game {
                     *player = self.non_active_player();
                     *self.state.suspended_decision_mut() = Some(suspended);
                 } else {
-                    let mut child = suspended.frame.child_scope(std::mem::take(effects));
+                    let mut child = suspended.execution.child_scope(std::mem::take(effects));
                     for seat in std::mem::take(accepting) {
-                        child.accepting[seat.0] = true;
+                        child.scope_mut().accepting[seat.0] = true;
                     }
-                    let mut frame = suspended.frame;
-                    frame.enter_child(child);
-                    self.run_frame(frame);
+                    let mut frame = suspended.execution;
+                    frame.push(child, ReturnAction::Return);
+                    self.run_execution(frame)?;
                 }
                 Ok(())
             }
@@ -5982,15 +5913,14 @@ impl Game {
                 candidates.retain(|candidate| candidate != target);
                 chosen.push(*target);
                 if candidates.is_empty() {
-                    self.finish_proliferate(suspended);
+                    self.finish_proliferate(suspended)?;
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                 }
                 Ok(())
             }
             (Decision::Proliferate { .. }, Action::Decline { .. }) => {
-                self.finish_proliferate(suspended);
-                Ok(())
+                self.finish_proliferate(suspended)
             }
             (Decision::ManifestDread { player, looked }, Action::SelectCard { object, .. })
                 if looked.contains(object) =>
@@ -6003,7 +5933,7 @@ impl Game {
                     .filter(|other| *other != object)
                     .collect();
                 self.forget_public_library_prefix(player, looked_len);
-                let bind = reads_moved(&suspended.frame.queue);
+                let bind = reads_moved(&suspended.execution);
                 let manifest = self.face_down_batch(
                     object,
                     ZoneEntry::manifested(player),
@@ -6020,17 +5950,19 @@ impl Game {
                         },
                     )
                 });
-                suspended.frame.batch = Some(self.event_batch(EventBinding::None, milled));
-                self.run_frame(EffectFrame {
-                    batch: Some(manifest),
-                    completion: if bind {
-                        FrameCompletion::Manifested(Box::new(suspended.frame))
-                    } else {
-                        FrameCompletion::Frame(Box::new(suspended.frame))
+                suspended.execution.batch = Some(self.event_batch(EventBinding::None, milled));
+                suspended.execution.push(
+                    Frame {
+                        batch: Some(manifest),
+                        ..Frame::new(player, Vec::new())
                     },
-                    ..EffectFrame::new(player, Vec::new())
-                });
-                Ok(())
+                    if bind {
+                        ReturnAction::Manifested
+                    } else {
+                        ReturnAction::Return
+                    },
+                );
+                self.run_execution(suspended.execution)
             }
             (
                 Decision::OrderGraveyard {
@@ -6058,7 +5990,7 @@ impl Game {
                         *object_ids = cards;
                         *next = 0;
                     } else {
-                        self.run_frame(suspended.frame);
+                        self.run_execution(suspended.execution)?;
                         return Ok(());
                     }
                 }
@@ -6086,7 +6018,7 @@ impl Game {
                     // The order is chosen one card at a time. Only the whole
                     // placement can expose a new top or retire an appearance.
                     self.place_library_order(*player, object_ids, *end);
-                    self.run_frame(suspended.frame);
+                    self.run_execution(suspended.execution)?;
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                 }
@@ -6113,7 +6045,7 @@ impl Game {
                         .filter_map(|object| self.state.permanent_of(*object))
                         .map(Target::Permanent)
                         .collect();
-                    let departed = self.frame_departed(&suspended.frame).cloned();
+                    let departed = self.frame_departed(suspended.execution.current()).cloned();
                     self.publish_spell_copies(
                         *spell,
                         *player,
@@ -6121,7 +6053,7 @@ impl Game {
                         targets,
                         departed.as_deref(),
                     );
-                    self.run_frame(suspended.frame);
+                    self.run_execution(suspended.execution)?;
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                 }
@@ -6147,7 +6079,7 @@ impl Game {
                         "not a matching card in the revealed hand".into(),
                     ));
                 }
-                suspended.frame.batch = Some(self.discard_batch(
+                suspended.execution.batch = Some(self.discard_batch(
                     EventBinding::Moved {
                         holder: None,
                         reordered: Vec::new(),
@@ -6157,15 +6089,13 @@ impl Game {
                         reveal: false,
                         attacking: None,
                     },
-                    DiscardCause::effect(&suspended.frame),
+                    DiscardCause::effect(&suspended.execution),
                     [*object_id],
                 ));
-                self.run_frame(suspended.frame);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             (Decision::DiscardFromRevealedHand { optional: true, .. }, Action::Decline { .. }) => {
-                self.run_frame(suspended.frame);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             (
                 Decision::CastDuringResolution {
@@ -6222,7 +6152,10 @@ impl Game {
                     terms: terms.clone(),
                 };
                 if !self
-                    .linked_exile_candidates(&suspended.decision, Asker::Frame(&suspended.frame))
+                    .linked_exile_candidates(
+                        &suspended.decision,
+                        Asker::Frame(&suspended.execution),
+                    )
                     .iter()
                     .any(|card| self.state.object_of(*card) == *object_id)
                 {
@@ -6233,13 +6166,11 @@ impl Game {
                     binding,
                     [self.zone_move_proposal(*object_id, ZoneType::Exile, Default::default())],
                 );
-                suspended.frame.batch = Some(batch);
-                self.run_frame(suspended.frame);
-                Ok(())
+                suspended.execution.batch = Some(batch);
+                self.run_execution(suspended.execution)
             }
             (Decision::ExileLinked { up_to: true, .. }, Action::Decline { .. }) => {
-                self.run_frame(suspended.frame);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             (
                 Decision::CastDuringResolution { player, offer, .. },
@@ -6259,20 +6190,19 @@ impl Game {
                 }
                 offer.record_play(*object_id);
                 *self.state.cast_caller_mut() = Some(Box::new(suspended));
-                self.commit_land_play(player, *object_id, *profile, false, Vec::new());
+                self.commit_land_play(player, *object_id, *profile, false, Vec::new())?;
                 Ok(())
             }
             (Decision::CastDuringResolution { .. }, Action::Decline { .. }) => {
                 let SuspendedResolution {
                     decision: Decision::CastDuringResolution { offer, .. },
-                    mut frame,
+                    execution: mut frame,
                 } = suspended
                 else {
                     unreachable!()
                 };
                 self.close_cast_window(offer, &mut frame);
-                self.run_frame(frame);
-                Ok(())
+                self.run_execution(frame)
             }
             (
                 Decision::PartitionPiles {
@@ -6328,11 +6258,14 @@ impl Game {
                     .filter(|object| face_up.contains(object) == take_face_up)
                     .filter_map(|&object| {
                         let id = self.lookup_current_permanent(object).ok()?;
-                        self.effect_sacrifice(&suspended.frame, self.state.permanents[id].as_ref()?)
+                        self.effect_sacrifice(
+                            &suspended.execution,
+                            self.state.permanents[id].as_ref()?,
+                        )
                     });
-                suspended.frame.batch = Some(self.event_batch(EventBinding::OwnSacrifices, events));
-                self.run_frame(suspended.frame);
-                Ok(())
+                suspended.execution.batch =
+                    Some(self.event_batch(EventBinding::OwnSacrifices, events));
+                self.run_execution(suspended.execution)
             }
             (
                 Decision::ChoosePile {
@@ -6359,7 +6292,7 @@ impl Game {
                         },
                     )
                 });
-                suspended.frame.batch = Some(self.event_batch(
+                suspended.execution.batch = Some(self.event_batch(
                     EventBinding::Moved {
                         holder: None,
                         reordered: Vec::new(),
@@ -6371,8 +6304,7 @@ impl Game {
                     },
                     events,
                 ));
-                self.run_frame(suspended.frame);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             (
                 Decision::OpponentSplitsRevealed {
@@ -6404,10 +6336,9 @@ impl Game {
                     .into_iter()
                     .filter(|object| !chosen.contains(object))
                     .collect();
-                let mut frame = suspended.frame;
+                let mut frame = suspended.execution;
                 frame.select_scope(chosen, rest, None, effects);
-                self.run_frame(frame);
-                Ok(())
+                self.run_execution(frame)
             }
             (
                 Decision::Surveil {
@@ -6419,7 +6350,7 @@ impl Game {
             ) if looked.contains(object_id) && !graveyard.contains(object_id) => {
                 graveyard.push(*object_id);
                 if graveyard.len() == looked.len() {
-                    self.finish_surveil_selection(suspended);
+                    self.finish_surveil_selection(suspended)?;
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                 }
@@ -6457,14 +6388,12 @@ impl Game {
                     .unwrap_or_default();
                 let (winners, rest) = candidates.drain(..).partition(|id| count(id) == most);
                 suspended
-                    .frame
+                    .execution
                     .select_scope(winners, rest, None, std::mem::take(effects));
-                self.run_frame(suspended.frame);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             (Decision::Surveil { .. }, Action::Decline { .. }) => {
-                self.finish_surveil_selection(suspended);
-                Ok(())
+                self.finish_surveil_selection(suspended)
             }
             (
                 Decision::SelectObjects {
@@ -6485,7 +6414,7 @@ impl Game {
                         .is_none()
                 {
                     debug_assert!(enough);
-                    self.finish_card_selection(suspended);
+                    self.finish_card_selection(suspended)?;
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                 }
@@ -6497,8 +6426,7 @@ impl Game {
                 },
                 Action::Decline { .. },
             ) if selected.len() >= *min || (*may && selected.is_empty()) => {
-                self.finish_card_selection(suspended);
-                Ok(())
+                self.finish_card_selection(suspended)
             }
             (
                 Decision::NameCard {
@@ -6524,23 +6452,24 @@ impl Game {
                     return Err(AgentError("name option out of range".into()));
                 };
                 match after {
-                    AfterNaming::Exile { player, count } => {
-                        suspended.frame.queue.push_front(Effect::ExileNamed {
+                    AfterNaming::Exile { player, count } => suspended
+                        .execution
+                        .program
+                        .edit()
+                        .push_front(Effect::ExileNamed {
                             name: candidate.name.clone(),
                             player: player.clone(),
                             count: *count,
-                        })
-                    }
+                        }),
                     AfterNaming::Entry { question } => {
-                        suspended.frame.bind_chosen_value(
+                        suspended.execution.bind_chosen_value(
                             self,
                             question.object,
                             ValueChoice::CardName(candidate.name.clone()),
                         );
                     }
                 }
-                self.run_frame(suspended.frame);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             (
                 Decision::ChooseRoomDoor { player, room, mode },
@@ -6568,8 +6497,7 @@ impl Game {
                 } else {
                     self.unlock_door(id, *door);
                 }
-                self.run_frame(suspended.frame);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             (Decision::ChooseOption { options, .. }, Action::ChooseMode { mode, .. }) => {
                 if *mode >= options.len() {
@@ -6577,25 +6505,26 @@ impl Game {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(err);
                 }
-                if let Some(mut split) = suspended.frame.mana_split.take() {
+                if let Some(mut split) = suspended.execution.mana_split.take() {
                     if split.pick(*mode).is_none() {
-                        suspended.frame.mana_split = Some(split);
+                        suspended.execution.mana_split = Some(split);
                         *self.state.suspended_decision_mut() = Some(suspended);
                         return Err(AgentError("mana color out of range".into()));
                     }
-                    let next = split.advance(&mut suspended.frame);
-                    self.continue_resolution(suspended.frame, next);
+                    let next = split.advance(&mut suspended.execution);
+                    self.continue_resolution(suspended.execution, next)?;
                     return Ok(());
                 }
                 let effects = std::mem::take(&mut options[*mode]);
                 if effects.is_empty() {
                     // Stopping an "up to" counter choice completes its
                     // instruction; the next verb must choose independently.
-                    suspended.frame.chosen = None;
+                    if let Some(results) = &mut suspended.execution.results {
+                        results.chosen = None;
+                    }
                 }
-                suspended.frame.prepend_effects(effects.into_iter());
-                self.run_frame(suspended.frame);
-                Ok(())
+                suspended.execution.prepend_effects(effects.into_iter());
+                self.run_execution(suspended.execution)
             }
             (
                 Decision::LegendRule {
@@ -6624,15 +6553,12 @@ impl Game {
                         .controller;
                     *self.state.suspended_decision_mut() = Some(suspended);
                 } else {
-                    let completion = suspended.frame.completion;
-                    self.perform_state_based_actions_with_legends(keep);
+                    let completion = suspended.execution.root;
+                    self.perform_state_based_actions_with_legends(keep)?;
                     if let Some(pending) = self.state.suspended_decision_mut().as_mut() {
-                        pending.frame.completion.then(completion);
+                        pending.execution.root = completion;
                     } else {
-                        self.run_frame(EffectFrame {
-                            completion,
-                            ..EffectFrame::new(*player, Vec::new())
-                        });
+                        self.run_execution(Frame::new(*player, Vec::new()).with_root(completion))?;
                     }
                 }
                 Ok(())
@@ -6654,16 +6580,18 @@ impl Game {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(err);
                 }
-                self.run_frame(EffectFrame {
-                    batch: Some(self.discard_batch(
-                        EventBinding::None,
-                        DiscardCause::effect(&suspended.frame),
-                        [*object_id],
-                    )),
-                    completion: FrameCompletion::Frame(Box::new(suspended.frame)),
-                    ..EffectFrame::new(player, vec![Effect::draw_cards(1.into())])
-                });
-                Ok(())
+                suspended.execution.push(
+                    Frame {
+                        batch: Some(self.discard_batch(
+                            EventBinding::None,
+                            DiscardCause::effect(&suspended.execution),
+                            [*object_id],
+                        )),
+                        ..Frame::new(player, vec![Effect::draw_cards(1.into())])
+                    },
+                    ReturnAction::Return,
+                );
+                self.run_execution(suspended.execution)
             }
             (
                 Decision::Learn { player },
@@ -6689,12 +6617,10 @@ impl Game {
                 if let Some(appearance) = self.latest_appearance(*object_id) {
                     let _ = self.reveal_object_to_hand(appearance, *player, ZoneEntry::default());
                 }
-                self.run_frame(suspended.frame);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             (Decision::Learn { .. }, Action::Decline { .. }) => {
-                self.run_frame(suspended.frame);
-                Ok(())
+                self.run_execution(suspended.execution)
             }
             _ => {
                 let err = AgentError("action does not match pending decision".to_string());
@@ -7118,7 +7044,7 @@ impl Game {
         objects: Vec<ObjectId>,
         arrivals: &[ObjectId],
         end: LibraryEnd,
-        frame: &EffectFrame,
+        frame: &Frame,
     ) -> Option<Decision> {
         // A lone arrival was already placed by its zone change.
         if objects.is_empty() && arrivals.len() < 2 {
@@ -7141,7 +7067,7 @@ impl Game {
                 }
                 // A lone card placed on the bottom keeps a known position.
                 (LibraryEnd::BottomRandom, _) | (LibraryEnd::Bottom, 1) => {
-                    self.place_library_order_for(owner, frame.controller, &mut objects, end);
+                    self.place_library_order_for(owner, frame.actor, &mut objects, end);
                 }
                 _ => {
                     for object in objects {
@@ -7243,7 +7169,7 @@ impl Game {
         self.state.cast_permissions_mut().grant(grant);
     }
 
-    fn finish_card_selection(&mut self, suspended: SuspendedResolution) {
+    fn finish_card_selection(&mut self, suspended: SuspendedResolution) -> Result<(), AgentError> {
         let searcher = suspended.decision.own_library_searcher();
         let Decision::SelectObjects {
             origin,
@@ -7264,32 +7190,29 @@ impl Game {
             .filter(|object| !selected.contains(object) && self.selection_present(origin, *object))
             .collect();
         if let SelectionOrigin::AsEnters(how) = origin {
-            let mut frame = suspended.frame;
+            let mut frame = suspended.execution;
             let mut batch = frame.batch.take().expect("retained entry");
             self.choose_entry_move(&mut batch, how, selected);
             frame.batch = Some(batch);
-            self.run_frame(frame);
-            return;
+            return self.run_execution(frame);
         }
         if origin == SelectionOrigin::AsEntersCounter {
-            let mut frame = suspended.frame;
+            let mut frame = suspended.execution;
             let mut batch = frame.batch.take().expect("retained entry");
             self.choose_entry_counter(&mut batch, selected);
             frame.batch = Some(batch);
-            self.run_frame(frame);
-            return;
+            return self.run_execution(frame);
         }
         if let Some(mut walk) = walk {
             walk.chosen.extend(selected);
             if walk.card_types.is_empty() && walk.subtypes.is_empty() {
                 walk.unchosen.extend(unselected);
             }
-            let mut frame = suspended.frame;
+            let mut frame = suspended.execution;
             let next = self.walk_selection(*walk, effects, &mut frame);
-            self.continue_resolution(frame, next);
-            return;
+            return self.continue_resolution(frame, next);
         }
-        let mut frame = suspended.frame;
+        let mut frame = suspended.execution;
         // A replacement can remove the found cards from the resolving
         // instructions without making the search a failure to find.
         let effects = if selected.is_empty() {
@@ -7305,8 +7228,8 @@ impl Game {
         };
         let from = from.as_ref().and_then(SelectionDomain::retained_zone);
         frame.select_scope(selected, unselected, from, effects);
-        frame.selected_library_top = library_top;
-        self.run_frame(frame);
+        frame.scope_mut().selected_library_top = library_top;
+        self.run_execution(frame)
     }
 
     /// Put one more counter of each existing kind on the recipients in one batch.
@@ -7340,20 +7263,23 @@ impl Game {
         self.event_batch(EventBinding::None, events)
     }
 
-    fn finish_proliferate(&mut self, mut suspended: SuspendedResolution) {
+    fn finish_proliferate(&mut self, mut suspended: SuspendedResolution) -> Result<(), AgentError> {
         let Decision::Proliferate { player, chosen, .. } = suspended.decision else {
             unreachable!("proliferate decision")
         };
         let recipients = chosen
             .into_iter()
             .filter_map(|target| self.affected_target(target));
-        suspended.frame.batch = Some(self.one_more_of_each_counter_kind(recipients, player));
-        self.run_frame(suspended.frame);
+        suspended.execution.batch = Some(self.one_more_of_each_counter_kind(recipients, player));
+        self.run_execution(suspended.execution)
     }
 
     /// Commit the chosen graveyard cards as one batch, then order the kept
     /// cards. The frame's completion announces Surveilled only after ordering.
-    fn finish_surveil_selection(&mut self, mut suspended: SuspendedResolution) {
+    fn finish_surveil_selection(
+        &mut self,
+        mut suspended: SuspendedResolution,
+    ) -> Result<(), AgentError> {
         let Decision::Surveil {
             player,
             looked,
@@ -7388,8 +7314,8 @@ impl Game {
             next: 0,
             end: LibraryEnd::Top,
         });
-        suspended.frame.batch = Some(batch);
-        self.continue_resolution(suspended.frame, next);
+        suspended.execution.batch = Some(batch);
+        self.continue_resolution(suspended.execution, next)
     }
 
     /// Reorder inspected cards, first to draw first. Compare their final
@@ -7425,12 +7351,7 @@ impl Game {
         self.assert_library_knowledge();
     }
 
-    /// Return to the resolution window that started a cast or land play.
-    /// `None`: no window is waiting. `Some(None)`: the window stays open and
-    /// holds the decision. `Some(Some(frame))`: the window closed; keep
-    /// resolving its frame.
-    fn resume_cast_caller(&mut self) -> Option<Option<EffectFrame>> {
-        let mut caller = *self.state.cast_caller_mut().take()?;
+    fn resume_cast_caller(&mut self, mut caller: SuspendedResolution) -> Option<Execution> {
         // The window stays open while it allows another cast and offers a
         // candidate.
         match caller.decision {
@@ -7438,20 +7359,20 @@ impl Game {
                 player, ref offer, ..
             } if self.resolution_window_open(player, offer) => {
                 *self.state.suspended_decision_mut() = Some(caller);
-                return Some(None);
+                return None;
             }
             Decision::CastDuringResolution { offer, .. } => {
-                self.close_cast_window(offer, &mut caller.frame)
+                self.close_cast_window(offer, &mut caller.execution)
             }
             _ => {}
         }
-        Some(Some(caller.frame))
+        Some(caller.execution)
     }
 
     /// Close a resolution cast window: with nothing cast, its "if you don't"
     /// instructions run next in `frame`; offered exiled cards not cast go
     /// where the window says.
-    pub(crate) fn close_cast_window(&mut self, offer: CastOffer, frame: &mut EffectFrame) {
+    pub(crate) fn close_cast_window(&mut self, offer: CastOffer, frame: &mut Frame) {
         frame.prepend_effects(offer.if_none_cast.into_iter());
         match offer.leftover {
             Leftover::Stay => {}
@@ -7675,7 +7596,8 @@ mod learn_tests {
     }
 
     fn learn(game: &mut Game) {
-        game.run_frame(EffectFrame::new(PlayerId(0), vec![Effect::Learn]));
+        game.run_execution(Frame::new(PlayerId(0), vec![Effect::Learn]))
+            .unwrap();
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
     }
 
@@ -8392,8 +8314,9 @@ mod learn_tests {
             .suspended_decision
             .as_mut()
             .unwrap()
-            .frame
-            .queue
+            .execution
+            .program
+            .edit()
             .push_back(Effect::Learn);
         let before = witness(&source);
         let mut branch = source.clone();
@@ -8459,7 +8382,7 @@ mod payment_tests {
         });
         let mut receipt = crate::state::payment::PaymentReceipt::NONE;
         receipt.contribute(paid, How::Sacrificed, Toward::Printed);
-        let frame = EffectFrame::new(player, vec![]);
+        let frame = Frame::new(player, vec![]);
         for (power, expected) in [
             (2, vec![low, zero, high, enough]),
             (3, vec![zero, high, enough]),
@@ -8547,7 +8470,7 @@ mod payment_tests {
             false,
         );
         game.keep_opening_hands();
-        game.run_frame(EffectFrame::new(
+        game.run_execution(Frame::new(
             PlayerId(0),
             vec![
                 Effect::OptionalPayment {
@@ -8559,7 +8482,8 @@ mod payment_tests {
                 },
                 Effect::draw_cards(EffectValue::Fixed(3)),
             ],
-        ));
+        ))
+        .unwrap();
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
         game
     }
@@ -8571,7 +8495,7 @@ mod payment_tests {
         let mut game = Game::new(vec![config(), config()], 165, false);
         game.keep_opening_hands();
         let before = game.state.zones.size(ZoneType::Hand, player);
-        game.run_frame(EffectFrame::new(
+        game.run_execution(Frame::new(
             player,
             vec![Effect::OptionalPayment {
                 cost: Box::new(PaymentCost::Mana(ManaCost::parse("1W"))),
@@ -8580,7 +8504,8 @@ mod payment_tests {
                 if_paid: vec![],
                 if_declined: vec![Effect::draw_cards(EffectValue::Fixed(1))],
             }],
-        ));
+        ))
+        .unwrap();
         let space = game.suspended_decision_action_space().unwrap();
         assert!(matches!(space.actions.as_slice(), [Action::Decline { .. }]));
         game.execute_decision_action(&space.actions[0]).unwrap();
@@ -9111,7 +9036,7 @@ mod payment_tests {
             panic!("Prism must suspend the committed payment for its immediate color choice");
         };
         assert_eq!(**resume, root_resolution.decision);
-        assert_eq!(modal_resolution.frame, root_resolution.frame);
+        assert_eq!(modal_resolution.execution, root_resolution.execution);
         assert_eq!(branch.action_space().unwrap().kind, ActionSpaceKind::Modal);
         let modal = witness(&branch);
 
@@ -9195,12 +9120,10 @@ mod payment_tests {
 
 #[cfg(test)]
 mod iteration_tests {
-    use super::{
-        EffectFrame, FrameCompletion, PlayerId, ResolutionTarget, Target, TargetIteration,
-    };
+    use super::{Execution, Frame, PlayerId, ResolutionTarget, Target, TargetIteration};
 
-    fn iteration(count: i32) -> EffectFrame {
-        let mut frame = EffectFrame::new(PlayerId(0), vec![]);
+    fn iteration(count: i32) -> Execution {
+        let mut frame = Frame::new(PlayerId(0), vec![]);
         frame.targets.active = super::ClauseId::new(0, 2);
         frame.targets.slots = (1..=count)
             .map(|division| ResolutionTarget {
@@ -9215,16 +9138,17 @@ mod iteration_tests {
             remaining: frame.active_targets().collect(),
             effects: vec![],
         }));
-        frame
+        frame.into()
     }
 
     #[test]
     fn iteration_rebinds_each_slot_and_preserves_parent_results() {
         let mut frame = iteration(2);
-        frame.cards_drawn = 3;
+        frame.results_mut().cards_drawn = 3;
         let targets = frame.targets.clone();
         for &slot in &targets.slots {
-            let mut child = frame.next_iteration();
+            assert!(frame.next_iteration());
+            let child = &mut frame.active;
             assert_eq!(child.targets.active, Default::default());
             assert_eq!(
                 child.targets.slots,
@@ -9233,17 +9157,15 @@ mod iteration_tests {
                     ..slot
                 }]
             );
-            assert_eq!(child.cards_drawn, 0);
-            child.cards_drawn = 1;
-            let FrameCompletion::Frame(parent) = child.completion else {
-                panic!("missing iteration parent");
-            };
-            frame = *parent;
+            assert_eq!(child.results().cards_drawn, 0);
+            child.results_mut().cards_drawn = 1;
+            frame.pop().unwrap();
             assert_eq!(frame.targets, targets);
             assert_eq!(frame.targets.active, super::ClauseId::new(0, 2));
-            assert_eq!(frame.cards_drawn, 3);
+            assert_eq!(frame.results().cards_drawn, 3);
         }
-        assert!(frame.next_iteration().iteration.is_none());
+        assert!(frame.next_iteration());
+        assert!(frame.iteration.is_none());
     }
 
     #[cfg(feature = "benchmark")]
@@ -9254,11 +9176,8 @@ mod iteration_tests {
             let mut frame = iteration(count);
             crate::allocator::start();
             for _ in 0..count {
-                let child = std::hint::black_box(frame.next_iteration());
-                let FrameCompletion::Frame(parent) = child.completion else {
-                    panic!("missing iteration parent");
-                };
-                frame = *parent;
+                assert!(frame.next_iteration());
+                std::hint::black_box(frame.pop().unwrap());
             }
             crate::allocator::stop().1
         }
@@ -9272,7 +9191,7 @@ mod iteration_tests {
 
 #[cfg(test)]
 mod source_scope_tests {
-    use super::EffectFrame;
+    use super::Frame;
     use crate::{
         flow::game::Game,
         state::{
@@ -9294,13 +9213,13 @@ mod source_scope_tests {
             false,
         );
         let object = game.state.latest_objects().next().unwrap().0;
-        let mut parent = EffectFrame::new(PlayerId(0), vec![]);
+        let mut parent = Frame::new(PlayerId(0), vec![]);
         parent.bind_source(Some(object), Some(object));
-        parent.follows_departure = true;
+        parent.env_mut().follows_departure = true;
         let child = parent.child_scope(vec![]);
-        assert!(child.follows_departure);
+        assert!(child.env.follows_departure);
         assert_eq!(
-            child.source_identity,
+            child.env.source_identity,
             Some(AbilitySource::new(object, Some(object)))
         );
         let bytes = serde_json::to_string(&child).unwrap();
@@ -9310,7 +9229,7 @@ mod source_scope_tests {
             object.slot(),
             object.generation()
         )));
-        let absent = serde_json::to_string(&EffectFrame::new(PlayerId(0), vec![])).unwrap();
+        let absent = serde_json::to_string(&Frame::new(PlayerId(0), vec![])).unwrap();
         assert!(absent.contains("\"source\":null,\"source_ref\":null"));
     }
 }
@@ -9348,7 +9267,7 @@ mod event_result_tests {
         let discard = root.state.zones.zone_objects(ZoneType::Hand, player)[0];
         for reverse in [false, true] {
             let mut game = root.clone();
-            let mut frame = EffectFrame::new(player, vec![]);
+            let mut frame = super::Execution::from(Frame::new(player, vec![]));
             let first = game.move_object(first, ZoneType::Battlefield);
             let mut batch = game.event_batch(
                 EventBinding::None,
@@ -9357,7 +9276,7 @@ mod event_result_tests {
                     game.discard_proposal(discard, DiscardCause::effect(&frame)),
                 ],
             );
-            let mut results = game.complete_immediate_batch(batch.clone());
+            let mut results = game.complete_immediate_batch(batch.clone()).unwrap();
             let moved = results[0].transition.as_mut().unwrap();
             let first = moved.arrival.id();
             moved.meld_arrival = game.latest_appearance(second);
@@ -9378,8 +9297,8 @@ mod event_result_tests {
                 attacking: None,
             };
             game.bind_event_results(&mut frame, batch, &results);
-            assert_eq!(frame.this_way, [discarded]);
-            assert_eq!(frame.moved, [pair[0], pair[1], discarded]);
+            assert_eq!(frame.results().this_way, [discarded]);
+            assert_eq!(frame.results().moved, [pair[0], pair[1], discarded]);
             let mut second_from_top = game.clone();
             second_from_top.place_library_arrivals(&results[0], LibraryEnd::FromTop(2));
             assert_eq!(
@@ -9426,7 +9345,7 @@ mod event_result_tests {
         );
         let attacker = game.state.object_of(game.state.players[0].deck[0]);
         *game.state.suspended_decision_mut() = Some(SuspendedResolution {
-            frame: EffectFrame::new(player, vec![]),
+            execution: Frame::new(player, vec![]).into(),
             decision: Decision::AssignCombatDamage {
                 player,
                 attacker,

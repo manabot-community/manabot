@@ -20,7 +20,7 @@ use crate::{
     agent::action::AgentError,
     cards::content_pack::spell_face,
     flow::{
-        decision::{EffectFrame, SpendCompletion},
+        decision::{Frame, SpendCompletion},
         game::{CastChoices, Game},
         knowledge::Announcement,
         proposed_event::ZoneEntry,
@@ -412,7 +412,7 @@ impl Game {
                 player,
                 cost,
                 SpendCompletion::Foretell(card),
-                EffectFrame::new(player, Vec::new()),
+                Frame::new(player, Vec::new()),
             )
         })
     }
@@ -475,7 +475,7 @@ impl Game {
                 player,
                 cost,
                 SpendCompletion::Plot(card),
-                EffectFrame::new(player, Vec::new()),
+                Frame::new(player, Vec::new()),
             )
         })
     }
@@ -551,7 +551,7 @@ impl Game {
                 player,
                 cost,
                 SpendCompletion::Suspend(card),
-                EffectFrame::new(player, Vec::new()),
+                Frame::new(player, Vec::new()),
             )
         })
     }

@@ -10,7 +10,7 @@ use crate::{
     agent::action::AgentError,
     flow::{
         cast_permission::{FaceDownExile, FaceDownViewer},
-        decision::{Decision, EffectFrame},
+        decision::{Decision, Frame},
         event::GameEvent,
         game::{Game, GameState, TrackedState},
         proposed_event::LibraryDeparture,
@@ -416,17 +416,17 @@ impl Game {
         &mut self,
         object: ObjectId,
         previous: ObjectId,
-        frame: &EffectFrame,
+        frame: &Frame,
     ) {
         let owner = self.state[object].owner;
         let definition = self.state[object].definition_id;
-        let public = frame.selected_revealed && frame.selected.contains(&previous);
+        let public = frame.scope().selected_revealed && frame.scope().selected.contains(&previous);
         let knowledge = self.state.known_library_mut(owner);
         if public {
             knowledge.public.insert(0, definition);
             LibraryKnowledge::bound(&mut knowledge.public);
         }
-        if public || frame.controller == owner {
+        if public || frame.actor == owner {
             knowledge.own.insert(0, definition);
             LibraryKnowledge::bound(&mut knowledge.own);
         }

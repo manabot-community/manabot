@@ -1363,7 +1363,7 @@ mod tests {
         use crate::{
             cards::names::{NameOption, NameScope},
             flow::{
-                decision::{Decision, EffectFrame, SuspendedResolution},
+                decision::{Decision, Frame, SuspendedResolution},
                 proposed_event::EntryQuestion,
             },
             state::{card::ValueChoiceKind, subtype::creature_type_names},
@@ -1381,7 +1381,7 @@ mod tests {
             .unwrap();
         let set_scope = |game: &mut Game, scope: NameScope| {
             *game.state.suspended_decision_mut() = Some(SuspendedResolution {
-                frame: EffectFrame::new(PlayerId(0), Vec::new()),
+                execution: Frame::new(PlayerId(0), Vec::new()).into(),
                 decision: Decision::ChooseEntryValue {
                     player: PlayerId(0),
                     question: EntryQuestion {

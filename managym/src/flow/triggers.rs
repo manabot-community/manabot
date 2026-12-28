@@ -2,7 +2,7 @@
 // Triggered ability processing: event handling, trigger matching, and target selection.
 
 use super::modes::ModeSelection;
-use crate::flow::decision::EffectFrame;
+use crate::flow::decision::Frame;
 use crate::state::ability::Modes;
 use std::{
     collections::{BTreeSet, HashMap},
@@ -1692,6 +1692,7 @@ impl Game {
                 && before.is_none_or(<[_]>::is_empty)
                 && !self.delayed_watches(EventKind::Simultaneous)
             {
+                self.state.recycle_pending_events(events);
                 continue;
             }
             for commit in events.split(|event| matches!(event, GameEvent::BatchBreak)) {
@@ -1736,6 +1737,7 @@ impl Game {
                     _ => self.check_triggers_for_event(&batch, &sources, None, &[]),
                 }
             }
+            self.state.recycle_pending_events(events);
         }
     }
 
@@ -3463,7 +3465,7 @@ impl Game {
                             !self.check_condition(
                                 condition,
                                 trigger.controller,
-                                Some(&EffectFrame::for_delayed_check(trigger)),
+                                Some(&Frame::for_delayed_check(trigger)),
                             )
                         })
                     {
