@@ -3983,6 +3983,10 @@ pub enum PaymentCost {
     /// with total mana value N or greater, chosen one at a time; the payer
     /// may add more once N is reached. All are exiled together.
     CollectEvidence(u16),
+    /// "Collect evidence X, where X is the total mana value of the permanents
+    /// targeted this way" (CR 701.59a, 115.3): X is fixed once targets are
+    /// chosen (CR 601.2c, f), each permanent counted once.
+    CollectEvidenceTargets,
     /// Generic mana evaluated when a resolution payment is offered (CR 608.2h).
     GenericMana(Box<EffectValue>),
     /// "Remove [value] [kind] counters from [from]", read when the resolving
@@ -4058,6 +4062,7 @@ impl PaymentCost {
             | Self::ExileFromGraveyardSymbols { .. }
             | Self::ExileFromGraveyardCardTypes { .. }
             | Self::CollectEvidence(_)
+            | Self::CollectEvidenceTargets
             | Self::CollectEvidenceLinked(_) => false,
         }
     }
@@ -4235,6 +4240,7 @@ impl PaymentCost {
             | Self::ExileFromGraveyardSymbols { .. }
             | Self::ExileFromGraveyardCardTypes { .. }
             | Self::CollectEvidence(_)
+            | Self::CollectEvidenceTargets
             | Self::CollectEvidenceLinked(_)
             | Self::ExileFromGraveyardX { .. }
             | Self::DiscardX
@@ -7966,6 +7972,7 @@ impl PaymentCost {
             | Self::ExileFromGraveyardSymbols { .. }
             | Self::ExileFromGraveyardCardTypes { .. }
             | Self::CollectEvidence(_)
+            | Self::CollectEvidenceTargets
             | Self::CollectEvidenceLinked(_) => ContextMask::NONE,
         }
     }
@@ -8017,6 +8024,7 @@ impl PaymentCost {
             | Self::ExileFromGraveyardSymbols { .. }
             | Self::ExileFromGraveyardCardTypes { .. }
             | Self::CollectEvidence(_)
+            | Self::CollectEvidenceTargets
             | Self::CollectEvidenceLinked(_) => false,
         }
     }

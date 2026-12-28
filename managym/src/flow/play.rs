@@ -1521,6 +1521,17 @@ impl Game {
         object: ObjectId,
         cast: &CastChoices,
     ) -> Vec<Vec<CostComponent>> {
+        self.spell_cost_branches_targeting(object, cast, None)
+    }
+
+    /// [`Self::spell_cost_branches`] once `targets` are chosen (CR 601.2c, f);
+    /// before then a cost read from them is owed as zero.
+    pub(crate) fn spell_cost_branches_targeting(
+        &self,
+        object: ObjectId,
+        cast: &CastChoices,
+        targets: Option<&[Target]>,
+    ) -> Vec<Vec<CostComponent>> {
         let spell = cast.spell(&self.state[object]);
         let escalate = spell
             .spell_modes()
@@ -1542,6 +1553,16 @@ impl Game {
                 _ => Toward::Alternative,
             };
             components.extend(CostComponent::resolving_toward(&cost, toward));
+        }
+        if spell
+            .payment_costs()
+            .any(|cost| matches!(cost, PaymentCost::CollectEvidenceTargets))
+        {
+            components.push(CostComponent::CollectEvidence {
+                min_value: self.targeted_mana_value(targets.unwrap_or_default()),
+                value: 0,
+                linked: false,
+            });
         }
         let mut owe = |cost: &PaymentCost| components.extend(CostComponent::for_cast(cost, cast.x));
         spell.payment_costs().for_each(&mut owe);
@@ -1682,11 +1703,27 @@ impl Game {
         &self,
         object: ObjectId,
         cast: &CastChoices,
+        targets: Option<&[Target]>,
     ) -> Vec<CostComponent> {
-        self.spell_cost_branches(object, cast)
+        self.spell_cost_branches_targeting(object, cast, targets)
             .into_iter()
             .nth(cast.additional_cost.unwrap_or(0))
             .unwrap_or_default()
+    }
+
+    /// Total mana value of the distinct permanents among `targets` (CR 115.3).
+    fn targeted_mana_value(&self, targets: &[Target]) -> u16 {
+        let mut seen = Vec::new();
+        targets
+            .iter()
+            .filter_map(|target| match target {
+                Target::Permanent(id) if !seen.contains(id) => {
+                    seen.push(*id);
+                    Some(self.permanent_mana_value(*id).max(0) as u16)
+                }
+                _ => None,
+            })
+            .sum()
     }
 
     /// The mana obligation before hybrid choices that affect the total cost.
@@ -1696,7 +1733,12 @@ impl Game {
         object: ObjectId,
         cast: &CastChoices,
     ) -> Option<ManaCost> {
-        self.unpriced_spell_cost_with(caster, object, cast, &self.spell_extra_costs(object, cast))
+        self.unpriced_spell_cost_with(
+            caster,
+            object,
+            cast,
+            &self.spell_extra_costs(object, cast, None),
+        )
     }
 
     /// The spell as announced (CR 601.2), with the creature types a global
@@ -2505,7 +2547,7 @@ impl Game {
         // The alternatives are compiled once per query; each branch is
         // tried in printed order and passed through affordability and
         // pricing without being recomputed.
-        let branches = self.spell_cost_branches(object, cast);
+        let branches = self.spell_cost_branches_targeting(object, cast, targets);
         if cast.additional_cost.is_none() && branches.len() > 1 {
             return branches.iter().enumerate().find_map(|(index, extra)| {
                 self.payable_spell_branch(

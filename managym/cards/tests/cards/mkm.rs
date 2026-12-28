@@ -6784,4 +6784,35 @@ mod murders_part_two {
         assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 0);
         assert_eq!(s.battlefield_permanents_named(1, "Clue Token").len(), 1);
     }
+
+    /// Urgent Necropsy: evidence X is the targets' total mana value, fixed
+    /// once targets are chosen (CR 601.2c, f); a target the graveyard cannot
+    /// cover is not offered.
+    #[test]
+    fn urgent_necropsy_collects_evidence_equal_to_the_targets_mana_value() {
+        use crate::support::game::plant_in_graveyard;
+        let mut s = five_color_setup(&["Urgent Necropsy", "Gray Ogre", "Serra Angel"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = crate::support::inspect::card_of(&s, ogre);
+        let angel = plant_in_graveyard(&mut s, 0, "Serra Angel");
+        s.set_player_mana_pool(0, "2BG");
+        let spell = force_new_card_in_hand(&mut s, 0, "Urgent Necropsy");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        crate::support::play::select_card(&mut s, angel);
+        settle(&mut s);
+        let angel = crate::support::inspect::now(&s, angel);
+        assert_eq!(zone_of(&s, angel), Some(ZoneType::Exile));
+        assert_ne!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+    }
+
+    #[test]
+    fn urgent_necropsy_does_not_offer_a_target_the_graveyard_cannot_cover() {
+        let mut s = five_color_setup(&["Urgent Necropsy", "Craw Wurm"]);
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        s.set_player_mana_pool(0, "2BG");
+        let spell = force_new_card_in_hand(&mut s, 0, "Urgent Necropsy");
+        cast_card(&mut s, spell);
+        assert!(!s.choose_target(Target::Permanent(wurm)));
+    }
 }

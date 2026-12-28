@@ -3972,6 +3972,9 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
         PaymentCost::CollectEvidence(n) | PaymentCost::CollectEvidenceLinked(n) => {
             format!("collect evidence {n}")
         }
+        PaymentCost::CollectEvidenceTargets => {
+            "collect evidence equal to the total mana value of the targets".into()
+        }
         PaymentCost::ExileFromGraveyardCardTypes {
             predicate,
             min_types,
@@ -4253,6 +4256,9 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
         ),
         PaymentCost::CollectEvidence(n) | PaymentCost::CollectEvidenceLinked(n) => {
             format!("collect evidence {n}")
+        }
+        PaymentCost::CollectEvidenceTargets => {
+            "collect evidence equal to the total mana value of the targets".into()
         }
         PaymentCost::ExileFromGraveyardCardTypes {
             predicate,

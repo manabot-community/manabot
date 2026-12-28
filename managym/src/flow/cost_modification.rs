@@ -304,7 +304,13 @@ impl Game {
     }
 
     pub(crate) fn spell_priced_by_targets(&self, object: ObjectId, cast: &CastChoices) -> bool {
-        cast.spell(&self.state[object])
+        cast.spell(&self.state[object]).payment_costs().any(|cost| {
+            matches!(
+                cost,
+                crate::state::ability::PaymentCost::CollectEvidenceTargets
+            )
+        }) || cast
+            .spell(&self.state[object])
             .statics
             .iter()
             .any(|ability| {
