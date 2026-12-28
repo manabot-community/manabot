@@ -36,6 +36,48 @@
     "text_box": "When this creature enters, mill three cards. (Put the top three cards of your library into your graveyard.)\n{3}{G}, Sacrifice this creature: Return all land cards from your graveyard to the battlefield tapped."
   },
   {
+    "key": "mkm.airtight_alibi",
+    "scryfall_id": "bffbbe21-0a1d-48b9-903e-81c109aa11de",
+    "name": "Airtight Alibi",
+    "mana_cost": "{2}{G}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "keywords": ["flash"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "Untap", "what": "Attached"},
+            {
+              "effect": "ApplyContinuous",
+              "affected": "Attached",
+              "modification": {"AddKeywords": ["hexproof"]},
+              "duration": "EndOfTurn"
+            },
+            {"effect": "Unsuspect", "what": "Attached"}
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 2}}]
+      },
+      {"static": "Restriction", "scope": "Attached", "kind": "CantBecomeSuspected"}
+    ],
+    "text_box": "Flash\nEnchant creature\nWhen this Aura enters, untap enchanted creature. It gains hexproof until end of turn. If it's suspected, it's no longer suspected.\nEnchanted creature gets +2/+2 and can't become suspected."
+  },
+  {
     "key": "mkm.analyze_the_pollen",
     "scryfall_id": "46e8faf9-4230-4bb5-ad2e-b520ab338c35",
     "name": "Analyze the Pollen",
@@ -480,6 +522,29 @@
     "text_box": "When this enchantment enters, it deals 3 damage to target creature an opponent controls.\nWhenever one or more creatures die, mill a card and put a bloodstain counter on this enchantment. Then sacrifice it if it has five or more bloodstain counters on it. When you do, return target creature card from your graveyard to your hand."
   },
   {
+    "key": "mkm.branch_of_vitu_ghazi",
+    "scryfall_id": "73a8169f-b858-47a5-9c76-2e7c50ad4ecd",
+    "name": "Branch of Vitu-Ghazi",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "TurnedFaceUp", "subject": "This"},
+          "program": [{"effect": "AddOneColorManaValue", "amount": 2, "expiry": "EndOfTurn"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{C}"}]
+      }
+    ],
+    "statics": [{"Disguise": "{3}"}],
+    "text_box": "{T}: Add {C}.\nDisguise {3} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)\nWhen this land is turned face up, add two mana of any one color. Until end of turn, you don't lose this mana as steps and phases end."
+  },
+  {
     "key": "mkm.break_out",
     "scryfall_id": "8c628476-0987-47d4-8d2a-cfc3977b2357",
     "name": "Break Out",
@@ -529,6 +594,93 @@
       }
     ],
     "text_box": "Look at the top six cards of your library. You may reveal a creature card from among them. If that card has mana value 2 or less, you may put it onto the battlefield and it gains haste until end of turn. If you didn't put the revealed card onto the battlefield this way, put it into your hand. Put the rest on the bottom of your library in a random order."
+  },
+  {
+    "key": "mkm.burden_of_proof",
+    "scryfall_id": "4ea29c34-4b55-4170-9120-0a8dda61f2eb",
+    "name": "Burden of Proof",
+    "mana_cost": "{1}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "keywords": ["flash"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "condition": {
+          "if": "AttachedTo",
+          "attachment": "This",
+          "host": {"controlled_by": "You"},
+          "predicate": {"subtype": "Detective"}
+        },
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 2}}]
+      },
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "condition": {
+          "Not": {
+            "if": "AttachedTo",
+            "attachment": "This",
+            "host": {"controlled_by": "You"},
+            "predicate": {"subtype": "Detective"}
+          }
+        },
+        "modifications": [
+          {"SetBasePt": {"power": 1, "toughness": 1}},
+          {"GrantStatic": {"BlockRestriction": {"CantBlock": {"subtype": "Detective"}}}}
+        ]
+      }
+    ],
+    "text_box": "Flash\nEnchant creature\nEnchanted creature gets +2/+2 as long as it's a Detective you control. Otherwise, it has base power and toughness 1/1 and can't block Detectives."
+  },
+  {
+    "key": "mkm.buried_in_the_garden",
+    "scryfall_id": "7e144609-e1f6-4bdc-8d14-b735ef4140d3",
+    "name": "Buried in the Garden",
+    "mana_cost": "{2}{W}{G}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Land"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "none_of": [{"card_type": "Land"}]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "UntilSourceLeaves"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "triggered_mana_abilities": [{"enchanted": true, "output": "AnyColor"}],
+    "text_box": "Enchant land\nWhen this Aura enters, exile target nonland permanent you don't control until this Aura leaves the battlefield.\nWhenever enchanted land is tapped for mana, its controller adds an additional one mana of any color."
   },
   {
     "key": "mkm.call_a_surprise_witness",
@@ -614,6 +766,214 @@
     "text_box": "Equipped creature gets +1/+1 and has \"Whenever this creature attacks, surveil 2.\" (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)\n{2}, Sacrifice this Equipment: Draw a card.\nEquip {2}"
   },
   {
+    "key": "mkm.case_of_the_burning_masks",
+    "scryfall_id": "29ee07df-215f-45a6-9a5a-708143d73e45",
+    "notes": [
+      "CR 720.3b: solved is a designation of the permanent, not a copiable value; it ends when the Case leaves the battlefield."
+    ],
+    "name": "Case of the Burning Masks",
+    "mana_cost": "{1}{R}{R}",
+    "types": ["Enchantment"],
+    "subtypes": ["Case"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "DealDamage", "amount": 3, "what": "Target"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "AllOf": [
+              {"Not": {"if": "SourceMatches", "designation": "solved"}},
+              {
+                "if": "Compare",
+                "left": {"value": "DamageSourcesThisTurn", "who": "You"},
+                "op": "Ge",
+                "right": 3
+              }
+            ]
+          },
+          "program": [{"effect": "Solve", "what": "This"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{0}",
+        "restrictions": {"condition": {"if": "SourceMatches", "designation": "solved"}},
+        "effects": [
+          {"effect": "Move", "what": {"LibraryTop": 3}, "to": "Exile"},
+          {
+            "effect": "SelectCards",
+            "from": "Moved",
+            "min": 1,
+            "max": 1,
+            "effects": [
+              {
+                "effect": "GrantPlay",
+                "what": "Selected",
+                "until": "ThisTurn",
+                "terms": {"play_lands": true}
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "When this Case enters, it deals 3 damage to target creature an opponent controls.\nTo solve — Three or more sources you controlled dealt damage this turn. (If unsolved, solve at the beginning of your end step.)\nSolved — Sacrifice this Case: Exile the top three cards of your library. Choose one of them. You may play that card this turn."
+  },
+  {
+    "key": "mkm.case_of_the_crimson_pulse",
+    "scryfall_id": "bb18b1de-bc08-4522-b891-6117a8271534",
+    "name": "Case of the Crimson Pulse",
+    "mana_cost": "{2}{R}",
+    "types": ["Enchantment"],
+    "subtypes": ["Case"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Discard"}, {"effect": "DrawCards", "count": 2}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "AllOf": [
+              {"Not": {"if": "SourceMatches", "designation": "solved"}},
+              {
+                "if": "Compare",
+                "left": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+                "op": "Eq",
+                "right": 0
+              }
+            ]
+          },
+          "program": [{"effect": "Solve", "what": "This"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "intervening_if": {"if": "SourceMatches", "designation": "solved"},
+          "program": [{"effect": "DiscardHand", "who": "You"}, {"effect": "DrawCards", "count": 2}]
+        }
+      }
+    ],
+    "text_box": "When this Case enters, discard a card, then draw two cards.\nTo solve — You have no cards in hand. (If unsolved, solve at the beginning of your end step.)\nSolved — At the beginning of your upkeep, discard your hand, then draw two cards."
+  },
+  {
+    "key": "mkm.case_of_the_filched_falcon",
+    "scryfall_id": "266be5bd-71ba-4511-8b71-d0b03885a28d",
+    "name": "Case of the Filched Falcon",
+    "mana_cost": "{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Case"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Investigate", "token": "token.clue"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "AllOf": [
+              {"Not": {"if": "SourceMatches", "designation": "solved"}},
+              {
+                "if": "Compare",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Artifact"
+                    }
+                  }
+                },
+                "op": "Ge",
+                "right": 3
+              }
+            ]
+          },
+          "program": [{"effect": "Solve", "what": "This"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{2}{U}",
+        "restrictions": {"condition": {"if": "SourceMatches", "designation": "solved"}},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "none_of": [{"card_type": "Creature"}],
+                "card_type": "Artifact"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 4},
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"AddTypes": ["Creature"]},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"AddSubtypes": ["Bird"]},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"SetBasePt": {"power": 0, "toughness": 0}},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"AddKeywords": ["flying"]},
+                "duration": "Indefinite"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "When this Case enters, investigate.\nTo solve — You control three or more artifacts. (If unsolved, solve at the beginning of your end step.)\nSolved — {2}{U}, Sacrifice this Case: Put four +1/+1 counters on target noncreature artifact. It becomes a 0/0 Bird creature with flying in addition to its other types."
+  },
+  {
     "key": "mkm.case_of_the_gateway_express",
     "scryfall_id": "0862bf07-8a76-4e80-bba2-20d22f8eee30",
     "notes": [
@@ -682,6 +1042,540 @@
       }
     ],
     "text_box": "When this Case enters, choose target creature you don't control. Each creature you control deals 1 damage to that creature.\nTo solve — Three or more creatures attacked this turn. (If unsolved, solve at the beginning of your end step.)\nSolved — Creatures you control get +1/+0."
+  },
+  {
+    "key": "mkm.case_of_the_gorgons_kiss",
+    "scryfall_id": "45e4c07a-3205-4193-8163-b0e63e6242a4",
+    "notes": [
+      "CR 720.3b: solved is a designation of the permanent, not a copiable value; it ends when the Case leaves the battlefield."
+    ],
+    "name": "Case of the Gorgon's Kiss",
+    "mana_cost": "{B}",
+    "types": ["Enchantment"],
+    "subtypes": ["Case"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "card_type": "Creature",
+                  "dealt_damage_this_turn": true
+                },
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": "Target"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "AllOf": [
+              {"Not": {"if": "SourceMatches", "designation": "solved"}},
+              {
+                "if": "Compare",
+                "left": {
+                  "value": "TurnHistory",
+                  "who": "EachPlayer",
+                  "count": "CreatureCardsPutIntoGraveyard"
+                },
+                "op": "Ge",
+                "right": 3
+              }
+            ]
+          },
+          "program": [{"effect": "Solve", "what": "This"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {"if": "SourceMatches", "designation": "solved"},
+        "modifications": [
+          {"AddTypes": ["Creature"]},
+          {"AddSubtypes": ["Gorgon"]},
+          {"SetBasePt": {"power": 4, "toughness": 4}},
+          {"AddKeywords": ["deathtouch", "lifelink"]}
+        ]
+      }
+    ],
+    "text_box": "When this Case enters, destroy up to one target creature that was dealt damage this turn.\nTo solve — Three or more creature cards were put into graveyards from anywhere this turn. (If unsolved, solve at the beginning of your end step.)\nSolved — This Case is a 4/4 Gorgon creature with deathtouch and lifelink in addition to its other types."
+  },
+  {
+    "key": "mkm.case_of_the_locked_hothouse",
+    "scryfall_id": "0929a1bd-e35c-4ca5-8c8c-dd304cf4b830",
+    "name": "Case of the Locked Hothouse",
+    "mana_cost": "{3}{G}",
+    "types": ["Enchantment"],
+    "subtypes": ["Case"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "AllOf": [
+              {"Not": {"if": "SourceMatches", "designation": "solved"}},
+              {
+                "if": "Compare",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Land"
+                    }
+                  }
+                },
+                "op": "Ge",
+                "right": 7
+              }
+            ]
+          },
+          "program": [{"effect": "Solve", "what": "This"}]
+        }
+      }
+    ],
+    "statics": [
+      {"static": "PlayerHas", "modification": "AdditionalLandPlay"},
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {"if": "SourceMatches", "designation": "solved"},
+        "modifications": [
+          {"GrantStatic": "LookAtLibraryTop"},
+          {
+            "GrantStatic": {
+              "static": "PlayPermission",
+              "from": {"scope": "LibraryTop", "owner": "You"},
+              "who": "You",
+              "terms": {
+                "predicate": {"card_types_any": ["Land", "Creature", "Enchantment"]},
+                "play_lands": true
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "You may play an additional land on each of your turns.\nTo solve — You control seven or more lands. (If unsolved, solve at the beginning of your end step.)\nSolved — You may look at the top card of your library any time, and you may play lands and cast creature and enchantment spells from the top of your library."
+  },
+  {
+    "key": "mkm.case_of_the_pilfered_proof",
+    "scryfall_id": "32927bf2-63c1-4402-99dc-3a0f2f8e0f9c",
+    "name": "Case of the Pilfered Proof",
+    "mana_cost": "{1}{W}",
+    "types": ["Enchantment"],
+    "subtypes": ["Case"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {
+                "when": "EntersTheBattlefield",
+                "subject": {
+                  "Matching": {
+                    "whose": {"controlled_by": "You"},
+                    "predicate": {"subtype": "Detective"}
+                  }
+                }
+              },
+              {
+                "when": "TurnedFaceUp",
+                "subject": {
+                  "Matching": {
+                    "whose": {"controlled_by": "You"},
+                    "predicate": {"subtype": "Detective"}
+                  }
+                }
+              }
+            ]
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "Triggering", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "AllOf": [
+              {"Not": {"if": "SourceMatches", "designation": "solved"}},
+              {
+                "if": "Compare",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "subtype": "Detective"
+                    }
+                  }
+                },
+                "op": "Ge",
+                "right": 3
+              }
+            ]
+          },
+          "program": [{"effect": "Solve", "what": "This"}]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "ActiveIf",
+        "active_if": {"if": "SourceMatches", "designation": "solved"},
+        "effect": {
+          "replace": "AddTokens",
+          "predicate": {"token": true},
+          "token": "token.clue",
+          "count": 1
+        }
+      }
+    ],
+    "text_box": "Whenever a Detective you control enters or is turned face up, put a +1/+1 counter on it.\nTo solve — You control three or more Detectives. (If unsolved, solve at the beginning of your end step.)\nSolved — If one or more tokens would be created under your control, those tokens plus a Clue token are created instead."
+  },
+  {
+    "key": "mkm.case_of_the_ransacked_lab",
+    "scryfall_id": "16a9a596-61de-4fcf-aae0-41836c3deca5",
+    "notes": [
+      "CR 720.3b: solved is a designation of the permanent, not a copiable value; it ends when the Case leaves the battlefield."
+    ],
+    "name": "Case of the Ransacked Lab",
+    "mana_cost": "{2}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Case"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "AllOf": [
+              {"Not": {"if": "SourceMatches", "designation": "solved"}},
+              {
+                "if": "Compare",
+                "left": {
+                  "value": "SpellsCastThisTurn",
+                  "who": "You",
+                  "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+                },
+                "op": "Ge",
+                "right": 4
+              }
+            ]
+          },
+          "program": [{"effect": "Solve", "what": "This"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+          },
+          "intervening_if": {"if": "SourceMatches", "designation": "solved"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {
+          "subject": "Spells",
+          "predicate": {"card_types_any": ["Instant", "Sorcery"]},
+          "origin": "Any"
+        },
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      }
+    ],
+    "text_box": "Instant and sorcery spells you cast cost {1} less to cast.\nTo solve — You've cast four or more instant and sorcery spells this turn. (If unsolved, solve at the beginning of your end step.)\nSolved — Whenever you cast an instant or sorcery spell, draw a card."
+  },
+  {
+    "key": "mkm.case_of_the_shattered_pact",
+    "scryfall_id": "2a70f0ae-d49b-4cc8-9f76-895039c3dc39",
+    "name": "Case of the Shattered Pact",
+    "mana_cost": "{2}",
+    "types": ["Enchantment"],
+    "subtypes": ["Case"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {"supertype": "basic", "card_type": "Land"},
+              "max": 1,
+              "effects": [
+                {"effect": "Reveal", "what": "Selected"},
+                {"effect": "Move", "what": "Selected", "to": "Hand"},
+                "ShuffleLibrary"
+              ],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "AllOf": [
+              {"Not": {"if": "SourceMatches", "designation": "solved"}},
+              {
+                "if": "Compare",
+                "left": {
+                  "value": "Property",
+                  "of": {
+                    "select": "Each",
+                    "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+                  },
+                  "property": "Colors",
+                  "aggregate": "Distinct"
+                },
+                "op": "Ge",
+                "right": 5
+              }
+            ]
+          },
+          "program": [{"effect": "Solve", "what": "This"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "intervening_if": {"if": "SourceMatches", "designation": "solved"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddKeywords": ["flying", "vigilance", "double_strike"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this Case enters, search your library for a basic land card, reveal it, put it into your hand, then shuffle.\nTo solve — There are five colors among permanents you control. (If unsolved, solve at the beginning of your end step.)\nSolved — At the beginning of combat on your turn, target creature you control gains flying, double strike, and vigilance until end of turn."
+  },
+  {
+    "key": "mkm.case_of_the_stashed_skeleton",
+    "scryfall_id": "4b120cbe-f0af-46c5-863f-03ecadf0435c",
+    "name": "Case of the Stashed Skeleton",
+    "mana_cost": "{1}{B}",
+    "types": ["Enchantment"],
+    "subtypes": ["Case"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "CreateToken", "token": "token.skeleton_2_1_b", "count": 1},
+            {"effect": "Suspect", "what": "CreatedThisWay"}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "AllOf": [
+              {"Not": {"if": "SourceMatches", "designation": "solved"}},
+              {
+                "if": "Compare",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "subtype": "Skeleton",
+                      "designation": "suspected"
+                    }
+                  }
+                },
+                "op": "Eq",
+                "right": 0
+              }
+            ]
+          },
+          "program": [{"effect": "Solve", "what": "This"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{1}{B}",
+        "restrictions": {
+          "sorcery_timing": true,
+          "condition": {"if": "SourceMatches", "designation": "solved"}
+        },
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "text_box": "When this Case enters, create a 2/1 black Skeleton creature token and suspect it. (It has menace and can't block.)\nTo solve — You control no suspected Skeletons. (If unsolved, solve at the beginning of your end step.)\nSolved — {1}{B}, Sacrifice this Case: Search your library for a card, put it into your hand, then shuffle. Activate only as a sorcery."
+  },
+  {
+    "key": "mkm.case_of_the_trampled_garden",
+    "scryfall_id": "9e80f5c7-ae29-473c-ac64-04bcbc629385",
+    "name": "Case of the Trampled Garden",
+    "mana_cost": "{2}{G}",
+    "types": ["Enchantment"],
+    "subtypes": ["Case"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 2,
+                "division": 2
+              },
+              "effects": [
+                {
+                  "effect": "PutCounters",
+                  "on": "Targets",
+                  "kind": "plus_one_plus_one",
+                  "amount": "TargetDivision"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "AllOf": [
+              {"Not": {"if": "SourceMatches", "designation": "solved"}},
+              {
+                "if": "Compare",
+                "left": {
+                  "value": "Property",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Creature"
+                    }
+                  },
+                  "property": "Power"
+                },
+                "op": "Ge",
+                "right": 8
+              }
+            ]
+          },
+          "program": [{"effect": "Solve", "what": "This"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {"if": "SourceMatches", "designation": "solved"},
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "Attacks",
+                  "subject": {
+                    "Matching": {
+                      "whose": {"controlled_by": "You"},
+                      "predicate": {"card_type": "Creature"}
+                    }
+                  },
+                  "per": "Batch",
+                  "attackers": "Any"
+                },
+                "program": [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Battlefield"],
+                        "attacking": true,
+                        "card_type": "Creature"
+                      },
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [
+                      {
+                        "effect": "PutCounters",
+                        "on": "Target",
+                        "kind": "plus_one_plus_one",
+                        "amount": 1
+                      },
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": "Target",
+                        "modification": {"AddKeywords": ["trample"]},
+                        "duration": "EndOfTurn"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "When this Case enters, distribute two +1/+1 counters among one or two target creatures you control.\nTo solve — Creatures you control have total power 8 or greater. (If unsolved, solve at the beginning of your end step.)\nSolved — Whenever you attack, put a +1/+1 counter on target attacking creature. It gains trample until end of turn."
   },
   {
     "key": "mkm.case_of_the_uneaten_feast",
@@ -882,6 +1776,34 @@
     "text_box": "Whenever one or more creature cards leave your graveyard, create a 2/2 white and blue Detective creature token, then investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
   },
   {
+    "key": "mkm.coerced_to_kill",
+    "scryfall_id": "2dc9f352-5076-4b5f-9815-cf47abb63d5b",
+    "name": "Coerced to Kill",
+    "mana_cost": "{3}{U}{B}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          "Control",
+          {"AddSubtypes": ["Assassin"]},
+          {"SetBasePt": {"power": 1, "toughness": 1}},
+          {"AddKeywords": ["deathtouch"]}
+        ]
+      }
+    ],
+    "text_box": "Enchant creature\nYou control enchanted creature.\nEnchanted creature has base power and toughness 1/1, has deathtouch, and is an Assassin in addition to its other types."
+  },
+  {
     "key": "mkm.commercial_district",
     "scryfall_id": "bf220c06-3cce-4bdd-aa58-83940c223e9c",
     "name": "Commercial District",
@@ -1013,6 +1935,44 @@
     "text_box": "Whenever a creature you control attacks, exile the top card of your library face down. (You can't look at it.)\n{1}{R}, Discard your hand, Sacrifice this enchantment: Put all cards exiled with this enchantment into their owners' hands."
   },
   {
+    "key": "mkm.convenient_target",
+    "scryfall_id": "2d2cf2ae-9152-41c4-9dc4-a19da5812869",
+    "name": "Convenient Target",
+    "mana_cost": "{R}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Suspect", "what": "Attached"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "zone": "Graveyard",
+        "mana_cost": "{2}{R}",
+        "effects": [{"effect": "Move", "what": "This", "to": "Hand"}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Enchant creature\nWhen this Aura enters, suspect enchanted creature. (It has menace and can't block.)\nEnchanted creature gets +1/+1.\n{2}{R}: Return this card from your graveyard to your hand."
+  },
+  {
     "key": "mkm.cryptic_coat",
     "scryfall_id": "c3faa376-7391-4084-8b57-15d71ab07cbd",
     "name": "Cryptic Coat",
@@ -1039,6 +1999,44 @@
       {"static": "Restriction", "scope": "Attached", "kind": "CantBeBlocked"}
     ],
     "text_box": "When this Equipment enters, cloak the top card of your library, then attach this Equipment to it. (To cloak a card, put it onto the battlefield face down as a 2/2 creature with ward {2}. Turn it face up any time for its mana cost if it's a creature card.)\nEquipped creature gets +1/+0 and can't be blocked.\n{1}{U}: Return this Equipment to its owner's hand."
+  },
+  {
+    "key": "mkm.curious_inquiry",
+    "scryfall_id": "5a3603c6-92df-45c7-b402-1f0a552ea398",
+    "name": "Curious Inquiry",
+    "mana_cost": "{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 1, "toughness": 1}},
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "DealsCombatDamage",
+                  "subject": "This",
+                  "to": "AnyPlayer",
+                  "per": "Object"
+                },
+                "program": [{"effect": "Investigate", "token": "token.clue"}]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Enchant creature\nEnchanted creature gets +1/+1 and has \"Whenever this creature deals combat damage to a player, investigate.\" (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
   },
   {
     "key": "mkm.deadly_complication",
@@ -1272,6 +2270,101 @@
       }
     ],
     "text_box": "Create a 2/2 white and blue Detective creature token. If a creature died this turn, you gain 2 life, surveil 2, then investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
+  },
+  {
+    "key": "mkm.dramatic_accusation",
+    "scryfall_id": "28bff30e-c25c-4d89-8fbe-1a9effe63ba7",
+    "name": "Dramatic Accusation",
+    "mana_cost": "{2}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Tap", "what": "Attached"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{U}{U}",
+        "effects": [
+          {"effect": "ShuffleIntoLibrary", "player": {"OwnerOf": "Attached"}, "what": "Attached"}
+        ]
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "Attached", "kind": "DoesntUntap"}],
+    "text_box": "Enchant creature\nWhen this Aura enters, tap enchanted creature.\nEnchanted creature doesn't untap during its controller's untap step.\n{U}{U}: Shuffle enchanted creature into its owner's library."
+  },
+  {
+    "key": "mkm.due_diligence",
+    "scryfall_id": "076d9f76-a247-4727-9e0f-a0289c51059e",
+    "name": "Due Diligence",
+    "mana_cost": "{2}{W}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "none_of": [{"source_relation": "Attached"}],
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddKeywords": ["vigilance"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 2, "toughness": 2}},
+          {"AddKeywords": ["vigilance"]}
+        ]
+      }
+    ],
+    "text_box": "Enchant creature\nWhen this Aura enters, target creature you control other than enchanted creature gets +2/+2 and gains vigilance until end of turn.\nEnchanted creature gets +2/+2 and has vigilance."
   },
   {
     "key": "mkm.elegant_parlor",
@@ -1540,6 +2633,45 @@
       }
     ],
     "text_box": "As an additional cost to cast this spell, you may collect evidence 6. (Exile cards with total mana value 6 or greater from your graveyard.)\nEach opponent sacrifices a creature of their choice. If evidence was collected, instead each opponent sacrifices a creature with the greatest power among creatures they control."
+  },
+  {
+    "key": "mkm.fae_flight",
+    "scryfall_id": "51724cc6-edf7-490d-8039-b11b91ae1eb4",
+    "name": "Fae Flight",
+    "mana_cost": "{1}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "keywords": ["flash"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "Attached",
+              "modification": {"AddKeywords": ["hexproof"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 0}}, {"AddKeywords": ["flying"]}]
+      }
+    ],
+    "text_box": "Flash\nEnchant creature\nWhen this Aura enters, enchanted creature gains hexproof until end of turn.\nEnchanted creature gets +1/+0 and has flying."
   },
   {
     "key": "mkm.fanatical_strength",
@@ -2184,6 +3316,121 @@
       {"effect": "Suspect", "what": "Moved"}
     ],
     "text_box": "Return target creature card from your graveyard to the battlefield. Suspect it. (It has menace and can't block.)"
+  },
+  {
+    "key": "mkm.kaya_spirits_justice",
+    "scryfall_id": "a2827593-4951-4ba7-b73e-c27de56f2606",
+    "notes": [
+      "CR 603.10a: the batch looks back at battlefield controller and type and at graveyard owner and type; tokens count, and a token that ceases in exile still triggers it but offers no card.",
+      "CR 707.2: the copy takes the exiled card's copiable values, not what it last was on the battlefield."
+    ],
+    "name": "Kaya, Spirits' Justice",
+    "mana_cost": "{2}{W}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Kaya"],
+    "loyalty": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "PutIntoExile",
+            "from": ["Battlefield", "Graveyard"],
+            "whose": "You",
+            "predicate": {"card_type": "Creature"},
+            "include_tokens": true,
+            "controlled_on_battlefield": true
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "token": true
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {
+                    "select": "Matching",
+                    "of": "Remembered",
+                    "predicate": {"card_type": "Creature"},
+                    "in_zone": "Exile"
+                  },
+                  "max": 1,
+                  "effects": [
+                    {
+                      "effect": "BecomeCopy",
+                      "what": "Target",
+                      "of": "Selected",
+                      "exceptions": [{"AddKeywords": ["flying"]}],
+                      "duration": "EndOfTurn"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 2}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "Surveil", "count": 2},
+          {
+            "effect": "SelectCards",
+            "from": {"select": "Each", "clause": {"zones": ["Graveyard"]}},
+            "min": 1,
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Exile"}]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateToken", "token": "token.spirit_1_1_wb_flying", "count": 1}]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -2}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1
+            }
+          },
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              },
+              "max": 1
+            }
+          },
+          {"effect": "Move", "what": "AllTargets", "to": "Exile"}
+        ]
+      }
+    ],
+    "text_box": "Whenever one or more creatures you control and/or creature cards in your graveyard are put into exile, you may choose a creature card from among them. Until end of turn, target token you control becomes a copy of it, except it has flying.\n+2: Surveil 2, then exile a card from a graveyard.\n+1: Create a 1/1 white and black Spirit creature token with flying.\n−2: Exile target creature you control. For each other player, exile up to one target creature that player controls."
   },
   {
     "key": "mkm.knife",
@@ -3188,6 +4435,46 @@
     "text_box": "When Proft's Eidetic Memory enters, draw a card.\nYou have no maximum hand size.\nAt the beginning of combat on your turn, if you've drawn more than one card this turn, put X +1/+1 counters on target creature you control, where X is the number of cards you've drawn this turn minus one."
   },
   {
+    "key": "mkm.public_thoroughfare",
+    "scryfall_id": "1f8b915f-3e82-4b05-b963-01ebff7a8f7b",
+    "name": "Public Thoroughfare",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Tap": [{"predicate": {"card_types_any": ["Artifact", "Land"]}}, "Printed"]},
+              "if_declined": [{"effect": "Sacrifice", "what": "This"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, sacrifice it unless you tap an untapped artifact or land you control.\n{T}: Add one mana of any color."
+  },
+  {
     "key": "mkm.push_pull",
     "scryfall_id": "85835473-b9b6-4f4a-bb93-fef93d5ec57b",
     "name": "Push // Pull",
@@ -4108,6 +5395,34 @@
     ],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
     "text_box": "({T}: Add {B} or {G}.)\nThis land enters tapped.\nWhen this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
+  },
+  {
+    "key": "mkm.undergrowth_recon",
+    "scryfall_id": "4b8a22b8-368f-41e4-8d49-432c6c2ed11e",
+    "name": "Undergrowth Recon",
+    "mana_cost": "{1}{G}{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Land"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Battlefield", "tapped": true}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your upkeep, return target land card from your graveyard to the battlefield tapped."
   },
   {
     "key": "mkm.urgent_necropsy",

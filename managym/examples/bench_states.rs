@@ -3325,7 +3325,7 @@ fn run(
                 | ("journey-lands", "pick")
                 | ("vessel-grants", "granted")
                 | ("kastral-birds", "pick")
-                | ("mkm-disguise" | "mkm-tokens", _)
+                | ("mkm-disguise" | "mkm-tokens" | "mkm-branch", _)
         );
         let split = recipe.state == "relic-charges" && matches!(checkpoint, "colors" | "last");
         let both_layouts = split
@@ -3385,7 +3385,7 @@ fn run(
                 && !recipe.state.starts_with("kuruk-waterbend")
                 && !matches!(
                     recipe.state.as_str(),
-                    "fin_exile_play_grants" | "explore-lands"
+                    "fin_exile_play_grants" | "explore-lands" | "mkm-cases"
                 ))
         {
             continue;

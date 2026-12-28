@@ -829,12 +829,14 @@ mod tests {
                     combat: false,
                     amount: 2,
                     colors: Color::White.bit(),
+                    source: None,
                 },
                 RecordedDamageDealt {
                     controller: PlayerId(1),
                     combat: true,
                     amount: 2,
                     colors: Color::Green.bit(),
+                    source: None,
                 },
             ]
         );
@@ -912,6 +914,7 @@ mod tests {
                 g.state.turn.damage_pairs = DamageHistory::default()
             }),
             ("turn.damage_dealt_this_turn", |g| {
+                let source = g.permanent_object(PermanentId(0)).unwrap();
                 g.state
                     .turn
                     .push_damage_dealt(crate::flow::turn::RecordedDamageDealt {
@@ -919,6 +922,7 @@ mod tests {
                         combat: false,
                         amount: 99,
                         colors: 0,
+                        source: Some(source),
                     })
             }),
             ("turn.combat_hit_sources", |g| {

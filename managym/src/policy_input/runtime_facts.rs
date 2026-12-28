@@ -231,6 +231,15 @@ pub(super) fn player_programs(
             programs.push(text);
         }
     }
+    if reads.reads(HistoryMask::DAMAGE_SOURCES) {
+        let sources = turn.damage_sources(&[seat]);
+        if sources > 0 {
+            programs.push(fact(
+                TextTerm::DamageSourcesThisTurn,
+                number(sources as i32),
+            ));
+        }
+    }
     if turn.extra_turns_begun[seat.0] > 0 {
         programs.push(fact(
             TextTerm::ExtraTurnsBegun,

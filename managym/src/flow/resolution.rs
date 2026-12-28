@@ -1173,6 +1173,11 @@ impl ValueEnv for GameValueEnv<'_> {
             .count()
     }
 
+    fn spells_cast(&self, predicate: &CardPredicate, who: Actor) -> usize {
+        self.game
+            .spells_cast_this_turn(self.controller, who, predicate, self.asker)
+    }
+
     fn attacked_creatures(&self, predicate: &CardPredicate, who: Actor) -> usize {
         let turn = &self.game.state.turn;
         if !who.includes(self.controller, turn.active_player) {

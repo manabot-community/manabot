@@ -81,6 +81,13 @@ pub(crate) fn effect_value_witnesses(
             kind: crate::state::ability::DamageKind::Noncombat,
             color: crate::state::mana::Color::Red,
         }, "the noncombat damage dealt this turn by red sources controlled by you";
+        DamageSourcesThisTurn { .. } => DamageSourcesThisTurn {
+            who: crate::state::ability::PlayerSelector::You,
+        }, "the number of sources controlled by you that dealt damage this turn";
+        SpellsCastThisTurn { .. } => SpellsCastThisTurn {
+            who: Actor::You,
+            predicate: Box::new(CardPredicate::creature()),
+        }, "the number of creature spells you cast this turn";
         Fixed(..) => Fixed(7), "7";
         TimesAdditionalCostPaid(_) => TimesAdditionalCostPaid(AdditionalCostKind::AnyNumber), "the number of times the additional cost was paid";
         TimesKicked => TimesKicked, "the number of times it was kicked";

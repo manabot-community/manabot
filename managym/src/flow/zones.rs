@@ -1194,6 +1194,10 @@ impl Game {
             return;
         }
         let (source, controller) = (permanent.object, permanent.controller);
+        // CR 101.2: "can't become suspected" beats the instruction.
+        if self.has_restriction(id, crate::state::card::Restriction::CantBecomeSuspected) {
+            return;
+        }
         self.state
             .edit_permanent(id, |p| p.set_designation(Designation::Suspected, true));
         let timestamp = self.state.id_gen_mut().next_timestamp();

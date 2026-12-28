@@ -777,6 +777,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "ProtectionFromOpponents": "protection from opponents",
         "DoubleDamageReceived": "damage it would be dealt is doubled",
         "CantAttackYou": "can't attack the effect's controller",
+        "CantBecomeSuspected": "can't become suspected",
         "CantAttackYouOrPlaneswalkers": "can't attack the effect's controller or planeswalkers they control",
         "CantBlockYourCreatures": (
             "can't block creatures the effect's controller controls"
@@ -1374,6 +1375,12 @@ class _Renderer:
                     f"Sources dealt {amount} {'combat' if combat else 'noncombat'}"
                     f" damage this turn ({' '.join(names) or 'colorless'} then)."
                 )
+            if player.damage_sources_this_turn:
+                lines.append(
+                    f"{player.damage_sources_this_turn} source"
+                    f"{'' if player.damage_sources_this_turn == 1 else 's'}"
+                    " dealt damage this turn."
+                )
             if player.hand_only_until is not None:
                 lines.append(
                     "Can cast spells only from hand, overriding permissions to cast "
@@ -1872,6 +1879,7 @@ class _Renderer:
             "YourNextUntapStep": "through its record controller's next untap step: ",
             "WhileSourceTapped": "while its source remains tapped: ",
             "WhileSourceOnBattlefield": "while its source remains on the battlefield: ",
+            "WhileSuspected": "for as long as it's suspected: ",
             "EndOfCombat": "until end of combat: ",
             "UntilNextEndStep": "until the next end step: ",
             "WhileYouControlAffected": "until its record controller loses control of it: ",

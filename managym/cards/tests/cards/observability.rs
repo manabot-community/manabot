@@ -1843,6 +1843,7 @@ fn effect_witnesses() -> Vec<Effect> {
             what: ObjectSelector::target(TargetSpec::spell_or_ability_with_single_target()),
         },
         Effect::AddOneColorManaValue {
+            expiry: Default::default(),
             spend_effect: None,
             chosen_color: false,
             restriction: Some(ManaRestriction::only_predicates(
@@ -2115,6 +2116,9 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::PutIntoExile {
             from: managym::state::zone::ZoneSet::of(&[ZoneType::Graveyard, ZoneType::Battlefield]),
             whose: Actor::AnyPlayer,
+            predicate: CardPredicate::creature(),
+            include_tokens: true,
+            controlled_on_battlefield: true,
         },
         TriggerCondition::PutIntoLibrary,
         TriggerCondition::DealsCombatDamage {
@@ -3697,6 +3701,7 @@ fn every_triggered_mana_output_and_actor_reaches_the_learning_tokens() {
             TriggeredManaOutput::FixedIfProduced { .. } => "TriggeredManaOutput::FixedIfProduced",
             TriggeredManaOutput::OneProducedType => "TriggeredManaOutput::OneProducedType",
             TriggeredManaOutput::ChosenColor => "TriggeredManaOutput::ChosenColor",
+            TriggeredManaOutput::AnyColor => "TriggeredManaOutput::AnyColor",
         }
     }
     for (who, actor) in [
@@ -3711,6 +3716,7 @@ fn every_triggered_mana_output_and_actor_reaches_the_learning_tokens() {
             },
             TriggeredManaOutput::OneProducedType,
             TriggeredManaOutput::ChosenColor,
+            TriggeredManaOutput::AnyColor,
         ] {
             let definition = ObjectDefinition::face(PrintedCharacteristics {
                 name: "Gray Ogre".into(),

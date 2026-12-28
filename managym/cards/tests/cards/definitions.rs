@@ -2750,6 +2750,7 @@ fn conditional_replacements_wrap_only_ambient_ones() {
                             | ReplacementEffect::DrawInstead { .. }
                             | ReplacementEffect::ModifyDraw { .. }
                             | ReplacementEffect::ReplaceTokenCreation { .. }
+                            | ReplacementEffect::AddTokens { .. }
                     ),
                     "{}: no reader unwraps ActiveIf around {effect:?}",
                     card.name

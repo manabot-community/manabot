@@ -4045,12 +4045,14 @@ impl Game {
                 chosen_color,
                 restriction,
                 spend_effect,
+                expiry,
             } => Some(crate::state::card::materialize_one_color_mana(
                 self.effect_value(amount, frame),
                 *chosen_color,
                 restriction.as_ref(),
                 spend_effect.as_ref(),
                 chosen,
+                *expiry,
             )),
             Effect::AddManaCombination {
                 amount,

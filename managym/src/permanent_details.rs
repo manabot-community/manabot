@@ -234,6 +234,10 @@ impl Game {
                         PermanentRestriction::CantBlockAlone,
                         Restriction::CantBlockAlone,
                     ),
+                    (
+                        PermanentRestriction::CantBecomeSuspected,
+                        Restriction::CantBecomeSuspected,
+                    ),
                 ]
                 .into_iter()
                 .chain(self.state[permanent.object].is_face_down().then_some((

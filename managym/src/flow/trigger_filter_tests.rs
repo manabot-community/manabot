@@ -505,9 +505,18 @@ fn coarse_filter_admits_trigger_occurrences() {
         C::PutIntoExile {
             from: ZoneSet::single(ZoneType::Hand),
             whose: Actor::AnyPlayer,
+            predicate: Default::default(),
+            include_tokens: false,
+            controlled_on_battlefield: false,
         },
         E::CardsExiled {
-            cards: vec![(bolt, ZoneType::Hand)],
+            cards: vec![ExiledMove {
+                arrived: bolt,
+                departed: bolt,
+                from: ZoneType::Hand,
+                controller: player,
+                is_card: true,
+            }],
         },
     );
     check(

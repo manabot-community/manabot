@@ -2970,6 +2970,15 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
             .count()
     }
 
+    fn spells_cast(&self, predicate: &CardPredicate, who: Actor) -> usize {
+        self.eval.input.game().spells_cast_this_turn(
+            self.controller,
+            who,
+            predicate,
+            Asker::if_present(self.source.map(|source| source.object)),
+        )
+    }
+
     fn attacked_creatures(&self, predicate: &CardPredicate, who: Actor) -> usize {
         let turn = &self.eval.input.game().state.turn;
         if !who.includes(self.controller, turn.active_player) {
@@ -6006,10 +6015,11 @@ fn damage_dealt_log_invalidates_the_layer_board() {
     let ogre = game
         .scenario_force_battlefield(player, "Gray Ogre", true)
         .unwrap();
+    let source = game.permanent_object(ogre).unwrap();
     game.apply_continuous(
         None,
         player,
-        [Affected::Object(game.permanent_object(ogre).unwrap())],
+        [Affected::Object(source)],
         Modification::GrantStatic(Box::new(StaticAbility::continuous(
             StaticScope::This,
             None,
@@ -6031,6 +6041,7 @@ fn damage_dealt_log_invalidates_the_layer_board() {
             combat: false,
             amount: 3,
             colors: Color::Red.bit(),
+            source: Some(source),
         });
     assert_eq!(game.characteristics(ogre).pt(), (5, 2));
 }
