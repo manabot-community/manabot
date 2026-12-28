@@ -132,7 +132,13 @@ impl HiddenSlots {
         let bears_foretell =
             |object: ObjectId| game.state[object].retained_base().1.foretell().is_some();
         let morph_count = self.morphs.len();
-        let bears_morph = |object: ObjectId| game.state[object].retained_base().1.morph().is_some();
+        let bears_morph = |object: ObjectId| {
+            game.state[object]
+                .retained_base()
+                .1
+                .face_down_cost()
+                .is_some()
+        };
         let holds = |bears: &dyn Fn(ObjectId) -> bool, count: usize| {
             pool.iter()
                 .filter(|&&object| bears(object))
@@ -803,7 +809,7 @@ impl Game {
         for (foretold, ways) in foretold_fills {
             let mut morph_fills = Vec::new();
             enumerate_names(
-                &bearers(|card| card.morph().is_some(), &[hand, &foretold]),
+                &bearers(|card| card.face_down_cost().is_some(), &[hand, &foretold]),
                 morphs,
                 ways,
                 &mut BTreeMap::new(),
@@ -1041,7 +1047,13 @@ impl Game {
         let morph_bearers: Vec<_> = free
             .iter()
             .copied()
-            .filter(|object| self.state[*object].retained_base().1.morph().is_some())
+            .filter(|object| {
+                self.state[*object]
+                    .retained_base()
+                    .1
+                    .face_down_cost()
+                    .is_some()
+            })
             .collect();
         for _ in 0..morphs {
             slots.push(DealSlot {

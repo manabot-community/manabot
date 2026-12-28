@@ -3709,3 +3709,91 @@ mod suspect_and_mana_auras {
         );
     }
 }
+
+// Disguise (CR 702.168) and end-of-turn mana (CR 106.4) through Branch of Vitu-Ghazi.
+mod branch_of_vitu_ghazi {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, Scenario},
+        inspect::now,
+        play::{cast_profile, cast_profiles, settle, spend_colorless},
+    };
+    use managym::{
+        agent::{action::Action, action::ActionSpaceKind},
+        state::{
+            card::SpellProfile,
+            game_object::{ObjectId, PermanentId},
+        },
+    };
+
+    const BRANCH: &str = "Branch of Vitu-Ghazi";
+
+    fn disguised(s: &mut Scenario) -> (ObjectId, PermanentId) {
+        let card = move_to_hand(s, BRANCH);
+        s.set_player_mana_pool(0, "3");
+        cast_profile(s, card, SpellProfile::FaceDown);
+        spend_colorless(s);
+        settle(s);
+        let object = now(s, card);
+        let permanent = s.game().state.permanent_of(object).expect("entered");
+        (object, permanent)
+    }
+
+    fn turn_face_up(s: &mut Scenario) {
+        s.set_player_mana_pool(0, "3");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let index = s
+            .game()
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::TurnFaceUp { .. }))
+            .expect("turn face up offered");
+        s.step_action(index);
+        while s.action_space().kind == ActionSpaceKind::PayOrNot {
+            let pay = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::PayCost { .. }))
+                .expect("a payment");
+            s.step_action(pay);
+        }
+        spend_colorless(s);
+    }
+
+    #[test]
+    fn a_land_card_in_hand_is_castable_face_down() {
+        let mut s = five_color_setup(&[BRANCH]);
+        let card = move_to_hand(&mut s, BRANCH);
+        s.set_player_mana_pool(0, "3");
+        assert!(cast_profiles(&mut s, card).contains(&SpellProfile::FaceDown));
+    }
+
+    #[test]
+    fn face_down_it_is_a_nameless_two_two_creature_with_ward_two() {
+        let mut s = five_color_setup(&[BRANCH]);
+        let (object, permanent) = disguised(&mut s);
+        assert_eq!(s.game().state[object].name, "");
+        let view = s.game().characteristics(permanent);
+        assert_eq!((view.power, view.toughness), (2, 2));
+        assert!(view.types.is_creature() && !view.types.is_land());
+        assert!(view.colors.is_empty());
+        assert!(s.game().state[object].is_cloaked(), "ward 2 face");
+    }
+
+    #[test]
+    fn turning_up_is_a_special_action_that_adds_two_mana_through_the_turn() {
+        let mut s = five_color_setup(&[BRANCH]);
+        let (_, permanent) = disguised(&mut s);
+        turn_face_up(&mut s);
+        settle(&mut s);
+        let view = s.game().characteristics(permanent);
+        assert_eq!(view.name, BRANCH);
+        assert!(view.types.is_land() && !view.types.is_creature());
+        let pool = |s: &Scenario| s.game().state.players[0].mana_pool.mana().total();
+        assert_eq!(pool(&s), 2);
+        s.pass_priority();
+        assert_eq!(pool(&s), 2, "survives the step change");
+    }
+}

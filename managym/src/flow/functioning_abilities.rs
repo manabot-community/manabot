@@ -154,6 +154,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::Miracle(_)
         | StaticAbility::Plot(_)
         | StaticAbility::Morph(_)
+        | StaticAbility::Disguise(_)
         | StaticAbility::Suspend { .. } => FunctionZones::InZone(ZoneType::Hand),
         StaticAbility::CostModification(modifier)
             if matches!(

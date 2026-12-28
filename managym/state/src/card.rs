@@ -2506,6 +2506,7 @@ pub fn materialize_one_color_mana(
     restriction: Option<&crate::mana::ManaRestriction>,
     spend_effect: Option<&crate::mana::SpendEffect>,
     chosen: Option<&crate::permanent::ValueChoice>,
+    expiry: crate::mana::ManaExpiry,
 ) -> Effect {
     use crate::{mana::ManaClass, permanent::ValueChoice};
     let amount = amount.max(0) as usize;
@@ -2516,7 +2517,7 @@ pub fn materialize_one_color_mana(
     let output = |color: Color| {
         let mut amounts = [0; 6];
         amounts[color as usize] = amount.min(u8::MAX as usize) as u8;
-        if restriction.is_none() && spend_effect.is_none() {
+        if restriction.is_none() && spend_effect.is_none() && expiry.is_step() {
             return Mana {
                 mana: amounts,
                 ..Mana::default()
@@ -2524,6 +2525,7 @@ pub fn materialize_one_color_mana(
         }
         Mana::of_class(
             ManaClass {
+                expiry,
                 restriction: restriction.clone(),
                 effect: spend_effect.cloned(),
                 ..ManaClass::default()
@@ -3141,6 +3143,7 @@ impl ActivatedAbilityDefinition {
                 chosen_color,
                 restriction,
                 spend_effect,
+                expiry,
             },
             _,
         )) = self.mana_parts()
@@ -3153,6 +3156,7 @@ impl ActivatedAbilityDefinition {
             restriction.as_ref(),
             spend_effect.as_ref(),
             chosen,
+            *expiry,
         );
         if let Some(effects) = self.effects.effects_mut() {
             effects[0] = output;
@@ -4574,6 +4578,9 @@ pub enum StaticAbility {
     /// Morph [cost] (CR 702.37a): the card may be cast face down for {3},
     /// and its controller may turn the permanent face up for this cost.
     Morph(ManaCost),
+    /// Disguise [cost] (CR 702.168a): like morph, but the face-down 2/2 has
+    /// ward {2}, and the card may be a land (CR 702.168b).
+    Disguise(ManaCost),
     /// CR 117.1a, 603.7a: flash permission that requires sacrifice at the next cleanup.
     FlashWithCleanupSacrifice,
     /// Plot this card from hand for this cost (CR 702.170a).
@@ -4852,6 +4859,7 @@ impl StaticAbility {
             | Self::CardsInHandHaveMiracle { .. }
             | Self::SpellsHaveAlternative { .. }
             | Self::Morph(_)
+            | Self::Disguise(_)
             | Self::FlashWithCleanupSacrifice
             | Self::Plot(_)
             | Self::Dredge(_)
@@ -6035,7 +6043,7 @@ impl PrintedCharacteristics {
     /// The spell profiles, skipping the morph scan when `may_morph` is false
     /// (no card in the match has morph).
     pub fn cast_profiles(&self, may_morph: bool) -> impl Iterator<Item = SpellProfile> {
-        debug_assert!(may_morph || self.morph().is_none());
+        debug_assert!(may_morph || self.face_down_cost().is_none());
         let split = self.split_halves().is_some();
         std::iter::once(if split {
             SpellProfile::SplitLeft
@@ -6046,7 +6054,7 @@ impl PrintedCharacteristics {
         .chain(self.inset.as_ref().and_then(InsetSpell::casting_profile))
         .chain(
             may_morph
-                .then(|| self.morph().map(|_| SpellProfile::FaceDown))
+                .then(|| self.face_down_cost().map(|_| SpellProfile::FaceDown))
                 .flatten(),
         )
         .chain(self.casts_back_face().then_some(SpellProfile::BackFace))
@@ -6057,7 +6065,9 @@ impl PrintedCharacteristics {
         self.statics.iter().any(|ability| {
             matches!(
                 ability,
-                StaticAbility::Morph(_) | StaticAbility::Suspend { .. }
+                StaticAbility::Morph(_)
+                    | StaticAbility::Disguise(_)
+                    | StaticAbility::Suspend { .. }
             )
         })
     }
@@ -6071,7 +6081,13 @@ impl PrintedCharacteristics {
             };
         }
         if profile == SpellProfile::FaceDown {
-            return self.morph().map(|_| Self::face_down());
+            return self.face_down_cost().map(|_| {
+                if self.disguise().is_some() {
+                    Self::cloaked()
+                } else {
+                    Self::face_down()
+                }
+            });
         }
         self.inset
             .as_ref()
@@ -6670,6 +6686,20 @@ impl PrintedCharacteristics {
             StaticAbility::Morph(cost) => Some(cost),
             _ => None,
         })
+    }
+
+    /// The disguise cost (CR 702.168a).
+    pub fn disguise(&self) -> Option<&ManaCost> {
+        self.statics.iter().find_map(|ability| match ability {
+            StaticAbility::Disguise(cost) => Some(cost),
+            _ => None,
+        })
+    }
+
+    /// The cost to turn this card's face-down permanent face up: its morph or
+    /// disguise cost. Either lets it be cast face down for {3}.
+    pub fn face_down_cost(&self) -> Option<&ManaCost> {
+        self.morph().or_else(|| self.disguise())
     }
 
     /// What a face-down spell or permanent shows: a 2/2 creature with no

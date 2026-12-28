@@ -4756,6 +4756,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::Plot(_)
         | StaticAbility::Dredge(_)
         | StaticAbility::Morph(_)
+        | StaticAbility::Disguise(_)
         | StaticAbility::Suspend { .. }
         | StaticAbility::Ward(_)
         | StaticAbility::Toxic(_)

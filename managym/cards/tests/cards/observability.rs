@@ -1804,6 +1804,7 @@ fn effect_witnesses() -> Vec<Effect> {
             what: ObjectSelector::target(TargetSpec::spell_or_ability_with_single_target()),
         },
         Effect::AddOneColorManaValue {
+            expiry: Default::default(),
             spend_effect: None,
             chosen_color: false,
             restriction: Some(ManaRestriction::only_predicates(
@@ -2768,6 +2769,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "ktk",
             "morph_is_castable_face_down_without_the_printed_colors",
         ),
+        StaticAbility::Disguise(_) => witnessed(
+            "StaticAbility::Disguise",
+            Seen::Actions("a face-down cast is its own offer; then the turn-up action"),
+            "Branch of Vitu-Ghazi",
+            "mkm",
+            "face_down_it_is_a_nameless_two_two_creature_with_ward_two",
+        ),
         StaticAbility::Fading(_) => witnessed(
             "StaticAbility::Fading",
             Seen::Via("counters"),
@@ -3309,6 +3317,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
             cost: ManaCost::parse("{2}"),
         },
         StaticAbility::Morph(ManaCost::parse("{B}")),
+        StaticAbility::Disguise(ManaCost::parse("{3}")),
         StaticAbility::LookAtLibraryTop,
         StaticAbility::LookAtOpponentFaceDownCreatures,
         StaticAbility::RevealLibraryTop,
