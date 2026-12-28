@@ -4574,15 +4574,23 @@ fn distinct_powers_selection_asks_with_its_own_word() {
 /// so the Decline offer must encode it rather than the take effects.
 #[test]
 fn distinct_powers_decline_encodes_if_declined() {
-    use crate::state::{ability::{EffectValue, PlayerSelector}};
+    use crate::state::ability::{EffectValue, PlayerSelector};
     let plain = distinct_powers_input(Vec::new());
     let declined = distinct_powers_input(vec![Effect::DrawCards {
         who: PlayerSelector::You,
         count: EffectValue::Fixed(1),
     }]);
     assert_ne!(
-        plain.nodes.iter().map(|n| n.programs.clone()).collect::<Vec<_>>(),
-        declined.nodes.iter().map(|n| n.programs.clone()).collect::<Vec<_>>(),
+        plain
+            .nodes
+            .iter()
+            .map(|n| n.programs.clone())
+            .collect::<Vec<_>>(),
+        declined
+            .nodes
+            .iter()
+            .map(|n| n.programs.clone())
+            .collect::<Vec<_>>(),
         "the Decline offer carries the if_declined program"
     );
 }
