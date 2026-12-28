@@ -1,8 +1,57 @@
-<h1>Concept &amp; Card Coverage Review — MKM 1 (24 Enchantments, Artifacts, Lands &amp; Planeswalkers)</h1>
+<h1>Concept &amp; Card Coverage Review — MKM 1 (Pass 2)</h1>
 
-<p><strong>Area &amp; setup:</strong> <code>managym</code> rules engine, card catalog (<code>mkm.json</code>, <code>soi.json</code>, <code>tokens.json</code>), possible-world sampling, and cross-consumer projections (<code>Observation</code>, <code>Experience</code>, <code>PolicyInput</code>, <code>text_observation</code>, <code>Academy</code>) serving two-seat local play, self-play/search rollouts, and CI verification on <code>mini-heart</code>.</p>
+<p><strong>Area &amp; setup:</strong> <code>managym</code> rules engine, card catalog (<code>mkm.json</code>, <code>soi.json</code>, <code>tokens.json</code>), possible-world sampling, Oracle rulings ledger, and cross-consumer projections (<code>Observation</code>, <code>Experience</code>, <code>PolicyInput</code>, <code>text_observation</code>, <code>Academy</code>) serving two-seat local play, self-play/search rollouts, and CI verification on <code>mini-heart</code>.</p>
 
-<p><strong>Verdict: <code>iterate</code> (Pass 1).</strong> Twenty-one of 24 assigned cards are authored across slices 1–4, but four concrete rules/model bugs landed in the diff (Disguise/Manifest face-down conflation, Morph/Disguise possible-world pool conflation, CR 702.168e ability-loss turn-up omission, and an unguarded <code>WhenYouDo</code> on Blood Spatter Analysis), <code>Illicit Masquerade</code> is falsely marked <code>blocked_on</code> despite <code>TargetRelation::OtherThanTriggering</code> already existing in the engine (leaving <code>CounterKind::Impostor</code> orphaned), a permanent-sacrifice hot-path heap allocation was introduced in <code>proposed_event.rs</code>, and the branch is missing its extension rebuild, printings/Scryfall refresh, Oracle rulings ledger rows, Python/TS schema sync for <code>artifacts_sacrificed</code>, and several required ruling/external witnesses.</p>
+<p><strong>Verdict: <code>iterate</code> (Pass 2).</strong> Pass 2 closed the Disguise/Manifest &amp; Morph/Disguise sampling splits, authored <code>Illicit Masquerade</code>, removed the permanent-sacrifice heap allocation, rebuilt the native extension, refreshed printings/Scryfall fixtures, and closed the Oracle rulings census (0 missing, 0 stale). However, <strong>3 CI/handoff checks still fail</strong> (<code>catalog</code> formatting on <code>mkm.json</code>, <code>public_api.py check</code> missing <code>PlayerTurnHistory.artifacts_sacrificed</code>, and <code>coverage.py report --batch</code> failing on a blank cell in <code>batch.tsv</code>), <strong>1 concrete CR 702.168e bug</strong> remains in <code>turn_up_mana_costs</code> (checks face-down <code>abilities_lost</code> instead of face-up characteristics, wrongly blocking <code>Concealed Weapon</code> under <code>Dress Down</code>), <strong>3 Oracle ruling witnesses are false witnesses</strong> (passing without exercising the ruling), and several printed-ability/external-engine scenarios from Target 6 are still untested.</p>
+
+<h2>Pass 1 Review Targets — Status</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>Target</th>
+      <th>Status</th>
+      <th>Evidence</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>1. Disguise vs. Manifest / Morph separation</td>
+      <td><strong>Met</strong></td>
+      <td><code>PrintedCharacteristics::{morph, disguise, face_down_cost, cast_face_down_face}</code>; <code>EntryFace::played_as</code> routes Disguise to <code>Cloaked</code>; <code>zones.rs</code> keeps <code>FaceDown</code> plain 2/2; <code>HiddenSlots.disguises</code> split passes <code>face_down_spells_are_dealt_only_cards_with_their_own_face_down_keyword</code> and <code>manifested_concealed_weapon_is_a_plain_two_two_without_ward</code>.</td>
+    </tr>
+    <tr>
+      <td>2. CR 702.168e / 702.37e ability-loss turn-up</td>
+      <td><strong>Unmet</strong></td>
+      <td><code>action.rs:2153-2164</code> reads <code>self.characteristics(id).abilities_lost</code> on the <em>face-down</em> creature instead of its face-up characteristics, wrongly blocking noncreature <code>Concealed Weapon</code> under <code>Dress Down</code>.</td>
+    </tr>
+    <tr>
+      <td>3. Blood Spatter Analysis reflexive guard</td>
+      <td><strong>Unmet (witness)</strong></td>
+      <td><code>mkm.json</code> wraps <code>WhenYouDo</code> in <code>If(Moved)</code>, but <code>blood_spatter_analysis_removed_before_its_trigger_resolves_returns_nothing</code> (<code>mkm.rs:3852</code>) sets 4 counters and removes Blood Spatter before Hill Giant dies so the death trigger never fires; <code>mkm.jsonl</code> <code data-no-check>418e87304f46</code> points to the wrong test.</td>
+    </tr>
+    <tr>
+      <td>4. Unblock &amp; author <code>Illicit Masquerade</code></td>
+      <td><strong>Unmet (batch.tsv)</strong></td>
+      <td><code>mkm.illicit_masquerade</code> authored and 4 tests pass, but <code>.lf/scratch/batch.tsv:21</code> has a blank <code>blocked_on</code> field instead of <code>-</code> (<code>coverage.py</code> exits 2); CR 609.3 leaving-graveyard &amp; token-death witnesses still missing.</td>
+    </tr>
+    <tr>
+      <td>5. Hot-path alloc, printing ID, receipt, schema sync</td>
+      <td><strong>Unmet (public_api)</strong></td>
+      <td>Stack <code>[PlayerHistoryFact; 3]</code>, Voltstrider #215, <code>without_mana</code>, <code>__init__.pyi</code>, <code>types.ts</code>, <code>test_text_observation.py</code>, and <code>eprintln!</code> cleanup done, but <code>tests/public_api.json</code> was not updated (<code>public_api.py check</code> fails on <code>artifacts_sacrificed</code>).</td>
+    </tr>
+    <tr>
+      <td>6. Directed &amp; external ruling witnesses</td>
+      <td><strong>Unmet</strong></td>
+      <td>3 false ruling witnesses (Blood Spatter <code data-no-check>418e87304f46</code>, Polygraph Orb <code data-no-check>01d41c7a6672</code>, Kylox's Voltstrider <code data-no-check>9a19a1ee7081</code>) + untested printed abilities/interactions (Concealed Weapon ward &amp; stack/battlefield opponent privacy, Candlestick surveil, Lead Pipe death trigger, Soul Enervation -4/-4, Magnifying Glass {C}, Krovod Haunch Food ability, Lost in the Maze X=0, Thinking Cap Equip {3}, Expedited Inheritance next-turn play &amp; expiry, Connecting the Dots privacy).</td>
+    </tr>
+    <tr>
+      <td>7. Format, rebuild, fixtures, rulings, handoff checks</td>
+      <td><strong>Unmet (3 gates)</strong></td>
+      <td><code>observability</code> (122), <code>conformance_tests</code> (6), <code>rules_tests</code> (6), <code>state_edit</code> (29), <code>printings::</code> (4), <code>mkm</code> (149), <code>soi</code> (1), clippy, fmt, <code>rulings_census.py</code>, <code>judge_qa_census.py</code>, and 147 Python tests pass — but <code>catalog</code> fails on <code>mkm.json</code> formatting, <code>public_api.py check</code> fails, and <code>coverage.py report --batch</code> fails.</td>
+    </tr>
+  </tbody>
+</table>
 
 <h2>Domain vs. Code Concepts</h2>
 
@@ -16,101 +65,70 @@
   </thead>
   <tbody>
     <tr>
-      <td><strong>How an object enters face down</strong> (CR 701.40a Manifest = plain 2/2; CR 701.58a Cloak &amp; CR 702.168a Disguise = 2/2 with ward <code>{2}</code>)</td>
-      <td><code>EntryFace::FaceDown</code> calls <code>PrintedCharacteristics::face_down_face()</code> in <code>zones.rs:91,1694</code>, inspecting the underlying card's <code>StaticAbility::Disguise</code>.</td>
-      <td><strong>Mismatch (rules bug).</strong> Because <code>ZoneEntry::manifested</code> uses <code>EntryFace::FaceDown</code> (<code>proposed_event.rs:379</code>), manifesting <code>Concealed Weapon</code> unlawfully gives it ward <code>{2}</code>. The face-down characteristics belong to the entry route (<code>EntryFace::played_as</code> selecting <code>EntryFace::Cloaked</code> for Disguise casts), never to reading <code>Disguise</code> during <code>EntryFace::FaceDown</code>.</td>
+      <td><strong>Turning face up under ability loss</strong> (CR 702.168e, 702.37e, 708.8)</td>
+      <td><code>action.rs:2153-2164</code> checks <code>self.characteristics(id).abilities_lost</code> on the face-down permanent.</td>
+      <td><strong>Mismatch (rules bug).</strong> CR 702.168e asks whether the permanent would have a disguise cost <em>if it were face up</em>. Under creature-only ability removal (<code>Dress Down</code> in <code>mh2.json</code>), face-down <code>Concealed Weapon</code> is a 2/2 creature (<code>abilities_lost == true</code>), yet face-up it is a noncreature Artifact — Equipment that keeps <code>Disguise {2}{R}</code>.</td>
     </tr>
     <tr>
-      <td><strong>Public face-down identity in possible worlds</strong> (CR 702.37c Morph = no ward vs. CR 702.168a Disguise = public ward <code>{2}</code>)</td>
-      <td><code>HiddenSlots.morphs</code> in <code>selection_sampling.rs:84,135,812,1054,1744</code> pools all cast-face-down objects and filters by <code>face_down_cost().is_some()</code>.</td>
-      <td><strong>Mismatch (impossible worlds).</strong> Ward <code>{2}</code> on a face-down permanent or stack spell is public information. Pooling Morph and Disguise lets the sampler deal a Morph card into a ward-<code>{2}</code> Disguise slot and vice versa. <code>HiddenSlots</code> must partition cast face-down slots by <code>is_cloaked()</code> into <code>morphs</code> (<code>morph().is_some()</code>) and <code>disguises</code> (<code>disguise().is_some()</code>).</td>
+      <td><strong>Disguise vs. Manifest / Morph face-down entry &amp; sampling</strong> (CR 701.40a, 702.37c, 702.168a)</td>
+      <td><code>EntryFace::played_as</code> -&gt; <code>Cloaked</code> for Disguise; <code>zones.rs</code> keeps <code>FaceDown</code> plain 2/2; <code>HiddenSlots</code> partitions <code>morphs</code> vs. <code>disguises</code> by <code>is_cloaked()</code>.</td>
+      <td><strong>Aligned.</strong> Manifested Disguise cards stay plain 2/2s without ward, and possible-world sampling keeps public ward-<code>{2}</code> Disguise slots disjoint from Morph slots.</td>
     </tr>
     <tr>
-      <td><strong>Turning face up under ability loss</strong> (CR 702.168e, 702.37e; Ruling <code data-no-check>5208004a2c18</code>)</td>
-      <td><code>turn_up_mana_costs</code> in <code>action.rs:2140-2167</code> unconditionally offers <code>printing.face_down_cost()</code>.</td>
-      <td><strong>Mismatch (rules bug).</strong> If a continuous effect would remove abilities from the permanent if it were face up, it lacks Morph/Disguise and cannot be turned face up via that cost (while manifested/cloaked creature mana-cost turn-up still works per CR 701.40b/701.58b and existing witness <code data-no-check>f7668a2d0cd6</code>).</td>
+      <td><strong>Reflexive trigger &amp; Oracle witness truthfulness</strong> (CR 603.12; Rulings <code data-no-check>418e87304f46</code>, <code data-no-check>01d41c7a6672</code>, <code data-no-check>9a19a1ee7081</code>)</td>
+      <td>Card definitions for <code>Blood Spatter Analysis</code>, <code>Polygraph Orb</code>, and <code>Kylox's Voltstrider</code> match the CR, but their ruling witnesses bypass the ruled branch.</td>
+      <td><strong>Witness mismatch.</strong> Blood Spatter test removes the enchantment before the creature dies (trigger never fires); Polygraph Orb clears opponent's hand with 0 creatures (no choice to decline); Voltstrider casts an Instant instead of a Sorcery and never counters a spell.</td>
     </tr>
     <tr>
-      <td><strong>Reflexive "When you do" trigger</strong> (CR 603.12; Ruling <code data-no-check>418e87304f46</code>)</td>
-      <td><code>mkm.blood_spatter_analysis</code> emits <code>Sacrifice(This)</code> followed directly by <code>WhenYouDo</code> (<code>mkm.json:158-176</code>).</td>
-      <td><strong>Mismatch (rules bug).</strong> <code>Effect::WhenYouDo</code> fires unconditionally (<code>resolution.rs:6594</code>); it does not check <code>Condition::Moved</code>. If Blood Spatter Analysis has 5+ bloodstain counters and leaves before its trigger resolves, LKI satisfies <code>&gt;= 5</code>, <code>Sacrifice(This)</code> moves nothing, and <code>WhenYouDo</code> still returns a creature card. Wrap <code>WhenYouDo</code> in <code>If(Moved)</code>.</td>
-    </tr>
-    <tr>
-      <td><strong>Excluding the triggering creature from graveyard targets</strong> (CR 115.1d; Ruling <code data-no-check>3fb6bf1849e7</code>)</td>
-      <td><code>Illicit Masquerade</code> marked <code>blocked_on: targets-exclude-triggering</code> in <code>.lf/scratch/batch.tsv</code>, leaving <code>CounterKind::Impostor</code> orphaned in <code>permanent.rs:195</code>.</td>
-      <td><strong>Mismatch (false blocker).</strong> <code>TargetRelation::OtherThanTriggering</code> already exists in <code>resolution.rs:9527-9586</code> (matching both live triggering object and <code>departure_arrivals</code>) and is already wired in <code>targeting.rs:542</code> and used by <code>blb.json:5022</code>. Unblock and author <code>Illicit Masquerade</code> in this Task.</td>
-    </tr>
-    <tr>
-      <td><strong>Turn-scoped artifact sacrifice count</strong> (CR 701.21a, 608.2h)</td>
-      <td><code>TurnCount::ArtifactsSacrificed</code> + <code>PlayerTurnHistory.artifacts_sacrificed</code>; <code>proposed_event.rs:3651</code> builds <code>let mut facts = vec![...]</code>.</td>
-      <td><strong>Partial mismatch (hot-path alloc + consumer drift).</strong> Domain model aligns with <code>FoodsSacrificed</code>, but every permanent sacrifice in every game now heap-allocates a <code>Vec</code>. Also missing from <code>managym/__init__.pyi</code>, <code>academy/ui/src/lib/types.ts</code>, and <code>tests/semantic/test_text_observation.py:2609</code>, and the stale <code>.so</code> crashes 10 Python tests.</td>
-    </tr>
-    <tr>
-      <td><strong>Linked Collect Evidence &amp; stack-to-bottom replacement</strong> (CR 701.59a, 607.2a, 614.1a)</td>
-      <td><code>PaymentCost::CollectEvidenceLinked(u16)</code>, <code>Toward::LinkedGraveyardExile</code>, <code>LeaveStack::BottomOfLibraryInsteadOfGraveyard</code>.</td>
-      <td><strong>Mostly aligned.</strong> Keeping <code>CollectEvidenceLinked(u16)</code> separate preserves <code>0.4.x</code> JSON wire format (defer folding to <code>0.5.0</code>). Small gaps: <code>PaymentReceipt::without_mana</code> (<code>state/src/payment.rs:318</code>) omits <code>LinkedGraveyardExile</code>, <code>effect_execution.rs:3686</code> omits its unit case, and <code>mkm.kylox_s_voltstrider</code> uses extended-art printing <code data-no-check>7b524c71-c2ac-4a08-8ab7-27b1c232a359</code> (#417) instead of main-set #215 (<code data-no-check>86a8a1af-b1cf-47fc-ab42-7efa07a1c95b</code>).</td>
+      <td><strong>Turn-scoped artifact sacrifice &amp; public API contract</strong> (CR 701.21a, 608.2h)</td>
+      <td>Stack-allocated <code>[PlayerHistoryFact; 3]</code> in <code>proposed_event.rs:3653</code>; <code>artifacts_sacrificed</code> wired across Rust, <code>__init__.pyi</code>, <code>experience.py</code>, <code>text_observation.py</code>, <code>types.ts</code>.</td>
+      <td><strong>Contract drift.</strong> Code &amp; Python/TS projections align, but <code>tests/public_api.json</code> was not updated via <code>scripts/public_api.py record</code>.</td>
     </tr>
   </tbody>
 </table>
 
 <h2>Biggest Mismatch &amp; Recommendation</h2>
 
-<p><strong>Face-down status derived from printed Disguise instead of the entry/cast action.</strong> Storing the ward-<code>{2}</code> distinction inside <code>PrintedCharacteristics::face_down_face()</code> and pooling Morph and Disguise together in <code>HiddenSlots</code> causes two rules violations: manifesting a Disguise card unlawfully grants ward <code>{2}</code>, and possible-world sampling deals Morph cards into public ward-<code>{2}</code> Disguise slots (and vice versa).</p>
+<p><strong>CR 702.168e checks face-up characteristics, not face-down characteristics.</strong> Reading <code>self.characteristics(id).abilities_lost</code> on the face-down 2/2 creature conflates creature-only ability removal on the face-down shell with ability loss on the face-up permanent, illegally preventing <code>Concealed Weapon</code> (a noncreature Equipment) from turning face up under <code>Dress Down</code>.</p>
 
 <lf-component name="before-after">
   <div slot="before">
-    <h4>Current (conflates Manifest/Morph with Disguise)</h4>
-    <lf-diff path="managym/src/flow/zones.rs" lines="84-99">
-      <lf-note line="91">Bug: ZoneEntry::manifested uses EntryFace::FaceDown, so manifesting Concealed Weapon calls face_down_face() and grants ward {2} contrary to CR 701.40a.</lf-note>
-    </lf-diff>
-    <lf-diff path="managym/src/flow/selection_sampling.rs" lines="132-144">
-      <lf-note line="139">Bug: HiddenSlots.morphs pools Morph (no ward) and Disguise (public ward {2}) under face_down_cost(), generating impossible deals.</lf-note>
-    </lf-diff>
+    <h4>Current (checks face-down creature's abilities_lost)</h4>
+    <lf-file path="managym/src/flow/action.rs" lines="2147-2167">
+      <lf-note line="2156">Bug: reads abilities_lost while face down (2/2 creature), so Dress Down wrongly blocks turning face-down Concealed Weapon (Artifact — Equipment) face up.</lf-note>
+    </lf-file>
   </div>
   <div slot="after">
-    <h4>Recommended (entry face &amp; public ward own the split)</h4>
-    <pre><code>// 1. proposed_event.rs — EntryFace::played_as selects EntryFace::Cloaked
-//    when SpellProfile::FaceDown is backed by StaticAbility::Disguise:
-SpellProfile::FaceDown if card.retained_base().1.disguise().is_some() =&gt; Self::Cloaked,
-SpellProfile::FaceDown =&gt; Self::FaceDown,
-
-// 2. zones.rs — keep EntryFace::FaceDown strictly plain 2/2 (CR 701.40a):
-EntryFace::FaceDown =&gt; PrintedCharacteristics::face_down(),
-EntryFace::Cloaked =&gt; PrintedCharacteristics::cloaked(),
-
-// 3. selection_sampling.rs — partition cast face-down slots by public ward:
-if cast &amp;&amp; self.game.state[object].is_cloaked() {
-    disguises.push(object); // filled only by card.disguise().is_some()
-} else if cast {
-    morphs.push(object);    // filled only by card.morph().is_some()
-} else {
-    manifests.push(object);
+    <h4>Recommended (CR 702.168e face-up check with O(1) fast path)</h4>
+    <pre><code>fn loses_abilities_face_up(&amp;self, object: ObjectId, id: PermanentId) -&gt; bool {
+    if !self.characteristics(id).abilities_lost &amp;&amp; !self.has_ability_losing_effect() {
+        return false;
+    }
+    let mut fork = self.fork_observed();
+    fork.state[object].turn_face_up();
+    fork.characteristics(id).abilities_lost
 }</code></pre>
   </div>
 </lf-component>
 
-<h2>Evidence Excerpts</h2>
+<h2>Evidence Excerpts — False Ruling Witnesses</h2>
 
-<h3>1. Unguarded <code>WhenYouDo</code> on Blood Spatter Analysis (CR 603.12)</h3>
-<lf-diff path="managym/cards/data/mkm.json" lines="150-178">
-  <lf-note line="160">WhenYouDo fires unconditionally in resolution.rs:6594; wrap in If(Moved) so removing Blood Spatter Analysis before resolution cannot still return a creature.</lf-note>
-</lf-diff>
+<h3>1. Blood Spatter Analysis (<code data-no-check>418e87304f46</code>): death trigger never fires</h3>
+<lf-file path="managym/cards/tests/cards/mkm.rs" lines="3848-3876">
+  <lf-note line="3863">Sets 4 counters (not 5) and removes Blood Spatter Analysis before the ETB damage trigger resolves, so Hill Giant is still alive and the death trigger never triggers.</lf-note>
+</lf-file>
 
-<h3>2. Heap allocation on every permanent sacrifice</h3>
-<lf-diff path="managym/src/flow/proposed_event.rs" lines="3643-3668">
-  <lf-note line="3651">Hot-path regression: replaces zero-alloc static slice with heap Vec on every permanent sacrifice. Use a stack [PlayerHistoryFact; 3] or match (was_food, was_artifact) static slices.</lf-note>
-</lf-diff>
+<h3>2. Polygraph Orb (<code data-no-check>01d41c7a6672</code>): opponent has no discard/sacrifice choice</h3>
+<lf-file path="managym/cards/tests/cards/mkm.rs" lines="3342-3358">
+  <lf-note line="3346">Clears opponent's hand with 0 creatures on board, so opponent cannot choose discard or sacrifice and never witnesses "can always choose to lose 3 life even with cards/creatures".</lf-note>
+</lf-file>
 
-<h3>3. Existing <code>TargetRelation::OtherThanTriggering</code> (unblocks Illicit Masquerade)</h3>
-<lf-file path="managym/src/flow/resolution.rs" lines="9525-9535"></lf-file>
+<h3>3. Kylox's Voltstrider (<code data-no-check>9a19a1ee7081</code>): Instant instead of Sorcery; no counter test</h3>
+<lf-file path="managym/cards/tests/cards/mkm.rs" lines="4062-4116">
+  <lf-note line="4074">Casts Lightning Bolt (an Instant), so ignoring sorcery timing is untested, and the doc comment claims "including when it is countered" without countering a spell.</lf-note>
+</lf-file>
 
-<h3>4. Missing CR 702.168e ability-loss guard &amp; leftover debug prints</h3>
-<lf-file path="managym/src/flow/action.rs" lines="2138-2168"></lf-file>
-<lf-diff path="managym/cards/tests/cards/mkm.rs" lines="560-570">
-  <lf-note line="565">Leftover debug eprintln! in unrelated delney test — delete.</lf-note>
-</lf-diff>
-
-<h2>Cross-Consumer &amp; Handoff Check Results (Pass 1)</h2>
+<h2>Cross-Consumer &amp; Handoff Check Results (Pass 2)</h2>
 
 <table>
   <thead>
@@ -122,54 +140,54 @@ if cast &amp;&amp; self.game.state[object].is_cloaked() {
   </thead>
   <tbody>
     <tr>
-      <td><code>cargo fmt --all -- --check</code></td>
-      <td>Pass</td>
-      <td>Exit 0</td>
+      <td><code>cargo test -p managym-cards --test catalog</code></td>
+      <td><strong>Fail</strong></td>
+      <td>67 passed, 1 failed: <code>data_format::data_files_are_canonical</code> (<code>["mkm.json"]</code> — run <code>MANAGYM_CARDS_FORMAT=write</code>).</td>
     </tr>
     <tr>
       <td><code>scripts/public_api.py check</code></td>
-      <td>Pass</td>
-      <td>Exit 0 (<code>tests/public_api.json</code> matches)</td>
-    </tr>
-    <tr>
-      <td><code>tests/model/test_pinned_pilot.py</code></td>
-      <td>Pass</td>
-      <td>2 passed</td>
+      <td><strong>Fail</strong></td>
+      <td><code>ADDED managym.PlayerTurnHistory.artifacts_sacrificed</code> — run <code>scripts/public_api.py record</code>.</td>
     </tr>
     <tr>
       <td><code>scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv</code></td>
       <td><strong>Fail</strong></td>
-      <td>4 <code>batch_unknown_id</code> (Blood Spatter Analysis, Detective's Satchel, Concealed Weapon, Kylox's Voltstrider missing from <code>mkm.tsv</code>); 1 false blocker (<code>Illicit Masquerade</code>).</td>
+      <td>Exit 2: <code data-no-check>blank batch field for fa2a275a-a28b-45cd-b8ca-a93247ff59bc</code> (replace empty cell with <code>-</code>).</td>
+    </tr>
+    <tr>
+      <td><code>cargo fmt --all -- --check</code> &amp; <code>cargo clippy --workspace --all-targets --all-features</code></td>
+      <td>Pass</td>
+      <td>Exit 0; 0 new warnings in branch-touched files.</td>
+    </tr>
+    <tr>
+      <td><code>printings::</code> / <code>observability</code> / <code>conformance_tests</code> / <code>state_edit</code></td>
+      <td>Pass</td>
+      <td>4 / 122 / 6 / 29 passed.</td>
+    </tr>
+    <tr>
+      <td><code>cargo test --test rules_tests</code> (<code>oracle_rulings</code>, <code>mechanic_rulings</code>, <code>cr_citations</code>)</td>
+      <td>Pass</td>
+      <td>1 / 2 / 3 passed (note: requires workspace default <code>fixtures</code> feature, not <code>-p managym</code> alone).</td>
+    </tr>
+    <tr>
+      <td><code>--test m mkm</code> / <code>--test s_z magnifying_glass</code> / sampling unit test</td>
+      <td>Pass</td>
+      <td>149 / 1 / 1 passed.</td>
     </tr>
     <tr>
       <td><code>scripts/rulings_census.py --set mkm --set soi</code></td>
-      <td><strong>Fail</strong></td>
-      <td>29 missing rulings + 7 missing zero-ruling cards (before slices 2–4 printings refresh adds ~27 more rulings).</td>
-    </tr>
-    <tr>
-      <td><code>tests/semantic/test_text_observation.py -k "label or every_observed_field"</code></td>
-      <td><strong>Fail</strong></td>
-      <td>1 failed (<code>AttributeError: PlayerTurnHistory has no attribute artifacts_sacrificed</code> — stale <code>.so</code>; also missing from <code>test_text_observation.py:2609</code>).</td>
-    </tr>
-    <tr>
-      <td><code>tests/academy/test_experience_protocol.py</code></td>
-      <td><strong>Fail</strong></td>
-      <td>9 failed with same stale <code>.so</code> <code>AttributeError</code>; <code>academy/ui/src/lib/types.ts</code> missing <code>artifacts_sacrificed</code>.</td>
-    </tr>
-    <tr>
-      <td><code>tests/infra/test_check_scryfall.py</code></td>
-      <td><strong>Fail</strong></td>
-      <td>1 failed (<code>test_native_catalog_face_join_and_snapshot_agreement</code> — stale <code>.so</code> &amp; unrefreshed <code>scryfall_cards/mkm.jsonl</code>).</td>
+      <td>Pass</td>
+      <td>86 cards (54 with 211 rulings, 32 with none): 183 tested, 0 ignored, 6 needs, 22 out-of-scope; 0 missing, 0 stale.</td>
     </tr>
     <tr>
       <td><code>scripts/judge_qa_census.py check</code></td>
-      <td>Stale</td>
-      <td>0 missing against stale <code>.so</code>; must re-run after rebuild + printings refresh.</td>
+      <td>Pass</td>
+      <td>69 in-scope mined (65 tested, 1 blocked, 3 out-of-scope); 0 missing, 0 stale.</td>
     </tr>
     <tr>
-      <td><code>cargo clippy --workspace --all-targets --all-features</code>, <code>conformance_tests</code>, <code>rules_tests</code>, <code>state_edit</code>, <code>test_input_readings.py</code>, <code>test_effect_vocabulary.py</code>, <code>test_admission.py</code></td>
-      <td>Unrun</td>
-      <td>Deferred by earlier passes; required before review approval.</td>
+      <td>Python pytest suite (<code>test_text_observation.py</code>, <code>test_experience_protocol.py</code>, <code>test_check_scryfall.py</code>, <code>test_card_coverage_audit.py</code>, <code>test_pinned_pilot.py</code>, <code>test_input_readings.py</code>, <code>test_admission.py</code>)</td>
+      <td>Pass</td>
+      <td>20 + 127 = 147 passed.</td>
     </tr>
   </tbody>
 </table>
@@ -190,43 +208,43 @@ if cast &amp;&amp; self.game.state[object].is_cloaked() {
       <td><code>CounterKind::Bloodstain</code></td>
       <td><code>managym/state/src/permanent.rs</code></td>
       <td>CR 122.1</td>
-      <td><strong>Keep</strong> — distinct named counter counted by Blood Spatter Analysis.</td>
+      <td><strong>Keep</strong> — counted by <code>mkm.blood_spatter_analysis</code>.</td>
     </tr>
     <tr>
       <td><code>CounterKind::Impostor</code></td>
       <td><code>managym/state/src/permanent.rs</code></td>
       <td>CR 122.1</td>
-      <td><strong>Keep once Illicit Masquerade lands</strong> — currently orphaned; unblock Illicit Masquerade so it has a real owner.</td>
+      <td><strong>Keep</strong> — now owned by <code>mkm.illicit_masquerade</code>.</td>
     </tr>
     <tr>
       <td><code>TurnCount::ArtifactsSacrificed</code> + <code>PlayerTurnHistory.artifacts_sacrificed</code></td>
       <td><code>managym/state/src/ability.rs</code>, <code>managym/src/flow/turn.rs</code></td>
       <td>CR 701.21a, 608.2h</td>
-      <td><strong>Keep</strong> — parallels <code>FoodsSacrificed</code>; fix hot-path alloc and Python/TS stubs.</td>
+      <td><strong>Keep</strong> — zero-alloc stack facts in place; record in <code>tests/public_api.json</code>.</td>
     </tr>
     <tr>
       <td><code>StaticAbility::Disguise(ManaCost)</code></td>
       <td><code>managym/state/src/card.rs</code></td>
       <td>CR 702.168a</td>
-      <td><strong>Keep</strong> — distinct keyword from Morph (adds ward <code>{2}</code> face down). Restore <code>morph()</code> + <code>disguise()</code> accessors alongside <code>face_down_cost()</code> so <code>EntryFace::played_as</code> and <code>HiddenSlots</code> keep them distinct.</td>
+      <td><strong>Keep</strong> — cleanly separated from Morph &amp; Manifest in <code>EntryFace</code> and <code>HiddenSlots</code>; fix CR 702.168e face-up ability-loss check.</td>
     </tr>
     <tr>
       <td><code>PaymentCost::CollectEvidenceLinked(u16)</code></td>
       <td><code>managym/state/src/ability.rs</code></td>
       <td>CR 701.59a, 607.2a</td>
-      <td><strong>Keep for 0.4.x, fold in 0.5.0</strong> — avoids breaking shipped tuple JSON <code>{"CollectEvidence": N}</code> on the <code>0.4.x</code> patch line; tag compatibility deferral.</td>
+      <td><strong>Keep for 0.4.x, fold in 0.5.0</strong> — preserves <code>0.4.x</code> JSON wire shape.</td>
     </tr>
     <tr>
       <td><code>Toward::LinkedGraveyardExile</code></td>
       <td><code>managym/state/src/payment.rs</code></td>
       <td>CR 701.59a, 607.2a</td>
-      <td><strong>Keep</strong> — separates reserved graveyard exiles (exiled in final batch) from already-exiled <code>Toward::LinkedExile</code>; add to <code>PaymentReceipt::without_mana</code>.</td>
+      <td><strong>Keep</strong> — excluded from <code>without_mana</code> and tested in <code>effect_execution.rs</code>.</td>
     </tr>
     <tr>
       <td><code>LeaveStack::BottomOfLibraryInsteadOfGraveyard</code></td>
       <td><code>managym/state/src/permission.rs</code></td>
       <td>CR 614.1a</td>
-      <td><strong>Keep</strong> — single owner for stack-departure replacements alongside <code>ExileInsteadOfGraveyard</code>.</td>
+      <td><strong>Keep</strong> — add countered-spell &amp; <code>Rest in Peace</code> ordering witnesses.</td>
     </tr>
     <tr>
       <td><code>token.detective_2_2_wu</code></td>
@@ -239,32 +257,18 @@ if cast &amp;&amp; self.game.state[object].is_cloaked() {
 
 <h2>Findings &amp; Open Questions</h2>
 
-<lf-component name="decision" id="f1" title="Split Disguise from Manifest/Morph in EntryFace and HiddenSlots" recommendation="Fix here">
-  <p><strong>Scope:</strong> <em>this work</em> (small local fix in <code>proposed_event.rs</code>, <code>zones.rs</code>, <code>selection_sampling.rs</code>, <code>card.rs</code>). Route Disguise casts to <code>EntryFace::Cloaked</code> in <code>EntryFace::played_as</code>, keep <code>EntryFace::FaceDown</code> strictly plain 2/2, and partition <code>HiddenSlots</code> cast face-down slots into <code>morphs</code> vs. <code>disguises</code> by <code>is_cloaked()</code>.</p>
+<lf-component name="decision" id="p2-f1" title="Fix 3 failing CI / handoff gates (mkm.json format, public_api.json, batch.tsv)" recommendation="Fix here">
+  <p><strong>Scope:</strong> <em>this work</em> (trivial mechanical fixes: <code>MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog</code>, <code>uv run --no-sync python scripts/public_api.py record</code>, and setting <code>Illicit Masquerade</code>'s <code>blocked_on</code> to <code>-</code> in <code>.lf/scratch/batch.tsv</code>).</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="Enforce CR 702.168e / 702.37e ability-loss check in turn_up_mana_costs" recommendation="Fix here">
-  <p><strong>Scope:</strong> <em>this work</em> (<code>action.rs:2140</code>). Prevent Morph/Disguise turn-up when a continuous effect would still remove abilities from the permanent face up (preserving creature mana-cost turn-up for manifested/cloaked cards per CR 701.40b/701.58b). Resolves ruling <code data-no-check>5208004a2c18</code> for both <code>Concealed Weapon</code> and <code>Cryptic Coat</code> (and witness <code data-no-check>68f0e811c54a</code>).</p>
+<lf-component name="decision" id="p2-f2" title="Evaluate CR 702.168e / 702.37e ability loss on face-up characteristics" recommendation="Fix here">
+  <p><strong>Scope:</strong> <em>this work</em> (small local fix in <code>managym/src/flow/action.rs:2153-2164</code> + <code>Dress Down</code> witness in <code>mkm.rs</code>). Prevents creature-only ability removal from blocking face-down noncreatures like <code>Concealed Weapon</code> while still blocking face-down creatures like <code>Grim Haruspex</code>.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="Guard Blood Spatter Analysis WhenYouDo with If(Moved)" recommendation="Fix here">
-  <p><strong>Scope:</strong> <em>this work</em> (<code>mkm.json:158-176</code>). Wrap <code>WhenYouDo</code> in <code>If(Moved)</code> and add ruling witnesses <code data-no-check>41350cdb9450</code>, <code data-no-check>418e87304f46</code>, <code data-no-check>f207509f19ae</code>, and batched multi-creature death.</p>
+<lf-component name="decision" id="p2-f3" title="Fix 3 false ruling witnesses and add remaining printed-ability / external witnesses" recommendation="Fix here">
+  <p><strong>Scope:</strong> <em>this work</em> (<code>managym/cards/tests/cards/mkm.rs</code>, <code>soi.rs</code>, <code>mkm.jsonl</code>). Replace the false Blood Spatter (<code data-no-check>418e87304f46</code>), Polygraph Orb (<code data-no-check>01d41c7a6672</code>), and Voltstrider (<code data-no-check>9a19a1ee7081</code>) witnesses and cover the remaining untested printed abilities &amp; external scenarios listed in <code>plan.md</code>.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="Unblock and author Illicit Masquerade using existing TargetRelation::OtherThanTriggering" recommendation="Fix here">
-  <p><strong>Scope:</strong> <em>this work</em> (<code>mkm.json</code>, <code>mkm.rs</code>, <code>.lf/scratch/batch.tsv</code>). <code>TargetRelation::OtherThanTriggering</code> already handles departing creatures (<code>resolution.rs:9527-9586</code>) and <code>CounterKind::Impostor</code> is already in <code>permanent.rs</code>.</p>
+<lf-component name="decision" id="p2-f4" title="Keep Cryptex and A Killer Among Us blocked on cross-engine mechanics" recommendation="File Task">
+  <p><strong>Scope:</strong> <em>separate outcome</em> (medium-high cost; unchanged from Pass 1). List both cards and their dependencies (<code>mana-ability-collect-evidence-cost</code>, <code>secret-choice-reveal-payment</code>) in the PR body.</p>
 </lf-component>
-
-<lf-component name="decision" id="f5" title="Remove hot-path Vec allocation on permanent sacrifice and sync Python/TS schemas" recommendation="Fix here">
-  <p><strong>Scope:</strong> <em>this work</em> (<code>proposed_event.rs:3651</code>, <code>managym/__init__.pyi</code>, <code>academy/ui/src/lib/types.ts</code>, <code>tests/semantic/test_text_observation.py:2609</code>, <code>state/src/payment.rs:318</code>, <code>effect_execution.rs:3686</code>, <code>mkm.json:1195</code> printing ID #215, remove debug <code>eprintln!</code> in <code>mkm.rs:565-567</code>).</p>
-</lf-component>
-
-<lf-component name="decision" id="f6" title="Complete missing ruling/external witnesses, printings/fixture refresh, .so rebuild, rulings ledger, and handoff checks" recommendation="Fix here">
-  <p><strong>Scope:</strong> <em>this work</em>. Add missing directed witnesses (Concealed Weapon ward/privacy/special-action/0-creature/illegal-target/manifest-no-ward; Assemble the Players Disguise/peek/flicker/hidden-new-top; Expedited Inheritance next-turn play &amp; expiry; Kylox's Voltstrider sorcery/countered/Rest in Peace; Polygraph Orb opponent choice &amp; MV&lt;3; Connecting the Dots privacy/empty-hand/two-copies; Candlestick surveil; Lead Pipe death trigger; Rope+Menace; Soul Enervation -4/-4; Magnifying Glass {C}; Krovod Haunch Food ability; Lost in the Maze X=0), rebuild <code>.so</code>, refresh printings/Scryfall fixtures, populate <code>oracle_rulings/{mkm.jsonl, mkm.none.txt, soi.jsonl}</code>, and pass all handoff commands.</p>
-</lf-component>
-
-<lf-component name="decision" id="f7" title="Keep Cryptex and A Killer Among Us blocked on cross-engine mechanics" recommendation="File Task">
-  <p><strong>Scope:</strong> <em>separate outcome</em> (medium-high cost: mana solver extension in <code>flow/mana.rs</code> + <code>matcher/coupled/preview</code> for <code>mana-ability-collect-evidence-cost</code>; <code>ObjectForm</code> secret-choice hash + viewer-redacted observation schema + possible-world resampling for <code>secret-choice-reveal-payment</code>). Both meet <code>card-implement</code>'s cross-engine refactor threshold; keep <code>blocked_on</code> in <code>.lf/scratch/batch.tsv</code> and document both cards and their dependencies in the PR.</p>
-</lf-component>
-
-<p><em>Notes (non-blocking, deferred to <code>ship-review</code>):</em> (1) Fold <code>PaymentCost::CollectEvidenceLinked(u16)</code> into <code>PaymentCost::CollectEvidence { min_value, linked }</code> at <code>0.5.0</code> to keep <code>0.4.x</code> JSON wire-clean. (2) <code>face_down_label</code> in <code>action.rs:3521</code> says "Cast X face down for {3}" for both Morph and Disguise; adding "(disguise, ward {2})" is optional UX polish and does not block <code>PolicyInput</code> because the card node already carries <code>StaticAbility::Disguise</code>. (3) Check whether <code>refresh_printings.py</code> updates to <code>cn2.tsv</code> / <code>eoe.tsv</code> are expected from the pinned 2026-12-18 snapshot or stale noise.</p>

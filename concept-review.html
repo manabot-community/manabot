@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept &amp; Card Coverage Review — MKM 1 (24 Enchantments, Artifacts, Lands &amp; Planeswalkers)</title>
+<title>Concept &amp; Card Coverage Review — MKM 1 (Pass 2)</title>
 <style>
 /* Written by scripts/theme_catalogue.py from Loopflow Light and Loopflow Dark. Do not edit.
  * Override individual properties in .lf/theme.css. */
@@ -1142,11 +1142,60 @@ button.lf-mark-number {
 </head>
 <body>
 <main class="lf-page">
-<h1>Concept &amp; Card Coverage Review — MKM 1 (24 Enchantments, Artifacts, Lands &amp; Planeswalkers)</h1>
+<h1>Concept &amp; Card Coverage Review — MKM 1 (Pass 2)</h1>
 
-<p><strong>Area &amp; setup:</strong> <code>managym</code> rules engine, card catalog (<code>mkm.json</code>, <code>soi.json</code>, <code>tokens.json</code>), possible-world sampling, and cross-consumer projections (<code>Observation</code>, <code>Experience</code>, <code>PolicyInput</code>, <code>text_observation</code>, <code>Academy</code>) serving two-seat local play, self-play/search rollouts, and CI verification on <code>mini-heart</code>.</p>
+<p><strong>Area &amp; setup:</strong> <code>managym</code> rules engine, card catalog (<code>mkm.json</code>, <code>soi.json</code>, <code>tokens.json</code>), possible-world sampling, Oracle rulings ledger, and cross-consumer projections (<code>Observation</code>, <code>Experience</code>, <code>PolicyInput</code>, <code>text_observation</code>, <code>Academy</code>) serving two-seat local play, self-play/search rollouts, and CI verification on <code>mini-heart</code>.</p>
 
-<p><strong>Verdict: <code>iterate</code> (Pass 1).</strong> Twenty-one of 24 assigned cards are authored across slices 1–4, but four concrete rules/model bugs landed in the diff (Disguise/Manifest face-down conflation, Morph/Disguise possible-world pool conflation, CR 702.168e ability-loss turn-up omission, and an unguarded <code>WhenYouDo</code> on Blood Spatter Analysis), <code>Illicit Masquerade</code> is falsely marked <code>blocked_on</code> despite <code>TargetRelation::OtherThanTriggering</code> already existing in the engine (leaving <code>CounterKind::Impostor</code> orphaned), a permanent-sacrifice hot-path heap allocation was introduced in <code>proposed_event.rs</code>, and the branch is missing its extension rebuild, printings/Scryfall refresh, Oracle rulings ledger rows, Python/TS schema sync for <code>artifacts_sacrificed</code>, and several required ruling/external witnesses.</p>
+<p><strong>Verdict: <code>iterate</code> (Pass 2).</strong> Pass 2 closed the Disguise/Manifest &amp; Morph/Disguise sampling splits, authored <code>Illicit Masquerade</code>, removed the permanent-sacrifice heap allocation, rebuilt the native extension, refreshed printings/Scryfall fixtures, and closed the Oracle rulings census (0 missing, 0 stale). However, <strong>3 CI/handoff checks still fail</strong> (<code>catalog</code> formatting on <code>mkm.json</code>, <code>public_api.py check</code> missing <code>PlayerTurnHistory.artifacts_sacrificed</code>, and <code>coverage.py report --batch</code> failing on a blank cell in <code>batch.tsv</code>), <strong>1 concrete CR 702.168e bug</strong> remains in <code>turn_up_mana_costs</code> (checks face-down <code>abilities_lost</code> instead of face-up characteristics, wrongly blocking <code>Concealed Weapon</code> under <code>Dress Down</code>), <strong>3 Oracle ruling witnesses are false witnesses</strong> (passing without exercising the ruling), and several printed-ability/external-engine scenarios from Target 6 are still untested.</p>
+
+<h2>Pass 1 Review Targets — Status</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>Target</th>
+      <th>Status</th>
+      <th>Evidence</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>1. Disguise vs. Manifest / Morph separation</td>
+      <td><strong>Met</strong></td>
+      <td><code>PrintedCharacteristics::{morph, disguise, face_down_cost, cast_face_down_face}</code>; <code>EntryFace::played_as</code> routes Disguise to <code>Cloaked</code>; <code>zones.rs</code> keeps <code>FaceDown</code> plain 2/2; <code>HiddenSlots.disguises</code> split passes <code>face_down_spells_are_dealt_only_cards_with_their_own_face_down_keyword</code> and <code>manifested_concealed_weapon_is_a_plain_two_two_without_ward</code>.</td>
+    </tr>
+    <tr>
+      <td>2. CR 702.168e / 702.37e ability-loss turn-up</td>
+      <td><strong>Unmet</strong></td>
+      <td><code>action.rs:2153-2164</code> reads <code>self.characteristics(id).abilities_lost</code> on the <em>face-down</em> creature instead of its face-up characteristics, wrongly blocking noncreature <code>Concealed Weapon</code> under <code>Dress Down</code>.</td>
+    </tr>
+    <tr>
+      <td>3. Blood Spatter Analysis reflexive guard</td>
+      <td><strong>Unmet (witness)</strong></td>
+      <td><code>mkm.json</code> wraps <code>WhenYouDo</code> in <code>If(Moved)</code>, but <code>blood_spatter_analysis_removed_before_its_trigger_resolves_returns_nothing</code> (<code>mkm.rs:3852</code>) sets 4 counters and removes Blood Spatter before Hill Giant dies so the death trigger never fires; <code>mkm.jsonl</code> <code data-no-check>418e87304f46</code> points to the wrong test.</td>
+    </tr>
+    <tr>
+      <td>4. Unblock &amp; author <code>Illicit Masquerade</code></td>
+      <td><strong>Unmet (batch.tsv)</strong></td>
+      <td><code>mkm.illicit_masquerade</code> authored and 4 tests pass, but <code>.lf/scratch/batch.tsv:21</code> has a blank <code>blocked_on</code> field instead of <code>-</code> (<code>coverage.py</code> exits 2); CR 609.3 leaving-graveyard &amp; token-death witnesses still missing.</td>
+    </tr>
+    <tr>
+      <td>5. Hot-path alloc, printing ID, receipt, schema sync</td>
+      <td><strong>Unmet (public_api)</strong></td>
+      <td>Stack <code>[PlayerHistoryFact; 3]</code>, Voltstrider #215, <code>without_mana</code>, <code>__init__.pyi</code>, <code>types.ts</code>, <code>test_text_observation.py</code>, and <code>eprintln!</code> cleanup done, but <code>tests/public_api.json</code> was not updated (<code>public_api.py check</code> fails on <code>artifacts_sacrificed</code>).</td>
+    </tr>
+    <tr>
+      <td>6. Directed &amp; external ruling witnesses</td>
+      <td><strong>Unmet</strong></td>
+      <td>3 false ruling witnesses (Blood Spatter <code data-no-check>418e87304f46</code>, Polygraph Orb <code data-no-check>01d41c7a6672</code>, Kylox's Voltstrider <code data-no-check>9a19a1ee7081</code>) + untested printed abilities/interactions (Concealed Weapon ward &amp; stack/battlefield opponent privacy, Candlestick surveil, Lead Pipe death trigger, Soul Enervation -4/-4, Magnifying Glass {C}, Krovod Haunch Food ability, Lost in the Maze X=0, Thinking Cap Equip {3}, Expedited Inheritance next-turn play &amp; expiry, Connecting the Dots privacy).</td>
+    </tr>
+    <tr>
+      <td>7. Format, rebuild, fixtures, rulings, handoff checks</td>
+      <td><strong>Unmet (3 gates)</strong></td>
+      <td><code>observability</code> (122), <code>conformance_tests</code> (6), <code>rules_tests</code> (6), <code>state_edit</code> (29), <code>printings::</code> (4), <code>mkm</code> (149), <code>soi</code> (1), clippy, fmt, <code>rulings_census.py</code>, <code>judge_qa_census.py</code>, and 147 Python tests pass — but <code>catalog</code> fails on <code>mkm.json</code> formatting, <code>public_api.py check</code> fails, and <code>coverage.py report --batch</code> fails.</td>
+    </tr>
+  </tbody>
+</table>
 
 <h2>Domain vs. Code Concepts</h2>
 
@@ -1160,253 +1209,199 @@ button.lf-mark-number {
   </thead>
   <tbody>
     <tr>
-      <td><strong>How an object enters face down</strong> (CR 701.40a Manifest = plain 2/2; CR 701.58a Cloak &amp; CR 702.168a Disguise = 2/2 with ward <code>{2}</code>)</td>
-      <td><code>EntryFace::FaceDown</code> calls <code>PrintedCharacteristics::face_down_face()</code> in <code>zones.rs:91,1694</code>, inspecting the underlying card's <code>StaticAbility::Disguise</code>.</td>
-      <td><strong>Mismatch (rules bug).</strong> Because <code>ZoneEntry::manifested</code> uses <code>EntryFace::FaceDown</code> (<code>proposed_event.rs:379</code>), manifesting <code>Concealed Weapon</code> unlawfully gives it ward <code>{2}</code>. The face-down characteristics belong to the entry route (<code>EntryFace::played_as</code> selecting <code>EntryFace::Cloaked</code> for Disguise casts), never to reading <code>Disguise</code> during <code>EntryFace::FaceDown</code>.</td>
+      <td><strong>Turning face up under ability loss</strong> (CR 702.168e, 702.37e, 708.8)</td>
+      <td><code>action.rs:2153-2164</code> checks <code>self.characteristics(id).abilities_lost</code> on the face-down permanent.</td>
+      <td><strong>Mismatch (rules bug).</strong> CR 702.168e asks whether the permanent would have a disguise cost <em>if it were face up</em>. Under creature-only ability removal (<code>Dress Down</code> in <code>mh2.json</code>), face-down <code>Concealed Weapon</code> is a 2/2 creature (<code>abilities_lost == true</code>), yet face-up it is a noncreature Artifact — Equipment that keeps <code>Disguise {2}{R}</code>.</td>
     </tr>
     <tr>
-      <td><strong>Public face-down identity in possible worlds</strong> (CR 702.37c Morph = no ward vs. CR 702.168a Disguise = public ward <code>{2}</code>)</td>
-      <td><code>HiddenSlots.morphs</code> in <code>selection_sampling.rs:84,135,812,1054,1744</code> pools all cast-face-down objects and filters by <code>face_down_cost().is_some()</code>.</td>
-      <td><strong>Mismatch (impossible worlds).</strong> Ward <code>{2}</code> on a face-down permanent or stack spell is public information. Pooling Morph and Disguise lets the sampler deal a Morph card into a ward-<code>{2}</code> Disguise slot and vice versa. <code>HiddenSlots</code> must partition cast face-down slots by <code>is_cloaked()</code> into <code>morphs</code> (<code>morph().is_some()</code>) and <code>disguises</code> (<code>disguise().is_some()</code>).</td>
+      <td><strong>Disguise vs. Manifest / Morph face-down entry &amp; sampling</strong> (CR 701.40a, 702.37c, 702.168a)</td>
+      <td><code>EntryFace::played_as</code> -&gt; <code>Cloaked</code> for Disguise; <code>zones.rs</code> keeps <code>FaceDown</code> plain 2/2; <code>HiddenSlots</code> partitions <code>morphs</code> vs. <code>disguises</code> by <code>is_cloaked()</code>.</td>
+      <td><strong>Aligned.</strong> Manifested Disguise cards stay plain 2/2s without ward, and possible-world sampling keeps public ward-<code>{2}</code> Disguise slots disjoint from Morph slots.</td>
     </tr>
     <tr>
-      <td><strong>Turning face up under ability loss</strong> (CR 702.168e, 702.37e; Ruling <code data-no-check>5208004a2c18</code>)</td>
-      <td><code>turn_up_mana_costs</code> in <code>action.rs:2140-2167</code> unconditionally offers <code>printing.face_down_cost()</code>.</td>
-      <td><strong>Mismatch (rules bug).</strong> If a continuous effect would remove abilities from the permanent if it were face up, it lacks Morph/Disguise and cannot be turned face up via that cost (while manifested/cloaked creature mana-cost turn-up still works per CR 701.40b/701.58b and existing witness <code data-no-check>f7668a2d0cd6</code>).</td>
+      <td><strong>Reflexive trigger &amp; Oracle witness truthfulness</strong> (CR 603.12; Rulings <code data-no-check>418e87304f46</code>, <code data-no-check>01d41c7a6672</code>, <code data-no-check>9a19a1ee7081</code>)</td>
+      <td>Card definitions for <code>Blood Spatter Analysis</code>, <code>Polygraph Orb</code>, and <code>Kylox's Voltstrider</code> match the CR, but their ruling witnesses bypass the ruled branch.</td>
+      <td><strong>Witness mismatch.</strong> Blood Spatter test removes the enchantment before the creature dies (trigger never fires); Polygraph Orb clears opponent's hand with 0 creatures (no choice to decline); Voltstrider casts an Instant instead of a Sorcery and never counters a spell.</td>
     </tr>
     <tr>
-      <td><strong>Reflexive "When you do" trigger</strong> (CR 603.12; Ruling <code data-no-check>418e87304f46</code>)</td>
-      <td><code>mkm.blood_spatter_analysis</code> emits <code>Sacrifice(This)</code> followed directly by <code>WhenYouDo</code> (<code>mkm.json:158-176</code>).</td>
-      <td><strong>Mismatch (rules bug).</strong> <code>Effect::WhenYouDo</code> fires unconditionally (<code>resolution.rs:6594</code>); it does not check <code>Condition::Moved</code>. If Blood Spatter Analysis has 5+ bloodstain counters and leaves before its trigger resolves, LKI satisfies <code>&gt;= 5</code>, <code>Sacrifice(This)</code> moves nothing, and <code>WhenYouDo</code> still returns a creature card. Wrap <code>WhenYouDo</code> in <code>If(Moved)</code>.</td>
-    </tr>
-    <tr>
-      <td><strong>Excluding the triggering creature from graveyard targets</strong> (CR 115.1d; Ruling <code data-no-check>3fb6bf1849e7</code>)</td>
-      <td><code>Illicit Masquerade</code> marked <code>blocked_on: targets-exclude-triggering</code> in <code>.lf/scratch/batch.tsv</code>, leaving <code>CounterKind::Impostor</code> orphaned in <code>permanent.rs:195</code>.</td>
-      <td><strong>Mismatch (false blocker).</strong> <code>TargetRelation::OtherThanTriggering</code> already exists in <code>resolution.rs:9527-9586</code> (matching both live triggering object and <code>departure_arrivals</code>) and is already wired in <code>targeting.rs:542</code> and used by <code>blb.json:5022</code>. Unblock and author <code>Illicit Masquerade</code> in this Task.</td>
-    </tr>
-    <tr>
-      <td><strong>Turn-scoped artifact sacrifice count</strong> (CR 701.21a, 608.2h)</td>
-      <td><code>TurnCount::ArtifactsSacrificed</code> + <code>PlayerTurnHistory.artifacts_sacrificed</code>; <code>proposed_event.rs:3651</code> builds <code>let mut facts = vec![...]</code>.</td>
-      <td><strong>Partial mismatch (hot-path alloc + consumer drift).</strong> Domain model aligns with <code>FoodsSacrificed</code>, but every permanent sacrifice in every game now heap-allocates a <code>Vec</code>. Also missing from <code>managym/__init__.pyi</code>, <code>academy/ui/src/lib/types.ts</code>, and <code>tests/semantic/test_text_observation.py:2609</code>, and the stale <code>.so</code> crashes 10 Python tests.</td>
-    </tr>
-    <tr>
-      <td><strong>Linked Collect Evidence &amp; stack-to-bottom replacement</strong> (CR 701.59a, 607.2a, 614.1a)</td>
-      <td><code>PaymentCost::CollectEvidenceLinked(u16)</code>, <code>Toward::LinkedGraveyardExile</code>, <code>LeaveStack::BottomOfLibraryInsteadOfGraveyard</code>.</td>
-      <td><strong>Mostly aligned.</strong> Keeping <code>CollectEvidenceLinked(u16)</code> separate preserves <code>0.4.x</code> JSON wire format (defer folding to <code>0.5.0</code>). Small gaps: <code>PaymentReceipt::without_mana</code> (<code>state/src/payment.rs:318</code>) omits <code>LinkedGraveyardExile</code>, <code>effect_execution.rs:3686</code> omits its unit case, and <code>mkm.kylox_s_voltstrider</code> uses extended-art printing <code data-no-check>7b524c71-c2ac-4a08-8ab7-27b1c232a359</code> (#417) instead of main-set #215 (<code data-no-check>86a8a1af-b1cf-47fc-ab42-7efa07a1c95b</code>).</td>
+      <td><strong>Turn-scoped artifact sacrifice &amp; public API contract</strong> (CR 701.21a, 608.2h)</td>
+      <td>Stack-allocated <code>[PlayerHistoryFact; 3]</code> in <code>proposed_event.rs:3653</code>; <code>artifacts_sacrificed</code> wired across Rust, <code>__init__.pyi</code>, <code>experience.py</code>, <code>text_observation.py</code>, <code>types.ts</code>.</td>
+      <td><strong>Contract drift.</strong> Code &amp; Python/TS projections align, but <code>tests/public_api.json</code> was not updated via <code>scripts/public_api.py record</code>.</td>
     </tr>
   </tbody>
 </table>
 
 <h2>Biggest Mismatch &amp; Recommendation</h2>
 
-<p><strong>Face-down status derived from printed Disguise instead of the entry/cast action.</strong> Storing the ward-<code>{2}</code> distinction inside <code>PrintedCharacteristics::face_down_face()</code> and pooling Morph and Disguise together in <code>HiddenSlots</code> causes two rules violations: manifesting a Disguise card unlawfully grants ward <code>{2}</code>, and possible-world sampling deals Morph cards into public ward-<code>{2}</code> Disguise slots (and vice versa).</p>
+<p><strong>CR 702.168e checks face-up characteristics, not face-down characteristics.</strong> Reading <code>self.characteristics(id).abilities_lost</code> on the face-down 2/2 creature conflates creature-only ability removal on the face-down shell with ability loss on the face-up permanent, illegally preventing <code>Concealed Weapon</code> (a noncreature Equipment) from turning face up under <code>Dress Down</code>.</p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-    <h4>Current (conflates Manifest/Morph with Disguise)</h4>
-    <div class="lf-codeblock" data-path="managym/src/flow/zones.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/zones.rs</span><span class="lf-codeblock-range">:84-99</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -88,7 +88,8 @@ impl ZoneEntry {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="88" data-line="88"><td class="lf-ln lf-ln-old">88</td><td class="lf-ln lf-ln-new">88</td><td class="lf-sign"> </td><td>            }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="89" data-line="89"><td class="lf-ln lf-ln-old">89</td><td class="lf-ln lf-ln-new">89</td><td class="lf-sign"> </td><td>            // A face-down spell&#39;s profile has already turned it face down.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="90" data-line="90"><td class="lf-ln lf-ln-old">90</td><td class="lf-ln lf-ln-new">90</td><td class="lf-sign"> </td><td>            EntryFace::FaceDown if !object.is_face_down() =&gt; {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="91"><td class="lf-ln lf-ln-old">91</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                object.turn_face_down(PrintedCharacteristics::face_down().clone());</td></tr>
-<tr class="lf-add lf-code-row" data-line="91"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">91</td><td class="lf-sign">+</td><td>                let face = object.retained_base().1.face_down_face().clone();</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Bug: ZoneEntry::manifested uses EntryFace::FaceDown, so manifesting Concealed Weapon calls face_down_face() and grants ward {2} contrary to CR 701.40a.</td></tr>
-<tr class="lf-add lf-code-row" data-line="92"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">92</td><td class="lf-sign">+</td><td>                object.turn_face_down(face);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="92" data-line="93"><td class="lf-ln lf-ln-old">92</td><td class="lf-ln lf-ln-new">93</td><td class="lf-sign"> </td><td>            }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="93" data-line="94"><td class="lf-ln lf-ln-old">93</td><td class="lf-ln lf-ln-new">94</td><td class="lf-sign"> </td><td>            EntryFace::Cloaked if !object.is_face_down() =&gt; {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="94" data-line="95"><td class="lf-ln lf-ln-old">94</td><td class="lf-ln lf-ln-new">95</td><td class="lf-sign"> </td><td>                object.turn_face_down(PrintedCharacteristics::cloaked().clone());</td></tr>
-</tbody></table></div></div>
-    <div class="lf-codeblock" data-path="managym/src/flow/selection_sampling.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/selection_sampling.rs</span><span class="lf-codeblock-range">:132-144</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -132,7 +132,13 @@ impl HiddenSlots {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="132" data-line="132"><td class="lf-ln lf-ln-old">132</td><td class="lf-ln lf-ln-new">132</td><td class="lf-sign"> </td><td>        let bears_foretell =</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="133" data-line="133"><td class="lf-ln lf-ln-old">133</td><td class="lf-ln lf-ln-new">133</td><td class="lf-sign"> </td><td>            |object: ObjectId| game.state[object].retained_base().1.foretell().is_some();</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="134" data-line="134"><td class="lf-ln lf-ln-old">134</td><td class="lf-ln lf-ln-new">134</td><td class="lf-sign"> </td><td>        let morph_count = self.morphs.len();</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="135"><td class="lf-ln lf-ln-old">135</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        let bears_morph = |object: ObjectId| game.state[object].retained_base().1.morph().is_some();</td></tr>
-<tr class="lf-add lf-code-row" data-line="135"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">135</td><td class="lf-sign">+</td><td>        let bears_morph = |object: ObjectId| {</td></tr>
-<tr class="lf-add lf-code-row" data-line="136"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">136</td><td class="lf-sign">+</td><td>            game.state[object]</td></tr>
-<tr class="lf-add lf-code-row" data-line="137"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">137</td><td class="lf-sign">+</td><td>                .retained_base()</td></tr>
-<tr class="lf-add lf-code-row" data-line="138"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">138</td><td class="lf-sign">+</td><td>                .1</td></tr>
-<tr class="lf-add lf-code-row" data-line="139"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">139</td><td class="lf-sign">+</td><td>                .face_down_cost()</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Bug: HiddenSlots.morphs pools Morph (no ward) and Disguise (public ward {2}) under face_down_cost(), generating impossible deals.</td></tr>
-<tr class="lf-add lf-code-row" data-line="140"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">140</td><td class="lf-sign">+</td><td>                .is_some()</td></tr>
-<tr class="lf-add lf-code-row" data-line="141"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">141</td><td class="lf-sign">+</td><td>        };</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="136" data-line="142"><td class="lf-ln lf-ln-old">136</td><td class="lf-ln lf-ln-new">142</td><td class="lf-sign"> </td><td>        let holds = |bears: &amp;dyn Fn(ObjectId) -&gt; bool, count: usize| {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="137" data-line="143"><td class="lf-ln lf-ln-old">137</td><td class="lf-ln lf-ln-new">143</td><td class="lf-sign"> </td><td>            pool.iter()</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="138" data-line="144"><td class="lf-ln lf-ln-old">138</td><td class="lf-ln lf-ln-new">144</td><td class="lf-sign"> </td><td>                .filter(|&amp;&amp;object| bears(object))</td></tr>
+    <h4>Current (checks face-down creature's abilities_lost)</h4>
+    <div class="lf-codeblock" data-path="managym/src/flow/action.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/action.rs</span><span class="lf-codeblock-range">:2147-2167</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="2147"><td class="lf-ln lf-ln-single">2147</td><td>            .filter(|_| card.is_face_down());</td></tr>
+<tr class="lf-code-row" data-line="2148"><td class="lf-ln lf-ln-single">2148</td><td>        permanent.into_iter().flat_map(move |permanent| {</td></tr>
+<tr class="lf-code-row" data-line="2149"><td class="lf-ln lf-ln-single">2149</td><td>            let (_, printing) = card.retained_base();</td></tr>
+<tr class="lf-code-row" data-line="2150"><td class="lf-ln lf-ln-single">2150</td><td>            // The morph or disguise ability is lost with all abilities</td></tr>
+<tr class="lf-code-row" data-line="2151"><td class="lf-ln lf-ln-single">2151</td><td>            // (CR 702.37e, 702.168e); a manifested creature card still turns</td></tr>
+<tr class="lf-code-row" data-line="2152"><td class="lf-ln lf-ln-single">2152</td><td>            // up for its mana cost (CR 701.40b).</td></tr>
+<tr class="lf-code-row" data-line="2153"><td class="lf-ln lf-ln-single">2153</td><td>            let abilities_lost = self</td></tr>
+<tr class="lf-code-row" data-line="2154"><td class="lf-ln lf-ln-single">2154</td><td>                .state</td></tr>
+<tr class="lf-code-row" data-line="2155"><td class="lf-ln lf-ln-single">2155</td><td>                .permanent_of(object)</td></tr>
+<tr class="lf-code-row" data-line="2156"><td class="lf-ln lf-ln-single">2156</td><td>                .is_some_and(|id| self.characteristics(id).abilities_lost);</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="2">Bug: reads abilities_lost while face down (2/2 creature), so Dress Down wrongly blocks turning face-down Concealed Weapon (Artifact — Equipment) face up.</td></tr>
+<tr class="lf-code-row" data-line="2157"><td class="lf-ln lf-ln-single">2157</td><td>            // A permanent cast face down was not manifested.</td></tr>
+<tr class="lf-code-row" data-line="2158"><td class="lf-ln lf-ln-single">2158</td><td>            let manifest = printing</td></tr>
+<tr class="lf-code-row" data-line="2159"><td class="lf-ln lf-ln-single">2159</td><td>                .mana_cost</td></tr>
+<tr class="lf-code-row" data-line="2160"><td class="lf-ln lf-ln-single">2160</td><td>                .as_ref()</td></tr>
+<tr class="lf-code-row" data-line="2161"><td class="lf-ln lf-ln-single">2161</td><td>                .filter(|_| permanent.spell_entry.is_none() &amp;&amp; printing.types.is_creature());</td></tr>
+<tr class="lf-code-row" data-line="2162"><td class="lf-ln lf-ln-single">2162</td><td>            printing</td></tr>
+<tr class="lf-code-row" data-line="2163"><td class="lf-ln lf-ln-single">2163</td><td>                .face_down_cost()</td></tr>
+<tr class="lf-code-row" data-line="2164"><td class="lf-ln lf-ln-single">2164</td><td>                .filter(|_| !abilities_lost)</td></tr>
+<tr class="lf-code-row" data-line="2165"><td class="lf-ln lf-ln-single">2165</td><td>                .into_iter()</td></tr>
+<tr class="lf-code-row" data-line="2166"><td class="lf-ln lf-ln-single">2166</td><td>                .chain(manifest)</td></tr>
+<tr class="lf-code-row" data-line="2167"><td class="lf-ln lf-ln-single">2167</td><td>                .map(|cost| ManaCost {</td></tr>
 </tbody></table></div></div>
   
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-    <h4>Recommended (entry face &amp; public ward own the split)</h4>
-    <pre><code>// 1. proposed_event.rs — EntryFace::played_as selects EntryFace::Cloaked
-//    when SpellProfile::FaceDown is backed by StaticAbility::Disguise:
-SpellProfile::FaceDown if card.retained_base().1.disguise().is_some() =&gt; Self::Cloaked,
-SpellProfile::FaceDown =&gt; Self::FaceDown,
-
-// 2. zones.rs — keep EntryFace::FaceDown strictly plain 2/2 (CR 701.40a):
-EntryFace::FaceDown =&gt; PrintedCharacteristics::face_down(),
-EntryFace::Cloaked =&gt; PrintedCharacteristics::cloaked(),
-
-// 3. selection_sampling.rs — partition cast face-down slots by public ward:
-if cast &amp;&amp; self.game.state[object].is_cloaked() {
-    disguises.push(object); // filled only by card.disguise().is_some()
-} else if cast {
-    morphs.push(object);    // filled only by card.morph().is_some()
-} else {
-    manifests.push(object);
+    <h4>Recommended (CR 702.168e face-up check with O(1) fast path)</h4>
+    <pre><code>fn loses_abilities_face_up(&amp;self, object: ObjectId, id: PermanentId) -&gt; bool {
+    if !self.characteristics(id).abilities_lost &amp;&amp; !self.has_ability_losing_effect() {
+        return false;
+    }
+    let mut fork = self.fork_observed();
+    fork.state[object].turn_face_up();
+    fork.characteristics(id).abilities_lost
 }</code></pre>
   
   </div>
 </div>
 
 
-<h2>Evidence Excerpts</h2>
+<h2>Evidence Excerpts — False Ruling Witnesses</h2>
 
-<h3>1. Unguarded <code>WhenYouDo</code> on Blood Spatter Analysis (CR 603.12)</h3>
-<div class="lf-codeblock" data-path="managym/cards/data/mkm.json"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/data/mkm.json</span><span class="lf-codeblock-range">:150-178</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -91,6 +109,134 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="150"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">150</td><td class="lf-sign">+</td><td>              &quot;effect&quot;: &quot;If&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="151"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">151</td><td class="lf-sign">+</td><td>              &quot;condition&quot;: {</td></tr>
-<tr class="lf-add lf-code-row" data-line="152"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">152</td><td class="lf-sign">+</td><td>                &quot;if&quot;: &quot;Compare&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="153"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">153</td><td class="lf-sign">+</td><td>                &quot;left&quot;: {&quot;value&quot;: &quot;Property&quot;, &quot;of&quot;: &quot;This&quot;, &quot;property&quot;: {&quot;Counters&quot;: &quot;bloodstain&quot;}},</td></tr>
-<tr class="lf-add lf-code-row" data-line="154"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">154</td><td class="lf-sign">+</td><td>                &quot;op&quot;: &quot;Ge&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="155"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">155</td><td class="lf-sign">+</td><td>                &quot;right&quot;: 5</td></tr>
-<tr class="lf-add lf-code-row" data-line="156"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">156</td><td class="lf-sign">+</td><td>              },</td></tr>
-<tr class="lf-add lf-code-row" data-line="157"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">157</td><td class="lf-sign">+</td><td>              &quot;then&quot;: [</td></tr>
-<tr class="lf-add lf-code-row" data-line="158"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">158</td><td class="lf-sign">+</td><td>                {&quot;effect&quot;: &quot;Sacrifice&quot;, &quot;what&quot;: &quot;This&quot;},</td></tr>
-<tr class="lf-add lf-code-row" data-line="159"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">159</td><td class="lf-sign">+</td><td>                {</td></tr>
-<tr class="lf-add lf-code-row" data-line="160"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">160</td><td class="lf-sign">+</td><td>                  &quot;effect&quot;: &quot;WhenYouDo&quot;,</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">WhenYouDo fires unconditionally in resolution.rs:6594; wrap in If(Moved) so removing Blood Spatter Analysis before resolution cannot still return a creature.</td></tr>
-<tr class="lf-add lf-code-row" data-line="161"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">161</td><td class="lf-sign">+</td><td>                  &quot;program&quot;: [</td></tr>
-<tr class="lf-add lf-code-row" data-line="162"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">162</td><td class="lf-sign">+</td><td>                    {</td></tr>
-<tr class="lf-add lf-code-row" data-line="163"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">163</td><td class="lf-sign">+</td><td>                      &quot;effect&quot;: &quot;TargetClause&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="164"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">164</td><td class="lf-sign">+</td><td>                      &quot;requirement&quot;: {</td></tr>
-<tr class="lf-add lf-code-row" data-line="165"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">165</td><td class="lf-sign">+</td><td>                        &quot;spec&quot;: {</td></tr>
-<tr class="lf-add lf-code-row" data-line="166"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">166</td><td class="lf-sign">+</td><td>                          &quot;zones&quot;: [&quot;Graveyard&quot;],</td></tr>
-<tr class="lf-add lf-code-row" data-line="167"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">167</td><td class="lf-sign">+</td><td>                          &quot;whose&quot;: {&quot;owned_by&quot;: &quot;You&quot;},</td></tr>
-<tr class="lf-add lf-code-row" data-line="168"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">168</td><td class="lf-sign">+</td><td>                          &quot;card_type&quot;: &quot;Creature&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="169"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">169</td><td class="lf-sign">+</td><td>                        },</td></tr>
-<tr class="lf-add lf-code-row" data-line="170"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">170</td><td class="lf-sign">+</td><td>                        &quot;min&quot;: 1,</td></tr>
-<tr class="lf-add lf-code-row" data-line="171"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">171</td><td class="lf-sign">+</td><td>                        &quot;max&quot;: 1</td></tr>
-<tr class="lf-add lf-code-row" data-line="172"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">172</td><td class="lf-sign">+</td><td>                      },</td></tr>
-<tr class="lf-add lf-code-row" data-line="173"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">173</td><td class="lf-sign">+</td><td>                      &quot;effects&quot;: [{&quot;effect&quot;: &quot;Move&quot;, &quot;what&quot;: &quot;Target&quot;, &quot;to&quot;: &quot;Hand&quot;}]</td></tr>
-<tr class="lf-add lf-code-row" data-line="174"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">174</td><td class="lf-sign">+</td><td>                    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="175"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">175</td><td class="lf-sign">+</td><td>                  ]</td></tr>
-<tr class="lf-add lf-code-row" data-line="176"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">176</td><td class="lf-sign">+</td><td>                }</td></tr>
-<tr class="lf-add lf-code-row" data-line="177"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">177</td><td class="lf-sign">+</td><td>              ]</td></tr>
-<tr class="lf-add lf-code-row" data-line="178"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">178</td><td class="lf-sign">+</td><td>            }</td></tr>
+<h3>1. Blood Spatter Analysis (<code data-no-check>418e87304f46</code>): death trigger never fires</h3>
+<div class="lf-codeblock" data-path="managym/cards/tests/cards/mkm.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/tests/cards/mkm.rs</span><span class="lf-codeblock-range">:3848-3876</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="3848"><td class="lf-ln lf-ln-single">3848</td><td>/// Blood Spatter Analysis leaving play while its death trigger is on the stack</td></tr>
+<tr class="lf-code-row" data-line="3849"><td class="lf-ln lf-ln-single">3849</td><td>/// (CR 603.12): the trigger no longer finds it, so nothing is milled, no</td></tr>
+<tr class="lf-code-row" data-line="3850"><td class="lf-ln lf-ln-single">3850</td><td>/// counter is added and no reflexive return trigger fires (ruling 418e87304f46).</td></tr>
+<tr class="lf-code-row" data-line="3851"><td class="lf-ln lf-ln-single">3851</td><td>#[test]</td></tr>
+<tr class="lf-code-row" data-line="3852"><td class="lf-ln lf-ln-single">3852</td><td>fn blood_spatter_analysis_removed_before_its_trigger_resolves_returns_nothing() {</td></tr>
+<tr class="lf-code-row" data-line="3853"><td class="lf-ln lf-ln-single">3853</td><td>    use crate::support::{</td></tr>
+<tr class="lf-code-row" data-line="3854"><td class="lf-ln lf-ln-single">3854</td><td>        game::{enter_battlefield, move_card, pin_top, plant_in_graveyard},</td></tr>
+<tr class="lf-code-row" data-line="3855"><td class="lf-ln lf-ln-single">3855</td><td>        inspect::card_of,</td></tr>
+<tr class="lf-code-row" data-line="3856"><td class="lf-ln lf-ln-single">3856</td><td>        play::resolve_everything,</td></tr>
+<tr class="lf-code-row" data-line="3857"><td class="lf-ln lf-ln-single">3857</td><td>    };</td></tr>
+<tr class="lf-code-row" data-line="3858"><td class="lf-ln lf-ln-single">3858</td><td></td></tr>
+<tr class="lf-code-row" data-line="3859"><td class="lf-ln lf-ln-single">3859</td><td>    let mut s = five_color_setup(&amp;[&quot;Blood Spatter Analysis&quot;, &quot;Hill Giant&quot;]);</td></tr>
+<tr class="lf-code-row" data-line="3860"><td class="lf-ln lf-ln-single">3860</td><td>    pin_top(&amp;mut s, &amp;[&quot;Forest&quot;, &quot;Forest&quot;, &quot;Forest&quot;]);</td></tr>
+<tr class="lf-code-row" data-line="3861"><td class="lf-ln lf-ln-single">3861</td><td>    let giant = s.force_permanent_on_battlefield(1, &quot;Hill Giant&quot;);</td></tr>
+<tr class="lf-code-row" data-line="3862"><td class="lf-ln lf-ln-single">3862</td><td>    let spatter = enter_battlefield(&amp;mut s, &quot;Blood Spatter Analysis&quot;);</td></tr>
+<tr class="lf-code-row" data-line="3863"><td class="lf-ln lf-ln-single">3863</td><td>    set_counters(&amp;mut s, spatter, CounterKind::Bloodstain, 4);</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="2">Sets 4 counters (not 5) and removes Blood Spatter Analysis before the ETB damage trigger resolves, so Hill Giant is still alive and the death trigger never triggers.</td></tr>
+<tr class="lf-code-row" data-line="3864"><td class="lf-ln lf-ln-single">3864</td><td>    let recruit = plant_in_graveyard(&amp;mut s, 0, &quot;Hill Giant&quot;);</td></tr>
+<tr class="lf-code-row" data-line="3865"><td class="lf-ln lf-ln-single">3865</td><td>    s.pass_priority(); // put the enters trigger on the stack</td></tr>
+<tr class="lf-code-row" data-line="3866"><td class="lf-ln lf-ln-single">3866</td><td>    let _ = s.choose_target(Target::Permanent(giant));</td></tr>
+<tr class="lf-code-row" data-line="3867"><td class="lf-ln lf-ln-single">3867</td><td>    s.pass_priority();</td></tr>
+<tr class="lf-code-row" data-line="3868"><td class="lf-ln lf-ln-single">3868</td><td>    let spatter_card = card_of(&amp;s, spatter);</td></tr>
+<tr class="lf-code-row" data-line="3869"><td class="lf-ln lf-ln-single">3869</td><td>    move_card(&amp;mut s, spatter_card, ZoneType::Graveyard);</td></tr>
+<tr class="lf-code-row" data-line="3870"><td class="lf-ln lf-ln-single">3870</td><td>    resolve_everything(&amp;mut s);</td></tr>
+<tr class="lf-code-row" data-line="3871"><td class="lf-ln lf-ln-single">3871</td><td>    assert_ne!(</td></tr>
+<tr class="lf-code-row" data-line="3872"><td class="lf-ln lf-ln-single">3872</td><td>        zone_of(&amp;s, recruit),</td></tr>
+<tr class="lf-code-row" data-line="3873"><td class="lf-ln lf-ln-single">3873</td><td>        Some(ZoneType::Hand),</td></tr>
+<tr class="lf-code-row" data-line="3874"><td class="lf-ln lf-ln-single">3874</td><td>        &quot;no reflexive return&quot;</td></tr>
+<tr class="lf-code-row" data-line="3875"><td class="lf-ln lf-ln-single">3875</td><td>    );</td></tr>
+<tr class="lf-code-row" data-line="3876"><td class="lf-ln lf-ln-single">3876</td><td>}</td></tr>
 </tbody></table></div></div>
 
-<h3>2. Heap allocation on every permanent sacrifice</h3>
-<div class="lf-codeblock" data-path="managym/src/flow/proposed_event.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/proposed_event.rs</span><span class="lf-codeblock-range">:3643-3668</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -3643,19 +3643,26 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3643" data-line="3643"><td class="lf-ln lf-ln-old">3643</td><td class="lf-ln lf-ln-new">3643</td><td class="lf-sign"> </td><td>                        &amp;CardPredicate::subtype(&quot;Food&quot;),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3644" data-line="3644"><td class="lf-ln lf-ln-old">3644</td><td class="lf-ln lf-ln-new">3644</td><td class="lf-sign"> </td><td>                        Asker::Rules,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3645" data-line="3645"><td class="lf-ln lf-ln-old">3645</td><td class="lf-ln lf-ln-new">3645</td><td class="lf-sign"> </td><td>                    );</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="3646"><td class="lf-ln lf-ln-old">3646</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    let facts: &amp;[PlayerHistoryFact] = if was_food {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="3647"><td class="lf-ln lf-ln-old">3647</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        &amp;[</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="3648"><td class="lf-ln lf-ln-old">3648</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                            PlayerHistoryFact::PermanentsSacrificed,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="3649"><td class="lf-ln lf-ln-old">3649</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                            PlayerHistoryFact::FoodsSacrificed,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="3650"><td class="lf-ln lf-ln-old">3650</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        ]</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="3651"><td class="lf-ln lf-ln-old">3651</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    } else {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="3652"><td class="lf-ln lf-ln-old">3652</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        &amp;[PlayerHistoryFact::PermanentsSacrificed]</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="3653"><td class="lf-ln lf-ln-old">3653</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    };</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="3654"><td class="lf-ln lf-ln-old">3654</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    let history = self.state.record_players(controller, facts);</td></tr>
-<tr class="lf-add lf-code-row" data-line="3646"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3646</td><td class="lf-sign">+</td><td>                    let was_artifact = self.recorded_object_matches_predicate(</td></tr>
-<tr class="lf-add lf-code-row" data-line="3647"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3647</td><td class="lf-sign">+</td><td>                        object_id,</td></tr>
-<tr class="lf-add lf-code-row" data-line="3648"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3648</td><td class="lf-sign">+</td><td>                        &amp;CardPredicate::card_type(CardType::Artifact),</td></tr>
-<tr class="lf-add lf-code-row" data-line="3649"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3649</td><td class="lf-sign">+</td><td>                        Asker::Rules,</td></tr>
-<tr class="lf-add lf-code-row" data-line="3650"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3650</td><td class="lf-sign">+</td><td>                    );</td></tr>
-<tr class="lf-add lf-code-row" data-line="3651"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3651</td><td class="lf-sign">+</td><td>                    let mut facts = vec![PlayerHistoryFact::PermanentsSacrificed];</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Hot-path regression: replaces zero-alloc static slice with heap Vec on every permanent sacrifice. Use a stack [PlayerHistoryFact; 3] or match (was_food, was_artifact) static slices.</td></tr>
-<tr class="lf-add lf-code-row" data-line="3652"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3652</td><td class="lf-sign">+</td><td>                    if was_food {</td></tr>
-<tr class="lf-add lf-code-row" data-line="3653"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3653</td><td class="lf-sign">+</td><td>                        facts.push(PlayerHistoryFact::FoodsSacrificed);</td></tr>
-<tr class="lf-add lf-code-row" data-line="3654"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3654</td><td class="lf-sign">+</td><td>                    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="3655"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3655</td><td class="lf-sign">+</td><td>                    if was_artifact {</td></tr>
-<tr class="lf-add lf-code-row" data-line="3656"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3656</td><td class="lf-sign">+</td><td>                        facts.push(PlayerHistoryFact::ArtifactsSacrificed);</td></tr>
-<tr class="lf-add lf-code-row" data-line="3657"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3657</td><td class="lf-sign">+</td><td>                    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="3658"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3658</td><td class="lf-sign">+</td><td>                    let history = self.state.record_players(controller, &amp;facts);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3655" data-line="3659"><td class="lf-ln lf-ln-old">3655</td><td class="lf-ln lf-ln-new">3659</td><td class="lf-sign"> </td><td>                    super::turn::saturating_bump(&amp;mut history.permanents_sacrificed, 1);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3656" data-line="3660"><td class="lf-ln lf-ln-old">3656</td><td class="lf-ln lf-ln-new">3660</td><td class="lf-sign"> </td><td>                    if was_food {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3657" data-line="3661"><td class="lf-ln lf-ln-old">3657</td><td class="lf-ln lf-ln-new">3661</td><td class="lf-sign"> </td><td>                        super::turn::saturating_bump(&amp;mut history.foods_sacrificed, 1);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3658" data-line="3662"><td class="lf-ln lf-ln-old">3658</td><td class="lf-ln lf-ln-new">3662</td><td class="lf-sign"> </td><td>                    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="3663"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3663</td><td class="lf-sign">+</td><td>                    if was_artifact {</td></tr>
-<tr class="lf-add lf-code-row" data-line="3664"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3664</td><td class="lf-sign">+</td><td>                        super::turn::saturating_bump(&amp;mut history.artifacts_sacrificed, 1);</td></tr>
-<tr class="lf-add lf-code-row" data-line="3665"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3665</td><td class="lf-sign">+</td><td>                    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3659" data-line="3666"><td class="lf-ln lf-ln-old">3659</td><td class="lf-ln lf-ln-new">3666</td><td class="lf-sign"> </td><td>                    self.emit(GameEvent::PermanentSacrificed {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3660" data-line="3667"><td class="lf-ln lf-ln-old">3660</td><td class="lf-ln lf-ln-new">3667</td><td class="lf-sign"> </td><td>                        object_id,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3661" data-line="3668"><td class="lf-ln lf-ln-old">3661</td><td class="lf-ln lf-ln-new">3668</td><td class="lf-sign"> </td><td>                        controller,</td></tr>
+<h3>2. Polygraph Orb (<code data-no-check>01d41c7a6672</code>): opponent has no discard/sacrifice choice</h3>
+<div class="lf-codeblock" data-path="managym/cards/tests/cards/mkm.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/tests/cards/mkm.rs</span><span class="lf-codeblock-range">:3342-3358</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="3342"><td class="lf-ln lf-ln-single">3342</td><td>        assert!(keywords(&amp;s, mine).has(Keyword::Hexproof));</td></tr>
+<tr class="lf-code-row" data-line="3343"><td class="lf-ln lf-ln-single">3343</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="3344"><td class="lf-ln lf-ln-single">3344</td><td></td></tr>
+<tr class="lf-code-row" data-line="3345"><td class="lf-ln lf-ln-single">3345</td><td>    #[test]</td></tr>
+<tr class="lf-code-row" data-line="3346"><td class="lf-ln lf-ln-single">3346</td><td>    fn wrench_grants_equipped_creature_a_tap_ability() {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="2">Clears opponent's hand with 0 creatures on board, so opponent cannot choose discard or sacrifice and never witnesses "can always choose to lose 3 life even with cards/creatures".</td></tr>
+<tr class="lf-code-row" data-line="3347"><td class="lf-ln lf-ln-single">3347</td><td>        let (mut s, gear, giant) = deploy(&quot;Wrench&quot;);</td></tr>
+<tr class="lf-code-row" data-line="3348"><td class="lf-ln lf-ln-single">3348</td><td>        equip(&amp;mut s, gear, 1, giant);</td></tr>
+<tr class="lf-code-row" data-line="3349"><td class="lf-ln lf-ln-single">3349</td><td>        let theirs = s.force_permanent_on_battlefield(1, &quot;Hill Giant&quot;);</td></tr>
+<tr class="lf-code-row" data-line="3350"><td class="lf-ln lf-ln-single">3350</td><td>        crate::support::game::clear_summoning_sickness(&amp;mut s, giant);</td></tr>
+<tr class="lf-code-row" data-line="3351"><td class="lf-ln lf-ln-single">3351</td><td>        s.set_player_mana_pool(0, &quot;3&quot;);</td></tr>
+<tr class="lf-code-row" data-line="3352"><td class="lf-ln lf-ln-single">3352</td><td>        activate(&amp;mut s, giant, 0);</td></tr>
+<tr class="lf-code-row" data-line="3353"><td class="lf-ln lf-ln-single">3353</td><td>        assert!(s.choose_target(Target::Permanent(theirs)));</td></tr>
+<tr class="lf-code-row" data-line="3354"><td class="lf-ln lf-ln-single">3354</td><td>        settle(&amp;mut s);</td></tr>
+<tr class="lf-code-row" data-line="3355"><td class="lf-ln lf-ln-single">3355</td><td>        assert!(crate::support::inspect::tapped(&amp;s, theirs));</td></tr>
+<tr class="lf-code-row" data-line="3356"><td class="lf-ln lf-ln-single">3356</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="3357"><td class="lf-ln lf-ln-single">3357</td><td></td></tr>
+<tr class="lf-code-row" data-line="3358"><td class="lf-ln lf-ln-single">3358</td><td>    #[test]</td></tr>
 </tbody></table></div></div>
 
-<h3>3. Existing <code>TargetRelation::OtherThanTriggering</code> (unblocks Illicit Masquerade)</h3>
-<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/resolution.rs</span><span class="lf-codeblock-range">:9525-9535</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="9525"><td class="lf-ln lf-ln-single">9525</td><td>            {</td></tr>
-<tr class="lf-code-row" data-line="9526"><td class="lf-ln lf-ln-single">9526</td><td>                return false;</td></tr>
-<tr class="lf-code-row" data-line="9527"><td class="lf-ln lf-ln-single">9527</td><td>            }</td></tr>
-<tr class="lf-code-row" data-line="9528"><td class="lf-ln lf-ln-single">9528</td><td>            if requirement.relation()</td></tr>
-<tr class="lf-code-row" data-line="9529"><td class="lf-ln lf-ln-single">9529</td><td>                == Some(crate::state::ability::TargetRelation::OtherThanTriggering)</td></tr>
-<tr class="lf-code-row" data-line="9530"><td class="lf-ln lf-ln-single">9530</td><td>                &amp;&amp; self.target_is_triggering(target, trigger_context)</td></tr>
-<tr class="lf-code-row" data-line="9531"><td class="lf-ln lf-ln-single">9531</td><td>            {</td></tr>
-<tr class="lf-code-row" data-line="9532"><td class="lf-ln lf-ln-single">9532</td><td>                return false;</td></tr>
-<tr class="lf-code-row" data-line="9533"><td class="lf-ln lf-ln-single">9533</td><td>            }</td></tr>
-<tr class="lf-code-row" data-line="9534"><td class="lf-ln lf-ln-single">9534</td><td>            if requirement.max_mana_value().is_some() || requirement.exact_mana_value().is_some() {</td></tr>
-<tr class="lf-code-row" data-line="9535"><td class="lf-ln lf-ln-single">9535</td><td>                let mana_value = match target {</td></tr>
+<h3>3. Kylox's Voltstrider (<code data-no-check>9a19a1ee7081</code>): Instant instead of Sorcery; no counter test</h3>
+<div class="lf-codeblock" data-path="managym/cards/tests/cards/mkm.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/tests/cards/mkm.rs</span><span class="lf-codeblock-range">:4062-4116</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="4062"><td class="lf-ln lf-ln-single">4062</td><td>    assert_eq!(s.game().state.exile_links.len(), 3);</td></tr>
+<tr class="lf-code-row" data-line="4063"><td class="lf-ln lf-ln-single">4063</td><td>    assert!(s.game().state.exile_links.iter().all(|link| link.source</td></tr>
+<tr class="lf-code-row" data-line="4064"><td class="lf-ln lf-ln-single">4064</td><td>        == s.game().state.permanents[voltstrider]</td></tr>
+<tr class="lf-code-row" data-line="4065"><td class="lf-ln lf-ln-single">4065</td><td>            .as_ref()</td></tr>
+<tr class="lf-code-row" data-line="4066"><td class="lf-ln lf-ln-single">4066</td><td>            .unwrap()</td></tr>
+<tr class="lf-code-row" data-line="4067"><td class="lf-ln lf-ln-single">4067</td><td>            .object));</td></tr>
+<tr class="lf-code-row" data-line="4068"><td class="lf-ln lf-ln-single">4068</td><td></td></tr>
+<tr class="lf-code-row" data-line="4069"><td class="lf-ln lf-ln-single">4069</td><td>    s.advance_to_step(StepKind::DeclareAttackers);</td></tr>
+<tr class="lf-code-row" data-line="4070"><td class="lf-ln lf-ln-single">4070</td><td>    attack_with(&amp;mut s, voltstrider);</td></tr>
+<tr class="lf-code-row" data-line="4071"><td class="lf-ln lf-ln-single">4071</td><td>    s.set_player_mana_pool(0, &quot;R&quot;);</td></tr>
+<tr class="lf-code-row" data-line="4072"><td class="lf-ln lf-ln-single">4072</td><td>    s.advance_until(</td></tr>
+<tr class="lf-code-row" data-line="4073"><td class="lf-ln lf-ln-single">4073</td><td>        |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,</td></tr>
+<tr class="lf-code-row" data-line="4074"><td class="lf-ln lf-ln-single">4074</td><td>        &quot;the Voltstrider&#39;s cast offer&quot;.into(),</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="2">Casts Lightning Bolt (an Instant), so ignoring sorcery timing is untested, and the doc comment claims "including when it is countered" without countering a spell.</td></tr>
+<tr class="lf-code-row" data-line="4075"><td class="lf-ln lf-ln-single">4075</td><td>    );</td></tr>
+<tr class="lf-code-row" data-line="4076"><td class="lf-ln lf-ln-single">4076</td><td>    assert_eq!(</td></tr>
+<tr class="lf-code-row" data-line="4077"><td class="lf-ln lf-ln-single">4077</td><td>        offered_cards(&amp;s).len(),</td></tr>
+<tr class="lf-code-row" data-line="4078"><td class="lf-ln lf-ln-single">4078</td><td>        1,</td></tr>
+<tr class="lf-code-row" data-line="4079"><td class="lf-ln lf-ln-single">4079</td><td>        &quot;only the instant is offered, not the creatures&quot;</td></tr>
+<tr class="lf-code-row" data-line="4080"><td class="lf-ln lf-ln-single">4080</td><td>    );</td></tr>
+<tr class="lf-code-row" data-line="4081"><td class="lf-ln lf-ln-single">4081</td><td>    let offered = offered_cards(&amp;s)[0];</td></tr>
+<tr class="lf-code-row" data-line="4082"><td class="lf-ln lf-ln-single">4082</td><td>    select_card(&amp;mut s, offered);</td></tr>
+<tr class="lf-code-row" data-line="4083"><td class="lf-ln lf-ln-single">4083</td><td>    assert!(s.choose_target(Target::Player(PlayerId(1))));</td></tr>
+<tr class="lf-code-row" data-line="4084"><td class="lf-ln lf-ln-single">4084</td><td>    resolve_top(&amp;mut s);</td></tr>
+<tr class="lf-code-row" data-line="4085"><td class="lf-ln lf-ln-single">4085</td><td>    assert_eq!(s.game().state.players[1].life, 17);</td></tr>
+<tr class="lf-code-row" data-line="4086"><td class="lf-ln lf-ln-single">4086</td><td>    let bottom = library(&amp;s, 0)[0];</td></tr>
+<tr class="lf-code-row" data-line="4087"><td class="lf-ln lf-ln-single">4087</td><td>    assert_eq!(s.game().state[bottom].name, &quot;Lightning Bolt&quot;);</td></tr>
+<tr class="lf-code-row" data-line="4088"><td class="lf-ln lf-ln-single">4088</td><td>    assert!(s</td></tr>
+<tr class="lf-code-row" data-line="4089"><td class="lf-ln lf-ln-single">4089</td><td>        .game()</td></tr>
+<tr class="lf-code-row" data-line="4090"><td class="lf-ln lf-ln-single">4090</td><td>        .state</td></tr>
+<tr class="lf-code-row" data-line="4091"><td class="lf-ln lf-ln-single">4091</td><td>        .zones</td></tr>
+<tr class="lf-code-row" data-line="4092"><td class="lf-ln lf-ln-single">4092</td><td>        .zone_objects(ZoneType::Graveyard, PlayerId(0))</td></tr>
+<tr class="lf-code-row" data-line="4093"><td class="lf-ln lf-ln-single">4093</td><td>        .iter()</td></tr>
+<tr class="lf-code-row" data-line="4094"><td class="lf-ln lf-ln-single">4094</td><td>        .all(|&amp;o| s.game().state[o].name != &quot;Lightning Bolt&quot;));</td></tr>
+<tr class="lf-code-row" data-line="4095"><td class="lf-ln lf-ln-single">4095</td><td>}</td></tr>
+<tr class="lf-code-row" data-line="4096"><td class="lf-ln lf-ln-single">4096</td><td></td></tr>
+<tr class="lf-code-row" data-line="4097"><td class="lf-ln lf-ln-single">4097</td><td>/// Collect evidence 6 needs chosen graveyard cards totalling at least 6 mana</td></tr>
+<tr class="lf-code-row" data-line="4098"><td class="lf-ln lf-ln-single">4098</td><td>/// value (CR 701.59a): Gray Ogre (3) and Bear Cub (2), five in all, cannot finish the cost,</td></tr>
+<tr class="lf-code-row" data-line="4099"><td class="lf-ln lf-ln-single">4099</td><td>/// adding Lightning Bolt (6) can.</td></tr>
+<tr class="lf-code-row" data-line="4100"><td class="lf-ln lf-ln-single">4100</td><td>#[test]</td></tr>
+<tr class="lf-code-row" data-line="4101"><td class="lf-ln lf-ln-single">4101</td><td>fn kylox_s_voltstrider_collect_evidence_6_requires_mv6() {</td></tr>
+<tr class="lf-code-row" data-line="4102"><td class="lf-ln lf-ln-single">4102</td><td>    use crate::support::game::{clear_summoning_sickness, plant_in_graveyard};</td></tr>
+<tr class="lf-code-row" data-line="4103"><td class="lf-ln lf-ln-single">4103</td><td>    let mut s = five_color_setup(&amp;[</td></tr>
+<tr class="lf-code-row" data-line="4104"><td class="lf-ln lf-ln-single">4104</td><td>        &quot;Kylox&#39;s Voltstrider&quot;,</td></tr>
+<tr class="lf-code-row" data-line="4105"><td class="lf-ln lf-ln-single">4105</td><td>        &quot;Gray Ogre&quot;,</td></tr>
+<tr class="lf-code-row" data-line="4106"><td class="lf-ln lf-ln-single">4106</td><td>        &quot;Bear Cub&quot;,</td></tr>
+<tr class="lf-code-row" data-line="4107"><td class="lf-ln lf-ln-single">4107</td><td>        &quot;Lightning Bolt&quot;,</td></tr>
+<tr class="lf-code-row" data-line="4108"><td class="lf-ln lf-ln-single">4108</td><td>    ]);</td></tr>
+<tr class="lf-code-row" data-line="4109"><td class="lf-ln lf-ln-single">4109</td><td>    let voltstrider = s.force_permanent_on_battlefield(0, &quot;Kylox&#39;s Voltstrider&quot;);</td></tr>
+<tr class="lf-code-row" data-line="4110"><td class="lf-ln lf-ln-single">4110</td><td>    clear_summoning_sickness(&amp;mut s, voltstrider);</td></tr>
+<tr class="lf-code-row" data-line="4111"><td class="lf-ln lf-ln-single">4111</td><td>    let giant = plant_in_graveyard(&amp;mut s, 0, &quot;Gray Ogre&quot;);</td></tr>
+<tr class="lf-code-row" data-line="4112"><td class="lf-ln lf-ln-single">4112</td><td>    let cub = plant_in_graveyard(&amp;mut s, 0, &quot;Bear Cub&quot;);</td></tr>
+<tr class="lf-code-row" data-line="4113"><td class="lf-ln lf-ln-single">4113</td><td>    let bolt = plant_in_graveyard(&amp;mut s, 0, &quot;Lightning Bolt&quot;);</td></tr>
+<tr class="lf-code-row" data-line="4114"><td class="lf-ln lf-ln-single">4114</td><td>    s.game_mut().scenario_refresh_priority().unwrap();</td></tr>
+<tr class="lf-code-row" data-line="4115"><td class="lf-ln lf-ln-single">4115</td><td>    let can_finish = |s: &amp;mut Scenario| {</td></tr>
+<tr class="lf-code-row" data-line="4116"><td class="lf-ln lf-ln-single">4116</td><td>        s.action_space()</td></tr>
 </tbody></table></div></div>
 
-<h3>4. Missing CR 702.168e ability-loss guard &amp; leftover debug prints</h3>
-<div class="lf-codeblock" data-path="managym/src/flow/action.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/action.rs</span><span class="lf-codeblock-range">:2138-2168</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="2138"><td class="lf-ln lf-ln-single">2138</td><td>    pub(crate) fn turn_up_mana_costs(</td></tr>
-<tr class="lf-code-row" data-line="2139"><td class="lf-ln lf-ln-single">2139</td><td>        &amp;self,</td></tr>
-<tr class="lf-code-row" data-line="2140"><td class="lf-ln lf-ln-single">2140</td><td>        object: ObjectId,</td></tr>
-<tr class="lf-code-row" data-line="2141"><td class="lf-ln lf-ln-single">2141</td><td>    ) -&gt; impl Iterator&lt;Item = ManaCost&gt; + &#39;_ {</td></tr>
-<tr class="lf-code-row" data-line="2142"><td class="lf-ln lf-ln-single">2142</td><td>        let card = &amp;self.state[object];</td></tr>
-<tr class="lf-code-row" data-line="2143"><td class="lf-ln lf-ln-single">2143</td><td>        let permanent = self</td></tr>
-<tr class="lf-code-row" data-line="2144"><td class="lf-ln lf-ln-single">2144</td><td>            .state</td></tr>
-<tr class="lf-code-row" data-line="2145"><td class="lf-ln lf-ln-single">2145</td><td>            .permanent_of(object)</td></tr>
-<tr class="lf-code-row" data-line="2146"><td class="lf-ln lf-ln-single">2146</td><td>            .and_then(|id| self.state.permanents[id].as_ref())</td></tr>
-<tr class="lf-code-row" data-line="2147"><td class="lf-ln lf-ln-single">2147</td><td>            .filter(|_| card.is_face_down());</td></tr>
-<tr class="lf-code-row" data-line="2148"><td class="lf-ln lf-ln-single">2148</td><td>        permanent.into_iter().flat_map(move |permanent| {</td></tr>
-<tr class="lf-code-row" data-line="2149"><td class="lf-ln lf-ln-single">2149</td><td>            let (_, printing) = card.retained_base();</td></tr>
-<tr class="lf-code-row" data-line="2150"><td class="lf-ln lf-ln-single">2150</td><td>            // A permanent cast face down was not manifested.</td></tr>
-<tr class="lf-code-row" data-line="2151"><td class="lf-ln lf-ln-single">2151</td><td>            let manifest = printing</td></tr>
-<tr class="lf-code-row" data-line="2152"><td class="lf-ln lf-ln-single">2152</td><td>                .mana_cost</td></tr>
-<tr class="lf-code-row" data-line="2153"><td class="lf-ln lf-ln-single">2153</td><td>                .as_ref()</td></tr>
-<tr class="lf-code-row" data-line="2154"><td class="lf-ln lf-ln-single">2154</td><td>                .filter(|_| permanent.spell_entry.is_none() &amp;&amp; printing.types.is_creature());</td></tr>
-<tr class="lf-code-row" data-line="2155"><td class="lf-ln lf-ln-single">2155</td><td>            printing</td></tr>
-<tr class="lf-code-row" data-line="2156"><td class="lf-ln lf-ln-single">2156</td><td>                .face_down_cost()</td></tr>
-<tr class="lf-code-row" data-line="2157"><td class="lf-ln lf-ln-single">2157</td><td>                .into_iter()</td></tr>
-<tr class="lf-code-row" data-line="2158"><td class="lf-ln lf-ln-single">2158</td><td>                .chain(manifest)</td></tr>
-<tr class="lf-code-row" data-line="2159"><td class="lf-ln lf-ln-single">2159</td><td>                .map(|cost| ManaCost {</td></tr>
-<tr class="lf-code-row" data-line="2160"><td class="lf-ln lf-ln-single">2160</td><td>                    purpose: SpendingContext::TurnFaceUp,</td></tr>
-<tr class="lf-code-row" data-line="2161"><td class="lf-ln lf-ln-single">2161</td><td>                    ..cost.clone()</td></tr>
-<tr class="lf-code-row" data-line="2162"><td class="lf-ln lf-ln-single">2162</td><td>                })</td></tr>
-<tr class="lf-code-row" data-line="2163"><td class="lf-ln lf-ln-single">2163</td><td>        })</td></tr>
-<tr class="lf-code-row" data-line="2164"><td class="lf-ln lf-ln-single">2164</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="2165"><td class="lf-ln lf-ln-single">2165</td><td></td></tr>
-<tr class="lf-code-row" data-line="2166"><td class="lf-ln lf-ln-single">2166</td><td>    /// Only the Room&#39;s controller can pay to unlock a door (CR 709.5e).</td></tr>
-<tr class="lf-code-row" data-line="2167"><td class="lf-ln lf-ln-single">2167</td><td>    pub(crate) fn locked_door_cost(&amp;self, object: ObjectId, door: RoomDoor) -&gt; Option&lt;ManaCost&gt; {</td></tr>
-<tr class="lf-code-row" data-line="2168"><td class="lf-ln lf-ln-single">2168</td><td>        let permanent = self.state.permanents[self.state.permanent_of(object)?].as_ref()?;</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/cards/tests/cards/mkm.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/tests/cards/mkm.rs</span><span class="lf-codeblock-range">:560-570</span></span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -562,7 +562,9 @@ fn delney_doubles_ardents_trigger_when_a_manifest_enters() {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="562" data-line="562"><td class="lf-ln lf-ln-old">562</td><td class="lf-ln lf-ln-new">562</td><td class="lf-sign"> </td><td>    cast(&amp;mut s, &quot;Manifest Dread&quot;);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="563" data-line="563"><td class="lf-ln lf-ln-old">563</td><td class="lf-ln lf-ln-new">563</td><td class="lf-sign"> </td><td>    let giant = pin_top(&amp;mut s, &amp;[&quot;Hill Giant&quot;, &quot;Forest&quot;])[0];</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="564" data-line="564"><td class="lf-ln lf-ln-old">564</td><td class="lf-ln lf-ln-new">564</td><td class="lf-sign"> </td><td>    resolve_top(&amp;mut s);</td></tr>
-<tr class="lf-add lf-code-row" data-line="565"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">565</td><td class="lf-sign">+</td><td>    eprintln!(&quot;A {:?}&quot;, s.action_space().actions);</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Leftover debug eprintln! in unrelated delney test — delete.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="565" data-line="566"><td class="lf-ln lf-ln-old">565</td><td class="lf-ln lf-ln-new">566</td><td class="lf-sign"> </td><td>    select_card(&amp;mut s, giant);</td></tr>
-<tr class="lf-add lf-code-row" data-line="567"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">567</td><td class="lf-sign">+</td><td>    eprintln!(&quot;B {:?}&quot;, s.action_space().actions);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="566" data-line="568"><td class="lf-ln lf-ln-old">566</td><td class="lf-ln lf-ln-new">568</td><td class="lf-sign"> </td><td>    settle(&amp;mut s);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="567" data-line="569"><td class="lf-ln lf-ln-old">567</td><td class="lf-ln lf-ln-new">569</td><td class="lf-sign"> </td><td>    s.assert_life(1, 18);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="568" data-line="570"><td class="lf-ln lf-ln-old">568</td><td class="lf-ln lf-ln-new">570</td><td class="lf-sign"> </td><td>}</td></tr>
-</tbody></table></div></div>
-
-<h2>Cross-Consumer &amp; Handoff Check Results (Pass 1)</h2>
+<h2>Cross-Consumer &amp; Handoff Check Results (Pass 2)</h2>
 
 <table>
   <thead>
@@ -1418,54 +1413,54 @@ if cast &amp;&amp; self.game.state[object].is_cloaked() {
   </thead>
   <tbody>
     <tr>
-      <td><code>cargo fmt --all -- --check</code></td>
-      <td>Pass</td>
-      <td>Exit 0</td>
+      <td><code>cargo test -p managym-cards --test catalog</code></td>
+      <td><strong>Fail</strong></td>
+      <td>67 passed, 1 failed: <code>data_format::data_files_are_canonical</code> (<code>["mkm.json"]</code> — run <code>MANAGYM_CARDS_FORMAT=write</code>).</td>
     </tr>
     <tr>
       <td><code>scripts/public_api.py check</code></td>
-      <td>Pass</td>
-      <td>Exit 0 (<code>tests/public_api.json</code> matches)</td>
-    </tr>
-    <tr>
-      <td><code>tests/model/test_pinned_pilot.py</code></td>
-      <td>Pass</td>
-      <td>2 passed</td>
+      <td><strong>Fail</strong></td>
+      <td><code>ADDED managym.PlayerTurnHistory.artifacts_sacrificed</code> — run <code>scripts/public_api.py record</code>.</td>
     </tr>
     <tr>
       <td><code>scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv</code></td>
       <td><strong>Fail</strong></td>
-      <td>4 <code>batch_unknown_id</code> (Blood Spatter Analysis, Detective's Satchel, Concealed Weapon, Kylox's Voltstrider missing from <code>mkm.tsv</code>); 1 false blocker (<code>Illicit Masquerade</code>).</td>
+      <td>Exit 2: <code data-no-check>blank batch field for fa2a275a-a28b-45cd-b8ca-a93247ff59bc</code> (replace empty cell with <code>-</code>).</td>
+    </tr>
+    <tr>
+      <td><code>cargo fmt --all -- --check</code> &amp; <code>cargo clippy --workspace --all-targets --all-features</code></td>
+      <td>Pass</td>
+      <td>Exit 0; 0 new warnings in branch-touched files.</td>
+    </tr>
+    <tr>
+      <td><code>printings::</code> / <code>observability</code> / <code>conformance_tests</code> / <code>state_edit</code></td>
+      <td>Pass</td>
+      <td>4 / 122 / 6 / 29 passed.</td>
+    </tr>
+    <tr>
+      <td><code>cargo test --test rules_tests</code> (<code>oracle_rulings</code>, <code>mechanic_rulings</code>, <code>cr_citations</code>)</td>
+      <td>Pass</td>
+      <td>1 / 2 / 3 passed (note: requires workspace default <code>fixtures</code> feature, not <code>-p managym</code> alone).</td>
+    </tr>
+    <tr>
+      <td><code>--test m mkm</code> / <code>--test s_z magnifying_glass</code> / sampling unit test</td>
+      <td>Pass</td>
+      <td>149 / 1 / 1 passed.</td>
     </tr>
     <tr>
       <td><code>scripts/rulings_census.py --set mkm --set soi</code></td>
-      <td><strong>Fail</strong></td>
-      <td>29 missing rulings + 7 missing zero-ruling cards (before slices 2–4 printings refresh adds ~27 more rulings).</td>
-    </tr>
-    <tr>
-      <td><code>tests/semantic/test_text_observation.py -k "label or every_observed_field"</code></td>
-      <td><strong>Fail</strong></td>
-      <td>1 failed (<code>AttributeError: PlayerTurnHistory has no attribute artifacts_sacrificed</code> — stale <code>.so</code>; also missing from <code>test_text_observation.py:2609</code>).</td>
-    </tr>
-    <tr>
-      <td><code>tests/academy/test_experience_protocol.py</code></td>
-      <td><strong>Fail</strong></td>
-      <td>9 failed with same stale <code>.so</code> <code>AttributeError</code>; <code>academy/ui/src/lib/types.ts</code> missing <code>artifacts_sacrificed</code>.</td>
-    </tr>
-    <tr>
-      <td><code>tests/infra/test_check_scryfall.py</code></td>
-      <td><strong>Fail</strong></td>
-      <td>1 failed (<code>test_native_catalog_face_join_and_snapshot_agreement</code> — stale <code>.so</code> &amp; unrefreshed <code>scryfall_cards/mkm.jsonl</code>).</td>
+      <td>Pass</td>
+      <td>86 cards (54 with 211 rulings, 32 with none): 183 tested, 0 ignored, 6 needs, 22 out-of-scope; 0 missing, 0 stale.</td>
     </tr>
     <tr>
       <td><code>scripts/judge_qa_census.py check</code></td>
-      <td>Stale</td>
-      <td>0 missing against stale <code>.so</code>; must re-run after rebuild + printings refresh.</td>
+      <td>Pass</td>
+      <td>69 in-scope mined (65 tested, 1 blocked, 3 out-of-scope); 0 missing, 0 stale.</td>
     </tr>
     <tr>
-      <td><code>cargo clippy --workspace --all-targets --all-features</code>, <code>conformance_tests</code>, <code>rules_tests</code>, <code>state_edit</code>, <code>test_input_readings.py</code>, <code>test_effect_vocabulary.py</code>, <code>test_admission.py</code></td>
-      <td>Unrun</td>
-      <td>Deferred by earlier passes; required before review approval.</td>
+      <td>Python pytest suite (<code>test_text_observation.py</code>, <code>test_experience_protocol.py</code>, <code>test_check_scryfall.py</code>, <code>test_card_coverage_audit.py</code>, <code>test_pinned_pilot.py</code>, <code>test_input_readings.py</code>, <code>test_admission.py</code>)</td>
+      <td>Pass</td>
+      <td>20 + 127 = 147 passed.</td>
     </tr>
   </tbody>
 </table>
@@ -1486,43 +1481,43 @@ if cast &amp;&amp; self.game.state[object].is_cloaked() {
       <td><code>CounterKind::Bloodstain</code></td>
       <td><code>managym/state/src/permanent.rs</code></td>
       <td>CR 122.1</td>
-      <td><strong>Keep</strong> — distinct named counter counted by Blood Spatter Analysis.</td>
+      <td><strong>Keep</strong> — counted by <code>mkm.blood_spatter_analysis</code>.</td>
     </tr>
     <tr>
       <td><code>CounterKind::Impostor</code></td>
       <td><code>managym/state/src/permanent.rs</code></td>
       <td>CR 122.1</td>
-      <td><strong>Keep once Illicit Masquerade lands</strong> — currently orphaned; unblock Illicit Masquerade so it has a real owner.</td>
+      <td><strong>Keep</strong> — now owned by <code>mkm.illicit_masquerade</code>.</td>
     </tr>
     <tr>
       <td><code>TurnCount::ArtifactsSacrificed</code> + <code>PlayerTurnHistory.artifacts_sacrificed</code></td>
       <td><code>managym/state/src/ability.rs</code>, <code>managym/src/flow/turn.rs</code></td>
       <td>CR 701.21a, 608.2h</td>
-      <td><strong>Keep</strong> — parallels <code>FoodsSacrificed</code>; fix hot-path alloc and Python/TS stubs.</td>
+      <td><strong>Keep</strong> — zero-alloc stack facts in place; record in <code>tests/public_api.json</code>.</td>
     </tr>
     <tr>
       <td><code>StaticAbility::Disguise(ManaCost)</code></td>
       <td><code>managym/state/src/card.rs</code></td>
       <td>CR 702.168a</td>
-      <td><strong>Keep</strong> — distinct keyword from Morph (adds ward <code>{2}</code> face down). Restore <code>morph()</code> + <code>disguise()</code> accessors alongside <code>face_down_cost()</code> so <code>EntryFace::played_as</code> and <code>HiddenSlots</code> keep them distinct.</td>
+      <td><strong>Keep</strong> — cleanly separated from Morph &amp; Manifest in <code>EntryFace</code> and <code>HiddenSlots</code>; fix CR 702.168e face-up ability-loss check.</td>
     </tr>
     <tr>
       <td><code>PaymentCost::CollectEvidenceLinked(u16)</code></td>
       <td><code>managym/state/src/ability.rs</code></td>
       <td>CR 701.59a, 607.2a</td>
-      <td><strong>Keep for 0.4.x, fold in 0.5.0</strong> — avoids breaking shipped tuple JSON <code>{"CollectEvidence": N}</code> on the <code>0.4.x</code> patch line; tag compatibility deferral.</td>
+      <td><strong>Keep for 0.4.x, fold in 0.5.0</strong> — preserves <code>0.4.x</code> JSON wire shape.</td>
     </tr>
     <tr>
       <td><code>Toward::LinkedGraveyardExile</code></td>
       <td><code>managym/state/src/payment.rs</code></td>
       <td>CR 701.59a, 607.2a</td>
-      <td><strong>Keep</strong> — separates reserved graveyard exiles (exiled in final batch) from already-exiled <code>Toward::LinkedExile</code>; add to <code>PaymentReceipt::without_mana</code>.</td>
+      <td><strong>Keep</strong> — excluded from <code>without_mana</code> and tested in <code>effect_execution.rs</code>.</td>
     </tr>
     <tr>
       <td><code>LeaveStack::BottomOfLibraryInsteadOfGraveyard</code></td>
       <td><code>managym/state/src/permission.rs</code></td>
       <td>CR 614.1a</td>
-      <td><strong>Keep</strong> — single owner for stack-departure replacements alongside <code>ExileInsteadOfGraveyard</code>.</td>
+      <td><strong>Keep</strong> — add countered-spell &amp; <code>Rest in Peace</code> ordering witnesses.</td>
     </tr>
     <tr>
       <td><code>token.detective_2_2_wu</code></td>
@@ -1535,15 +1530,15 @@ if cast &amp;&amp; self.game.state[object].is_cloaked() {
 
 <h2>Findings &amp; Open Questions</h2>
 
-<div class="lf-decision" data-decision-id="f1">
+<div class="lf-decision" data-decision-id="p2-f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Split Disguise from Manifest/Morph in EntryFace and HiddenSlots</span>
+    <span class="lf-decision-title">Fix 3 failing CI / handoff gates (mkm.json format, public_api.json, batch.tsv)</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p><strong>Scope:</strong> <em>this work</em> (small local fix in <code>proposed_event.rs</code>, <code>zones.rs</code>, <code>selection_sampling.rs</code>, <code>card.rs</code>). Route Disguise casts to <code>EntryFace::Cloaked</code> in <code>EntryFace::played_as</code>, keep <code>EntryFace::FaceDown</code> strictly plain 2/2, and partition <code>HiddenSlots</code> cast face-down slots into <code>morphs</code> vs. <code>disguises</code> by <code>is_cloaked()</code>.</p>
+  <p><strong>Scope:</strong> <em>this work</em> (trivial mechanical fixes: <code>MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog</code>, <code>uv run --no-sync python scripts/public_api.py record</code>, and setting <code>Illicit Masquerade</code>'s <code>blocked_on</code> to <code>-</code> in <code>.lf/scratch/batch.tsv</code>).</p>
 </div>
-  <div data-choice="f1" data-label="Split Disguise from Manifest/Morph in EntryFace and HiddenSlots">
+  <div data-choice="p2-f1" data-label="Fix 3 failing CI / handoff gates (mkm.json format, public_api.json, batch.tsv)">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1551,15 +1546,15 @@ if cast &amp;&amp; self.game.state[object].is_cloaked() {
 </div>
 
 
-<div class="lf-decision" data-decision-id="f2">
+<div class="lf-decision" data-decision-id="p2-f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Enforce CR 702.168e / 702.37e ability-loss check in turn_up_mana_costs</span>
+    <span class="lf-decision-title">Evaluate CR 702.168e / 702.37e ability loss on face-up characteristics</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p><strong>Scope:</strong> <em>this work</em> (<code>action.rs:2140</code>). Prevent Morph/Disguise turn-up when a continuous effect would still remove abilities from the permanent face up (preserving creature mana-cost turn-up for manifested/cloaked cards per CR 701.40b/701.58b). Resolves ruling <code data-no-check>5208004a2c18</code> for both <code>Concealed Weapon</code> and <code>Cryptic Coat</code> (and witness <code data-no-check>68f0e811c54a</code>).</p>
+  <p><strong>Scope:</strong> <em>this work</em> (small local fix in <code>managym/src/flow/action.rs:2153-2164</code> + <code>Dress Down</code> witness in <code>mkm.rs</code>). Prevents creature-only ability removal from blocking face-down noncreatures like <code>Concealed Weapon</code> while still blocking face-down creatures like <code>Grim Haruspex</code>.</p>
 </div>
-  <div data-choice="f2" data-label="Enforce CR 702.168e / 702.37e ability-loss check in turn_up_mana_costs">
+  <div data-choice="p2-f2" data-label="Evaluate CR 702.168e / 702.37e ability loss on face-up characteristics">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1567,15 +1562,15 @@ if cast &amp;&amp; self.game.state[object].is_cloaked() {
 </div>
 
 
-<div class="lf-decision" data-decision-id="f3">
+<div class="lf-decision" data-decision-id="p2-f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Guard Blood Spatter Analysis WhenYouDo with If(Moved)</span>
+    <span class="lf-decision-title">Fix 3 false ruling witnesses and add remaining printed-ability / external witnesses</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p><strong>Scope:</strong> <em>this work</em> (<code>mkm.json:158-176</code>). Wrap <code>WhenYouDo</code> in <code>If(Moved)</code> and add ruling witnesses <code data-no-check>41350cdb9450</code>, <code data-no-check>418e87304f46</code>, <code data-no-check>f207509f19ae</code>, and batched multi-creature death.</p>
+  <p><strong>Scope:</strong> <em>this work</em> (<code>managym/cards/tests/cards/mkm.rs</code>, <code>soi.rs</code>, <code>mkm.jsonl</code>). Replace the false Blood Spatter (<code data-no-check>418e87304f46</code>), Polygraph Orb (<code data-no-check>01d41c7a6672</code>), and Voltstrider (<code data-no-check>9a19a1ee7081</code>) witnesses and cover the remaining untested printed abilities &amp; external scenarios listed in <code>plan.md</code>.</p>
 </div>
-  <div data-choice="f3" data-label="Guard Blood Spatter Analysis WhenYouDo with If(Moved)">
+  <div data-choice="p2-f3" data-label="Fix 3 false ruling witnesses and add remaining printed-ability / external witnesses">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1583,73 +1578,22 @@ if cast &amp;&amp; self.game.state[object].is_cloaked() {
 </div>
 
 
-<div class="lf-decision" data-decision-id="f4">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Unblock and author Illicit Masquerade using existing TargetRelation::OtherThanTriggering</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p><strong>Scope:</strong> <em>this work</em> (<code>mkm.json</code>, <code>mkm.rs</code>, <code>.lf/scratch/batch.tsv</code>). <code>TargetRelation::OtherThanTriggering</code> already handles departing creatures (<code>resolution.rs:9527-9586</code>) and <code>CounterKind::Impostor</code> is already in <code>permanent.rs</code>.</p>
-</div>
-  <div data-choice="f4" data-label="Unblock and author Illicit Masquerade using existing TargetRelation::OtherThanTriggering">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f5">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Remove hot-path Vec allocation on permanent sacrifice and sync Python/TS schemas</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p><strong>Scope:</strong> <em>this work</em> (<code>proposed_event.rs:3651</code>, <code>managym/__init__.pyi</code>, <code>academy/ui/src/lib/types.ts</code>, <code>tests/semantic/test_text_observation.py:2609</code>, <code>state/src/payment.rs:318</code>, <code>effect_execution.rs:3686</code>, <code>mkm.json:1195</code> printing ID #215, remove debug <code>eprintln!</code> in <code>mkm.rs:565-567</code>).</p>
-</div>
-  <div data-choice="f5" data-label="Remove hot-path Vec allocation on permanent sacrifice and sync Python/TS schemas">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f6">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Complete missing ruling/external witnesses, printings/fixture refresh, .so rebuild, rulings ledger, and handoff checks</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p><strong>Scope:</strong> <em>this work</em>. Add missing directed witnesses (Concealed Weapon ward/privacy/special-action/0-creature/illegal-target/manifest-no-ward; Assemble the Players Disguise/peek/flicker/hidden-new-top; Expedited Inheritance next-turn play &amp; expiry; Kylox's Voltstrider sorcery/countered/Rest in Peace; Polygraph Orb opponent choice &amp; MV&lt;3; Connecting the Dots privacy/empty-hand/two-copies; Candlestick surveil; Lead Pipe death trigger; Rope+Menace; Soul Enervation -4/-4; Magnifying Glass {C}; Krovod Haunch Food ability; Lost in the Maze X=0), rebuild <code>.so</code>, refresh printings/Scryfall fixtures, populate <code>oracle_rulings/{mkm.jsonl, mkm.none.txt, soi.jsonl}</code>, and pass all handoff commands.</p>
-</div>
-  <div data-choice="f6" data-label="Complete missing ruling/external witnesses, printings/fixture refresh, .so rebuild, rulings ledger, and handoff checks">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f7">
+<div class="lf-decision" data-decision-id="p2-f4">
   <div class="lf-decision-head">
     <span class="lf-decision-title">Keep Cryptex and A Killer Among Us blocked on cross-engine mechanics</span>
     <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-  <p><strong>Scope:</strong> <em>separate outcome</em> (medium-high cost: mana solver extension in <code>flow/mana.rs</code> + <code>matcher/coupled/preview</code> for <code>mana-ability-collect-evidence-cost</code>; <code>ObjectForm</code> secret-choice hash + viewer-redacted observation schema + possible-world resampling for <code>secret-choice-reveal-payment</code>). Both meet <code>card-implement</code>'s cross-engine refactor threshold; keep <code>blocked_on</code> in <code>.lf/scratch/batch.tsv</code> and document both cards and their dependencies in the PR.</p>
+  <p><strong>Scope:</strong> <em>separate outcome</em> (medium-high cost; unchanged from Pass 1). List both cards and their dependencies (<code>mana-ability-collect-evidence-cost</code>, <code>secret-choice-reveal-payment</code>) in the PR body.</p>
 </div>
-  <div data-choice="f7" data-label="Keep Cryptex and A Killer Among Us blocked on cross-engine mechanics">
+  <div data-choice="p2-f4" data-label="Keep Cryptex and A Killer Among Us blocked on cross-engine mechanics">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
-
-
-<p><em>Notes (non-blocking, deferred to <code>ship-review</code>):</em> (1) Fold <code>PaymentCost::CollectEvidenceLinked(u16)</code> into <code>PaymentCost::CollectEvidence { min_value, linked }</code> at <code>0.5.0</code> to keep <code>0.4.x</code> JSON wire-clean. (2) <code>face_down_label</code> in <code>action.rs:3521</code> says "Cast X face down for {3}" for both Morph and Disguise; adding "(disguise, ward {2})" is optional UX polish and does not block <code>PolicyInput</code> because the card node already carries <code>StaticAbility::Disguise</code>. (3) Check whether <code>refresh_printings.py</code> updates to <code>cn2.tsv</code> / <code>eoe.tsv</code> are expected from the pinned 2026-12-18 snapshot or stale noise.</p>
 </main>
-<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-02381722/124611-mkm-1-murders","work":{"kind":"task","issue":"124611"},"steer":{"kind":"work","work_id":"12461169-5d29-8a4c-a0f1-d3af6c667700"},"operations":[],"images":[],"base":"e0ee568ff720e7470ca1f1bf8f0d881f324f48e8","head":"ddfbf0f39","path":".lf/scratch/concept-review.html","build_id":"bba510688eeb09ac","controls":[{"kind":"choice","id":"f1","label":"Split Disguise from Manifest/Morph in EntryFace and HiddenSlots","reference":"`.lf/scratch/concept-review.html` § Split Disguise from Manifest/Morph in EntryFace and HiddenSlots: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f2","label":"Enforce CR 702.168e / 702.37e ability-loss check in turn_up_mana_costs","reference":"`.lf/scratch/concept-review.html` § Enforce CR 702.168e / 702.37e ability-loss check in turn_up_mana_costs: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"Guard Blood Spatter Analysis WhenYouDo with If(Moved)","reference":"`.lf/scratch/concept-review.html` § Guard Blood Spatter Analysis WhenYouDo with If(Moved): ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f4","label":"Unblock and author Illicit Masquerade using existing TargetRelation::OtherThanTriggering","reference":"`.lf/scratch/concept-review.html` § Unblock and author Illicit Masquerade using existing TargetRelation::OtherThanTriggering: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f5","label":"Remove hot-path Vec allocation on permanent sacrifice and sync Python/TS schemas","reference":"`.lf/scratch/concept-review.html` § Remove hot-path Vec allocation on permanent sacrifice and sync Python/TS schemas: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f6","label":"Complete missing ruling/external witnesses, printings/fixture refresh, .so rebuild, rulings ledger, and handoff checks","reference":"`.lf/scratch/concept-review.html` § Complete missing ruling/external witnesses, printings/fixture refresh, .so rebuild, rulings ledger, and handoff checks: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f7","label":"Keep Cryptex and A Killer Among Us blocked on cross-engine mechanics","reference":"`.lf/scratch/concept-review.html` § Keep Cryptex and A Killer Among Us blocked on cross-engine mechanics: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":49,"min_revision":49}}</script>
+<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-02381722/124611-mkm-1-murders","work":{"kind":"task","issue":"124611"},"steer":{"kind":"work","work_id":"12461169-5d29-8a4c-a0f1-d3af6c667700"},"operations":[],"images":[],"base":"fc923a8e830ab14b0bb69846d27bb25071aab65d","head":"5795d11a7","path":".lf/scratch/concept-review.html","build_id":"a869f4df884ce685","controls":[{"kind":"choice","id":"p2-f1","label":"Fix 3 failing CI / handoff gates (mkm.json format, public_api.json, batch.tsv)","reference":"`.lf/scratch/concept-review.html` § Fix 3 failing CI / handoff gates (mkm.json format, public_api.json, batch.tsv): ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"p2-f2","label":"Evaluate CR 702.168e / 702.37e ability loss on face-up characteristics","reference":"`.lf/scratch/concept-review.html` § Evaluate CR 702.168e / 702.37e ability loss on face-up characteristics: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"p2-f3","label":"Fix 3 false ruling witnesses and add remaining printed-ability / external witnesses","reference":"`.lf/scratch/concept-review.html` § Fix 3 false ruling witnesses and add remaining printed-ability / external witnesses: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"p2-f4","label":"Keep Cryptex and A Killer Among Us blocked on cross-engine mechanics","reference":"`.lf/scratch/concept-review.html` § Keep Cryptex and A Killer Among Us blocked on cross-engine mechanics: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":49,"min_revision":49}}</script>
 <script>
 (function () {
   "use strict";
