@@ -11522,6 +11522,31 @@ fn reluctant_role_model_lethal_minus_one_counters_kill_the_target() {
     assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
 }
 
+/// Ruling 1f4f9bf83b04: the last ability puts counters rather than moving them,
+/// so Doubling Season doubles each kind put on the target.
+#[test]
+fn reluctant_role_model_counters_are_doubled_by_doubling_season() {
+    let mut s = five_color_unfunded_setup(&[
+        "Reluctant Role Model",
+        "Doubling Season",
+        "Gray Ogre",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Reluctant Role Model");
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    set_counters(&mut s, ogre, CounterKind::Flying, 1);
+    bolt(&mut s, ogre);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, giant, CounterKind::PlusOnePlusOne), 2);
+    assert_eq!(counters_of(&s, giant, CounterKind::Flying), 2);
+}
+
 #[test]
 fn popular_egotist_cannot_activate_without_another_creature() {
     let mut s = five_color_unfunded_setup(&["Popular Egotist"]);
