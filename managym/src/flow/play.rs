@@ -6121,17 +6121,16 @@ impl Game {
         if chooser != player || !self.can_pay_turn_up_x(player, object, x) {
             return Err(AgentError("illegal value of X".into()));
         }
-        let cost = {
-            let mut costs = self
-                .turn_up_mana_costs(object)
-                .map(|cost| CostComponent::mana(cost.with_x(x)));
-            let first = costs
-                .next()
-                .ok_or_else(|| AgentError("no turn-up cost".into()))?;
-            match costs.next() {
-                None => first,
-                Some(second) => CostComponent::AnyOf(vec![vec![first], vec![second]]),
-            }
+        // A cost without {X} cannot pay an announced X > 0 (CR 107.3).
+        let mut costs: Vec<_> = self
+            .turn_up_mana_costs(object)
+            .filter(|cost| x == 0 || cost.x > 0)
+            .map(|cost| CostComponent::mana(cost.with_x(x)))
+            .collect();
+        let cost = match costs.len() {
+            0 => return Err(AgentError("no turn-up cost".into())),
+            1 => costs.remove(0),
+            _ => CostComponent::AnyOf(costs.into_iter().map(|cost| vec![cost]).collect()),
         };
         self.pending_choice = None;
         self.suspend_special_action_payment(

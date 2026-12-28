@@ -529,7 +529,10 @@ impl<'a> View<'a> {
         // before the controller chooses which mana to spend.
         let showing = self.game.state.suspended_decision.as_ref().is_some_and(|pending| {
             matches!(pending.execution.root, super::decision::RootCompletion::TurnFaceUp { object, .. } if object == permanent.object)
-        });
+        }) || matches!(
+            self.game.pending_choice,
+            Some(super::game::PendingChoice::TurnFaceUpX { object, .. }) if object == permanent.object
+        );
         (showing
             || self.shares(permanent.controller)
             || self.looks_at_opponent_face_down_creature(permanent))

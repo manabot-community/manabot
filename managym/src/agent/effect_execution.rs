@@ -945,8 +945,11 @@ impl<'a, 'game> Projection<'a, 'game> {
         // A standalone root frame returning to priority retains nothing.
         match completion {
             RootCompletion::Priority => {}
-            RootCompletion::TurnFaceUp { object, .. } => {
-                self.object_id(field::TURN_FACE_UP, *object)
+            RootCompletion::TurnFaceUp { object, x } => {
+                self.object_id(field::TURN_FACE_UP, *object);
+                if *x > 0 {
+                    self.field(field::X, x);
+                }
             }
             RootCompletion::UnlockDoor { object, .. } => {
                 self.object_id(field::UNLOCK_DOOR, *object)

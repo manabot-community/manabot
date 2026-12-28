@@ -1281,6 +1281,13 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &GameEvent::Investigated { player });
     register_rules(out, &GameEvent::Foraged { player });
     register_rules(out, &GameEvent::CollectedEvidence { player });
+    register_rules(
+        out,
+        &GameEvent::SolvedCase {
+            player,
+            permanent: crate::state::game_object::PermanentId(0),
+        },
+    );
     register_rules(out, &GameEvent::GaveGift { player });
     register_rules(out, &GameEvent::LibrarySearched { player });
     register_rules(out, &Condition::Always);
