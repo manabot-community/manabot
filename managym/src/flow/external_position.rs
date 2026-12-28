@@ -2479,7 +2479,10 @@ mod tests {
                 .definition_id,
             CardDefId::ANONYMOUS
         );
-        let target = game.target_reference(Target::Permanent(permanent), viewer);
+        let target = game
+            .view_for_seat(viewer)
+            .target(Target::Permanent(permanent))
+            .reference;
         assert_eq!(target.object, None);
         assert_eq!(target.definition, None);
     }

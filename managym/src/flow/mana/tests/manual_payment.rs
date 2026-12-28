@@ -3352,7 +3352,7 @@ fn active_mana_upfront_decision_context_uses_mana_frame_and_keeps_spell_caller_a
         let acting = game.decision_context(player).unwrap();
         assert_eq!(acting.stage, "tap_payment");
         let shown = acting.source.0.as_ref().unwrap();
-        let shown_as = |object| game.object_reference(object, player).object;
+        let shown_as = |object| game.view_for_seat(player).object_reference(object).object;
         assert_eq!(Some(shown.display_id as _), shown_as(source_object));
         assert_eq!(acting.mana_cost.0.as_deref(), Some("{R}"));
         assert_eq!(acting.announcing, None);
@@ -3408,7 +3408,9 @@ fn active_mana_upfront_decision_context_uses_mana_frame_and_keeps_spell_caller_a
         let context = game.decision_context(player).unwrap();
         assert_eq!(
             Some(context.source.0.unwrap().display_id as _),
-            game.object_reference(source_object, player).object
+            game.view_for_seat(player)
+                .object_reference(source_object)
+                .object
         );
         assert!(context.paid.len() >= 2, "{:?}", context.paid);
     }

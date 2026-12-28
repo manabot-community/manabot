@@ -2498,7 +2498,9 @@ fn project_frame(
             .selected_from
             .as_ref()
             .is_none_or(|source| source.zone != crate::state::zone::ZoneType::Library)
-        || game.shares_information(out.visible.viewer, effect.controller)
+        || game
+            .view_for_seat(out.visible.viewer)
+            .shares(effect.controller)
     {
         out.objects(field::SELECTED, &effect.selected);
     }
@@ -2722,7 +2724,10 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                     out.field(field::MAXIMUM_TOTAL_POWER, &limit);
                 }
             }
-            if !game.hides_search_picks(visible.viewer, decision) {
+            if !game
+                .view_for_seat(visible.viewer)
+                .hides_search_picks(decision)
+            {
                 out.objects(field::SELECTED_SO_FAR, selected);
             }
             out.field_with_note(field::SELECTION_LIMITS, &(min, max), || {
@@ -3074,7 +3079,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                     field::SECOND_PILE,
                     &pile_members(&looked[..*next], face_up, 1).collect::<Vec<_>>(),
                 );
-            } else if game.shares_information(visible.viewer, *player) {
+            } else if game.view_for_seat(visible.viewer).shares(*player) {
                 out.object_ids(field::INSPECTED, looked);
                 out.object_ids(field::FACE_UP_PILE, face_up);
                 out.field(field::ORDERED_PREFIX, next);
@@ -4619,7 +4624,7 @@ mod tests {
         for (attachment, reference) in [
             (
                 AttachmentTarget::Permanent(object),
-                game.visible_reference(object, viewer),
+                game.view_for_seat(viewer).reference(object),
             ),
             (
                 AttachmentTarget::of_player(PlayerId(1)),

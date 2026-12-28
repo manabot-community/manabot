@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 
+use crate::flow::view::View;
 use crate::{
     agent::action::{ActionSpace, ActionSpaceKind, AgentError},
     flow::{
@@ -163,8 +164,9 @@ impl Game {
         seed: u64,
     ) -> Result<(), DeterminizeError> {
         self.require_sampling_authority(perspective)?;
-        self.require_sampleable_prompt(perspective)?;
-        let commitments = self.hidden_commitments(perspective);
+        let view = self.view_for_seat(perspective);
+        view.require_sampleable_prompt()?;
+        let commitments = view.hidden_commitments();
         self.determinize_with_commitments(perspective, &commitments, seed)
             .map_err(DeterminizeError::Exhausted)
     }
@@ -224,13 +226,13 @@ impl Game {
         commitments: &HiddenCommitments,
         rng: &mut impl Rng,
     ) {
-        let viewer = commitments.viewer;
+        let view = self.view_for_seat(commitments.viewer);
         let slots = commitments.hidden_slots(self, owner);
-        let known_hand = self.sees_entire_hand(viewer, owner);
+        let known_hand = view.sees_entire_hand(owner);
         let library_only = known_hand && slots.len() == 0;
         if library_only
             && self.state.suspended_decision.is_none()
-            && self.library_facts(owner, viewer).is_empty()
+            && view.library_facts(owner).is_empty()
         {
             self.state.shuffle_library_canonical(owner, rng);
             return;
@@ -258,8 +260,8 @@ impl Game {
             pool.extend(hand.iter().copied());
             self.reserve_known_hand(owner, commitments, &mut pool)
         };
-        let mut reserved = self
-            .reserve_library_facts(owner, viewer, &mut pool, commitments)
+        let mut reserved = view
+            .reserve_library_facts(owner, &mut pool, commitments)
             .expect("known hand and library have distinct witnesses");
         slots.shuffle_pool(self, &mut pool, rng);
         let deal = slots
@@ -303,7 +305,7 @@ impl Game {
                     .actions
                     .first()
                     .is_some_and(|a| a.player() == opponent)
-                && !self.shares_information(perspective, opponent)
+                && !self.view_for_seat(perspective).shares(opponent)
         });
         let space = if self.state.opening().is_some() {
             self.opening_actions()
@@ -357,12 +359,6 @@ impl Game {
         }
     }
 
-    /// Whether `viewer` knows `owner`'s main deck and sideboard: always its
-    /// own, and the opponent's when that decklist is open.
-    pub fn decklist_known(&self, owner: PlayerId, viewer: PlayerId) -> bool {
-        owner == viewer || self.state.disclosure.is_open()
-    }
-
     /// Whether the viewer has deck evidence and can see every command-zone card.
     pub fn may_sample(&self, viewer: PlayerId) -> bool {
         self.require_sampling_authority(viewer).is_ok()
@@ -376,128 +372,7 @@ impl Game {
             self.hypothesized_for,
             viewer.0,
         )?;
-        self.require_visible_non_deck_inputs(viewer)
-    }
-
-    pub(crate) fn require_visible_non_deck_inputs(
-        &self,
-        viewer: PlayerId,
-    ) -> Result<(), AgentError> {
-        if self
-            .state
-            .sealed_packs()
-            .is_some_and(|packs| packs.has_unopened_literal_packs())
-        {
-            return Err(AgentError(
-                "cannot sample with unopened literal packs".into(),
-            ));
-        }
-        // Conspiracies and their secret names are outside the deck hypothesis
-        // (CR 315.1–315.3, 702.106a–c, 702.106e).
-        for seat in [PlayerId(0), PlayerId(1)] {
-            for &object in self
-                .state
-                .zones
-                .zone_objects(ZoneType::Command, seat)
-                .iter()
-            {
-                if !self.command_visible(object, viewer) {
-                    return Err(AgentError(
-                        "cannot sample while an opponent has a hidden command-zone card".into(),
-                    ));
-                }
-            }
-        }
-        Ok(())
-    }
-
-    pub(crate) fn require_sampleable_prompt(&self, viewer: PlayerId) -> Result<(), AgentError> {
-        let opponent = PlayerId(1 - viewer.0);
-        let private_choices = !self.shares_information(viewer, opponent);
-        let casting_or_activating =
-            || AgentError("cannot sample while the opponent is casting or activating".into());
-        if private_choices
-            && self.pending_choice.as_ref().map(PendingChoice::player) == Some(opponent)
-        {
-            return Err(casting_or_activating());
-        }
-        let mut pinned = None;
-        for part in self
-            .state
-            .suspended_decision
-            .iter()
-            .chain(self.state.cast_caller.as_deref())
-            .flat_map(|suspended| suspended.continuation())
-        {
-            match part {
-                ResolutionRef::Decision(Decision::ManaSpend {
-                    player, completion, ..
-                }) if private_choices && *player == opponent => match completion.as_ref() {
-                    SpendCompletion::Announced(_) => return Err(casting_or_activating()),
-                    SpendCompletion::Plot(_) => {
-                        return Err(AgentError(
-                            "cannot sample while the opponent is plotting".into(),
-                        ));
-                    }
-                    SpendCompletion::Suspend(_) => {
-                        return Err(AgentError(
-                            "cannot sample while the opponent is suspending".into(),
-                        ));
-                    }
-                    SpendCompletion::Foretell(_) => {
-                        return Err(AgentError(
-                            "cannot sample while the opponent is foretelling".into(),
-                        ));
-                    }
-                    _ => {}
-                },
-                ResolutionRef::Frame(frame) => {
-                    let mut completion = &frame.completion;
-                    while let FrameCompletion::StateBased { next } = completion {
-                        completion = next;
-                    }
-                    let retains_payment = match completion {
-                        FrameCompletion::CostStep { .. } => frame.controller == opponent,
-                        FrameCompletion::Paid { player, .. } => *player == opponent,
-                        FrameCompletion::Activated { ability, .. } => {
-                            ability.controller == opponent
-                        }
-                        _ => false,
-                    };
-                    if private_choices && retains_payment {
-                        return Err(casting_or_activating());
-                    }
-                    // An evaluated hidden move can retain a replacement or a
-                    // position that rebinding its source-zone slot cannot preserve.
-                    if frame.batch.as_ref().is_some_and(|batch| {
-                        batch.evaluated_movers().any(|(object, from, _, entry)| {
-                            let hidden = match from {
-                                ZoneType::Hand => private_choices,
-                                ZoneType::Library => true,
-                                ZoneType::Exile => self.hides_face_down_exile(object, viewer),
-                                _ => false,
-                            };
-                            hidden
-                                && (!entry.is_face_down()
-                                    || entry.library_departure == LibraryDeparture::Inspected
-                                    || from == ZoneType::Exile)
-                                && self.state.zones.contains(object, from, opponent)
-                                && pinned
-                                    .get_or_insert_with(|| self.pinned_objects(viewer))
-                                    .binary_search(&object)
-                                    .is_err()
-                        })
-                    }) {
-                        return Err(AgentError(
-                            "cannot sample while an unseen opponent card move is resolving replacements"
-                                .into(),
-                        ));
-                    }
-                }
-                _ => {}
-            }
-        }
-        Ok(())
+        self.view_for_seat(viewer).require_visible_non_deck_inputs()
     }
 
     /// Remove canonical witnesses for known hand counts, reserving exact
@@ -554,12 +429,12 @@ impl Game {
         let Some(suspended) = &self.state.suspended_decision else {
             return;
         };
+        let view = self.view_for_seat(viewer);
         let inspections: Vec<_> = suspended
             .decisions()
             .filter_map(Decision::library_inspection)
             .filter(|(owner, _)| {
-                !self.shares_information(viewer, *owner)
-                    && !self.inspects_zone(viewer, *owner, ZoneType::Library)
+                !view.shares(*owner) && !view.inspects_zone(*owner, ZoneType::Library)
             })
             .map(|(owner, objects)| (owner, objects.to_vec()))
             .collect();
@@ -635,4 +510,127 @@ pub(crate) fn sampling_viewer(
         )));
     }
     Ok(seat)
+}
+
+impl View<'_> {
+    pub(crate) fn require_visible_non_deck_inputs(&self) -> Result<(), AgentError> {
+        if self
+            .game
+            .state
+            .sealed_packs()
+            .is_some_and(|packs| packs.has_unopened_literal_packs())
+        {
+            return Err(AgentError(
+                "cannot sample with unopened literal packs".into(),
+            ));
+        }
+        // Conspiracies and their secret names are outside the deck hypothesis
+        // (CR 315.1–315.3, 702.106a–c, 702.106e).
+        for seat in [PlayerId(0), PlayerId(1)] {
+            for &object in self
+                .game
+                .state
+                .zones
+                .zone_objects(ZoneType::Command, seat)
+                .iter()
+            {
+                if !self.command_visible(object) {
+                    return Err(AgentError(
+                        "cannot sample while an opponent has a hidden command-zone card".into(),
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn require_sampleable_prompt(&self) -> Result<(), AgentError> {
+        let opponent = PlayerId(1 - self.viewer.0);
+        let private_choices = !self.shares(opponent);
+        let casting_or_activating =
+            || AgentError("cannot sample while the opponent is casting or activating".into());
+        if private_choices
+            && self.game.pending_choice.as_ref().map(PendingChoice::player) == Some(opponent)
+        {
+            return Err(casting_or_activating());
+        }
+        let mut pinned = None;
+        for part in self
+            .game
+            .state
+            .suspended_decision
+            .iter()
+            .chain(self.game.state.cast_caller.as_deref())
+            .flat_map(|suspended| suspended.continuation())
+        {
+            match part {
+                ResolutionRef::Decision(Decision::ManaSpend {
+                    player, completion, ..
+                }) if private_choices && *player == opponent => match completion.as_ref() {
+                    SpendCompletion::Announced(_) => return Err(casting_or_activating()),
+                    SpendCompletion::Plot(_) => {
+                        return Err(AgentError(
+                            "cannot sample while the opponent is plotting".into(),
+                        ));
+                    }
+                    SpendCompletion::Suspend(_) => {
+                        return Err(AgentError(
+                            "cannot sample while the opponent is suspending".into(),
+                        ));
+                    }
+                    SpendCompletion::Foretell(_) => {
+                        return Err(AgentError(
+                            "cannot sample while the opponent is foretelling".into(),
+                        ));
+                    }
+                    _ => {}
+                },
+                ResolutionRef::Frame(frame) => {
+                    let mut completion = &frame.completion;
+                    while let FrameCompletion::StateBased { next } = completion {
+                        completion = next;
+                    }
+                    let retains_payment = match completion {
+                        FrameCompletion::CostStep { .. } => frame.controller == opponent,
+                        FrameCompletion::Paid { player, .. } => *player == opponent,
+                        FrameCompletion::Activated { ability, .. } => {
+                            ability.controller == opponent
+                        }
+                        _ => false,
+                    };
+                    if private_choices && retains_payment {
+                        return Err(casting_or_activating());
+                    }
+                    // An evaluated hidden move can retain a replacement or a
+                    // position that rebinding its source-zone slot cannot preserve.
+                    if frame.batch.as_ref().is_some_and(|batch| {
+                        batch.evaluated_movers().any(|(object, from, _, entry)| {
+                            let hidden = match from {
+                                ZoneType::Hand => private_choices,
+                                ZoneType::Library => true,
+                                ZoneType::Exile => self.hides_exiled_card(object),
+                                _ => false,
+                            };
+                            hidden
+                                && (!entry.is_face_down()
+                                    || entry.library_departure == LibraryDeparture::Inspected
+                                    || from == ZoneType::Exile)
+                                && self.game.state.zones.contains(object, from, opponent)
+                                && pinned
+                                    .get_or_insert_with(|| self.pinned_objects())
+                                    .binary_search(&object)
+                                    .is_err()
+                        })
+                    }) {
+                        return Err(AgentError(
+                            "cannot sample while an unseen opponent card move is resolving replacements"
+                                .into(),
+                        ));
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
 }

@@ -54,7 +54,10 @@ fn alternate_truth(env: &Env, known: &KnownDecklist) -> Env {
     let game = alternate.game.as_mut().unwrap();
     let content = default_content_pack();
     let definitions = ["Swamp", "Mountain"].map(|name| content.definition_id(name).unwrap());
-    let mut hidden = game.unseen_objects(known.opponent, known.viewer);
+    let mut hidden = game
+        .view(known.viewer)
+        .unwrap()
+        .unseen_objects(known.opponent);
     hidden.extend(
         game.state.players[known.opponent.0]
             .sideboard
@@ -319,7 +322,9 @@ fn hypothesize_decklist_rejects_a_deck_without_a_printing_for_foretell() {
     let branch = source.hypothesize_decklist(&known, &feasible, 5).unwrap();
     let game = branch.game.as_ref().unwrap();
     assert_eq!(
-        game.hidden_commitments(PlayerId(0))
+        game.view(PlayerId(0))
+            .unwrap()
+            .hidden_commitments()
             .hidden_slots(game, opponent)
             .exile_counts(),
         (1, 0)

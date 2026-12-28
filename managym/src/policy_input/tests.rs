@@ -619,7 +619,11 @@ fn miracle_reveals_only_the_drawn_copy_until_it_leaves_hand() {
                 }
             )
         });
-        assert!(branch.known_hand(PlayerId(0)).is_empty());
+        assert!(branch
+            .view(viewer)
+            .unwrap()
+            .known_hand(PlayerId(0))
+            .is_empty());
         let input = project_for_player(&branch, viewer, 64, false)
             .unwrap()
             .admit()
@@ -6168,7 +6172,7 @@ fn drawn_this_turn_does_not_split_revealed_opponent_hand_twins() {
     let hand = game.state.zones.zone_objects(ZoneType::Hand, owner);
     assert_eq!(hand.len(), 2);
     let drawn = hand.iter().copied().find(|&object| object != held).unwrap();
-    assert!(game.drawn_this_turn(owner, drawn));
+    assert!(game.view_for_seat(owner).drawn_this_turn(drawn));
     assert!(!game.interchangeable(held, drawn));
     game.refresh_priority_actions(viewer);
 
@@ -7795,7 +7799,9 @@ fn input_keeps_announced_unattach_attached_until_payment() {
             .unwrap();
         assert_eq!(
             program.remembered,
-            vec![game.object_reference(sword_object, PlayerId(0))],
+            vec![game
+                .view_for_seat(PlayerId(0))
+                .object_reference(sword_object)],
             "{stage}"
         );
     };

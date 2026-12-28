@@ -77,7 +77,7 @@ impl Projection<'_> {
                     &mut self.nodes[node].programs,
                 );
             }
-            if zone == ZoneType::Hand && game.drawn_this_turn(self.viewer, object) {
+            if zone == ZoneType::Hand && visible.drawn_this_turn(object) {
                 self.nodes[node]
                     .programs
                     .push(vec![super::TextTerm::DrawnThisTurn.word()]);
@@ -181,7 +181,7 @@ impl Projection<'_> {
             }
             let mut ranked = HashSet::new();
             let mut library = game.library_from_top(seat).enumerate();
-            for (position, definition) in game.library_facts(seat, self.viewer) {
+            for (position, definition) in visible.library_facts(seat) {
                 let (_, object) = library
                     .find(|&(i, _)| i == position)
                     .expect("known library position");
@@ -200,7 +200,7 @@ impl Projection<'_> {
                 }
             }
             let mut pool = BTreeMap::<CardDefId, u32>::new();
-            if game.decklist_known(seat, self.viewer) {
+            if visible.decklist_known(seat) {
                 for object in visible.unseen_objects(seat) {
                     // Unseen battlefield entries are face-down permanents.
                     // Their public row exposes the occurrence, while their
@@ -214,7 +214,7 @@ impl Projection<'_> {
                 }
             }
             if seat != self.viewer {
-                for (&definition, &known) in game.known_hand(seat) {
+                for (&definition, &known) in visible.known_hand(seat) {
                     let count =
                         known.saturating_sub(shown_hand.get(&definition).copied().unwrap_or(0));
                     if count == 0 {
@@ -425,7 +425,8 @@ impl Projection<'_> {
         });
         for seat in seats {
             let player = &game.state.players[seat.0];
-            if player.sideboard.is_empty() || !game.decklist_known(seat, self.viewer) {
+            if player.sideboard.is_empty() || !game.view_for_seat(self.viewer).decklist_known(seat)
+            {
                 continue;
             }
             let disclosed_access = || {

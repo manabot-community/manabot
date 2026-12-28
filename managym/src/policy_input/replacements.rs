@@ -179,7 +179,7 @@ impl Projection<'_> {
         if let Some(&node) = self.cards.get(&object) {
             return Some(node);
         }
-        let reference = self.game.visible_reference(object, self.viewer);
+        let reference = self.game.view_for_seat(self.viewer).reference(object);
         reference.definition?;
         let node = self.reference_node(object, reference);
         self.cards.insert(object, node);

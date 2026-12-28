@@ -693,7 +693,9 @@ impl Projection<'_> {
                     game.object_mana_value(perm.object),
                 )
             });
-            let definition = game.observed_permanent_definition(self.viewer, perm);
+            let definition = game
+                .view_for_seat(self.viewer)
+                .observed_permanent_definition(perm);
             let node = self.node(
                 NodeData::Object(ObjectNode {
                     zone: ZoneType::Battlefield as i32 + 1,
@@ -1097,7 +1099,7 @@ impl Projection<'_> {
                     },
                     // CR 708.5: its controller may look at a face-down spell.
                     if card.is_face_down()
-                        && self.game.shares_information(self.viewer, s.controller)
+                        && self.game.view_for_seat(self.viewer).shares(s.controller)
                     {
                         card.retained_base().0
                     } else {
@@ -1198,7 +1200,10 @@ impl Projection<'_> {
                 self.cost_objects(node, &s.spent)?;
                 if text.reads(crate::state::ability::ContextMask::SPELL_MANA_SOURCES) {
                     for origin in s.spent.mana_sources() {
-                        let reference = self.game.visible_reference(origin.object, self.viewer);
+                        let reference = self
+                            .game
+                            .view_for_seat(self.viewer)
+                            .reference(origin.object);
                         if reference != VisibleReference::default() {
                             let target = self.reference_node(origin.object, reference);
                             self.edge(node, target, answer(AnswerLabel::Context));
@@ -1379,7 +1384,11 @@ impl Projection<'_> {
             return node;
         }
         // A reference can outlast the appearance it names.
-        let reference = self.game.target_reference(target, self.viewer);
+        let reference = self
+            .game
+            .view_for_seat(self.viewer)
+            .target(target)
+            .reference;
         let data = match target {
             Target::Permanent(id)
                 if self.card_frames && self.game.permanent_object(id).is_none() =>
@@ -1511,7 +1520,13 @@ impl Projection<'_> {
 
     fn triggering_edge(&mut self, source: usize, context: Option<Target>) {
         let Some(context) = context else { return };
-        if self.game.target_reference(context, self.viewer) != VisibleReference::default() {
+        if self
+            .game
+            .view_for_seat(self.viewer)
+            .target(context)
+            .reference
+            != VisibleReference::default()
+        {
             let target = self.target(context);
             self.edge(source, target, answer(AnswerLabel::Context));
         }

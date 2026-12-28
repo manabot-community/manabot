@@ -441,7 +441,8 @@ impl HiddenHandConstraints {
             game.may_sample(viewer),
             "possible worlds require sampling authority"
         );
-        let commitments = game.hidden_commitments(viewer);
+        let view = game.view_for_seat(viewer);
+        let commitments = view.hidden_commitments();
         let mut unseen = commitments.unseen_objects(game, opponent);
         let foretell = unseen
             .iter()
@@ -455,7 +456,7 @@ impl HiddenHandConstraints {
             .semantic_observation(viewer)
             .expect("valid viewer has a semantic observation")
             .identity;
-        let known_hand = if game.shares_information(viewer, opponent) {
+        let known_hand = if view.shares(opponent) {
             name_counts(
                 game,
                 game.state
@@ -471,7 +472,7 @@ impl HiddenHandConstraints {
             )
         };
         let mut known_library = BTreeMap::new();
-        for (position, definition) in &game.library_facts(opponent, viewer) {
+        for (position, definition) in &view.library_facts(opponent) {
             let object = game
                 .library_from_top(opponent)
                 .nth(*position)
@@ -524,7 +525,8 @@ impl HiddenHandConstraints {
             return Err(MaterializeError::UnsupportedActingPrompt);
         }
         source
-            .require_sampleable_prompt(self.viewer)
+            .view_for_seat(self.viewer)
+            .require_sampleable_prompt()
             .map_err(|_| MaterializeError::UnsupportedActingPrompt)?;
         let world = PossibleWorld {
             hand: hand.clone(),
@@ -565,7 +567,7 @@ impl HiddenHandConstraints {
             }
         }
         let current_hand_size = source.state.zones.size(ZoneType::Hand, self.opponent) as u32;
-        let commitments = source.hidden_commitments(self.viewer);
+        let commitments = source.view_for_seat(self.viewer).hidden_commitments();
         if name_counts(source, commitments.unseen_objects(source, self.opponent)) != self.pool
             || current_hand_size != self.hand_size
             || commitments
@@ -576,7 +578,8 @@ impl HiddenHandConstraints {
             return Err(MaterializeError::StaleSource);
         }
         source
-            .require_sampleable_prompt(self.viewer)
+            .view_for_seat(self.viewer)
+            .require_sampleable_prompt()
             .map_err(|_| MaterializeError::UnsupportedActingPrompt)?;
         Ok(commitments)
     }
@@ -612,12 +615,13 @@ impl HiddenHandConstraints {
         let opponent = self.opponent;
 
         let mut rng = ChaCha8Rng::seed_from_u64(seed);
-        if !source.shares_information(self.viewer, opponent) {
+        if !source.view_for_seat(self.viewer).shares(opponent) {
             // Group the opponent's unseen ObjectIds by name, sorted ascending so
             // the lowest ObjectIds of each name go to the hand deterministically.
             let mut pool = commitments.unseen_objects(&branch, opponent);
             let mut reserved = branch
-                .reserve_library_facts(opponent, self.viewer, &mut pool, commitments)
+                .view_for_seat(self.viewer)
+                .reserve_library_facts(opponent, &mut pool, commitments)
                 .ok_or(MaterializeError::InconsistentWorld)?;
             let mut by_name: BTreeMap<String, Vec<ObjectId>> = BTreeMap::new();
             for object in pool {
@@ -644,7 +648,7 @@ impl HiddenHandConstraints {
                 return Err(MaterializeError::InconsistentWorld);
             }
 
-            if source.sees_entire_hand(self.viewer, opponent) {
+            if source.view_for_seat(self.viewer).sees_entire_hand(opponent) {
                 new_hand = source
                     .state
                     .zones

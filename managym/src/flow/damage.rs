@@ -541,8 +541,8 @@ impl Game {
                     let current = self.state.object_of(card);
                     match self.state.zones.zone_of(current) {
                         Some(ZoneType::Graveyard | ZoneType::Exile | ZoneType::Command)
-                            if !self.hides_face_down_exile(current, PlayerId(0))
-                                && !self.hides_face_down_exile(current, PlayerId(1)) =>
+                            if !self.view_for_seat(PlayerId(0)).hides_exiled_card(current)
+                                && !self.view_for_seat(PlayerId(1)).hides_exiled_card(current) =>
                         {
                             current
                         }

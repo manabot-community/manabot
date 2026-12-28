@@ -349,8 +349,12 @@ impl<'game> Projection<'game> {
         x: i32,
     ) -> usize {
         let object = self.game.activation_object(source);
-        let definition =
-            object.and_then(|id| self.game.object_reference(id, self.viewer).definition);
+        let definition = object.and_then(|id| {
+            self.game
+                .view_for_seat(self.viewer)
+                .object_reference(id)
+                .definition
+        });
         let node = self.announced_ability(
             player,
             definition.map(crate::state::card::CardDefId),
@@ -942,7 +946,7 @@ impl<'game> Projection<'game> {
         let node = if let Some(&node) = self.cards.get(&object) {
             node
         } else {
-            let reference = self.game.visible_reference(object, self.viewer);
+            let reference = self.game.view_for_seat(self.viewer).reference(object);
             if reference == Default::default() {
                 return None;
             }
@@ -2173,7 +2177,7 @@ impl<'game> Projection<'game> {
                     ..
                 } => {
                     self.ask_term = Some(AskTerm::ChoosePile);
-                    let entitled = *public || game.shares_information(self.viewer, *owner);
+                    let entitled = *public || game.view_for_seat(self.viewer).shares(*owner);
                     let roles = if *public {
                         [Some(TextTerm::First.word()), Some(TextTerm::Second.word())]
                     } else {
@@ -2257,7 +2261,7 @@ impl<'game> Projection<'game> {
                         let node = view.replacement_object(object).unwrap_or_else(|| {
                             view.reference_node(
                                 object,
-                                view.game.visible_reference(object, view.viewer),
+                                view.game.view_for_seat(view.viewer).reference(object),
                             )
                         });
                         Ok((Vec::new(), Some(node)))

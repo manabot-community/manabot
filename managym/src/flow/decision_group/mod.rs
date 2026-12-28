@@ -424,10 +424,11 @@ fn active_spec(game: &Game, viewer: PlayerId) -> DecisionSpec {
 /// Every hidden-zone object `viewer` can currently see: hands of seats sharing
 /// information with `viewer`, plus `library_inspection` across the
 /// suspended decision continuation.
-fn visible_hidden_objects(game: &Game, viewer: PlayerId) -> BTreeSet<ObjectId> {
+fn visible_hidden_objects(view: &crate::flow::view::View<'_>) -> BTreeSet<ObjectId> {
+    let game = view.game;
     let mut visible = BTreeSet::new();
     for seat in [PlayerId(0), PlayerId(1)] {
-        if game.shares_information(viewer, seat) {
+        if view.shares(seat) {
             for card in game.state.zone_cards(ZoneType::Hand, seat) {
                 visible.insert(game.state.object_of(card));
             }
@@ -438,7 +439,7 @@ fn visible_hidden_objects(game: &Game, viewer: PlayerId) -> BTreeSet<ObjectId> {
             .decisions()
             .filter_map(Decision::library_inspection)
         {
-            if game.shares_information(viewer, player) {
+            if view.shares(player) {
                 visible.extend(objects.iter().copied());
             }
         }
@@ -449,12 +450,12 @@ fn visible_hidden_objects(game: &Game, viewer: PlayerId) -> BTreeSet<ObjectId> {
 /// True when stepping from step `i` into step `i+1` crossed a hidden-info
 /// boundary (draw, reveal, RNG advance/shuffle, or newly visible hidden object).
 fn crossed_hidden_boundary(
-    position: &Game,
-    viewer: PlayerId,
+    view: &crate::flow::view::View<'_>,
     events_before: usize,
     rng_before: &ChaCha8Rng,
     visible_at_start: &BTreeSet<ObjectId>,
 ) -> bool {
+    let position = view.game;
     if position.state.rng != *rng_before {
         return true;
     }
@@ -466,7 +467,7 @@ fn crossed_hidden_boundary(
     }) {
         return true;
     }
-    let visible_now = visible_hidden_objects(position, viewer);
+    let visible_now = visible_hidden_objects(view);
     visible_now.iter().any(|id| !visible_at_start.contains(id))
 }
 
@@ -493,7 +494,7 @@ fn drive_preview<K: DecisionGroupKind>(
     let mut progress = kind.start(live, viewer, choice)?;
     let mut position = live.fork_observed();
     let obs_events_from = 0;
-    let visible_at_start = visible_hidden_objects(&position, viewer);
+    let visible_at_start = visible_hidden_objects(&position.view(viewer)?);
     let mut steps = Vec::new();
 
     while !position.is_game_over() && kind.continues(&position, viewer, &decision.spec, &progress) {
@@ -518,8 +519,7 @@ fn drive_preview<K: DecisionGroupKind>(
                 if !position.is_game_over()
                     && kind.continues(&position, viewer, &decision.spec, &progress)
                     && crossed_hidden_boundary(
-                        &position,
-                        viewer,
+                        &position.view(viewer)?,
                         events_before,
                         &rng_before,
                         &visible_at_start,
@@ -926,11 +926,10 @@ mod tests {
         let viewer = PlayerId(0);
         let events_before = base.state.events.len();
         let rng_before = base.state.rng.clone();
-        let visible_at_start = visible_hidden_objects(&base, viewer);
+        let visible_at_start = visible_hidden_objects(&base.view(viewer).unwrap());
 
         assert!(!crossed_hidden_boundary(
-            &base,
-            viewer,
+            &base.view(viewer).unwrap(),
             events_before,
             &rng_before,
             &visible_at_start
@@ -940,8 +939,7 @@ mod tests {
         let mut rng_moved = base.clone();
         let _ = rng_moved.state.rng_mut().next_u64();
         assert!(crossed_hidden_boundary(
-            &rng_moved,
-            viewer,
+            &rng_moved.view(viewer).unwrap(),
             events_before,
             &rng_before,
             &visible_at_start
@@ -955,8 +953,7 @@ mod tests {
             nth_this_turn: 1,
         });
         assert!(crossed_hidden_boundary(
-            &drew,
-            viewer,
+            &drew.view(viewer).unwrap(),
             events_before,
             &rng_before,
             &visible_at_start
@@ -969,8 +966,7 @@ mod tests {
             definition: CardDefId(0),
         });
         assert!(crossed_hidden_boundary(
-            &revealed,
-            viewer,
+            &revealed.view(viewer).unwrap(),
             events_before,
             &rng_before,
             &visible_at_start
@@ -987,8 +983,7 @@ mod tests {
             .state
             .place_object(unseen, viewer, ZoneType::Hand);
         assert!(crossed_hidden_boundary(
-            &gained_hand,
-            viewer,
+            &gained_hand.view(viewer).unwrap(),
             events_before,
             &rng_before,
             &visible_at_start

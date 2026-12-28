@@ -374,7 +374,7 @@ impl Env {
         viewer: PlayerId,
     ) -> Result<PossibleWorldSpace, AgentError> {
         game.require_sampling_authority(viewer)?;
-        game.require_sampleable_prompt(viewer)?;
+        game.view_for_seat(viewer).require_sampleable_prompt()?;
         self.possible_world_space_constructions
             .fetch_add(1, Ordering::Relaxed);
         Ok(PossibleWorldSpace::for_viewer(game, viewer))
@@ -1333,7 +1333,8 @@ impl Env {
             ));
         }
         game.require_sampling_authority(PlayerId(viewer))?;
-        game.require_sampleable_prompt(PlayerId(viewer))?;
+        game.view_for_seat(PlayerId(viewer))
+            .require_sampleable_prompt()?;
         Ok(crate::possible_worlds::HiddenHandConstraints::for_viewer(
             game,
             PlayerId(viewer),
@@ -2303,7 +2304,7 @@ impl Env {
             )));
         }
         game.require_sampling_authority(actor)?;
-        game.require_sampleable_prompt(actor)?;
+        game.view_for_seat(actor).require_sampleable_prompt()?;
         let space = PossibleWorldSpace::for_viewer(game, actor);
         if space.identity() != space_identity {
             return Err(AgentError(

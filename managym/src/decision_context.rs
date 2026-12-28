@@ -111,7 +111,7 @@ impl Game {
         } else {
             self.state.zones.successor(paid)?
         };
-        self.visible_reference(now, viewer).object?;
+        self.view_for_seat(viewer).reference(now).object?;
         self.decision_object(now)
     }
 
@@ -128,7 +128,7 @@ impl Game {
     }
 
     fn decision_target(&self, target: Target, viewer: PlayerId) -> Option<DecisionObjectView> {
-        let visible = self.visible_target(target, viewer);
+        let visible = self.view_for_seat(viewer).target(target);
         if let Some(entry) = visible.stack {
             return Some(self.decision_stack_entry(entry));
         }
@@ -179,7 +179,8 @@ impl Game {
         match object {
             Retargeted::Stack(target) => {
                 let stacked = self
-                    .visible_target(*target, viewer)
+                    .view_for_seat(viewer)
+                    .target(*target)
                     .stack
                     .expect("a pending target change has a live stack entry");
                 RetargetSubjectView::Stack {
@@ -193,7 +194,8 @@ impl Game {
                     |face| face.name.to_string(),
                 ),
                 original: self
-                    .visible_target(copy.original(), viewer)
+                    .view_for_seat(viewer)
+                    .target(copy.original())
                     .stack
                     .map(|entry| StackRenderId(entry.id().0.into())),
             },
@@ -341,7 +343,8 @@ impl Game {
                 continue;
             };
             if self
-                .visible_reference(alias_object, viewer)
+                .view_for_seat(viewer)
+                .reference(alias_object)
                 .object
                 .is_none()
             {
@@ -1231,7 +1234,7 @@ impl Game {
                     view.copy_order = recipients[..*next]
                         .iter()
                         .filter_map(|&recipient| {
-                            self.visible_reference(recipient, viewer).object?;
+                            self.view_for_seat(viewer).reference(recipient).object?;
                             self.decision_object(recipient)
                         })
                         .collect();

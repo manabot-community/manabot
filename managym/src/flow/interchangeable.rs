@@ -655,7 +655,8 @@ impl<'a> ReferenceCensus<'a> {
                     self.game.state.zones.zone_of(object) == Some(ZoneType::Hand)
                         && self
                             .game
-                            .shares_information(viewer, self.game.state[object].owner)
+                            .view_for_seat(viewer)
+                            .shares(self.game.state[object].owner)
                 }) {
                     self.mark_object(object);
                 }
@@ -2285,9 +2286,9 @@ impl<'a> ReferenceCensus<'a> {
                     }
                 }
                 if !is_current
-                    || self
-                        .viewer
-                        .is_some_and(|viewer| self.game.hides_search_picks(viewer, decision))
+                    || self.viewer.is_some_and(|viewer| {
+                        self.game.view_for_seat(viewer).hides_search_picks(decision)
+                    })
                 {
                     for &object in pool {
                         self.mark_object(object);

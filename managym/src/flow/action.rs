@@ -1144,7 +1144,7 @@ impl Game {
     /// " — event: Gray Ogre (object 7)": what a trigger's event is about,
     /// as `viewer` sees it, for its placement offer and its stack entry.
     pub(crate) fn trigger_event_label(&self, context: Target, viewer: PlayerId) -> Option<String> {
-        let visible = self.visible_target(context, viewer);
+        let visible = self.view_for_seat(viewer).target(context);
         // Event descriptions use the recorded object appearance, including
         // the card that produced an ability on the stack.
         let source = match context {
@@ -1156,7 +1156,7 @@ impl Game {
             _ => visible.stack.and_then(|entry| entry.source_object()),
         };
         let reference = source.map_or(visible.reference, |object| {
-            self.object_reference(object, viewer)
+            self.view_for_seat(viewer).object_reference(object)
         });
         if let Some(seat) = reference.player {
             return Some(format!(" — event: Seat {}", seat + 1));

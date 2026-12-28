@@ -89,7 +89,8 @@ impl Projection<'_> {
     ) -> Result<usize, PolicyInputError> {
         let game = self.game;
         let source = frame.source_ref().or(frame.source());
-        let definition = source.and_then(|id| game.visible_reference(id, self.viewer).definition);
+        let definition =
+            source.and_then(|id| game.view_for_seat(self.viewer).reference(id).definition);
         let node = self.node(
             NodeData::Effect(EffectNode {
                 viewer_controls: (frame.controller == self.viewer).into(),
@@ -178,7 +179,7 @@ impl Projection<'_> {
             && (frame.selected_revealed
                 || frame.selected_from.as_ref().is_none_or(|from| {
                     !matches!(from.zone, ZoneType::Library | ZoneType::Hand)
-                        || game.shares_information(self.viewer, from.owner)
+                        || game.view_for_seat(self.viewer).shares(from.owner)
                 }))
         {
             for &object in &frame.selected {

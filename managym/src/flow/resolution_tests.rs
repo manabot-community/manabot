@@ -2150,7 +2150,7 @@ fn hidden_selection_capture_does_not_follow_a_later_incarnation() {
     let object_id = root.move_object(object_id, ZoneType::Graveyard);
     let object_id = root.move_object(object_id, ZoneType::Hand);
     assert_ne!(root.state.live(root.state.now(object_id)), Some(original));
-    assert!(!root.hidden_commitments(viewer).constrains());
+    assert!(!root.view_for_seat(viewer).hidden_commitments().constrains());
     let space = PossibleWorldSpace::for_viewer(&root, viewer);
     let mut sampled = root.clone();
     sampled.determinize(viewer, 0).unwrap();
@@ -3732,7 +3732,7 @@ fn retained_search_permission_preserves_decision_membership_until_caller_finishe
         };
         game.run_before_decision(EffectFrame::new(opponent, vec![pause()]), caller);
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
-        assert!(game.searches_private_zones(player, opponent));
+        assert!(game.view_for_seat(player).searches_private_zones(opponent));
         let obs = Observation::for_player(&game, player);
         assert_eq!(
             obs.opponent_cards
@@ -3774,9 +3774,9 @@ fn retained_search_permission_preserves_decision_membership_until_caller_finishe
                 mode: 0,
             },
         );
-        assert!(game.searches_private_zones(player, opponent));
+        assert!(game.view_for_seat(player).searches_private_zones(opponent));
         checked_command(&mut game, Action::Decline { player });
-        assert!(!game.searches_private_zones(player, opponent));
+        assert!(!game.view_for_seat(player).searches_private_zones(opponent));
         let obs = Observation::for_player(&game, player);
         assert!(obs
             .opponent_cards
@@ -4194,7 +4194,10 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
         });
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
         assert!(game.pending_choice.is_none(), "{label}");
-        assert!(!game.pinned_objects(viewer).contains(&spell), "{label}");
+        assert!(
+            !game.view_for_seat(viewer).pinned_objects().contains(&spell),
+            "{label}"
+        );
         let known = game.known_decklist(viewer).unwrap();
         assert!(
             matches!(
@@ -4255,7 +4258,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
 
     let exiled = source.move_object(spell, ZoneType::Exile);
     record_foretold(&mut source, exiled, owner, None);
-    assert!(source.hides_face_down_exile(exiled, viewer));
+    assert!(source.view_for_seat(viewer).hides_exiled_card(exiled));
     for saved_caller in [false, true] {
         let mut game = source.clone();
         let payment = announce(&mut game, exiled);
@@ -4348,7 +4351,8 @@ fn hypothesize_decklist_matching_detects_a_foretold_and_selected_copy_conflict()
     checked_command(&mut branch, Action::Decline { player: owner });
     assert_eq!(
         branch
-            .hidden_commitments(viewer)
+            .view_for_seat(viewer)
+            .hidden_commitments()
             .hidden_slots(&branch, owner)
             .exile_counts(),
         (1, 0)
@@ -5075,11 +5079,11 @@ fn exile_redirected_mill_shifts_known_library_and_keeps_viewer_privacy() {
     assert_eq!(known.public.get(&1), Some(&public));
     assert_eq!(known.own.get(&2), Some(&own));
     assert_eq!(
-        game.library_facts(you, you),
+        game.view_for_seat(you).library_facts(you),
         BTreeMap::from([(1, public), (2, own)])
     );
     assert_eq!(
-        game.library_facts(you, opponent),
+        game.view_for_seat(opponent).library_facts(you),
         BTreeMap::from([(1, public)])
     );
     game.refresh_priority_actions(opponent);
@@ -5215,7 +5219,7 @@ fn suspended_each_player_mill_samples_only_before_the_unseen_mover() {
             assert_eq!(game.determinize(viewer, 3).unwrap_err().0, expected);
             continue;
         }
-        let before = game.library_facts(opponent, viewer);
+        let before = game.view_for_seat(viewer).library_facts(opponent);
         assert_eq!(before.get(&5), Some(&fact));
         assert!(!PossibleWorldSpace::for_viewer(&game, viewer)
             .worlds()
@@ -5224,7 +5228,7 @@ fn suspended_each_player_mill_samples_only_before_the_unseen_mover() {
             let mut branch = game.clone();
             branch.determinize(viewer, seed).unwrap();
             assert_eq!(
-                branch.library_facts(opponent, viewer),
+                branch.view_for_seat(viewer).library_facts(opponent),
                 before,
                 "seed {seed}"
             );
@@ -6502,8 +6506,12 @@ fn combined_search_shares_the_quota_and_orders_both_zones() {
     );
     game.run_frame(EffectFrame::new(player, vec![search]));
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
-    assert!(game.inspects_zone(player, player, ZoneType::Library));
-    assert!(!game.inspects_zone(viewer, player, ZoneType::Library));
+    assert!(game
+        .view_for_seat(player)
+        .inspects_zone(player, ZoneType::Library));
+    assert!(!game
+        .view_for_seat(viewer)
+        .inspects_zone(player, ZoneType::Library));
     let choose = |game: &mut Game, object| {
         let object = game.state.now(object);
         checked_command(game, Action::SelectCard { player, object });
@@ -7010,7 +7018,8 @@ fn hidden_selection_foretold_measure_preserves_every_committed_slot() {
             assert_eq!(branch.state.zones.size(ZoneType::Hand, player), 2);
             assert_eq!(
                 branch
-                    .hidden_commitments(viewer)
+                    .view_for_seat(viewer)
+                    .hidden_commitments()
                     .hidden_slots(&branch, player)
                     .exile_counts(),
                 (2, 0)
@@ -7638,18 +7647,18 @@ fn hidden_knowledge_cleanup_expires_the_look_and_prunes_only_departed_exiles() {
         let object = game.move_object(top, ZoneType::Exile);
         game.record_face_down_exile(object);
         game.let_look_at_face_down(object, FaceDownViewer::Player(viewer), None, duration);
-        assert!(game.hides_face_down_exile(object, owner));
-        assert!(!game.hides_face_down_exile(object, viewer));
+        assert!(game.view_for_seat(owner).hides_exiled_card(object));
+        assert!(!game.view_for_seat(viewer).hides_exiled_card(object));
         exiled.push(object);
     }
     game.move_object(exiled[1], ZoneType::Graveyard);
     let before = game.clone();
     game.expire_turn_cast_grants();
     assert_eq!(game.state.knowledge.face_down_exile.len(), 2);
-    assert!(game.hides_face_down_exile(exiled[0], viewer));
-    assert!(!before.hides_face_down_exile(exiled[0], viewer));
-    assert!(game.hides_face_down_exile(exiled[2], owner));
-    assert!(!game.hides_face_down_exile(exiled[2], viewer));
+    assert!(game.view_for_seat(viewer).hides_exiled_card(exiled[0]));
+    assert!(!before.view_for_seat(viewer).hides_exiled_card(exiled[0]));
+    assert!(game.view_for_seat(owner).hides_exiled_card(exiled[2]));
+    assert!(!game.view_for_seat(viewer).hides_exiled_card(exiled[2]));
 }
 
 #[test]
@@ -7852,7 +7861,7 @@ fn hidden_knowledge_private_cap_keeps_complete_public_facts() {
         game.state.knowledge.known_library[owner.0].own = private;
         game.remember_library_objects(owner, &objects[..1], Audience::Owner);
         assert_eq!(game.state.knowledge.known_library[owner.0].public, public);
-        let facts = game.library_facts(owner, owner);
+        let facts = game.view_for_seat(owner).library_facts(owner);
         assert_eq!(facts.len(), 20);
         assert!(public
             .iter()
@@ -7861,7 +7870,7 @@ fn hidden_knowledge_private_cap_keeps_complete_public_facts() {
             let mut branch = game.clone();
             branch.determinize(owner, seed).unwrap();
             branch.assert_library_knowledge();
-            assert_eq!(branch.library_facts(owner, owner), facts);
+            assert_eq!(branch.view_for_seat(owner).library_facts(owner), facts);
         }
     }
 }
@@ -7959,7 +7968,7 @@ fn hidden_knowledge_transient_departures_cannot_leave_false_hidden_zone_facts() 
             game.finish_state_based_batch();
             game.assert_library_knowledge();
             if zone == ZoneType::Library {
-                assert_eq!(game.library_facts(owner, owner).len(), 3);
+                assert_eq!(game.view_for_seat(owner).library_facts(owner).len(), 3);
             }
             assert_eq!(game.state.knowledge.known_hand[owner.0], expected_hand);
         }
@@ -7988,10 +7997,13 @@ fn hidden_knowledge_forced_single_bottom_is_remembered() {
         checked_command(&mut game, Action::Decline { player: owner });
         let bottom = game.state.zones.size(ZoneType::Library, owner) - 1;
         assert_eq!(
-            game.library_facts(owner, owner).get(&bottom),
+            game.view_for_seat(owner).library_facts(owner).get(&bottom),
             Some(&definition)
         );
-        assert!(game.library_facts(owner, PlayerId(1 - owner.0)).is_empty());
+        assert!(game
+            .view_for_seat(PlayerId(1 - owner.0))
+            .library_facts(owner)
+            .is_empty());
     }
 }
 
@@ -8020,7 +8032,7 @@ fn hidden_knowledge_search_reveals_do_not_displace_a_known_top() {
             let mut branch = game.clone();
             branch.determinize(viewer, seed).unwrap();
             assert_eq!(
-                branch.library_facts(owner, viewer).get(&0),
+                branch.view_for_seat(viewer).library_facts(owner).get(&0),
                 Some(&definition)
             );
         }
@@ -8049,7 +8061,10 @@ fn hidden_knowledge_search_reveals_do_not_displace_a_known_top() {
             let mut branch = game.clone();
             branch.determinize(perspective, seed).unwrap();
             assert_eq!(
-                branch.library_facts(owner, perspective).get(&0),
+                branch
+                    .view_for_seat(perspective)
+                    .library_facts(owner)
+                    .get(&0),
                 Some(&definition)
             );
         }
@@ -8520,7 +8535,7 @@ fn snapshot_shuffle_preserves_a_visible_top_after_the_look_permission_ends() {
     // An unrelated bottom placement forgets bounded facts, including the top.
     let bottom = game.library_top_objects(owner, 2)[1];
     game.reorder_in_library(game.latest_appearance(bottom).unwrap(), LibraryEnd::Bottom);
-    assert!(game.library_facts(owner, owner).is_empty());
+    assert!(game.view_for_seat(owner).library_facts(owner).is_empty());
     game.shuffle_unseen_libraries(7);
     assert_eq!(game.library_top_objects(owner, 1), top);
     assert_eq!(
@@ -9024,7 +9039,8 @@ fn foretold_and_manifest_slots_fill_without_prefix_bias() {
             sampled.determinize(viewer, *seed).unwrap();
             assert_eq!(
                 sampled
-                    .hidden_commitments(viewer)
+                    .view_for_seat(viewer)
+                    .hidden_commitments()
                     .hidden_slots(&sampled, player)
                     .exile_counts()
                     .0,
@@ -9233,7 +9249,7 @@ fn constrained_foretold_deals_match_labeled_library_frequencies() {
             object: ogre,
         },
     );
-    assert!(root.hidden_commitments(viewer).constrains());
+    assert!(root.view_for_seat(viewer).hidden_commitments().constrains());
 
     let space = PossibleWorldSpace::for_viewer(&root, viewer);
     assert_eq!(space.worlds().len(), 1);
@@ -9247,7 +9263,7 @@ fn sampled_foretold_cards_permute_between_distinct_grants() {
     let owner = PlayerId(0);
     let viewer = PlayerId(1);
     let root = foretold_deal_root(2, 2, 0, false);
-    let slots = root.hidden_face_down_exile(owner, viewer);
+    let slots = root.view_for_seat(viewer).hidden_face_down_exile(owner);
     let mut swapped = root.clone();
     swapped
         .state
@@ -9272,7 +9288,10 @@ fn sampled_foretold_cards_permute_between_distinct_grants() {
         other.determinize(viewer, seed).unwrap();
         let actual = assignment(&branch);
         assert_eq!(actual[0].0, Some(0));
-        assert_eq!(branch.hidden_face_down_exile(owner, viewer)[0], actual[0].1);
+        assert_eq!(
+            branch.view_for_seat(viewer).hidden_face_down_exile(owner)[0],
+            actual[0].1
+        );
         first_stayed += usize::from(actual[0].1 == slots[0]);
         assert_eq!(actual, assignment(&other), "seed {seed}");
     }
@@ -9293,10 +9312,12 @@ fn sampled_known_library_redeals_a_manifest_the_owner_cannot_see() {
     let manifest = root.manifest(ogre, PlayerId(1));
     root.state.knowledge.known_library[owner.0].forget_order();
     assert_eq!(
-        root.hidden_manifests(owner, owner).collect::<Vec<_>>(),
+        root.view_for_seat(owner)
+            .hidden_manifests(owner)
+            .collect::<Vec<_>>(),
         [manifest]
     );
-    let commitments = root.hidden_commitments(owner);
+    let commitments = root.view_for_seat(owner).hidden_commitments();
     let ogre_backing = (0..HIDDEN_DEAL_DRAWS)
         .filter(|&seed| {
             let mut branch = root.clone();
@@ -9341,12 +9362,14 @@ fn sampled_known_library_keeps_a_pinned_card_out_of_a_hidden_manifest() {
         root.state.suspended_decision.as_ref().unwrap().decision,
         Decision::OrderReplacement { .. }
     ));
-    assert!(root.library_facts(owner, owner).is_empty());
+    assert!(root.view_for_seat(owner).library_facts(owner).is_empty());
     assert_eq!(
-        root.hidden_manifests(owner, owner).collect::<Vec<_>>(),
+        root.view_for_seat(owner)
+            .hidden_manifests(owner)
+            .collect::<Vec<_>>(),
         [manifest]
     );
-    let commitments = root.hidden_commitments(owner);
+    let commitments = root.view_for_seat(owner).hidden_commitments();
     assert_eq!(commitments.pinned_library_objects(&root, owner), [ogre]);
 
     for seed in 0..16 {
@@ -9406,7 +9429,7 @@ fn sampled_foretold_and_unrestricted_slots_share_the_same_deal() {
     for seed in 0..HIDDEN_DEAL_DRAWS {
         let mut branch = root.clone();
         branch.determinize(viewer, seed).unwrap();
-        let exile = branch.hidden_face_down_exile(owner, viewer);
+        let exile = branch.view_for_seat(viewer).hidden_face_down_exile(owner);
         let hand = branch.state.zones.zone_objects(ZoneType::Hand, owner);
         let top = branch.library_from_top(owner).next().unwrap();
         assert_eq!(branch.state[exile[0]].name, "Lightning Bolt");
@@ -9575,8 +9598,14 @@ fn hypothesize_decklist_keeps_a_pending_manifest_entry_hidden() {
                 .all(|card| card.id != game.state[entering].id.0 as i32));
             assert!(game.pending_public_objects().is_empty());
             assert_eq!(game.pending_movers(), vec![entering]);
-            assert!(!game.pinned_objects(owner).contains(&entering));
-            assert!(!game.pinned_objects(viewer).contains(&entering));
+            assert!(!game
+                .view_for_seat(owner)
+                .pinned_objects()
+                .contains(&entering));
+            assert!(!game
+                .view_for_seat(viewer)
+                .pinned_objects()
+                .contains(&entering));
 
             let mut sampled = game.clone();
             sampled.determinize(viewer, 0).unwrap();
@@ -9644,7 +9673,7 @@ fn hypothesize_decklist_keeps_top_departures_at_their_library_ranks() {
     for public in revealed {
         game.move_object(public, ZoneType::Library);
     }
-    let facts = game.library_facts(owner, viewer);
+    let facts = game.view_for_seat(viewer).library_facts(owner);
     assert_eq!(facts.len(), 3);
     let top = game.library_top_objects(owner, 2);
     let moves = top.iter().enumerate().map(|(rank, &object)| {
@@ -9672,7 +9701,8 @@ fn hypothesize_decklist_keeps_top_departures_at_their_library_ranks() {
     ));
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
     assert!(game
-        .pinned_objects(viewer)
+        .view_for_seat(viewer)
+        .pinned_objects()
         .iter()
         .all(|object| !top.contains(object)));
 
@@ -9710,7 +9740,7 @@ fn hypothesize_decklist_keeps_top_departures_at_their_library_ranks() {
             assert_eq!(branch.state[arrived].retained_base().0, facts[&rank]);
         }
         assert_eq!(
-            branch.library_facts(owner, viewer),
+            branch.view_for_seat(viewer).library_facts(owner),
             BTreeMap::from([(0, facts[&2])])
         );
     }
@@ -9758,8 +9788,8 @@ fn hypothesize_decklist_reads_a_face_up_pending_entry_from_face_down_exile() {
         PlayDuration::WhileInZone,
         PlayTerms::default(),
     ));
-    assert!(game.hides_face_down_exile(exiled, viewer));
-    assert!(!game.sees_printing(exiled, viewer));
+    assert!(game.view_for_seat(viewer).hides_exiled_card(exiled));
+    assert!(!game.view_for_seat(viewer).sees_printing(exiled));
     for face in [EntryFace::Front, EntryFace::FaceDown] {
         let mut source = game.clone();
         let mut counters = Counters::default();
@@ -9784,7 +9814,7 @@ fn hypothesize_decklist_reads_a_face_up_pending_entry_from_face_down_exile() {
         ));
         source.publish_action_space(source.suspended_decision_action_space().unwrap());
         let face_up = face == EntryFace::Front;
-        assert_eq!(source.sees_printing(exiled, viewer), face_up);
+        assert_eq!(source.view_for_seat(viewer).sees_printing(exiled), face_up);
         let open_sample = source.clone().determinize(viewer, 0);
         assert_eq!(open_sample.is_ok(), face_up);
 
@@ -11855,7 +11885,10 @@ fn mixed_library_placement_orders_the_surviving_cards_together() {
             matches!(&game.state.suspended_decision.as_ref().unwrap().decision,
             Decision::OrderLibrary { object_ids, .. } if object_ids.len() == 2 && object_ids.contains(&buried) && object_ids.contains(&arrival))
         );
-        assert!(game.library_facts(player, PlayerId(1)).is_empty());
+        assert!(game
+            .view_for_seat(PlayerId(1))
+            .library_facts(player)
+            .is_empty());
         for object in [buried, arrival] {
             checked_command(&mut game, Action::SelectCard { player, object });
         }
@@ -11866,7 +11899,10 @@ fn mixed_library_placement_orders_the_surviving_cards_together() {
             library.len() - 2
         };
         assert_eq!(&library[start..start + 2], &[buried, arrival]);
-        assert!(game.library_facts(player, PlayerId(1)).is_empty());
+        assert!(game
+            .view_for_seat(PlayerId(1))
+            .library_facts(player)
+            .is_empty());
     }
 }
 

@@ -14,7 +14,6 @@ use crate::{
         event::GameEvent,
         game::{Game, GameState, TrackedState},
         proposed_event::LibraryDeparture,
-        selection_sampling::HiddenCommitments,
         statics::{BoardFeature, LibraryTopAccess},
     },
     state::{
@@ -590,16 +589,12 @@ impl Game {
             .remove_position(position);
     }
 
-    pub(crate) fn known_hand(&self, owner: PlayerId) -> &BTreeMap<CardDefId, u32> {
-        &self.state.knowledge.known_hand[owner.0]
-    }
-
     pub(crate) fn remember_library_decklist(&mut self, owner: PlayerId) {
         let knowledge = &self.state.knowledge.known_library[owner.0];
         let viewer = PlayerId(1 - owner.0);
         if !knowledge.public.is_empty()
             || knowledge.opponent.is_some()
-            || self.shares_information(viewer, owner)
+            || self.view_for_seat(viewer).shares(owner)
                 && (!knowledge.own.is_empty() || self.looks_at_library_top(owner))
         {
             self.remember_decklist(owner, &[]);
@@ -729,14 +724,18 @@ impl Game {
             .copied()
     }
 
-    fn library_definition_at(&self, owner: PlayerId, position: usize) -> Option<CardDefId> {
+    pub(in crate::flow) fn library_definition_at(
+        &self,
+        owner: PlayerId,
+        position: usize,
+    ) -> Option<CardDefId> {
         self.library_from_top(owner)
             .nth(position)
             .map(|object| self.state[object].definition_id)
     }
 
     /// Current positions and definitions of those `objects` in `owner`'s library.
-    fn library_positions_of(
+    pub(in crate::flow) fn library_positions_of(
         &self,
         owner: PlayerId,
         objects: &[ObjectId],
@@ -746,39 +745,6 @@ impl Game {
             .filter(|(_, object)| objects.contains(object))
             .map(|(position, object)| (position, self.state[object].definition_id))
             .collect()
-    }
-
-    pub(crate) fn library_facts(
-        &self,
-        owner: PlayerId,
-        viewer: PlayerId,
-    ) -> BTreeMap<usize, CardDefId> {
-        let knowledge = &self.state.knowledge.known_library[owner.0];
-        let mut facts = knowledge.public.clone();
-        let visible_top = self
-            .sees_library_top(viewer, owner)
-            .then(|| self.library_definition_at(owner, 0))
-            .flatten();
-        if self.shares_information(viewer, owner) {
-            let mut private = knowledge.own.clone();
-            if let Some(definition) = visible_top {
-                private.insert(0, definition);
-            }
-            LibraryKnowledge::bound(&mut private);
-            facts.extend(private);
-        } else {
-            if let Some(opponent) = &knowledge.opponent {
-                facts.extend(
-                    opponent
-                        .iter()
-                        .map(|(&position, &definition)| (position, definition)),
-                );
-            }
-            if let Some(definition) = visible_top {
-                facts.insert(0, definition);
-            }
-        }
-        facts
     }
 
     /// Record resulting positions before another instruction can move them.
@@ -930,7 +896,9 @@ impl Game {
                     .zones
                     .zone_objects(ZoneType::Hand, owner)
                     .is_empty()
-                    && self.reveals_opponent_hand(self.next_player(owner))
+                    && self
+                        .view_for_seat(self.next_player(owner))
+                        .reveals_opponent_hand()
                 {
                     // Telepathy exposes the physical cards now. Retain deck
                     // minima without granting access to future hand slots.
@@ -1053,87 +1021,6 @@ impl Game {
         LibraryKnowledge::bound(&mut knowledge.own);
     }
 
-    /// Reserve distinct physical witnesses before dealing a hand or foretold
-    /// slots. Lowest-slot witnesses preserve the existing canonical convention.
-    pub(crate) fn reserve_library_facts(
-        &self,
-        owner: PlayerId,
-        viewer: PlayerId,
-        pool: &mut Vec<ObjectId>,
-        commitments: &HiddenCommitments,
-    ) -> Option<Vec<(usize, ObjectId)>> {
-        if self.inspects_zone(viewer, owner, ZoneType::Library) {
-            let reserved: Vec<_> = self.library_from_top(owner).enumerate().collect();
-            pool.retain(|object| !self.state.zones.contains(*object, ZoneType::Library, owner));
-            return Some(reserved);
-        }
-        let mut reserved = Vec::new();
-        for (position, definition) in self.library_deal_facts(owner, viewer) {
-            let original = self.library_from_top(owner).nth(position)?;
-            if commitments.pins(original) {
-                if let Some(index) = pool.iter().position(|object| *object == original) {
-                    pool.remove(index);
-                }
-                reserved.push((position, original));
-                continue;
-            }
-            let index = pool
-                .iter()
-                .enumerate()
-                .filter(|(_, object)| {
-                    self.state[**object].retained_base().0 == definition
-                        && !commitments.pins(**object)
-                })
-                .min_by_key(|(_, object)| object.slot())
-                .map(|(index, _)| index)?;
-            reserved.push((position, pool.remove(index)));
-        }
-        Some(reserved)
-    }
-
-    pub(in crate::flow) fn library_deal_facts(
-        &self,
-        owner: PlayerId,
-        viewer: PlayerId,
-    ) -> BTreeMap<usize, CardDefId> {
-        let mut facts = self.library_facts(owner, viewer);
-        if self.shares_information(viewer, owner) {
-            if let Some(suspended) = &self.state.suspended_decision {
-                for (_, objects) in suspended
-                    .decisions()
-                    .filter_map(Decision::library_inspection)
-                    .filter(|(player, _)| *player == owner)
-                {
-                    facts.extend(self.library_positions_of(owner, objects));
-                }
-            }
-        }
-        let pending: Vec<_> = self
-            .inspected_library_movers(viewer)
-            .into_iter()
-            .filter(|object| self.state.zones.contains(*object, ZoneType::Library, owner))
-            .collect();
-        if !pending.is_empty() {
-            facts.extend(self.library_positions_of(owner, &pending));
-        }
-        if let Some(suspended) = &self.state.suspended_decision {
-            for decision in suspended.decisions() {
-                if let Decision::ChoosePile {
-                    owner: pile_owner,
-                    face_up,
-                    outcome: crate::flow::decision::PileOutcome::HandOrGraveyard,
-                    ..
-                } = decision
-                {
-                    if *pile_owner == owner {
-                        facts.extend(self.library_positions_of(owner, face_up));
-                    }
-                }
-            }
-        }
-        facts
-    }
-
     /// Mix held-out library cards back into the random remainder, then place
     /// exact positions. The returned library runs bottom to top.
     pub(crate) fn place_library_facts(
@@ -1171,7 +1058,7 @@ impl Game {
     /// the sampling viewer received survive in that opponent's private view.
     pub(crate) fn refresh_sampled_library_knowledge(&mut self, viewer: PlayerId) {
         let opponent = PlayerId(1 - viewer.0);
-        if !self.shares_information(viewer, opponent) {
+        if !self.view_for_seat(viewer).shares(opponent) {
             // The viewer's own library was reshuffled by sampling, so what the
             // opponent privately saw of it no longer names these cards.
             self.state.known_library_mut(viewer).opponent = None;
@@ -1190,7 +1077,7 @@ impl Game {
                 || !public.is_empty()
                 || seen.is_some()
             {
-                let mut pins = self.pinned_objects(viewer);
+                let mut pins = self.view_for_seat(viewer).pinned_objects();
                 pins.retain(|object| {
                     self.state
                         .zones
@@ -1216,16 +1103,6 @@ impl Game {
             }
             self.state.known_library_mut(opponent).own = public;
         }
-    }
-
-    pub(crate) fn library_knowledge_holds(&self, viewer: PlayerId) -> bool {
-        [PlayerId(0), PlayerId(1)].into_iter().all(|owner| {
-            self.library_facts(owner, viewer)
-                .into_iter()
-                .all(|(position, definition)| {
-                    self.library_definition_at(owner, position) == Some(definition)
-                })
-        })
     }
 
     pub(crate) fn hand_knowledge_holds(&self, owner: PlayerId) -> bool {

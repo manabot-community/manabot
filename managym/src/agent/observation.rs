@@ -1565,7 +1565,7 @@ fn visit_decklist(
 ) -> bool {
     let game = visible.game;
     let player = PlayerId(data.player_index as usize);
-    if !game.decklist_known(player, visible.viewer) {
+    if !visible.decklist_known(player) {
         return false;
     }
     let p = &game.state.players[player.0];
@@ -1725,10 +1725,6 @@ impl Observation {
         viewer: PlayerId,
         recent_events: &[GameEvent],
     ) -> Result<Self, AgentError> {
-        assert!(
-            viewer.0 < game.state.players.len(),
-            "viewer must name a player"
-        );
         Self::try_build(
             game,
             viewer,
@@ -1875,7 +1871,7 @@ impl Observation {
         agent_player: PlayerId,
         expose_actions: bool,
     ) -> Result<Self, AgentError> {
-        let visible = game.view_for_seat(agent_player);
+        let visible = game.view(agent_player)?;
         let mut obs = Self::project_board(&visible, expose_actions)?;
         [obs.agent_permanents, obs.opponent_permanents] =
             Self::project_permanents(game, agent_player, Some(agent_player));
@@ -2167,16 +2163,16 @@ impl Observation {
                 .current
                 .map(|(dungeon, room)| (dungeon as u8, room)),
             completed_dungeons: game.state.players[player.0].dungeon.completed,
-            known_library: viewer
+            known_library: visible
                 .into_iter()
-                .flat_map(|viewer| game.library_facts(player, viewer))
+                .flat_map(|view| view.library_facts(player))
                 .filter_map(|(position, definition)| {
                     Some((position as u32, definition.catalog_id()?.0))
                 })
                 .collect(),
-            known_hand: viewer
+            known_hand: visible
                 .into_iter()
-                .flat_map(|_| game.known_hand(player).iter())
+                .flat_map(|view| view.known_hand(player).iter())
                 .filter_map(|(definition, count)| Some((definition.catalog_id()?.0, *count)))
                 .collect(),
             keeps_red_mana: game.keeps_unspent_mana(player, crate::state::mana::Color::Red),
@@ -2277,7 +2273,7 @@ impl Observation {
             };
             let card = VisibleCard::new(game, id, zone, added_colors);
             player.graveyard_lessons += i32::from(card.graveyard_lesson(zone));
-            let drawn = zone == ZoneType::Hand && game.drawn_this_turn(agent_player, id);
+            let drawn = zone == ZoneType::Hand && visible.drawn_this_turn(id);
             cards[seat].push(Self::card_data(game, id, zone, card, drawn, adds_types));
         });
         cards
@@ -2293,7 +2289,7 @@ impl Observation {
         let object = &game.state[spell.object];
         // CR 708.5: only its controller may look at a face-down spell.
         let looked_at = viewer
-            .filter(|&viewer| game.shares_information(viewer, spell.controller))
+            .filter(|&viewer| game.view_for_seat(viewer).shares(spell.controller))
             .filter(|_| object.is_face_down())
             .and_then(|_| object.retained_base().0.catalog_id());
         let has_x = spell.announced_costs.has_announced_x(object);
@@ -2581,7 +2577,8 @@ impl Observation {
             registry_key: if !face_down && copy_timestamp.is_none() {
                 face.catalog_id()
             } else if let Some(viewer) = viewer {
-                game.observed_permanent_definition(viewer, permanent)
+                game.view_for_seat(viewer)
+                    .observed_permanent_definition(permanent)
             } else {
                 game.observed_source_definition(permanent.object)
             }
@@ -3013,7 +3010,7 @@ impl Observation {
                         }
                         // A face-down spell shows no name to label it by.
                         if card.is_face_down() {
-                            return Some(if game.shares_information(viewer, spell.controller) {
+                            return Some(if game.view_for_seat(viewer).shares(spell.controller) {
                                 format!("{} (face down)", card.retained_base().1.name)
                             } else {
                                 "Face-down spell".to_string()
@@ -3244,7 +3241,7 @@ impl Observation {
                 let hidden = *face_down
                     || (from.is_none() && *to == ZoneType::Hand)
                     || (!to.is_public()
-                        && ((!*public_source && !game.shares_information(viewer, *controller))
+                        && ((!*public_source && !game.view_for_seat(viewer).shares(*controller))
                             || departed
                                 .and_then(|object| game.hidden_card_alias(object))
                                 .is_some()));
@@ -4904,7 +4901,7 @@ pub(crate) fn visit_visible_cards(
                 add_object(object, ZoneType::Library);
             }
         }
-        for object in game.inspected_library_movers(agent_player) {
+        for object in visible.inspected_library_movers() {
             if game
                 .state
                 .zones
@@ -4913,7 +4910,7 @@ pub(crate) fn visit_visible_cards(
                 add_object(object, ZoneType::Library);
             }
         }
-        if !game.shares_information(agent_player, perspective) {
+        if !visible.shares(perspective) {
             continue;
         }
         if access == LibraryTopAccess::Controller {
@@ -4946,7 +4943,7 @@ pub(crate) fn visit_visible_cards(
         }
         for decision in suspended
             .decisions()
-            .filter(|d| d.player() == perspective && game.can_inspect_selection(agent_player, d))
+            .filter(|d| d.player() == perspective && visible.can_inspect_selection(d))
         {
             let objects = match decision {
                 Decision::SearchNamed { owner, .. } => game
@@ -4990,7 +4987,7 @@ pub(crate) fn visit_visible_cards(
             .zone_objects(ZoneType::Command, seat)
             .iter()
         {
-            if game.command_visible(object, agent_player) {
+            if visible.command_visible(object) {
                 add_object(object, ZoneType::Command);
             }
         }

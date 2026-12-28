@@ -94,7 +94,11 @@ impl Game {
 
     fn can_name_object(&self, object: ObjectId, viewer: PlayerId) -> bool {
         self.object_lki(object).is_some()
-            || self.visible_reference(object, viewer).object.is_some()
+            || self
+                .view_for_seat(viewer)
+                .reference(object)
+                .object
+                .is_some()
             || self.public_spell_lki(object).is_some()
     }
 
@@ -328,7 +332,7 @@ impl Game {
         viewer: PlayerId,
     ) -> Vec<PresentationLine> {
         let mut labels = PresentationLabels::default();
-        let object = (self.shares_information(viewer, player)
+        let object = (self.view_for_seat(viewer).shares(player)
             && self.state.zones.zone_of(card) == Some(ZoneType::Hand))
         .then(|| self.named_object(card, viewer, &mut labels))
         .flatten();

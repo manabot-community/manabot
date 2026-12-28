@@ -291,21 +291,6 @@ pub enum FaceDownViewer {
 }
 
 impl FaceDownExile {
-    pub(crate) fn hidden_from(&self, game: &Game, viewer: PlayerId) -> bool {
-        let permitted = |player| {
-            game.shares_information(viewer, player)
-                && self
-                    .condition
-                    .as_ref()
-                    .is_none_or(|condition| game.check_static_condition(condition, player))
-        };
-        !match &self.viewer {
-            None => false,
-            Some(FaceDownViewer::Player(player)) => permitted(*player),
-            Some(FaceDownViewer::Source { viewers, .. }) => viewers.iter().copied().any(permitted),
-        }
-    }
-
     pub fn new(object: ObjectId) -> Self {
         Self {
             object,
@@ -597,7 +582,7 @@ impl Game {
             && self.grants_naming(object).any(|grant| grant.terms.warped)
     }
 
-    fn face_down_record(&self, object: ObjectId) -> Option<&FaceDownExile> {
+    pub(super) fn face_down_record(&self, object: ObjectId) -> Option<&FaceDownExile> {
         if self.state.zones.zone_of(object) != Some(ZoneType::Exile) {
             return None;
         }
@@ -611,29 +596,6 @@ impl Game {
     /// Whether `object` lies face down in exile (CR 406.3).
     pub(crate) fn is_face_down_in_exile(&self, object: ObjectId) -> bool {
         self.face_down_record(object).is_some()
-    }
-
-    /// A face-down card is hidden unless the viewer shares a permitted
-    /// player's information and that player's permission condition holds.
-    pub(crate) fn hides_face_down_exile(&self, object: ObjectId, viewer: PlayerId) -> bool {
-        self.face_down_record(object)
-            .is_some_and(|record| record.hidden_from(self, viewer))
-    }
-
-    /// `owner`'s face-down exiled cards hidden from `viewer`, in exile
-    /// order. The sampler further excludes exact captured subjects.
-    pub(crate) fn hidden_face_down_exile(
-        &self,
-        owner: PlayerId,
-        viewer: PlayerId,
-    ) -> Vec<ObjectId> {
-        self.state
-            .zones
-            .zone_objects(ZoneType::Exile, owner)
-            .iter()
-            .copied()
-            .filter(|object| self.hides_face_down_exile(*object, viewer))
-            .collect()
     }
 
     /// Bind any cost and duration that are measured when the grant is created.

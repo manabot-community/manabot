@@ -2141,7 +2141,7 @@ impl Game {
                 object: exiled,
                 selection: None,
                 known_to: [PlayerId(0), PlayerId(1)]
-                    .map(|viewer| self.sees_printing(exiled, viewer)),
+                    .map(|viewer| self.view_for_seat(viewer).sees_printing(exiled)),
             }],
             event: DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::beginning_of(
                 TurnStep::End,

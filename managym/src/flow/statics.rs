@@ -1526,35 +1526,6 @@ impl Game {
         grants
     }
 
-    pub(super) fn reveals_opponent_hand(&self, viewer: PlayerId) -> bool {
-        self.player_has(viewer, &Modification::SeesOpponentsHands)
-            || self.player_has(self.next_player(viewer), &Modification::HandRevealed)
-    }
-
-    /// CR 708.5: whether `viewer`, or a seat whose information they share,
-    /// may look at the face-down creature `permanent`.
-    pub(crate) fn looks_at_opponent_face_down_creature(
-        &self,
-        viewer: PlayerId,
-        permanent: &crate::state::permanent::Permanent,
-    ) -> bool {
-        if !self.may_have_board_feature(BoardFeature::Visibility) {
-            return false;
-        }
-        let may_look = self.with_layer_board(|board| {
-            (0..self.state.players.len()).any(|seat| {
-                let seat = PlayerId(seat);
-                seat != permanent.controller
-                    && self.shares_information(viewer, seat)
-                    && board.play_rules[seat.0].look_at_opponent_face_down_creatures
-            })
-        });
-        may_look
-            && self
-                .lookup_current_permanent(permanent.object)
-                .is_ok_and(|id| self.characteristics(id).is_creature())
-    }
-
     pub(crate) fn library_top_access(&self) -> [LibraryTopAccess; 2] {
         self.with_layer_board(|board| {
             [PlayerId(0), PlayerId(1)].map(|owner| {
@@ -1593,14 +1564,6 @@ impl Game {
 
     pub(crate) fn looks_at_library_top(&self, owner: PlayerId) -> bool {
         self.library_top_access_for(owner) != LibraryTopAccess::Hidden
-    }
-
-    pub(crate) fn sees_library_top(&self, viewer: PlayerId, owner: PlayerId) -> bool {
-        match self.library_top_access_for(owner) {
-            LibraryTopAccess::Public => true,
-            LibraryTopAccess::Controller => self.shares_information(viewer, owner),
-            LibraryTopAccess::Hidden => false,
-        }
     }
 
     /// Debug check that the board and trigger index cached at the current
@@ -2439,11 +2402,6 @@ impl Game {
             self.linked_exiled_cards(linked)
                 .flat_map(|card| card.types.types.iter().copied()),
         )
-    }
-
-    pub(crate) fn drawn_this_turn(&self, viewer: PlayerId, object: ObjectId) -> bool {
-        self.state.turn.drawn_this_turn.contains(&object)
-            && self.shares_information(viewer, self.state[object].owner)
     }
 
     pub(crate) fn graveyard_arrival(
@@ -5084,10 +5042,9 @@ mod cache_tests {
                 Modification::CantLoseAndOpponentsCantWin,
                 Game::protected_from_loss,
             ),
-            (
-                Modification::SeesOpponentsHands,
-                Game::reveals_opponent_hand,
-            ),
+            (Modification::SeesOpponentsHands, |game, player| {
+                game.view_for_seat(player).reveals_opponent_hand()
+            }),
             (
                 Modification::CantCastOrActivate,
                 Game::nonmana_priority_locked,
@@ -5100,7 +5057,8 @@ mod cache_tests {
                 },
             ),
             (Modification::HandRevealed, |game, player| {
-                game.reveals_opponent_hand(game.next_player(player))
+                game.view_for_seat(game.next_player(player))
+                    .reveals_opponent_hand()
             }),
         ];
         for (modification, restricted) in rules {

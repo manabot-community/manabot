@@ -22,7 +22,8 @@ impl Projection<'_> {
         for trigger in &game.state.delayed_triggers {
             let object = trigger.source_object();
             let definition = game
-                .visible_reference(object, self.viewer)
+                .view_for_seat(self.viewer)
+                .reference(object)
                 .definition
                 .map(crate::state::card::CardDefId)
                 .or_else(|| {
@@ -51,7 +52,10 @@ impl Projection<'_> {
                     self.object_edge(node, binding.object, answer(AnswerLabel::Remembered));
                 } else {
                     // A departed object keeps its last known information (CR 608.2h).
-                    let reference = self.game.visible_reference(binding.object, self.viewer);
+                    let reference = self
+                        .game
+                        .view_for_seat(self.viewer)
+                        .reference(binding.object);
                     if reference != VisibleReference::default() {
                         let target = self.reference_node(binding.object, reference);
                         self.edge(node, target, answer(AnswerLabel::Remembered));

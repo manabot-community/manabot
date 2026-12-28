@@ -548,9 +548,6 @@ impl Game {
     /// frames, event history or decision memory, and no display strings
     /// beyond the board records'.
     pub fn try_decision_view(&self, viewer: PlayerId) -> Result<DecisionView, AgentError> {
-        if viewer.0 >= self.state.players.len() {
-            return Err(AgentError("viewer must name a player".into()));
-        }
         let board = Observation::try_board(self, viewer)?;
         let (holder, pending) = self.try_decision_holder(viewer)?;
         Ok(DecisionView::from_board(board, holder, pending))
@@ -712,12 +709,16 @@ impl Game {
                 suspended.can_decline =
                     self.can_stop_named_search(*owner, name.as_deref(), *remaining, *any_number);
                 suspended.count = *remaining;
-                suspended.context = Some(self.target_reference(Target::Player(*owner), viewer));
+                suspended.context = Some(
+                    self.view_for_seat(viewer)
+                        .target(Target::Player(*owner))
+                        .reference,
+                );
             }
             Decision::Behold(progress) => {
                 suspended.source = progress
                     .entry
-                    .map(|object| self.object_reference(object, viewer))
+                    .map(|object| self.view_for_seat(viewer).object_reference(object))
                     .unwrap_or_default();
                 suspended.can_decline = progress.can_decline();
             }
@@ -736,7 +737,10 @@ impl Game {
                 departure_remaining,
                 ..
             } => {
-                suspended.source = self.target_reference(Target::Permanent(*permanent), viewer);
+                suspended.source = self
+                    .view_for_seat(viewer)
+                    .target(Target::Permanent(*permanent))
+                    .reference;
                 suspended.ability = Some(*ability_index);
                 // Taps are chosen before sacrifices; the count is the current one.
                 let remaining = if *tap_remaining > 0 {
@@ -763,12 +767,12 @@ impl Game {
                     ManaProduction::Output { source, .. }
                     | ManaProduction::Split { source, .. } => {
                         if let Some(source) = source {
-                            suspended.source = self.visible_reference(*source, viewer);
+                            suspended.source = self.view_for_seat(viewer).reference(*source);
                         }
                     }
                     ManaProduction::Bonus { source, tapped, .. } => {
-                        suspended.source = self.visible_reference(*source, viewer);
-                        suspended.context = Some(self.visible_reference(*tapped, viewer));
+                        suspended.source = self.view_for_seat(viewer).reference(*source);
+                        suspended.context = Some(self.view_for_seat(viewer).reference(*tapped));
                     }
                 }
                 if let ManaProduction::Split { split, .. } = production {
@@ -795,21 +799,21 @@ impl Game {
                 suspended.pending_counters = allocations
                     .iter()
                     .filter_map(|&(object, amount)| {
-                        Some((self.visible_reference(object, viewer).object?, amount))
+                        Some((self.view_for_seat(viewer).reference(object).object?, amount))
                     })
                     .collect();
             }
             Decision::Scry { top, .. } => {
                 suspended.kept_on_top = top
                     .iter()
-                    .filter_map(|&object| self.visible_reference(object, viewer).object)
+                    .filter_map(|&object| self.view_for_seat(viewer).reference(object).object)
                     .collect();
             }
             Decision::Vote { votes, .. } => {
                 suspended.count = Some(1);
                 suspended.voted_for = votes
                     .iter()
-                    .filter_map(|vote| self.visible_reference(vote.object, viewer).object)
+                    .filter_map(|vote| self.view_for_seat(viewer).reference(vote.object).object)
                     .collect();
             }
             Decision::SelectObjects {
@@ -883,7 +887,7 @@ impl Game {
         program.x = object.x();
         match object {
             StackObject::Spell(spell) => {
-                program.source = self.object_reference(spell.object, viewer);
+                program.source = self.view_for_seat(viewer).object_reference(spell.object);
                 program.read_modes(&spell.bound);
                 program.granted_keywords = KeywordData::from_keywords(
                     &self.spell_keywords(spell.object, spell.controller),
@@ -892,7 +896,9 @@ impl Game {
             }
             StackObject::ActivatedAbility(ability) => {
                 program.read_modes(&ability.bound);
-                program.source = self.visible_reference(ability.source_object(), viewer);
+                program.source = self
+                    .view_for_seat(viewer)
+                    .reference(ability.source_object());
                 program.inherited_from = ability.inherited_from.map(|id| id.0);
                 program.source_transforms = ability.source_transforms;
             }
@@ -907,10 +913,12 @@ impl Game {
                 program.source_transforms = ability.source_transforms;
                 program.source = ability
                     .source_ref()
-                    .map(|r| self.visible_reference(r, viewer))
+                    .map(|r| self.view_for_seat(viewer).reference(r))
                     .unwrap_or_default();
                 program.remembered = self.remembered_references(&ability.remembered, viewer);
-                program.context = ability.context.map(|t| self.target_reference(t, viewer));
+                program.context = ability
+                    .context
+                    .map(|t| self.view_for_seat(viewer).target(t).reference);
             }
         }
         // Stack definitions remain public after the original source departs;
@@ -929,14 +937,14 @@ impl Game {
             DecisionProgram::new(ProgramHolder::DelayedTrigger, trigger.controller, viewer);
         program.source = trigger
             .source_ref()
-            .map(|r| self.visible_reference(r, viewer))
+            .map(|r| self.view_for_seat(viewer).reference(r))
             .unwrap_or_default();
         program.source.definition = program.source.definition.or_else(|| {
             self.observed_source_definition(trigger.source_object())
                 .map(|definition| definition.0)
         });
         if let DelayedTriggerEvent::Leaves { watched, .. } = &trigger.event {
-            program.context = Some(self.visible_reference(*watched, viewer));
+            program.context = Some(self.view_for_seat(viewer).reference(*watched));
         }
         program.remembered = self.remembered_references(&trigger.remembered, viewer);
         program.x = trigger.x;
@@ -1030,14 +1038,16 @@ impl Game {
             .slots
             .iter()
             .map(|slot| ClauseTarget {
-                reference: self.target_reference(slot.target, viewer),
+                reference: self.view_for_seat(viewer).target(slot.target).reference,
                 clause: effect.targets.layout.flat(slot.clause).unwrap_or_default(),
                 legal_at_resolution_start: Some(slot.legal),
                 division: slot.division,
             })
             .collect();
         program.remembered = remembered;
-        program.context = effect.context.map(|t| self.target_reference(t, viewer));
+        program.context = effect
+            .context
+            .map(|t| self.view_for_seat(viewer).target(t).reference);
         program
     }
 
@@ -1051,7 +1061,7 @@ impl Game {
             DecisionProgram::new(ProgramHolder::PlacingTrigger, trigger.controller, viewer);
         program.source = trigger
             .source_ref()
-            .map(|r| self.visible_reference(r, viewer))
+            .map(|r| self.view_for_seat(viewer).reference(r))
             .unwrap_or_default();
         program.source.definition = self
             .pending_trigger_definition(trigger)
@@ -1077,7 +1087,9 @@ impl Game {
             viewer,
         );
         program.remembered = self.remembered_references(&trigger.remembered, viewer);
-        program.context = trigger.context.map(|t| self.target_reference(t, viewer));
+        program.context = trigger
+            .context
+            .map(|t| self.view_for_seat(viewer).target(t).reference);
         program
     }
 
@@ -1114,7 +1126,7 @@ impl Game {
                         program.remembered = payment
                             .receipt
                             .paid_as(How::Unattached)
-                            .map(|object| self.object_reference(object, viewer))
+                            .map(|object| self.view_for_seat(viewer).object_reference(object))
                             .collect();
                     }
                 }
@@ -1128,7 +1140,11 @@ impl Game {
                             .receipt
                             .paid_as(How::Sacrificed)
                             .find_map(|object| self.state.permanent_of(object))
-                            .map(|id| self.target_reference(Target::Permanent(id), viewer));
+                            .map(|id| {
+                                self.view_for_seat(viewer)
+                                    .target(Target::Permanent(id))
+                                    .reference
+                            });
                     }
                     // Several beholds or taps show how many picks are owed.
                     Some(CostComponent::Behold { remaining, .. }) if *remaining > 1 => {
@@ -1180,7 +1196,7 @@ impl Game {
                 object,
                 cast,
             } => {
-                program.source = self.object_reference(*object, viewer);
+                program.source = self.view_for_seat(viewer).object_reference(*object);
                 program.kicked = cast.announced_costs.has_optional_additional_cost();
                 program.spell_profile = spell_profile_code(cast.profile);
                 program.x = i32::from(cast.x);
@@ -1197,7 +1213,7 @@ impl Game {
             | PendingChoice::CastCostChoice { object, cast, .. }
             | PendingChoice::AnnounceAdditionalCount { object, cast, .. }
             | PendingChoice::AnnounceX { object, cast, .. } => {
-                program.source = self.object_reference(*object, viewer);
+                program.source = self.view_for_seat(viewer).object_reference(*object);
                 program.spell_profile = spell_profile_code(cast.profile);
             }
             PendingChoice::ActivationMode(targeting) => {
@@ -1256,10 +1272,10 @@ impl Game {
         let Some(object) = effect.source_ref() else {
             return effect
                 .source()
-                .map(|object| self.object_reference(object, viewer))
+                .map(|object| self.view_for_seat(viewer).object_reference(object))
                 .unwrap_or_default();
         };
-        let mut reference = self.visible_reference(object, viewer);
+        let mut reference = self.view_for_seat(viewer).reference(object);
         reference.definition = reference.definition.or_else(|| {
             self.public_spell_lki(object)?
                 .definition_id
@@ -1276,7 +1292,7 @@ impl Game {
         program: &mut DecisionProgram,
     ) -> Result<(), AgentError> {
         let spell = self.announced_spell(object)?;
-        program.source = self.object_reference(object, viewer);
+        program.source = self.view_for_seat(viewer).object_reference(object);
         program.kicked = spell.announced_costs.has_optional_additional_cost();
         program.spell_profile = spell_profile_code(spell.profile);
         program.x = i32::from(spell.x);
@@ -1300,18 +1316,20 @@ impl Game {
         program.remembered = targeting
             .spent
             .paid_as(How::Unattached)
-            .map(|object| self.object_reference(object, viewer))
+            .map(|object| self.view_for_seat(viewer).object_reference(object))
             .collect();
     }
 
     fn activation_source(&self, source: ActivationSource, viewer: PlayerId) -> VisibleReference {
         match source {
             ActivationSource::Permanent(permanent) => {
-                self.target_reference(Target::Permanent(permanent), viewer)
+                self.view_for_seat(viewer)
+                    .target(Target::Permanent(permanent))
+                    .reference
             }
-            ActivationSource::Card(card) => {
-                self.object_reference(self.state.object_of(card), viewer)
-            }
+            ActivationSource::Card(card) => self
+                .view_for_seat(viewer)
+                .object_reference(self.state.object_of(card)),
         }
     }
 
@@ -1344,7 +1362,7 @@ impl Game {
             current: parent
                 .chosen()
                 .get(slots[*next])
-                .map(|target| self.target_reference(*target, viewer)),
+                .map(|target| self.view_for_seat(viewer).target(*target).reference),
             active_clause,
             targets: self.answered_targets(answers, viewer),
         })
@@ -1370,7 +1388,7 @@ impl Game {
             .iter()
             .enumerate()
             .map(|(index, target)| ClauseTarget {
-                reference: self.target_reference(*target, viewer),
+                reference: self.view_for_seat(viewer).target(*target).reference,
                 clause: clauses.get(index).copied().unwrap_or(0),
                 legal_at_resolution_start: None,
                 division: divisions.get(index).copied().unwrap_or(0),

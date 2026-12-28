@@ -3614,7 +3614,9 @@ impl Game {
                 if returning
                     && card.is_card()
                     && match to {
-                        ZoneType::Hand => !self.sees_entire_hand(PlayerId(1 - owner.0), owner),
+                        ZoneType::Hand => !self
+                            .view_for_seat(PlayerId(1 - owner.0))
+                            .sees_entire_hand(owner),
                         // An empty library can expose the arrival as a public top.
                         ZoneType::Library => {
                             self.state.zones.size(ZoneType::Library, owner) > 0

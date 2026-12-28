@@ -854,8 +854,8 @@ mod tests {
                 [hand, library, exile]
             });
             let before = seats.map(|viewer| Observation::for_player(&game, viewer));
-            assert!(!game.sees_printing(manifests[2].0, seats[0]));
-            assert!(!game.sees_printing(manifests[0].0, seats[1]));
+            assert!(!game.view_for_seat(seats[0]).sees_printing(manifests[2].0));
+            assert!(!game.view_for_seat(seats[1]).sees_printing(manifests[0].0));
             game.take_observation_events();
 
             if let Some((player, effect)) = instruction {
@@ -904,7 +904,7 @@ mod tests {
                 }
                 assert!(observation.opponent_cards.is_empty());
                 for object in hidden[opponent] {
-                    let reference = game.visible_reference(object, viewer);
+                    let reference = game.view_for_seat(viewer).reference(object);
                     assert!(reference.definition.is_none() && reference.object.is_none());
                 }
                 let opposing_printing = [manifests[0].2, manifests[2].2][opponent];
@@ -957,7 +957,7 @@ mod tests {
         game.scenario_set_life(protected, 0);
         game.tick().unwrap();
         assert!(!game.is_game_over());
-        assert!(!game.sees_printing(manifest, opponent));
+        assert!(!game.view_for_seat(opponent).sees_printing(manifest));
         assert!(!game
             .take_observation_events()
             .iter()

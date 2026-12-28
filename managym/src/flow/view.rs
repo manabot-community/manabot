@@ -1,11 +1,25 @@
 //! Visibility and exact references for a single viewer at one position.
-use std::cell::{Cell, OnceCell};
+use std::{
+    cell::{Cell, OnceCell},
+    collections::BTreeMap,
+};
 
 use crate::{
+    agent::action::AgentError,
     decision_view::VisibleReference,
-    flow::{cast_permission::FaceDownExile, decision::Decision, game::Game},
+    flow::{
+        cast_permission::{FaceDownExile, FaceDownViewer},
+        decision::Decision,
+        game::Game,
+        proposed_event::LibraryDeparture,
+        selection_sampling::HiddenCommitments,
+        statics::{BoardFeature, LibraryTopAccess},
+    },
     state::{
+        card::CardDefId,
+        effect::Modification,
         game_object::{ObjectId, PlayerId, PublicId, Target},
+        knowledge::LibraryKnowledge,
         stack_object::StackObject,
         zone::ZoneType,
     },
@@ -20,7 +34,7 @@ pub(crate) struct VisibleTarget<'a> {
 
 /// Exact objects exposed in otherwise hidden zones. The immutable game borrow
 /// limits sharing to one position; individual zone reads need only their own evidence.
-pub(crate) struct View<'a> {
+pub struct View<'a> {
     pub(crate) game: &'a Game,
     pub(crate) viewer: PlayerId,
     checked_exile: Cell<bool>,
@@ -32,12 +46,30 @@ pub(crate) struct View<'a> {
 }
 
 impl View<'_> {
+    fn exile_hidden(&self, record: &FaceDownExile) -> bool {
+        let permitted = |player| {
+            self.shares(player)
+                && record
+                    .condition
+                    .as_ref()
+                    .is_none_or(|condition| self.game.check_static_condition(condition, player))
+        };
+        !match &record.viewer {
+            None => false,
+            Some(FaceDownViewer::Player(player)) => permitted(*player),
+            Some(FaceDownViewer::Source { viewers, .. }) => viewers.iter().copied().any(permitted),
+        }
+    }
+
     pub(crate) fn hides_exiled_card(&self, object: ObjectId) -> bool {
         let state = &self.game.state;
         let records = &state.knowledge.face_down_exile;
         // A single lookup or a short list costs less than building the index.
         if records.len() <= 16 || !self.checked_exile.replace(true) {
-            return self.game.hides_face_down_exile(object, self.viewer);
+            return self
+                .game
+                .face_down_record(object)
+                .is_some_and(|record| self.exile_hidden(record));
         }
         // Keep the first record for each live appearance (CR 400.7, 406.3).
         let index = self.face_down.get_or_init(|| {
@@ -49,9 +81,8 @@ impl View<'_> {
             }
             index
         });
-        index[object.slot()].is_some_and(|record| {
-            record.object == object && record.hidden_from(self.game, self.viewer)
-        })
+        index[object.slot()]
+            .is_some_and(|record| record.object == object && self.exile_hidden(record))
     }
 
     pub(crate) fn public(&self) -> &[ObjectId] {
@@ -70,7 +101,7 @@ impl View<'_> {
         let viewer = self.viewer;
         let owner = PlayerId(1 - viewer.0);
         let hand = game.state.zones.zone_objects(ZoneType::Hand, owner);
-        if game.sees_entire_hand(viewer, owner) {
+        if self.sees_entire_hand(owner) {
             return hand.to_vec();
         }
         let mut exposed = self.public().to_vec();
@@ -80,7 +111,7 @@ impl View<'_> {
             .iter()
             .flat_map(|suspended| suspended.decisions());
         for decision in decisions {
-            if !game.shares_information(viewer, decision.player()) {
+            if !self.shares(decision.player()) {
                 continue;
             }
             if matches!(decision, Decision::DiscardFromRevealedHand { owner: revealed, .. } if *revealed == owner)
@@ -108,32 +139,31 @@ impl View<'_> {
 
     fn read_library(&self, owner: PlayerId) -> Vec<ObjectId> {
         let game = self.game;
-        let viewer = self.viewer;
         let library = game.state.zones.zone_objects(ZoneType::Library, owner);
-        if game.inspects_zone(viewer, owner, ZoneType::Library) {
+        if self.inspects_zone(owner, ZoneType::Library) {
             let mut exposed = library.to_vec();
             exposed.sort_unstable();
             return exposed;
         }
 
         let mut exposed = Vec::new();
-        if game.sees_library_top(viewer, owner) {
+        if self.sees_library_top(owner) {
             exposed.extend(library.last().copied());
         }
         if let Some(suspended) = &game.state.suspended_decision {
             exposed.extend_from_slice(self.public());
             for decision in suspended.decisions() {
                 exposed.extend(decision.public_pile_objects());
-                if game.shares_information(viewer, decision.player()) {
+                if self.shares(decision.player()) {
                     exposed.extend(decision.revealed_objects());
                 }
                 if let Some((inspector, objects)) = decision.library_inspection() {
-                    if game.shares_information(viewer, inspector) {
+                    if self.shares(inspector) {
                         exposed.extend(objects);
                     }
                 }
             }
-            exposed.extend(game.inspected_library_movers(viewer));
+            exposed.extend(self.inspected_library_movers());
             exposed.retain(|object| library.contains(*object));
         }
         exposed.sort_unstable();
@@ -141,9 +171,9 @@ impl View<'_> {
         exposed
     }
 
-    pub(super) fn collect_pins(&self) -> Vec<ObjectId> {
+    pub(crate) fn pinned_objects(&self) -> Vec<ObjectId> {
         let mut pinned = self.public().to_vec();
-        pinned.extend(self.game.known_captures(self.viewer));
+        pinned.extend(self.known_captures());
         pinned.extend_from_slice(self.opponent_hand());
         for owner in [self.viewer, PlayerId(1 - self.viewer.0)] {
             pinned.extend_from_slice(self.library(owner));
@@ -153,14 +183,28 @@ impl View<'_> {
         pinned
     }
 
-    pub(crate) fn unseen_objects(&self, owner: PlayerId) -> Vec<ObjectId> {
-        let pins = self.pinned.get_or_init(|| self.collect_pins());
-        super::selection_sampling::unseen_objects(self.game, owner, self.viewer, pins)
+    /// `owner`'s cards that `viewer` cannot see: the library, face-down
+    /// exile, hidden manifests and, for an opponent, the hand including known
+    /// cards. Pinned library cards stay in place. Face-down objects contribute
+    /// their retained printings.
+    pub fn unseen_objects(&self, owner: PlayerId) -> Vec<ObjectId> {
+        let pins = self.pinned.get_or_init(|| self.pinned_objects());
+        self.unseen_with_pins(owner, pins)
     }
 }
 
 impl Game {
+    /// Borrow the information available to one player at this position.
+    pub fn view(&self, viewer: PlayerId) -> Result<View<'_>, AgentError> {
+        if viewer.0 >= self.state.players.len() {
+            return Err(AgentError("viewer must name a player".into()));
+        }
+        Ok(self.view_for_seat(viewer))
+    }
+
+    /// For an engine seat already selected from the game.
     pub(crate) fn view_for_seat(&self, viewer: PlayerId) -> View<'_> {
+        debug_assert!(viewer.0 < self.state.players.len());
         View {
             game: self,
             viewer,
@@ -229,11 +273,10 @@ impl<'a> View<'a> {
             zone,
             Some(ZoneType::Battlefield | ZoneType::Graveyard | ZoneType::Stack)
         ) || match zone {
-            Some(ZoneType::Command) => game.command_visible(object, viewer),
+            Some(ZoneType::Command) => self.command_visible(object),
             Some(ZoneType::Exile) => !self.hides_exiled_card(object),
             Some(ZoneType::Hand) => {
-                game.shares_information(viewer, record.owner)
-                    || self.opponent_hand().contains(&object)
+                self.shares(record.owner) || self.opponent_hand().contains(&object)
             }
             Some(ZoneType::Library) => self.library(record.owner).binary_search(&object).is_ok(),
             _ => false,
@@ -266,12 +309,12 @@ impl<'a> View<'a> {
                         _ if zone == Some(ZoneType::Command) => {
                             record.retained_base().0.catalog_id()
                         }
-                        Some(spell) if game.shares_information(viewer, spell.controller) => {
+                        Some(spell) if self.shares(spell.controller) => {
                             record.retained_base().0.catalog_id()
                         }
                         _ => record.definition_id.catalog_id(),
                     },
-                    |p| game.observed_permanent_definition(viewer, p),
+                    |p| self.observed_permanent_definition(p),
                 )
                 .map(|id| id.0),
             player: None,
@@ -345,5 +388,348 @@ impl<'a> View<'a> {
                 .unwrap_or_default(),
         };
         VisibleTarget { reference, stack }
+    }
+}
+
+impl<'a> View<'a> {
+    /// A controller sees what the controlled player may see in the game.
+    /// Outside-game cards are deliberately excluded at their own authority.
+    pub(crate) fn shares(&self, player: PlayerId) -> bool {
+        self.viewer == player || self.game.decision_controller(player) == self.viewer
+    }
+
+    /// Controlling a search grants the controller its private inspection.
+    pub(crate) fn can_inspect_selection(&self, decision: &Decision) -> bool {
+        match decision
+            .own_library_searcher()
+            .and_then(|searcher| self.game.library_search_controller(searcher))
+        {
+            Some(controller) => self.viewer == controller,
+            None => self.shares(decision.player()),
+        }
+    }
+
+    /// A library search may include public cards. Neither references nor
+    /// grouping of identical copies may disclose picks while it is pending.
+    pub(crate) fn hides_search_picks(&self, decision: &Decision) -> bool {
+        matches!(decision, Decision::SelectObjects { from: Some(domain), .. }
+            if domain.whole_zones().len() > 1 && domain.library_zone().is_some())
+            && !self.can_inspect_selection(decision)
+    }
+
+    /// Temporary native permission to inspect another player's hidden zones.
+    /// It ends with the search instruction and never depends on deck disclosure.
+    pub(crate) fn searches_private_zones(&self, owner: PlayerId) -> bool {
+        self.game
+            .state
+            .suspended_decision
+            .as_ref()
+            .is_some_and(|suspended| {
+                suspended.decisions().any(|decision| {
+                    matches!(decision, Decision::SearchNamed { owner: searched, .. }
+                    if *searched == owner && self.can_inspect_selection(decision))
+                })
+            })
+    }
+
+    /// A whole-zone inspection pins that zone while its caller is suspended.
+    /// A library-only selection grants no access to the opponent's hand.
+    pub(crate) fn inspects_zone(&self, owner: PlayerId, zone: ZoneType) -> bool {
+        matches!(zone, ZoneType::Hand | ZoneType::Library)
+            && (self.searches_private_zones(owner)
+                || self.game.state
+                    .suspended_decision
+                    .as_ref()
+                    .is_some_and(|suspended| {
+                        suspended.decisions().any(|decision| {
+                            matches!(decision, Decision::SelectObjects { from: Some(domain), .. }
+                                if domain.whole_zones().iter().any(|source| source.owner == owner && source.zone == zone)
+                                    && self.can_inspect_selection(decision))
+                                || matches!(decision, Decision::ExileLinked { player, owner: target_owner, zone: target_zone, .. }
+                                    if *target_owner == owner && *target_zone == zone
+                                        && self.shares(*player))
+                        })
+                    }))
+    }
+
+    pub(crate) fn sees_entire_hand(&self, owner: PlayerId) -> bool {
+        self.shares(owner)
+            || self.reveals_opponent_hand()
+            || self.inspects_zone(owner, ZoneType::Hand)
+    }
+
+    pub(super) fn reveals_opponent_hand(&self) -> bool {
+        self.game
+            .player_has(self.viewer, &Modification::SeesOpponentsHands)
+            || self.game.player_has(
+                self.game.next_player(self.viewer),
+                &Modification::HandRevealed,
+            )
+    }
+
+    pub(crate) fn drawn_this_turn(&self, object: ObjectId) -> bool {
+        self.game.state.turn.drawn_this_turn.contains(&object)
+            && self.shares(self.game.state[object].owner)
+    }
+
+    pub(crate) fn sees_library_top(&self, owner: PlayerId) -> bool {
+        match self.game.library_top_access_for(owner) {
+            LibraryTopAccess::Public => true,
+            LibraryTopAccess::Controller => self.shares(owner),
+            LibraryTopAccess::Hidden => false,
+        }
+    }
+
+    /// CR 708.5: whether `viewer`, or a seat whose information they share,
+    /// may look at the face-down creature `permanent`.
+    pub(crate) fn looks_at_opponent_face_down_creature(
+        &self,
+        permanent: &crate::state::permanent::Permanent,
+    ) -> bool {
+        if !self.game.may_have_board_feature(BoardFeature::Visibility) {
+            return false;
+        }
+        let may_look = self.game.with_layer_board(|board| {
+            (0..self.game.state.players.len()).any(|seat| {
+                let seat = PlayerId(seat);
+                seat != permanent.controller
+                    && self.shares(seat)
+                    && board.play_rules[seat.0].look_at_opponent_face_down_creatures
+            })
+        });
+        may_look
+            && self
+                .game
+                .lookup_current_permanent(permanent.object)
+                .is_ok_and(|id| self.game.characteristics(id).is_creature())
+    }
+
+    /// The definition `viewer` may learn for a battlefield permanent: what
+    /// `observed_source_definition` publishes, plus the printing behind a
+    /// face-down permanent when the viewer may look at it (CR 708.5), while
+    /// turning it face up shows it, or after the game ends (CR 708.9).
+    pub(crate) fn observed_permanent_definition(
+        &self,
+        permanent: &crate::state::permanent::Permanent,
+    ) -> Option<CardDefId> {
+        let object = &self.game.state[permanent.object];
+        if !object.is_face_down() {
+            return self.game.observed_source_definition(permanent.object);
+        }
+        if self.game.is_game_over() {
+            return object.retained_base().0.catalog_id();
+        }
+        // Announcing the special action shows the creature and its cost
+        // before the controller chooses which mana to spend.
+        use super::decision::{FrameCompletion, ResolutionRef};
+        let showing = self.game.state.suspended_decision.as_ref().is_some_and(|pending| {
+            pending.continuation().into_iter().any(|part| matches!(part, ResolutionRef::Frame(frame)
+                if matches!(frame.completion, FrameCompletion::TurnFaceUp(id) if id == permanent.object)))
+        });
+        (showing
+            || self.shares(permanent.controller)
+            || self.looks_at_opponent_face_down_creature(permanent))
+        .then(|| object.retained_base().0)
+    }
+
+    pub(crate) fn command_visible(&self, object: ObjectId) -> bool {
+        let record = &self.game.state[object];
+        !record.is_face_down() || record.owner == self.viewer
+            // CR 702.106e reveals the choice without turning the card face up.
+            || (self.game.is_game_over() && self.game.state.format.as_ref().is_none_or(|rules| rules.reveal_command_at_end)
+                && record.is_conspiracy_card())
+    }
+
+    /// `owner`'s face-down exiled cards hidden from `viewer`, in exile
+    /// order. The sampler further excludes exact captured subjects.
+    pub(crate) fn hidden_face_down_exile(&self, owner: PlayerId) -> Vec<ObjectId> {
+        self.game
+            .state
+            .zones
+            .zone_objects(ZoneType::Exile, owner)
+            .iter()
+            .copied()
+            .filter(|object| self.hides_exiled_card(*object))
+            .collect()
+    }
+
+    /// Whether `viewer` knows `owner`'s main deck and sideboard: always its
+    /// own, and the opponent's when that decklist is open.
+    pub(crate) fn decklist_known(&self, owner: PlayerId) -> bool {
+        owner == self.viewer || self.game.state.disclosure.is_open()
+    }
+
+    /// Public minimum counts. These never identify individual hand slots.
+    pub(crate) fn known_hand(&self, owner: PlayerId) -> &'a BTreeMap<CardDefId, u32> {
+        &self.game.state.knowledge.known_hand[owner.0]
+    }
+
+    pub(crate) fn library_facts(&self, owner: PlayerId) -> BTreeMap<usize, CardDefId> {
+        let knowledge = &self.game.state.knowledge.known_library[owner.0];
+        let mut facts = knowledge.public.clone();
+        let visible_top = self
+            .sees_library_top(owner)
+            .then(|| self.game.library_definition_at(owner, 0))
+            .flatten();
+        if self.shares(owner) {
+            let mut private = knowledge.own.clone();
+            if let Some(definition) = visible_top {
+                private.insert(0, definition);
+            }
+            LibraryKnowledge::bound(&mut private);
+            facts.extend(private);
+        } else {
+            if let Some(opponent) = &knowledge.opponent {
+                facts.extend(
+                    opponent
+                        .iter()
+                        .map(|(&position, &definition)| (position, definition)),
+                );
+            }
+            if let Some(definition) = visible_top {
+                facts.insert(0, definition);
+            }
+        }
+        facts
+    }
+
+    pub(in crate::flow) fn library_deal_facts(
+        &self,
+        owner: PlayerId,
+    ) -> BTreeMap<usize, CardDefId> {
+        let mut facts = self.library_facts(owner);
+        if self.shares(owner) {
+            if let Some(suspended) = &self.game.state.suspended_decision {
+                for (_, objects) in suspended
+                    .decisions()
+                    .filter_map(Decision::library_inspection)
+                    .filter(|(player, _)| *player == owner)
+                {
+                    facts.extend(self.game.library_positions_of(owner, objects));
+                }
+            }
+        }
+        let pending: Vec<_> = self
+            .inspected_library_movers()
+            .into_iter()
+            .filter(|object| {
+                self.game
+                    .state
+                    .zones
+                    .contains(*object, ZoneType::Library, owner)
+            })
+            .collect();
+        if !pending.is_empty() {
+            facts.extend(self.game.library_positions_of(owner, &pending));
+        }
+        if let Some(suspended) = &self.game.state.suspended_decision {
+            for decision in suspended.decisions() {
+                if let Decision::ChoosePile {
+                    owner: pile_owner,
+                    face_up,
+                    outcome: crate::flow::decision::PileOutcome::HandOrGraveyard,
+                    ..
+                } = decision
+                {
+                    if *pile_owner == owner {
+                        facts.extend(self.game.library_positions_of(owner, face_up));
+                    }
+                }
+            }
+        }
+        facts
+    }
+
+    /// Reserve distinct physical witnesses before dealing a hand or foretold
+    /// slots. Lowest-slot witnesses preserve the existing canonical convention.
+    pub(crate) fn reserve_library_facts(
+        &self,
+        owner: PlayerId,
+        pool: &mut Vec<ObjectId>,
+        commitments: &HiddenCommitments,
+    ) -> Option<Vec<(usize, ObjectId)>> {
+        if self.inspects_zone(owner, ZoneType::Library) {
+            let reserved: Vec<_> = self.game.library_from_top(owner).enumerate().collect();
+            pool.retain(|object| {
+                !self
+                    .game
+                    .state
+                    .zones
+                    .contains(*object, ZoneType::Library, owner)
+            });
+            return Some(reserved);
+        }
+        let mut reserved = Vec::new();
+        for (position, definition) in self.library_deal_facts(owner) {
+            let original = self.game.library_from_top(owner).nth(position)?;
+            if commitments.pins(original) {
+                if let Some(index) = pool.iter().position(|object| *object == original) {
+                    pool.remove(index);
+                }
+                reserved.push((position, original));
+                continue;
+            }
+            let index = pool
+                .iter()
+                .enumerate()
+                .filter(|(_, object)| {
+                    self.game.state[**object].retained_base().0 == definition
+                        && !commitments.pins(**object)
+                })
+                .min_by_key(|(_, object)| object.slot())
+                .map(|(index, _)| index)?;
+            reserved.push((position, pool.remove(index)));
+        }
+        Some(reserved)
+    }
+
+    pub(crate) fn library_knowledge_holds(&self) -> bool {
+        [PlayerId(0), PlayerId(1)].into_iter().all(|owner| {
+            self.library_facts(owner)
+                .into_iter()
+                .all(|(position, definition)| {
+                    self.game.library_definition_at(owner, position) == Some(definition)
+                })
+        })
+    }
+
+    /// Still-live captures whose exact subject is known to this viewer.
+    pub(crate) fn known_captures(&self) -> impl Iterator<Item = ObjectId> + 'a {
+        let (game, viewer) = (self.game, self.viewer);
+        game.captured_bindings()
+            .filter(move |binding| {
+                binding.known_to[viewer.0]
+                    && game.state.live(binding.object) == Some(binding.object)
+            })
+            .map(|binding| binding.object)
+    }
+
+    /// Library cards a pending batch moves after a private choice from a
+    /// looked-at prefix (`LibraryDeparture::Inspected`) whose chooser shares
+    /// information with `viewer`. They stay exact while replacements resolve.
+    pub(crate) fn inspected_library_movers(&self) -> Vec<ObjectId> {
+        let Some(suspended) = &self.game.state.suspended_decision else {
+            return Vec::new();
+        };
+        let mut movers = Vec::new();
+        for (frame, _) in suspended.callers() {
+            let Some(batch) = frame.batch.as_ref() else {
+                continue;
+            };
+            if !self.shares(frame.controller) {
+                continue;
+            }
+            for (object, from, _, entry) in batch.pending_movers() {
+                if from == ZoneType::Library
+                    && entry.library_departure == LibraryDeparture::Inspected
+                {
+                    movers.push(object);
+                }
+            }
+        }
+        if movers.is_empty() {
+            return movers;
+        }
+        self.game.live_sorted(movers.into_iter())
     }
 }

@@ -2854,20 +2854,6 @@ impl Game {
             .any(|id| self.permanent_matches_predicate(id, &army, Asker::Frame(frame)))
     }
 
-    /// Temporary native permission to inspect another player's hidden zones.
-    /// It ends with the search instruction and never depends on deck disclosure.
-    pub(crate) fn searches_private_zones(&self, viewer: PlayerId, owner: PlayerId) -> bool {
-        self.state
-            .suspended_decision
-            .as_ref()
-            .is_some_and(|suspended| {
-                suspended.decisions().any(|decision| {
-                    matches!(decision, Decision::SearchNamed { owner: searched, .. }
-                    if *searched == owner && self.can_inspect_selection(viewer, decision))
-                })
-            })
-    }
-
     /// Search permission reveals all cards in the searched zones only to
     /// the chooser; eligibility by name restricts actions, not information.
     pub(crate) fn named_search_objects(
@@ -9383,8 +9369,8 @@ mod event_result_tests {
                 [&library[2..3], &pair, &library[3..]].concat()
             );
             let check_order_knowledge = |branch: &Game, position: usize| {
-                let own = branch.library_facts(player, player);
-                let opponent = branch.library_facts(player, PlayerId(1));
+                let own = branch.view_for_seat(player).library_facts(player);
+                let opponent = branch.view_for_seat(PlayerId(1)).library_facts(player);
                 for (offset, object) in pair.iter().enumerate() {
                     assert_eq!(
                         own.get(&(position + offset)),

@@ -3,6 +3,7 @@
 
 #[cfg(test)]
 use crate::state::{
+    game_object::Target,
     permission::{PlayDuration, PlayTerms},
     zone::ZoneType,
 };
@@ -29,7 +30,6 @@ use crate::{
         game::{DivisionParent, Game, PendingChoice},
         payment::CostComponent,
         trigger::{DelayedTrigger, DelayedTriggerEvent, PendingTrigger},
-        view::VisibleTarget,
     },
     state::{
         ability::{
@@ -38,7 +38,7 @@ use crate::{
             TriggerRuleBody, TriggerSubject,
         },
         bound_program::BoundProgram,
-        game_object::{ObjectId, PlayerId, Target},
+        game_object::{ObjectId, PlayerId},
         mana::ManaCost,
         stack_object::StackObject,
     },
@@ -478,34 +478,6 @@ impl Game {
         definition.is_some_and(|definition| &definition.effects == effects)
     }
 
-    pub(crate) fn command_visible(&self, object: ObjectId, viewer: PlayerId) -> bool {
-        let record = &self.state[object];
-        !record.is_face_down() || record.owner == viewer
-            // CR 702.106e reveals the choice without turning the card face up.
-            || (self.is_game_over() && self.state.format.as_ref().is_none_or(|rules| rules.reveal_command_at_end)
-                && record.is_conspiracy_card())
-    }
-
-    pub(crate) fn visible_reference(&self, object: ObjectId, viewer: PlayerId) -> VisibleReference {
-        self.view_for_seat(viewer).reference(object)
-    }
-
-    pub(crate) fn object_reference(&self, object: ObjectId, viewer: PlayerId) -> VisibleReference {
-        self.view_for_seat(viewer).object_reference(object)
-    }
-
-    pub(crate) fn sees_printing(&self, object: ObjectId, viewer: PlayerId) -> bool {
-        self.view_for_seat(viewer).sees_printing(object)
-    }
-
-    pub(crate) fn target_reference(&self, target: Target, viewer: PlayerId) -> VisibleReference {
-        self.visible_target(target, viewer).reference
-    }
-
-    pub(crate) fn visible_target(&self, target: Target, viewer: PlayerId) -> VisibleTarget<'_> {
-        self.view_for_seat(viewer).target(target)
-    }
-
     /// The native observation owns the result. Nonacting viewers receive only
     /// public stack facts, never another player's announced private choices.
     pub fn continuation_frames(&self, viewer: PlayerId) -> Vec<ContinuationFrame> {
@@ -585,7 +557,7 @@ impl Game {
             ContinuationFrame {
                 kind: kind::SKIPPED_TURN_ACTION,
                 controller: action.controller.0,
-                source: self.object_reference(action.source, viewer),
+                source: self.view_for_seat(viewer).object_reference(action.source),
                 mode: Some(index),
                 program: program.tokens,
                 program_description: program.description,
@@ -910,7 +882,7 @@ impl Game {
                 frame.context = parent
                     .chosen()
                     .get(slots[*next])
-                    .map(|t| self.target_reference(*t, viewer));
+                    .map(|t| self.view_for_seat(viewer).target(*t).reference);
             }
             PendingChoice::AnnounceHybrid { .. } | PendingChoice::ActivationHybrid { .. } => {
                 frame.decision = obligation::ANNOUNCE_HYBRID;
@@ -1191,7 +1163,7 @@ mod tests {
             .scenario_force_battlefield(controller, "Forest", true)
             .unwrap();
         let forest = game.permanent_object(permanent).unwrap();
-        let before = game.visible_reference(forest, controller);
+        let before = game.view_for_seat(controller).reference(forest);
         game.scenario_clear_hand(controller);
         game.scenario_force_card_in_hand(controller, "Grim Haruspex")
             .unwrap();
@@ -1209,8 +1181,8 @@ mod tests {
             .unwrap();
         let alias = game.spell_on_stack(spell).unwrap().id.0 as i32;
         for viewer in [controller, game.next_player(controller)] {
-            assert_eq!(game.visible_reference(forest, viewer), before);
-            let reference = game.visible_reference(spell, viewer);
+            assert_eq!(game.view_for_seat(viewer).reference(forest), before);
+            let reference = game.view_for_seat(viewer).reference(spell);
             assert_eq!(reference.object, Some(alias));
             assert_eq!(
                 reference.definition,
@@ -1236,20 +1208,25 @@ mod tests {
             .unwrap();
         let reference = game.permanent_object(permanent).unwrap();
         assert!(game
-            .visible_reference(reference, PlayerId(0))
+            .view_for_seat(PlayerId(0))
+            .reference(reference)
             .object
             .is_some());
         let object_id = game.move_object(reference, ZoneType::Hand);
         assert!(game
-            .visible_reference(reference, PlayerId(0))
+            .view_for_seat(PlayerId(0))
+            .reference(reference)
             .object
             .is_none());
         assert!(game
-            .target_reference(Target::StackSpell(object_id), PlayerId(0))
+            .view_for_seat(PlayerId(0))
+            .target(Target::StackSpell(object_id))
+            .reference
             .object
             .is_none());
         assert!(game
-            .object_reference(object_id, PlayerId(1))
+            .view_for_seat(PlayerId(1))
+            .object_reference(object_id)
             .object
             .is_none());
     }

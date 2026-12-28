@@ -313,7 +313,12 @@ fn snapshot(
     committed_public: bool,
 ) -> DecisionReference {
     let visible = game.state.live(object).is_some()
-        && (committed_public || game.visible_reference(object, viewer).object.is_some());
+        && (committed_public
+            || game
+                .view_for_seat(viewer)
+                .reference(object)
+                .object
+                .is_some());
     if !visible {
         return DecisionReference {
             role: 0,
@@ -645,7 +650,10 @@ fn own_projection(
                         .latest_objects()
                         .find(|(object, _)| game.observed_object_id(*object).0 == appearance)
                         .is_some_and(|(object, _)| {
-                            game.visible_reference(object, actor).definition.is_some()
+                            game.view_for_seat(actor)
+                                .reference(object)
+                                .definition
+                                .is_some()
                         })
                 });
             if !entitled {
@@ -1353,7 +1361,8 @@ mod tests {
             .unwrap()
             .0;
         assert!(game
-            .visible_reference(hidden, PlayerId(0))
+            .view_for_seat(PlayerId(0))
+            .reference(hidden)
             .definition
             .is_none());
         let mut pending = pending_pass(&game).unwrap();

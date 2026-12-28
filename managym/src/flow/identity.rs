@@ -11,7 +11,7 @@ use crate::{agent::observation::visit_visible_cards, state::stack_object::StackO
 use crate::{
     agent::action::ActionSpace,
     cards::content_pack::default_content_pack,
-    flow::{decision::Decision, event::ObjectEventRef, game::Game},
+    flow::{event::ObjectEventRef, game::Game},
     state::{
         card::{CardDefId, ObjectDefinition, SpellProfile},
         effect::Modification,
@@ -175,35 +175,6 @@ impl Game {
                         .is_some_and(|permanent| permanent.object == object)
             })
             .ok_or(ObjectLookupError::WrongZone)
-    }
-
-    /// The definition `viewer` may learn for a battlefield permanent: what
-    /// `observed_source_definition` publishes, plus the printing behind a
-    /// face-down permanent when the viewer may look at it (CR 708.5), while
-    /// turning it face up shows it, or after the game ends (CR 708.9).
-    pub(crate) fn observed_permanent_definition(
-        &self,
-        viewer: PlayerId,
-        permanent: &crate::state::permanent::Permanent,
-    ) -> Option<CardDefId> {
-        let object = &self.state[permanent.object];
-        if !object.is_face_down() {
-            return self.observed_source_definition(permanent.object);
-        }
-        if self.is_game_over() {
-            return object.retained_base().0.catalog_id();
-        }
-        // Announcing the special action shows the creature and its cost
-        // before the controller chooses which mana to spend.
-        use super::decision::{FrameCompletion, ResolutionRef};
-        let showing = self.state.suspended_decision.as_ref().is_some_and(|pending| {
-            pending.continuation().into_iter().any(|part| matches!(part, ResolutionRef::Frame(frame)
-                if matches!(frame.completion, FrameCompletion::TurnFaceUp(id) if id == permanent.object)))
-        });
-        (showing
-            || self.shares_information(viewer, permanent.controller)
-            || self.looks_at_opponent_face_down_creature(viewer, permanent))
-        .then(|| object.retained_base().0)
     }
 
     /// A permanent's alias survives departure in last-known information. Each
@@ -594,36 +565,11 @@ impl Game {
             .then_some(controller)
     }
 
-    /// A library search may include public cards. Neither references nor
-    /// grouping of identical copies may disclose picks while it is pending.
-    pub(crate) fn hides_search_picks(&self, viewer: PlayerId, decision: &Decision) -> bool {
-        matches!(decision, Decision::SelectObjects { from: Some(domain), .. }
-            if domain.whole_zones().len() > 1 && domain.library_zone().is_some())
-            && !self.can_inspect_selection(viewer, decision)
-    }
-
-    /// Controlling a search grants the controller its private inspection.
-    pub(crate) fn can_inspect_selection(&self, viewer: PlayerId, decision: &Decision) -> bool {
-        match decision
-            .own_library_searcher()
-            .and_then(|searcher| self.library_search_controller(searcher))
-        {
-            Some(controller) => viewer == controller,
-            None => self.shares_information(viewer, decision.player()),
-        }
-    }
-
     pub(crate) fn action_space_chooser(&self, space: &ActionSpace) -> Option<PlayerId> {
         space
             .actions
             .first()
             .map(|action| self.decision_controller(action.player()))
-    }
-
-    /// A controller sees what the controlled player may see in the game.
-    /// Outside-game cards are deliberately excluded at their own authority.
-    pub(crate) fn shares_information(&self, viewer: PlayerId, player: PlayerId) -> bool {
-        viewer == player || self.decision_controller(player) == viewer
     }
 
     pub fn players_starting_with_active(&self) -> [PlayerId; 2] {
