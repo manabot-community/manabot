@@ -18,7 +18,7 @@ a54fb3de-0581-461e-be33-dc4f4d16a33e	slice-1-compositions	-	Thinking Cap
 fdbac0a7-18c0-48a5-a174-0d4d1473fd9c	slice-1-compositions	-	Wrench
 aa929252-5dcc-4c9b-9e7c-61d0bef98d6d	slice-2-counters-and-turn-count	-	Blood Spatter Analysis
 e4ecfccd-b8b4-4b18-b989-30de79b4971e	slice-2-counters-and-turn-count	-	Detective's Satchel
-fa2a275a-a28b-45cd-b8ca-a93247ff59bc	slice-2-counters-and-turn-count	-	Illicit Masquerade
+fa2a275a-a28b-45cd-b8ca-a93247ff59bc	slice-2-counters-and-turn-count	targets-exclude-triggering	Illicit Masquerade
 104565b1-2db8-4c01-ae3d-14087768be45	slice-3-disguise	-	Concealed Weapon
 e7b746c8-1b32-42ed-8328-4e16274209d8	slice-4-linked-evidence-and-bottom-of-library	-	Kylox's Voltstrider
 8186a992-9065-4a7f-bb00-1c20e01e8fb6	slice-5-mana-collect-evidence	-	Cryptex
