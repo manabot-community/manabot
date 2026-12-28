@@ -3198,6 +3198,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Morningtide's Light",
             "Mystifying Maze",
             "Nightblade Brigade",
+            "Niko, Light of Hope",
             "Nine-Lives Familiar",
             "Old Hob, Alleycat Blues",
             "Otherworldly Journey",
