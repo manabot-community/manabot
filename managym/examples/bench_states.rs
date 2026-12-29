@@ -3559,7 +3559,12 @@ fn run(
             continue;
         }
         let batch = (checkpoint == "resolve-batch" && layer == "step:resolve").then(|| {
-            if recipe.state == "woe-hylda" {
+            if matches!(
+                recipe.state.as_str(),
+                "otj-round" | "otj-round-plain" | "otj-carnage"
+            ) {
+                otj_instants::selection_path(&mut probe, index.unwrap(), recipe)
+            } else if recipe.state == "woe-hylda" {
                 woe_creatures::hylda_path(&mut root.fork().unwrap(), recipe.size)
             } else if matches!(recipe.state.as_str(), "miasma-discard" | "role-model-wipe") {
                 dsk_creatures::target_path(root, recipe.size)
