@@ -5189,6 +5189,51 @@ fn badlands_revival_returns_one_creature_and_one_permanent() {
     assert_eq!(zone_of(&s, forest), Some(ZoneType::Hand));
 }
 
+/// CR 110.4a, 115.3: "permanent card" excludes instants and sorceries, and the
+/// same creature card may be chosen for both targets.
+#[test]
+fn badlands_revival_second_target_is_a_permanent_card_and_may_repeat_the_first() {
+    use crate::support::{
+        game::plant_in_graveyard, inspect::offered_targets, play::resolve_everything,
+    };
+    let mut s = five_color_setup(&["Badlands Revival", "Gray Ogre", "Hell to Pay"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let instant = plant_in_graveyard(&mut s, 0, "Hell to Pay");
+    let spell = force_new_card_in_hand(&mut s, 0, "Badlands Revival");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    let offered = offered_targets(&s);
+    assert!(
+        offered.contains(&Target::GraveyardCard(ogre)),
+        "{offered:?}"
+    );
+    assert!(
+        !offered.contains(&Target::GraveyardCard(instant)),
+        "{offered:?}"
+    );
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    // The creature enters first; the hand move then finds it gone (CR 608.2b).
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
+}
+
+/// Both targets are optional (0-1 each): the spell casts with none.
+#[test]
+fn badlands_revival_casts_with_no_targets() {
+    use crate::support::play::resolve_everything;
+    let mut s = five_color_setup(&["Badlands Revival", "Gray Ogre"]);
+    let ogre = crate::support::game::plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let spell = force_new_card_in_hand(&mut s, 0, "Badlands Revival");
+    cast_card(&mut s, spell);
+    while s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
+
 /// Hell to Pay: excess damage makes that many tapped Treasures.
 #[test]
 fn hell_to_pay_makes_tapped_treasures_for_excess_damage() {
@@ -5582,10 +5627,8 @@ fn rush_of_dread_halves_round_up() {
 #[test]
 fn rush_of_dread_offers_tokens_to_the_sacrifice() {
     use crate::support::{game::clear_hand, play::resolve_everything};
-    let mut s = crate::support::game::five_color_setup_counts(&[
-        ("Rush of Dread", 1),
-        ("Gray Ogre", 1),
-    ]);
+    let mut s =
+        crate::support::game::five_color_setup_counts(&[("Rush of Dread", 1), ("Gray Ogre", 1)]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let token = s
         .game_mut()
