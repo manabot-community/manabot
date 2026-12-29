@@ -3764,21 +3764,153 @@ fn thunder_lasso_attack_trigger_may_target_a_tapped_creature() {
     assert!(offered_targets(&s).contains(&Target::Permanent(wurm)));
 }
 
-/// Rakish Crew triggers once for each outlaw that dies at the same time.
+/// Rakish Crew triggers once for each outlaw that dies as it leaves the
+/// battlefield (CR 603.10a): a Pernicious Deed destroys both Crews and both
+/// Mercenaries simultaneously.
 #[test]
 fn rakish_crew_triggers_for_each_outlaw_dying_simultaneously() {
-    let mut s = five_color_setup(&["Rakish Crew", "Wrath of God"]);
+    use crate::support::play::{choose_mode, pay_rest};
+    let mut s = five_color_setup(&["Rakish Crew", "Pernicious Deed"]);
+    let deed = s.force_permanent_on_battlefield(0, "Pernicious Deed");
     enter_and_settle(&mut s, "Rakish Crew");
     enter_and_settle(&mut s, "Rakish Crew");
     assert_eq!(s.battlefield_permanents_named(0, MERCENARY).len(), 2);
-    s.set_player_mana_pool(0, "2WW");
-    cast(&mut s, "Wrath of God");
-    spend_colorless(&mut s);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, deed, 0);
+    choose_mode(&mut s, 3);
+    pay_rest(&mut s);
     settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Rakish Crew").is_empty());
     assert!(s.battlefield_permanents_named(0, MERCENARY).is_empty());
-    // Each of the two Crews triggers for both Mercenaries.
+    // Each of the two Crews sees both Mercenaries die.
     s.assert_life(1, 16);
     s.assert_life(0, 24);
+}
+
+/// Double Down copies a kindred spell with an outlaw creature type: Crib Swap's
+/// changeling makes it every creature type.
+#[test]
+fn double_down_copies_a_kindred_outlaw_spell() {
+    let mut s = five_color_setup(&["Double Down", "Crib Swap", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Double Down");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "2W");
+    cast(&mut s, "Crib Swap");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2,
+        "the copy joins the cast spell"
+    );
+}
+
+/// The token a copy of a permanent spell becomes is not "created" (ruling):
+/// Doubling Season does not double it and Staff of the Storyteller ignores it.
+#[test]
+fn double_down_copy_becoming_a_token_is_not_created() {
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&[
+        "Double Down",
+        "Forsaken Miner",
+        "Doubling Season",
+        "Staff of the Storyteller",
+    ]);
+    s.force_permanent_on_battlefield(0, "Double Down");
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    let staff = s.force_permanent_on_battlefield(0, "Staff of the Storyteller");
+    s.set_player_mana_pool(0, "B");
+    cast(&mut s, "Forsaken Miner");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let miners = s.battlefield_permanents_named(0, "Forsaken Miner");
+    let tokens = miners
+        .iter()
+        .filter(|&&m| crate::support::inspect::observed(&s, m).is_token)
+        .count();
+    assert_eq!((miners.len(), tokens), (2, 1));
+    assert_eq!(
+        crate::support::inspect::counters_of(&s, staff, CounterKind::Story),
+        0
+    );
+}
+
+/// Creatures that dealt first-strike damage and then lose first strike deal no
+/// regular combat damage (CR 510.4).
+#[test]
+fn at_knifepoint_leaving_after_first_strike_damage_deals_no_second_damage() {
+    use crate::support::play::attack_with;
+    use managym::flow::turn::StepKind;
+    let mut s = crate::support::game::combat_priority_setup(&[
+        "At Knifepoint",
+        "Forsaken Miner",
+        "Disenchant",
+    ]);
+    let knife = s.force_permanent_on_battlefield(0, "At Knifepoint");
+    let miner = s.force_permanent_on_battlefield(0, "Forsaken Miner");
+    crate::support::game::clear_summoning_sickness(&mut s, miner);
+    let disenchant = force_new_card_in_hand(&mut s, 0, "Disenchant");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, miner);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    s.assert_life(1, 18);
+    s.set_player_mana_pool(0, "1W");
+    cast_card(&mut s, disenchant);
+    target(&mut s, &[Target::Permanent(knife)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "At Knifepoint")
+        .is_empty());
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 18);
+}
+
+/// A Vehicle that has attacked stays attacking after losing haste (CR 506.4).
+#[test]
+fn mobile_homestead_keeps_attacking_after_the_mount_leaves() {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with};
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Mobile Homestead", "Gray Ogre", "Caustic Bronco", "Shock"]);
+    let home = s.force_permanent_on_battlefield(0, "Mobile Homestead");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let bronco = s.force_permanent_on_battlefield(0, "Caustic Bronco");
+    clear_summoning_sickness(&mut s, ogre);
+    crate::support::game::pin_library_top(&mut s, 0, &["Forest"]);
+    let ability = s.game().characteristics(home).activated_abilities.len() - 1;
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    activate(&mut s, home, ability);
+    for _ in 0..4 {
+        if s.action_space().kind != ActionSpaceKind::LookAndSelect {
+            break;
+        }
+        choose(&mut s, |a| {
+            matches!(a, Action::SelectCard { .. } | Action::PayCost { .. })
+        });
+    }
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, home);
+    for _ in 0..8 {
+        match s.action_space().kind {
+            ActionSpaceKind::LookAndSelect => {
+                choose(&mut s, |a| matches!(a, Action::SelectCard { .. }))
+            }
+            ActionSpaceKind::Modal => {
+                choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }))
+            }
+            _ => break,
+        }
+    }
+    settle(&mut s);
+    s.set_player_mana_pool(0, "R");
+    let shock = force_new_card_in_hand(&mut s, 0, "Shock");
+    cast_card(&mut s, shock);
+    target(&mut s, &[Target::Permanent(bronco)]);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 17);
 }
 
 /// A spell that was countered was still cast, so High Noon forbids another.
