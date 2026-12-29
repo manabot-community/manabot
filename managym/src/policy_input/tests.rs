@@ -15235,3 +15235,118 @@ fn turn_face_up_x_projects_to_both_seats_and_the_policy_input() {
     });
     assert!(!game.state[object].is_face_down());
 }
+
+#[test]
+fn turn_face_up_x_survives_cold_replay_in_both_policy_layouts() {
+    use crate::{
+        agent::env::{Env, GameSnapshot, RestoreOptions},
+        flow::state_edit::{CardDestination, GameStateEdit},
+    };
+
+    fn slot(env: &Env, matches: impl Fn(&Action) -> bool) -> Option<usize> {
+        env.game
+            .as_ref()?
+            .action_space()?
+            .actions
+            .iter()
+            .position(matches)
+    }
+    fn drain_taps(env: &mut Env, limit: usize) {
+        for _ in 0..limit {
+            let Some(tap) = slot(env, |a| matches!(a, Action::TapForMana { .. })) else {
+                break;
+            };
+            env.step(tap as i64).unwrap();
+        }
+    }
+
+    let deck = BTreeMap::from([
+        ("Plains".to_owned(), 36),
+        ("Aurelia's Vindicator".to_owned(), 4),
+    ]);
+    let mut setup = GameSetup::from(vec![
+        PlayerConfig::new("caster", deck.clone()),
+        PlayerConfig::new("opponent", deck),
+    ]);
+    setup.mana_payment = [ManaPayment::Auto; 2];
+    let mut env = Env::new(811, false, false);
+    env.reset(setup).unwrap();
+    env.step(0).unwrap();
+    env.step(0).unwrap();
+    let mut edits = vec![
+        GameStateEdit::ClearHand { player: 0 },
+        GameStateEdit::MoveCard {
+            player: 0,
+            name: "Aurelia's Vindicator".into(),
+            zone: None,
+            to: CardDestination::Hand,
+        },
+    ];
+    edits.extend((0..10).map(|_| GameStateEdit::MoveToBattlefield {
+        player: 0,
+        name: "Plains".into(),
+        zone: None,
+        controller: None,
+        ready: true,
+        tapped: false,
+        attached_to: None,
+    }));
+    env.edit_game_state(edits).unwrap();
+    for _ in 0..10 {
+        if let Some(cast) = slot(&env, |a| {
+            matches!(
+                a,
+                Action::CastSpell {
+                    profile: SpellProfile::FaceDown,
+                    ..
+                }
+            )
+        }) {
+            env.step(cast as i64).unwrap();
+            break;
+        }
+        let pass = slot(&env, pass_priority).unwrap();
+        env.step(pass as i64).unwrap();
+    }
+    drain_taps(&mut env, 3);
+    for _ in 0..4 {
+        if slot(&env, |a| matches!(a, Action::TurnFaceUp { .. })).is_some() {
+            break;
+        }
+        let pass = slot(&env, pass_priority).unwrap();
+        env.step(pass as i64).unwrap();
+    }
+    let turn = slot(&env, |a| matches!(a, Action::TurnFaceUp { .. })).unwrap();
+    env.step(turn as i64).unwrap();
+    assert!(matches!(
+        env.game.as_ref().unwrap().pending_choice,
+        Some(crate::flow::game::PendingChoice::TurnFaceUpX { .. })
+    ));
+
+    let json = env.snapshot().unwrap().to_replay_json().unwrap();
+    let mut restored = GameSnapshot::from_replay_json(&json)
+        .unwrap()
+        .restore(RestoreOptions::default())
+        .unwrap();
+    for frames in [false, true] {
+        assert_eq!(
+            env.policy_input(64, frames).unwrap(),
+            restored.policy_input(64, frames).unwrap()
+        );
+    }
+    for branch in [&mut env, &mut restored] {
+        let two = slot(branch, |a| matches!(a, Action::ChooseMode { mode: 2, .. })).unwrap();
+        branch.step(two as i64).unwrap();
+        drain_taps(branch, 6);
+    }
+    assert_eq!(
+        env.state_digest().unwrap(),
+        restored.state_digest().unwrap()
+    );
+    for frames in [false, true] {
+        assert_eq!(
+            env.policy_input(64, frames).unwrap(),
+            restored.policy_input(64, frames).unwrap()
+        );
+    }
+}
