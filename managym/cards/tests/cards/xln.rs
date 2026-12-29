@@ -1580,7 +1580,7 @@ mod skulduggery {
         inspect::observed,
         play::{cast, settle},
     };
-    use managym::state::game_object::Target;
+    use managym::state::{game_object::Target, zone::ZoneType};
 
     /// Both targets are chosen on cast; each gets its own half of the effect.
     #[test]
@@ -1596,5 +1596,46 @@ mod skulduggery {
         settle(&mut s);
         assert_eq!(observed(&s, mine).power, 3);
         assert_eq!(observed(&s, theirs).power, 1);
+    }
+
+    /// CR 601.2c: without a creature you control and one you don't, there is no
+    /// legal pair of targets, so the spell cannot be cast.
+    #[test]
+    fn requires_both_targets_to_cast() {
+        use crate::support::play::castable;
+        for (mine, theirs) in [(true, false), (false, true), (false, false), (true, true)] {
+            let mut s = five_color_setup(&["Skulduggery", "Gray Ogre"]);
+            if mine {
+                s.force_permanent_on_battlefield(0, "Gray Ogre");
+            }
+            if theirs {
+                s.force_permanent_on_battlefield(1, "Gray Ogre");
+            }
+            let spell = crate::support::game::force_new_card_in_hand(&mut s, 0, "Skulduggery");
+            assert_eq!(castable(&mut s, spell), mine && theirs, "{mine} {theirs}");
+        }
+    }
+
+    /// CR 608.2b: when one target is gone on resolution the spell still affects
+    /// the other.
+    #[test]
+    fn resolves_for_the_surviving_target() {
+        for mine_leaves in [false, true] {
+            let mut s = five_color_setup(&["Skulduggery", "Gray Ogre"]);
+            let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            cast(&mut s, "Skulduggery");
+            assert!(s.choose_target(Target::Permanent(mine)));
+            assert!(s.choose_target(Target::Permanent(theirs)));
+            let gone = if mine_leaves { mine } else { theirs };
+            let object = s.game().permanent_object(gone).unwrap();
+            crate::support::game::move_card(&mut s, object, ZoneType::Graveyard);
+            settle(&mut s);
+            if mine_leaves {
+                assert_eq!(observed(&s, theirs).power, 1);
+            } else {
+                assert_eq!(observed(&s, mine).power, 3);
+            }
+        }
     }
 }

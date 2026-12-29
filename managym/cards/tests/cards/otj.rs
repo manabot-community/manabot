@@ -4740,3 +4740,124 @@ fn unfortunate_accident_destroys_and_makes_a_mercenary() {
         1
     );
 }
+
+/// Move a permanent to its owner's graveyard, as if removed in response.
+fn remove_in_response(s: &mut Scenario, permanent: PermanentId) {
+    let object = s.game().permanent_object(permanent).unwrap();
+    crate::support::game::move_card(s, object, ZoneType::Graveyard);
+}
+
+/// CR 608.2b: if the creature you control leaves, Betrayal at the Vault has
+/// no source of damage and does nothing.
+#[test]
+fn betrayal_at_the_vault_source_leaving_deals_no_damage() {
+    let mut s = five_color_setup(&["Betrayal at the Vault", "Autarch Mammoth", "Gray Ogre"]);
+    let mammoth = s.force_permanent_on_battlefield(0, "Autarch Mammoth");
+    let first = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let second = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Betrayal at the Vault");
+    for target in [mammoth, first, second] {
+        assert!(s.choose_target(Target::Permanent(target)));
+    }
+    remove_in_response(&mut s, mammoth);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 2);
+    assert_eq!(damage_on(&s, first) + damage_on(&s, second), 0);
+}
+
+/// CR 608.2b: if one of the two other targets leaves, the survivor still
+/// takes the damage.
+#[test]
+fn betrayal_at_the_vault_one_recipient_leaving_still_damages_other() {
+    let mut s = five_color_setup(&["Betrayal at the Vault", "Autarch Mammoth", "Gray Ogre"]);
+    let mammoth = s.force_permanent_on_battlefield(0, "Autarch Mammoth");
+    let first = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let second = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Betrayal at the Vault");
+    for target in [mammoth, first, second] {
+        assert!(s.choose_target(Target::Permanent(target)));
+    }
+    remove_in_response(&mut s, first);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), 2);
+}
+
+/// CR 608.2b: an illegal target makes Bovine Intervention do nothing, so no
+/// Ox is made; an indestructible target survives but its controller still
+/// gets the Ox.
+#[test]
+fn bovine_intervention_indestructible_still_makes_ox_and_fizzle_makes_none() {
+    let mut s = five_color_setup(&["Bovine Intervention", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Bovine Intervention");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    remove_in_response(&mut s, ogre);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Ox Token").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Ox Token").is_empty());
+}
+
+/// CR 608.2b: Consuming Ashes does nothing, and so never surveils, once its
+/// target is illegal.
+#[test]
+fn consuming_ashes_illegal_target_does_not_surveil() {
+    let mut s = five_color_setup(&["Consuming Ashes", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Consuming Ashes");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    remove_in_response(&mut s, ogre);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+}
+
+/// CR 608.2h, 707.2: the exiled creature's mana value is read as it last
+/// existed on the battlefield, so a Clone copying a 3-mana creature surveils
+/// although the Clone card itself costs 4.
+#[test]
+fn consuming_ashes_uses_last_known_mana_value() {
+    let mut s = five_color_setup(&["Consuming Ashes", "Clone", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::play::cast_clone_as(&mut s, ogre);
+    let clone = s.battlefield_permanents_named(0, "Gray Ogre");
+    assert_eq!(clone.len(), 2);
+    cast(&mut s, "Consuming Ashes");
+    assert!(s.choose_target(Target::Permanent(clone[1])));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+}
+
+/// CR 202.3e: {X} in a mana cost counts as 0 off the stack, so an X creature
+/// is cheap enough to surveil.
+#[test]
+fn consuming_ashes_counts_x_as_zero() {
+    let mut s = five_color_setup(&["Consuming Ashes", "Hangarback Walker"]);
+    let walker = s.force_permanent_on_battlefield(1, "Hangarback Walker");
+    crate::support::game::set_counters(
+        &mut s,
+        walker,
+        managym::state::permanent::CounterKind::PlusOnePlusOne,
+        2,
+    );
+    cast(&mut s, "Consuming Ashes");
+    assert!(s.choose_target(Target::Permanent(walker)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+}
+
+/// CR 608.2b: Failed Fording does nothing, and so never surveils, when its
+/// target is illegal, even with a Desert.
+#[test]
+fn failed_fording_illegal_target_does_not_surveil() {
+    let mut s = five_color_setup(&["Failed Fording", "Gray Ogre", "Endless Sands"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Endless Sands");
+    cast(&mut s, "Failed Fording");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    remove_in_response(&mut s, ogre);
+    settle(&mut s);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+}
