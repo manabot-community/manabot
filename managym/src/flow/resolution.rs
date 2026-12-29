@@ -3522,6 +3522,7 @@ impl Game {
                     .results()
                     .moved_from
                     .iter()
+                    .rev()
                     .filter_map(|departure| self.object_lki(departure.object))
                     .find_map(|lki| (lki.object.slot() == object.slot()).then_some(lki.controller))
             })
