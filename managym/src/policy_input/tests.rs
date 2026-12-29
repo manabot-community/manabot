@@ -6126,6 +6126,130 @@ fn input_projects_damage_received_this_turn_when_the_roster_reads_it() {
     }
 }
 
+/// CR 601.2a: spells cast from hand reach the model as their own count only
+/// when a card in the game reads it (Emergent Haunting), under both frame
+/// layouts, and a cast from exile does not count.
+#[test]
+fn input_projects_spells_cast_from_hand_when_the_roster_reads_it() {
+    use crate::flow::turn::RecordedCast;
+    use crate::state::ability::TurnCount;
+    use crate::state::card::SpellProfile;
+    let player = PlayerId(0);
+    for reads in [false, true] {
+        let mut names = vec!["Gray Ogre"];
+        if reads {
+            names.push("Emergent Haunting");
+        }
+        let mut game = priority_fixture_with_decklists(&names, DecklistMode::Open);
+        let ogre = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let object = game.permanent_object(ogre).unwrap();
+        for (outside_hand, ordinal) in [(false, 0), (true, 1), (false, 2)] {
+            game.state.record_cast(
+                player,
+                RecordedCast {
+                    object,
+                    profile: SpellProfile::Front,
+                    outside_hand,
+                    ordinal,
+                },
+            );
+        }
+        game.scenario_refresh_priority().unwrap();
+        let mut expected = program(&TurnCount::SpellsCastFromHand).unwrap();
+        expected.extend(number(2));
+        for card_frames in [false, true] {
+            let input = admitted_input(&game, card_frames);
+            let carriers = input
+                .nodes
+                .iter()
+                .filter(|node| node.programs.contains(&expected))
+                .count();
+            assert_eq!(carriers, usize::from(reads), "reader present: {reads}");
+        }
+    }
+}
+
+/// CR 702.122a: the creatures that crewed a Vehicle this turn reach the model
+/// as a number, even after a crewer has left, only when a card in the game
+/// reads it (Luxurious Locomotive), under both frame layouts.
+#[test]
+fn input_projects_crewers_this_turn_when_the_roster_reads_it() {
+    let player = PlayerId(0);
+    let definition = default_content_pack().definition_id("Gray Ogre").unwrap();
+    for reads in [false, true] {
+        let mut names = vec!["Gray Ogre", "Gray Ogre", "Gray Ogre"];
+        if reads {
+            names.push("Luxurious Locomotive");
+        }
+        let mut game = priority_fixture_with_decklists(&names, DecklistMode::Open);
+        let vehicle = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let crewer = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let (vehicle, crewer) = (
+            game.permanent_object(vehicle).unwrap(),
+            game.permanent_object(crewer).unwrap(),
+        );
+        game.state.turn.record_crew(crewer, vehicle);
+        game.state.turn.record_crew(crewer, vehicle);
+        let other = game
+            .scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+            .unwrap();
+        let other = game.permanent_object(other).unwrap();
+        game.state.turn.record_crew(crewer, other);
+        // The departed crewer still counts, but its own crew history stays
+        // with the old appearance when it returns (CR 400.7).
+        let departed = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let departed = game.permanent_object(departed).unwrap();
+        game.state.turn.record_crew(departed, vehicle);
+        game.state.turn.record_crew(crewer, departed);
+        let gone = game.move_object(departed, ZoneType::Graveyard);
+        let returned = game.move_object(gone, ZoneType::Battlefield);
+        game.scenario_refresh_priority().unwrap();
+        let counts = game.state.turn.crewer_counts(game.history_reads());
+        for object in [vehicle, other, crewer, departed, returned] {
+            assert_eq!(
+                counts(object),
+                if reads {
+                    game.state.turn.crewers_of(object)
+                } else {
+                    0
+                }
+            );
+        }
+        let obs = Observation::for_player(&game, player);
+        for (rows, objects) in [
+            (&obs.agent_permanents, &[vehicle, crewer, returned][..]),
+            (&obs.opponent_permanents, &[other][..]),
+        ] {
+            assert_eq!(rows.len(), objects.len());
+            for (row, &object) in rows.iter().zip(objects) {
+                assert_eq!(row.crewers_this_turn, counts(object));
+            }
+        }
+        for card_frames in [false, true] {
+            let input = admitted_input(&game, card_frames);
+            for count in [1, 2] {
+                let expected = fact(TextTerm::CrewersThisTurn, number(count));
+                let carriers = input
+                    .nodes
+                    .iter()
+                    .filter(|node| {
+                        node.definition == Some(definition.0) && node.programs.contains(&expected)
+                    })
+                    .count();
+                assert_eq!(carriers, usize::from(reads), "reader present: {reads}");
+            }
+        }
+    }
+}
+
 /// CR 120.2: the damage log reaches the model only when a card in the game
 /// reads it (Ojer Axonil's Temple of Power), under both frame layouts, summed
 /// per (seat, combat, colors) on each seat's node, and a search fork keeps it.
@@ -7254,8 +7378,9 @@ fn every_player_history_bit_emits_a_distinct_input_fact() {
     };
     use std::{collections::HashSet, sync::Arc};
 
-    let mut game = priority_fixture(&[]);
+    let mut game = priority_fixture(&["Gray Ogre"]);
     let seat = PlayerId(1);
+    let cast_object = hand_card(&mut game, PlayerId(0), "Gray Ogre");
     let turn = &mut game.state.turn;
     turn.history[seat.0] = PlayerTurnHistory {
         bent: Bending::ALL.iter().fold(0, |bits, &kind| bits | kind as u8),
@@ -7263,9 +7388,16 @@ fn every_player_history_bit_emits_a_distinct_input_fact() {
     };
     let casts = Arc::make_mut(&mut turn.casts);
     casts.unidentified[seat.0] = 1;
+    // A spell cast from hand, which the from-hand count reads (CR 601.2a).
+    casts.this_turn[seat.0].push(crate::flow::turn::RecordedCast {
+        object: cast_object,
+        profile: crate::state::card::SpellProfile::Front,
+        outside_hand: false,
+        ordinal: 0,
+    });
     casts.previous = Some(Arc::new(CompletedTurn {
         active_player: PlayerId(0),
-        casts: Default::default(),
+        casts: casts.this_turn.clone(),
         unidentified: casts.unidentified,
         history: turn.history,
     }));

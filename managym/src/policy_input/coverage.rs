@@ -338,6 +338,7 @@ coverage!(PLAYER, PlayerData {
     turn_history => Program,
     noncombat_damage_taken_last_turn => Derived("previous-turn NoncombatDamageTaken count"),
     spells_cast => Derived("current SpellsCast count"),
+    spells_cast_from_hand => Derived("current SpellsCastFromHand count"),
     spells_cast_last_turn => Derived("previous-turn SpellsCast count"),
     extra_turns => Term(TextTerm::ExtraTurn),
     extra_turns_begun => Term(TextTerm::ExtraTurnsBegun),
@@ -421,6 +422,7 @@ coverage!(PERMANENT, PermanentData {
     activation_resolutions => Term(TextTerm::AbilityResolved),
     dealt_damage_this_turn => Term(TextTerm::DealtDamageThisTurn),
     damage_received_this_turn => Term(TextTerm::DamageReceivedThisTurn),
+    crewers_this_turn => Term(TextTerm::CrewersThisTurn),
     has_dealt_damage => Term(TextTerm::HasDealtDamage),
     has_dealt_damage_this_turn => Term(TextTerm::HasDealtDamageThisTurn),
     tapped_this_turn => Term(TextTerm::TappedThisTurn),
@@ -620,7 +622,7 @@ fn every_object_history_bit_maps_to_a_input_fact() {
                     CombatDamageSource.word(),
                 ]
             }
-            HistoryMask::CREWED => vec![AnswerLabel::Crewed.word()],
+            HistoryMask::CREWED => vec![AnswerLabel::Crewed.word(), CrewersThisTurn.word()],
             HistoryMask::GRAVEYARD_ARRIVAL => {
                 vec![
                     PutIntoGraveyardThisTurn.word(),

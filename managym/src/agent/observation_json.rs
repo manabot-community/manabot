@@ -1264,6 +1264,10 @@ pub(super) struct WirePermanentData {
     /// Total damage dealt to it this turn (CR 120.3), when a card reads it.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub damage_received_this_turn: u32,
+    /// Creatures that crewed it this turn (CR 702.122a), departed crewers
+    /// included, when a card reads it.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub crewers_this_turn: u32,
     /// It has dealt damage since entering, when tracked by the match.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub has_dealt_damage: bool,
@@ -1503,6 +1507,7 @@ impl TryFrom<WirePermanentData> for PermanentData {
             cast_with: w.cast_with,
             dealt_damage_this_turn: w.dealt_damage_this_turn,
             damage_received_this_turn: w.damage_received_this_turn,
+            crewers_this_turn: w.crewers_this_turn,
             has_dealt_damage: w.has_dealt_damage,
             has_dealt_damage_this_turn: w.has_dealt_damage_this_turn,
             tapped_this_turn: w.tapped_this_turn,
@@ -1627,6 +1632,7 @@ impl Serialize for PermanentData {
             cast_with: self.cast_with.clone(),
             dealt_damage_this_turn: self.dealt_damage_this_turn,
             damage_received_this_turn: self.damage_received_this_turn,
+            crewers_this_turn: self.crewers_this_turn,
             has_dealt_damage: self.has_dealt_damage,
             has_dealt_damage_this_turn: self.has_dealt_damage_this_turn,
             tapped_this_turn: self.tapped_this_turn,
