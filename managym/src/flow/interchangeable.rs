@@ -1178,9 +1178,9 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                     self.mark_object(card);
                 }
             }
-            GameEvent::Voted { object, .. } | GameEvent::CardCycled { object, .. } => {
-                self.mark_object(*object)
-            }
+            GameEvent::Voted { object, .. }
+            | GameEvent::CardCycled { object, .. }
+            | GameEvent::CardPlotted { object, .. } => self.mark_object(*object),
             GameEvent::CrewsOrSaddles {
                 creature, target, ..
             } => {

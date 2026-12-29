@@ -1899,6 +1899,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::Once { .. } => "TriggerCondition::Once",
         TriggerCondition::Expend(_) => "TriggerCondition::Expend",
         TriggerCondition::YouCycleThis => "TriggerCondition::YouCycleThis",
+        TriggerCondition::BecomesPlotted => "TriggerCondition::BecomesPlotted",
         TriggerCondition::YouCastThis => "TriggerCondition::YouCastThis",
         TriggerCondition::ChosenPlayerLoses => "TriggerCondition::ChosenPlayerLoses",
         TriggerCondition::State(_) => "TriggerCondition::State",
@@ -1978,6 +1979,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             TriggerCondition::dies(this()),
         ]),
         TriggerCondition::YouCycleThis,
+        TriggerCondition::BecomesPlotted,
         TriggerCondition::TurnedFaceUp {
             subject: this(),
             by: Default::default(),

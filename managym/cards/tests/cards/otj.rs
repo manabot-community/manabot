@@ -871,6 +871,48 @@ fn outcaster_trailblazer_plots_then_casts_free_on_a_later_turn() {
     assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
 }
 
+/// CR 702.170e, 603.3a: plotting Aloe Alchemist from hand is a special action
+/// that cannot be responded to, then its exile trigger uses the stack.
+#[test]
+fn aloe_alchemist_plot_triggers_from_exile_and_pumps_target() {
+    let mut s = five_color_unfunded_setup(&["Aloe Alchemist", "Bear Cub"]);
+    let bear = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let card = in_hand(&mut s, 0, "Aloe Alchemist");
+    s.set_player_mana_pool(0, "1G");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::choose(
+        &mut s,
+        |a| matches!(a, Action::Plot { object, .. } if *object == card),
+    );
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    target(&mut s, &[Target::Permanent(bear)]);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "trigger is on the stack"
+    );
+    settle(&mut s);
+    let c = s.game().characteristics(bear);
+    assert_eq!((c.power, c.toughness), (5, 4));
+    assert!(keywords(&s, bear).has(Keyword::Trample));
+}
+
+/// CR 702.170e: an opponent's Aven Interrupter plots the card, and its owner
+/// controls the resulting trigger.
+#[test]
+fn aloe_alchemist_plotted_by_opponents_aven_interrupter_triggers_for_owner() {
+    let mut s = five_color_setup(&["Aloe Alchemist", "Bear Cub", "Aven Interrupter"]);
+    let bear = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let aloe = plot_with_aven(&mut s, "Aloe Alchemist");
+    assert_eq!(zone_of(&s, aloe), Some(ZoneType::Exile));
+    target(&mut s, &[Target::Permanent(bear)]);
+    let top = s.game().state.stack_objects.last().unwrap();
+    assert_eq!(top.controller(), PlayerId(0));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(bear).power, 5);
+}
+
 /// Resolve the real ETB against an already-cast spell, with the opponent
 /// taking priority and casting Aven Interrupter in response.
 fn aven_interrupt(s: &mut Scenario, spell: Target) {

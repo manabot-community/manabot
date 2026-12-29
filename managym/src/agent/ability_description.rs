@@ -537,6 +537,7 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
         TriggerCondition::Expend(amount) => format!("Whenever you expend {amount}"),
         TriggerCondition::YouCastThis => "When you cast this spell".into(),
         TriggerCondition::YouCycleThis => "When you cycle this card".into(),
+        TriggerCondition::BecomesPlotted => "When this card becomes plotted".into(),
         TriggerCondition::ChosenPlayerLoses => "When the chosen player loses the game".into(),
         TriggerCondition::State(condition) => {
             format!("When {}", condition_text("this", condition))

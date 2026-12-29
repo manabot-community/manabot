@@ -3506,6 +3506,7 @@ impl Observation {
             | GameEvent::AttackersUnblocked { .. }
             | GameEvent::BlocksAssigned(_)
             | GameEvent::CardCycled { .. }
+            | GameEvent::CardPlotted { .. }
             | GameEvent::CrewsOrSaddles { .. }
             | GameEvent::StepStarted { .. } => Vec::new(),
         }

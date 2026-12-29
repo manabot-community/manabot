@@ -552,6 +552,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventMask {
         }
         TriggerCondition::ControlChanged { .. } => EventMask::of(EventKind::ControlChanged),
         TriggerCondition::YouCycleThis => EventMask::of(EventKind::CardCycled),
+        TriggerCondition::BecomesPlotted => EventMask::of(EventKind::CardPlotted),
         TriggerCondition::Attacks { .. } => EventMask::of(EventKind::AttackersDeclared),
         TriggerCondition::AttacksUnblocked { .. } => EventMask::of(EventKind::AttackersUnblocked),
         TriggerCondition::CrewsOrSaddles { .. } => EventMask::of(EventKind::CrewsOrSaddles),
@@ -3126,7 +3127,8 @@ impl Game {
             GameEvent::LoyaltyAbilityActivated { player, .. }
             | GameEvent::CrimeCommitted { player }
             | GameEvent::AbilityActivated { player, .. }
-            | GameEvent::CardCycled { player, .. } => Some(*player),
+            | GameEvent::CardCycled { player, .. }
+            | GameEvent::CardPlotted { owner: player, .. } => Some(*player),
             GameEvent::LifeChanged { player, .. } => Some(*player),
             GameEvent::DamageDealt {
                 target: DamageTarget::Player(player),
@@ -4630,11 +4632,24 @@ impl Game {
             }
             _ => self.indexed_sources(EventMask::for_event(event.kind())),
         };
-        if let GameEvent::CardCycled { object, player, .. } = event {
+        // Cycling and plotting triggers function off the battlefield, so the
+        // index doesn't hold them; the event names the one source to offer.
+        let off_battlefield = match event {
+            GameEvent::CardCycled { object, player, .. } => {
+                Some((object, player, TriggerCondition::YouCycleThis))
+            }
+            GameEvent::CardPlotted { object, owner } => {
+                Some((object, owner, TriggerCondition::BecomesPlotted))
+            }
+            _ => None,
+        };
+        if let Some((object, player, wanted)) = off_battlefield {
             if let Ok(card) = self.state.object(*object) {
-                if card.abilities.iter().any(|ability| {
-                    matches!(ability.condition.leaf(), TriggerCondition::YouCycleThis)
-                }) {
+                if card
+                    .abilities
+                    .iter()
+                    .any(|ability| *ability.condition.leaf() == wanted)
+                {
                     sources.push(TriggerSourceSnapshot {
                         object: *object,
                         controller: *player,
@@ -5053,6 +5068,9 @@ impl Game {
                 source_was_on_battlefield,
                 event,
             ),
+            (TriggerCondition::BecomesPlotted, GameEvent::CardPlotted { object, owner }) => {
+                *object == source_object && *owner == source_controller
+            }
             (TriggerCondition::YouCycleThis, GameEvent::CardCycled { object, player, .. }) => {
                 *object == source_object && *player == source_controller
             }
