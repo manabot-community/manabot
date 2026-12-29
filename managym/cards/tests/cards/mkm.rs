@@ -9571,7 +9571,141 @@ fn kellan_destroys_an_artifact_and_draws_only_for_its_own() {
         attack_with(&mut s, kellan);
         assert!(s.choose_target(Target::Permanent(clue)));
         resolve_everything(&mut s);
-        assert!(s.battlefield_permanents_named(owner, "Clue Token").is_empty());
+        assert!(s
+            .battlefield_permanents_named(owner, "Clue Token")
+            .is_empty());
         assert_eq!(hand(&s, 0).len(), cards + draws);
     }
+}
+
+/// Hedge Whisperer's evidence ability turns a land into a 5/5 green Plant Boar
+/// haste creature that is still a land.
+#[test]
+fn hedge_whisperer_animates_a_land_while_tapped() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        inspect::{keywords, tapped},
+    };
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&["Hedge Whisperer", "Forest", "Glint Weaver"]);
+    let whisperer = put_onto_battlefield(&mut s, 0, "Hedge Whisperer");
+    clear_summoning_sickness(&mut s, whisperer);
+    let forest = put_onto_battlefield(&mut s, 0, "Forest");
+    let fuel = plant_in_graveyard(&mut s, 0, "Glint Weaver");
+    s.set_player_mana_pool(0, "3G");
+    activate(&mut s, whisperer, 0);
+    assert!(s.choose_target(Target::Permanent(forest)));
+    select_card(&mut s, fuel);
+    crate::support::play::pay_rest(&mut s);
+    resolve_everything(&mut s);
+    let c = s.game().characteristics(forest);
+    assert!(c.types.is_creature() && c.types.is_land());
+    assert_eq!((c.power, c.toughness), (5, 5));
+    assert!(keywords(&s, forest).has(Keyword::Haste));
+    assert!(tapped(&s, whisperer));
+    assert_eq!(zone_of(&s, fuel), Some(ZoneType::Exile));
+}
+
+/// Judith gives the spell deathtouch and lifelink, or makes an Imp whose death
+/// costs each opponent 2.
+#[test]
+fn judith_grants_the_spell_keywords_or_makes_an_imp() {
+    use crate::support::play::choose_mode;
+
+    let mut s = five_color_setup(&[
+        "Judith, Carnage Connoisseur",
+        "Izoni, Center of the Web",
+        "Lightning Bolt",
+    ]);
+    put_onto_battlefield(&mut s, 0, "Judith, Carnage Connoisseur");
+    let big = put_onto_battlefield(&mut s, 1, "Izoni, Center of the Web");
+    s.set_player_mana_pool(0, "R");
+    let life = s.life(0);
+    cast_owned(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(big)));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(1, "Izoni, Center of the Web")
+        .is_empty());
+    assert_eq!(s.life(0), life + 3);
+
+    let mut s = five_color_setup(&["Judith, Carnage Connoisseur", "Lightning Bolt"]);
+    put_onto_battlefield(&mut s, 0, "Judith, Carnage Connoisseur");
+    s.set_player_mana_pool(0, "R");
+    cast_owned(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    let imp = s.battlefield_permanents_named(0, "Imp Token")[0];
+    let opp = s.life(1);
+    s.set_player_mana_pool(0, "R");
+    cast_owned(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(imp)));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Imp Token").is_empty());
+    assert_eq!(s.life(1), opp - 2);
+}
+
+/// Glint Weaver splits three counters across its targets, then gains life
+/// equal to the greatest toughness among creatures its controller controls.
+#[test]
+fn glint_weaver_distributes_counters_then_gains_life() {
+    use crate::support::play::enter_until_target;
+
+    let mut s = five_color_setup(&[
+        "Glint Weaver",
+        "Izoni, Center of the Web",
+        "Novice Inspector",
+    ]);
+    let big = put_onto_battlefield(&mut s, 0, "Izoni, Center of the Web");
+    let small = put_onto_battlefield(&mut s, 0, "Novice Inspector");
+    let life = s.life(0);
+    enter_until_target(&mut s, "Glint Weaver");
+    assert!(s.choose_target(Target::Permanent(big)));
+    assert!(s.choose_target(Target::Permanent(small)));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    resolve_everything(&mut s);
+    assert_eq!(counters(&s, big) + counters(&s, small), 3);
+    assert!(counters(&s, big) >= 1 && counters(&s, small) >= 1);
+    assert_eq!(s.life(0), life + 4 + counters(&s, big));
+}
+
+/// Izoni makes two Spiders for evidence 4 and turns four tokens into cards.
+#[test]
+fn izoni_collects_evidence_for_spiders_and_sacrifices_four_tokens() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        inspect::hand,
+    };
+
+    let mut s = five_color_setup(&[
+        "Izoni, Center of the Web",
+        "Glint Weaver",
+        "Novice Inspector",
+    ]);
+    let fuel = plant_in_graveyard(&mut s, 0, "Glint Weaver");
+    let izoni = put_onto_battlefield(&mut s, 0, "Izoni, Center of the Web");
+    clear_summoning_sickness(&mut s, izoni);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, fuel);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, fuel), Some(ZoneType::Exile));
+    assert_eq!(s.battlefield_permanents_named(0, "Spider Token").len(), 2);
+
+    // Four tokens: two Spiders and two Clues.
+    s.game_mut().create_token("token.clue", PlayerId(0));
+    s.game_mut().create_token("token.clue", PlayerId(0));
+    let (cards, life) = (hand(&s, 0).len(), s.life(0));
+    activate(&mut s, izoni, 0);
+    crate::support::play::select_cost_cards(&mut s);
+    resolve_everything(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Spider Token").is_empty());
+    assert_eq!(hand(&s, 0).len(), cards + 2);
+    assert_eq!(s.life(0), life + 2);
 }

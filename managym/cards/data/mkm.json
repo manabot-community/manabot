@@ -3149,6 +3149,60 @@
     "text_box": "Flying\nWhen this creature enters, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")\nWhenever you sacrifice an artifact, put a +1/+1 counter on this creature."
   },
   {
+    "key": "mkm.glint_weaver",
+    "scryfall_id": "c8eff4d0-67ad-4900-b33d-605659b59161",
+    "name": "Glint Weaver",
+    "mana_cost": "{5}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Spider"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["reach"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 3,
+                "division": 3
+              },
+              "effects": [
+                {
+                  "effect": "PutCounters",
+                  "on": "Targets",
+                  "kind": "plus_one_plus_one",
+                  "amount": "TargetDivision"
+                }
+              ]
+            },
+            {
+              "effect": "GainLife",
+              "amount": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  }
+                },
+                "property": "Toughness",
+                "aggregate": "Max"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Reach\nWhen this creature enters, distribute three +1/+1 counters among one, two, or three target creatures, then you gain life equal to the greatest toughness among creatures you control."
+  },
+  {
     "key": "mkm.gravestone_strider",
     "scryfall_id": "1f952d8d-c089-432c-822a-8ef1e605ae38",
     "name": "Gravestone Strider",
@@ -3384,6 +3438,71 @@
     ],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
     "text_box": "({T}: Add {G} or {U}.)\nThis land enters tapped.\nWhen this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
+  },
+  {
+    "key": "mkm.hedge_whisperer",
+    "scryfall_id": "4627adcd-ace7-4777-a7e6-fc80ac6b9dfe",
+    "name": "Hedge Whisperer",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Druid", "Detective"],
+    "power": 0,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}, {"CollectEvidence": 4}],
+        "mana_cost": "{3}{G}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Land"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": "BecomeCreature",
+                "duration": "WhileSourceTapped"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"AddSubtypes": ["Plant", "Boar"]},
+                "duration": "WhileSourceTapped"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"SetColors": ["Green"]},
+                "duration": "WhileSourceTapped"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"SetBasePt": {"power": 5, "toughness": 5}},
+                "duration": "WhileSourceTapped"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"AddKeywords": ["haste"]},
+                "duration": "WhileSourceTapped"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "statics": ["MayNotUntap"],
+    "text_box": "You may choose not to untap this creature during your untap step.\n{3}{G}, {T}, Collect evidence 4: Target land you control becomes a 5/5 green Plant Boar creature with haste for as long as this creature remains tapped. It's still a land. Activate only as a sorcery. (To collect evidence 4, exile cards with total mana value 4 or greater from your graveyard.)"
   },
   {
     "key": "mkm.hide_in_plain_sight",
@@ -3816,6 +3935,60 @@
     "text_box": "Return target creature card from your graveyard to the battlefield. Suspect it. (It has menace and can't block.)"
   },
   {
+    "key": "mkm.izoni_center_of_the_web",
+    "scryfall_id": "70ea66cd-587a-4ca9-9ca8-d7d2046bfbed",
+    "name": "Izoni, Center of the Web",
+    "mana_cost": "{4}{B}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Detective"],
+    "power": 5,
+    "toughness": 4,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"CollectEvidence": 4},
+              "if_paid": [
+                {"effect": "CreateToken", "token": "token.spider_2_1_bg_reach_menace", "count": 2}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"CollectEvidence": 4},
+              "if_paid": [
+                {"effect": "CreateToken", "token": "token.spider_2_1_bg_reach_menace", "count": 2}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "count": 4, "predicate": {"token": true}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "Surveil", "count": 2},
+          {"effect": "DrawCards", "count": 2},
+          {"effect": "GainLife", "amount": 2}
+        ]
+      }
+    ],
+    "text_box": "Menace\nWhenever Izoni enters or attacks, you may collect evidence 4. If you do, create two 2/1 black and green Spider creature tokens with reach and menace.\nSacrifice four tokens: Surveil 2, then draw two cards. You gain 2 life."
+  },
+  {
     "key": "mkm.jaded_analyst",
     "scryfall_id": "2807dcfb-d99c-483b-835f-2606eae4bd30",
     "name": "Jaded Analyst",
@@ -3847,6 +4020,44 @@
       }
     ],
     "text_box": "Defender\nWhenever you draw your second card each turn, this creature loses defender and gains vigilance until end of turn."
+  },
+  {
+    "key": "mkm.judith_carnage_connoisseur",
+    "scryfall_id": "3eaa19ce-cace-499e-8b23-ef9e56b23700",
+    "name": "Judith, Carnage Connoisseur",
+    "mana_cost": "{3}{B}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Shaman"],
+    "power": 3,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+          },
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "ApplyContinuous",
+                    "affected": "Triggering",
+                    "modification": {"AddKeywords": ["deathtouch", "lifelink"]},
+                    "duration": "EndOfTurn"
+                  }
+                ],
+                [{"effect": "CreateToken", "token": "token.imp_2_2_r_dies_damage_2", "count": 1}]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Whenever you cast an instant or sorcery spell, choose one —\n• That spell gains deathtouch and lifelink.\n• Create a 2/2 red Imp creature token with \"When this token dies, it deals 2 damage to each opponent.\""
   },
   {
     "key": "mkm.kaya_spirits_justice",
