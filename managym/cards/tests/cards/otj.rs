@@ -4060,3 +4060,43 @@ fn stop_cold_keeps_the_permanent_tapped_through_its_controllers_untap() {
     s.advance_to_active_step(1, StepKind::Upkeep);
     assert!(crate::support::inspect::tapped(&s, ring), "untapped");
 }
+
+/// Mystical Tether's flash permission costs {2} more, and only at instant
+/// speed; the spell's mana value stays 3.
+#[test]
+fn mystical_tether_needs_its_surcharge_only_when_cast_at_instant_speed() {
+    use crate::support::{game::move_from_library, inspect::can_cast};
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Mystical Tether"]);
+    let card = move_from_library(&mut s, 0, "Mystical Tether", ZoneType::Hand);
+    s.set_player_mana_pool(0, "2W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.set_player_mana_pool(0, "2W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, card), "{{2}}{{W}} cannot pay the surcharge");
+    s.set_player_mana_pool(0, "4W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, card));
+    cast_card(&mut s, card);
+    assert_eq!(top_spell(&s).spent.total(), 5);
+    let mut sorcery = five_color_unfunded_setup(&["Mystical Tether"]);
+    let card = move_from_library(&mut sorcery, 0, "Mystical Tether", ZoneType::Hand);
+    sorcery.set_player_mana_pool(0, "2W");
+    sorcery.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&sorcery, card), "sorcery speed pays no surcharge");
+}
+
+/// Abraded Bluffs pays a real {R} cost and a real {W} cost.
+#[test]
+fn abraded_bluffs_pays_real_red_and_white_costs() {
+    for (cost, spell) in [("R", "Shock"), ("W", "Savannah Lions")] {
+        let mut s = five_color_unfunded_setup(&["Abraded Bluffs", spell]);
+        let bluffs = s.force_permanent_on_battlefield(0, "Abraded Bluffs");
+        let id = force_new_card_in_hand(&mut s, 0, spell);
+        s.set_player_mana_pool(0, "");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(castable(&mut s, id), "{cost}: Bluffs taps for it");
+        let _ = bluffs;
+    }
+}
