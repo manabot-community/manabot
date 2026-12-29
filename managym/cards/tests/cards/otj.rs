@@ -5,7 +5,7 @@ use crate::support::{
     inspect::{counters, now, offered_targets, top_spell, zone_of},
     play::{
         activate, cast, cast_card, cast_profile, cast_profiles, castable, choose, enter_and_settle,
-        resolve_top, select_card, settle, spend_colorless,
+        resolve_top, select_card, settle, settle_answering_may, spend_colorless,
     },
 };
 use managym::{
@@ -3096,7 +3096,261 @@ fn mystical_tether_exiles_an_opposing_creature() {
     cast(&mut s, "Mystical Tether");
     spend_colorless(&mut s);
     resolve_top(&mut s);
+    if s.action_space().kind == ActionSpaceKind::OrderTriggers {
+        s.step_action(0);
+    }
     assert!(s.choose_target(Target::Permanent(wurm)));
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}
+
+const MERCENARY: &str = "Mercenary Token";
+
+/// High Noon: each player can't cast more than one spell each turn; its
+/// sacrifice ability deals 5 damage.
+#[test]
+fn high_noon_limits_each_player_to_one_spell_and_can_be_sacrificed_for_five() {
+    let mut s = five_color_setup(&["High Noon", "Lightning Bolt", "Shock"]);
+    let noon = s.force_permanent_on_battlefield(0, "High Noon");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    let shock = force_new_card_in_hand(&mut s, 0, "Shock");
+    s.set_player_mana_pool(0, "RR");
+    assert!(castable(&mut s, bolt));
+    cast_card(&mut s, bolt);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "RR");
+    assert!(!castable(&mut s, shock), "second spell this turn");
+    s.set_player_mana_pool(0, "4R");
+    activate(&mut s, noon, 0);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 20 - 3 - 5);
+    s.set_player_mana_pool(0, "R");
+    assert!(castable(&mut s, shock), "High Noon is gone");
+}
+
+/// Brimstone Roundup makes a Mercenary on exactly the second spell each turn.
+#[test]
+fn brimstone_roundup_makes_a_mercenary_on_the_second_spell_only() {
+    let mut s = five_color_setup(&["Brimstone Roundup", "Lightning Bolt", "Shock", "Opt"]);
+    s.force_permanent_on_battlefield(0, "Brimstone Roundup");
+    for (i, name) in ["Lightning Bolt", "Shock", "Opt"].into_iter().enumerate() {
+        s.set_player_mana_pool(0, "RU");
+        let id = force_new_card_in_hand(&mut s, 0, name);
+        cast_card(&mut s, id);
+        if name != "Opt" {
+            target(&mut s, &[Target::Player(PlayerId(1))]);
+        }
+        settle(&mut s);
+        let expected = usize::from(i >= 1);
+        assert_eq!(s.battlefield_permanents_named(0, MERCENARY).len(), expected);
+    }
+}
+
+/// Rakish Crew makes a Mercenary and drains when an outlaw you control dies.
+#[test]
+fn rakish_crew_makes_a_mercenary_and_drains_when_an_outlaw_dies() {
+    let mut s = five_color_setup(&["Rakish Crew", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Rakish Crew");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
+    crate::support::play::move_and_settle(&mut s, ogre_card, ZoneType::Graveyard);
+    s.assert_life(1, 20);
+    let crew = enter_and_settle(&mut s, "Rakish Crew");
+    let _ = crew;
+    let mercs = s.battlefield_permanents_named(0, MERCENARY);
+    assert_eq!(mercs.len(), 1);
+    let merc = crate::support::inspect::card_of(&s, mercs[0]);
+    crate::support::play::move_and_settle(&mut s, merc, ZoneType::Graveyard);
+    s.assert_life(1, 18);
+    s.assert_life(0, 22);
+}
+
+/// Lassoed by the Law exiles an opposing nonland permanent and makes a
+/// Mercenary; the exiled card returns when it leaves.
+#[test]
+fn lassoed_by_the_law_exiles_until_it_leaves_and_makes_a_mercenary() {
+    let mut s = five_color_setup(&["Lassoed by the Law", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let card = crate::support::inspect::card_of(&s, wurm);
+    s.set_player_mana_pool(0, "3W");
+    cast(&mut s, "Lassoed by the Law");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    if s.action_space().kind == ActionSpaceKind::OrderTriggers {
+        s.step_action(0);
+    }
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert_eq!(s.battlefield_permanents_named(0, MERCENARY).len(), 1);
+    let lasso = s.battlefield_permanents_named(0, "Lassoed by the Law")[0];
+    let lasso_card = crate::support::inspect::card_of(&s, lasso);
+    crate::support::play::move_and_settle(&mut s, lasso_card, ZoneType::Graveyard);
+    assert_eq!(s.battlefield_permanents_named(1, "Craw Wurm").len(), 1);
+}
+
+/// Boom Box destroys one artifact, one creature and one land at once.
+#[test]
+fn boom_box_destroys_an_artifact_a_creature_and_a_land() {
+    let mut s = five_color_unfunded_setup(&["Boom Box", "Sol Ring", "Craw Wurm", "Forest"]);
+    let bx = s.force_permanent_on_battlefield(0, "Boom Box");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let land = s.force_permanent_on_battlefield(1, "Forest");
+    s.set_player_mana_pool(0, "6");
+    activate(&mut s, bx, 0);
+    target(
+        &mut s,
+        &[
+            Target::Permanent(ring),
+            Target::Permanent(wurm),
+            Target::Permanent(land),
+        ],
+    );
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Craw Wurm").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Forest").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Boom Box").is_empty());
+}
+
+/// Stop Cold taps the enchanted permanent, strips its abilities and keeps it
+/// from untapping.
+#[test]
+fn stop_cold_taps_and_strips_abilities() {
+    let mut s = five_color_setup(&["Stop Cold", "Sol Ring"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.set_player_mana_pool(0, "3U");
+    cast(&mut s, "Stop Cold");
+    assert!(s.choose_target(Target::Permanent(ring)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(crate::support::inspect::tapped(&s, ring));
+    assert!(s
+        .game()
+        .characteristics(ring)
+        .activated_abilities
+        .is_empty());
+}
+
+/// Thunder Lasso attaches on entering and gives +1/+1.
+#[test]
+fn thunder_lasso_attaches_when_it_enters() {
+    let mut s = five_color_setup(&["Thunder Lasso", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    s.set_player_mana_pool(0, "2W");
+    cast(&mut s, "Thunder Lasso");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(wurm).pt(), (7, 5));
+}
+
+/// Intimidation Campaign drains and draws, then may return to hand on a crime.
+#[test]
+fn intimidation_campaign_drains_draws_and_returns_on_a_crime() {
+    let mut s = five_color_setup(&["Intimidation Campaign", "Lightning Bolt"]);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    let id = enter_and_settle(&mut s, "Intimidation Campaign");
+    s.assert_life(1, 19);
+    s.assert_life(0, 21);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Lightning Bolt");
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    settle_answering_may(&mut s, true);
+    assert_eq!(zone_of(&s, now(&s, id)), Some(ZoneType::Hand));
+}
+
+/// At Knifepoint: outlaws have first strike on your turn; a crime makes a
+/// Mercenary once each turn.
+#[test]
+fn at_knifepoint_gives_outlaws_first_strike_and_makes_one_mercenary_a_turn() {
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["At Knifepoint", "Forsaken Miner", "Gray Ogre", "Shock"]);
+    s.force_permanent_on_battlefield(0, "At Knifepoint");
+    let miner = s.force_permanent_on_battlefield(0, "Forsaken Miner");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(s
+        .game()
+        .characteristics(miner)
+        .keywords
+        .has(Keyword::FirstStrike));
+    assert!(!s
+        .game()
+        .characteristics(ogre)
+        .keywords
+        .has(Keyword::FirstStrike));
+    for _ in 0..2 {
+        s.set_player_mana_pool(0, "R");
+        let id = force_new_card_in_hand(&mut s, 0, "Shock");
+        cast_card(&mut s, id);
+        target(&mut s, &[Target::Player(PlayerId(1))]);
+        settle(&mut s);
+    }
+    assert_eq!(s.battlefield_permanents_named(0, MERCENARY).len(), 1);
+}
+
+/// Double Down copies an outlaw spell; the copy of a permanent spell is a token.
+#[test]
+fn double_down_copies_an_outlaw_spell_but_not_others() {
+    let mut s = five_color_setup(&["Double Down", "Forsaken Miner", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Double Down");
+    s.set_player_mana_pool(0, "B");
+    cast(&mut s, "Forsaken Miner");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Forsaken Miner").len(), 2);
+    s.set_player_mana_pool(0, "2R");
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+}
+
+/// Mobile Homestead: Crew 2, 3/3, and a land on top enters tapped when it attacks.
+#[test]
+fn mobile_homestead_puts_a_top_land_onto_the_battlefield_when_it_attacks() {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with};
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Mobile Homestead", "Gray Ogre", "Forest"]);
+    let home = s.force_permanent_on_battlefield(0, "Mobile Homestead");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, home);
+    clear_summoning_sickness(&mut s, ogre);
+    crate::support::game::pin_library_top(&mut s, 0, &["Forest"]);
+    let lands = s.battlefield_permanents_named(0, "Forest").len();
+    let ability = s.game().characteristics(home).activated_abilities.len() - 1;
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    activate(&mut s, home, ability);
+    for _ in 0..4 {
+        if s.action_space().kind != ActionSpaceKind::LookAndSelect {
+            break;
+        }
+        choose(&mut s, |a| {
+            matches!(a, Action::SelectCard { .. } | Action::PayCost { .. })
+        });
+    }
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, home);
+    for _ in 0..8 {
+        match s.action_space().kind {
+            ActionSpaceKind::LookAndSelect => {
+                choose(&mut s, |a| matches!(a, Action::SelectCard { .. }))
+            }
+            ActionSpaceKind::Modal => {
+                choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }))
+            }
+            _ => break,
+        }
+    }
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), lands + 1);
 }
