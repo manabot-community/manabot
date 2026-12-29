@@ -14938,6 +14938,55 @@ mod creatures_part_four {
         }
     }
 
+    /// Sharp-Eyed Rookie, Snarling Gorehound and Wispdrinker Vampire read an
+    /// entrant's stats as it enters, counting counters it enters with (rulings
+    /// 5f105ac73695, 44ffd5205edd, 6874109b9579). Ascendant Packleader is
+    /// 2/1 and enters as 3/2 while its controller has a mana value 4+ permanent.
+    fn packleader_enters(watcher: &str, angel: bool) -> Scenario {
+        let mut s = five_color_setup(&[watcher, "Ascendant Packleader", "Serra Angel"]);
+        if angel {
+            s.force_permanent_on_battlefield(0, "Serra Angel");
+        }
+        s.force_permanent_on_battlefield(0, watcher);
+        enters(&mut s, 0, "Ascendant Packleader");
+        s
+    }
+
+    #[test]
+    fn sharp_eyed_rookie_counts_counters_an_entrant_enters_with() {
+        for angel in [false, true] {
+            let s = packleader_enters("Sharp-Eyed Rookie", angel);
+            let rookie = s.battlefield_permanents_named(0, "Sharp-Eyed Rookie")[0];
+            assert_eq!(counters(&s, rookie), i32::from(angel), "angel={angel}");
+        }
+    }
+
+    #[test]
+    fn wispdrinker_vampire_counts_counters_an_entrant_enters_with() {
+        // Wispdrinker itself has mana value 4, so Packleader enters as 3/2.
+        let s = packleader_enters("Wispdrinker Vampire", false);
+        assert_eq!((s.life(0), s.life(1)), (20, 20));
+    }
+
+    #[test]
+    fn snarling_gorehound_counts_counters_an_entrant_enters_with() {
+        for angel in [true, false] {
+            let mut s = five_color_setup(&["Snarling Gorehound", "Ascendant Packleader", "Serra Angel"]);
+            if angel {
+                s.force_permanent_on_battlefield(0, "Serra Angel");
+            }
+            s.force_permanent_on_battlefield(0, "Snarling Gorehound");
+            let id = crate::support::inspect::library_card(&s, 0, "Ascendant Packleader");
+            crate::support::game::move_card(&mut s, id, ZoneType::Battlefield);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            if angel {
+                settle(&mut s);
+            } else {
+                crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+            }
+        }
+    }
+
     /// Sharp-Eyed Rookie rechecks on resolution with the entrant's last
     /// known information when it left in response (ruling d839ce49b1a7).
     #[test]
