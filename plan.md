@@ -329,3 +329,7 @@ _(Populated by `card-implement`, `card-review`, and `compress` with tested commi
 ## Pass 8 log
 - Goblin Maskmaker authored (30/32): `PrintedTarget.face_down` (predicate.rs) fed by `CastChoices::matches_spell` (profile == FaceDown) and by object path in statics.rs; 3 tests in `mod face_down_spell_discount` (end of mkm.rs) pass. Branch is a creature spell: test must reach PostcombatMain after attacking.
 - Remaining: Fugitive Codebreaker (CostSubject::ThisDisguise in turn_up_mana_costs), Incinerator (CollectEvidenceX; largest); then open witnesses + handoff checks. Deferred: fmt/clippy/wider mkm:: run.
+
+## Pass 9 log
+- Fugitive Codebreaker authored (31/32). `CostSubject::ThisDisguise` priced in `Game::turn_up_mana_costs` via `price_special_action` (now `pub(super)`); manifest/cloak mana-cost turn-up is unmodified. 3/3 in `mod fugitive_codebreaker_disguise_cost` (own instants/sorceries only; {R} floor holds). Not yet tested: cloaked Codebreaker, Dress Down ability loss. `cargo fmt` also reformatted triggers.rs/mkm.rs.
+- Remaining: Incinerator of the Guilty (CollectEvidenceX; largest), open witnesses, handoff checks.
