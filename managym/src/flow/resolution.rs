@@ -3707,7 +3707,11 @@ impl Game {
             (Modification::BlockRequirement(attacker), _) => {
                 use crate::state::effect::RequiredAttacker;
                 let attacker = match attacker.as_ref() {
-                    RequiredAttacker::Object(selector) => *self.select(selector, frame).first()?,
+                    RequiredAttacker::Object(selector) => {
+                        let attacker = *self.select(selector, frame).first()?;
+                        self.state.permanent_of(attacker)?;
+                        attacker
+                    }
                     RequiredAttacker::Exact(_) => return None,
                 };
                 Modification::BlockRequirement(Box::new(RequiredAttacker::Exact(attacker)))

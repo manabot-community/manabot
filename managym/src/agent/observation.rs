@@ -1287,6 +1287,14 @@ impl ContinuousEffectData {
                 .map(|text| text.replace("the chosen player", &game.state.players[player.0].name));
             return;
         }
+        if let Some(attacker) = effect.modification.required_attacker() {
+            let name = game.observed_object_name(attacker);
+            self.description = self
+                .description
+                .take()
+                .map(|text| text.replace("the chosen attacker", &name));
+            return;
+        }
         let Modification::Replacement(replacement) = &effect.modification else {
             return;
         };
