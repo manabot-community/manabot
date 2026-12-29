@@ -13143,4 +13143,60 @@ mod creatures_part_four {
             assert_eq!((s.life(0), s.life(1)), life, "seat {seat}");
         }
     }
+    /// Rune-Brand Juggler can sacrifice itself (suspected) to pay for its own
+    /// ability; the cost is paid, so -5/-5 still resolves.
+    #[test]
+    fn rune_brand_juggler_sacrifices_itself_to_pay_its_own_ability() {
+        let mut s = five_color_setup(&["Rune-Brand Juggler", "Hill Giant"]);
+        let juggler = s.force_permanent_on_battlefield(0, "Rune-Brand Juggler");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        s.game_mut().state.permanents[juggler]
+            .as_mut()
+            .unwrap()
+            .set_designation(managym::state::permanent::Designation::Suspected, true);
+        s.advance_to_active_step(0, StepKind::Main);
+        s.set_player_mana_pool(0, "3BR");
+        activate(&mut s, juggler, 0);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert!(s.game().state.permanents[juggler].is_none(), "sacrificed");
+        assert!(s.game().state.permanents[giant].is_none(), "-5/-5 kills it");
+    }
+
+    /// Sanctuary Wall taps the target and, if the stun counter is accepted,
+    /// stuns both the target and itself.
+    #[test]
+    fn sanctuary_wall_stuns_target_and_itself_when_accepted() {
+        use crate::support::inspect::{counters_of, tapped};
+        let mut s = five_color_setup(&["Sanctuary Wall", "Hill Giant"]);
+        let wall = s.force_permanent_on_battlefield(0, "Sanctuary Wall");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        clear_summoning_sickness(&mut s, wall);
+        s.advance_to_active_step(0, StepKind::Main);
+        s.set_player_mana_pool(0, "2W");
+        activate(&mut s, wall, 0);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert!(tapped(&s, giant));
+        assert_eq!(counters_of(&s, giant, CounterKind::Stun), 1);
+        assert_eq!(counters_of(&s, wall, CounterKind::Stun), 1);
+    }
+
+    /// Trostani grants vigilance for a hybrid mana.
+    #[test]
+    fn trostani_grants_vigilance_until_end_of_turn() {
+        let mut s = five_color_setup(&["Trostani, Three Whispers", "Hill Giant"]);
+        let trostani = s.force_permanent_on_battlefield(0, "Trostani, Three Whispers");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.advance_to_active_step(0, StepKind::Main);
+        s.set_player_mana_pool(0, "G");
+        activate(&mut s, trostani, 1);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert!(s
+            .game()
+            .characteristics(giant)
+            .keywords
+            .has(managym::state::card::Keyword::Vigilance));
+    }
 }
