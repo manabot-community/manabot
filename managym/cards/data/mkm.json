@@ -7762,6 +7762,53 @@
     "text_box": "When this creature dies, it deals 2 damage to any target.\nDisguise {2}{B/R}{B/R} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)"
   },
   {
+    "key": "mkm.sharp_eyed_rookie",
+    "scryfall_id": "3d5d4788-a970-4e09-89a1-740eca9331d9",
+    "name": "Sharp-Eyed Rookie",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Detective"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            }
+          },
+          "intervening_if": {
+            "AnyOf": [
+              {
+                "if": "Compare",
+                "left": {"value": "Property", "of": "Triggering", "property": "Power"},
+                "op": "Gt",
+                "right": {"value": "Property", "of": "This", "property": "Power"}
+              },
+              {
+                "if": "Compare",
+                "left": {"value": "Property", "of": "Triggering", "property": "Toughness"},
+                "op": "Gt",
+                "right": {"value": "Property", "of": "This", "property": "Toughness"}
+              }
+            ]
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1},
+            {"effect": "Investigate", "token": "token.clue"}
+          ]
+        }
+      }
+    ],
+    "text_box": "Vigilance\nWhenever a creature you control enters, if its power is greater than this creature's power or its toughness is greater than this creature's toughness, put a +1/+1 counter on this creature and investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
+  },
+  {
     "key": "mkm.slice_from_the_shadows",
     "scryfall_id": "317800b3-6b2d-4de6-8e44-7e54dd623055",
     "name": "Slice from the Shadows",
@@ -8041,6 +8088,57 @@
     "text_box": "The owner of target spell or nonland permanent puts it on their choice of the top or bottom of their library."
   },
   {
+    "key": "mkm.sumala_sentry",
+    "scryfall_id": "3b9d4691-59d1-4e97-9b5d-8017788fbcb3",
+    "name": "Sumala Sentry",
+    "mana_cost": "{W}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Archer"],
+    "power": 1,
+    "toughness": 3,
+    "keywords": ["reach"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "TurnedFaceUp",
+            "subject": {"Matching": {"whose": {"controlled_by": "You"}}}
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "Triggering", "kind": "plus_one_plus_one", "amount": 1},
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Reach\nWhenever a face-down permanent you control is turned face up, put a +1/+1 counter on it and a +1/+1 counter on this creature."
+  },
+  {
+    "key": "mkm.surveillance_monitor",
+    "scryfall_id": "703b874d-6739-4063-9891-e9c040dd9618",
+    "name": "Surveillance Monitor",
+    "mana_cost": "{3}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Vedalken", "Detective"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "OptionalPayment", "cost": {"CollectEvidence": 4}}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Performs", "who": "You", "any_of": ["CollectEvidence"]},
+          "program": [{"effect": "CreateToken", "token": "token.thopter_1_1_c_flying", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, you may collect evidence 4. (Exile cards with total mana value 4 or greater from your graveyard.)\nWhenever you collect evidence, create a 1/1 colorless Thopter artifact creature token with flying."
+  },
+  {
     "key": "mkm.suspicious_detonation",
     "scryfall_id": "6e280482-ed7e-4011-899e-096ff7bd4c41",
     "name": "Suspicious Detonation",
@@ -8068,6 +8166,91 @@
       "CantBeCountered"
     ],
     "text_box": "This spell costs {3} less to cast if you've sacrificed an artifact this turn.\nThis spell can't be countered. (This includes by the ward ability.)\nSuspicious Detonation deals 4 damage to target creature."
+  },
+  {
+    "key": "mkm.tenth_district_hero",
+    "scryfall_id": "7c65a79e-f28a-4f30-95a4-1ea55fd84564",
+    "name": "Tenth District Hero",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human"],
+    "power": 2,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"CollectEvidence": 2}],
+        "mana_cost": "{1}{W}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetCreatureTypes": ["Human", "Detective"]},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": 4, "toughness": 4}},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["vigilance"]},
+            "duration": "Indefinite"
+          }
+        ]
+      },
+      {
+        "costs": [{"CollectEvidence": 4}],
+        "mana_cost": "{2}{W}",
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {"if": "SourceMatches", "subtype": "Detective"},
+            "then": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": "Legendary",
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {"SetName": "Mileva, the Stalwart"},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {"SetBasePt": {"power": 5, "toughness": 5}},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {
+                  "GrantStatic": {
+                    "static": "Continuous",
+                    "scope": {
+                      "Matching": {
+                        "whose": {"controlled_by": "You"},
+                        "predicate": {"card_type": "Creature"},
+                        "another": true
+                      }
+                    },
+                    "modifications": [{"AddKeywords": ["indestructible"]}]
+                  }
+                },
+                "duration": "Indefinite"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{1}{W}, Collect evidence 2: This creature becomes a Human Detective with base power and toughness 4/4 and gains vigilance.\n{2}{W}, Collect evidence 4: If this creature is a Detective, it becomes a legendary creature named Mileva, the Stalwart, it has base power and toughness 5/5, and it gains \"Other creatures you control have indestructible.\""
   },
   {
     "key": "mkm.teysa_opulent_oligarch",
@@ -8147,6 +8330,99 @@
       {"effect": "Investigate", "token": "token.clue"}
     ],
     "text_box": "Target creature gets +3/+0 and gains first strike until end of turn. Investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
+  },
+  {
+    "key": "mkm.the_pride_of_hull_clade",
+    "scryfall_id": "edb40ab9-e552-4eb5-9c35-09094136dd4f",
+    "name": "The Pride of Hull Clade",
+    "mana_cost": "{10}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Crocodile", "Elk", "Turtle"],
+    "power": 2,
+    "toughness": 15,
+    "keywords": ["defender"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}{U}{U}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+                "duration": "EndOfTurn"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {
+                  "GrantTriggered": {
+                    "Triggered": {
+                      "condition": {
+                        "when": "DealsCombatDamage",
+                        "subject": "This",
+                        "to": "AnyPlayer",
+                        "per": "Object"
+                      },
+                      "program": [
+                        {
+                          "effect": "DrawCards",
+                          "count": {"value": "Property", "of": "This", "property": "Toughness"}
+                        }
+                      ]
+                    }
+                  }
+                },
+                "duration": "EndOfTurn"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"CreatureRule": "AttacksDespiteDefender"},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  }
+                },
+                "property": "Toughness"
+              }
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "This spell costs {X} less to cast, where X is the total toughness of creatures you control.\nDefender\n{2}{U}{U}: Until end of turn, target creature you control gets +1/+0, gains \"Whenever this creature deals combat damage to a player, draw cards equal to its toughness,\" and can attack as though it didn't have defender."
   },
   {
     "key": "mkm.they_went_this_way",
@@ -8431,6 +8707,37 @@
     "text_box": "{1}{G}: Target creature gains deathtouch until end of turn.\n{G/W}: Target creature gains vigilance until end of turn.\n{2}{W}: Target creature gains double strike until end of turn."
   },
   {
+    "key": "mkm.tunnel_tipster",
+    "scryfall_id": "3e29b890-35b9-4e2a-9b4c-9417ca7db31d",
+    "name": "Tunnel Tipster",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Mole", "Scout"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "PermanentsEnteredThisTurn",
+              "predicate": {"face_down": true, "card_type": "Creature"}
+            },
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "mana_abilities": [{"mana": "{G}"}],
+    "text_box": "At the beginning of your end step, if a face-down creature entered the battlefield under your control this turn, put a +1/+1 counter on this creature.\n{T}: Add {G}."
+  },
+  {
     "key": "mkm.unauthorized_exit",
     "scryfall_id": "7695437c-1b7e-4163-aade-ca79b9c70e15",
     "name": "Unauthorized Exit",
@@ -8659,6 +8966,56 @@
     "text_box": "When this creature enters, target opponent exiles a card from their hand."
   },
   {
+    "key": "mkm.unyielding_gatekeeper",
+    "scryfall_id": "f3a0d597-d2df-4aaf-8084-c8eeda64ce60",
+    "name": "Unyielding Gatekeeper",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Elephant", "Cleric"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "TurnedFaceUp", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+                "min": 1,
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {
+                  "effect": "If",
+                  "condition": {"if": "TargetMatches", "whose": {"controlled_by": "You"}},
+                  "then": [
+                    {"effect": "Move", "what": "Target", "to": "Exile"},
+                    {"effect": "Move", "what": "Moved", "to": "Battlefield", "tapped": true}
+                  ],
+                  "otherwise": [
+                    {"effect": "Move", "what": "Target", "to": "Exile"},
+                    {
+                      "effect": "ForPlayer",
+                      "player": "TargetController",
+                      "effects": [
+                        {"effect": "CreateToken", "token": "token.detective_2_2_wu", "count": 1}
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Disguise": "{1}{W}"}],
+    "text_box": "Disguise {1}{W} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)\nWhen this creature is turned face up, exile another target nonland permanent. If you controlled it, return it to the battlefield tapped. Otherwise, its controller creates a 2/2 white and blue Detective creature token."
+  },
+  {
     "key": "mkm.urgent_necropsy",
     "scryfall_id": "d2ac346a-fc46-4023-aa60-4d55170697dc",
     "name": "Urgent Necropsy",
@@ -8853,6 +9210,90 @@
       }
     ],
     "text_box": "Creatures you control get +1/+1.\nWhenever a creature you control enters, this enchantment deals 1 damage to each opponent."
+  },
+  {
+    "key": "mkm.wispdrinker_vampire",
+    "scryfall_id": "a3490c05-d12c-4483-acbc-1b4ae68877f0",
+    "name": "Wispdrinker Vampire",
+    "mana_cost": "{2}{W}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Rogue"],
+    "power": 2,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature", "max_power": 2},
+                "another": true
+              }
+            }
+          },
+          "program": [
+            {"effect": "LoseLife", "player": "EachOpponent", "amount": 1},
+            {"effect": "GainLife", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{5}{W}{B}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature",
+                "max_power": 2
+              }
+            },
+            "modification": {"AddKeywords": ["deathtouch", "lifelink"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\nWhenever another creature you control with power 2 or less enters, each opponent loses 1 life and you gain 1 life.\n{5}{W}{B}: Creatures you control with power 2 or less gain deathtouch and lifelink until end of turn."
+  },
+  {
+    "key": "mkm.wojek_investigator",
+    "scryfall_id": "296574c6-3933-4ab3-b591-72514b244da9",
+    "name": "Wojek Investigator",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Angel", "Detective"],
+    "power": 2,
+    "toughness": 4,
+    "keywords": ["flying", "vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {"value": "Player", "who": "EachOpponent", "quantity": "CardsInHand"},
+                "op": "Gt",
+                "right": {"value": "Player", "who": "You", "quantity": "CardsInHand"}
+              },
+              "then": [{"effect": "Investigate", "token": "token.clue"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying, vigilance\nAt the beginning of your upkeep, investigate once for each opponent who has more cards in hand than you. (To investigate, create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
   },
   {
     "key": "mkm.worldsouls_rage",
