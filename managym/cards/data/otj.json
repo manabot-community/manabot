@@ -80,6 +80,30 @@
     "text_box": "When Annie Joins Up enters, it deals 5 damage to target creature or planeswalker an opponent controls.\nIf a triggered ability of a legendary creature you control triggers, that ability triggers an additional time."
   },
   {
+    "key": "otj.another_round",
+    "scryfall_id": "4f8dc511-e307-4412-bb79-375a6077312d",
+    "name": "Another Round",
+    "mana_cost": "{X}{X}{2}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Repeat",
+        "count": {"value": "Arithmetic", "op": "Add", "left": "X", "right": 1},
+        "then": {
+          "effect": "SelectCards",
+          "from": {"Zone": "Battlefield"},
+          "predicate": {"card_type": "Creature"},
+          "max": 2147483647,
+          "effects": [
+            {"effect": "Move", "what": "Selected", "to": "Exile"},
+            {"effect": "Move", "what": "Moved", "to": "Battlefield", "under": "Owner"}
+          ]
+        }
+      }
+    ],
+    "text_box": "Exile any number of creatures you control, then return them to the battlefield under their owner's control. Then repeat this process X more times."
+  },
+  {
     "key": "otj.arid_archway",
     "scryfall_id": "3f8c8fa2-12ab-4f6a-9f7a-2bc69e9ba024",
     "name": "Arid Archway",
@@ -1104,6 +1128,61 @@
     ],
     "statics": [{"static": "Restriction", "scope": "This", "kind": "CantBlock"}],
     "text_box": "This creature can't block.\nWhenever you commit a crime, you may pay {B}. If you do, return this card from your graveyard to the battlefield. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)"
+  },
+  {
+    "key": "otj.full_steam_ahead",
+    "scryfall_id": "084748d8-7169-4e86-a69c-631c6d7d3a1e",
+    "name": "Full Steam Ahead",
+    "mana_cost": "{3}{G}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          }
+        },
+        "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          }
+        },
+        "modification": {"AddKeywords": ["trample"]},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          }
+        },
+        "modification": {
+          "GrantStatic": {
+            "static": "Restriction",
+            "scope": "This",
+            "kind": "CantBeBlockedByMoreThanOne"
+          }
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Until end of turn, each creature you control gets +2/+2 and gains trample and \"This creature can't be blocked by more than one creature.\""
   },
   {
     "key": "otj.getaway_glamer",
@@ -2725,6 +2804,28 @@
     "text_box": "Scorching Shot deals 5 damage to target creature."
   },
   {
+    "key": "otj.seize_the_secrets",
+    "scryfall_id": "1bdbdfa8-aa28-4b3d-95e7-3d0e7e37f982",
+    "name": "Seize the Secrets",
+    "mana_cost": "{2}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "DrawCards", "count": 2}],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "TurnHistory", "who": "You", "count": "CrimesCommitted"},
+          "op": "Ge",
+          "right": 1
+        },
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      }
+    ],
+    "text_box": "This spell costs {1} less to cast if you've committed a crime this turn. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)\nDraw two cards."
+  },
+  {
     "key": "otj.shoot_the_sheriff",
     "scryfall_id": "180d6528-c524-4bb8-8a72-b3775cd2c177",
     "name": "Shoot the Sheriff",
@@ -2873,6 +2974,44 @@
     "text_box": "Flash\nEnchant artifact or creature\nWhen this Aura enters, tap enchanted permanent.\nEnchanted permanent loses all abilities and doesn't untap during its controller's untap step."
   },
   {
+    "key": "otj.take_for_a_ride",
+    "scryfall_id": "c8e2ff9c-0e98-46f9-a33c-739388c5f3d0",
+    "name": "Take for a Ride",
+    "mana_cost": "{2}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "GainControl", "player": "You", "what": "Target", "duration": "EndOfTurn"},
+          {"effect": "Untap", "what": "Target"},
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "FlashIf": {
+          "if": "Compare",
+          "left": {"value": "TurnHistory", "who": "You", "count": "CrimesCommitted"},
+          "op": "Ge",
+          "right": 1
+        }
+      }
+    ],
+    "text_box": "Take for a Ride has flash as long as you've committed a crime this turn. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)\nGain control of target creature until end of turn. Untap that creature. It gains haste until end of turn."
+  },
+  {
     "key": "otj.the_key_to_the_vault",
     "scryfall_id": "166814af-a444-4a62-937e-7491673d9387",
     "name": "The Key to the Vault",
@@ -3008,6 +3147,79 @@
       }
     },
     "text_box": "Spree (Choose one or more additional costs.)\n+ {1}{U} — Counter target spell.\n+ {3} — Create a token that's a copy of target artifact or creature you control.\n+ {2} — Draw two cards, then discard a card."
+  },
+  {
+    "key": "otj.throw_from_the_saddle",
+    "scryfall_id": "775874cc-4b78-4904-9c97-431c2e400c64",
+    "name": "Throw from the Saddle",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Matching",
+              "of": {"ClauseTarget": 0},
+              "predicate": {"subtype": "Mount"},
+              "in_zone": "Battlefield"
+            }
+          },
+          "op": "Ge",
+          "right": 1
+        },
+        "then": [
+          {
+            "effect": "PutCounters",
+            "on": {"ClauseTarget": 0},
+            "kind": "plus_one_plus_one",
+            "amount": 1
+          }
+        ],
+        "otherwise": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"ClauseTarget": 0},
+            "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {
+        "effect": "DealDamage",
+        "amount": {"value": "Property", "of": {"ClauseTarget": 0}, "property": "Power"},
+        "what": {"ClauseTarget": 1},
+        "by": {"ClauseTarget": 0}
+      }
+    ],
+    "text_box": "Target creature you control gets +1/+1 until end of turn. Put a +1/+1 counter on it instead if it's a Mount. Then it deals damage equal to its power to target creature you don't control."
   },
   {
     "key": "otj.thunder_lasso",

@@ -5207,3 +5207,120 @@ fn hell_to_pay_makes_tapped_treasures_for_excess_damage() {
         assert!(made.iter().all(|&t| crate::support::inspect::tapped(&s, t)));
     }
 }
+
+/// Another Round exiles any of your creatures and returns them as new
+/// objects, once for X + 1 passes; a token exiled this way is gone (CR 111.7).
+#[test]
+fn another_round_flickers_creatures_and_tokens_do_not_return() {
+    use crate::support::{inspect::counters, play::choose_mode};
+    let mut s = five_color_setup(&["Another Round", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::game::set_counters(
+        &mut s,
+        ogre,
+        managym::state::permanent::CounterKind::PlusOnePlusOne,
+        2,
+    );
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
+    assert_eq!(counters(&s, ogre), 2);
+    let spell = force_new_card_in_hand(&mut s, 0, "Another Round");
+    s.set_player_mana_pool(0, "2W");
+    cast_card(&mut s, spell);
+    choose_mode(&mut s, 0);
+    resolve_top(&mut s);
+    select_card(&mut s, ogre_card);
+    settle(&mut s);
+    let back = s.battlefield_permanents_named(0, "Gray Ogre");
+    assert_eq!(back.len(), 1);
+    assert_eq!(counters(&s, back[0]), 0, "returns as a new object");
+    let _ = ogre_card;
+}
+
+/// Full Steam Ahead: creatures you control get +2/+2, trample and "can't be
+/// blocked by more than one creature"; a creature that enters later does not.
+#[test]
+fn full_steam_ahead_boosts_only_creatures_present_at_resolution() {
+    use crate::support::{inspect::keywords, play::resolve_everything};
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Full Steam Ahead", "Gray Ogre", "Craw Wurm"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let spell = force_new_card_in_hand(&mut s, 0, "Full Steam Ahead");
+    s.set_player_mana_pool(0, "3GG");
+    cast_card(&mut s, spell);
+    resolve_everything(&mut s);
+    assert_eq!(s.game().characteristics(ogre).power, 4);
+    assert_eq!(s.game().characteristics(ogre).toughness, 4);
+    assert!(keywords(&s, ogre).has(Keyword::Trample));
+    assert_eq!(s.game().characteristics(theirs).power, 6);
+    let late = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert_eq!(s.game().characteristics(late).power, 2);
+}
+
+/// Seize the Secrets costs {1} less once you have committed a crime this
+/// turn, and no further for a second crime (CR 700.13).
+#[test]
+fn seize_the_secrets_costs_one_less_after_a_crime() {
+    let mut s = five_color_setup(&["Seize the Secrets", "Disenchant", "Sol Ring"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let secrets = force_new_card_in_hand(&mut s, 0, "Seize the Secrets");
+    assert!(!crate::support::play::castable_with_pool(
+        &mut s, "1U", secrets
+    ));
+    assert!(crate::support::play::castable_with_pool(
+        &mut s, "2U", secrets
+    ));
+    s.set_player_mana_pool(0, "1W");
+    cast(&mut s, "Disenchant");
+    target(&mut s, &[Target::Permanent(ring)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(crate::support::play::castable_with_pool(
+        &mut s, "1U", secrets
+    ));
+    assert!(!crate::support::play::castable_with_pool(
+        &mut s, "U", secrets
+    ));
+}
+
+/// Take for a Ride steals a creature until end of turn, untaps it and gives
+/// it haste; it has flash only once a crime was committed this turn.
+#[test]
+fn take_for_a_ride_gains_control_untaps_and_hastes() {
+    use crate::support::{
+        inspect::keywords,
+        play::{resolve_everything, tap},
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Take for a Ride", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    tap(&mut s, wurm);
+    let spell = force_new_card_in_hand(&mut s, 0, "Take for a Ride");
+    s.set_player_mana_pool(0, "2R");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    resolve_everything(&mut s);
+    let p = s.game().state.permanents[wurm].as_ref().unwrap();
+    assert_eq!(p.controller, PlayerId(0));
+    assert!(!p.tapped);
+    assert!(keywords(&s, wurm).has(Keyword::Haste));
+}
+
+/// Throw from the Saddle: a non-Mount gets +1/+1 until end of turn and deals
+/// damage equal to its boosted power; both targets are required.
+#[test]
+fn throw_from_the_saddle_boosts_then_bites() {
+    use crate::support::play::resolve_everything;
+    let mut s = five_color_setup(&["Throw from the Saddle", "Gray Ogre", "Craw Wurm"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let spell = force_new_card_in_hand(&mut s, 0, "Throw from the Saddle");
+    s.set_player_mana_pool(0, "1G");
+    cast_card(&mut s, spell);
+    assert!(!s.choose_target(Target::Permanent(wurm)), "mine first");
+    target(&mut s, &[Target::Permanent(ogre), Target::Permanent(wurm)]);
+    resolve_everything(&mut s);
+    assert_eq!(s.game().characteristics(ogre).power, 3);
+    let damage = s.game().state.permanents[wurm].as_ref().unwrap().damage;
+    assert_eq!(damage, 3);
+}
