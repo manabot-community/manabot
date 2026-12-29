@@ -590,6 +590,52 @@
     "text_box": "Exile all attacking creatures target player controls. That player may search their library for that many basic land cards, put those cards onto the battlefield tapped, then shuffle."
   },
   {
+    "key": "xln.skulduggery",
+    "scryfall_id": "ba30343b-1637-490f-810e-d614219789e3",
+    "name": "Skulduggery",
+    "mana_cost": "{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"ClauseTarget": 0},
+        "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"ClauseTarget": 1},
+        "modification": {"ModifyPt": {"power": -1, "toughness": -1}},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Until end of turn, target creature you control gets +1/+1 and target creature an opponent controls gets -1/-1."
+  },
+  {
     "key": "xln.sorcerous_spyglass",
     "scryfall_id": "85506a24-8d60-475c-9f43-65994caca7d4",
     "name": "Sorcerous Spyglass",

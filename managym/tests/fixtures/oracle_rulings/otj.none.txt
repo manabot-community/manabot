@@ -12,3 +12,6 @@ otj.badlands_revival
 otj.binding_negotiation
 otj.form_a_posse
 otj.map_the_frontier
+otj.deserts_due
+otj.neutralize_the_guards
+otj.trick_shot

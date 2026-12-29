@@ -87,6 +87,7 @@ pub(crate) fn effect_value_witnesses(
         SpellsCastThisTurn { .. } => SpellsCastThisTurn {
             who: Actor::You,
             predicate: Box::new(CardPredicate::creature()),
+            another: false,
         }, "the number of creature spells you cast this turn";
         Fixed(..) => Fixed(7), "7";
         TimesAdditionalCostPaid(_) => TimesAdditionalCostPaid(AdditionalCostKind::AnyNumber), "the number of times the additional cost was paid";
@@ -309,5 +310,18 @@ fn describes_batch_etb_and_second_main_phase() {
     assert_eq!(
         second_main_text,
         "At the beginning of your second main phase"
+    );
+}
+
+#[test]
+fn another_spells_cast_this_turn_renders_other() {
+    let value = EffectValue::SpellsCastThisTurn {
+        who: Actor::You,
+        predicate: Box::default(),
+        another: true,
+    };
+    assert_eq!(
+        describe_value(&value),
+        "the number of other spells you cast this turn"
     );
 }
