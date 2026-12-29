@@ -1,0 +1,10 @@
+rulings snapshot: 2026-12-29T10:00:32.606+00:00
+scope: otj, ori (169 cards: 136 with 669 rulings, 33 with none)
+ledger rows: 519 tested, 0 ignored, 2 needs, 36 out-of-scope
+missing rulings: 112
+missing zero-ruling cards: 4
+otj.akul_the_unrepentant
+otj.ambush_gigapede
+otj.ankle_biter
+otj.daring_thunder_thief
+stale rows: 0
