@@ -3353,6 +3353,11 @@ fn mobile_homestead_puts_a_top_land_onto_the_battlefield_when_it_attacks() {
     }
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), lands + 1);
+    assert_eq!(
+        s.game().state.turn.lands_played,
+        0,
+        "putting a land onto the battlefield is not a land play (CR 305.1)"
+    );
 }
 
 /// Arid Archway returns a land you control; returning another Desert
@@ -3622,4 +3627,178 @@ fn high_noon_counts_itself_as_the_spell_cast_this_turn() {
     assert_eq!(s.battlefield_permanents_named(0, "High Noon").len(), 1);
     s.set_player_mana_pool(0, "RR");
     assert!(!castable(&mut s, shock), "High Noon was this turn's spell");
+}
+
+/// Double Down triggers only for an outlaw spell that was cast (CR 603.2): an
+/// outlaw put onto the battlefield without being cast is not copied.
+#[test]
+fn double_down_ignores_an_outlaw_that_enters_without_being_cast() {
+    let mut s = five_color_setup(&["Double Down", "Forsaken Miner"]);
+    s.force_permanent_on_battlefield(0, "Double Down");
+    enter_and_settle(&mut s, "Forsaken Miner");
+    assert_eq!(s.battlefield_permanents_named(0, "Forsaken Miner").len(), 1);
+}
+
+/// The copy of a permanent spell becomes a token as it resolves (CR 707.10a),
+/// and it resolves even though the spell that triggered it is countered.
+#[test]
+fn double_down_copy_is_a_token_and_survives_a_countered_spell() {
+    use crate::support::play::{cast_only, pay_rest};
+    for counter in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Double Down", "Forsaken Miner", "Counterspell"]);
+        s.force_permanent_on_battlefield(0, "Double Down");
+        s.set_player_mana_pool(0, "B");
+        s.set_player_mana_pool(1, "UU");
+        let spell = cast(&mut s, "Forsaken Miner");
+        spend_colorless(&mut s);
+        if counter {
+            s.force_card_in_hand(1, "Counterspell");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            s.pass_priority();
+            cast_only(&mut s);
+            assert!(s.choose_target(Target::StackSpell(spell)));
+            pay_rest(&mut s);
+        }
+        settle(&mut s);
+        let miners = s.battlefield_permanents_named(0, "Forsaken Miner");
+        let tokens: Vec<_> = miners
+            .iter()
+            .filter(|&&m| crate::support::inspect::observed(&s, m).is_token)
+            .collect();
+        assert_eq!(tokens.len(), 1, "counter: {counter}");
+        assert_eq!(
+            miners.len(),
+            if counter { 1 } else { 2 },
+            "counter: {counter}"
+        );
+    }
+}
+
+/// Brimstone Roundup counts a spell cast before it entered (CR 603.4): the
+/// next spell is the second one this turn.
+#[test]
+fn brimstone_roundup_counts_a_spell_cast_before_it_entered() {
+    let mut s = five_color_setup(&["Brimstone Roundup", "Shock"]);
+    s.set_player_mana_pool(0, "RR");
+    for entered in [false, true] {
+        if entered {
+            s.force_permanent_on_battlefield(0, "Brimstone Roundup");
+        }
+        let id = force_new_card_in_hand(&mut s, 0, "Shock");
+        cast_card(&mut s, id);
+        target(&mut s, &[Target::Player(PlayerId(1))]);
+        settle(&mut s);
+    }
+    assert_eq!(s.battlefield_permanents_named(0, MERCENARY).len(), 1);
+}
+
+/// Boom Box may be activated with zero targets (CR 601.2c).
+#[test]
+fn boom_box_with_no_targets_still_sacrifices_itself() {
+    let mut s = five_color_unfunded_setup(&["Boom Box", "Craw Wurm"]);
+    let bx = s.force_permanent_on_battlefield(0, "Boom Box");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    s.set_player_mana_pool(0, "6");
+    activate(&mut s, bx, 0);
+    while s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Boom Box").is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Craw Wurm"), vec![wurm]);
+}
+
+/// Emergent Haunting's animation has no duration (CR 611.2a).
+#[test]
+fn emergent_haunting_stays_a_creature_into_later_turns() {
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Emergent Haunting"]);
+    let haunting = s.force_permanent_on_battlefield(0, "Emergent Haunting");
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::observed(&s, haunting).power, 3);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(crate::support::inspect::observed(&s, haunting).power, 3);
+}
+
+/// An ability gained after Stop Cold attached is kept: its timestamp is later
+/// (CR 613.7), so the loss does not remove it.
+#[test]
+fn stop_cold_keeps_an_ability_gained_afterwards() {
+    let mut s = five_color_setup(&["Stop Cold", "Gray Ogre", "Lavaspur Boots"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "3U");
+    cast(&mut s, "Stop Cold");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let boots = s.force_permanent_on_battlefield(0, "Lavaspur Boots");
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, boots, 0);
+    target(&mut s, &[Target::Permanent(ogre)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(crate::support::inspect::keywords(&s, ogre).has(managym::state::card::Keyword::Haste));
+}
+
+/// Thunder Lasso's attack trigger may target a creature that is already tapped.
+#[test]
+fn thunder_lasso_attack_trigger_may_target_a_tapped_creature() {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with};
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Thunder Lasso", "Gray Ogre", "Craw Wurm"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let lasso = s.force_permanent_on_battlefield(0, "Thunder Lasso");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, lasso, 0);
+    target(&mut s, &[Target::Permanent(ogre)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    crate::support::play::tap(&mut s, wurm);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    assert!(offered_targets(&s).contains(&Target::Permanent(wurm)));
+}
+
+/// Rakish Crew triggers once for each outlaw that dies at the same time.
+#[test]
+fn rakish_crew_triggers_for_each_outlaw_dying_simultaneously() {
+    let mut s = five_color_setup(&["Rakish Crew", "Wrath of God"]);
+    enter_and_settle(&mut s, "Rakish Crew");
+    enter_and_settle(&mut s, "Rakish Crew");
+    assert_eq!(s.battlefield_permanents_named(0, MERCENARY).len(), 2);
+    s.set_player_mana_pool(0, "2WW");
+    cast(&mut s, "Wrath of God");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, MERCENARY).is_empty());
+    // Each of the two Crews triggers for both Mercenaries.
+    s.assert_life(1, 16);
+    s.assert_life(0, 24);
+}
+
+/// A spell that was countered was still cast, so High Noon forbids another.
+#[test]
+fn high_noon_counts_a_countered_spell() {
+    use crate::support::play::{cast_only, pay_rest};
+    let mut s = five_color_unfunded_setup(&["High Noon", "Shock", "Counterspell"]);
+    s.force_permanent_on_battlefield(0, "High Noon");
+    s.set_player_mana_pool(0, "R");
+    s.set_player_mana_pool(1, "UU");
+    let spell = cast(&mut s, "Shock");
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    s.force_card_in_hand(1, "Counterspell");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    cast_only(&mut s);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    let second = force_new_card_in_hand(&mut s, 0, "Shock");
+    s.set_player_mana_pool(0, "R");
+    assert!(!castable(&mut s, second), "the countered spell was cast");
 }
