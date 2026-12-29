@@ -3712,7 +3712,7 @@ impl Observation {
             Action::PayLifeToAddMana { .. } => SmallVec::new(),
             Action::ChooseTrigger { .. } => trigger
                 .and_then(|t| t.source_ref())
-                .and_then(|object| visible.reference(object).object)
+                .and_then(|object| visible.live_reference(object)?.object)
                 .map(|id| smallvec![PublicId(id as u32)])
                 .unwrap_or_default(),
             Action::PlayLand { object, .. } | Action::CastSpell { object, .. }

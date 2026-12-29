@@ -941,6 +941,14 @@ impl View<'_> {
         program.ability = object.ability_index();
         program.kicked = object.kicked();
         program.x = object.x();
+        let definition = object.source_definition_id().and_then(|id| id.catalog_id());
+        let ability_source = |source| {
+            if definition.is_some() {
+                self.live_reference(source).unwrap_or_default()
+            } else {
+                self.reference(source)
+            }
+        };
         match object {
             StackObject::Spell(spell) => {
                 program.source = self.object_reference(spell.object);
@@ -952,7 +960,7 @@ impl View<'_> {
             }
             StackObject::ActivatedAbility(ability) => {
                 program.read_modes(&ability.bound);
-                program.source = self.reference(ability.source_object());
+                program.source = ability_source(ability.source_object());
                 program.inherited_from = ability.inherited_from.map(|id| id.0);
                 program.source_transforms = ability.source_transforms;
             }
@@ -965,17 +973,14 @@ impl View<'_> {
                 );
                 program.inherited_from = ability.inherited_from.map(|id| id.0);
                 program.source_transforms = ability.source_transforms;
-                program.source = ability
-                    .source_ref()
-                    .map(|r| self.reference(r))
-                    .unwrap_or_default();
+                program.source = ability.source_ref().map(ability_source).unwrap_or_default();
                 program.remembered = self.remembered_references(&ability.remembered);
                 program.context = ability.context.map(|t| self.target(t).reference);
             }
         }
         // Stack definitions remain public after the original source departs;
         // a face-down source's ability records none (CR 708.2).
-        if let Some(definition) = object.source_definition_id().and_then(|id| id.catalog_id()) {
+        if let Some(definition) = definition {
             program.source.definition = Some(definition.0);
         }
         program.targets = self.answered_targets(object.answers());
@@ -1057,7 +1062,7 @@ impl View<'_> {
         );
         program.source = trigger
             .source_ref()
-            .map(|r| self.reference(r))
+            .and_then(|r| self.live_reference(r))
             .unwrap_or_default();
         program.source.definition = self
             .game
