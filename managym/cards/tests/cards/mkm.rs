@@ -10586,4 +10586,86 @@ mod part_two_witnesses {
         assert_eq!(s.battlefield_permanents_named(0, "Imp Token").len(), 1);
         assert_eq!(s.life(1), opp, "the spell has not resolved yet");
     }
+
+    /// CR 608.2b: a target that became illegal gets none of the counters;
+    /// the other target keeps only the share assigned to it.
+    #[test]
+    fn glint_weaver_loses_counters_assigned_to_an_illegal_target() {
+        use crate::support::{game::move_card, inspect::card_of, play::enter_until_target};
+        let mut s = five_color_setup(&[
+            "Glint Weaver",
+            "Izoni, Center of the Web",
+            "Novice Inspector",
+        ]);
+        let big = put_onto_battlefield(&mut s, 0, "Izoni, Center of the Web");
+        let small = put_onto_battlefield(&mut s, 0, "Novice Inspector");
+        let small_card = card_of(&s, small);
+        enter_until_target(&mut s, "Glint Weaver");
+        assert!(s.choose_target(Target::Permanent(big)));
+        assert!(s.choose_target(Target::Permanent(small)));
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        move_card(&mut s, small_card, ZoneType::Graveyard);
+        resolve_everything(&mut s);
+        let kept = counters(&s, big);
+        assert!(
+            (1..=2).contains(&kept),
+            "only the Izoni share lands: {kept}"
+        );
+    }
+
+    /// Ruling 2050bc65b821: if Hedge Whisperer leaves before its ability
+    /// resolves, the land does not become a creature.
+    #[test]
+    fn hedge_whisperer_leaving_before_resolution_animates_nothing() {
+        use crate::support::game::move_card;
+        let mut s = five_color_setup(&["Hedge Whisperer", "Forest", "Glint Weaver"]);
+        let whisperer = put_onto_battlefield(&mut s, 0, "Hedge Whisperer");
+        clear_summoning_sickness(&mut s, whisperer);
+        let whisperer_card = crate::support::inspect::card_of(&s, whisperer);
+        let forest = put_onto_battlefield(&mut s, 0, "Forest");
+        let fuel = plant_in_graveyard(&mut s, 0, "Glint Weaver");
+        s.set_player_mana_pool(0, "3G");
+        activate(&mut s, whisperer, 0);
+        assert!(s.choose_target(Target::Permanent(forest)));
+        select_card(&mut s, fuel);
+        crate::support::play::pay_rest(&mut s);
+        move_card(&mut s, whisperer_card, ZoneType::Graveyard);
+        resolve_everything(&mut s);
+        let c = s.game().characteristics(forest);
+        assert!(!c.types.is_creature(), "the land stays a plain land");
+    }
+
+    /// Turning Fugitive Codebreaker up with no cards in hand discards nothing
+    /// and still draws three.
+    #[test]
+    fn codebreaker_with_an_empty_hand_still_draws_three() {
+        use crate::support::{
+            game::move_card,
+            inspect::{hand, now},
+        };
+        let mut s = five_color_setup(&["Fugitive Codebreaker", "Forest", "Forest", "Forest"]);
+        let card = move_to_hand(&mut s, "Fugitive Codebreaker");
+        s.set_player_mana_pool(0, "3");
+        cast_profile(&mut s, card, SpellProfile::FaceDown);
+        crate::support::play::spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(s.game().state[now(&s, card)].is_face_down());
+        for object in hand(&s, 0) {
+            move_card(&mut s, object, ZoneType::Graveyard);
+        }
+        s.set_player_mana_pool(0, "5R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::TurnFaceUp { .. }))
+            .expect("turn face up offered");
+        s.step_action(index);
+        while s.action_space().kind == ActionSpaceKind::PayOrNot {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 3);
+    }
 }
