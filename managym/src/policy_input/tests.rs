@@ -15194,3 +15194,44 @@ fn simian_spirit_guide_stays_private_until_exiled_for_mana_tithe() {
         assert!(zone_definitions(&waiting(&game, frames), ZoneType::Exile).contains(&definition));
     }
 }
+
+#[test]
+fn turn_face_up_x_projects_to_both_seats_and_both_policy_layouts() {
+    use crate::agent::observation::Observation;
+    let mut game = priority_fixture(&["Aurelia's Vindicator"]);
+    let player = PlayerId(0);
+    let card = game
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, player)
+        .iter()
+        .copied()
+        .find(|&object| game.state[object].name == "Aurelia's Vindicator")
+        .unwrap();
+    let object = game.cloak(card, player);
+    game.state.players[0]
+        .mana_pool
+        .add(&Mana::parse("5W"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::TurnFaceUp { object: o, .. } if *o == object),
+    );
+    assert!(matches!(
+        game.pending_choice,
+        Some(crate::flow::game::PendingChoice::TurnFaceUpX { .. })
+    ));
+    let announced = game.state[object].id.0 as i32;
+    let mine = Observation::for_player(&game, player);
+    assert_eq!(mine.action_space.focus, [announced]);
+    assert_eq!(mine.action_space.actions.len(), 3);
+    // The waiting seat sees neither the offers nor the focus.
+    let theirs = Observation::for_player(&game, PlayerId(1));
+    assert!(theirs.action_space.actions.is_empty());
+    assert!(theirs.action_space.focus.is_empty());
+    project(&game).unwrap().admit().unwrap();
+    step_offer(&mut game, |a| {
+        matches!(a, Action::ChooseMode { mode: 2, .. })
+    });
+    assert!(!game.state[object].is_face_down());
+}
