@@ -4544,3 +4544,199 @@ fn take_the_fall_shrinks_power_by_more_with_an_outlaw() {
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
     }
 }
+
+/// Cast a Spree spell with `pool` mana, choosing `modes` in printed order.
+fn cast_spree(s: &mut Scenario, name: &str, pool: &str, modes: &[usize]) {
+    s.set_player_mana_pool(0, pool);
+    cast(s, name);
+    choose_modes(s, modes);
+}
+
+/// Caught in the Crossfire: outlaws and non-outlaws are separate modes (CR 700.2),
+/// and a creature is hit by each chosen mode it matches.
+#[test]
+fn caught_in_the_crossfire_hits_outlaws_and_non_outlaws_by_mode() {
+    for (modes, goblin_dies, mammoth_damage) in [
+        (vec![0], true, 0),
+        (vec![1], false, 2),
+        (vec![0, 1], true, 2),
+    ] {
+        let mut s = five_color_unfunded_setup(&[
+            "Caught in the Crossfire",
+            "Swab Goblin",
+            "Autarch Mammoth",
+        ]);
+        let goblin = s.force_permanent_on_battlefield(1, "Swab Goblin");
+        let mammoth = s.force_permanent_on_battlefield(1, "Autarch Mammoth");
+        cast_spree(&mut s, "Caught in the Crossfire", "RR22", &modes);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(
+            s.game().state.permanents[goblin].is_none(),
+            goblin_dies,
+            "{modes:?}"
+        );
+        assert_eq!(damage_on(&s, mammoth), mammoth_damage, "{modes:?}");
+    }
+}
+
+/// Explosive Derailment: each mode has its own target, and either can be chosen alone.
+#[test]
+fn explosive_derailment_damages_a_creature_and_destroys_an_artifact() {
+    let mut s = five_color_unfunded_setup(&["Explosive Derailment", "Autarch Mammoth", "Sol Ring"]);
+    let mammoth = s.force_permanent_on_battlefield(1, "Autarch Mammoth");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    cast_spree(&mut s, "Explosive Derailment", "R4", &[0, 1]);
+    target(
+        &mut s,
+        &[Target::Permanent(mammoth), Target::Permanent(ring)],
+    );
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(damage_on(&s, mammoth), 4);
+    assert!(s.game().state.permanents[ring].is_none());
+}
+
+/// Great Train Heist: untap and pump modes affect creatures you control at resolution.
+#[test]
+fn great_train_heist_untaps_and_pumps_your_creatures() {
+    use crate::support::inspect::{keywords, tapped};
+    use managym::state::card::Keyword;
+    let mut s = five_color_unfunded_setup(&["Great Train Heist", "Autarch Mammoth"]);
+    let mammoth = s.force_permanent_on_battlefield(0, "Autarch Mammoth");
+    s.game_mut().state.permanents[mammoth]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    let power = crate::support::inspect::observed(&s, mammoth).power;
+    cast_spree(&mut s, "Great Train Heist", "RR4", &[0, 1]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(!tapped(&s, mammoth));
+    assert_eq!(
+        crate::support::inspect::observed(&s, mammoth).power,
+        power + 1
+    );
+    assert!(keywords(&s, mammoth).has(Keyword::FirstStrike));
+}
+
+/// Great Train Heist's third mode makes a tapped Treasure when a creature of yours
+/// deals combat damage to the chosen opponent this turn.
+#[test]
+fn great_train_heist_makes_a_tapped_treasure_on_combat_damage() {
+    use crate::support::play::attack_with;
+    use managym::flow::turn::StepKind;
+    let mut s = crate::support::game::combat_priority_setup(&["Great Train Heist", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::game::clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    cast_spree(&mut s, "Great Train Heist", "RR", &[2]);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    let treasures = s.battlefield_permanents_named(0, "Treasure Token");
+    assert_eq!(treasures.len(), 1);
+    assert!(crate::support::inspect::tapped(&s, treasures[0]));
+}
+
+/// Metamorphic Blast: the creature becomes a white Rabbit 0/1 and the player draws two.
+#[test]
+fn metamorphic_blast_makes_a_rabbit_and_draws_two() {
+    let mut s = five_color_unfunded_setup(&["Metamorphic Blast", "Autarch Mammoth"]);
+    let mammoth = s.force_permanent_on_battlefield(1, "Autarch Mammoth");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast_spree(&mut s, "Metamorphic Blast", "U4", &[0, 1]);
+    target(
+        &mut s,
+        &[Target::Permanent(mammoth), Target::Player(PlayerId(0))],
+    );
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let o = crate::support::inspect::observed(&s, mammoth);
+    assert_eq!((o.power, o.toughness), (0, 1));
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+}
+
+/// Rustler Rampage: untaps all of a player's creatures and gives double strike.
+#[test]
+fn rustler_rampage_untaps_a_players_creatures_and_grants_double_strike() {
+    use crate::support::inspect::{keywords, tapped};
+    use managym::state::card::Keyword;
+    let mut s = five_color_unfunded_setup(&["Rustler Rampage", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    cast_spree(&mut s, "Rustler Rampage", "W2", &[0, 1]);
+    target(
+        &mut s,
+        &[Target::Player(PlayerId(0)), Target::Permanent(ogre)],
+    );
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(!tapped(&s, ogre));
+    assert!(keywords(&s, ogre).has(Keyword::DoubleStrike));
+}
+
+/// Smuggler's Surprise: mode 2 puts a creature from hand onto the battlefield, then
+/// mode 3 (printed order) gives hexproof and indestructible to power-4+ creatures.
+#[test]
+fn smugglers_surprise_protects_the_creature_it_put_onto_the_battlefield() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_unfunded_setup(&["Smuggler's Surprise", "Autarch Mammoth"]);
+    let mammoth = in_hand(&mut s, 0, "Autarch Mammoth");
+    cast_spree(&mut s, "Smuggler's Surprise", "GG7", &[1, 2]);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, mammoth);
+    settle(&mut s);
+    let id = s.battlefield_permanents_named(0, "Autarch Mammoth")[0];
+    assert!(keywords(&s, id).has(Keyword::Hexproof));
+    assert!(keywords(&s, id).has(Keyword::Indestructible));
+}
+
+/// Trash the Town: counters, trample, and a granted draw-two trigger on one creature.
+#[test]
+fn trash_the_town_counters_trample_and_draw_trigger_on_one_creature() {
+    use crate::support::inspect::keywords;
+    use crate::support::play::attack_with;
+    use managym::{flow::turn::StepKind, state::card::Keyword};
+    let mut s = crate::support::game::combat_priority_setup(&["Trash the Town", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::game::clear_summoning_sickness(&mut s, ogre);
+    cast_spree(&mut s, "Trash the Town", "G4", &[0, 1, 2]);
+    target(
+        &mut s,
+        &[
+            Target::Permanent(ogre),
+            Target::Permanent(ogre),
+            Target::Permanent(ogre),
+        ],
+    );
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(counters(&s, ogre), 2);
+    assert!(keywords(&s, ogre).has(Keyword::Trample));
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+}
+
+/// Unfortunate Accident: either mode alone, and a Mercenary token with the pump ability.
+#[test]
+fn unfortunate_accident_destroys_and_makes_a_mercenary() {
+    let mut s = five_color_unfunded_setup(&["Unfortunate Accident", "Autarch Mammoth"]);
+    let mammoth = s.force_permanent_on_battlefield(1, "Autarch Mammoth");
+    cast_spree(&mut s, "Unfortunate Accident", "BB3", &[0, 1]);
+    target(&mut s, &[Target::Permanent(mammoth)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[mammoth].is_none());
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Mercenary Token").len(),
+        1
+    );
+}
