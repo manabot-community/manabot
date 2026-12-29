@@ -3123,29 +3123,16 @@ mod deserts {
     /// Answer each optional card selection in turn: `true` selects the offered
     /// card, `false` declines it.
     fn settle_choice(s: &mut Scenario, answers: &[bool]) {
-        let mut answers = answers.iter();
-        for _ in 0..20 {
-            if s.action_space().kind == ActionSpaceKind::Priority {
-                if s.game().state.stack_objects.is_empty() {
-                    assert!(answers.next().is_none(), "unanswered choice");
-                    return;
-                }
-                s.pass_priority();
-                continue;
-            }
-            let take = *answers.next().expect("unexpected choice");
+        for &take in answers {
+            crate::support::play::pass_until(s, ActionSpaceKind::LookAndSelect);
             if take {
-                let i = s
-                    .action_space()
-                    .actions
-                    .iter()
-                    .position(|a| matches!(a, Action::SelectCard { .. }))
-                    .unwrap();
-                s.step_action(i);
+                choose(s, |a| matches!(a, Action::SelectCard { .. }));
             } else {
                 choose(s, |a| matches!(a, Action::Decline { .. }));
             }
         }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        settle(s);
     }
 
     #[test]
@@ -3162,11 +3149,9 @@ mod deserts {
         s.set_player_mana_pool(0, "1");
         s.game_mut().scenario_refresh_priority().unwrap();
         activate(&mut s, entered, 0);
-        if s.action_space().kind == ActionSpaceKind::Modal {
-            choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 2, .. }));
-        }
+        crate::support::play::choose_mode(&mut s, 2);
         assert!(tapped(&s, entered));
-        assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+        assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("B"));
     }
 
     #[test]
@@ -3210,9 +3195,12 @@ mod joins_up {
             plant_in_graveyard, Scenario,
         },
         inspect::{card_of, counters_of, hand, keywords, zone_of},
-        play::{activate, castable, choose, enter_and_settle, enter_until_target, settle},
+        play::{
+            activate, castable, choose, enter_and_settle, enter_until_target, pass_until,
+            select_card, settle,
+        },
     };
-    use managym::agent::action::Action;
+    use managym::agent::action::{Action, ActionSpaceKind};
     use managym::state::{
         card::Keyword,
         game_object::{ObjectId, PlayerId, Target},
@@ -3248,8 +3236,7 @@ mod joins_up {
     /// is the sum of both halves, so only the first two are offered at MV <= 3.
     #[test]
     fn kellan_joins_up_reads_mana_value_in_hand_with_x_zero_no_cost_and_split_sums() {
-        use crate::support::{inspect::library_card, play::pass_until};
-        use managym::agent::action::{Action, ActionSpaceKind};
+        use crate::support::{game::enter_battlefield, inspect::offered_cards};
         let mut s = five_color_setup(&[
             "Kellan Joins Up",
             "Hydroid Krasis",
@@ -3259,39 +3246,9 @@ mod joins_up {
         let krasis = move_to_hand(&mut s, "Hydroid Krasis");
         let free = move_to_hand(&mut s, "Asmoranomardicadaistinaculdacar");
         let split = move_to_hand(&mut s, "Fire // Ice");
-        let id = library_card(&s, 0, "Kellan Joins Up");
-        s.game_mut().move_object(id, ZoneType::Battlefield);
-        s.game_mut().scenario_refresh_priority().unwrap();
-        for _ in 0..10 {
-            let offers = |s: &crate::support::game::Scenario| {
-                s.action_space()
-                    .actions
-                    .iter()
-                    .filter_map(|a| match a {
-                        Action::SelectCard { object, .. } => Some(*object),
-                        _ => None,
-                    })
-                    .collect::<Vec<_>>()
-            };
-            if !offers(&s).is_empty() {
-                break;
-            }
-            if s.action_space().kind == ActionSpaceKind::Modal {
-                crate::support::play::choose_mode(&mut s, 0);
-            } else {
-                pass_until(&mut s, ActionSpaceKind::Priority);
-                s.pass_priority();
-            }
-        }
-        let offered: Vec<_> = s
-            .action_space()
-            .actions
-            .iter()
-            .filter_map(|a| match a {
-                Action::SelectCard { object, .. } => Some(*object),
-                _ => None,
-            })
-            .collect();
+        enter_battlefield(&mut s, "Kellan Joins Up");
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let offered = offered_cards(&s);
         assert!(offered.contains(&krasis), "X is 0: {{X}}{{U}}{{G}} is 2");
         assert!(offered.contains(&free), "no mana cost is 0");
         assert!(!offered.contains(&split), "Fire // Ice is 2 + 2 = 4");
@@ -3421,33 +3378,13 @@ mod joins_up {
         assert_eq!(top_spell(&s).answers.chosen, [Target::Permanent(second)]);
     }
 
-    #[test]
-    fn the_key_to_the_vault_equips_for_two_and_a_blue() {
-        let mut s = five_color_setup(&["The Key to the Vault", "Bear Cub"]);
-        let key = s.force_permanent_on_battlefield(0, "The Key to the Vault");
-        let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
-        clear_summoning_sickness(&mut s, cub);
-        s.set_player_mana_pool(0, "2U");
-        activate(&mut s, key, 0);
-        assert!(s.choose_target(Target::Permanent(cub)));
-        settle(&mut s);
-        assert!(crate::support::inspect::permanent(&s, key)
-            .attached_to
-            .is_some());
-    }
-
-    /// Ruling 2024-04-12: combat damage looks at that many cards; the exiled
-    /// nonland card is cast for free and the rest go to the bottom.
-    #[test]
-    fn the_key_to_the_vault_casts_a_nonland_card_after_combat_damage() {
-        use crate::support::{
-            game::pin_library_top,
-            play::{attack_with, pass_until, select_card},
-        };
-        use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+    fn attack_with_key(names: &[&str]) -> (Scenario, Vec<ObjectId>) {
+        use crate::support::{game::pin_library_top, play::attack_with};
+        use managym::flow::turn::StepKind;
         let mut s = five_color_setup(&[
             "The Key to the Vault",
             "Bear Cub",
+            "Divination",
             "Lightning Bolt",
             "Forest",
         ]);
@@ -3458,9 +3395,18 @@ mod joins_up {
         activate(&mut s, key, 0);
         assert!(s.choose_target(Target::Permanent(cub)));
         settle(&mut s);
-        let top = pin_library_top(&mut s, 0, &["Forest", "Lightning Bolt"]);
+        assert!(crate::support::inspect::permanent(&s, key)
+            .attached_to
+            .is_some());
+        let top = pin_library_top(&mut s, 0, names);
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
         attack_with(&mut s, cub);
+        (s, top)
+    }
+
+    #[test]
+    fn the_key_to_the_vault_casts_a_nonland_card_after_combat_damage() {
+        let (mut s, top) = attack_with_key(&["Forest", "Lightning Bolt"]);
         pass_until(&mut s, ActionSpaceKind::LookAndSelect);
         select_card(&mut s, top[1]);
         // The exiled card is then offered for a free cast.
@@ -3470,43 +3416,13 @@ mod joins_up {
         s.assert_life(1, 15);
     }
 
-    /// Equip The Key to the Vault to a Bear Cub, attack with it, and stop at the
-    /// trigger's first prompt with `top` pinned as the top of the library.
-    fn key_trigger_looking_at(names: &[&str]) -> (Scenario, Vec<ObjectId>) {
-        use crate::support::{
-            game::pin_library_top,
-            play::{attack_with, pass_until},
-        };
-        use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
-        let mut s = five_color_setup(&["The Key to the Vault", "Bear Cub", "Divination", "Forest"]);
-        let key = s.force_permanent_on_battlefield(0, "The Key to the Vault");
-        let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
-        clear_summoning_sickness(&mut s, cub);
-        s.set_player_mana_pool(0, "2U");
-        activate(&mut s, key, 0);
-        assert!(s.choose_target(Target::Permanent(cub)));
-        settle(&mut s);
-        let top = pin_library_top(&mut s, 0, names);
-        s.advance_to_active_step(0, StepKind::DeclareAttackers);
-        attack_with(&mut s, cub);
-        if names.iter().any(|name| *name != "Forest") {
-            pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-        } else {
-            s.advance_to_active_step(0, StepKind::EndOfCombat);
-            settle(&mut s);
-        }
-        (s, top)
-    }
-
     /// CR 608.2c: the unselected cards are bottomed before the free cast, and
     /// the cast ignores sorcery timing (here, during combat damage).
     #[test]
     fn the_key_to_the_vault_bottoms_the_rest_then_casts_a_sorcery_in_combat() {
-        use crate::support::{
-            inspect::{library, now},
-            play::select_card,
-        };
-        let (mut s, top) = key_trigger_looking_at(&["Forest", "Divination"]);
+        use crate::support::inspect::{library, now};
+        let (mut s, top) = attack_with_key(&["Forest", "Divination"]);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
         let hand_before = hand(&s, 0).len();
         select_card(&mut s, top[1]);
         assert_eq!(library(&s, 0).first(), Some(&now(&s, top[0])));
@@ -3518,11 +3434,9 @@ mod joins_up {
     /// Declining the free cast leaves the chosen card exiled and the rest bottomed.
     #[test]
     fn the_key_to_the_vault_declined_cast_leaves_the_card_exiled() {
-        use crate::support::{
-            inspect::{library, now},
-            play::select_card,
-        };
-        let (mut s, top) = key_trigger_looking_at(&["Forest", "Divination"]);
+        use crate::support::inspect::{library, now};
+        let (mut s, top) = attack_with_key(&["Forest", "Divination"]);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
         select_card(&mut s, top[1]);
         choose(&mut s, |a| matches!(a, Action::Decline { .. }));
         settle(&mut s);
@@ -3534,7 +3448,9 @@ mod joins_up {
     #[test]
     fn the_key_to_the_vault_with_only_lands_bottoms_them_without_exiling() {
         use crate::support::inspect::{library, now};
-        let (s, top) = key_trigger_looking_at(&["Forest", "Forest"]);
+        let (mut s, top) = attack_with_key(&["Forest", "Forest"]);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::EndOfCombat);
+        settle(&mut s);
         assert_eq!(s.zone_size(0, ZoneType::Exile), 0);
         let lib = library(&s, 0);
         let bottom: Vec<_> = top.iter().map(|&o| now(&s, o)).collect();
@@ -3545,11 +3461,7 @@ mod joins_up {
     /// player chooses first, then the other, and both discard simultaneously.
     #[test]
     fn tinybones_joins_up_discards_for_both_players_when_both_are_targeted() {
-        use crate::support::{
-            game::{clear_hand, force_new_card_in_hand},
-            play::select_card,
-        };
-        use managym::agent::action::ActionSpaceKind;
+        use crate::support::game::{clear_hand, force_new_card_in_hand};
         let mut s = five_color_setup(&["Tinybones Joins Up", "Bear Cub", "Gray Ogre"]);
         clear_hand(&mut s, 0);
         clear_hand(&mut s, 1);
@@ -3561,19 +3473,10 @@ mod joins_up {
             force_new_card_in_hand(&mut s, 1, "Bear Cub"),
             force_new_card_in_hand(&mut s, 1, "Gray Ogre"),
         ];
-        let discard_prompt = |s: &mut Scenario| {
-            for _ in 0..20 {
-                if s.action_space().kind == ActionSpaceKind::LookAndSelect {
-                    return;
-                }
-                s.pass_priority();
-            }
-            panic!("no discard prompt");
-        };
         enter_until_target(&mut s, "Tinybones Joins Up");
         assert!(s.choose_target(Target::Player(PlayerId(0))));
         assert!(s.choose_target(Target::Player(PlayerId(1))));
-        discard_prompt(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
         assert_eq!(s.action_space().player, Some(PlayerId(0)));
         select_card(&mut s, mine[0]);
         // The second player is asked next; the first discard is not yet made.
@@ -3611,11 +3514,8 @@ mod joins_up {
     /// additional time: Tinybones's combat-damage trigger asks for two targets.
     #[test]
     fn annie_joins_up_doubles_a_legendary_creatures_trigger() {
-        use crate::support::{
-            game::plant_in_graveyard,
-            play::{attack_with, pass_until},
-        };
-        use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+        use crate::support::{game::plant_in_graveyard, play::attack_with};
+        use managym::flow::turn::StepKind;
         let mut s = five_color_setup(&["Annie Joins Up", "Tinybones, the Pickpocket", "Gray Ogre"]);
         s.force_permanent_on_battlefield(0, "Annie Joins Up");
         let bones = s.force_permanent_on_battlefield(0, "Tinybones, the Pickpocket");
@@ -3634,11 +3534,7 @@ mod joins_up {
     /// stack neither adds nor removes an instance; later entries trigger twice.
     #[test]
     fn annie_joins_up_ignores_legendary_status_gained_after_the_trigger() {
-        use crate::support::{
-            game::enter_battlefield,
-            play::{pass_until, select_card},
-        };
-        use managym::agent::action::ActionSpaceKind;
+        use crate::support::game::enter_battlefield;
         let mut s = five_color_setup(&[
             "Annie Joins Up",
             "Lifecreed Duo",
@@ -3666,8 +3562,8 @@ mod joins_up {
     /// a player, and not for a nonlegendary one.
     #[test]
     fn vraska_joins_up_draws_for_legendary_combat_damage_only() {
-        use crate::support::play::{attack_with, pass_until};
-        use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+        use crate::support::play::attack_with;
+        use managym::flow::turn::StepKind;
         for (name, draws) in [(LEGEND, 1), ("Bear Cub", 0)] {
             let mut s = five_color_setup(&["Vraska Joins Up", LEGEND, "Bear Cub"]);
             s.force_permanent_on_battlefield(0, "Vraska Joins Up");
@@ -3691,11 +3587,8 @@ mod joins_up {
         let jace = planeswalker_with_loyalty(&mut s, "Jace Reawakened", 3);
         let cub_card = move_to_hand(&mut s, "Bear Cub");
         activate(&mut s, jace, 1);
-        crate::support::play::pass_until(
-            &mut s,
-            managym::agent::action::ActionSpaceKind::LookAndSelect,
-        );
-        crate::support::play::select_card(&mut s, cub_card);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, cub_card);
         settle(&mut s);
         assert_eq!(counters_of(&s, jace, CounterKind::Loyalty), 4);
         let exiled = crate::support::inspect::now(&s, cub_card);
@@ -3718,7 +3611,7 @@ mod joins_up {
         let power = s.game().characteristics(legend).power;
         let object = crate::support::inspect::permanent(&s, legend).object;
         move_and_settle(&mut s, object, ZoneType::Graveyard);
-        if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
             assert!(s.choose_target(Target::Player(PlayerId(1))));
         }
         settle_answering_may(&mut s, true);
@@ -3728,21 +3621,23 @@ mod joins_up {
 
 mod oko_the_ringleader {
     use crate::support::{
-        game::{clear_summoning_sickness, five_color_setup, planeswalker_with_loyalty},
-        inspect::{counters_of, hand},
-        play::{activate, cast, enter_until_target, settle},
+        game::{clear_summoning_sickness, five_color_setup, planeswalker_with_loyalty, Scenario},
+        inspect::{counters_of, hand, keywords, observed},
+        play::{activate, cast, enter_until_target, resolve_everything, settle},
     };
+    use managym::flow::turn::StepKind;
     use managym::state::{
-        game_object::{PlayerId, Target},
+        card::Keyword,
+        game_object::{PermanentId, PlayerId, Target},
         permanent::CounterKind,
     };
 
-    fn crimes(s: &crate::support::game::Scenario) -> u16 {
+    fn crimes(s: &Scenario) -> u16 {
         s.game().state.turn.history[0].crimes_committed
     }
 
     /// CR 700.13: Annie's enters trigger targets an opponent's creature.
-    fn commit_a_crime(s: &mut crate::support::game::Scenario) {
+    fn commit_a_crime(s: &mut Scenario) {
         let cub = s.force_permanent_on_battlefield(1, "Bear Cub");
         enter_until_target(s, "Annie Joins Up");
         assert!(s.choose_target(Target::Permanent(cub)));
@@ -3795,7 +3690,7 @@ mod oko_the_ringleader {
         let mut s = five_color_setup(&["Oko, the Ringleader", "Annie Joins Up", "Bear Cub"]);
         commit_a_crime(&mut s);
         assert_eq!(crimes(&s), 1);
-        s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+        s.advance_to_active_step(1, StepKind::Upkeep);
         assert_eq!(crimes(&s), 0);
     }
 
@@ -3841,42 +3736,21 @@ mod oko_the_ringleader {
         assert_eq!(s.battlefield_permanents_named(1, "Bear Cub").len(), 1);
     }
 
-    /// Ruling 2024-04-12: while Oko is a copy of a creature he is a creature,
-    /// not a planeswalker, and becoming the copy is not entering the
-    /// battlefield (nothing new triggers, no loyalty row remains).
-    #[test]
-    fn becoming_a_copy_makes_oko_a_creature_not_a_planeswalker() {
-        use crate::support::{inspect::observed, play::resolve_everything};
-        use managym::flow::turn::StepKind;
-        let mut s = five_color_setup(&["Oko, the Ringleader", "Bear Cub"]);
-        let oko = planeswalker_with_loyalty(&mut s, "Oko, the Ringleader", 3);
-        let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
-        let hand_before = hand(&s, 0).len();
+    fn copy_at_combat(s: &mut Scenario, creature: PermanentId) {
         s.advance_to_active_step(0, StepKind::BeginningOfCombat);
-        if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
-            assert!(s.choose_target(Target::Permanent(cub)));
-        }
-        resolve_everything(&mut s);
-        let types = observed(&s, oko).characteristics.card_types;
-        assert!(types.is_creature);
-        assert!(!types.is_planeswalker);
-        assert_eq!(hand(&s, 0).len(), hand_before);
+        assert!(s.choose_target(Target::Permanent(creature)));
+        resolve_everything(s);
     }
 
     /// Ruling 2024-04-12: as a copy Oko has no loyalty abilities, and damage
     /// dealt to him removes no loyalty counters.
     #[test]
     fn a_copied_oko_has_no_loyalty_abilities_and_damage_keeps_his_counters() {
-        use crate::support::{inspect::observed, play::resolve_everything};
-        use managym::{agent::action::Action, flow::turn::StepKind};
+        use managym::agent::action::Action;
         let mut s = five_color_setup(&["Oko, the Ringleader", "Wall of Omens", "Shock"]);
         let oko = planeswalker_with_loyalty(&mut s, "Oko, the Ringleader", 3);
         let wall = s.force_permanent_on_battlefield(0, "Wall of Omens");
-        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
-        if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
-            assert!(s.choose_target(Target::Permanent(wall)));
-        }
-        resolve_everything(&mut s);
+        copy_at_combat(&mut s, wall);
         assert!(!observed(&s, oko).characteristics.card_types.is_planeswalker);
         s.set_player_mana_pool(0, "R");
         cast(&mut s, "Shock");
@@ -3893,20 +3767,14 @@ mod oko_the_ringleader {
     }
 
     /// Ruling 2024-04-12: becoming a copy of an enters-trigger creature is not
-    /// entering, so Wall of Omens' draw never happens, and Oko keeps no loyalty.
+    /// entering, so Wall of Omens' draw never happens.
     #[test]
     fn becoming_a_copy_of_an_enters_creature_does_not_trigger_it() {
-        use crate::support::{inspect::observed, play::resolve_everything};
-        use managym::flow::turn::StepKind;
         let mut s = five_color_setup(&["Oko, the Ringleader", "Wall of Omens"]);
         let oko = planeswalker_with_loyalty(&mut s, "Oko, the Ringleader", 3);
         let wall = s.force_permanent_on_battlefield(0, "Wall of Omens");
         let hand_before = hand(&s, 0).len();
-        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
-        if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
-            assert!(s.choose_target(Target::Permanent(wall)));
-        }
-        resolve_everything(&mut s);
+        copy_at_combat(&mut s, wall);
         let row = observed(&s, oko);
         assert!(row.characteristics.card_types.is_creature);
         assert!(!row.characteristics.card_types.is_planeswalker);
@@ -3916,18 +3784,13 @@ mod oko_the_ringleader {
     /// Rulings 2024-04-12: Oko copies only the printed values, not counters.
     #[test]
     fn becoming_a_copy_ignores_counters_on_the_copied_creature() {
-        use crate::support::{game::set_counters, inspect::observed, play::resolve_everything};
-        use managym::flow::turn::StepKind;
+        use crate::support::game::set_counters;
         let mut s = five_color_setup(&["Oko, the Ringleader", "Bear Cub"]);
         let oko = planeswalker_with_loyalty(&mut s, "Oko, the Ringleader", 3);
         let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
         set_counters(&mut s, cub, CounterKind::PlusOnePlusOne, 2);
         assert_eq!(observed(&s, cub).power, 4);
-        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
-        if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
-            assert!(s.choose_target(Target::Permanent(cub)));
-        }
-        resolve_everything(&mut s);
+        copy_at_combat(&mut s, cub);
         let row = observed(&s, oko);
         assert_eq!((row.power, row.toughness), (2, 2));
         assert_eq!(counters_of(&s, oko, CounterKind::PlusOnePlusOne), 0);
@@ -3937,14 +3800,7 @@ mod oko_the_ringleader {
     /// Oko gains no hexproof.
     #[test]
     fn an_illegal_target_leaves_oko_a_planeswalker_without_hexproof() {
-        use crate::support::{
-            inspect::{keywords, observed},
-            play::resolve_everything,
-        };
-        use managym::{
-            flow::turn::StepKind,
-            state::{card::Keyword, zone::ZoneType},
-        };
+        use managym::state::zone::ZoneType;
         let mut s = five_color_setup(&["Oko, the Ringleader", "Bear Cub"]);
         let oko = planeswalker_with_loyalty(&mut s, "Oko, the Ringleader", 3);
         let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
@@ -3961,7 +3817,7 @@ mod oko_the_ringleader {
     /// Ruling 2024-04-12: each -5 token copies only printed values, not counters.
     #[test]
     fn minus_five_copies_printed_values_without_counters() {
-        use crate::support::{game::set_counters, inspect::observed};
+        use crate::support::game::set_counters;
         let mut s = five_color_setup(&["Oko, the Ringleader", "Bear Cub"]);
         let oko = planeswalker_with_loyalty(&mut s, "Oko, the Ringleader", 6);
         let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
@@ -3979,18 +3835,12 @@ mod oko_the_ringleader {
     /// characteristics as stated by the effect that created it.
     #[test]
     fn becoming_a_copy_of_a_token_uses_its_original_characteristics() {
-        use crate::support::{inspect::observed, play::resolve_everything};
-        use managym::flow::turn::StepKind;
         let mut s = five_color_setup(&["Oko, the Ringleader"]);
         let oko = planeswalker_with_loyalty(&mut s, "Oko, the Ringleader", 3);
         activate(&mut s, oko, 1);
         settle(&mut s);
         let elk = s.battlefield_permanents_named(0, "Elk Token")[0];
-        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
-        if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
-            assert!(s.choose_target(Target::Permanent(elk)));
-        }
-        resolve_everything(&mut s);
+        copy_at_combat(&mut s, elk);
         let row = observed(&s, oko);
         assert_eq!((row.power, row.toughness), (3, 3));
         assert!(row.characteristics.card_types.is_creature);
@@ -4000,8 +3850,6 @@ mod oko_the_ringleader {
     /// copy of whatever that creature copied.
     #[test]
     fn becoming_a_copy_of_a_copy_copies_what_it_copied() {
-        use crate::support::{inspect::observed, play::resolve_everything};
-        use managym::flow::turn::StepKind;
         let mut s = crate::support::game::five_color_unfunded_setup(&[
             "Oko, the Ringleader",
             "Clone",
@@ -4015,9 +3863,7 @@ mod oko_the_ringleader {
         assert!(s.choose_target(Target::Permanent(wall)));
         settle(&mut s);
         let clone = crate::support::inspect::permanent_of(&s, clone).expect("Clone entered");
-        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
-        assert!(s.choose_target(Target::Permanent(clone)));
-        resolve_everything(&mut s);
+        copy_at_combat(&mut s, clone);
         let row = observed(&s, oko);
         assert_eq!((row.power, row.toughness), (0, 4));
         assert_eq!(s.game().characteristics(oko).name, "Wall of Omens");
@@ -4025,19 +3871,10 @@ mod oko_the_ringleader {
 
     #[test]
     fn beginning_of_combat_becomes_a_hexproof_copy_of_your_creature() {
-        use crate::support::{
-            inspect::{keywords, observed},
-            play::resolve_everything,
-        };
-        use managym::{flow::turn::StepKind, state::card::Keyword};
         let mut s = five_color_setup(&["Oko, the Ringleader", "Bear Cub"]);
         let oko = planeswalker_with_loyalty(&mut s, "Oko, the Ringleader", 3);
         let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
-        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
-        if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
-            assert!(s.choose_target(Target::Permanent(cub)));
-        }
-        resolve_everything(&mut s);
+        copy_at_combat(&mut s, cub);
         let row = observed(&s, oko);
         assert_eq!((row.power, row.toughness), (2, 2));
         assert!(keywords(&s, oko).has(Keyword::Hexproof));

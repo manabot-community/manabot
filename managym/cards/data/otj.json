@@ -255,64 +255,9 @@
         "mana_cost": "{0}",
         "effects": [
           {
-            "effect": "ChooseOne",
-            "options": [
-              [
-                {
-                  "effect": "AddMana",
-                  "mana": {
-                    "mana": "",
-                    "classes": [
-                      [{"restriction": {"Only": [{"Spell": {"subtype": "Mount"}}]}}, "{W}"]
-                    ]
-                  }
-                }
-              ],
-              [
-                {
-                  "effect": "AddMana",
-                  "mana": {
-                    "mana": "",
-                    "classes": [
-                      [{"restriction": {"Only": [{"Spell": {"subtype": "Mount"}}]}}, "{U}"]
-                    ]
-                  }
-                }
-              ],
-              [
-                {
-                  "effect": "AddMana",
-                  "mana": {
-                    "mana": "",
-                    "classes": [
-                      [{"restriction": {"Only": [{"Spell": {"subtype": "Mount"}}]}}, "{B}"]
-                    ]
-                  }
-                }
-              ],
-              [
-                {
-                  "effect": "AddMana",
-                  "mana": {
-                    "mana": "",
-                    "classes": [
-                      [{"restriction": {"Only": [{"Spell": {"subtype": "Mount"}}]}}, "{R}"]
-                    ]
-                  }
-                }
-              ],
-              [
-                {
-                  "effect": "AddMana",
-                  "mana": {
-                    "mana": "",
-                    "classes": [
-                      [{"restriction": {"Only": [{"Spell": {"subtype": "Mount"}}]}}, "{G}"]
-                    ]
-                  }
-                }
-              ]
-            ]
+            "effect": "AddOneColorManaValue",
+            "amount": 1,
+            "restriction": {"Only": [{"Spell": {"subtype": "Mount"}}]}
           }
         ]
       },
@@ -419,18 +364,7 @@
       {
         "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
         "mana_cost": "{1}",
-        "effects": [
-          {
-            "effect": "ChooseOne",
-            "options": [
-              [{"effect": "AddMana", "mana": "{W}"}],
-              [{"effect": "AddMana", "mana": "{U}"}],
-              [{"effect": "AddMana", "mana": "{B}"}],
-              [{"effect": "AddMana", "mana": "{R}"}],
-              [{"effect": "AddMana", "mana": "{G}"}]
-            ]
-          }
-        ]
+        "effects": [{"effect": "AddOneColorManaValue", "amount": 1}]
       }
     ],
     "mana_abilities": [{"mana": "{C}"}],
