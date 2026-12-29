@@ -3401,6 +3401,25 @@ mod joins_up {
         assert_eq!(hand(&s, 0).len(), hand_before + 4);
     }
 
+    /// Ruling 2024-04-12: the copy may choose new legal targets for any number
+    /// of its slots; here it moves from one creature to the other.
+    #[test]
+    fn jace_reawakened_copy_may_choose_a_new_legal_target() {
+        use crate::support::{inspect::top_spell, play::resolve_top};
+        let mut s = five_color_setup(&["Jace Reawakened", "Lightning Bolt", "Bear Cub"]);
+        let first = s.force_permanent_on_battlefield(1, "Bear Cub");
+        let second = s.force_permanent_on_battlefield(1, "Bear Cub");
+        let jace = planeswalker_with_loyalty(&mut s, "Jace Reawakened", 6);
+        activate(&mut s, jace, 2);
+        settle(&mut s);
+        s.set_player_mana_pool(0, "R");
+        crate::support::play::cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(first)));
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(second)));
+        assert_eq!(top_spell(&s).answers.chosen, [Target::Permanent(second)]);
+    }
+
     #[test]
     fn the_key_to_the_vault_equips_for_two_and_a_blue() {
         let mut s = five_color_setup(&["The Key to the Vault", "Bear Cub"]);
