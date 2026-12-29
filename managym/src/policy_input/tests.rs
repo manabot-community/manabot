@@ -15229,11 +15229,17 @@ fn turn_face_up_x_projects_to_both_seats_and_the_policy_input() {
     let theirs = Observation::for_player(&game, PlayerId(1));
     assert!(theirs.action_space.actions.is_empty());
     assert!(theirs.action_space.focus.is_empty());
+    // The card stays hidden from the waiting seat until the X choice resolves
+    // and it is actually turned face up (CR 702.168b).
+    assert!(!theirs.to_json().contains("Aurelia's Vindicator"));
     project(&game).unwrap().admit().unwrap();
     step_offer(&mut game, |a| {
         matches!(a, Action::ChooseMode { mode: 2, .. })
     });
     assert!(!game.state[object].is_face_down());
+    assert!(Observation::for_player(&game, PlayerId(1))
+        .to_json()
+        .contains("Aurelia's Vindicator"));
 }
 
 #[test]

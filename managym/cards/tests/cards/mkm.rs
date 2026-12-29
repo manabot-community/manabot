@@ -7938,6 +7938,28 @@ mod karlov_creatures_combat_suspect_clues {
         assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
     }
 
+    /// Five or more attackers also trigger the second ability: three damage to
+    /// each opponent and three life for Aurelia's controller.
+    #[test]
+    fn aurelia_drains_when_a_player_attacks_with_five_creatures() {
+        let mut s = board(&["Aurelia, the Law Above", "Hill Giant"]);
+        let aurelia = s.force_permanent_on_battlefield(0, "Aurelia, the Law Above");
+        let mut giants: Vec<_> = (0..4)
+            .map(|_| s.force_permanent_on_battlefield(0, "Hill Giant"))
+            .collect();
+        giants.push(aurelia);
+        for &g in &giants {
+            clear_summoning_sickness(&mut s, g);
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        let before = s.zone_size(0, ZoneType::Hand);
+        attack_with_group(&mut s, &giants);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+        s.assert_life(1, 17);
+        s.assert_life(0, 23);
+    }
+
     fn clue(s: &mut Scenario) -> PermanentId {
         s.game_mut()
             .create_token("token.clue", managym::state::game_object::PlayerId(0))
@@ -8174,6 +8196,19 @@ mod karlov_creatures_disguise_compositions {
         settle_targeting_opponent(&mut s);
         s.assert_life(1, 17);
         s.assert_life(0, 23);
+    }
+
+    /// CR 603.3d: with no legal target (the opponent has hexproof from Crystal
+    /// Barricade) the trigger is removed, so there is no drain and no life gain.
+    #[test]
+    fn alley_assailant_without_a_legal_target_does_nothing_when_turned_up() {
+        let mut s = board(&["Alley Assailant", "Crystal Barricade"]);
+        s.force_permanent_on_battlefield(1, "Crystal Barricade");
+        face_down(&mut s, "Alley Assailant");
+        unmask(&mut s, "4BB");
+        settle(&mut s);
+        s.assert_life(1, 20);
+        s.assert_life(0, 20);
     }
 
     #[test]
@@ -9359,6 +9394,60 @@ mod karlov_creatures_turn_face_up_counters {
             library - 1
         );
         assert_eq!(s.battlefield_permanents_named(0, "").len(), 1);
+    }
+
+    /// CR 613.1f: under Unable to Scream Etrata has lost all abilities, so she
+    /// grants no turn-face-up activation to the cloaked creature.
+    #[test]
+    fn etrata_under_unable_to_scream_grants_no_turn_face_up_ability() {
+        let mut s = board(&["Etrata, Deadly Fugitive", "Unable to Scream", "Hill Giant"]);
+        let etrata = s.force_permanent_on_battlefield(0, "Etrata, Deadly Fugitive");
+        let (_, id) = cloak(&mut s, "Hill Giant");
+        crate::support::play::enchant_with(&mut s, "Unable to Scream", "U", etrata);
+        s.set_player_mana_pool(0, "2UB");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!s.action_space().actions.iter().any(
+            |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == id)
+        ));
+    }
+
+    /// CR 616.1 through the resolving-effect path: Etrata's granted ability turns
+    /// the cloaked Bubble Smuggler up with `Effect::TurnFaceUp`, and the competing
+    /// counter modifiers still ask for an order (9 vs 10).
+    #[test]
+    fn etrata_turn_up_effect_asks_for_an_order_between_counter_modifiers() {
+        let mut s = board(&[
+            "Etrata, Deadly Fugitive",
+            "Bubble Smuggler",
+            "Doubling Season",
+            "Conclave Mentor",
+        ]);
+        s.force_permanent_on_battlefield(0, "Etrata, Deadly Fugitive");
+        s.force_permanent_on_battlefield(0, "Doubling Season");
+        s.force_permanent_on_battlefield(0, "Conclave Mentor");
+        let (_, id) = cloak(&mut s, "Bubble Smuggler");
+        turn_up_with_etrata(&mut s, id);
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::Modal,
+        );
+        assert!(matches!(
+            s.game()
+                .state
+                .suspended_decision
+                .as_ref()
+                .map(|d| &d.decision),
+            Some(managym::flow::decision::Decision::OrderReplacement { .. })
+        ));
+        let mut totals = Vec::new();
+        for pick in 0..2 {
+            let mut branch = crate::support::play::fork_stepping(&s, pick);
+            settle(&mut branch);
+            let id = branch.battlefield_permanents_named(0, "Bubble Smuggler")[0];
+            totals.push(counters_of(&branch, id, CounterKind::PlusOnePlusOne));
+        }
+        totals.sort();
+        assert_eq!(totals, [9, 10]);
     }
 
     /// A cloaked creature turns face up normally and is not exiled.
