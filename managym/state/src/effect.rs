@@ -1497,6 +1497,7 @@ pub enum PlayerEffectRecord {
     NextCreatureCastFlash = 16,
     NextSpellFree = 32,
     CantPlayFromHand = 64,
+    PayLifeToAddMana = 128,
 }
 
 impl PlayerEffectRecord {
@@ -1511,6 +1512,7 @@ impl PlayerEffectRecord {
             Modification::NextCreatureCastFlash => Self::NextCreatureCastFlash,
             Modification::NextSpellFree(_) => Self::NextSpellFree,
             Modification::CantPlayFromHand => Self::CantPlayFromHand,
+            Modification::PayLifeToAddMana => Self::PayLifeToAddMana,
             _ => return 0,
         };
         kind as u8
@@ -2116,8 +2118,16 @@ mod effect_records_tests {
                 ..record(Affected::Player(player), EffectDuration::EndOfTurn)
             });
         }
+        effects.push(ContinuousEffect {
+            modification: Modification::PayLifeToAddMana,
+            ..record(Affected::Player(PlayerId(0)), EffectDuration::EndOfTurn)
+        });
         let original = effects.clone();
         effects.retain(|effect| effect.affected == Affected::Player(PlayerId(1)));
+        let channel = PlayerEffectRecord::PayLifeToAddMana;
+        assert!(original.has_player_effect(PlayerId(0), channel));
+        assert!(!original.has_player_effect(PlayerId(1), channel));
+        assert!(!effects.has_player_effect(PlayerId(0), channel));
         let lock = PlayerEffectRecord::LifeTotalCantChange;
         assert!(original.has_player_effect(PlayerId(0), lock));
         assert!(!effects.has_player_effect(PlayerId(0), lock));
