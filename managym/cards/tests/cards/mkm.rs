@@ -13552,6 +13552,35 @@ mod creatures_part_four {
         assert_eq!(counters(&s, sentry), 1);
     }
 
+    /// Whichever of Sumala Sentry and the turned-up permanent is gone when
+    /// the trigger resolves, the other still gets its counter (ruling
+    /// 151bef70a390).
+    #[test]
+    fn sumala_sentry_counter_survives_either_permanent_leaving() {
+        use crate::support::{game::force_new_card_in_hand, play::cast_card};
+        for sentry_dies in [false, true] {
+            let mut s = five_color_setup(&["Sumala Sentry", "Undercover Crocodelf", "Lightning Bolt"]);
+            let sentry = s.force_permanent_on_battlefield(0, "Sumala Sentry");
+            s.advance_to_active_step(0, StepKind::Main);
+            s.game_mut().mana_payment[0] = ManaPayment::Auto;
+            let object = cast_face_down(&mut s, "Undercover Crocodelf");
+            let crocodelf = s.game().state.permanent_of(object).unwrap();
+            turn_up(&mut s, "3GG");
+            let victim = if sentry_dies { sentry } else { crocodelf };
+            let survivor = if sentry_dies { crocodelf } else { sentry };
+            // The 5/5 Crocodelf needs two bolts; the 1/3 Sentry one.
+            for _ in 0..if sentry_dies { 1 } else { 2 } {
+                s.set_player_mana_pool(0, "R");
+                let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+                cast_card(&mut s, bolt);
+                assert!(s.choose_target(Target::Permanent(victim)));
+            }
+            settle(&mut s);
+            assert!(s.game().state.permanents[victim].is_none(), "{sentry_dies}");
+            assert_eq!(counters(&s, survivor), 1, "{sentry_dies}");
+        }
+    }
+
     /// Pays an activated ability's collect-evidence cost with `fuel`, then
     /// its mana, and resolves it.
     fn pay_evidence_ability(s: &mut Scenario, fuel: &[ObjectId]) {
