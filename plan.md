@@ -17,6 +17,8 @@ Task `5e1af6` · Base commit `6424518b9a26d62d500c2fd7fce9332d8f2740e0` · 28 as
 
 ## Review targets
 
+**Pass 17 done (commit below): targets 1, 2, 4 fixed and tested (Calamity battlefield selector + un-ignored witness, Felidar `Objects(Each, except This)` + departed-Felidar witness, Archangel/Beau text_box; `every_registered_printed_face…` passes). Remaining: 3, 5, 6, 7.** Note for 3: `block_requirement_bound`/`general_best_choices` have ~12 test call sites in block_requirements.rs; add `max_matched` and update them all.
+
 Concrete blocking findings from `card-review` pass 1 (`.lf/scratch/concept-review.html`) to close in the next `implement` pass:
 
 1. **Fix `otj.calamity_galloping_inferno` battlefield selector & un-ignore `2908af`:** Change `SelectCards.from` in `managym/cards/data/otj.json` from `{"Zone": "Battlefield"}` (which sets `cards_only = true` in `resolution.rs:5240` and excludes tokens and control-changed permanents) to `{"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature", "none_of": [{"supertype": "Legendary"}], "saddled_source_this_turn": true}}` (same pattern as Populate in `rtr.json:605-618`). Un-ignore `cards::otj::calamity_copies_a_token_saddler_as_that_token` so it runs and passes actively.
