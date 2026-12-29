@@ -3515,6 +3515,28 @@ mod oko_the_ringleader {
         assert_eq!(s.battlefield_permanents_named(1, "Bear Cub").len(), 1);
     }
 
+    /// Ruling 2024-04-12: while Oko is a copy of a creature he is a creature,
+    /// not a planeswalker, and becoming the copy is not entering the
+    /// battlefield (nothing new triggers, no loyalty row remains).
+    #[test]
+    fn becoming_a_copy_makes_oko_a_creature_not_a_planeswalker() {
+        use crate::support::{inspect::observed, play::resolve_everything};
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_setup(&["Oko, the Ringleader", "Bear Cub"]);
+        let oko = planeswalker_with_loyalty(&mut s, "Oko, the Ringleader", 3);
+        let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+        let hand_before = hand(&s, 0).len();
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
+            assert!(s.choose_target(Target::Permanent(cub)));
+        }
+        resolve_everything(&mut s);
+        let types = observed(&s, oko).characteristics.card_types;
+        assert!(types.is_creature);
+        assert!(!types.is_planeswalker);
+        assert_eq!(hand(&s, 0).len(), hand_before);
+    }
+
     #[test]
     fn beginning_of_combat_becomes_a_hexproof_copy_of_your_creature() {
         use crate::support::{
