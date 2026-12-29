@@ -10348,6 +10348,20 @@ mod part_two_witnesses {
         assert!(!can_play_land(&s, third));
     }
 
+    /// Homicide Investigator's own nontoken death investigates for its controller.
+    #[test]
+    fn homicide_investigator_triggers_on_its_own_death() {
+        use crate::support::play::{bolt, settle_targeting_opponent};
+        let mut s = five_color_setup(&["Homicide Investigator", "Lightning Bolt"]);
+        let me = s.force_permanent_on_battlefield(0, "Homicide Investigator");
+        bolt(&mut s, me);
+        settle_targeting_opponent(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Homicide Investigator")
+            .is_empty());
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    }
+
     /// CR 608.2h: the reflexive damage uses X from the resolution even when
     /// Incinerator has already left the battlefield.
     #[test]
