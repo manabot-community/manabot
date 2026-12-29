@@ -3704,6 +3704,14 @@ impl Game {
                 };
                 Modification::AttackRequirement(Box::new(RequiredDefender::Exact(target)))
             }
+            (Modification::BlockRequirement(attacker), _) => {
+                use crate::state::effect::RequiredAttacker;
+                let attacker = match attacker.as_ref() {
+                    RequiredAttacker::Object(selector) => *self.select(selector, frame).first()?,
+                    RequiredAttacker::Exact(_) => return None,
+                };
+                Modification::BlockRequirement(Box::new(RequiredAttacker::Exact(attacker)))
+            }
             (Modification::SetChosenColor, _) => {
                 Modification::SetColors([chosen_color()?].into_iter().collect())
             }

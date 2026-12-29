@@ -9780,6 +9780,62 @@
     "text_box": "Vigilance\n{T}: Add {R}{G}. Spend this mana only to cast face-down spells or to turn creatures face up."
   },
   {
+    "key": "mkm.tolsimir_midnight_s_light",
+    "scryfall_id": "08d22402-c41d-43d7-be1f-42be1e300726",
+    "name": "Tolsimir, Midnight's Light",
+    "mana_cost": "{2}{W}{W}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Scout"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.voja_fenstalker", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Wolf"}}
+            },
+            "per": "Object",
+            "attackers": "Any"
+          },
+          "intervening_if": "SourceAttackedThisCombat",
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"BlockRequirement": {"Object": "Triggering"}},
+                  "duration": "EndOfCombat"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Lifelink\nWhen Tolsimir enters, create Voja Fenstalker, a legendary 5/5 green and white Wolf creature token with trample.\nWhenever a Wolf you control attacks, if Tolsimir attacked this combat, target creature an opponent controls blocks that Wolf this combat if able."
+  },
+  {
     "key": "mkm.topiary_panther",
     "scryfall_id": "03d0365e-6dee-4236-a997-6761e3cde90d",
     "name": "Topiary Panther",

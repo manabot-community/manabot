@@ -885,7 +885,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 128] = [
+pub const MODIFICATION_NAMES: [&str; 129] = [
     "SetCreatureTypes",
     "AddTypes",
     "RemoveTypes",
@@ -1014,6 +1014,7 @@ pub const MODIFICATION_NAMES: [&str; 128] = [
     "CantPlayFromHand",
     Restriction::CantBecomeSuspected.name(),
     "LookAtOpponentFaceDownCreatures",
+    "BlockRequirement",
 ];
 
 impl ContinuousEffectData {
@@ -1146,6 +1147,7 @@ impl ContinuousEffectData {
             | Modification::GrantEmbalm
             | Modification::TriggersAdditionalTime
             | Modification::AttackRequirement(_)
+            | Modification::BlockRequirement(_)
             | Modification::SetEnchant(_)
             | Modification::GrantActivated(_)
             | Modification::GrantTriggered(_) => {

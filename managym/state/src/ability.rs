@@ -1561,6 +1561,10 @@ pub enum Condition {
     SourceAttackingAlone,
     /// The source permanent is an attacking creature.
     SourceAttacking,
+    /// The source was declared as an attacker this combat (CR 508.1a), even
+    /// after it left combat; a creature put onto the battlefield attacking
+    /// was never declared (CR 508.4).
+    SourceAttackedThisCombat,
     SourceUnprepared,
     /// "∞ —": the source is harnessed (CR 702.186a).
     SourceHarnessed,
@@ -2233,6 +2237,7 @@ impl Condition {
             | Self::SourceDealtDamage
             | Self::SourceDamagedCreatureThisTurn
             | Self::SourceAttackingAlone
+            | Self::SourceAttackedThisCombat
             | Self::SourceAttacking => ContextMask::SOURCE_OBJECT,
             Self::SourceUnprepared
             | Self::SourceHarnessed
@@ -2313,6 +2318,7 @@ impl Condition {
             | Self::SourceSuspended
             | Self::SourceAttackingAlone
             | Self::SourceAttacking
+            | Self::SourceAttackedThisCombat
             | Self::SourceSaddled
             | Self::SourceClassLevel(_)
             | Self::SourceClassLevelAtLeast(_)

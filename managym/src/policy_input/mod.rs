@@ -947,6 +947,9 @@ impl Projection<'_> {
                 let target = self.target(subject);
                 self.edge(node, target, (EdgeKind::Attacks, None));
             }
+            if let Some(attacker) = effect.modification.required_attacker() {
+                self.object_edge(node, attacker, (EdgeKind::Blocks, None));
+            }
             if let Modification::SetEnchant(enchant) = &effect.modification {
                 if let crate::state::effect::EnchantCreature::Exact(Some(host)) = enchant.as_ref() {
                     self.object_edge(node, *host, (EdgeKind::Attached, None));

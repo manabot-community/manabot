@@ -15405,4 +15405,145 @@ mod creatures_part_four {
         assert!(tapped(&s, mountain));
         assert!(!s.game().state[object].is_face_down());
     }
+
+    /// Attack with the listed creatures, aim every Tolsimir trigger at
+    /// `blocker`, and stop at the first block declaration.
+    fn attack_and_reach_blocks(s: &mut Scenario, attackers: &[PermanentId], blocker: PermanentId) {
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(s, attackers);
+        for _ in 0..60 {
+            match s.action_space().kind {
+                ActionSpaceKind::DeclareBlocker => return,
+                ActionSpaceKind::ChooseTarget => {
+                    assert!(s.choose_target(Target::Permanent(blocker)));
+                }
+                ActionSpaceKind::Priority => s.pass_priority(),
+                _ => s.step_action(0),
+            }
+        }
+        panic!("never reached blocks: {:?}", s.action_space());
+    }
+
+    fn block_choices(s: &Scenario) -> Vec<Option<PermanentId>> {
+        s.action_space()
+            .actions
+            .iter()
+            .map(|action| match action {
+                Action::DeclareBlocker { attacker, .. } => *attacker,
+                other => panic!("unexpected {other:?}"),
+            })
+            .collect()
+    }
+
+    fn tolsimir_board(
+        extra_wolf: bool,
+    ) -> (
+        Scenario,
+        PermanentId,
+        PermanentId,
+        Option<PermanentId>,
+        PermanentId,
+    ) {
+        let mut s =
+            five_color_setup(&["Tolsimir, Midnight's Light", "Hill Giant", "Lightning Bolt"]);
+        let tolsimir = s.force_permanent_on_battlefield(0, "Tolsimir, Midnight's Light");
+        let voja = s
+            .game_mut()
+            .create_token("token.voja_fenstalker", PlayerId(0))
+            .unwrap();
+        let wolf = extra_wolf.then(|| {
+            s.game_mut()
+                .create_token("token.wolf_2_2_g", PlayerId(0))
+                .unwrap()
+        });
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        for id in [tolsimir, voja].into_iter().chain(wolf) {
+            clear_summoning_sickness(&mut s, id);
+        }
+        (s, tolsimir, voja, wolf, giant)
+    }
+
+    /// Tolsimir enters with Voja Fenstalker, a legendary 5/5 green and white
+    /// Wolf with trample.
+    #[test]
+    fn tolsimir_creates_voja_fenstalker() {
+        use crate::support::{game::move_to_hand, play::cast_card};
+        use managym::state::{card::Keyword, mana::Color};
+        let mut s = five_color_setup(&["Tolsimir, Midnight's Light"]);
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let card = move_to_hand(&mut s, "Tolsimir, Midnight's Light");
+        s.set_player_mana_pool(0, "2WWG");
+        cast_card(&mut s, card);
+        crate::support::play::resolve_top(&mut s);
+        settle(&mut s);
+        let tokens = s.battlefield_permanents_named(0, "Voja Fenstalker");
+        assert_eq!(tokens.len(), 1);
+        let face = s.game().characteristics(tokens[0]);
+        assert_eq!(face.pt(), (5, 5));
+        assert_eq!(face.creature_types.listed(), ["Wolf"]);
+        assert_eq!(
+            face.colors,
+            managym::state::mana::Colors::from_iter([Color::White, Color::Green])
+        );
+        assert!(face.keywords.has(Keyword::Trample));
+    }
+
+    /// The Wolf trigger forces the targeted creature to block that Wolf: it
+    /// can neither decline nor block Tolsimir (CR 509.1c).
+    #[test]
+    fn tolsimir_forces_the_targeted_creature_to_block_that_wolf() {
+        let (mut s, tolsimir, voja, _, giant) = tolsimir_board(false);
+        attack_and_reach_blocks(&mut s, &[tolsimir, voja], giant);
+        assert_eq!(block_choices(&s), vec![Some(voja)]);
+    }
+
+    /// Without Tolsimir attacking, the intervening "if" stops the trigger.
+    #[test]
+    fn tolsimir_trigger_needs_tolsimir_to_have_attacked() {
+        let (mut s, _, voja, _, giant) = tolsimir_board(false);
+        attack_and_reach_blocks(&mut s, &[voja], giant);
+        assert_eq!(block_choices(&s).len(), 2);
+        assert!(block_choices(&s).contains(&None));
+    }
+
+    /// Tolsimir dying with the trigger on the stack does not matter: it
+    /// attacked this combat (CR 508.1a, 603.4).
+    #[test]
+    fn tolsimir_trigger_resolves_after_tolsimir_dies() {
+        let (mut s, tolsimir, voja, _, giant) = tolsimir_board(false);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[tolsimir, voja]);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        bolt(&mut s, tolsimir);
+        assert!(
+            s.game().state.permanents[tolsimir].is_none(),
+            "Tolsimir died"
+        );
+        for _ in 0..60 {
+            match s.action_space().kind {
+                ActionSpaceKind::DeclareBlocker => break,
+                ActionSpaceKind::Priority => s.pass_priority(),
+                _ => s.step_action(0),
+            }
+        }
+        assert_eq!(block_choices(&s), vec![Some(voja)]);
+    }
+
+    /// Two Wolves aimed at one creature: it must block one of them, not
+    /// decline, and may pick either (both meet one requirement).
+    #[test]
+    fn tolsimir_with_two_wolves_requires_blocking_one_of_them() {
+        let (mut s, tolsimir, voja, wolf, giant) = tolsimir_board(true);
+        let wolf = wolf.unwrap();
+        attack_and_reach_blocks(&mut s, &[tolsimir, voja, wolf], giant);
+        let mut choices = block_choices(&s);
+        choices.sort();
+        assert_eq!(choices, {
+            let mut expected = vec![Some(voja), Some(wolf)];
+            expected.sort();
+            expected
+        });
+    }
 }

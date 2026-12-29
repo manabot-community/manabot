@@ -985,6 +985,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         GrantTriggered(triggered()),
         GrantStatic(static_ability()),
         AttackRequirement(Box::new(crate::state::effect::RequiredDefender::Player(crate::state::ability::PlayerSelector::ChosenPlayer))),
+        BlockRequirement(Box::new(crate::state::effect::RequiredAttacker::Object(ObjectSelector::Moved))),
         SetEnchant(Box::new(crate::state::effect::EnchantCreature::Selected(ObjectSelector::Moved))),
         LoyaltyAtInstantSpeed(predicate()),
         CantCast(predicate()),

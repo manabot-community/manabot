@@ -534,6 +534,7 @@ impl PaymentProfileBuilder {
             | MaxHandSize(_)
             | NothingCanBeCountered
             | AttackRequirement(_)
+            | BlockRequirement(_)
             | EachCreatureAttacksAndAvoidsController
             | CreaturesAttackEachCombat
             | AttackTax(_)
