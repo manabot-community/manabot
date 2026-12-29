@@ -1753,8 +1753,9 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             predicate_description(predicate, "spell")
         ),
         Condition::Compare { .. }
-            if let Some(EffectValue::PermanentsEnteredThisTurn { predicate, another, .. }) =
-                condition.at_least_one_value() =>
+            if let Some(EffectValue::PermanentsEnteredThisTurn {
+                predicate, another, ..
+            }) = condition.at_least_one_value() =>
         {
             let noun = predicate_description(predicate, "permanent");
             let subject = if *another {
@@ -3430,7 +3431,11 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             except_triggering,
         } => format!(
             "the number of {}{} that entered the battlefield under your control this turn",
-            if *another || *except_triggering { "other " } else { "" },
+            if *another || *except_triggering {
+                "other "
+            } else {
+                ""
+            },
             predicate_description(predicate, "permanents"),
         ),
         EffectValue::AttackedThisTurn(predicate) => format!(

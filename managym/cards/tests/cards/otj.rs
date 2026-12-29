@@ -8218,3 +8218,109 @@ fn a_blinked_fortune_is_not_saddled_and_flickers_nothing() {
     settle(&mut s);
     assert_eq!(permanent_of(&s, card_of(&s, elves)), Some(elves));
 }
+
+/// Geralf, the Fleshwright: each spell after the first on your turn makes a
+/// Zombie Rogue, and an entering Zombie gets a counter for each other Zombie
+/// that entered under your control this turn (rulings 2023-04-04).
+#[test]
+fn geralf_makes_a_zombie_for_each_spell_after_the_first_and_counts_earlier_zombies() {
+    let mut s = five_color_setup(&[
+        "Geralf, the Fleshwright",
+        "Bear Cub",
+        "Llanowar Elves",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Geralf, the Fleshwright");
+    let zombies = |s: &Scenario| s.battlefield_permanents_named(0, "Zombie Rogue Token");
+    cast(&mut s, "Bear Cub");
+    settle(&mut s);
+    assert!(zombies(&s).is_empty(), "the first spell makes nothing");
+    cast(&mut s, "Llanowar Elves");
+    settle(&mut s);
+    let first = zombies(&s);
+    assert_eq!(first.len(), 1);
+    assert_eq!(counters(&s, first[0]), 0, "no other Zombie entered yet");
+    cast(&mut s, "Gray Ogre");
+    settle(&mut s);
+    let all = zombies(&s);
+    assert_eq!(all.len(), 2);
+    let second = *all.iter().find(|&&z| z != first[0]).unwrap();
+    assert_eq!(counters(&s, second), 1, "counts the earlier Zombie");
+    assert_eq!(counters(&s, first[0]), 0);
+}
+
+/// Departed Zombies still count (CR 603.10a, ruling 2).
+#[test]
+fn geralf_counts_a_zombie_that_entered_and_left_this_turn() {
+    let mut s = five_color_setup(&["Geralf, the Fleshwright", "Bear Cub", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Geralf, the Fleshwright");
+    cast(&mut s, "Bear Cub");
+    settle(&mut s);
+    cast(&mut s, "Gray Ogre");
+    settle(&mut s);
+    let first = s.battlefield_permanents_named(0, "Zombie Rogue Token")[0];
+    let id = appearance(&s, first);
+    crate::support::game::move_card(&mut s, id, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Zombie Rogue Token")
+        .is_empty());
+    cast(&mut s, "Bear Cub");
+    settle(&mut s);
+    let second = s.battlefield_permanents_named(0, "Zombie Rogue Token");
+    assert_eq!(second.len(), 1);
+    assert_eq!(counters(&s, second[0]), 1);
+}
+
+fn hollow_marauder_enters(hand_cards: &[&str], targets: &[usize]) -> (Scenario, usize) {
+    let mut s = five_color_setup(&["Hollow Marauder", "Bear Cub", "Autarch Mammoth"]);
+    clear_hand(&mut s, 0);
+    clear_hand(&mut s, 1);
+    for name in hand_cards {
+        force_new_card_in_hand(&mut s, 1, name);
+    }
+    let mine = hand(&s, 0).len();
+    enter_until_target(&mut s, "Hollow Marauder");
+    for &t in targets {
+        assert!(s.choose_target(Target::Player(PlayerId(t))));
+    }
+    settle(&mut s);
+    (s, mine)
+}
+
+/// Each targeted opponent who didn't discard a card with mana value 4 or
+/// greater (including by having no card) gives its controller a draw.
+#[test]
+fn hollow_marauder_draws_unless_the_opponent_discards_mana_value_four_or_more() {
+    for (held, drew) in [
+        (&[][..], 1),
+        (&["Bear Cub"][..], 1),
+        (&["Autarch Mammoth"][..], 0),
+    ] {
+        let (s, mine) = hollow_marauder_enters(held, &[1]);
+        assert_eq!(hand(&s, 0).len(), mine + drew, "{held:?}");
+        assert_eq!(hand(&s, 1).len(), 0, "{held:?}");
+    }
+}
+
+#[test]
+fn hollow_marauder_with_no_targets_neither_discards_nor_draws() {
+    let (s, mine) = hollow_marauder_enters(&["Autarch Mammoth"], &[]);
+    assert_eq!(hand(&s, 0).len(), mine);
+    assert_eq!(hand(&s, 1).len(), 1);
+}
+
+/// This spell costs {1} less for each creature card in your graveyard; its
+/// mana value stays 7.
+#[test]
+fn hollow_marauder_costs_less_for_creature_cards_in_your_graveyard() {
+    let mut s = five_color_unfunded_setup(&["Hollow Marauder", "Bear Cub", "Bear Cub"]);
+    let marauder = move_to_hand(&mut s, "Hollow Marauder");
+    assert!(!castable_with_pool(&mut s, "5B", marauder));
+    plant_in_graveyard(&mut s, 0, "Bear Cub");
+    assert!(castable_with_pool(&mut s, "5B", marauder));
+    assert!(!castable_with_pool(&mut s, "4B", marauder));
+    plant_in_graveyard(&mut s, 0, "Bear Cub");
+    assert!(castable_with_pool(&mut s, "4B", marauder));
+}
