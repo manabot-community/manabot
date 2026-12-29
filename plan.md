@@ -321,3 +321,7 @@ _(Populated by `card-implement`, `card-review`, and `compress` with tested commi
 - Committed: `IsDealtDamage.min_amount` (state/ability.rs, triggers.rs, ability_description.rs, observability fixture) + Innocent Bystander + 2 tests (`mod damage_threshold_creatures`). 28/32 authored.
 - Tooling: `/tmp/mkm6/fmt.py` `add()` splices cards into mkm.json in repo format (json.dump reformats the whole file — do not use it); `/tmp/mkm6/batch5.py` is the template. Clue token name in tests is "Clue Token".
 - Remaining: Frantic Scapegoat (Condition::Suspected + Game::suspect -> bool), Goblin Maskmaker (PrintedTarget.face_down), Fugitive Codebreaker (CostSubject::ThisDisguise), Incinerator (CollectEvidenceX; largest), then open witnesses and handoff checks.
+
+## Pass 7 log
+- Frantic Scapegoat authored with NO engine change (plan was wrong): `SourceMatches {designation: suspected}` intervening_if + batch ETB `SelectCards from Remembered` + existing `Suspect`/`Unsuspect`. 3 tests in `mod suspect_swap_creatures` (mkm.rs, tail). 29/32 authored. Template: `/tmp/mkm6/batch6.py`.
+- Remaining: Goblin Maskmaker (PrintedTarget.face_down + CastChoices::matches_spell), Fugitive Codebreaker (CostSubject::ThisDisguise in turn_up_mana_costs), Incinerator (CollectEvidenceX; largest); then open witnesses + handoff checks.
