@@ -8514,7 +8514,9 @@ mod karlov_creatures_disguise_compositions {
         let card = crate::support::inspect::card_of(&s, finks);
         crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
         settle(&mut s);
-        assert!(s.battlefield_permanents_named(1, "Kitchen Finks").is_empty());
+        assert!(s
+            .battlefield_permanents_named(1, "Kitchen Finks")
+            .is_empty());
         assert_eq!(s.battlefield_permanents_named(0, "Kitchen Finks").len(), 1);
         assert_eq!(s.zone_size(0, ZoneType::Hand), before);
     }
