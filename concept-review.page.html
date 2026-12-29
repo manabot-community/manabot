@@ -1,0 +1,203 @@
+<header>
+  <h1>Concept &amp; Card Review — OTJ 4 (24 instants and sorceries)</h1>
+  <p>
+    <strong>Area &amp; setup:</strong> 24 Outlaws of Thunder Junction instants and sorceries plus two local engine
+    mechanisms (constrained Aura/Equipment attachment on entry and face-down exile matching in off-battlefield
+    predicates), running in the shared <code>managym</code> Rust engine for local Academy play, headless policy
+    evaluation, and seeded training on <code>mini-heart</code>.
+  </p>
+  <p>
+    <strong>Verdict: <code>iterate</code>.</strong> All 24 assigned Oracle IDs are admitted and pass the offline Python
+    handoff suite (352/352 pytest, coverage report, rulings census, Judge Q&amp;A census, public API), but the review
+    found <strong>five real rules bugs</strong> (one viewer-privacy leak in <code>Observation</code>/<code>PolicyInput</code>,
+    three broken battlefield-token selections, one inverted player-shuffle bug, and three card-definition fidelity bugs)
+    plus an un-updated Equipment prompt and inaccurate ruling witnesses.
+  </p>
+</header>
+
+<section>
+  <h2>Domain vs. code concepts</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>CR / domain concept</th>
+        <th>Code representation</th>
+        <th>Alignment</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Exile face-down secrecy (CR 406.3)</strong> — choosing a face-up exiled card an opponent owns never inspects their face-down exiled cards.</td>
+        <td><code>off_battlefield_matcher</code> now checks <code>is_face_down_in_exile</code>, excluding face-down cards from <code>candidates</code>; but <code>View::visit_visible_cards</code> treats any <code>Decision::SelectObjects</code> with <code>domain.whole_zones()</code> as a whole-zone inspection and emits every card in opponent's Exile.</td>
+        <td><strong>Mismatch (viewer-privacy leak).</strong> <code>Binding Negotiation</code> is the first card using <code>ZoneOf(Target, Exile)</code> in <code>SelectCards</code>; while suspended, it leaks foretold/face-down exiled card identities into <code>Observation</code> and <code>PolicyInput</code>.</td>
+      </tr>
+      <tr>
+        <td><strong>"Creatures / permanents you control" (CR 109.5, 111.1)</strong> — includes tokens and stolen permanents under your control.</td>
+        <td><code>Another Round</code>, <code>Pitiless Carnage</code>, and <code>Rush of Dread</code> Mode 1 wrote <code>SelectCards { from: {"Zone": "Battlefield"} }</code> instead of <code>Each(ObjectClause { zones: [Battlefield], whose: controlled_by: You })</code>.</td>
+        <td><strong>Mismatch (split selector).</strong> <code>SelectCards</code> treats <code>Zone</code> selectors as card-only owner zones (<code>cards_only = true</code>, <code>ZoneManager.battlefield[owner]</code>), dropping every token and reading owner instead of controller.</td>
+      </tr>
+      <tr>
+        <td><strong>"Each player who accepts shuffles their hand and graveyard" (CR 608.2f)</strong> — each accepting player resolves "their" relative to themselves, whether 1 or 2 accept.</td>
+        <td><code>Step Between Worlds</code> uses <code>ShuffleIntoLibrary { player: Accepting, what: Union([Zone(Hand), Zone(Graveyard)]) }</code>; <code>resolution.rs</code> only rebinds <code>frame.actor = each</code> when <code>players.len() &gt; 1</code>.</td>
+        <td><strong>Mismatch (single-acceptor bug).</strong> When the caster declines and only the opponent accepts (<code>players.len() == 1</code>), <code>frame.actor</code> stays the caster, moving the caster's hand and graveyard instead of the opponent's.</td>
+      </tr>
+      <tr>
+        <td><strong>Constrained Aura/Equipment entry attachment (CR 303.4f–g, 301.5c, 702.16c, 702.151a)</strong> — host chosen at entry without targeting, Aura stays put if illegal, Equipment enters unattached.</td>
+        <td><code>ZoneEntry.attach_choice</code> + <code>constrained_attach_choice</code> reusing <code>Decision::AttachOnEntry</code>.</td>
+        <td><strong>Mostly aligned; two rough edges.</strong> Prompt in <code>decision_context.rs</code> still hardcodes "Aura" for Equipment, <code>resolution.rs</code> silently drops <code>Chosen.except</code>, and key CR/consumer witnesses (shroud, protection, Reconfigure, <code>PolicyInput</code>) are missing.</td>
+      </tr>
+      <tr>
+        <td><strong>Card-specific CR clauses</strong> — permanent card (CR 110.4a), top vs. 2nd-from-top library placement, unqualified search cannot fail to find (CR 701.19b).</td>
+        <td><code>Badlands Revival</code> omits permanent-type filter; <code>Jailbreak Scheme</code> omits <code>"top": true</code>; <code>Insatiable Avarice</code> omits <code>"min": 1</code>.</td>
+        <td><strong>Mismatch (3 definition bugs).</strong> Each compiles and passes narrow happy-path tests while violating the card's printed rules.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>Biggest mismatch &amp; recommendation</h2>
+  <p>
+    Two root conceptual mismatches account for the worst bugs in this batch:
+    (1) treating <code>SelectionDomain::Zone</code> in <code>View::visit_visible_cards</code> as blanket inspection
+    permission even for <code>ZoneType::Exile</code> (leaking face-down exiled cards in <code>Binding Negotiation</code>),
+    and (2) authoring battlefield selections with <code>{"Zone": "Battlefield"}</code> instead of <code>Each(ObjectClause)</code>
+    (dropping all tokens and misreading controller as owner across <code>Another Round</code>, <code>Pitiless Carnage</code>,
+    and <code>Rush of Dread</code>).
+  </p>
+
+  <lf-component name="before-after">
+    <div slot="before">
+      <h4>Before — <code>visit_visible_cards</code> exposes every object in <code>whole_zone_objects</code></h4>
+      <lf-file path="managym/src/agent/observation.rs" lines="5013-5038"></lf-file>
+      <p>
+        When <code>Binding Negotiation</code> suspends on <code>SelectObjects</code> over
+        <code>ZoneOf(Target, Exile)</code>, <code>whole_zone_objects</code> returns every card in the opponent's Exile
+        — including face-down foretold cards — and <code>zone != ZoneType::Hand</code> emits them straight into
+        <code>Observation</code> and <code>PolicyInput</code>.
+      </p>
+    </div>
+    <div slot="after">
+      <h4>After — Exile selection never discloses face-down exiled cards</h4>
+      <pre><code>for object_id in objects {
+    let Some(zone) = game.state.zones.zone_of(object_id) else {
+        continue; // Outside-game choices are projected with their owner.
+    };
+    if zone != ZoneType::Hand
+        &amp;&amp; !(zone == ZoneType::Exile &amp;&amp; game.is_face_down_in_exile(object_id))
+    {
+        add_object(object_id, zone);
+    }
+}</code></pre>
+      <p>
+        Face-up exiled cards and any face-down exiled card with look-at permission are already visited by the normal
+        Exile pass; <code>SelectObjects</code> on Exile never grants hidden-card inspection (CR 406.3).
+      </p>
+    </div>
+  </lf-component>
+
+  <lf-component name="before-after">
+    <div slot="before">
+      <h4>Before — <code>{"Zone": "Battlefield"}</code> drops all tokens and reads owner</h4>
+      <lf-diff path="managym/cards/data/otj.json" lines="88-105"></lf-diff>
+      <p>
+        The same pattern appears in <code>otj.pitiless_carnage</code> (line 2662) and <code>otj.rush_of_dread</code>
+        (line 3082). In <code>resolution.rs</code>, <code>Zone</code> selectors set <code>cards_only = true</code>
+        and iterate <code>ZoneManager.battlefield[owner]</code>, silently dropping every token and stolen creature.
+      </p>
+    </div>
+    <div slot="after">
+      <h4>After — single battlefield authority via <code>Each(ObjectClause)</code></h4>
+      <pre><code>"from": {
+  "select": "Each",
+  "clause": {
+    "zones": ["Battlefield"],
+    "whose": {"controlled_by": "You"},
+    "card_type": "Creature"
+  }
+}</code></pre>
+      <p>
+        Matches every other battlefield <code>SelectCards</code> card in the catalog: includes creature tokens,
+        respects Layer-2 control changes, and aligns <code>Rush of Dread</code>'s candidate pool with its
+        <code>DivUp</code> count.
+      </p>
+    </div>
+  </lf-component>
+</section>
+
+<section>
+  <h2>Additional code excerpts for blocking findings</h2>
+  <h3>1. <code>ShuffleIntoLibrary</code> only rebinds <code>frame.actor</code> when <code>players.len() &gt; 1</code></h3>
+  <lf-file path="managym/src/flow/resolution.rs" lines="6498-6520"></lf-file>
+  <p>
+    When <code>otj.step_between_worlds</code> runs with <code>player: "Accepting"</code> and only the opponent accepts
+    (<code>players.len() == 1</code>), <code>frame.actor</code> stays the declining caster, moving the caster's hand
+    and graveyard instead of the opponent's.
+  </p>
+
+  <h3>2. Three card-definition mismatches in <code>otj.json</code></h3>
+  <lf-diff path="managym/cards/data/otj.json" lines="284-306"></lf-diff>
+  <lf-diff path="managym/cards/data/otj.json" lines="1761-1802"></lf-diff>
+  <lf-diff path="managym/cards/data/otj.json" lines="1598-1633"></lf-diff>
+
+  <h3>3. Equipment entry-attachment prompt and dropped <code>except</code></h3>
+  <lf-file path="managym/src/decision_context.rs" lines="1154-1163"></lf-file>
+  <lf-diff path="managym/src/flow/resolution.rs" lines="4483-4505"></lf-diff>
+  <lf-diff path="managym/src/flow/proposed_event.rs" lines="4964-5028"></lf-diff>
+</section>
+
+<section>
+  <h2>Findings &amp; open questions</h2>
+  <ol>
+    <li>
+      <strong>[This work] Fix Exile privacy leak in <code>View::visit_visible_cards</code></strong> —
+      <code>observation.rs:5014-5036</code> exposes face-down exiled cards to the caster during
+      <code>Binding Negotiation</code>. Fix the filter and add <code>Observation</code>, both <code>PolicyInput</code>
+      layouts, <code>text_observation</code>, and sampled-world privacy tests.
+    </li>
+    <li>
+      <strong>[This work] Replace <code>{"Zone": "Battlefield"}</code> with <code>Each(ObjectClause)</code> on
+      <code>Another Round</code>, <code>Pitiless Carnage</code>, and <code>Rush of Dread</code></strong> —
+      fixes token exclusion and owner-vs-controller bugs; add token, stolen-creature, sacrifice-trigger, and
+      mode-ordering witnesses.
+    </li>
+    <li>
+      <strong>[This work] Fix single-acceptor <code>Effect::ShuffleIntoLibrary</code> rebinding for
+      <code>Step Between Worlds</code></strong> — rebind <code>frame.actor = each</code> for
+      <code>PlayerSelector::Accepting | EachPlayer | EachOpponent</code> even when <code>players.len() == 1</code>,
+      and test non-empty declining caster + non-empty accepting opponent.
+    </li>
+    <li>
+      <strong>[This work] Fix three card definitions in <code>otj.json</code></strong> —
+      <code>Badlands Revival</code> (add permanent <code>card_types_any</code> to clause 2),
+      <code>Jailbreak Scheme</code> (add <code>"top": true</code> to <code>OwnerPutsIntoLibrary</code>),
+      and <code>Insatiable Avarice</code> (add <code>"min": 1</code> to Mode 1 search per CR 701.19b).
+    </li>
+    <li>
+      <strong>[This work] Finish <code>AttachOnEntry</code> consumer &amp; CR coverage for <code>One Last Job</code></strong> —
+      update <code>decision_context.rs:1157</code> prompt for Equipment, handle/preserve <code>except</code> on
+      <code>attach_choice</code>, unify duplicated Aura <code>can_enchant</code> logic in <code>proposed_event.rs</code>,
+      and add shroud/protection/Reconfigure/incompatible-Aura/<code>PolicyInput</code>/replay/waiting-seat witnesses.
+    </li>
+    <li>
+      <strong>[This work] Repair ruling ledger accuracy, missing behavior tests, and printing churn</strong> —
+      mark <code>otj.shifting_grift</code> <code data-no-check>b6645fda9972</code> as <code>tested</code> (2-player
+      testable, not <code>multiplayer</code>), point <code>otj.pitiless_carnage</code> <code data-no-check>67336bb17b27</code>
+      at a Pitiless Carnage sacrifice-trigger witness, verify fixed-at-resolution X on <code>Dance of the Tumbleweeds</code>
+      and <code>Tumbleweed Rising</code>, add missing tests for <code>Take for a Ride</code> flash,
+      <code>Throw from the Saddle</code> Mount counter, <code>Full Steam Ahead</code> combat block limit, and
+      <code>Plan the Heist</code> full surveil+draw, and revert unrelated <code>cn2.tsv</code>/<code>eoe.tsv</code> churn.
+    </li>
+    <li>
+      <strong>[Separate outcome — low cost] Catalog lint rejecting <code>SelectCards { from: Zone(Battlefield) }</code></strong> —
+      prevents future card batches from hitting the owner-indexed / token-dropping <code>Zone(Battlefield)</code> trap.
+    </li>
+    <li>
+      <strong>[Note — speculative edge cases]</strong>
+      (a) Storing spell controller alongside <code>attach_choice</code> for a hypothetical card putting an Aura under an
+      opponent's control attached to a creature you control;
+      (b) <code>Binding Negotiation</code> vs. <code>OpponentEffectsCantCauseDiscard</code> (<code>Tamiyo, Collector of Tales</code>);
+      (c) <code>Tumbleweed Rising</code> with only negative-power creatures (CR 107.1b clamp to 0).
+    </li>
+  </ol>
+</section>
