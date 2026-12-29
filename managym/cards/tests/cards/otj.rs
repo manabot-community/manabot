@@ -3581,5 +3581,7 @@ fn demonic_ruckus_fizzles_without_drawing_when_its_target_is_gone() {
     resolve_top(&mut s);
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
-    assert!(s.battlefield_permanents_named(0, "Demonic Ruckus").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Demonic Ruckus")
+        .is_empty());
 }
