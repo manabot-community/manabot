@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept &amp; Card Review — MKM 6 (Murders at Karlov Manor creatures part 2 of 4)</title>
+<title>Concept &amp; Card Review (Pass 2) — MKM 6 (Murders at Karlov Manor creatures part 2 of 4)</title>
 <style>
 /* Written by scripts/theme_catalogue.py from Loopflow Light and Loopflow Dark. Do not edit.
  * Override individual properties in .lf/theme.css. */
@@ -1151,12 +1151,67 @@ button.lf-mark-number {
 </head>
 <body>
 <main class="lf-page">
-<h1>Concept &amp; Card Review — MKM 6 (Murders at Karlov Manor creatures part 2 of 4)</h1>
+<h1>Concept &amp; Card Review (Pass 2) — MKM 6 (Murders at Karlov Manor creatures part 2 of 4)</h1>
 
-<p><strong>Area &amp; setup:</strong> <code>managym-state</code>, <code>managym-engine</code>, and <code>managym-cards</code> coverage for 32 MKM creatures + 2 printed tokens (<code>mkm.json</code>, <code>tokens.json</code>, <code>mkm.rs</code>, <code>oracle_rulings/mkm.jsonl</code>), serving one local <code>mini-heart</code> dev/eval host (single shared native build slot) and CI across headless rules, <code>PolicyInput</code> (both <code>card_frames</code> layouts), <code>text_observation</code>, and Academy consumers.</p>
+<p><strong>Area &amp; setup:</strong> <code>managym-state</code>, <code>managym-engine</code>, and <code>managym-cards</code> coverage for 32 MKM creatures + 2 printed tokens (<code>mkm.json</code>, <code>tokens.json</code>, <code>mkm.rs</code>, <code>oracle_rulings/mkm.jsonl</code>), serving one local <code>mini-heart</code> dev/eval host (single shared native build slot) and CI across headless rules, <code>PolicyInput</code> (both <code>card_frames</code> layouts), <code>text_observation</code>, and Academy consumers. Audited at commit <code>78beb1738</code> (13 commits since pass 1 at <code>8a87777e7</code>).</p>
 
-<h2>Review targets (pass 1)</h2>
-<p>No prior <code>## Review targets</code> existed in <code>.lf/scratch/plan.md</code>. This first review establishes 8 concrete targets below that block advancing: 2 failing handoff gates, 4 CR-fidelity / concept-alignment gaps, and 2 ruling-witness / cross-consumer coverage gaps. Verdict: <strong>iterate</strong>.</p>
+<h2>Review targets (pass 1 -&gt; pass 2)</h2>
+<table>
+  <thead>
+    <tr><th>#</th><th>Pass 1 target</th><th>Status</th><th>Evidence at <code>78beb1738</code></th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>1</td>
+      <td>Fix token text boxes (<code>conformance_tests</code>)</td>
+      <td><strong>Met</strong></td>
+      <td><code>tokens.json</code> fixed (<code>205f6f0b3</code>); <code>conformance_tests</code> 6/6 pass.</td>
+    </tr>
+    <tr>
+      <td>2</td>
+      <td>Clear stale <code>mkm.torch_the_witness</code> ruling</td>
+      <td><strong>Met</strong></td>
+      <td>Witness <code>torch_the_witness_counts_deathtouch_damage_as_lethal</code> added; <code>rulings_census.py --set mkm</code> reports 0 stale, 0 missing.</td>
+    </tr>
+    <tr>
+      <td>3</td>
+      <td><code>Frantic Scapegoat</code> CR 701.60b conditional</td>
+      <td><strong>Met</strong></td>
+      <td><code>Game::suspect -&gt; bool</code>, <code>FrameResults.suspected</code>, <code>Condition::Suspected</code> wired; <code>mkm::suspect_swap_creatures</code> 6/6 and <code>observability</code> 123/123 pass.</td>
+    </tr>
+    <tr>
+      <td>4</td>
+      <td><code>Flourishing Bloom-Kin</code> single library search</td>
+      <td><strong>Met</strong></td>
+      <td>Replaced nested library searches with one <code>SelectCards</code> (<code>max: 2</code>) -&gt; <code>Reveal</code> -&gt; inner <code>SelectCards</code> from <code>Selected</code> (<code>min: 1, max: 1</code>).</td>
+    </tr>
+    <tr>
+      <td>5</td>
+      <td><code>KeywordAction::CollectEvidence</code> + <code>Incinerator</code> recipient</td>
+      <td><strong>Unmet</strong></td>
+      <td><code>Incinerator</code> uses <code>controller: TriggeringPlayer</code> and resolution <code>X = 0</code> passes, <strong>but</strong> <code>complete_announced_payment</code> reads <code>payment.owed</code> after <code>pay_cost_action</code> already popped <code>CollectEvidence</code>, so announced spells and activated abilities emit <strong>0</strong> <code>CollectedEvidence</code> events.</td>
+    </tr>
+    <tr>
+      <td>6</td>
+      <td>Repair ruling witnesses &amp; edge-case tests</td>
+      <td><strong>Partially met</strong></td>
+      <td>Bite-spell Judith, Hedge Whisperer untap, Glint fizzle, Maskmaker cleanup, and cloaked Codebreaker + Dress Down landed. Still wrong: <code>Homicide Investigator</code> (<code data-no-check>d9a61e4341dc</code>) summary/comment still claim "triggers for each"; <code>judith_imp_survives_the_spell_being_countered</code> resolves Judith's trigger <em>before</em> countering Bolt instead of while the trigger waits on the stack.</td>
+    </tr>
+    <tr>
+      <td>7</td>
+      <td>Unify <code>ChoosePaymentX</code> + cross-consumer tests</td>
+      <td><strong>Partially met</strong></td>
+      <td><code>observability.rs</code> covers <code>ThisDisguise</code> and <code>Condition::Suspected</code>. Still open: <code>Decision::ChoosePaymentX</code> retains both <code>unit: Option&lt;ManaCost&gt;</code> and <code>evidence: bool</code>; <code>collect_evidence_x_choice_projects_the_evidence_cost</code> checks only <code>!ask_text.is_empty()</code> without asserting <code>PaymentCost::CollectEvidenceX</code> tokens or waiting-seat privacy.</td>
+    </tr>
+    <tr>
+      <td>8</td>
+      <td>Final handoff verification</td>
+      <td><strong>Carry forward</strong></td>
+      <td>All Rust suites and <code>cargo clippy --workspace --all-targets --all-features</code> pass at <code>78beb1738</code>; re-run after fixing targets 1-3 below.</td>
+    </tr>
+  </tbody>
+</table>
+<p>Verdict: <strong>iterate</strong> (small, surgical pass 3).</p>
 
 <h2>Domain vs. code concepts</h2>
 <table>
@@ -1167,283 +1222,143 @@ button.lf-mark-number {
     <tr>
       <td>Face-down spell pre-stack characteristics (CR 708.2, 601.2f)</td>
       <td><code>PrintedTarget.face_down</code> + <code>CastChoices::matches_spell</code></td>
-      <td><strong>Aligned.</strong> Pre-stack face-down casts use <code>cast_face_down_face()</code> + <code>face_down: true</code>; stack objects read <code>object.is_face_down()</code>.</td>
+      <td><strong>Aligned.</strong></td>
     </tr>
     <tr>
       <td>Disguise turn-up cost reduction (CR 702.168e, 116.2b)</td>
       <td><code>CostSubject::ThisDisguise</code> + <code>Game::turn_up_mana_costs</code></td>
-      <td><strong>Aligned</strong> (minor hot-path Vec alloc in <code>turn_up_mana_costs</code> deferred). Keeps <code>StaticAbility::Disguise</code> unadorned; leaves manifest/cloak mana cost untouched.</td>
+      <td><strong>Aligned.</strong></td>
     </tr>
     <tr>
       <td>Single-event minimum damage trigger (CR 120.3, 510.2)</td>
       <td><code>TriggerCondition::IsDealtDamage.min_amount</code></td>
-      <td><strong>Aligned.</strong> Exact twin of <code>DealsDamage.min_amount</code>; <code>PermanentDealtDamage</code> sums simultaneous damage per permanent before trigger check.</td>
+      <td><strong>Aligned.</strong></td>
     </tr>
     <tr>
       <td>Suspect designation transition &amp; "If you do" (CR 701.60b, 101.2, 608.2c)</td>
-      <td><code>Game::suspect</code> (returns <code>()</code>) + unconditional <code>Unsuspect</code> on <code>mkm.frantic_scapegoat</code></td>
-      <td><strong>Mismatch (this work).</strong> Suspecting an already-suspected creature or one with <code>CantBecomeSuspected</code> (<code>Airtight Alibi</code>) is a no-op under CR 701.60b/101.2, yet <code>Frantic Scapegoat</code> unconditionally runs <code>Unsuspect(This)</code>.</td>
+      <td><code>Game::suspect -&gt; bool</code> + <code>FrameResults.suspected</code> + <code>Condition::Suspected</code></td>
+      <td><strong>Aligned.</strong></td>
     </tr>
     <tr>
-      <td>Single library search for up to two Forests (CR 701.19a, 608.2c)</td>
-      <td>Two nested <code>SelectCards { from: {"Zone": "Library"} }</code> on <code>mkm.flourishing_bloom_kin</code></td>
-      <td><strong>Mismatch (this work).</strong> Executes two library searches and moves the first Forest to battlefield before searching again, diverging from CR 701.19 and the existing catalog pattern (<code>hob.troop_of_ponies</code>, <code>tdm</code> <code>Claim Territory</code>).</td>
+      <td>Collect evidence keyword action across all payment paths (CR 701.59a)</td>
+      <td><code>PaymentProgress.collects_evidence</code> (initial <code>owed</code>) + <code>complete_announced_payment</code> (drained <code>owed</code>)</td>
+      <td><strong>Mismatch (this work).</strong> Counting <code>payment.owed</code> in <code>complete_announced_payment</code> always produces 0 because <code>pay_cost_action</code> already popped <code>CostComponent::CollectEvidence</code>. Pre-counting in <code>PaymentProgress::new</code> also misses <code>AnyOf</code> branches.</td>
     </tr>
     <tr>
-      <td>Collect evidence X &amp; collect-evidence keyword action (CR 701.59a, 107.3d, 603.12)</td>
-      <td><code>PaymentCost::CollectEvidenceX</code> + <code>Decision::ChoosePaymentX.evidence</code>; no <code>KeywordAction::CollectEvidence</code></td>
-      <td><strong>Mismatch (this work).</strong> <code>ChoosePaymentX</code> splits one 3-way payment-X domain across <code>unit: Option&lt;ManaCost&gt;</code> + <code>evidence: bool</code>; <code>KeywordAction::CollectEvidence</code> / <code>GameEvent::CollectedEvidence</code> was dropped leaving ruling <code data-no-check>73c7c8350f95</code> as <code>needs</code>; <code>Incinerator</code> uses <code>Opponent</code> instead of <code>controller: "TriggeringPlayer"</code>.</td>
-    </tr>
-    <tr>
-      <td>Printed token Oracle conformance &amp; ruling ledger</td>
-      <td><code>tokens.json</code>, <code>oracle_rulings/mkm.jsonl</code>, <code>mkm.rs</code></td>
-      <td><strong>Failing gates (this work).</strong> <code>conformance_tests</code> fails on both new tokens' <code>text_box</code>; <code>rulings_census.py --set mkm</code> flags stale row <code>mkm.torch_the_witness</code> <code data-no-check>8c898c3faaf2</code>; <code>Judith</code> ruling witnesses test bounce instead of bite/fight and skip countering the spell.</td>
+      <td>Optional resolution payment X modes (CR 107.3d, 701.59a)</td>
+      <td><code>Decision::ChoosePaymentX { unit: Option&lt;ManaCost&gt;, evidence: bool, .. }</code></td>
+      <td><strong>Mismatch (this work).</strong> One 3-way concept split across two orthogonal fields with an impossible 4th state (<code>unit: Some + evidence: true</code>).</td>
     </tr>
   </tbody>
 </table>
 
-<h2>Biggest mismatches &amp; recommendations</h2>
+<h2>Biggest mismatch &amp; recommendation</h2>
 
-<h3>1. Frantic Scapegoat drops the CR 701.60b "If you do" transition</h3>
-<p><code>Game::suspect</code> already checks <code>has_designation(Designation::Suspected)</code> and <code>Restriction::CantBecomeSuspected</code>, returning early without effect — then throws away that boolean. Because <code>mkm.frantic_scapegoat</code> chains <code>Suspect(Selected)</code> and <code>Unsuspect(This)</code> unconditionally, choosing an already-suspected entrant or an <code>Airtight Alibi</code> creature still strips <code>Suspected</code> from Scapegoat.</p>
+<h3>1. <code>GameEvent::CollectedEvidence</code> is silently dropped for every spell and activated ability</h3>
+<p>When paying an announced spell (<code>AdditionalCost::CollectEvidence</code>) or activated ability (<code>Forensic Researcher</code>, <code>Hedge Whisperer</code>), <code>pay_cost_action</code> pops <code>CostComponent::CollectEvidence</code> from <code>payment.owed</code> once the threshold is met. By the time <code>complete_announced_payment</code> runs, <code>payment.owed</code> holds only life and source costs — so its <code>payment.owed.iter().filter(...)</code> count is always <code>0</code>. Pre-counting in <code>PaymentProgress::new</code> also misses <code>AnyOf</code> branches.</p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-    <h4>Current: unconditional <code>Unsuspect</code> &amp; void <code>Game::suspect</code></h4>
-    <div class="lf-codeblock" data-path="managym/cards/data/mkm.json"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/data/mkm.json</span><span class="lf-codeblock-range">:3060-3078</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -2807,89 +2954,400 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="3060"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3060</td><td class="lf-sign">+</td><td>                &quot;whose&quot;: {&quot;controlled_by&quot;: &quot;You&quot;},</td></tr>
-<tr class="lf-add lf-code-row" data-line="3061"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3061</td><td class="lf-sign">+</td><td>                &quot;predicate&quot;: {&quot;card_type&quot;: &quot;Creature&quot;},</td></tr>
-<tr class="lf-add lf-code-row" data-line="3062"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3062</td><td class="lf-sign">+</td><td>                &quot;another&quot;: true</td></tr>
-<tr class="lf-add lf-code-row" data-line="3063"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3063</td><td class="lf-sign">+</td><td>              }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2873" data-line="3064"><td class="lf-ln lf-ln-old">2873</td><td class="lf-ln lf-ln-new">3064</td><td class="lf-sign"> </td><td>            },</td></tr>
-<tr class="lf-add lf-code-row" data-line="3065"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3065</td><td class="lf-sign">+</td><td>            &quot;per&quot;: &quot;Batch&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="3066"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3066</td><td class="lf-sign">+</td><td>          },</td></tr>
-<tr class="lf-add lf-code-row" data-line="3067"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3067</td><td class="lf-sign">+</td><td>          &quot;intervening_if&quot;: {&quot;if&quot;: &quot;SourceMatches&quot;, &quot;designation&quot;: &quot;suspected&quot;},</td></tr>
-<tr class="lf-add lf-code-row" data-line="3068"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3068</td><td class="lf-sign">+</td><td>          &quot;program&quot;: [</td></tr>
-<tr class="lf-add lf-code-row" data-line="3069"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3069</td><td class="lf-sign">+</td><td>            {</td></tr>
-<tr class="lf-add lf-code-row" data-line="3070"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3070</td><td class="lf-sign">+</td><td>              &quot;effect&quot;: &quot;SelectCards&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="3071"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3071</td><td class="lf-sign">+</td><td>              &quot;from&quot;: &quot;Remembered&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="3072"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3072</td><td class="lf-sign">+</td><td>              &quot;predicate&quot;: {&quot;card_type&quot;: &quot;Creature&quot;},</td></tr>
-<tr class="lf-add lf-code-row" data-line="3073"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3073</td><td class="lf-sign">+</td><td>              &quot;max&quot;: 1,</td></tr>
-<tr class="lf-add lf-code-row" data-line="3074"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3074</td><td class="lf-sign">+</td><td>              &quot;may&quot;: true,</td></tr>
-<tr class="lf-add lf-code-row" data-line="3075"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3075</td><td class="lf-sign">+</td><td>              &quot;effects&quot;: [</td></tr>
-<tr class="lf-add lf-code-row" data-line="3076"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3076</td><td class="lf-sign">+</td><td>                {&quot;effect&quot;: &quot;Suspect&quot;, &quot;what&quot;: &quot;Selected&quot;},</td></tr>
-<tr class="lf-add lf-code-row" data-line="3077"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3077</td><td class="lf-sign">+</td><td>                {&quot;effect&quot;: &quot;Unsuspect&quot;, &quot;what&quot;: &quot;This&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="3078"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3078</td><td class="lf-sign">+</td><td>              ]</td></tr>
+    <h4>Current: popped in <code>pay_cost_action</code>, then counted on drained <code>payment.owed</code></h4>
+    <div class="lf-codeblock" data-path="managym/src/flow/payment.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/payment.rs</span><span class="lf-codeblock-range">:4722-4736</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="4722"><td class="lf-ln lf-ln-single">4722</td><td>                let mut payment = payment.clone();</td></tr>
+<tr class="lf-code-row" data-line="4723"><td class="lf-ln lf-ln-single">4723</td><td>                self.finish_tap_power(player, &amp;mut payment);</td></tr>
+<tr class="lf-code-row" data-line="4724"><td class="lf-ln lf-ln-single">4724</td><td>                self.advance_payment(player, payment)</td></tr>
+<tr class="lf-code-row" data-line="4725"><td class="lf-ln lf-ln-single">4725</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="4726"><td class="lf-ln lf-ln-single">4726</td><td>            component =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="4727"><td class="lf-ln lf-ln-single">4727</td><td>                component</td></tr>
+<tr class="lf-code-row" data-line="4728"><td class="lf-ln lf-ln-single">4728</td><td>                    .check_graveyard_threshold()</td></tr>
+<tr class="lf-code-row" data-line="4729"><td class="lf-ln lf-ln-single">4729</td><td>                    .map_err(|msg| AgentError(msg.into()))?;</td></tr>
+<tr class="lf-code-row" data-line="4730"><td class="lf-ln lf-ln-single">4730</td><td>                let mut payment = payment.clone();</td></tr>
+<tr class="lf-code-row" data-line="4731"><td class="lf-ln lf-ln-single">4731</td><td>                payment.owed.remove(0);</td></tr>
+<tr class="lf-code-row" data-line="4732"><td class="lf-ln lf-ln-single">4732</td><td>                self.advance_payment(player, payment)</td></tr>
+<tr class="lf-code-row" data-line="4733"><td class="lf-ln lf-ln-single">4733</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="4734"><td class="lf-ln lf-ln-single">4734</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="4735"><td class="lf-ln lf-ln-single">4735</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="4736"><td class="lf-ln lf-ln-single">4736</td><td></td></tr>
 </tbody></table></div></div>
-    <div class="lf-codeblock" data-path="managym/src/flow/zones.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/zones.rs</span><span class="lf-codeblock-range">:1188-1204</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1188"><td class="lf-ln lf-ln-single">1188</td><td>    /// CR 701.60a, 701.60c: a suspected permanent has menace and can&#39;t block,</td></tr>
-<tr class="lf-code-row" data-line="1189"><td class="lf-ln lf-ln-single">1189</td><td>    /// both as Layer 6 effects from when it became suspected. Suspecting one</td></tr>
-<tr class="lf-code-row" data-line="1190"><td class="lf-ln lf-ln-single">1190</td><td>    /// already suspected does nothing (CR 701.60b).</td></tr>
-<tr class="lf-code-row" data-line="1191"><td class="lf-ln lf-ln-single">1191</td><td>    pub(super) fn suspect(&amp;mut self, id: PermanentId) {</td></tr>
-<tr class="lf-code-row" data-line="1192"><td class="lf-ln lf-ln-single">1192</td><td>        let permanent = self.live_permanent(id);</td></tr>
-<tr class="lf-code-row" data-line="1193"><td class="lf-ln lf-ln-single">1193</td><td>        if permanent.has_designation(Designation::Suspected) {</td></tr>
-<tr class="lf-code-row" data-line="1194"><td class="lf-ln lf-ln-single">1194</td><td>            return;</td></tr>
-<tr class="lf-code-row" data-line="1195"><td class="lf-ln lf-ln-single">1195</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="1196"><td class="lf-ln lf-ln-single">1196</td><td>        let (source, controller) = (permanent.object, permanent.controller);</td></tr>
-<tr class="lf-code-row" data-line="1197"><td class="lf-ln lf-ln-single">1197</td><td>        // CR 101.2: &quot;can&#39;t become suspected&quot; beats the instruction.</td></tr>
-<tr class="lf-code-row" data-line="1198"><td class="lf-ln lf-ln-single">1198</td><td>        if self.has_restriction(id, crate::state::card::Restriction::CantBecomeSuspected) {</td></tr>
-<tr class="lf-code-row" data-line="1199"><td class="lf-ln lf-ln-single">1199</td><td>            return;</td></tr>
-<tr class="lf-code-row" data-line="1200"><td class="lf-ln lf-ln-single">1200</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="1201"><td class="lf-ln lf-ln-single">1201</td><td>        self.state</td></tr>
-<tr class="lf-code-row" data-line="1202"><td class="lf-ln lf-ln-single">1202</td><td>            .edit_permanent(id, |p| p.set_designation(Designation::Suspected, true));</td></tr>
-<tr class="lf-code-row" data-line="1203"><td class="lf-ln lf-ln-single">1203</td><td>        let timestamp = self.state.id_gen_mut().next_timestamp();</td></tr>
-<tr class="lf-code-row" data-line="1204"><td class="lf-ln lf-ln-single">1204</td><td>        let record = |modification| ContinuousEffect {</td></tr>
+    <div class="lf-codeblock" data-path="managym/src/flow/payment.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/payment.rs</span><span class="lf-codeblock-range">:5104-5115</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="5104"><td class="lf-ln lf-ln-single">5104</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="5105"><td class="lf-ln lf-ln-single">5105</td><td>        self.commit_announced_taps(player, &amp;payment)?;</td></tr>
+<tr class="lf-code-row" data-line="5106"><td class="lf-ln lf-ln-single">5106</td><td>        self.emit_foraged(player, &amp;payment.receipt);</td></tr>
+<tr class="lf-code-row" data-line="5107"><td class="lf-ln lf-ln-single">5107</td><td>        let collected = payment</td></tr>
+<tr class="lf-code-row" data-line="5108"><td class="lf-ln lf-ln-single">5108</td><td>            .owed</td></tr>
+<tr class="lf-code-row" data-line="5109"><td class="lf-ln lf-ln-single">5109</td><td>            .iter()</td></tr>
+<tr class="lf-code-row" data-line="5110"><td class="lf-ln lf-ln-single">5110</td><td>            .filter(|component| matches!(component, CostComponent::CollectEvidence { .. }))</td></tr>
+<tr class="lf-code-row" data-line="5111"><td class="lf-ln lf-ln-single">5111</td><td>            .count();</td></tr>
+<tr class="lf-code-row" data-line="5112"><td class="lf-ln lf-ln-single">5112</td><td>        self.emit_collected_evidence(player, collected);</td></tr>
+<tr class="lf-code-row" data-line="5113"><td class="lf-ln lf-ln-single">5113</td><td>        for object in payment.receipt.paid_as(How::Unattached).collect::&lt;Vec&lt;_&gt;&gt;() {</td></tr>
+<tr class="lf-code-row" data-line="5114"><td class="lf-ln lf-ln-single">5114</td><td>            if let Some(id) = self.state.permanent_of(object) {</td></tr>
+<tr class="lf-code-row" data-line="5115"><td class="lf-ln lf-ln-single">5115</td><td>                self.detach_permanent(id);</td></tr>
 </tbody></table></div></div>
   
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-    <h4>Recommended: return transition outcome via <code>Condition::Suspected</code></h4>
-    <pre><code>// zones.rs: Game::suspect(&amp;mut self, id: PermanentId) -&gt; bool
-// resolution.rs: record frame.results.suspected |= self.suspect(id);
-// mkm.json (mkm.frantic_scapegoat):
-"effects": [
-  {"effect": "Suspect", "what": "Selected"},
-  {
-    "effect": "If",
-    "condition": "Suspected",
-    "then": [{"effect": "Unsuspect", "what": "This"}]
-  }
-]</code></pre>
-    <p>Preserves CR 701.60b (already suspected) and CR 101.2 (<code>CantBecomeSuspected</code>). Zero wire/schema changes; <code>Condition::Suspected</code> mirrors <code>Condition::Moved</code> cleanly.</p>
+    <h4>Recommended: record completion when <code>CollectEvidence</code> pops on both payment types</h4>
+    <pre><code>// On both Payment&lt;A&gt; and PaymentProgress:
+#[serde(skip_serializing_if = "crate::state::is_zero")]
+pub collected_evidence: u8,
+
+// In pay_cost_action (announced) &amp; advance_resolution_payment (resolution):
+if matches!(payment.owed.remove(0), CostComponent::CollectEvidence { .. }) {
+    payment.collected_evidence = payment.collected_evidence.saturating_add(1);
+}
+
+// In complete_announced_payment &amp; finish_resolution_payment:
+self.emit_collected_evidence(player, usize::from(payment.collected_evidence));</code></pre>
+    <p>One rule across spells, activated abilities, resolution payments, <code>AnyOf</code> branches, and <code>X = 0</code> with zero exiled cards. Preserves <code>0.4.x</code> serialization when <code>0</code>.</p>
   
   </div>
 </div>
 
 
-<h3>2. Flourishing Bloom-Kin splits one library search into two</h3>
-<p>Searching <code>Zone::Library</code> twice double-fires library-search triggers (CR 701.19), shifts top-N search replacements after the first Forest leaves the library, and breaks simultaneous reveal. The catalog already has the single-search pattern on <code>hob.troop_of_ponies</code>.</p>
-
+<h3>2. <code>Decision::ChoosePaymentX</code> still splits one 3-way mode across two fields</h3>
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-    <h4>Current: two nested <code>Zone::Library</code> searches</h4>
-    <div class="lf-codeblock" data-path="managym/cards/data/mkm.json"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/data/mkm.json</span><span class="lf-codeblock-range">:2864-2893</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -2780,6 +2850,83 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="2864"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2864</td><td class="lf-sign">+</td><td>        &quot;Triggered&quot;: {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2865"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2865</td><td class="lf-sign">+</td><td>          &quot;condition&quot;: {&quot;when&quot;: &quot;TurnedFaceUp&quot;, &quot;subject&quot;: &quot;This&quot;},</td></tr>
-<tr class="lf-add lf-code-row" data-line="2866"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2866</td><td class="lf-sign">+</td><td>          &quot;program&quot;: [</td></tr>
-<tr class="lf-add lf-code-row" data-line="2867"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2867</td><td class="lf-sign">+</td><td>            {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2868"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2868</td><td class="lf-sign">+</td><td>              &quot;effect&quot;: &quot;SelectCards&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2869"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2869</td><td class="lf-sign">+</td><td>              &quot;from&quot;: {&quot;Zone&quot;: &quot;Library&quot;},</td></tr>
-<tr class="lf-add lf-code-row" data-line="2870"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2870</td><td class="lf-sign">+</td><td>              &quot;predicate&quot;: {&quot;subtype&quot;: &quot;Forest&quot;},</td></tr>
-<tr class="lf-add lf-code-row" data-line="2871"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2871</td><td class="lf-sign">+</td><td>              &quot;max&quot;: 1,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2872"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2872</td><td class="lf-sign">+</td><td>              &quot;effects&quot;: [</td></tr>
-<tr class="lf-add lf-code-row" data-line="2873"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2873</td><td class="lf-sign">+</td><td>                {&quot;effect&quot;: &quot;Reveal&quot;, &quot;what&quot;: &quot;Selected&quot;},</td></tr>
-<tr class="lf-add lf-code-row" data-line="2874"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2874</td><td class="lf-sign">+</td><td>                {&quot;effect&quot;: &quot;Move&quot;, &quot;what&quot;: &quot;Selected&quot;, &quot;to&quot;: &quot;Battlefield&quot;, &quot;tapped&quot;: true},</td></tr>
-<tr class="lf-add lf-code-row" data-line="2875"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2875</td><td class="lf-sign">+</td><td>                {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2876"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2876</td><td class="lf-sign">+</td><td>                  &quot;effect&quot;: &quot;SelectCards&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2877"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2877</td><td class="lf-sign">+</td><td>                  &quot;from&quot;: {&quot;Zone&quot;: &quot;Library&quot;},</td></tr>
-<tr class="lf-add lf-code-row" data-line="2878"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2878</td><td class="lf-sign">+</td><td>                  &quot;predicate&quot;: {&quot;subtype&quot;: &quot;Forest&quot;},</td></tr>
-<tr class="lf-add lf-code-row" data-line="2879"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2879</td><td class="lf-sign">+</td><td>                  &quot;max&quot;: 1,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2880"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2880</td><td class="lf-sign">+</td><td>                  &quot;effects&quot;: [</td></tr>
-<tr class="lf-add lf-code-row" data-line="2881"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2881</td><td class="lf-sign">+</td><td>                    {&quot;effect&quot;: &quot;Reveal&quot;, &quot;what&quot;: &quot;Selected&quot;},</td></tr>
-<tr class="lf-add lf-code-row" data-line="2882"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2882</td><td class="lf-sign">+</td><td>                    {&quot;effect&quot;: &quot;Move&quot;, &quot;what&quot;: &quot;Selected&quot;, &quot;to&quot;: &quot;Hand&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="2883"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2883</td><td class="lf-sign">+</td><td>                  ]</td></tr>
-<tr class="lf-add lf-code-row" data-line="2884"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2884</td><td class="lf-sign">+</td><td>                },</td></tr>
-<tr class="lf-add lf-code-row" data-line="2885"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2885</td><td class="lf-sign">+</td><td>                &quot;ShuffleLibrary&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="2886"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2886</td><td class="lf-sign">+</td><td>              ],</td></tr>
-<tr class="lf-add lf-code-row" data-line="2887"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2887</td><td class="lf-sign">+</td><td>              &quot;if_declined&quot;: [&quot;ShuffleLibrary&quot;]</td></tr>
-<tr class="lf-add lf-code-row" data-line="2888"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2888</td><td class="lf-sign">+</td><td>            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="2889"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2889</td><td class="lf-sign">+</td><td>          ]</td></tr>
-<tr class="lf-add lf-code-row" data-line="2890"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2890</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="2891"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2891</td><td class="lf-sign">+</td><td>      }</td></tr>
-<tr class="lf-add lf-code-row" data-line="2892"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2892</td><td class="lf-sign">+</td><td>    ],</td></tr>
-<tr class="lf-add lf-code-row" data-line="2893"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2893</td><td class="lf-sign">+</td><td>    &quot;statics&quot;: [</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -2807,89 +2954,400 @@</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="2864"><td class="lf-ln lf-ln-old">2864</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        },</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="2865"><td class="lf-ln lf-ln-old">2865</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        &quot;effects&quot;: [</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="2866"><td class="lf-ln lf-ln-old">2866</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>          {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="2867"><td class="lf-ln lf-ln-old">2867</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            &quot;effect&quot;: &quot;If&quot;,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="2868"><td class="lf-ln lf-ln-old">2868</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            &quot;condition&quot;: {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="2869"><td class="lf-ln lf-ln-old">2869</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>              &quot;if&quot;: &quot;Compare&quot;,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="2870"><td class="lf-ln lf-ln-old">2870</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>              &quot;left&quot;: {&quot;value&quot;: &quot;TurnHistory&quot;, &quot;who&quot;: &quot;You&quot;, &quot;count&quot;: &quot;CardsDrawn&quot;},</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="2871"><td class="lf-ln lf-ln-old">2871</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>              &quot;op&quot;: &quot;Ge&quot;,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="2872"><td class="lf-ln lf-ln-old">2872</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>              &quot;right&quot;: 2</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2873" data-line="3064"><td class="lf-ln lf-ln-old">2873</td><td class="lf-ln lf-ln-new">3064</td><td class="lf-sign"> </td><td>            },</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="2874"><td class="lf-ln lf-ln-old">2874</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            &quot;then&quot;: [{&quot;effect&quot;: &quot;DealDamage&quot;, &quot;amount&quot;: 5, &quot;what&quot;: &quot;Target&quot;}],</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="2875"><td class="lf-ln lf-ln-old">2875</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            &quot;otherwise&quot;: [{&quot;effect&quot;: &quot;DealDamage&quot;, &quot;amount&quot;: 3, &quot;what&quot;: &quot;Target&quot;}]</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="2876"><td class="lf-ln lf-ln-old">2876</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>          }</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="2877"><td class="lf-ln lf-ln-old">2877</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        ]</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2878" data-line="3082"><td class="lf-ln lf-ln-old">2878</td><td class="lf-ln lf-ln-new">3082</td><td class="lf-sign"> </td><td>      }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2879" data-line="3083"><td class="lf-ln lf-ln-old">2879</td><td class="lf-ln lf-ln-new">3083</td><td class="lf-sign"> </td><td>    ],</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="2880"><td class="lf-ln lf-ln-old">2880</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    &quot;text_box&quot;: &quot;Galvanize deals 3 damage to target creature. If you&#39;ve drawn two or more cards this turn, Galvanize deals 5 damage to that creature instead.&quot;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2881" data-line="3085"><td class="lf-ln lf-ln-old">2881</td><td class="lf-ln lf-ln-new">3085</td><td class="lf-sign"> </td><td>  },</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2882" data-line="3086"><td class="lf-ln lf-ln-old">2882</td><td class="lf-ln lf-ln-new">3086</td><td class="lf-sign"> </td><td>  {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="2883"><td class="lf-ln lf-ln-old">2883</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    &quot;key&quot;: &quot;mkm.get_a_leg_up&quot;,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="2884"><td class="lf-ln lf-ln-old">2884</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    &quot;scryfall_id&quot;: &quot;34e61e0f-d0f3-492a-92f1-36f72a91583a&quot;,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="2885"><td class="lf-ln lf-ln-old">2885</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    &quot;name&quot;: &quot;Get a Leg Up&quot;,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="2886"><td class="lf-ln lf-ln-old">2886</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    &quot;mana_cost&quot;: &quot;{G}&quot;,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="2887"><td class="lf-ln lf-ln-old">2887</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    &quot;types&quot;: [&quot;Instant&quot;],</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="2888"><td class="lf-ln lf-ln-old">2888</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    &quot;spell_effects&quot;: [</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="2889"><td class="lf-ln lf-ln-old">2889</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>      {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="2890"><td class="lf-ln lf-ln-old">2890</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        &quot;effect&quot;: &quot;TargetClause&quot;,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="2891"><td class="lf-ln lf-ln-old">2891</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        &quot;requirement&quot;: {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="2892"><td class="lf-ln lf-ln-old">2892</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>          &quot;spec&quot;: {&quot;zones&quot;: [&quot;Battlefield&quot;], &quot;card_type&quot;: &quot;Creature&quot;},</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2893" data-line="3351"><td class="lf-ln lf-ln-old">2893</td><td class="lf-ln lf-ln-new">3351</td><td class="lf-sign"> </td><td>          &quot;min&quot;: 1,</td></tr>
+    <h4>Current: overlapping <code>unit</code> and <code>evidence</code> fields</h4>
+    <div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/decision.rs</span><span class="lf-codeblock-range">:1673-1690</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1673"><td class="lf-ln lf-ln-single">1673</td><td>    },</td></tr>
+<tr class="lf-code-row" data-line="1674"><td class="lf-ln lf-ln-single">1674</td><td>    /// Select X or a repetition count for an optional resolution payment, or decline.</td></tr>
+<tr class="lf-code-row" data-line="1675"><td class="lf-ln lf-ln-single">1675</td><td>    ChoosePaymentX {</td></tr>
+<tr class="lf-code-row" data-line="1676"><td class="lf-ln lf-ln-single">1676</td><td>        player: PlayerId,</td></tr>
+<tr class="lf-code-row" data-line="1677"><td class="lf-ln lf-ln-single">1677</td><td>        /// The smallest X offered.</td></tr>
+<tr class="lf-code-row" data-line="1678"><td class="lf-ln lf-ln-single">1678</td><td>        min: u8,</td></tr>
+<tr class="lf-code-row" data-line="1679"><td class="lf-ln lf-ln-single">1679</td><td>        /// The largest X offered.</td></tr>
+<tr class="lf-code-row" data-line="1680"><td class="lf-ln lf-ln-single">1680</td><td>        max: Option&lt;u8&gt;,</td></tr>
+<tr class="lf-code-row" data-line="1681"><td class="lf-ln lf-ln-single">1681</td><td>        /// A repeated cost sets TimesPaid. Otherwise pay generic X and set X.</td></tr>
+<tr class="lf-code-row" data-line="1682"><td class="lf-ln lf-ln-single">1682</td><td>        #[serde(skip_serializing_if = &quot;Option::is_none&quot;)]</td></tr>
+<tr class="lf-code-row" data-line="1683"><td class="lf-ln lf-ln-single">1683</td><td>        unit: Option&lt;ManaCost&gt;,</td></tr>
+<tr class="lf-code-row" data-line="1684"><td class="lf-ln lf-ln-single">1684</td><td>        /// &quot;Collect evidence X&quot; (CR 701.59a): X is the mana value to exile</td></tr>
+<tr class="lf-code-row" data-line="1685"><td class="lf-ln lf-ln-single">1685</td><td>        /// from the graveyard, not mana to pay; `max` is the graveyard&#39;s total.</td></tr>
+<tr class="lf-code-row" data-line="1686"><td class="lf-ln lf-ln-single">1686</td><td>        #[serde(skip_serializing_if = &quot;crate::state::is_zero&quot;)]</td></tr>
+<tr class="lf-code-row" data-line="1687"><td class="lf-ln lf-ln-single">1687</td><td>        evidence: bool,</td></tr>
+<tr class="lf-code-row" data-line="1688"><td class="lf-ln lf-ln-single">1688</td><td>        #[serde(skip_serializing_if = &quot;Vec::is_empty&quot;)]</td></tr>
+<tr class="lf-code-row" data-line="1689"><td class="lf-ln lf-ln-single">1689</td><td>        if_declined: Vec&lt;Effect&gt;,</td></tr>
+<tr class="lf-code-row" data-line="1690"><td class="lf-ln lf-ln-single">1690</td><td>        if_paid: Vec&lt;Effect&gt;,</td></tr>
 </tbody></table></div></div>
   
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-    <h4>Catalog pattern (<code>hob.troop_of_ponies</code>): one library search, split from <code>Selected</code></h4>
-    <div class="lf-codeblock" data-path="managym/cards/data/hob.json"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/data/hob.json</span><span class="lf-codeblock-range">:7728-7755</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="7728"><td class="lf-ln lf-ln-single">7728</td><td>          {&quot;cost&quot;: &quot;Object&quot;, &quot;what&quot;: &quot;This&quot;, &quot;how&quot;: &quot;Tapped&quot;},</td></tr>
-<tr class="lf-code-row" data-line="7729"><td class="lf-ln lf-ln-single">7729</td><td>          {&quot;cost&quot;: &quot;Object&quot;, &quot;what&quot;: &quot;This&quot;, &quot;how&quot;: &quot;Sacrificed&quot;}</td></tr>
-<tr class="lf-code-row" data-line="7730"><td class="lf-ln lf-ln-single">7730</td><td>        ],</td></tr>
-<tr class="lf-code-row" data-line="7731"><td class="lf-ln lf-ln-single">7731</td><td>        &quot;mana_cost&quot;: &quot;{2}&quot;,</td></tr>
-<tr class="lf-code-row" data-line="7732"><td class="lf-ln lf-ln-single">7732</td><td>        &quot;effects&quot;: [</td></tr>
-<tr class="lf-code-row" data-line="7733"><td class="lf-ln lf-ln-single">7733</td><td>          {</td></tr>
-<tr class="lf-code-row" data-line="7734"><td class="lf-ln lf-ln-single">7734</td><td>            &quot;effect&quot;: &quot;SelectCards&quot;,</td></tr>
-<tr class="lf-code-row" data-line="7735"><td class="lf-ln lf-ln-single">7735</td><td>            &quot;from&quot;: {&quot;Zone&quot;: &quot;Library&quot;},</td></tr>
-<tr class="lf-code-row" data-line="7736"><td class="lf-ln lf-ln-single">7736</td><td>            &quot;predicate&quot;: {&quot;supertype&quot;: &quot;basic&quot;, &quot;card_type&quot;: &quot;Land&quot;},</td></tr>
-<tr class="lf-code-row" data-line="7737"><td class="lf-ln lf-ln-single">7737</td><td>            &quot;max&quot;: 2,</td></tr>
-<tr class="lf-code-row" data-line="7738"><td class="lf-ln lf-ln-single">7738</td><td>            &quot;effects&quot;: [</td></tr>
-<tr class="lf-code-row" data-line="7739"><td class="lf-ln lf-ln-single">7739</td><td>              {</td></tr>
-<tr class="lf-code-row" data-line="7740"><td class="lf-ln lf-ln-single">7740</td><td>                &quot;effect&quot;: &quot;SelectCards&quot;,</td></tr>
-<tr class="lf-code-row" data-line="7741"><td class="lf-ln lf-ln-single">7741</td><td>                &quot;from&quot;: &quot;Selected&quot;,</td></tr>
-<tr class="lf-code-row" data-line="7742"><td class="lf-ln lf-ln-single">7742</td><td>                &quot;min&quot;: 1,</td></tr>
-<tr class="lf-code-row" data-line="7743"><td class="lf-ln lf-ln-single">7743</td><td>                &quot;max&quot;: 1,</td></tr>
-<tr class="lf-code-row" data-line="7744"><td class="lf-ln lf-ln-single">7744</td><td>                &quot;effects&quot;: [</td></tr>
-<tr class="lf-code-row" data-line="7745"><td class="lf-ln lf-ln-single">7745</td><td>                  {&quot;effect&quot;: &quot;Move&quot;, &quot;what&quot;: &quot;Selected&quot;, &quot;to&quot;: &quot;Battlefield&quot;, &quot;tapped&quot;: true}</td></tr>
-<tr class="lf-code-row" data-line="7746"><td class="lf-ln lf-ln-single">7746</td><td>                ]</td></tr>
-<tr class="lf-code-row" data-line="7747"><td class="lf-ln lf-ln-single">7747</td><td>              },</td></tr>
-<tr class="lf-code-row" data-line="7748"><td class="lf-ln lf-ln-single">7748</td><td>              {&quot;effect&quot;: &quot;Move&quot;, &quot;what&quot;: &quot;Selected&quot;, &quot;to&quot;: &quot;Hand&quot;},</td></tr>
-<tr class="lf-code-row" data-line="7749"><td class="lf-ln lf-ln-single">7749</td><td>              &quot;ShuffleLibrary&quot;</td></tr>
-<tr class="lf-code-row" data-line="7750"><td class="lf-ln lf-ln-single">7750</td><td>            ],</td></tr>
-<tr class="lf-code-row" data-line="7751"><td class="lf-ln lf-ln-single">7751</td><td>            &quot;if_declined&quot;: [&quot;ShuffleLibrary&quot;]</td></tr>
-<tr class="lf-code-row" data-line="7752"><td class="lf-ln lf-ln-single">7752</td><td>          }</td></tr>
-<tr class="lf-code-row" data-line="7753"><td class="lf-ln lf-ln-single">7753</td><td>        ]</td></tr>
-<tr class="lf-code-row" data-line="7754"><td class="lf-ln lf-ln-single">7754</td><td>      }</td></tr>
-<tr class="lf-code-row" data-line="7755"><td class="lf-ln lf-ln-single">7755</td><td>    ],</td></tr>
-</tbody></table></div></div>
+    <h4>Recommended: single <code>PaymentXKind</code> enum with compatible serialization</h4>
+    <pre><code>pub enum PaymentXKind {
+    Mana,
+    Repeat(ManaCost),
+    CollectEvidence,
+}
+// Serialize as omitted for Mana, "unit": cost for Repeat, "evidence": true for CollectEvidence.</code></pre>
+    <p>Eliminates the impossible <code>unit: Some + evidence: true</code> state while keeping <code>0.4.x</code> state-hash bytes identical for all existing decisions.</p>
   
   </div>
 </div>
 
-
-<h3>3. Failing handoff gates &amp; <code>ChoosePaymentX</code> mode split</h3>
-<div class="lf-codeblock" data-path="managym/cards/data/tokens.json"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/data/tokens.json</span><span class="lf-codeblock-range">:1787-1806</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1784,6 +1784,25 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="1787"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1787</td><td class="lf-sign">+</td><td>  {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1788"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1788</td><td class="lf-sign">+</td><td>    &quot;key&quot;: &quot;token.imp_2_2_r_dies_damage_2&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1789"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1789</td><td class="lf-sign">+</td><td>    &quot;scryfall_id&quot;: &quot;47a1385b-2be2-49a8-8400-186cd5525dad&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1790"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1790</td><td class="lf-sign">+</td><td>    &quot;name&quot;: &quot;Imp Token&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1791"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1791</td><td class="lf-sign">+</td><td>    &quot;color_override&quot;: [&quot;Red&quot;],</td></tr>
-<tr class="lf-add lf-code-row" data-line="1792"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1792</td><td class="lf-sign">+</td><td>    &quot;types&quot;: [&quot;Creature&quot;],</td></tr>
-<tr class="lf-add lf-code-row" data-line="1793"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1793</td><td class="lf-sign">+</td><td>    &quot;subtypes&quot;: [&quot;Imp&quot;],</td></tr>
-<tr class="lf-add lf-code-row" data-line="1794"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1794</td><td class="lf-sign">+</td><td>    &quot;power&quot;: 2,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1795"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1795</td><td class="lf-sign">+</td><td>    &quot;toughness&quot;: 2,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1796"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1796</td><td class="lf-sign">+</td><td>    &quot;abilities&quot;: [</td></tr>
-<tr class="lf-add lf-code-row" data-line="1797"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1797</td><td class="lf-sign">+</td><td>      {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1798"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1798</td><td class="lf-sign">+</td><td>        &quot;Triggered&quot;: {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1799"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1799</td><td class="lf-sign">+</td><td>          &quot;condition&quot;: {&quot;when&quot;: &quot;Dies&quot;, &quot;subject&quot;: &quot;This&quot;},</td></tr>
-<tr class="lf-add lf-code-row" data-line="1800"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1800</td><td class="lf-sign">+</td><td>          &quot;program&quot;: [{&quot;effect&quot;: &quot;DealDamage&quot;, &quot;amount&quot;: 2, &quot;what&quot;: {&quot;Players&quot;: &quot;EachOpponent&quot;}}]</td></tr>
-<tr class="lf-add lf-code-row" data-line="1801"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1801</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="1802"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1802</td><td class="lf-sign">+</td><td>      }</td></tr>
-<tr class="lf-add lf-code-row" data-line="1803"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1803</td><td class="lf-sign">+</td><td>    ],</td></tr>
-<tr class="lf-add lf-code-row" data-line="1804"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1804</td><td class="lf-sign">+</td><td>    &quot;text_box&quot;: &quot;When this token dies, it deals 2 damage to each opponent.&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="1805"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1805</td><td class="lf-sign">+</td><td>  },</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1787" data-line="1806"><td class="lf-ln lf-ln-old">1787</td><td class="lf-ln lf-ln-new">1806</td><td class="lf-sign"> </td><td>  {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1788" data-line="1807"><td class="lf-ln lf-ln-old">1788</td><td class="lf-ln lf-ln-new">1807</td><td class="lf-sign"> </td><td>    &quot;key&quot;: &quot;token.incubator&quot;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1789" data-line="1808"><td class="lf-ln lf-ln-old">1789</td><td class="lf-ln lf-ln-new">1808</td><td class="lf-sign"> </td><td>    &quot;scryfall_id&quot;: &quot;2c5ed737-657b-43bf-b222-941da7579a4a&quot;,</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/cards/data/tokens.json"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/data/tokens.json</span><span class="lf-codeblock-range">:3444-3456</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -3422,6 +3441,18 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="3444"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3444</td><td class="lf-sign">+</td><td>  {</td></tr>
-<tr class="lf-add lf-code-row" data-line="3445"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3445</td><td class="lf-sign">+</td><td>    &quot;key&quot;: &quot;token.spider_2_1_bg_reach_menace&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="3446"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3446</td><td class="lf-sign">+</td><td>    &quot;scryfall_id&quot;: &quot;74cb3ba3-9a14-4d72-bf24-0b75ae747f96&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="3447"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3447</td><td class="lf-sign">+</td><td>    &quot;name&quot;: &quot;Spider Token&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="3448"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3448</td><td class="lf-sign">+</td><td>    &quot;color_override&quot;: [&quot;Black&quot;, &quot;Green&quot;],</td></tr>
-<tr class="lf-add lf-code-row" data-line="3449"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3449</td><td class="lf-sign">+</td><td>    &quot;types&quot;: [&quot;Creature&quot;],</td></tr>
-<tr class="lf-add lf-code-row" data-line="3450"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3450</td><td class="lf-sign">+</td><td>    &quot;subtypes&quot;: [&quot;Spider&quot;],</td></tr>
-<tr class="lf-add lf-code-row" data-line="3451"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3451</td><td class="lf-sign">+</td><td>    &quot;power&quot;: 2,</td></tr>
-<tr class="lf-add lf-code-row" data-line="3452"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3452</td><td class="lf-sign">+</td><td>    &quot;toughness&quot;: 1,</td></tr>
-<tr class="lf-add lf-code-row" data-line="3453"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3453</td><td class="lf-sign">+</td><td>    &quot;keywords&quot;: [&quot;reach&quot;, &quot;menace&quot;],</td></tr>
-<tr class="lf-add lf-code-row" data-line="3454"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3454</td><td class="lf-sign">+</td><td>    &quot;text_box&quot;: &quot;Reach, menace&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="3455"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3455</td><td class="lf-sign">+</td><td>  },</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3425" data-line="3456"><td class="lf-ln lf-ln-old">3425</td><td class="lf-ln lf-ln-new">3456</td><td class="lf-sign"> </td><td>  {</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/decision.rs</span><span class="lf-codeblock-range">:1671-1688</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1677,6 +1677,10 @@ pub enum Decision {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1677" data-line="1677"><td class="lf-ln lf-ln-old">1677</td><td class="lf-ln lf-ln-new">1677</td><td class="lf-sign"> </td><td>        /// A repeated cost sets TimesPaid. Otherwise pay generic X and set X.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1678" data-line="1678"><td class="lf-ln lf-ln-old">1678</td><td class="lf-ln lf-ln-new">1678</td><td class="lf-sign"> </td><td>        #[serde(skip_serializing_if = &quot;Option::is_none&quot;)]</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1679" data-line="1679"><td class="lf-ln lf-ln-old">1679</td><td class="lf-ln lf-ln-new">1679</td><td class="lf-sign"> </td><td>        unit: Option&lt;ManaCost&gt;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1680"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1680</td><td class="lf-sign">+</td><td>        /// &quot;Collect evidence X&quot; (CR 701.59a): X is the mana value to exile</td></tr>
-<tr class="lf-add lf-code-row" data-line="1681"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1681</td><td class="lf-sign">+</td><td>        /// from the graveyard, not mana to pay; `max` is the graveyard&#39;s total.</td></tr>
-<tr class="lf-add lf-code-row" data-line="1682"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1682</td><td class="lf-sign">+</td><td>        #[serde(skip_serializing_if = &quot;crate::state::is_zero&quot;)]</td></tr>
-<tr class="lf-add lf-code-row" data-line="1683"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1683</td><td class="lf-sign">+</td><td>        evidence: bool,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1680" data-line="1684"><td class="lf-ln lf-ln-old">1680</td><td class="lf-ln lf-ln-new">1684</td><td class="lf-sign"> </td><td>        #[serde(skip_serializing_if = &quot;Vec::is_empty&quot;)]</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1681" data-line="1685"><td class="lf-ln lf-ln-old">1681</td><td class="lf-ln lf-ln-new">1685</td><td class="lf-sign"> </td><td>        if_declined: Vec&lt;Effect&gt;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1682" data-line="1686"><td class="lf-ln lf-ln-old">1682</td><td class="lf-ln lf-ln-new">1686</td><td class="lf-sign"> </td><td>        if_paid: Vec&lt;Effect&gt;,</td></tr>
-</tbody></table></div></div>
 
 <h2>Noun inventory</h2>
 <table>
@@ -1455,66 +1370,62 @@ button.lf-mark-number {
       <td><code>PrintedTarget.face_down</code></td>
       <td>CR 708.2, 601.2f</td>
       <td><strong>Keep</strong></td>
-      <td>Single predicate reader for face-down status on both pre-stack casts and off-battlefield objects.</td>
+      <td>Single predicate reader for face-down spells pre-stack and on-stack.</td>
     </tr>
     <tr>
       <td><code>CostSubject::ThisDisguise</code></td>
       <td>CR 702.168e, 116.2b</td>
       <td><strong>Keep</strong></td>
-      <td>Sibling of <code>Plot</code>/<code>Unlock</code>; keeps <code>StaticAbility::Disguise</code> unadorned and isolates disguise cost from manifest mana turn-up (CR 701.40b).</td>
+      <td>Sibling of <code>Plot</code>/<code>Unlock</code>; keeps <code>StaticAbility::Disguise</code> unadorned.</td>
     </tr>
     <tr>
       <td><code>TriggerCondition::IsDealtDamage.min_amount</code></td>
       <td>CR 120.3, 510.2</td>
       <td><strong>Keep</strong></td>
-      <td>Exact twin of <code>DealsDamage.min_amount</code>; <code>skip_serializing_if = "Option::is_none"</code> keeps existing definitions untouched.</td>
+      <td>Twin of <code>DealsDamage.min_amount</code>.</td>
+    </tr>
+    <tr>
+      <td><code>Condition::Suspected</code> + <code>FrameResults.suspected</code></td>
+      <td>CR 701.60b, 608.2c</td>
+      <td><strong>Keep</strong></td>
+      <td>Distinct from <code>Condition::Moved</code>; owns "If you do" after <code>Effect::Suspect</code>.</td>
     </tr>
     <tr>
       <td><code>PaymentCost::CollectEvidenceX</code></td>
       <td>CR 701.59a, 107.3d</td>
       <td><strong>Keep</strong></td>
-      <td>Distinct from fixed <code>CollectEvidence(u16)</code> and target-derived <code>CollectEvidenceValue</code>: X is announced at resolution before exiling cards.</td>
+      <td>Resolution-time announced X for collecting evidence.</td>
     </tr>
     <tr>
-      <td><code>Decision::ChoosePaymentX.evidence</code></td>
-      <td>CR 701.59a, 107.3d</td>
-      <td><strong>Refine (this work)</strong></td>
-      <td>Currently overlaps <code>unit: Option&lt;ManaCost&gt;</code> with an impossible 4th state. Guard/unify while preserving <code>0.4.x</code> serialized shape for <code>unit: None</code> / <code>unit: Some</code> (e.g., flattened <code>PaymentXKind</code> or explicit invariant) and add policy_input tests for both <code>card_frames</code> layouts.</td>
-    </tr>
-    <tr>
-      <td><code>Condition::Suspected</code> (proposed)</td>
-      <td>CR 701.60b, 608.2c</td>
-      <td><strong>Add (this work)</strong></td>
-      <td>Distinct from <code>Condition::Moved</code> (which owns zone moves/sacrifices); required for Frantic Scapegoat's "If you do".</td>
-    </tr>
-    <tr>
-      <td><code>KeywordAction::CollectEvidence</code> + <code>GameEvent::CollectedEvidence</code> (proposed)</td>
+      <td><code>KeywordAction::CollectEvidence</code> + <code>GameEvent::CollectedEvidence</code></td>
       <td>CR 701.59a</td>
-      <td><strong>Add (this work)</strong></td>
-      <td>Exact sibling of <code>KeywordAction::Forage</code> / <code>GameEvent::Foraged</code>; closes Incinerator ruling <code data-no-check>73c7c8350f95</code> (collecting evidence 0 triggers "whenever you collect evidence").</td>
+      <td><strong>Keep &amp; fix emission (this work)</strong></td>
+      <td>Sibling of <code>Forage</code>/<code>Foraged</code>; fix <code>payment.rs</code> so announced spells/activations and <code>AnyOf</code> emit it too.</td>
+    </tr>
+    <tr>
+      <td><code>PaymentProgress.collects_evidence</code></td>
+      <td>CR 701.59a</td>
+      <td><strong>Replace (this work)</strong></td>
+      <td>Replace pre-count with completion-time <code>collected_evidence: u8</code> shared in shape across <code>Payment&lt;A&gt;</code> and <code>PaymentProgress</code>.</td>
+    </tr>
+    <tr>
+      <td><code>Decision::ChoosePaymentX.{unit, evidence}</code></td>
+      <td>CR 701.59a, 107.3d</td>
+      <td><strong>Collapse (this work)</strong></td>
+      <td>Collapse two overlapping fields into one <code>PaymentXKind</code> enum preserving <code>0.4.x</code> serialization.</td>
     </tr>
   </tbody>
 </table>
 
 <h2>Findings &amp; open questions</h2>
 <ul>
-  <li><strong>F1 — Token conformance failure (<em>this work</em>, low cost):</strong> <code>conformance_tests</code> fails on <code>Imp Token</code> (<code>"When this token dies..."</code> vs Oracle <code>"When this creature dies..."</code>) and <code>Spider Token</code> (<code>"Reach, menace"</code> vs Oracle <code>"Menace, reach"</code>). Fix <code>managym/cards/data/tokens.json</code> and re-run <code>conformance_tests</code>.</li>
-  <li><strong>F2 — Stale ruling row unlocked by Judith (<em>this work</em>, low cost):</strong> <code>scripts/rulings_census.py --set mkm</code> reports <code>mkm.torch_the_witness</code> <code data-no-check>8c898c3faaf2</code> (<code>needs: ["judith-carnage-connoisseur"]</code>). Write a witness verifying Judith granting deathtouch to <code>Torch the Witness</code> makes 1 damage lethal so <code>X - 1</code> is excess, and flip <code data-no-check>8c898c3faaf2</code> to <code>tested</code>.</li>
-  <li><strong>F3 — Frantic Scapegoat conditional suspect (<em>this work</em>, low-medium cost):</strong> Return <code>bool</code> from <code>Game::suspect</code>, track <code>suspected</code> in <code>FrameResults</code>, add <code>Condition::Suspected</code>, gate <code>Unsuspect(This)</code> behind it, and test already-suspected entrant, <code>Airtight Alibi</code> (<code>CantBecomeSuspected</code>), 2-creature batch entry, and entrant leaving before resolution.</li>
-  <li><strong>F4 — Flourishing Bloom-Kin single library search (<em>this work</em>, low cost):</strong> Replace the two nested <code>Zone::Library</code> searches with the single-search <code>SelectCards { from: "Selected", min: 1, max: 1 }</code> pattern (matching <code>hob.troop_of_ponies</code> / <code>Claim Territory</code>), preserving single-Forest forced battlefield-tapped behavior (<code data-no-check>47df2db652f1</code>) and <code>Reveal</code>.</li>
-  <li><strong>F5 — Collect evidence event &amp; Incinerator recipient (<em>this work</em>, low-medium cost):</strong> Add <code>KeywordAction::CollectEvidence</code> + <code>GameEvent::CollectedEvidence</code> (mirroring <code>Forage</code>/<code>Foraged</code>) emitted on completion of <code>CostComponent::CollectEvidence</code> (including <code>min_value == 0</code>), witness ruling <code data-no-check>73c7c8350f95</code> (both empty and non-empty graveyard at <code>X = 0</code>, plus decline firing nothing), and switch <code>Incinerator</code> from <code>whose: Opponent</code> to <code>controller: "TriggeringPlayer"</code> with a planeswalker damage witness.</li>
-  <li><strong>F6 — Inaccurate ruling witnesses &amp; missing edge-case tests (<em>this work</em>, low cost):</strong>
-    <ul>
-      <li><code>Judith</code> <code data-no-check>d36e8ad0229e</code> &amp; <code data-no-check>57faac26ab0b</code>: replace bounce (<code>Unauthorized Exit</code>) with a bite spell (<code>Hard-Hitting Question</code> or <code>Bite Down on Crime</code>) so a 1/1 biting a 4/4 proves neither deathtouch nor lifelink applies when a creature deals the damage; add countered-spell check for <code data-no-check>d6e3fc64b8da</code>.</li>
-      <li><code>Homicide Investigator</code> <code data-no-check>d9a61e4341dc</code>: align ledger summary and test comment with CR 603.2c ("one or more ... once each turn" triggers once; note the erroneous 2024-04-12 WotC text).</li>
-      <li>Missing witnesses from <code>plan.md</code>: cloaked <code>Fugitive Codebreaker</code> (disguise reduced, manifest mana cost unreduced) + <code>Dress Down</code> ability loss; <code>Hedge Whisperer</code> <code>MayNotUntap</code> + untap ending animation + untap before resolution; <code>Innocent Bystander</code> 2+1 simultaneous combat damage from two blockers; <code>Glint Weaver</code> all-targets-illegal fizzle (no life gain); <code>Goblin Maskmaker</code> cleanup expiry + opponent unaffected.</li>
-    </ul>
-  </li>
-  <li><strong>F7 — Cross-consumer <code>PolicyInput</code> / observability tests (<em>this work</em>, low cost):</strong> Add native <code>policy_input</code> unit test covering <code>Decision::ChoosePaymentX</code> in evidence mode under both <code>card_frames=false</code> and <code>card_frames=true</code>, check <code>Decision::ChoosePaymentX</code> mode-representation invariant (no <code>unit: Some + evidence: true</code>), and add <code>("Fugitive Codebreaker", &amp;["CostSubject::ThisDisguise"])</code> to <code>observability.rs</code>.</li>
-  <li><strong>Note — Deferred items (<em>separate / non-blocking</em>):</strong> <code>turn_up_mana_costs</code> unconditional <code>Vec</code> allocation on face-down permanents without <code>ThisDisguise</code>; <code>face_down_label</code> hardcoded <code>{3}</code> display string under Goblin Maskmaker; <code>u8</code> X cap (255) shared with mana <code>ChoosePaymentX</code> / <code>CastChoices.x</code> (verify in <code>card-perf</code> Stress Shape #1); Python pytest suites blocked locally by missing <code>pytest</code> in <code>.venv</code> (defer to CI).</li>
+  <li><strong>F1 — Announced <code>CollectEvidence</code> never emits <code>GameEvent::CollectedEvidence</code> (<em>this work</em>, low cost):</strong> Track <code>collected_evidence: u8</code> on completion pop in <code>pay_cost_action</code> and <code>advance_resolution_payment</code> (on <code>Payment&lt;A&gt;</code> and <code>PaymentProgress</code>), and add an announced-cost witness in <code>mkm.rs</code> (e.g., <code>Forensic Researcher</code> activation firing a <code>Performs { any_of: [CollectEvidence] }</code> trigger).</li>
+  <li><strong>F2 — Collapse <code>Decision::ChoosePaymentX.{unit, evidence}</code> &amp; tighten <code>policy_input</code> witness (<em>this work</em>, low cost):</strong> Replace the two overlapping fields with a 3-variant <code>PaymentXKind</code> (preserving <code>0.4.x</code> hash bytes), and in <code>collect_evidence_x_choice_projects_the_evidence_cost</code> assert exact <code>ask_text(&amp;input) == program(&amp;PaymentCost::CollectEvidenceX).unwrap()</code> plus waiting-seat privacy under both <code>card_frames</code> layouts.</li>
+  <li><strong>F3 — Ruling witness accuracy on <code>Homicide Investigator</code> &amp; <code>Judith</code> (<em>this work</em>, low cost):</strong> Fix <code>mkm.jsonl:641</code> and <code>mkm.rs:10676</code> to describe CR 603.2c accurately (simultaneous deaths trigger once; note WotC's 2024-04-12 copy-paste error); update <code>judith_imp_survives_the_spell_being_countered</code> to counter <code>Lightning Bolt</code> while Judith's trigger is still on the stack before resolving Judith's trigger (<code data-no-check>d6e3fc64b8da</code>).</li>
+  <li><strong>Note — Deferred items (<em>separate / non-blocking</em>):</strong> <code>turn_up_mana_costs</code> unconditional <code>Vec</code> allocation on face-down permanents without <code>ThisDisguise</code>; <code>face_down_label</code> hardcoded <code>{3}</code> display string under Goblin Maskmaker; <code>u8</code> X cap (255) shared with mana <code>ChoosePaymentX</code>; <code>Hedge Whisperer</code> <code>AddSubtypes</code> on already-creature lands; pre-existing Disguise ruling <code data-no-check>c37674aeb5f4</code>; local Python <code>pytest</code> suites (missing <code>pytest</code> in <code>.venv</code>, verified by CI).</li>
 </ul>
 </main>
-<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-02381722/847c09-mkm-6-murders","work":{"kind":"task","issue":"847c09"},"steer":{"kind":"work","work_id":"847c09ac-4c69-8763-8d97-759c6c667700"},"operations":[],"images":[],"base":"15bfee8777a7d0b05f4f0f05c9ae487d3b8dd0f6","head":"8a87777e7","path":".lf/scratch/concept-review.html","build_id":"f11331a5a5d0fea5","controls":[],"protocol":{"revision":52,"min_revision":52}}</script>
+<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-02381722/847c09-mkm-6-murders","work":{"kind":"task","issue":"847c09"},"steer":{"kind":"work","work_id":"847c09ac-4c69-8763-8d97-759c6c667700"},"operations":[],"images":[],"base":"15bfee8777a7d0b05f4f0f05c9ae487d3b8dd0f6","head":"78beb1738","path":".lf/scratch/concept-review.html","build_id":"73e6c3b217b61855","controls":[],"protocol":{"revision":52,"min_revision":52}}</script>
 <script>
 (function () {
   "use strict";
