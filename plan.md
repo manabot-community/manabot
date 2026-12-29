@@ -303,6 +303,12 @@ Audited against Scryfall WotC rulings snapshot `2026-12-28T22:00:32.532+00:00`:
    - **Step:** `EntersTheBattlefield { per: Batch }` trigger capture (`remembered` vector) and `SelectObjects` offer generation over the entering batch.
    - **Growth axis:** Simultaneous entering creature count.
 
+## Pass log
+
+- **Pass 1 (b79c00a26):** authored+tested 13 slice-1 cards (Festerleech, Forensic Researcher, Furtive Courier*, Gearbane Orangutan*, Gleaming Geardrake, Gravestone Strider*, Griffnaut Tracker, Haazda Vigilante, Harried Dronesmith, Hotshot Investigators, Inside Source, Jaded Analyst, Kraul Whipcracker). *=authored, no test literal yet (catalog `admitted_untested`). Added Harried Dronesmith to `V11_DELAYED_CODES` code 7 in `definitions.rs`.
+  - Remaining slice-1: Hedge Whisperer, Homicide Investigator, Izoni, Judith, Kellan//Tail the Suspect, Glint Weaver + tokens `token.imp_2_2_r_dies_damage_2`, `token.spider_2_1_bg_reach_menace`; then slices 2-5.
+  - Workflow tips: `/tmp/mkm6/t.sh mkm::name1 mkm::name2` runs filtered tests (may be recreated: lockf+perl alarm cargo test -p managym-cards --test m -- filters). Card JSON schema errors surface from `cards/build.rs` at compile. Write python-inserted JSON then run `MANAGYM_CARDS_FORMAT=write ... --test catalog` to normalise. Helpers: `enter_until_target`, `enter_and_settle`, `put_onto_battlefield` (fires ETB, e.g. Novice Inspector investigates), `plant_in_graveyard`, `s.game_mut().create_token(key, PlayerId)`. Target is chosen before evidence cost cards. Activated costs: `{"CollectEvidence":3}`; CardPredicate `max_power`; `If` cond `TargetMatches{whose}`.
+
 ## Handoff check log
 
 _(Populated by `card-implement`, `card-review`, and `compress` with tested commit hash and pass/fail receipts.)_
