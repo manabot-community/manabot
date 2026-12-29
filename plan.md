@@ -101,6 +101,8 @@ Card test roots: **`--test n_r`** mounts both `managym/cards/tests/cards/otj.rs`
 
 ### `slice-1-composing-core` — 15 composing OTJ creatures + 2 tokens
 
+> **DONE pass 1** (commit: see git log "Add 15 Outlaws of Thunder Junction creatures"): cards, tokens and one witness test each are in. Per-ruling witnesses (46 rulings) and ledger rows deferred to slice-5 handoff; printings refresh/coverage also deferred.
+
 - **Cards (`managym/cards/data/otj.json`):** `otj.ambush_gigapede`, `otj.ankle_biter`, `otj.armored_armadillo`, `otj.baron_bertram_graywater`, `otj.beastbond_outcaster`, `otj.blacksnag_buzzard`, `otj.blood_hustler`, `otj.boneyard_desecrator`, `otj.bridled_bighorn`, `otj.bristlepack_sentry`, `otj.cactarantula`, `otj.cactusfolk_sureshot`, `otj.canyon_crab`, `otj.cunning_coyote`, `otj.daring_thunder_thief`.
 - **Tokens (`managym/cards/data/tokens.json`):** `token.sheep_1_1_w` (`dccb30d0-b491-43be-8aa0-2ee7da86343e`), `token.vampire_rogue_1_1_b_lifelink` (`55a35e07-9d80-4f2b-a000-5638b72a9808`).
 - **Non-trivial scenarios & rulings (46 WotC rulings + 3 zero-ruling cards):**
