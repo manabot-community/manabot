@@ -1,0 +1,150 @@
+<article>
+  <header>
+    <h1>Concept &amp; Card Review — OTJ 5 (28 Creatures + 3 Shared Mechanisms)</h1>
+    <p>
+      <strong>Area &amp; setup:</strong> OTJ 5 (27 first-printed OTJ creatures, 1 ORI reprint <em>Archangel of Tithes</em>, 3 tokens, and 3 shared rules mechanisms — <code>TriggerCondition::BecomesPlotted</code>, saddle turn history, and planeswalker/block combat taxes) across the Rust rules engine (<code>managym-state</code>, <code>managym-engine</code>, <code>managym-cards</code>), PyO3 bindings, <code>PolicyInput</code> graph, <code>Experience</code> protocol, <code>text_observation</code>, and Academy browser UI, validated on <code>mini-heart</code> for both human play and RL training.
+    </p>
+  </header>
+
+  <section>
+    <h2>Domain vs Code Concepts</h2>
+    <p>
+      The three engine mechanisms align cleanly with Comprehensive Rules boundaries: <code>BecomesPlotted</code> keeps exile-zone plot triggers separate from cycling/casting, <code>saddled_this_turn</code> keeps CR 702.171c saddle history orthogonal to CR 702.122d crew history without overloading <code>crewed_this_turn</code>, and <code>AttackTax.include_planeswalkers</code> + <code>StaticAbility::BlockTax</code> separate attack and block costs cleanly without altering existing attack-tax cards or digests.
+    </p>
+    <p>
+      Three concrete domain-vs-code mismatches remain, alongside incomplete/tautological test witnesses, two Scryfall text-box conformance failures, and a stale installed native extension:
+    </p>
+    <ol>
+      <li>
+        <strong>Card-zone vs battlefield-object selector on Calamity (CR 702.171c):</strong>
+        <code>otj.calamity_galloping_inferno</code> uses <code>SelectCards</code> with <code>from: {"Zone": "Battlefield"}</code>, which sets <code>cards_only = true</code> in <code>resolution.rs:5240</code> and silently excludes every token saddler. That caused <code>calamity_copies_a_token_saddler_as_that_token</code> (<code data-no-check>2908afed9e3c</code>) to fail and get ignored as a supposed engine bug.
+      </li>
+      <li>
+        <strong>Block-tax budget bolted outside the blocker solver (CR 509.1b–d):</strong>
+        <code>block_requirements.rs</code> runs <code>general()</code> without knowing the mana budget, then post-filters <code>chosen</code> and falls back to <code>if chosen.is_empty() { chosen.push(None); }</code>. With a <code>CantBlockAlone</code> blocker, a Menace attacker, and <code>budget == 2</code>, <code>general()</code> trusts a 3-blocker completion, the post-filter allows the solo <code>CantBlockAlone</code> commitment, and later steps force <code>None</code> — producing an illegal solo block. Meanwhile <code>block_budget()</code> probes up to a hardcoded 64 iterations instead of bounding by <code>declared + 1 + remaining.len()</code>.
+      </li>
+      <li>
+        <strong>Derived subtraction instead of object exclusion on Bounding Felidar (CR 608.2h):</strong>
+        <code>otj.bounding_felidar</code> puts counters on <code>Each(your creatures, except: This)</code>, then computes life gain as <code>Objects(Each(your creatures)) - 1</code>. If Bounding Felidar leaves the battlefield (or loses Creature) before the trigger resolves, subtracting 1 undercounts life gained by 1.
+      </li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>Biggest Mismatch &amp; Recommendation</h2>
+    <h3>1. Fold <code>BlockTax</code> budget into <code>block_requirement_bound</code></h3>
+    <p>
+      Instead of letting <code>general_best_choices</code> plan over an unbounded blocker supply and patching the result afterward with an unsafe <code>chosen.push(None)</code> fallback, pass <code>max_matched: Option&lt;usize&gt;</code> straight into <code>block_requirement_bound</code> so the solver's existing <code>matched</code> cap enforces mana affordability jointly with Menace and <code>CantBlockAlone</code>.
+    </p>
+    <lf-component name="before-after">
+      <div slot="before">
+        <h4>Current post-filter (<code>block_requirements.rs</code>)</h4>
+        <lf-diff path="managym/src/flow/block_requirements.rs" lines="270-296"></lf-diff>
+      </div>
+      <div slot="after">
+        <h4>Proposed: cap <code>matched</code> inside <code>block_requirement_bound</code></h4>
+        <lf-file path="managym/src/flow/block_requirements.rs" lines="600-608"></lf-file>
+        <p>
+          Pass <code>max_matched: Option&lt;usize&gt;</code> = <code>budget.map(|b| b.saturating_sub(usize::from(choice.is_some())))</code>, compute <code>let limit = max_matched.map_or(rewards.len(), |max| max.min(rewards.len()));</code>, check <code>if limit &lt; min_matched { return None; }</code> and <code>if matched == limit { if required { return None; } break 'groups; }</code>, route budgeted <code>company.is_some() || min_blockers &gt; 0</code> through <code>general()</code>, and delete the post-filter entirely. Bound <code>block_budget(cap)</code> by <code>declared + 1 + remaining.len()</code> and drop the redundant <code>permissions.clone()</code>.
+        </p>
+      </div>
+    </lf-component>
+
+    <h3>2. Fix Calamity's battlefield selector (eliminates <code data-no-check>2908af</code> failure)</h3>
+    <lf-component name="before-after">
+      <div slot="before">
+        <h4>Current: <code>Zone("Battlefield")</code> sets <code>cards_only = true</code></h4>
+        <lf-file path="managym/cards/data/otj.json" lines="1596-1610"></lf-file>
+      </div>
+      <div slot="after">
+        <h4>Proposed: battlefield <code>Each</code> clause (same pattern as Populate)</h4>
+        <lf-file path="managym/cards/data/rtr.json" lines="605-619"></lf-file>
+        <p>
+          Use <code>"from": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature", "none_of": [{"supertype": "Legendary"}], "saddled_source_this_turn": true}}</code> so tokens (and control-changed saddlers) are legal picks, and un-ignore <code>calamity_copies_a_token_saddler_as_that_token</code>.
+        </p>
+      </div>
+    </lf-component>
+
+    <h3>3. Fix Bounding Felidar's departed-source life count</h3>
+    <lf-file path="managym/cards/data/otj.json" lines="1038-1070"></lf-file>
+    <p>
+      Replace <code>Arithmetic(Sub, Objects(Each(your creatures)), 1)</code> with <code>Objects(Each(your creatures, except: This))</code> so life gained matches the exact set of other creatures you control even when Felidar leaves before resolution.
+    </p>
+  </section>
+
+  <section>
+    <h2>Noun Inventory</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Noun</th>
+          <th>CR / Domain Rule</th>
+          <th>Verdict</th>
+          <th>Justification</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>TriggerCondition::BecomesPlotted</code> + <code>GameEvent::CardPlotted</code></td>
+          <td>CR 702.170a, 702.170e, 603.3a</td>
+          <td>Keep</td>
+          <td>Distinct exile-zone event triggered by both Plot special actions and <code>Effect::BecomePlotted</code>; owner controls the trigger.</td>
+        </tr>
+        <tr>
+          <td><code>TurnState.saddled_this_turn</code>, <code>CardPredicate.saddled_source_this_turn</code>, <code>HistoryMask::SADDLED</code></td>
+          <td>CR 702.171c, CR 400.7</td>
+          <td>Keep</td>
+          <td>Exact <code>(saddler, mount)</code> appearance pairs distinct from Crew (CR 702.122d); zero cost when no card reads <code>HistoryMask::SADDLED</code>.</td>
+        </tr>
+        <tr>
+          <td><code>PermanentData.saddled_mounts</code>, <code>AnswerLabel::Saddled</code></td>
+          <td>CR 702.171c consumer projection</td>
+          <td>Keep</td>
+          <td>Mirrors <code>crewed_vehicles</code> / <code>AnswerLabel::Crewed</code> across Observation, Experience, PolicyInput (both frame layouts), text_observation, and Academy; omit-empty preserves digests.</td>
+        </tr>
+        <tr>
+          <td><code>StaticAbility::AttackTax.include_planeswalkers</code></td>
+          <td>CR 508.1d, CR 506.2</td>
+          <td>Keep</td>
+          <td>Omit-default opt-in distinguishing "you or planeswalkers you control" from "you" without breaking existing <code>AttackTax</code> definitions or leaving battles taxed.</td>
+        </tr>
+        <tr>
+          <td><code>StaticAbility::BlockTax</code>, <code>BoardFeature::BlockTax</code>, <code>CombatState.block_tax_charged</code></td>
+          <td>CR 509.1c, CR 509.1d</td>
+          <td>Keep (fix solver)</td>
+          <td>Parallel to <code>AttackTax</code>; omit-default on <code>CanonicalCombat</code> preserves hashes. Move budget check inside <code>block_requirement_bound</code>.</td>
+        </tr>
+        <tr>
+          <td><code>needs: ["witness-test-fixture"]</code> (11 rows in <code>otj.jsonl</code>)</td>
+          <td>None — invented ledger slug</td>
+          <td>Delete</td>
+          <td>All 11 rulings are scriptable today with existing catalog cards (and <code data-no-check>e9c89040d673</code> is already tested on line 609 of <code>otj.jsonl</code>).</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Review Targets (Pass 1 — Establish for Next <code>implement</code> Pass)</h2>
+    <p>All targets below are <strong>unmet</strong> and have been recorded in <code>.lf/scratch/plan.md</code> under <code>## Review targets</code>:</p>
+    <ul>
+      <li><strong>T1 — Calamity token saddler &amp; selector fix (<em>this work</em>):</strong> Change <code>otj.calamity_galloping_inferno</code> <code>SelectCards.from</code> to <code>Each</code> battlefield clause and un-ignore <code>calamity_copies_a_token_saddler_as_that_token</code> (<code data-no-check>2908afed9e3c</code>).</li>
+      <li><strong>T2 — Bounding Felidar departed-source life gain (<em>this work</em>):</strong> Replace <code>Sub(..., 1)</code> with <code>except: "This"</code> in <code>otj.bounding_felidar</code> and add a departed-Felidar witness.</li>
+      <li><strong>T3 — Exact <code>BlockTax</code> solver budget (<em>this work</em>):</strong> Fold <code>max_matched</code> into <code>block_requirement_bound</code>, remove the post-filter fallback, cap <code>block_budget(cap)</code> by <code>declared + 1 + remaining.len()</code>, drop <code>permissions.clone()</code> (clippy warning on <code>combat_actions.rs:738</code>), and add a <code>CantBlockAlone</code> + Menace + <code>budget == 2</code> unit test.</li>
+      <li><strong>T4 — Scryfall text-box conformance (<em>this work</em>):</strong> Fix the 2 failing text boxes caught by <code>conformance_tests</code> (<code>ori.archangel_of_tithes</code> and <code>token.beau</code> must use Oracle <code>this creature</code> wording).</li>
+      <li><strong>T5 — Oracle rulings ledger &amp; genuine witnesses (<em>this work</em>):</strong> Replace all 11 <code>needs: ["witness-test-fixture"]</code> rows in <code>otj.jsonl</code> with real tested witnesses (reusing <code>take_the_fall_shrinks_power_by_more_with_an_outlaw</code> for <code data-no-check>e9c89040d673</code> and catalog fixtures for the other 10); fix tautological witnesses in <code>ori.rs</code> (<code>archangel_of_tithes_excuses_a_creature_that_must_attack</code> taps Elves and skips must-block/available mana; <code>archangel_of_tithes_leaves_blockers_unoffered_without_mana</code> uses non-flying Gray Ogre vs flying Archangel; battle-untaxed claim lacks a battle) and <code>otj.rs</code> (<code>cactarantula_draws_when_an_opposing_spell_targets_it</code> does not assert draw-before-spell or countered-spell resolution).</li>
+      <li><strong>T6 — Missing shared-mechanism scenarios (<em>this work</em>):</strong> Add witnesses for Aloe Alchemist non-plot exile; Calamity different-Mount/Vehicle-crew/flicker/died-saddler/departed-Calamity/countered-Saddle/turn-reset + fork/replay parity; Archangel blocking-another-attacker/mana-dork-self-pay/two-Archangels-stack/grouped <code>DeclareBlockers</code> handoff, over-budget refusal, and fork/replay parity.</li>
+      <li><strong>T7 — Extension rebuild, printings hygiene &amp; full handoff suite (<em>this work</em>):</strong> Revert unrelated <code>cn2.tsv</code> / <code>eoe.tsv</code> printing diffs, rebuild <code>managym</code> extension so <code>test_native_catalog_face_join_and_snapshot_agreement</code> passes (currently failing due to 26 merged <code>main</code> cards missing from the stale <code>.so</code>), and run all Rust and Python handoff checks at HEAD.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Findings, Notes &amp; Deferred Items</h2>
+    <ul>
+      <li><strong>Note (false alarm cleared):</strong> <code>plan.md</code> pass 14 flagged <code>GameEvent::SpellCopied</code> as missing for Breeches copies. In <code>managym/src/flow/retarget.rs:581</code>, <code>SpellCopied</code> is intentionally emitted via <code>emit_trigger_event</code> (triggers hear it; <code>state.events</code> does not store it). No engine fix needed.</li>
+      <li><strong>Deferred / Note (<em>separate outcome</em>, low cost):</strong> <code>Claim Jumper</code> uses a two-branch <code>ChooseOne</code> to preserve "shuffle once iff searched". Rules behavior is exact, though the two-option modal description is verbose in text/Academy; revisit only if a shared "remember whether searched" helper becomes useful across multiple cards.</li>
+      <li><strong>Deferred / Note (<em>separate outcome</em>, low cost):</strong> Multi-blocking (a single creature blocking two attackers under CR 509.1d) has no card mechanism in the engine yet; <code>declared_blocker_count()</code> already deduplicates blockers, and if a future card adds multi-blocking, <code>block_options_with_declines</code> should avoid charging extra budget when an already-declared blocker adds a second attacker.</li>
+      <li><strong>Deferred / Note (<em>separate outcome</em>, low cost):</strong> Academy exposes <code>saddled_mounts</code> on <code>PermanentState</code> (matching <code>crewed_vehicles</code>, <code>damaged_permanents</code>, <code>chosen_permanents</code>); none of those ID-list relation fields currently render inspect badges in <code>badges.ts</code>.</li>
+    </ul>
+  </section>
+</article>
