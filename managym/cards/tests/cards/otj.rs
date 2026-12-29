@@ -7316,6 +7316,8 @@ fn jailbreak_scheme_top_choice_puts_the_card_on_top() {
     choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Library));
+    let top = crate::support::inspect::library_top(&s, 1);
+    assert_eq!(s.game().state[top].name, "Craw Wurm");
 }
 
 /// Insatiable Avarice's unqualified library search cannot decline while the
@@ -7507,6 +7509,28 @@ fn one_last_job_attaches_a_reconfigure_equipment_as_a_non_creature() {
     let sash = plant_in_graveyard(&mut s, 0, "Lion Sash");
     let spell = force_new_card_in_hand(&mut s, 0, "One Last Job");
     s.set_player_mana_pool(0, "2W1");
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
+    crate::support::game::inject_ability(
+        &mut s,
+        ogre_card,
+        managym::state::ability::TriggeredAbility {
+            intervening_if: None,
+            condition: managym::state::ability::TriggerCondition::BecomesAttached {
+                subject: managym::state::ability::TriggerSubject::Matching {
+                    whose: Default::default(),
+                    another: false,
+                    predicate: Box::new(managym::state::predicate::CardPredicate::subtype(
+                        "Equipment",
+                    )),
+                },
+            },
+            program: vec![managym::state::ability::Effect::GainLife {
+                who: managym::state::ability::PlayerSelector::You,
+                amount: managym::state::ability::EffectValue::Fixed(1),
+            }]
+            .into(),
+        },
+    );
     cast_card(&mut s, spell);
     choose_modes(&mut s, &[2]);
     target(&mut s, &[Target::GraveyardCard(sash)]);
@@ -7514,6 +7538,7 @@ fn one_last_job_attaches_a_reconfigure_equipment_as_a_non_creature() {
     resolve_top(&mut s);
     assert!(s.choose_target(Target::Permanent(ogre)));
     resolve_everything(&mut s);
+    s.assert_life(0, 21);
     let id = s.battlefield_permanents_named(0, "Lion Sash")[0];
     assert_eq!(
         permanent(&s, id).attached_to,

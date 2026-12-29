@@ -1855,13 +1855,11 @@ impl Game {
                 if legal {
                     // CR 702.151b: a reconfigure Equipment entering attached to
                     // a creature is no creature while it stays attached.
-                    if self.has_reconfigure(id) {
-                        self.attach(
-                            id,
-                            crate::state::game_object::AttachmentTarget::Permanent(host_object),
-                        );
-                    } else if let Some(permanent) = self.state.permanents[id].as_mut() {
+                    if let Some(permanent) = self.state.permanents[id].as_mut() {
                         permanent.attached_to = entered_attached_to;
+                    }
+                    if self.has_reconfigure(id) {
+                        self.apply_reconfigured_noncreature(id);
                     }
                 } else {
                     entered_attached_to = None;

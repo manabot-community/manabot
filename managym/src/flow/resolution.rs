@@ -9228,6 +9228,21 @@ impl Game {
         }
     }
 
+    /// CR 702.151b: a reconfigure permanent is no creature while attached.
+    pub(super) fn apply_reconfigured_noncreature(&mut self, attachment: PermanentId) {
+        let Some(permanent) = self.state.permanents[attachment].as_ref() else {
+            return;
+        };
+        let (object, controller) = (permanent.object, permanent.controller);
+        self.apply_continuous(
+            Some(object),
+            controller,
+            [Affected::Object(object)],
+            Modification::RemoveTypes(vec![CardType::Creature]),
+            EffectDuration::WhileAttached,
+        );
+    }
+
     pub(super) fn attach(&mut self, attachment: PermanentId, host: AttachmentTarget) {
         // CR 702.151b: a reconfigure permanent attached to a creature stops
         // being a creature for as long as it stays attached.
@@ -9240,16 +9255,9 @@ impl Game {
         }
         if let Some(permanent) = self.state.permanents[attachment].as_mut() {
             permanent.attached_to = Some(host);
-            let (object, controller) = (permanent.object, permanent.controller);
             self.renew_permanent_timestamp(attachment);
             if reconfigured {
-                self.apply_continuous(
-                    Some(object),
-                    controller,
-                    [Affected::Object(object)],
-                    Modification::RemoveTypes(vec![CardType::Creature]),
-                    EffectDuration::WhileAttached,
-                );
+                self.apply_reconfigured_noncreature(attachment);
             }
             if let AttachmentTarget::Permanent(host_object) = host {
                 if let Ok(host) = self.lookup_current_permanent(host_object) {
