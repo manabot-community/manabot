@@ -1161,6 +1161,8 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             | GameEvent::RingTempted { .. }
             | GameEvent::Investigated { .. }
             | GameEvent::Foraged { .. }
+            | GameEvent::CollectedEvidence { .. }
+            | GameEvent::SolvedCase { .. }
             | GameEvent::GaveGift { .. }
             | GameEvent::LibrarySearched { .. }
             | GameEvent::CardsLeftGraveyard { .. }
@@ -1456,6 +1458,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                 self.mark_object(*object);
                 self.walk_cast_choices(cast);
             }
+            PendingChoice::TurnFaceUpX { object, .. } => self.mark_object(*object),
             PendingChoice::ActivationX {
                 player: _,
                 source,
@@ -1518,6 +1521,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             owed,
             receipt,
             stage: _,
+            evidence_batches: _,
         } = payment;
         match operation {
             Operation::Spell {
@@ -1621,6 +1625,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             if_paid: _,
             if_declined: _,
             times_paid: _,
+            evidence_batches: _,
             entry,
             spends,
             counters_on_decline,
@@ -1837,9 +1842,8 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             | RootCompletion::Continue
             | RootCompletion::PlayLand { .. }
             | RootCompletion::EndTurn => {}
-            RootCompletion::TurnFaceUp(object) | RootCompletion::UnlockDoor { object, .. } => {
-                self.mark_object(*object)
-            }
+            RootCompletion::TurnFaceUp { object, .. }
+            | RootCompletion::UnlockDoor { object, .. } => self.mark_object(*object),
             RootCompletion::TakeCompanion(card) => {
                 self.mark_object(self.game.state.object_of(*card))
             }
@@ -3694,6 +3698,7 @@ impl Game {
                 | PendingChoice::CastCostChoice { .. }
                 | PendingChoice::AdditionalCost { .. }
                 | PendingChoice::ActivationX { .. }
+                | PendingChoice::TurnFaceUpX { .. }
                 | PendingChoice::ActivationMode(_)
                 | PendingChoice::ActivationHybrid { .. }
                 | PendingChoice::ActivationUnattach { .. }

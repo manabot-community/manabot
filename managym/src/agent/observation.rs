@@ -1521,7 +1521,8 @@ impl crate::flow::game::PendingChoice {
             | Self::FreeCastChoice { object, .. }
             | Self::CastCostChoice { object, .. }
             | Self::AnnounceAdditionalCount { object, .. }
-            | Self::AnnounceX { object, .. } => Some(*object),
+            | Self::AnnounceX { object, .. }
+            | Self::TurnFaceUpX { object, .. } => Some(*object),
             Self::ChooseTargets { targeting, .. } => Some(targeting.object),
             Self::DivideAmount {
                 slots,
@@ -3477,6 +3478,8 @@ impl Observation {
             | GameEvent::RingTempted { .. }
             | GameEvent::Investigated { .. }
             | GameEvent::Foraged { .. }
+            | GameEvent::CollectedEvidence { .. }
+            | GameEvent::SolvedCase { .. }
             | GameEvent::GaveGift { .. }
             | GameEvent::AttackersDeclared { .. }
             | GameEvent::AttackersUnblocked { .. }

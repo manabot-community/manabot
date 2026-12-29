@@ -1106,6 +1106,13 @@ pub enum PendingChoice {
         #[serde(skip_serializing_if = "Option::is_none")]
         copiable_ability: Option<Arc<crate::state::effect::CopyException>>,
     },
+    /// Announcing X in a face-down permanent's turn-up cost (CR 702.37e,
+    /// 116.2b, 107.3). The special action begins paying once X is chosen.
+    TurnFaceUpX {
+        player: PlayerId,
+        #[serde(rename = "card")]
+        object: ObjectId,
+    },
     /// Announcing how to pay monocolored hybrid symbols (`{2/C}`) for an
     /// activated ability (CR 602.2b, 601.2b), before pricing and targets.
     ActivationHybrid {
@@ -1212,6 +1219,7 @@ impl PendingChoice {
             | Self::HarmonizeTap { player, .. }
             | Self::EmergeSacrifice { player, .. }
             | Self::ActivationX { player, .. }
+            | Self::TurnFaceUpX { player, .. }
             | Self::ActivationHybrid { player, .. }
             | Self::ActivationUnattach { player, .. }
             | Self::SpellMode { player, .. }

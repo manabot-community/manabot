@@ -352,6 +352,18 @@ fn exile_toward(linked: bool) -> Toward {
 }
 
 impl CostComponent {
+    /// CR 701.59a: each cost needs distinct cards from the same graveyard.
+    pub(super) fn evidence_needed(owed: &[Self]) -> Option<u16> {
+        owed.iter()
+            .filter_map(|component| match component {
+                Self::CollectEvidence {
+                    min_value, value, ..
+                } => Some(min_value.saturating_sub(*value)),
+                _ => None,
+            })
+            .reduce(u16::saturating_add)
+    }
+
     pub(super) fn check_graveyard_threshold(&self) -> Result<(), &'static str> {
         match self {
             Self::ExileFromGraveyardSymbols {
@@ -1208,6 +1220,11 @@ pub struct Payment<A = Box<EffectiveActivation>> {
     pub receipt: PaymentReceipt,
     #[serde(skip_serializing_if = "CostStage::mana_abilities_open")]
     pub stage: CostStage,
+    /// The graveyard cards each completed collect evidence component exiled
+    /// (CR 701.59a). Each is its own exile event and reports one
+    /// `CollectedEvidence` when the payment commits.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub evidence_batches: Vec<Vec<ObjectId>>,
 }
 
 /// Legal direct taps from one announced mana decision. A rule-state write
@@ -1540,6 +1557,11 @@ pub struct PaymentProgress {
     /// Repetitions credited to the frame when this payment finishes (CR 118.12).
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub times_paid: u8,
+    /// The graveyard cards each completed collect evidence component exiled
+    /// (CR 701.59a). Each is its own exile event and reports one
+    /// `CollectedEvidence` when the payment commits.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub evidence_batches: Vec<Vec<ObjectId>>,
     /// The once-each-turn ability key paying
     /// spends ("Do this only once each turn").
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1584,6 +1606,7 @@ impl PaymentProgress {
             if_paid,
             if_declined,
             times_paid: 0,
+            evidence_batches: Vec::new(),
             spends: None,
             counters_on_decline: None,
             exiles_countered: false,
@@ -2769,6 +2792,11 @@ impl Game {
         if payment.waterbends() {
             payment.waterbend = true;
         }
+        close_evidence_batch(
+            &payment.owed,
+            &payment.receipt,
+            &mut payment.evidence_batches,
+        );
         payment.owed.remove(0);
         payment.committed = true;
         while !payment.can_decline() {
@@ -2822,7 +2850,8 @@ impl Game {
         let counters = self.removed_counter_events(payment.player, &payment.receipt);
         debug_assert!(counters.is_ok());
         self.emit_foraged(payment.player, &payment.receipt);
-        let exiles = self.reserved_exile_proposals(&payment.receipt);
+        self.commit_evidence(payment.player, &payment.evidence_batches)?;
+        let exiles = self.reserved_exile_proposals(&payment.receipt, &payment.evidence_batches);
         debug_assert!(exiles.is_ok());
         let cost_events: Vec<_> = counters
             .unwrap_or_default()
@@ -2855,7 +2884,7 @@ impl Game {
         if cost_events.is_empty() {
             if !matches!(
                 frame.active_root(),
-                Some(RootCompletion::TurnFaceUp(_) | RootCompletion::UnlockDoor { .. })
+                Some(RootCompletion::TurnFaceUp { .. } | RootCompletion::UnlockDoor { .. })
             ) {
                 self.record_public_resolution_payment(payment.player, &payment.receipt);
             }
@@ -2888,17 +2917,28 @@ impl Game {
         completion: RootCompletion,
     ) -> Result<(), AgentError> {
         self.announce(announcement, |game| {
-            let mut frame = Frame::new(player, Vec::new());
-            frame.bind_source(Some(object), Some(object));
-            let frame = frame.with_root(completion);
-            let mut payment = PaymentProgress::new(player, vec![cost], vec![], vec![]);
-            payment.committed = true;
-            *game.state.suspended_decision_mut() = Some(SuspendedResolution {
-                execution: frame,
-                decision: Decision::Payment(payment),
-            });
+            game.suspend_special_action_payment(player, object, cost, completion);
             Ok(())
         })
+    }
+
+    /// Start paying a special action whose announcement is already open.
+    pub(super) fn suspend_special_action_payment(
+        &mut self,
+        player: PlayerId,
+        object: ObjectId,
+        cost: CostComponent,
+        completion: RootCompletion,
+    ) {
+        let mut frame = Frame::new(player, Vec::new());
+        frame.bind_source(Some(object), Some(object));
+        let frame = frame.with_root(completion);
+        let mut payment = PaymentProgress::new(player, vec![cost], vec![], vec![]);
+        payment.committed = true;
+        *self.state.suspended_decision_mut() = Some(SuspendedResolution {
+            execution: frame,
+            decision: Decision::Payment(payment),
+        });
     }
 
     pub(super) fn sacrifice_payment_candidates<A>(
@@ -3258,21 +3298,21 @@ impl Game {
         arrivals: &[ObjectId],
     ) -> Option<GraveyardExile> {
         let mut need = if let Some(owed) = owed {
-            owed.iter().find_map(|component| match component {
-                CostComponent::ExileFromGraveyard {
-                    predicate,
-                    remaining,
-                } => Some(GraveyardExileNeed::Count {
-                    predicate: Box::new(predicate.clone()),
-                    count: *remaining,
-                }),
-                CostComponent::CollectEvidence {
-                    min_value, value, ..
-                } => Some(GraveyardExileNeed::Evidence {
-                    min_value: min_value.saturating_sub(*value),
-                }),
-                _ => None,
-            })
+            owed.iter()
+                .find_map(|component| match component {
+                    CostComponent::ExileFromGraveyard {
+                        predicate,
+                        remaining,
+                    } => Some(GraveyardExileNeed::Count {
+                        predicate: Box::new(predicate.clone()),
+                        count: *remaining,
+                    }),
+                    _ => None,
+                })
+                .or_else(|| {
+                    CostComponent::evidence_needed(owed)
+                        .map(|min_value| GraveyardExileNeed::Evidence { min_value })
+                })
         } else if let Operation::Activation { ability, .. } = operation {
             ability.borrow().costs.iter().find_map(|cost| match cost {
                 PaymentCost::ExileFromGraveyard { predicate, count } if *count > 0 => {
@@ -4017,6 +4057,7 @@ impl Game {
                 owed,
                 receipt,
                 stage: CostStage::default(),
+                evidence_batches: Vec::new(),
             },
         )
     }
@@ -4700,6 +4741,11 @@ impl Game {
                     .check_graveyard_threshold()
                     .map_err(|msg| AgentError(msg.into()))?;
                 let mut payment = payment.clone();
+                close_evidence_batch(
+                    &payment.owed,
+                    &payment.receipt,
+                    &mut payment.evidence_batches,
+                );
                 payment.owed.remove(0);
                 self.advance_payment(player, payment)
             }
@@ -5040,7 +5086,7 @@ impl Game {
         }
         // Read before the source's own costs join the receipt.
         let mut chosen = self.chosen_card_events(player, &payment)?;
-        chosen.extend(self.reserved_exile_proposals(&payment.receipt)?);
+        chosen.extend(self.reserved_exile_proposals(&payment.receipt, &payment.evidence_batches)?);
         let mut counters = self.announced_counter_events(player, &payment)?;
         if payment.owed.contains(&CostComponent::DiscardHand) {
             let rest: Vec<_> = self
@@ -5076,6 +5122,7 @@ impl Game {
         }
         self.commit_announced_taps(player, &payment)?;
         self.emit_foraged(player, &payment.receipt);
+        self.commit_evidence(player, &payment.evidence_batches)?;
         for object in payment.receipt.paid_as(How::Unattached).collect::<Vec<_>>() {
             if let Some(id) = self.state.permanent_of(object) {
                 self.detach_permanent(id);
@@ -5268,27 +5315,49 @@ impl Game {
         })
     }
 
-    /// The graveyard cards reserved for delve, forage or printed costs, as
-    /// moves to exile. A card that has left its graveyard since is no longer
-    /// the object chosen (CR 400.7), so the cost can no longer be paid and
-    /// the payment fails.
+    /// Evidence already has its own exile batches (CR 701.59a).
     fn reserved_exile_proposals(
         &self,
         receipt: &PaymentReceipt,
+        evidence: &[Vec<ObjectId>],
     ) -> Result<Vec<ProposedEvent>, AgentError> {
         reserved_graveyard_exiles(receipt)
-            .map(|object| {
-                if self.state.zones.is_latest(object)
-                    && self.state.zones.zone_of(object) == Some(ZoneType::Graveyard)
-                {
-                    Ok(self.zone_move_proposal(object, ZoneType::Exile, Default::default()))
-                } else {
-                    Err(AgentError(
-                        "a card chosen for exile has left the graveyard".into(),
-                    ))
-                }
-            })
+            .filter(|object| !evidence.iter().any(|batch| batch.contains(object)))
+            .map(|object| self.graveyard_exile_proposal(object))
             .collect()
+    }
+
+    fn graveyard_exile_proposal(&self, object: ObjectId) -> Result<ProposedEvent, AgentError> {
+        if self.state.zones.is_latest(object)
+            && self.state.zones.zone_of(object) == Some(ZoneType::Graveyard)
+        {
+            Ok(self.zone_move_proposal(object, ZoneType::Exile, Default::default()))
+        } else {
+            Err(AgentError(
+                "a card chosen for exile has left the graveyard".into(),
+            ))
+        }
+    }
+
+    /// CR 701.59a, 601.2h: each collect evidence cost exiles its cards as one
+    /// event, so a spell that pays two of them exiles twice.
+    fn commit_evidence(
+        &mut self,
+        player: PlayerId,
+        batches: &[Vec<ObjectId>],
+    ) -> Result<(), AgentError> {
+        for _ in batches {
+            self.emit(GameEvent::CollectedEvidence { player });
+        }
+        for batch in batches {
+            let exiles = batch
+                .iter()
+                .map(|&object| self.graveyard_exile_proposal(object))
+                .collect::<Result<Vec<_>, _>>()?;
+            let batch = self.event_batch(EventBinding::None, exiles);
+            self.complete_immediate_batch(batch)?;
+        }
+        Ok(())
     }
 
     fn announced_counter_events(
@@ -5765,6 +5834,32 @@ fn unreserved_graveyard_cards(receipt: &PaymentReceipt) -> impl Fn(&ObjectId) ->
 
 /// The cards forage exiles from a graveyard (CR 701.61a).
 pub(crate) const FORAGE_CARDS: u8 = 3;
+
+/// Close the collect evidence component that just finished: the evidence
+/// cards reserved since the previous one are its exile event (CR 701.59a).
+fn close_evidence_batch(
+    owed: &[CostComponent],
+    receipt: &PaymentReceipt,
+    batches: &mut Vec<Vec<ObjectId>>,
+) {
+    if !matches!(owed.first(), Some(CostComponent::CollectEvidence { .. })) {
+        return;
+    }
+    let batch: Vec<_> = receipt
+        .contributions()
+        .iter()
+        .filter(|paid| {
+            paid.how == How::Exiled
+                && matches!(
+                    paid.toward,
+                    Toward::GraveyardExile | Toward::LinkedGraveyardExile
+                )
+                && !batches.iter().any(|done| done.contains(&paid.object))
+        })
+        .map(|paid| paid.object)
+        .collect();
+    batches.push(batch);
+}
 
 /// The graveyard cards a pending graveyard-exile cost or forage has chosen;
 /// they stay in the graveyard until the payment completes.

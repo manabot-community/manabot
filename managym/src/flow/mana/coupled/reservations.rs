@@ -146,6 +146,7 @@ fn announced(game: &Game, source: PermanentId, stage: CostStage) -> Payment {
         owed: vec![CostComponent::mana(ManaCost::parse("G"))],
         receipt: PaymentReceipt::default(),
         stage,
+        evidence_batches: Vec::new(),
     }
 }
 

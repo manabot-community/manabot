@@ -1352,6 +1352,8 @@ fn keyword_action_text(who: Actor, action: KeywordAction) -> String {
         KeywordAction::Connive => ("connive", "connives"),
         KeywordAction::Investigate => ("investigate", "investigates"),
         KeywordAction::Forage => ("forage", "forages"),
+        KeywordAction::CollectEvidence => ("collect evidence", "collects evidence"),
+        KeywordAction::SolveCase => ("solve a Case", "solves a Case"),
         KeywordAction::Waterbend => ("waterbend", "waterbends"),
         KeywordAction::Earthbend => ("earthbend", "earthbends"),
         KeywordAction::Firebend => ("firebend", "firebends"),
@@ -1790,6 +1792,8 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
                             KeywordAction::Connive => "connived".into(),
                             KeywordAction::Investigate => "investigated".into(),
                             KeywordAction::Forage => "foraged".into(),
+                            KeywordAction::CollectEvidence => "collected evidence".into(),
+                            KeywordAction::SolveCase => "solved a Case".into(),
                             KeywordAction::GiveGift => "gave a gift".into(),
                             KeywordAction::Waterbend => "waterbent".into(),
                             KeywordAction::Earthbend => "earthbent".into(),
@@ -6632,6 +6636,11 @@ fn continuous_replacement_description(
             tapped_if.as_deref().map_or_else(String::new, |condition| {
                 format!(" and enters tapped if {}", condition_text_in(triggering, condition))
             })
+        ),
+        ReplacementEffect::TurnedFaceUpWithCounters { kind, count } => format!(
+            "As {subject} is turned face up, put {} {} counters on it",
+            value_description(triggering, count),
+            kind.name()
         ),
         ReplacementEffect::Riot { .. } => format!(
             "{subject} enters with your choice of a +1/+1 counter or haste"

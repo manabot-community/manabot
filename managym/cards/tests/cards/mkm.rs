@@ -7688,6 +7688,1982 @@ fn reenact_the_crime_token_in_a_graveyard_is_not_a_card() {
     assert!(!s.game().state[object].is_card());
 }
 
+mod karlov_creatures_combat_suspect_clues {
+    use super::board;
+    use crate::support::{
+        game::{clear_summoning_sickness, move_card, Scenario},
+        inspect::{card_of, keywords, permanent, zone_of},
+        play::{attack_with_group, enter_and_settle, enter_until_target, settle},
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::{
+        card::Keyword,
+        game_object::{PermanentId, Target},
+        permanent::Designation,
+        zone::ZoneType,
+    };
+
+    fn clues(s: &Scenario) -> usize {
+        s.battlefield_permanents_named(0, "Clue Token").len()
+    }
+
+    fn suspect(s: &mut Scenario, id: PermanentId) {
+        s.game_mut().state.permanents[id]
+            .as_mut()
+            .unwrap()
+            .set_designation(Designation::Suspected, true);
+    }
+
+    /// Ruling 5b63788aec49: the life gain belongs to the ability that targets, so
+    /// an illegal target at resolution means no life; a legal one gives both.
+    #[test]
+    fn absolving_lammasu_gains_life_only_if_its_chosen_target_is_still_legal() {
+        use crate::support::play::{bolt, pass_until};
+        use managym::agent::action::ActionSpaceKind;
+        for legal in [true, false] {
+            let mut s = board(&["Absolving Lammasu", "Hill Giant", "Lightning Bolt"]);
+            enter_and_settle(&mut s, "Absolving Lammasu");
+            let lammasu = s.battlefield_permanents_named(0, "Absolving Lammasu")[0];
+            let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+            bolt(&mut s, lammasu);
+            pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+            assert!(s.choose_target(Target::Permanent(giant)));
+            if !legal {
+                let card = card_of(&s, giant);
+                crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+            }
+            settle(&mut s);
+            s.assert_life(0, if legal { 23 } else { 20 });
+        }
+    }
+
+    /// Ruling 5b63788aec49: choosing no target still gains the life.
+    #[test]
+    fn absolving_lammasu_gains_life_with_no_target_chosen() {
+        use crate::support::play::{bolt, choose, pass_until};
+        use managym::agent::action::{Action, ActionSpaceKind};
+        let mut s = board(&["Absolving Lammasu", "Hill Giant", "Lightning Bolt"]);
+        enter_and_settle(&mut s, "Absolving Lammasu");
+        let lammasu = s.battlefield_permanents_named(0, "Absolving Lammasu")[0];
+        s.force_permanent_on_battlefield(1, "Hill Giant");
+        bolt(&mut s, lammasu);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        s.assert_life(0, 23);
+    }
+
+    /// Ruling e5ee4ba32a3d: damage past toughness still counts for the trigger.
+    #[test]
+    fn barbed_servitor_drains_the_full_damage_dealt_to_it() {
+        use crate::support::play::{bolt, settle_targeting_opponent};
+        let mut s = board(&["Barbed Servitor", "Lightning Bolt"]);
+        enter_and_settle(&mut s, "Barbed Servitor");
+        let id = s.battlefield_permanents_named(0, "Barbed Servitor")[0];
+        bolt(&mut s, id);
+        settle_targeting_opponent(&mut s);
+        s.assert_life(1, 17);
+    }
+
+    /// Ruling e27fafbe5cbc: losing the game at the same moment as the damage
+    /// means the trigger never goes on the stack.
+    #[test]
+    fn barbed_servitor_does_not_trigger_if_you_lose_at_the_same_time() {
+        let mut s = board(&["Barbed Servitor", "Hill Giant"]);
+        let servitor = s.force_permanent_on_battlefield(0, "Barbed Servitor");
+        let first = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let second = s.force_permanent_on_battlefield(1, "Hill Giant");
+        clear_summoning_sickness(&mut s, first);
+        clear_summoning_sickness(&mut s, second);
+        s.game_mut().state.players[0].life = 3;
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[first, second]);
+        s.advance_until(
+            |s| s.action_space().kind == managym::agent::action::ActionSpaceKind::DeclareBlocker,
+            "blockers".into(),
+        );
+        let _ = servitor;
+        crate::support::play::choose(&mut s, |a| {
+            matches!(
+                a,
+                managym::agent::action::Action::DeclareBlocker {
+                    attacker: Some(_),
+                    ..
+                }
+            )
+        });
+        s.advance_to_step(StepKind::CombatDamage);
+        settle(&mut s);
+        s.assert_game_over();
+        s.assert_life(1, 20);
+    }
+
+    #[test]
+    fn alquist_proft_investigates_when_it_enters() {
+        let mut s = board(&["Alquist Proft, Master Sleuth"]);
+        enter_and_settle(&mut s, "Alquist Proft, Master Sleuth");
+        assert_eq!(clues(&s), 1);
+    }
+
+    #[test]
+    fn ezrim_investigates_twice_when_it_enters() {
+        let mut s = board(&["Ezrim, Agency Chief"]);
+        enter_and_settle(&mut s, "Ezrim, Agency Chief");
+        assert_eq!(clues(&s), 2);
+    }
+
+    #[test]
+    fn ezrim_sacrifices_an_artifact_to_gain_the_chosen_keyword() {
+        use crate::support::inspect::keywords;
+        use managym::state::card::Keyword;
+        let mut s = board(&["Ezrim, Agency Chief"]);
+        let ezrim = s.force_permanent_on_battlefield(0, "Ezrim, Agency Chief");
+        let token = clue(&mut s);
+        s.set_player_mana_pool(0, "1");
+        assert!(!keywords(&s, ezrim).has(Keyword::Lifelink));
+        crate::support::play::activate(&mut s, ezrim, 0);
+        let clue_object = s.game().state.permanents[token].as_ref().unwrap().object;
+        crate::support::play::select_card(&mut s, clue_object);
+        crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::Modal);
+        crate::support::play::choose_mode(&mut s, 1); // lifelink
+        settle(&mut s);
+        assert!(
+            s.game().state.permanents[token].is_none(),
+            "the Clue was sacrificed"
+        );
+        assert!(keywords(&s, ezrim).has(Keyword::Lifelink));
+        assert!(!keywords(&s, ezrim).has(Keyword::Hexproof));
+    }
+
+    #[test]
+    fn alquist_proft_draws_and_gains_life_equal_to_x() {
+        let mut s = board(&["Alquist Proft, Master Sleuth"]);
+        let alquist = s.force_permanent_on_battlefield(0, "Alquist Proft, Master Sleuth");
+        clear_summoning_sickness(&mut s, alquist);
+        clue(&mut s);
+        s.set_player_mana_pool(0, "2WUU");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        crate::support::play::activate(&mut s, alquist, 0);
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::Modal {
+            crate::support::play::choose_mode(&mut s, 2);
+        }
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+        s.assert_life(0, 22);
+        assert_eq!(clues(&s), 0);
+    }
+
+    #[test]
+    fn cold_case_cracker_investigates_when_it_dies() {
+        let mut s = board(&["Cold Case Cracker", "Lightning Bolt"]);
+        enter_and_settle(&mut s, "Cold Case Cracker");
+        let cracker = s.battlefield_permanents_named(0, "Cold Case Cracker")[0];
+        assert_eq!(clues(&s), 0);
+        crate::support::play::bolt(&mut s, cracker);
+        settle(&mut s);
+        assert_eq!(clues(&s), 1);
+    }
+
+    #[test]
+    fn barbed_servitor_suspects_itself_and_is_indestructible() {
+        let mut s = board(&["Barbed Servitor"]);
+        enter_and_settle(&mut s, "Barbed Servitor");
+        let id = s.battlefield_permanents_named(0, "Barbed Servitor")[0];
+        assert!(permanent(&s, id).has_designation(Designation::Suspected));
+        assert!(keywords(&s, id).has(Keyword::Menace));
+        assert!(keywords(&s, id).has(Keyword::Indestructible));
+    }
+
+    #[test]
+    fn absolving_lammasu_unsuspects_every_suspected_creature_when_it_enters() {
+        let mut s = board(&["Absolving Lammasu", "Hill Giant"]);
+        let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+        suspect(&mut s, mine);
+        suspect(&mut s, theirs);
+        enter_and_settle(&mut s, "Absolving Lammasu");
+        assert!(!permanent(&s, mine).has_designation(Designation::Suspected));
+        assert!(!permanent(&s, theirs).has_designation(Designation::Suspected));
+    }
+
+    #[test]
+    fn agrus_kos_suspects_an_unsuspected_creature_then_exiles_it() {
+        let mut s = board(&["Agrus Kos, Spirit of Justice", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        enter_until_target(&mut s, "Agrus Kos, Spirit of Justice");
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert!(permanent(&s, giant).has_designation(Designation::Suspected));
+        let giant_card = card_of(&s, giant);
+        let agrus = s.battlefield_permanents_named(0, "Agrus Kos, Spirit of Justice")[0];
+        clear_summoning_sickness(&mut s, agrus);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[agrus]);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Exile));
+    }
+
+    #[test]
+    fn aurelia_draws_when_a_player_attacks_with_three_creatures() {
+        let mut s = board(&["Aurelia, the Law Above", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Aurelia, the Law Above");
+        let giants: Vec<_> = (0..3)
+            .map(|_| s.force_permanent_on_battlefield(0, "Hill Giant"))
+            .collect();
+        for &g in &giants {
+            clear_summoning_sickness(&mut s, g);
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        let before = s.zone_size(0, ZoneType::Hand);
+        attack_with_group(&mut s, &giants);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+    }
+
+    #[test]
+    fn aurelia_draws_when_an_opponent_attacks_with_three_creatures() {
+        let mut s = board(&["Aurelia, the Law Above", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Aurelia, the Law Above");
+        let giants: Vec<_> = (0..3)
+            .map(|_| s.force_permanent_on_battlefield(1, "Hill Giant"))
+            .collect();
+        for &g in &giants {
+            clear_summoning_sickness(&mut s, g);
+        }
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        let before = s.zone_size(0, ZoneType::Hand);
+        attack_with_group(&mut s, &giants);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+    }
+
+    /// Five or more attackers also trigger the second ability: three damage to
+    /// each opponent and three life for Aurelia's controller.
+    #[test]
+    fn aurelia_drains_when_a_player_attacks_with_five_creatures() {
+        let mut s = board(&["Aurelia, the Law Above", "Hill Giant"]);
+        let aurelia = s.force_permanent_on_battlefield(0, "Aurelia, the Law Above");
+        let mut giants: Vec<_> = (0..4)
+            .map(|_| s.force_permanent_on_battlefield(0, "Hill Giant"))
+            .collect();
+        giants.push(aurelia);
+        for &g in &giants {
+            clear_summoning_sickness(&mut s, g);
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        let before = s.zone_size(0, ZoneType::Hand);
+        attack_with_group(&mut s, &giants);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+        s.assert_life(1, 17);
+        s.assert_life(0, 23);
+    }
+
+    fn clue(s: &mut Scenario) -> PermanentId {
+        s.game_mut()
+            .create_token("token.clue", managym::state::game_object::PlayerId(0))
+            .expect("the Clue enters")
+    }
+
+    #[test]
+    fn crime_novelist_grows_and_adds_red_when_you_sacrifice_an_artifact() {
+        let mut s = board(&["Crime Novelist"]);
+        let novelist = s.force_permanent_on_battlefield(0, "Crime Novelist");
+        let token = clue(&mut s);
+        s.set_player_mana_pool(0, "2");
+        crate::support::play::activate(&mut s, token, 0);
+        settle(&mut s);
+        assert_eq!(crate::support::inspect::counters(&s, novelist), 1);
+        assert!(s.game().state.players[0].mana_pool.total() >= 1);
+    }
+
+    #[test]
+    fn curious_cadaver_returns_to_hand_when_you_sacrifice_a_clue() {
+        let mut s = board(&["Curious Cadaver"]);
+        let id = crate::support::inspect::library_card(&s, 0, "Curious Cadaver");
+        let id = move_card(&mut s, id, ZoneType::Graveyard);
+        let token = clue(&mut s);
+        s.set_player_mana_pool(0, "2");
+        crate::support::play::activate(&mut s, token, 0);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, id), Some(ZoneType::Hand));
+    }
+
+    #[test]
+    fn benthic_criminologists_may_sacrifice_an_artifact_to_draw() {
+        let mut s = board(&["Benthic Criminologists"]);
+        let token = clue(&mut s);
+        let before = s.zone_size(0, ZoneType::Hand);
+        let id = crate::support::inspect::library_card(&s, 0, "Benthic Criminologists");
+        move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::LookAndSelect,
+        );
+        let object = card_of(&s, token);
+        crate::support::play::select_card(&mut s, object);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+        assert_eq!(clues(&s), 0);
+    }
+
+    #[test]
+    fn cornered_crook_sacrifices_an_artifact_then_deals_three_damage() {
+        let mut s = board(&["Cornered Crook", "Hill Giant"]);
+        clue(&mut s);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let giant_card = card_of(&s, giant);
+        let id = crate::support::inspect::library_card(&s, 0, "Cornered Crook");
+        move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::LookAndSelect,
+        );
+        crate::support::play::choose(&mut s, |a| {
+            matches!(a, managym::agent::action::Action::SelectCard { .. })
+        });
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::ChooseTarget,
+        );
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(clues(&s), 0);
+        assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn clandestine_meddler_suspects_another_creature_you_control() {
+        let mut s = board(&["Clandestine Meddler", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        enter_until_target(&mut s, "Clandestine Meddler");
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert!(permanent(&s, giant).has_designation(Designation::Suspected));
+    }
+
+    #[test]
+    fn clandestine_meddler_surveils_when_a_suspected_creature_attacks() {
+        let mut s = board(&["Clandestine Meddler", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Clandestine Meddler");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        clear_summoning_sickness(&mut s, giant);
+        suspect(&mut s, giant);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[giant]);
+        crate::assert_surveil_one(&mut s);
+    }
+
+    #[test]
+    fn clandestine_meddler_ignores_an_unsuspected_attacker() {
+        let mut s = board(&["Clandestine Meddler", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Clandestine Meddler");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        clear_summoning_sickness(&mut s, giant);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[giant]);
+        settle(&mut s);
+        assert_ne!(
+            s.action_space().kind,
+            managym::agent::action::ActionSpaceKind::LookAndSelect
+        );
+    }
+
+    #[test]
+    fn agency_outfitter_puts_magnifying_glass_and_thinking_cap_onto_the_battlefield() {
+        let mut s = board(&["Agency Outfitter", "Magnifying Glass", "Thinking Cap"]);
+        let id = crate::support::inspect::library_card(&s, 0, "Agency Outfitter");
+        move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::Modal);
+        crate::support::play::choose_mode(&mut s, 0); // you may
+        crate::support::play::choose_mode(&mut s, 1); // graveyard, hand and library
+        for name in ["Magnifying Glass", "Thinking Cap"] {
+            let card = crate::support::inspect::library_card(&s, 0, name);
+            if s.action_space().kind == managym::agent::action::ActionSpaceKind::LookAndSelect {
+                crate::support::play::select_card(&mut s, card);
+            }
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Magnifying Glass").len(),
+            1
+        );
+        assert_eq!(s.battlefield_permanents_named(0, "Thinking Cap").len(), 1);
+    }
+
+    #[test]
+    fn agency_outfitter_finds_the_pair_in_graveyard_and_hand_without_the_library() {
+        let mut s = board(&["Agency Outfitter", "Magnifying Glass", "Thinking Cap"]);
+        let glass = crate::support::inspect::library_card(&s, 0, "Magnifying Glass");
+        let cap = crate::support::inspect::library_card(&s, 0, "Thinking Cap");
+        move_card(&mut s, glass, ZoneType::Hand);
+        move_card(&mut s, cap, ZoneType::Graveyard);
+        let id = crate::support::inspect::library_card(&s, 0, "Agency Outfitter");
+        move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::Modal);
+        crate::support::play::choose_mode(&mut s, 0); // you may
+        crate::support::play::choose_mode(&mut s, 0); // graveyard and hand only
+        for card in [glass, cap] {
+            if s.action_space().kind == managym::agent::action::ActionSpaceKind::LookAndSelect {
+                crate::support::play::select_card(&mut s, card);
+            }
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Magnifying Glass").len(),
+            1
+        );
+        assert_eq!(s.battlefield_permanents_named(0, "Thinking Cap").len(), 1);
+    }
+
+    #[test]
+    fn anzrag_untaps_your_creatures_and_adds_a_combat_phase_when_blocked() {
+        let mut s = board(&["Anzrag, the Quake-Mole", "Hill Giant"]);
+        let anzrag = s.force_permanent_on_battlefield(0, "Anzrag, the Quake-Mole");
+        s.force_permanent_on_battlefield(1, "Hill Giant");
+        clear_summoning_sickness(&mut s, anzrag);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[anzrag]);
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::DeclareBlocker,
+        );
+        s.declare_block();
+        settle(&mut s);
+        assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+        assert!(!permanent(&s, anzrag).tapped);
+    }
+}
+
+/// Disguise creatures of Murders at Karlov Manor composed from existing parts.
+mod karlov_creatures_disguise_compositions {
+    use super::{board, pt};
+    use crate::support::{
+        game::{clear_summoning_sickness, move_to_hand, Scenario},
+        inspect::{counters_of, keywords, permanent, tapped},
+        play::{
+            attack_with_group, cast_profile, choose, enter_and_settle, enter_until_target, settle,
+            settle_targeting_opponent, spend_colorless,
+        },
+    };
+    use managym::{
+        agent::action::Action,
+        flow::turn::StepKind,
+        state::{
+            card::{Keyword, SpellProfile},
+            game_object::{PermanentId, PlayerId, Target},
+            permanent::CounterKind,
+            zone::ZoneType,
+        },
+    };
+
+    /// Casts `name` face down for {3} (CR 702.168a) and returns its permanent.
+    fn face_down(s: &mut Scenario, name: &str) -> PermanentId {
+        let card = move_to_hand(s, name);
+        s.set_player_mana_pool(0, "3");
+        cast_profile(s, card, SpellProfile::FaceDown);
+        spend_colorless(s);
+        settle(s);
+        let id = s
+            .battlefield_permanents_named(0, "")
+            .pop()
+            .expect("face-down permanent");
+        assert_eq!(pt(s, id), (2, 2));
+        id
+    }
+
+    /// Turns it up for `cost` (CR 702.168b): a special action, then the trigger.
+    fn unmask(s: &mut Scenario, cost: &str) {
+        s.set_player_mana_pool(0, cost);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(s, |a| matches!(a, Action::TurnFaceUp { .. }));
+    }
+
+    #[test]
+    fn alley_assailant_enters_tapped_and_drains_three_when_turned_up() {
+        let mut s = board(&["Alley Assailant"]);
+        enter_and_settle(&mut s, "Alley Assailant");
+        let id = s.battlefield_permanents_named(0, "Alley Assailant")[0];
+        assert!(tapped(&s, id), "enters tapped");
+        let mut s = board(&["Alley Assailant"]);
+        face_down(&mut s, "Alley Assailant");
+        unmask(&mut s, "4BB");
+        settle_targeting_opponent(&mut s);
+        s.assert_life(1, 17);
+        s.assert_life(0, 23);
+    }
+
+    /// CR 608.2b: the trigger is on the stack targeting the opponent; Crystal
+    /// Barricade then gives the player hexproof, the target is illegal, and the
+    /// trigger fizzles with no drain and no life gain.
+    #[test]
+    fn alley_assailant_trigger_fizzles_when_the_opponent_gains_hexproof() {
+        let mut s = board(&["Alley Assailant", "Crystal Barricade"]);
+        face_down(&mut s, "Alley Assailant");
+        unmask(&mut s, "4BB");
+        while s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+            crate::support::play::target_opponent(&mut s);
+        }
+        assert!(!s.game().state.stack_objects.is_empty());
+        s.force_permanent_on_battlefield(1, "Crystal Barricade");
+        settle(&mut s);
+        s.assert_life(1, 20);
+        s.assert_life(0, 20);
+    }
+
+    #[test]
+    fn basilica_stalker_flies_and_gains_life_when_it_connects() {
+        let mut s = board(&["Basilica Stalker"]);
+        enter_and_settle(&mut s, "Basilica Stalker");
+        let id = s.battlefield_permanents_named(0, "Basilica Stalker")[0];
+        assert!(keywords(&s, id).has(Keyword::Flying));
+        clear_summoning_sickness(&mut s, id);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[id]);
+        s.advance_to_step(StepKind::CombatDamage);
+        settle(&mut s);
+        s.assert_life(1, 17);
+        s.assert_life(0, 21);
+    }
+
+    #[test]
+    fn bolrac_clan_basher_has_double_strike_and_trample() {
+        let mut s = board(&["Bolrac-Clan Basher"]);
+        enter_and_settle(&mut s, "Bolrac-Clan Basher");
+        let id = s.battlefield_permanents_named(0, "Bolrac-Clan Basher")[0];
+        assert!(keywords(&s, id).has(Keyword::DoubleStrike));
+        assert!(keywords(&s, id).has(Keyword::Trample));
+    }
+
+    #[test]
+    fn defenestrated_phantom_flies() {
+        let mut s = board(&["Defenestrated Phantom"]);
+        enter_and_settle(&mut s, "Defenestrated Phantom");
+        let id = s.battlefield_permanents_named(0, "Defenestrated Phantom")[0];
+        assert!(keywords(&s, id).has(Keyword::Flying));
+        assert_eq!(pt(&s, id), (4, 3));
+    }
+
+    #[test]
+    fn dog_walker_makes_two_tapped_dogs_when_turned_up() {
+        let mut s = board(&["Dog Walker"]);
+        face_down(&mut s, "Dog Walker");
+        unmask(&mut s, "RW");
+        settle(&mut s);
+        let dogs = s.battlefield_permanents_named(0, "Dog Token");
+        assert_eq!(dogs.len(), 2);
+        assert!(dogs.iter().all(|&d| tapped(&s, d)));
+    }
+
+    #[test]
+    fn essence_of_antiquity_untaps_and_shields_your_creatures_when_turned_up() {
+        let mut s = board(&["Essence of Antiquity", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.game_mut().state.permanents[giant]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
+        face_down(&mut s, "Essence of Antiquity");
+        unmask(&mut s, "2W");
+        settle(&mut s);
+        assert!(!tapped(&s, giant));
+        assert!(keywords(&s, giant).has(Keyword::Hexproof));
+        let essence = s.battlefield_permanents_named(0, "Essence of Antiquity")[0];
+        assert!(keywords(&s, essence).has(Keyword::Hexproof));
+        assert_eq!(pt(&s, essence), (1, 10));
+    }
+
+    #[test]
+    fn exit_specialist_bounces_another_creature_when_turned_up() {
+        let mut s = board(&["Exit Specialist", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let card = crate::support::inspect::card_of(&s, giant);
+        face_down(&mut s, "Exit Specialist");
+        unmask(&mut s, "1U");
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, card),
+            Some(ZoneType::Hand)
+        );
+    }
+
+    /// Attacks with a fresh Gray Ogre and returns whether `blocker` may decline to block
+    /// plus the blockers offered.
+    fn blockers_offered(s: &mut Scenario, attacker: PermanentId) -> (bool, Vec<PermanentId>) {
+        use managym::agent::action::ActionSpaceKind;
+        clear_summoning_sickness(s, attacker);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(s, &[attacker]);
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
+            "blockers".into(),
+        );
+        let actions = &s.action_space().actions;
+        let decline = actions
+            .iter()
+            .any(|a| matches!(a, Action::DeclareBlocker { attacker: None, .. }));
+        let blockers = actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::DeclareBlocker {
+                    blocker,
+                    attacker: Some(_),
+                    ..
+                } => Some(*blocker),
+                _ => None,
+            })
+            .collect();
+        (decline, blockers)
+    }
+
+    #[test]
+    fn exit_specialist_cannot_be_blocked_by_power_three_or_more() {
+        let mut s = board(&["Exit Specialist", "Hill Giant", "Gray Ogre"]);
+        let spec = s.force_permanent_on_battlefield(0, "Exit Specialist");
+        let big = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let small = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        assert_eq!(pt(&s, big).0, 3);
+        let (_, blockers) = blockers_offered(&mut s, spec);
+        assert!(blockers.contains(&small));
+        assert!(!blockers.contains(&big));
+    }
+
+    #[test]
+    fn culvert_ambusher_forces_a_block_when_it_enters() {
+        let mut s = board(&["Culvert Ambusher", "Hill Giant", "Gray Ogre"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        enter_until_target(&mut s, "Culvert Ambusher");
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        let (decline, blockers) = blockers_offered(&mut s, ogre);
+        assert!(!decline, "the targeted creature must block if able");
+        assert_eq!(blockers, [giant]);
+    }
+
+    #[test]
+    fn culvert_ambusher_forces_a_block_when_turned_up() {
+        let mut s = board(&["Culvert Ambusher", "Hill Giant", "Gray Ogre"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        face_down(&mut s, "Culvert Ambusher");
+        unmask(&mut s, "4G");
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        let (decline, _) = blockers_offered(&mut s, ogre);
+        assert!(!decline);
+    }
+
+    #[test]
+    fn crimestopper_sprite_taps_its_target_when_it_enters() {
+        let mut s = board(&["Crimestopper Sprite", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        enter_until_target(&mut s, "Crimestopper Sprite");
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert!(tapped(&s, giant));
+        assert_eq!(
+            counters_of(&s, giant, CounterKind::Stun),
+            0,
+            "no evidence collected"
+        );
+    }
+
+    /// CR 603.3d: the trigger's target is mandatory, so a lone Sprite taps itself.
+    #[test]
+    fn crimestopper_sprite_alone_must_tap_itself() {
+        let mut s = board(&["Crimestopper Sprite"]);
+        enter_and_settle(&mut s, "Crimestopper Sprite");
+        let id = s.battlefield_permanents_named(0, "Crimestopper Sprite")[0];
+        assert!(tapped(&s, id));
+    }
+
+    /// Ruling 44c138f2a402: a tapped target does not block, and nothing forces it to.
+    #[test]
+    fn culvert_ambusher_does_not_force_a_tapped_creature_to_block() {
+        let mut s = board(&["Culvert Ambusher", "Hill Giant", "Gray Ogre"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        enter_until_target(&mut s, "Culvert Ambusher");
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        crate::support::play::tap(&mut s, giant);
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[ogre]);
+        s.advance_to_step(StepKind::CombatDamage);
+        settle(&mut s);
+        s.assert_life(1, 18);
+    }
+
+    /// Ruling 188cb7cf3eaa: turning a blocked Exit Specialist face up does not unblock it.
+    #[test]
+    fn exit_specialist_stays_blocked_when_turned_up_after_blockers() {
+        let mut s = board(&["Exit Specialist", "Hill Giant"]);
+        s.force_permanent_on_battlefield(1, "Hill Giant");
+        let spec = face_down(&mut s, "Exit Specialist");
+        let (_, blockers) = blockers_offered(&mut s, spec);
+        assert_eq!(blockers.len(), 1, "a 3-power creature may block a 2/2");
+        choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::DeclareBlocker {
+                    attacker: Some(_),
+                    ..
+                }
+            )
+        });
+        unmask(&mut s, "1U");
+        assert!(s.choose_target(Target::Permanent(blockers[0])));
+        settle(&mut s);
+        s.advance_to_step(StepKind::CombatDamage);
+        settle(&mut s);
+        s.assert_life(1, 20);
+    }
+
+    /// Fixture: Anzrag attacks and the opponent's blockers each block per `plan`
+    /// (one entry per combat); returns the extra combats that followed.
+    fn anzrag_combats(s: &mut Scenario, anzrag: PermanentId, plan: &[usize]) -> usize {
+        use managym::agent::action::ActionSpaceKind;
+        fn block(s: &mut Scenario, count: usize) {
+            let mut made = 0;
+            while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+                let pick = s.action_space().actions.iter().position(|a| match a {
+                    Action::DeclareBlocker { attacker, .. } => attacker.is_some() == (made < count),
+                    _ => false,
+                });
+                made += 1;
+                s.step_action(pick.expect("blocker action"));
+            }
+        }
+        blockers_offered(s, anzrag);
+        block(s, plan[0]);
+        let mut extra = 0;
+        loop {
+            s.advance_until(
+                |s| {
+                    s.action_space().kind == ActionSpaceKind::DeclareAttacker
+                        || s.current_step() == StepKind::PostcombatMain
+                },
+                "next combat".into(),
+            );
+            if s.current_step() == StepKind::PostcombatMain {
+                return extra;
+            }
+            extra += 1;
+            match plan.get(extra) {
+                Some(&count) => {
+                    attack_with_group(s, &[anzrag]);
+                    s.advance_until(
+                        |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
+                        "blockers".into(),
+                    );
+                    block(s, count);
+                }
+                None => s.decline_attack(),
+            }
+        }
+    }
+
+    fn anzrag_board(blockers: usize) -> (Scenario, PermanentId) {
+        let mut s = board(&["Anzrag, the Quake-Mole", "Wall of Omens"]);
+        let anzrag = s.force_permanent_on_battlefield(0, "Anzrag, the Quake-Mole");
+        for _ in 0..blockers {
+            s.force_permanent_on_battlefield(1, "Wall of Omens");
+        }
+        (s, anzrag)
+    }
+
+    /// Ruling 1e4e439adaa8: each block is a new trigger and a new combat phase.
+    #[test]
+    fn anzrag_adds_a_combat_each_time_it_becomes_blocked() {
+        let (mut s, anzrag) = anzrag_board(2);
+        assert_eq!(anzrag_combats(&mut s, anzrag, &[1, 1]), 2);
+    }
+
+    /// Ruling 4b96b593676b: several blockers are one block, so one trigger.
+    #[test]
+    fn anzrag_triggers_once_when_several_creatures_block_it() {
+        let (mut s, anzrag) = anzrag_board(2);
+        assert_eq!(anzrag_combats(&mut s, anzrag, &[2]), 1);
+    }
+
+    /// Ruling 4a995ec45e38: only one creature must block; others may decline.
+    #[test]
+    fn anzrag_made_to_be_blocked_needs_only_one_blocker() {
+        use crate::support::play::activate;
+        let (mut s, anzrag) = anzrag_board(2);
+        s.set_player_mana_pool(0, "3RRGG");
+        activate(&mut s, anzrag, 0);
+        settle(&mut s);
+        let (decline, blockers) = blockers_offered(&mut s, anzrag);
+        assert!(!decline, "someone must block");
+        assert_eq!(blockers.len(), 1);
+        choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::DeclareBlocker {
+                    attacker: Some(_),
+                    ..
+                }
+            )
+        });
+        assert!(
+            s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::DeclareBlocker { attacker: None, .. })),
+            "the other creature may decline"
+        );
+    }
+
+    /// Ruling e8cab6fdba68: if nothing can block, Anzrag simply isn't blocked.
+    #[test]
+    fn anzrag_made_to_be_blocked_connects_when_no_creature_can_block() {
+        use crate::support::play::activate;
+        let (mut s, anzrag) = anzrag_board(1);
+        let wall = s.battlefield_permanents_named(1, "Wall of Omens")[0];
+        crate::support::play::tap(&mut s, wall);
+        s.set_player_mana_pool(0, "3RRGG");
+        activate(&mut s, anzrag, 0);
+        settle(&mut s);
+        clear_summoning_sickness(&mut s, anzrag);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[anzrag]);
+        s.advance_to_step(StepKind::CombatDamage);
+        settle(&mut s);
+        s.assert_life(1, 12);
+    }
+
+    /// Ruling 1324a88f8004: the batch size is fixed when attackers are declared.
+    #[test]
+    fn aurelia_draws_even_if_attackers_leave_in_response() {
+        let mut s = board(&["Aurelia, the Law Above", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Aurelia, the Law Above");
+        let giants: Vec<_> = (0..3)
+            .map(|_| {
+                let id = s.force_permanent_on_battlefield(0, "Hill Giant");
+                clear_summoning_sickness(&mut s, id);
+                id
+            })
+            .collect();
+        let before = s.zone_size(0, ZoneType::Hand);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &giants);
+        for &giant in &giants[1..] {
+            let card = crate::support::inspect::card_of(&s, giant);
+            crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+        }
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+    }
+
+    /// Ruling ed5f9a8225d4: raising the blocker's power after the block doesn't unblock.
+    #[test]
+    fn exit_specialist_stays_blocked_when_the_blocker_gains_power() {
+        use crate::support::{game::force_new_card_in_hand, play::cast_card};
+        let mut s = board(&["Exit Specialist", "Gray Ogre", "Giant Growth"]);
+        let spec = s.force_permanent_on_battlefield(0, "Exit Specialist");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let (_, blockers) = blockers_offered(&mut s, spec);
+        assert_eq!(blockers, [ogre]);
+        choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::DeclareBlocker {
+                    attacker: Some(_),
+                    ..
+                }
+            )
+        });
+        s.set_player_mana_pool(0, "G");
+        let growth = force_new_card_in_hand(&mut s, 0, "Giant Growth");
+        cast_card(&mut s, growth);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(pt(&s, ogre).0, 5);
+        s.advance_to_step(StepKind::CombatDamage);
+        settle(&mut s);
+        s.assert_life(1, 20);
+    }
+
+    #[test]
+    fn coveted_falcon_takes_back_a_permanent_you_own_when_it_attacks() {
+        use crate::support::{
+            game::force_new_card_in_hand,
+            play::{cast_card, pass_until},
+        };
+        use managym::agent::action::ActionSpaceKind;
+        let mut s = board(&["Coveted Falcon", "Hill Giant", "Control Magic"]);
+        let falcon = s.force_permanent_on_battlefield(0, "Coveted Falcon");
+        clear_summoning_sickness(&mut s, falcon);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.advance_to_active_step(1, StepKind::Main);
+        let magic = force_new_card_in_hand(&mut s, 1, "Control Magic");
+        s.set_player_mana_pool(1, "2UU");
+        cast_card(&mut s, magic);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(permanent(&s, giant).controller, PlayerId(1));
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[falcon]);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(permanent(&s, giant).controller, PlayerId(0));
+    }
+
+    #[test]
+    fn coveted_falcon_gives_permanents_away_and_draws_for_each_when_turned_up() {
+        let mut s = board(&["Coveted Falcon", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        face_down(&mut s, "Coveted Falcon");
+        let before = s.zone_size(0, ZoneType::Hand);
+        unmask(&mut s, "1U");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        assert!(s.choose_target(Target::Permanent(giant)));
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(permanent(&s, giant).controller, PlayerId(1));
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+    }
+
+    /// Turns Coveted Falcon up targeting `giant`, leaving the trigger on the stack.
+    fn falcon_trigger_targeting(s: &mut Scenario, giant: PermanentId) {
+        face_down(s, "Coveted Falcon");
+        unmask(s, "1U");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        assert!(s.choose_target(Target::Permanent(giant)));
+        choose(s, |a| matches!(a, Action::Decline { .. }));
+    }
+
+    /// XMage `test_TargetChangesControllerInResponse`: the opponent already
+    /// controls the target when the trigger resolves, so nothing is gained
+    /// and nothing is drawn (CR 701.12 / 608.2b).
+    #[test]
+    fn coveted_falcon_draws_nothing_when_the_target_changes_controller_in_response() {
+        use crate::support::{game::force_new_card_in_hand, play::cast_card};
+        let mut s = board(&["Coveted Falcon", "Hill Giant", "Caught Red-Handed"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let before = s.zone_size(0, ZoneType::Hand);
+        falcon_trigger_targeting(&mut s, giant);
+        s.pass_priority();
+        let theft = force_new_card_in_hand(&mut s, 1, "Caught Red-Handed");
+        s.set_player_mana_pool(1, "4R");
+        cast_card(&mut s, theft);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(permanent(&s, giant).controller, PlayerId(1));
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before);
+    }
+
+    /// XMage `test_TargetLeavesAndReturnsUnderYourControlInResponse`: a
+    /// persisting target is a new object, so the trigger's target is gone.
+    #[test]
+    fn coveted_falcon_loses_a_target_that_persists_back_in_response() {
+        let mut s = board(&["Coveted Falcon", "Kitchen Finks"]);
+        let finks = s.force_permanent_on_battlefield(0, "Kitchen Finks");
+        let before = s.zone_size(0, ZoneType::Hand);
+        falcon_trigger_targeting(&mut s, finks);
+        let card = crate::support::inspect::card_of(&s, finks);
+        crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(1, "Kitchen Finks")
+            .is_empty());
+        assert_eq!(s.battlefield_permanents_named(0, "Kitchen Finks").len(), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before);
+    }
+}
+
+mod karlov_creatures_paid_sacrifice_lki {
+    use super::board;
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::card_of,
+        play::{activate, select_card, settle},
+    };
+    use managym::state::{permanent::Designation, zone::ZoneType};
+
+    /// Sacrifice `victim` to Agency Coroner and return the cards drawn.
+    fn coroner_sacrifices(suspect: bool) -> usize {
+        let mut s = board(&["Agency Coroner", "Hill Giant"]);
+        let coroner = s.force_permanent_on_battlefield(0, "Agency Coroner");
+        clear_summoning_sickness(&mut s, coroner);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.game_mut().state.permanents[giant]
+            .as_mut()
+            .unwrap()
+            .set_designation(Designation::Suspected, suspect);
+        s.set_player_mana_pool(0, "2B");
+        let before = s.zone_size(0, ZoneType::Hand);
+        activate(&mut s, coroner, 0);
+        let victim = card_of(&s, giant);
+        select_card(&mut s, victim);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+        s.zone_size(0, ZoneType::Hand) - before
+    }
+
+    /// The sacrificed creature is read as it last existed (CR 608.2h).
+    #[test]
+    fn agency_coroner_draws_two_for_a_suspected_sacrifice() {
+        assert_eq!(coroner_sacrifices(true), 2);
+    }
+
+    #[test]
+    fn agency_coroner_draws_one_for_an_unsuspected_sacrifice() {
+        assert_eq!(coroner_sacrifices(false), 1);
+    }
+}
+
+/// Collect evidence (CR 701.59) and solving a Case (CR 720.3b) are keyword
+/// actions other permanents trigger on.
+mod karlov_creatures_evidence_and_case_events {
+    use super::{board, FEAST};
+    use crate::support::{
+        game::{force_new_card_in_hand, pin_top, plant_in_graveyard},
+        inspect::{offered_cards, zone_of},
+        play::{cast_card, choose, pass_until, pay_rest, select_card, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::zone::ZoneType,
+    };
+
+    const COVER_UP: &str = "Deadly Cover-Up";
+
+    /// Cast Deadly Cover-Up exiling a Gray Ogre and a Hill Giant as evidence 6.
+    fn cast_cover_up_with_evidence(s: &mut crate::support::game::Scenario) {
+        let ogre = plant_in_graveyard(s, 0, "Gray Ogre");
+        let giant = plant_in_graveyard(s, 0, "Hill Giant");
+        s.set_player_mana_pool(0, "3BB");
+        let spell = force_new_card_in_hand(s, 0, COVER_UP);
+        cast_card(s, spell);
+        choose(s, |a| matches!(a, Action::PayCost { .. }));
+        select_card(s, ogre);
+        select_card(s, giant);
+        choose(s, |a| matches!(a, Action::PayCost { .. }));
+        pay_rest(s);
+    }
+
+    /// CR 701.59a: collecting evidence as a spell's additional cost is a
+    /// collect-evidence event, not just the beginning-of-combat option.
+    #[test]
+    fn evidence_examiner_investigates_for_any_collected_evidence() {
+        let mut s = board(&["Evidence Examiner", COVER_UP, "Gray Ogre", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Evidence Examiner");
+        cast_cover_up_with_evidence(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    }
+
+    #[test]
+    fn evidence_examiner_does_not_investigate_when_no_evidence_is_collected() {
+        let mut s = board(&["Evidence Examiner", COVER_UP]);
+        s.force_permanent_on_battlefield(0, "Evidence Examiner");
+        s.set_player_mana_pool(0, "3BB");
+        let spell = force_new_card_in_hand(&mut s, 0, COVER_UP);
+        cast_card(&mut s, spell);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Clue Token").is_empty());
+    }
+
+    /// An opponent's evidence does not trigger "whenever you collect evidence".
+    #[test]
+    fn evidence_examiner_ignores_the_opponents_evidence() {
+        let mut s = board(&["Evidence Examiner", COVER_UP, "Gray Ogre", "Hill Giant"]);
+        s.force_permanent_on_battlefield(1, "Evidence Examiner");
+        cast_cover_up_with_evidence(&mut s);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Clue Token").is_empty());
+        assert!(s.battlefield_permanents_named(0, "Clue Token").is_empty());
+    }
+
+    #[test]
+    fn evidence_examiner_collects_evidence_at_the_beginning_of_combat() {
+        let mut s = board(&["Evidence Examiner", "Gray Ogre", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Evidence Examiner");
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::BeginningOfCombat);
+        for _ in 0..2 {
+            choose(&mut s, |a| matches!(a, Action::PassPriority { .. }));
+        }
+        select_card(&mut s, ogre);
+        select_card(&mut s, giant);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, giant), Some(ZoneType::Exile));
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    }
+
+    fn can_cast_crimson_pulse_with_white_mana(auditor: bool) -> bool {
+        let mut s = board(&["Case File Auditor", "Case of the Crimson Pulse"]);
+        if auditor {
+            s.force_permanent_on_battlefield(0, "Case File Auditor");
+        }
+        let case = force_new_card_in_hand(&mut s, 0, "Case of the Crimson Pulse");
+        s.set_player_mana_pool(0, "WWW");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::CastSpell { object, .. } if *object == case))
+    }
+
+    /// Case File Auditor lets any color pay for Case spells and nothing else.
+    #[test]
+    fn case_file_auditor_lets_white_mana_cast_a_red_case() {
+        assert!(!can_cast_crimson_pulse_with_white_mana(false));
+        assert!(can_cast_crimson_pulse_with_white_mana(true));
+    }
+
+    /// Ruling 79c2efc1a0cf: a target already tapped still gets the stun counter.
+    #[test]
+    fn crimestopper_sprite_stuns_a_target_that_is_already_tapped() {
+        use crate::support::{inspect::counters_of, play::tap};
+        use managym::state::{game_object::Target, permanent::CounterKind};
+        let mut s = board(&["Crimestopper Sprite", "Gray Ogre", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        tap(&mut s, giant);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let fodder = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        s.set_player_mana_pool(0, "2U");
+        let spell = force_new_card_in_hand(&mut s, 0, "Crimestopper Sprite");
+        cast_card(&mut s, spell);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        select_card(&mut s, ogre);
+        select_card(&mut s, fodder);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        pay_rest(&mut s);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, giant, CounterKind::Stun), 1);
+    }
+
+    /// Ruling c1ee38726696: Unraveler's alternative evidence is not the
+    /// additional cost, so "if evidence was collected" stays false.
+    #[test]
+    fn conspiracy_unraveler_evidence_does_not_count_as_the_additional_cost() {
+        use crate::support::inspect::counters_of;
+        use managym::state::{game_object::Target, permanent::CounterKind};
+        let mut s = board(&["Conspiracy Unraveler", "Crimestopper Sprite", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Conspiracy Unraveler");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let fodder: Vec<_> = (0..4)
+            .map(|_| plant_in_graveyard(&mut s, 0, "Hill Giant"))
+            .collect();
+        let spell = force_new_card_in_hand(&mut s, 0, "Crimestopper Sprite");
+        cast_card(&mut s, spell);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        for &f in &fodder {
+            select_card(&mut s, f);
+        }
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, giant, CounterKind::Stun), 0);
+    }
+
+    /// Ruling 0d47872d91b7: a spell cast from the graveyard (flashback) can't
+    /// also use the evidence alternative cost.
+    #[test]
+    fn conspiracy_unraveler_does_not_apply_to_a_flashback_cast() {
+        let mut s = board(&["Conspiracy Unraveler", "Faithless Looting", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Conspiracy Unraveler");
+        let fodder: Vec<_> = (0..4)
+            .map(|_| plant_in_graveyard(&mut s, 0, "Hill Giant"))
+            .collect();
+        let looting = plant_in_graveyard(&mut s, 0, "Faithless Looting");
+        s.set_player_mana_pool(0, "2R");
+        cast_card(&mut s, looting);
+        let asked = s
+            .game()
+            .decision_context(managym::state::game_object::PlayerId(0))
+            .map(|c| c.instruction);
+        assert!(
+            !asked
+                .as_ref()
+                .is_some_and(|i| i.contains("collect evidence")),
+            "no evidence offer: {asked:?}"
+        );
+        pay_rest(&mut s);
+        for f in fodder {
+            assert_eq!(zone_of(&s, f), Some(ZoneType::Graveyard));
+        }
+    }
+
+    /// Ruling 0d47872d91b7: a spell cast from the graveyard under a plain
+    /// permission (Muldrotha) can't exile itself as evidence, so two Hill Giants
+    /// (8) plus the cast Craw Wurm (6) never offer the 10-evidence alternative.
+    #[test]
+    fn conspiracy_unraveler_cannot_exile_the_spell_it_is_casting_as_evidence() {
+        let mut s = board(&[
+            "Conspiracy Unraveler",
+            "Muldrotha, the Gravetide",
+            "Craw Wurm",
+            "Hill Giant",
+        ]);
+        s.force_permanent_on_battlefield(0, "Conspiracy Unraveler");
+        s.force_permanent_on_battlefield(0, "Muldrotha, the Gravetide");
+        let fodder: Vec<_> = (0..2)
+            .map(|_| plant_in_graveyard(&mut s, 0, "Hill Giant"))
+            .collect();
+        let wurm = plant_in_graveyard(&mut s, 0, "Craw Wurm");
+        s.set_player_mana_pool(0, "4GG");
+        cast_card(&mut s, wurm);
+        let asked = s
+            .game()
+            .decision_context(managym::state::game_object::PlayerId(0))
+            .map(|c| c.instruction);
+        assert!(
+            !asked
+                .as_ref()
+                .is_some_and(|i| i.contains("collect evidence")),
+            "no evidence offer: {asked:?}"
+        );
+        pay_rest(&mut s);
+        settle(&mut s);
+        for f in fodder {
+            assert_eq!(zone_of(&s, f), Some(ZoneType::Graveyard));
+        }
+        assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm").len(), 1);
+    }
+
+    /// Ruling be8119accf86: a mandatory additional cost is still paid with the
+    /// evidence alternative (Demand Answers' discard or sacrifice).
+    #[test]
+    fn conspiracy_unraveler_still_requires_the_spells_additional_cost() {
+        let mut s = board(&[
+            "Conspiracy Unraveler",
+            "Demand Answers",
+            "Hill Giant",
+            "Gray Ogre",
+        ]);
+        s.force_permanent_on_battlefield(0, "Conspiracy Unraveler");
+        let fodder: Vec<_> = (0..4)
+            .map(|_| plant_in_graveyard(&mut s, 0, "Hill Giant"))
+            .collect();
+        let spell = force_new_card_in_hand(&mut s, 0, "Demand Answers");
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        cast_card(&mut s, spell);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        for &f in &fodder {
+            select_card(&mut s, f);
+        }
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
+    }
+
+    /// Case File Auditor's enters trigger looks at six and may take an enchantment.
+    #[test]
+    fn case_file_auditor_takes_an_enchantment_from_the_top_six() {
+        let mut s = board(&[
+            "Case File Auditor",
+            FEAST,
+            "Forest",
+            "Island",
+            "Swamp",
+            "Mountain",
+        ]);
+        let pinned = pin_top(
+            &mut s,
+            &["Forest", "Island", FEAST, "Swamp", "Mountain", "Forest"],
+        );
+        let id = crate::support::inspect::library_card(&s, 0, "Case File Auditor");
+        crate::support::game::move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        assert_eq!(offered_cards(&s), vec![pinned[2]]);
+        select_card(&mut s, pinned[2]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, pinned[2]), Some(ZoneType::Hand));
+        for &rest in pinned.iter().filter(|&&o| o != pinned[2]) {
+            assert_eq!(zone_of(&s, rest), Some(ZoneType::Library));
+        }
+    }
+
+    /// CR 720.3b: solving a Case triggers it; a Case that was already solved
+    /// at the end step does not.
+    #[test]
+    fn case_file_auditor_triggers_when_you_solve_a_case_but_not_an_opponents() {
+        for (mine, triggers) in [(true, true), (false, false)] {
+            let mut s = board(&[
+                "Case File Auditor",
+                FEAST,
+                "Gray Ogre",
+                "Hill Giant",
+                "Forest",
+                "Island",
+                "Swamp",
+                "Mountain",
+            ]);
+            s.force_permanent_on_battlefield(0, "Case File Auditor");
+            s.force_permanent_on_battlefield(if mine { 0 } else { 1 }, FEAST);
+            super::enter_creatures(&mut s, 5);
+            let _ = pin_top(
+                &mut s,
+                &["Forest", FEAST, "Island", "Swamp", "Mountain", "Forest"],
+            );
+            s.advance_to_active_step(0, managym::flow::turn::StepKind::End);
+            for _ in 0..4 {
+                if s.action_space().kind != ActionSpaceKind::Priority
+                    || (s.game().state.stack_objects.is_empty()
+                        && s.game().state.pending_triggers.is_empty())
+                {
+                    break;
+                }
+                s.pass_priority();
+            }
+            let looking = s.action_space().kind == ActionSpaceKind::LookAndSelect;
+            assert_eq!(
+                looking,
+                triggers,
+                "Case controlled by {}",
+                if mine { "you" } else { "opponent" }
+            );
+        }
+    }
+
+    /// CR 118.9: Conspiracy Unraveler offers collect evidence 10 in place of a
+    /// spell's mana cost; no mana is spent and the evidence is exiled.
+    #[test]
+    fn conspiracy_unraveler_casts_a_spell_by_collecting_evidence_10() {
+        let mut s = board(&["Conspiracy Unraveler", "Gray Ogre", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Conspiracy Unraveler");
+        let fodder: Vec<_> = (0..4)
+            .map(|_| plant_in_graveyard(&mut s, 0, "Hill Giant"))
+            .collect();
+        let spell = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        cast_card(&mut s, spell);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        for &f in &fodder {
+            select_card(&mut s, f);
+        }
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+        for f in fodder {
+            assert_eq!(zone_of(&s, f), Some(ZoneType::Exile));
+        }
+    }
+
+    /// Ruling 9c02558d71f4: collecting evidence for the alternative cost and for
+    /// the additional cost are two collections, so Evidence Examiner investigates
+    /// twice and Chalk Outline sees two batches leave the graveyard.
+    #[test]
+    fn conspiracy_unraveler_alternative_and_additional_evidence_collect_twice() {
+        let mut s = board(&[
+            "Conspiracy Unraveler",
+            "Evidence Examiner",
+            "Chalk Outline",
+            "Crimestopper Sprite",
+            "Hill Giant",
+            "Gray Ogre",
+        ]);
+        s.force_permanent_on_battlefield(0, "Conspiracy Unraveler");
+        s.force_permanent_on_battlefield(0, "Evidence Examiner");
+        s.force_permanent_on_battlefield(0, "Chalk Outline");
+        let fodder: Vec<_> = (0..6)
+            .map(|i| plant_in_graveyard(&mut s, 0, if i < 3 { "Hill Giant" } else { "Gray Ogre" }))
+            .collect();
+        let spell = force_new_card_in_hand(&mut s, 0, "Crimestopper Sprite");
+        cast_card(&mut s, spell);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        for &f in &fodder[..4] {
+            select_card(&mut s, f);
+        }
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        for &f in &fodder[4..] {
+            select_card(&mut s, f);
+        }
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        settle(&mut s);
+        // Each collection is its own exile event: Evidence Examiner and
+        // Chalk Outline both trigger twice.
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Detective Token").len(),
+            2
+        );
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 4);
+    }
+
+    /// Ruling 6241b69a09d3: evidence that cannot be met is not offered, even when
+    /// each cost alone could be. A graveyard worth 15 pays evidence 10 or 6 but not
+    /// both; one worth 16 pays both.
+    #[test]
+    fn conspiracy_unraveler_offers_both_evidence_costs_only_when_the_graveyard_holds_both() {
+        for (lions, both) in [(3, false), (4, true)] {
+            let mut s = board(&[
+                "Conspiracy Unraveler",
+                "Crimestopper Sprite",
+                "Gray Ogre",
+                "Savannah Lions",
+            ]);
+            s.force_permanent_on_battlefield(0, "Conspiracy Unraveler");
+            for _ in 0..4 {
+                plant_in_graveyard(&mut s, 0, "Gray Ogre");
+            }
+            for _ in 0..lions {
+                plant_in_graveyard(&mut s, 0, "Savannah Lions");
+            }
+            let spell = force_new_card_in_hand(&mut s, 0, "Crimestopper Sprite");
+            cast_card(&mut s, spell);
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+            let asked = s
+                .game()
+                .decision_context(managym::state::game_object::PlayerId(0))
+                .map(|c| c.instruction);
+            let asks_evidence_6 = asked.is_some_and(|i| i.contains("collect evidence 6"));
+            assert_eq!(asks_evidence_6, both, "{lions} Lions");
+        }
+    }
+}
+
+/// As-turned-face-up counters (CR 614.1c, 708.8, 122.6) and a turn-up that
+/// reports whether it happened (CR 701.40g).
+mod karlov_creatures_turn_face_up_counters {
+    use super::{board, pt};
+    use crate::support::{
+        game::{force_new_card_in_hand, move_to_hand, Scenario},
+        inspect::counters_of,
+        play::{cast_profile, choose, enter_and_settle, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{card::SpellProfile, game_object::PermanentId, permanent::CounterKind},
+    };
+
+    fn face_down(s: &mut Scenario, name: &str) -> PermanentId {
+        let card = move_to_hand(s, name);
+        s.set_player_mana_pool(0, "3");
+        cast_profile(s, card, SpellProfile::FaceDown);
+        spend_colorless(s);
+        settle(s);
+        s.battlefield_permanents_named(0, "")
+            .pop()
+            .expect("face-down permanent")
+    }
+
+    fn unmask(s: &mut Scenario, cost: &str) {
+        s.set_player_mana_pool(0, cost);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(s, |a| matches!(a, Action::TurnFaceUp { .. }));
+    }
+
+    #[test]
+    fn bubble_smuggler_gets_four_counters_as_it_is_turned_face_up() {
+        let mut s = board(&["Bubble Smuggler"]);
+        let id = face_down(&mut s, "Bubble Smuggler");
+        unmask(&mut s, "5U");
+        let id = s
+            .battlefield_permanents_named(0, "Bubble Smuggler")
+            .first()
+            .copied()
+            .unwrap_or(id);
+        assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), 4);
+        assert_eq!(pt(&s, id), (6, 5));
+    }
+
+    #[test]
+    fn bubble_smuggler_cast_face_up_gets_no_counters() {
+        let mut s = board(&["Bubble Smuggler"]);
+        enter_and_settle(&mut s, "Bubble Smuggler");
+        let id = s.battlefield_permanents_named(0, "Bubble Smuggler")[0];
+        assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), 0);
+        assert_eq!(pt(&s, id), (2, 1));
+    }
+
+    /// CR 616.1, 122.6: two counter doublers both apply to the as-turned-face-up
+    /// counters; the batch is routed through the frame, never dropped.
+    #[test]
+    fn bubble_smuggler_turned_up_under_two_doublers_gets_sixteen_counters() {
+        let mut s = board(&["Bubble Smuggler", "Doubling Season"]);
+        s.force_permanent_on_battlefield(0, "Doubling Season");
+        s.force_permanent_on_battlefield(0, "Doubling Season");
+        let id = face_down(&mut s, "Bubble Smuggler");
+        unmask(&mut s, "5U");
+        settle(&mut s);
+        let id = s
+            .battlefield_permanents_named(0, "Bubble Smuggler")
+            .first()
+            .copied()
+            .unwrap_or(id);
+        assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), 16);
+    }
+
+    /// CR 616.1: Doubling Season and Conclave Mentor both modify the
+    /// as-turned-face-up counters, so the controller orders them: doubling
+    /// first gives 9, the extra counter first gives 10.
+    #[test]
+    fn competing_counter_modifiers_ask_for_an_order_when_turning_up() {
+        let mut s = board(&["Bubble Smuggler", "Doubling Season", "Conclave Mentor"]);
+        s.force_permanent_on_battlefield(0, "Doubling Season");
+        s.force_permanent_on_battlefield(0, "Conclave Mentor");
+        face_down(&mut s, "Bubble Smuggler");
+        unmask(&mut s, "5U");
+        assert!(matches!(
+            s.game()
+                .state
+                .suspended_decision
+                .as_ref()
+                .map(|d| &d.decision),
+            Some(managym::flow::decision::Decision::OrderReplacement { .. })
+        ));
+        // CR 614.1c/708.8: turn-up triggers wait for the counters to commit.
+        assert_eq!(s.game().state.turn.history[0].permanents_turned_face_up, 0);
+        let mut totals = Vec::new();
+        for pick in 0..2 {
+            let mut branch = crate::support::play::fork_stepping(&s, pick);
+            settle(&mut branch);
+            assert_eq!(
+                branch.game().state.turn.history[0].permanents_turned_face_up,
+                1
+            );
+            let id = branch.battlefield_permanents_named(0, "Bubble Smuggler")[0];
+            totals.push(counters_of(&branch, id, CounterKind::PlusOnePlusOne));
+        }
+        totals.sort();
+        assert_eq!(totals, [9, 10]);
+    }
+
+    /// CR 614.12: a cloaked creature that has lost its abilities (Dress Down)
+    /// turns face up without its as-turned-face-up counters.
+    #[test]
+    fn cloaked_bubble_smuggler_under_dress_down_gets_no_counters() {
+        let mut s = board(&["Bubble Smuggler", "Dress Down"]);
+        s.force_permanent_on_battlefield(0, "Dress Down");
+        let card = crate::support::inspect::library_card(&s, 0, "Bubble Smuggler");
+        let object = s
+            .game_mut()
+            .cloak(card, managym::state::game_object::PlayerId(0));
+        s.set_player_mana_pool(0, "5UUUU");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::TurnFaceUp { object: o, .. } if *o == object),
+        );
+        settle(&mut s);
+        assert!(!s.game().state[object].is_face_down());
+        let id = s.game().state.permanent_of(object).expect("permanent");
+        assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), 0);
+    }
+
+    #[test]
+    fn crowd_control_warden_counts_other_creatures_on_entering_and_on_turning_up() {
+        let mut s = board(&["Crowd-Control Warden", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.force_permanent_on_battlefield(0, "Hill Giant");
+        enter_and_settle(&mut s, "Crowd-Control Warden");
+        let id = s.battlefield_permanents_named(0, "Crowd-Control Warden")[0];
+        assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), 2);
+        assert_eq!(pt(&s, id), (6, 6));
+
+        let mut s = board(&["Crowd-Control Warden", "Hill Giant"]);
+        let down = face_down(&mut s, "Crowd-Control Warden");
+        assert_eq!(counters_of(&s, down, CounterKind::PlusOnePlusOne), 0);
+        s.force_permanent_on_battlefield(0, "Hill Giant");
+        unmask(&mut s, "3GW");
+        let id = s.battlefield_permanents_named(0, "Crowd-Control Warden")[0];
+        // The face-down creature itself never counts as "other".
+        assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), 1);
+        let _ = force_new_card_in_hand;
+    }
+
+    /// Ruling 89596856e543: creatures entering at the same time as the Warden
+    /// are not already on the battlefield, so Living Death returning two
+    /// Wardens together gives each zero counters.
+    #[test]
+    fn crowd_control_warden_does_not_count_creatures_entering_with_it() {
+        use crate::support::{
+            game::plant_in_graveyard,
+            play::{cast_card, pay_rest},
+        };
+        let mut s = board(&["Living Death", "Crowd-Control Warden"]);
+        plant_in_graveyard(&mut s, 0, "Crowd-Control Warden");
+        plant_in_graveyard(&mut s, 0, "Crowd-Control Warden");
+        let spell = force_new_card_in_hand(&mut s, 0, "Living Death");
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        settle(&mut s);
+        let wardens = s.battlefield_permanents_named(0, "Crowd-Control Warden");
+        assert_eq!(wardens.len(), 2);
+        for w in wardens {
+            assert_eq!(counters_of(&s, w, CounterKind::PlusOnePlusOne), 0);
+        }
+    }
+
+    /// Cloak the top library card named `name` for seat 0 and return its permanent.
+    fn cloak(s: &mut Scenario, name: &str) -> (managym::state::game_object::ObjectId, PermanentId) {
+        let card = crate::support::inspect::library_card(s, 0, name);
+        let object = s
+            .game_mut()
+            .cloak(card, managym::state::game_object::PlayerId(0));
+        let id = s
+            .game()
+            .state
+            .permanent_of(object)
+            .expect("cloaked permanent");
+        (object, id)
+    }
+
+    fn turn_up_with_etrata(s: &mut Scenario, id: PermanentId) {
+        s.set_player_mana_pool(0, "2UB");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            s,
+            |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == id),
+        );
+    }
+
+    /// Ruling 98548842886e / CR 701.40g: an instant can't be turned face up, so
+    /// Etrata's granted ability exiles it and offers a free cast.
+    #[test]
+    fn etrata_exiles_a_cloaked_instant_that_cannot_turn_face_up() {
+        let mut s = board(&["Etrata, Deadly Fugitive", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Etrata, Deadly Fugitive");
+        let (object, id) = cloak(&mut s, "Lightning Bolt");
+        turn_up_with_etrata(&mut s, id);
+        settle(&mut s);
+        assert!(s.game().state.permanent_of(object).is_none());
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, object),
+            Some(managym::state::zone::ZoneType::Exile)
+        );
+    }
+
+    /// The same ruling's second half: the exiled instant is actually cast for free.
+    #[test]
+    fn etrata_lets_you_cast_the_exiled_instant_for_free() {
+        let mut s = board(&["Etrata, Deadly Fugitive", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Etrata, Deadly Fugitive");
+        let (object, id) = cloak(&mut s, "Lightning Bolt");
+        let before = s.life(1);
+        turn_up_with_etrata(&mut s, id);
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::LookAndSelect,
+        );
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        assert!(s.choose_target(managym::state::game_object::Target::Player(
+            managym::state::game_object::PlayerId(1)
+        )));
+        settle(&mut s);
+        assert_eq!(s.life(1), before - 3);
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, object),
+            Some(managym::state::zone::ZoneType::Graveyard)
+        );
+    }
+
+    /// Ruling 96810f6eb193: even the owner of a cloaked card can't see it.
+    #[test]
+    fn a_cloaked_card_is_hidden_from_its_owner() {
+        use managym::{agent::observation::Observation, state::game_object::PlayerId};
+        let mut s = board(&["Etrata, Deadly Fugitive", "Hill Giant"]);
+        let card = crate::support::inspect::library_card(&s, 1, "Hill Giant");
+        s.game_mut().cloak(card, PlayerId(0));
+        let theirs = Observation::for_player(s.game(), PlayerId(1));
+        let row = &theirs.opponent_permanents[0];
+        assert_eq!(row.registry_key, -1);
+        assert!(row.characteristics.name.is_empty());
+        assert!(theirs
+            .agent_cards
+            .iter()
+            .all(|c| c.zone != managym::state::zone::ZoneType::Battlefield));
+    }
+
+    /// Etrata's trigger: an Assassin dealing combat damage to an opponent cloaks
+    /// the top card of that player's library under Etrata's controller.
+    #[test]
+    fn etrata_cloaks_the_top_card_when_an_assassin_connects() {
+        let mut s = board(&["Etrata, Deadly Fugitive", "Hill Giant"]);
+        let etrata = s.force_permanent_on_battlefield(0, "Etrata, Deadly Fugitive");
+        crate::support::game::clear_summoning_sickness(&mut s, etrata);
+        let library = s.zone_size(1, managym::state::zone::ZoneType::Library);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        crate::support::play::attack_with_group(&mut s, &[etrata]);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::End);
+        crate::support::play::settle(&mut s);
+        assert_eq!(
+            s.zone_size(1, managym::state::zone::ZoneType::Library),
+            library - 1
+        );
+        assert_eq!(s.battlefield_permanents_named(0, "").len(), 1);
+    }
+
+    /// Unable to Scream on the cloaked creature stops it turning face up
+    /// (CR 101.2); Etrata, entering later, still grants the exile-and-cast
+    /// ability (CR 613.7), which exiles the creature and offers a free cast.
+    #[test]
+    fn etrata_exiles_a_cloaked_creature_under_unable_to_scream() {
+        let mut s = board(&["Etrata, Deadly Fugitive", "Unable to Scream", "Hill Giant"]);
+        let (object, id) = cloak(&mut s, "Hill Giant");
+        crate::support::play::enchant_with(&mut s, "Unable to Scream", "U", id);
+        s.force_permanent_on_battlefield(0, "Etrata, Deadly Fugitive");
+        turn_up_with_etrata(&mut s, id);
+        settle(&mut s);
+        assert!(s.game().state.permanent_of(object).is_none());
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, object),
+            Some(managym::state::zone::ZoneType::Exile)
+        );
+    }
+
+    /// CR 616.1 through the resolving-effect path: Etrata's granted ability turns
+    /// the cloaked Bubble Smuggler up with `Effect::TurnFaceUp`, and the competing
+    /// counter modifiers still ask for an order (9 vs 10).
+    #[test]
+    fn etrata_turn_up_effect_asks_for_an_order_between_counter_modifiers() {
+        let mut s = board(&[
+            "Etrata, Deadly Fugitive",
+            "Bubble Smuggler",
+            "Doubling Season",
+            "Conclave Mentor",
+        ]);
+        s.force_permanent_on_battlefield(0, "Etrata, Deadly Fugitive");
+        s.force_permanent_on_battlefield(0, "Doubling Season");
+        s.force_permanent_on_battlefield(0, "Conclave Mentor");
+        let (_, id) = cloak(&mut s, "Bubble Smuggler");
+        turn_up_with_etrata(&mut s, id);
+        crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::Modal);
+        assert!(matches!(
+            s.game()
+                .state
+                .suspended_decision
+                .as_ref()
+                .map(|d| &d.decision),
+            Some(managym::flow::decision::Decision::OrderReplacement { .. })
+        ));
+        let mut totals = Vec::new();
+        for pick in 0..2 {
+            let mut branch = crate::support::play::fork_stepping(&s, pick);
+            settle(&mut branch);
+            let id = branch.battlefield_permanents_named(0, "Bubble Smuggler")[0];
+            totals.push(counters_of(&branch, id, CounterKind::PlusOnePlusOne));
+        }
+        totals.sort();
+        assert_eq!(totals, [9, 10]);
+    }
+
+    /// A cloaked creature turns face up normally and is not exiled.
+    #[test]
+    fn etrata_turns_a_cloaked_creature_face_up_without_exiling_it() {
+        let mut s = board(&["Etrata, Deadly Fugitive", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Etrata, Deadly Fugitive");
+        let (_, id) = cloak(&mut s, "Hill Giant");
+        turn_up_with_etrata(&mut s, id);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+    }
+}
+
+mod karlov_creatures_disguise_x {
+    use super::board;
+    use crate::support::{
+        game::{force_new_card_in_hand, move_card, move_to_hand, plant_in_graveyard, Scenario},
+        inspect::zone_of,
+        play::{cast_profile, choose, choose_mode, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{
+            card::SpellProfile, game_object::ObjectId, game_object::PermanentId,
+            game_object::Target, zone::ZoneType,
+        },
+    };
+
+    fn face_down(s: &mut Scenario) -> PermanentId {
+        let card = move_to_hand(s, "Aurelia's Vindicator");
+        s.set_player_mana_pool(0, "3");
+        cast_profile(s, card, SpellProfile::FaceDown);
+        spend_colorless(s);
+        settle(s);
+        s.battlefield_permanents_named(0, "")
+            .pop()
+            .expect("face-down permanent")
+    }
+
+    fn start_turn_up(s: &mut Scenario, mana: &str) {
+        s.set_player_mana_pool(0, mana);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(s, |a| matches!(a, Action::TurnFaceUp { .. }));
+    }
+
+    fn x_offers(s: &Scenario) -> Vec<usize> {
+        s.action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::ChooseMode { mode, .. } => Some(*mode),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// CR 107.3, 702.37e: X is announced as the special action begins, and
+    /// only values the player can pay are offered.
+    #[test]
+    fn turning_up_announces_x_and_offers_only_payable_values() {
+        let mut s = board(&["Aurelia's Vindicator"]);
+        face_down(&mut s);
+        start_turn_up(&mut s, "W6");
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+        // {X}{3}{W} with seven mana: X = 0 through 3.
+        assert_eq!(x_offers(&s), vec![0, 1, 2, 3]);
+    }
+
+    /// X = 2 exiles up to two other creatures from the battlefield and/or
+    /// graveyards; the leave trigger returns the exiled cards (CR 603.10a).
+    #[test]
+    fn turned_up_with_x_exiles_battlefield_and_graveyard_creatures() {
+        let mut s = board(&["Aurelia's Vindicator", "Hill Giant", "Gray Ogre"]);
+        let vindicator = face_down(&mut s);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        let _ = force_new_card_in_hand;
+        start_turn_up(&mut s, "WW6");
+        choose_mode(&mut s, 2);
+        let giant_object = s.game().state.permanents[giant].as_ref().unwrap().object;
+        assert!(s.choose_target(Target::Permanent(giant)));
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        if let Some(done) = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::Decline { .. } | Action::PassPriority { .. }))
+        {
+            s.step_action(done);
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, giant_object), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+
+        // CR 603.10a: when the Vindicator leaves, the exiled cards go to
+        // their owners' hands.
+        let vindicator = s.game().state.permanents[vindicator]
+            .as_ref()
+            .unwrap()
+            .object;
+        move_card(&mut s, vindicator, ZoneType::Graveyard);
+        crate::support::play::resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, giant_object), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+    }
+
+    /// Turn up with X = 1 targeting the Hill Giant; the trigger is left on
+    /// the stack. Returns (vindicator permanent, giant object).
+    fn turn_up_targeting_giant(s: &mut Scenario) -> (PermanentId, ObjectId) {
+        let vindicator = face_down(s);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        start_turn_up(s, "W5");
+        choose_mode(s, 1);
+        let giant_object = s.game().state.permanents[giant].as_ref().unwrap().object;
+        assert!(s.choose_target(Target::Permanent(giant)));
+        if let Some(done) = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::Decline { .. } | Action::PassPriority { .. }))
+        {
+            s.step_action(done);
+        }
+        (vindicator, giant_object)
+    }
+
+    /// Ruling 85f4ca947fbb (CR 400.7, 608.2b): a targeted battlefield creature
+    /// that dies before the trigger resolves is a new object, so the target is
+    /// illegal even though a creature card in a graveyard is also allowed.
+    #[test]
+    fn target_that_dies_before_the_turn_up_trigger_resolves_is_not_exiled() {
+        let mut s = board(&["Aurelia's Vindicator", "Hill Giant"]);
+        let (_, giant_object) = turn_up_targeting_giant(&mut s);
+        move_card(&mut s, giant_object, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, giant_object), Some(ZoneType::Graveyard));
+    }
+
+    /// CR 701.58, 107.3b: a cloaked Vindicator turns up with X = 0 and
+    /// exiles nothing.
+    #[test]
+    fn cloaked_vindicator_turns_up_with_x_zero() {
+        let mut s = board(&["Aurelia's Vindicator"]);
+        let card = crate::support::inspect::library_card(&s, 0, "Aurelia's Vindicator");
+        let object = s
+            .game_mut()
+            .cloak(card, managym::state::game_object::PlayerId(0));
+        s.set_player_mana_pool(0, "2WW");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::TurnFaceUp { object: o, .. } if *o == object),
+        );
+        // {X}{3}{W} and {2}{W}{W} (the mana cost with X = 0) are both
+        // payable with exactly four mana, so only X = 0 is offered.
+        if s.action_space().kind == ActionSpaceKind::Modal {
+            assert_eq!(x_offers(&s), vec![0]);
+            choose_mode(&mut s, 0);
+        }
+        settle(&mut s);
+        assert!(!s.game().state[object].is_face_down());
+    }
+
+    /// CR 107.3b, 702.37e: a cloaked Vindicator announcing X = 2 owes
+    /// {2}{3}{W}; four mana offers only X = 0, six offers X = 0..=2, and
+    /// choosing 2 drains all six.
+    #[test]
+    fn cloaked_vindicator_with_x_two_owes_five_plus_white() {
+        let mut s = board(&["Aurelia's Vindicator"]);
+        let card = crate::support::inspect::library_card(&s, 0, "Aurelia's Vindicator");
+        let object = s
+            .game_mut()
+            .cloak(card, managym::state::game_object::PlayerId(0));
+        s.set_player_mana_pool(0, "5W");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::TurnFaceUp { object: o, .. } if *o == object),
+        );
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+        assert_eq!(x_offers(&s), vec![0, 1, 2]);
+        choose_mode(&mut s, 2);
+        settle(&mut s);
+        assert!(!s.game().state[object].is_face_down());
+        assert_eq!(s.game().state.players[0].mana_pool.mana().total(), 0);
+    }
+
+    /// Ruling f4a95b04a4da: if the Vindicator leaves before the turn-up
+    /// trigger resolves, its leave trigger finds nothing, so the exiled card
+    /// stays exiled.
+    #[test]
+    fn leaving_before_the_turn_up_trigger_resolves_exiles_indefinitely() {
+        let mut s = board(&["Aurelia's Vindicator", "Hill Giant"]);
+        let (vindicator, giant_object) = turn_up_targeting_giant(&mut s);
+        let vindicator = s.game().state.permanents[vindicator]
+            .as_ref()
+            .unwrap()
+            .object;
+        move_card(&mut s, vindicator, ZoneType::Graveyard);
+        crate::support::play::resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, giant_object), Some(ZoneType::Exile));
+    }
+}
+
 mod murders_part_two {
     use crate::support::game::{five_color_setup, force_new_card_in_hand, plant_in_graveyard};
     use crate::support::inspect::zone_of;

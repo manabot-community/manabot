@@ -1215,6 +1215,9 @@ impl View<'_> {
             PendingChoice::ActivatedTarget(targeting) => {
                 self.read_activation(targeting, &mut program);
             }
+            PendingChoice::TurnFaceUpX { object, .. } => {
+                program.source = self.object_reference(*object);
+            }
             PendingChoice::ActivationX {
                 source,
                 ability_index,

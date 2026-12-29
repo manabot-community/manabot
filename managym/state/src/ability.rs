@@ -2854,6 +2854,11 @@ pub enum KeywordAction {
     /// "Whenever you give a gift" (CR 702.174d): once the promised opponent
     /// receives the gift as the spell or its enters trigger resolves.
     GiveGift,
+    /// A completed collect evidence (CR 701.59a): once for each cost or
+    /// instruction that exiled the cards.
+    CollectEvidence,
+    /// A Case became solved (CR 720.3b); "whenever you solve a Case".
+    SolveCase,
 }
 
 impl KeywordAction {

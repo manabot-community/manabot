@@ -1419,6 +1419,9 @@ impl ReplacementCandidate {
                 )
             }
             ReplacementEffect::AsTransforms(_) => "As this transforms".into(),
+            ReplacementEffect::TurnedFaceUpWithCounters { .. } => {
+                "Put counters as this is turned face up".into()
+            }
             ReplacementEffect::AsEntersMove { how, .. } => match how {
                 How::Sacrificed => "Sacrifice permanents as this enters".into(),
                 _ => "Exile cards as this enters".into(),

@@ -172,7 +172,16 @@ pub enum RootCompletion {
     /// Remove the resolving ability and restart the priority round.
     Ability(PublicId),
     /// The committed manifest payment reveals this exact appearance when paid.
-    TurnFaceUp(#[serde(serialize_with = "crate::state::game_object::exact")] ObjectId),
+    TurnFaceUp {
+        #[serde(serialize_with = "crate::state::game_object::exact")]
+        object: ObjectId,
+        /// The announced X of the turn-up cost (CR 702.37e); 0 without {X}.
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        x: u8,
+        /// Turned up; its counter batch commits before triggers (CR 614.1c).
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        turned: bool,
+    },
     /// CR 116.2k: the paid special action unlocks this Room's door.
     UnlockDoor {
         #[serde(serialize_with = "crate::state::game_object::exact")]
@@ -3164,7 +3173,7 @@ impl Game {
             ReturnAction::ResolutionPayment => {
                 if !matches!(
                     frame.active_root(),
-                    Some(RootCompletion::TurnFaceUp(_) | RootCompletion::UnlockDoor { .. })
+                    Some(RootCompletion::TurnFaceUp { .. } | RootCompletion::UnlockDoor { .. })
                 ) {
                     self.record_public_resolution_payment(child.actor, &child.env.spent);
                 }
@@ -3402,8 +3411,22 @@ impl Game {
                 self.complete_companion(frame.actor, card);
                 return Ok(None);
             }
-            RootCompletion::TurnFaceUp(object) => {
-                if self.turn_permanent_face_up(object, frame.actor) {
+            RootCompletion::TurnFaceUp { object, x, turned } => {
+                let mut counters = Vec::new();
+                let turned = turned || self.begin_turn_face_up(object, &mut counters);
+                if !counters.is_empty() {
+                    // Competing counter modifiers suspend on this frame
+                    // (CR 616.1); triggers follow the committed batch.
+                    frame.batch = Some(self.event_batch(EventBinding::None, counters));
+                    frame.root = RootCompletion::TurnFaceUp {
+                        object,
+                        x,
+                        turned: true,
+                    };
+                    return Ok(Some(frame));
+                }
+                if turned {
+                    self.finish_turn_face_up(object, frame.actor, x);
                     self.process_game_events();
                 }
                 self.complete_announcement(Announcement::TurnFaceUp);
