@@ -1466,6 +1466,78 @@
     "text_box": "Reach\nWard {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nAt the beginning of combat on your turn, other creatures you control with power 4 or greater gain trample and haste until end of turn."
   },
   {
+    "key": "otj.calamity_galloping_inferno",
+    "scryfall_id": "295e63c2-b533-4dbf-8c8a-c6493de31457",
+    "name": "Calamity, Galloping Inferno",
+    "mana_cost": "{4}{R}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Horse", "Mount"],
+    "power": 4,
+    "toughness": 6,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": "SourceSaddled",
+            "condition": {
+              "when": "Attacks",
+              "subject": "This",
+              "per": "Object",
+              "attackers": "Any"
+            }
+          },
+          "program": [
+            {
+              "effect": "Repeat",
+              "count": 2,
+              "then": {
+                "effect": "SelectCards",
+                "from": {"Zone": "Battlefield"},
+                "predicate": {
+                  "none_of": [{"supertype": "Legendary"}],
+                  "card_type": "Creature",
+                  "saddled_source_this_turn": true
+                },
+                "min": 1,
+                "max": 1,
+                "effects": [
+                  {"effect": "CreateTokenCopy", "of": "Selected", "tapped_and_attacking": true},
+                  {
+                    "effect": "CreateDelayedTrigger",
+                    "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+                    "frequency": "Once",
+                    "expiry": "Never",
+                    "remember": "CreatedThisWay",
+                    "program": [{"effect": "Sacrifice", "what": "Remembered"}]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "TapPower", "power": 1, "toward": "Saddle"}],
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "Saddled",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Haste\nWhenever Calamity attacks while saddled, choose a nonlegendary creature that saddled it this turn and create a tapped and attacking token that's a copy of it. Sacrifice that token at the beginning of the next end step. Repeat this process once.\nSaddle 1 (Tap any number of other creatures you control with total power 1 or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery.)"
+  },
+  {
     "key": "otj.canyon_crab",
     "scryfall_id": "b740a8a8-e1d3-4642-a214-03731c9b5553",
     "name": "Canyon Crab",

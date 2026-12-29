@@ -604,6 +604,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             damage_received_this_turn,
             attacks_this_turn: _, // per-object count compared in `same_permanent_state_cheap`
             crewed_this_turn,
+            saddled_this_turn,
             counters_put_this_turn: _, // per-object entries compared in `post_census_permanents_equivalent` for readers
             targeted_this_turn: _, // per-object entries compared beside `counters_put_this_turn`
             ability_uses_this_turn,
@@ -692,6 +693,12 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             for &(crewer, vehicle) in crewed_this_turn {
                 self.mark_object(crewer);
                 self.mark_object(vehicle);
+            }
+        }
+        if reads.reads(HistoryMask::SADDLED) {
+            for &(saddler, mount) in saddled_this_turn {
+                self.mark_object(saddler);
+                self.mark_object(mount);
             }
         }
         // A permanent's own spent activations are state of that permanent:

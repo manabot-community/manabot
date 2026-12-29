@@ -2273,6 +2273,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         has_dealt_damage_this_turn,
         counter_put_by_you_this_turn,
         crewed_source_this_turn,
+        saddled_source_this_turn,
         equipped,
         enchanted,
         enchanted_by_you,
@@ -2469,6 +2470,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if *crewed_source_this_turn {
         terms.push("that crewed it this turn".into());
+    }
+    if *saddled_source_this_turn {
+        terms.push("that saddled it this turn".into());
     }
     if let Some(n) = min_toughness {
         terms.push(format!("with toughness {n} or greater"));

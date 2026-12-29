@@ -3175,6 +3175,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Biolume Egg",
             "Blastoneuron",
             "Bone-Cairn Butcher",
+            "Calamity, Galloping Inferno",
             "Charming Prince",
             "Chrome Dome",
             "Cityscape Leveler",

@@ -5463,6 +5463,15 @@ impl DerivedStatus<'_> {
         }
     }
 
+    /// Whether the permanent saddled `mount` this turn; departed and
+    /// entering objects never did.
+    fn saddled_mount(&self, mount: ObjectId) -> bool {
+        match self {
+            Self::Live { game, object, .. } => game.state.turn.saddled_by(*object, mount),
+            Self::Entering { .. } | Self::Departed { .. } => false,
+        }
+    }
+
     /// Whether the live permanent dealt damage this turn; departed objects
     /// never match.
     fn has_dealt_damage_this_turn(&self) -> bool {
@@ -5615,6 +5624,9 @@ impl PredicateTarget for CharacteristicView<'_> {
             Crewed => source
                 .and_then(|s| s.object)
                 .is_some_and(|vehicle| self.derived.crewed_vehicle(vehicle)),
+            Saddled => source
+                .and_then(|s| s.object)
+                .is_some_and(|mount| self.derived.saddled_mount(mount)),
             Equipped => self.equipped.unwrap_or_else(|| self.derived.equipped()),
             Enchanted => self.enchanted.unwrap_or_else(|| self.derived.enchanted()),
             EnchantedByYou => source.and_then(|s| s.controller).is_some_and(|you| {

@@ -3423,6 +3423,8 @@ impl Game {
                             // saddles the permanent.
                             if toward == Toward::Crew {
                                 self.state.record_crew(object, ability.source_object);
+                            } else {
+                                self.state.record_saddle(object, ability.source_object);
                             }
                             if let Some(creature) = self.state.permanent_of(object) {
                                 self.emit_trigger_event(GameEvent::CrewsOrSaddles {

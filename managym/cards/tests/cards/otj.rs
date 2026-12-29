@@ -6503,6 +6503,67 @@ fn congregation_gryff_grows_by_mounts_when_saddled() {
     assert_eq!(pt(&s, gryff), (3, 6));
 }
 
+/// Saddle `mount` by tapping `saddlers`: the cost is the only thing that records saddle history.
+fn saddle_with(s: &mut Scenario, mount: PermanentId, saddlers: &[PermanentId]) {
+    let ability = s.game().characteristics(mount).activated_abilities.len() - 1;
+    activate(s, mount, ability);
+    for &saddler in saddlers {
+        let object = crate::support::inspect::card_of(s, saddler);
+        if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            choose(
+                s,
+                |a| matches!(a, Action::SelectCard { object: c, .. } if *c == object),
+            );
+        }
+    }
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        choose(s, |a| matches!(a, Action::PayCost { .. }));
+    }
+    settle(s);
+}
+
+/// Calamity, Galloping Inferno (CR 702.171c): a nonlegendary saddler is copied twice as a tapped
+/// attacking token, and the tokens are sacrificed at the next end step.
+#[test]
+fn calamity_copies_a_nonlegendary_saddler_twice_and_sacrifices_the_tokens() {
+    use crate::support::play::resolve_everything;
+    let mut s = five_color_setup(&["Calamity, Galloping Inferno", "Hill Giant"]);
+    let calamity = s.force_permanent_on_battlefield(0, "Calamity, Galloping Inferno");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_summoning_sickness(&mut s, calamity);
+    clear_summoning_sickness(&mut s, giant);
+    saddle_with(&mut s, calamity, &[giant]);
+    assert_eq!(s.game().state.turn.saddled_this_turn.len(), 1);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, calamity);
+    resolve_everything(&mut s);
+    let tokens = s.battlefield_permanents_named(0, "Hill Giant");
+    assert_eq!(tokens.len(), 3, "the Giant plus two token copies");
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+}
+
+/// Calamity cannot choose a legendary saddler (CR 702.171c, "nonlegendary").
+#[test]
+fn calamity_ignores_a_legendary_saddler() {
+    use crate::support::play::resolve_everything;
+    let mut s = five_color_setup(&["Calamity, Galloping Inferno", "Kiki-Jiki, Mirror Breaker"]);
+    let calamity = s.force_permanent_on_battlefield(0, "Calamity, Galloping Inferno");
+    let kiki = s.force_permanent_on_battlefield(0, "Kiki-Jiki, Mirror Breaker");
+    clear_summoning_sickness(&mut s, calamity);
+    clear_summoning_sickness(&mut s, kiki);
+    saddle_with(&mut s, calamity, &[kiki]);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, calamity);
+    resolve_everything(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Kiki-Jiki, Mirror Breaker")
+            .len(),
+        1
+    );
+}
+
 /// Colossal Rattlewurm: exiling it from the graveyard fetches a tapped Desert.
 #[test]
 fn colossal_rattlewurm_fetches_a_desert_from_the_graveyard() {
