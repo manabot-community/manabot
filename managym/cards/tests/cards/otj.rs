@@ -8754,3 +8754,53 @@ fn congregation_gryff_counts_mounts_when_the_trigger_resolves() {
     };
     assert_eq!(sized(true).0 + 1, sized(false).0);
 }
+
+/// Cactarantula (ruling 0fad0744af7d): one spell targeting it in two modes triggers it once.
+#[test]
+fn cactarantula_triggers_once_for_a_spell_targeting_it_twice() {
+    let mut s = five_color_unfunded_setup(&["Cactarantula", "Karai's Technique"]);
+    let spider = s.force_permanent_on_battlefield(0, "Cactarantula");
+    let before = crate::support::inspect::hand(&s, 0).len();
+    s.advance_to_active_step(1, StepKind::Main);
+    let spell = force_new_card_in_hand(&mut s, 1, "Karai's Technique");
+    s.set_player_mana_pool(1, "WB1");
+    cast_card(&mut s, spell);
+    choose_modes(&mut s, &[0, 1]);
+    target(&mut s, &[Target::Permanent(spider), Target::Permanent(spider)]);
+    settle_answering_may(&mut s, true);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), before + 1);
+}
+
+/// Blood Hustler (ruling 0732767912c8): an opponent who gains hexproof in response is an illegal
+/// target, so nothing happens and no life is gained.
+#[test]
+fn blood_hustler_does_nothing_when_its_target_gains_hexproof() {
+    let mut s = five_color_unfunded_setup(&["Blood Hustler", "Crystal Barricade"]);
+    let hustler = s.force_permanent_on_battlefield(0, "Blood Hustler");
+    s.set_player_mana_pool(0, "3B");
+    activate(&mut s, hustler, 0);
+    target_opponent(&mut s);
+    s.force_permanent_on_battlefield(1, "Crystal Barricade");
+    settle(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (20, 20));
+}
+
+/// Bounding Felidar (ruling 299a1434d5a2): counters that can't be placed don't reduce the life gain.
+#[test]
+fn bounding_felidar_still_gains_life_when_counters_cannot_be_put_on_a_creature() {
+    use crate::support::play::resolve_everything;
+    let mut s = five_color_setup(&["Bounding Felidar", "Hill Giant", "Blossombind"]);
+    let felidar = s.force_permanent_on_battlefield(0, "Bounding Felidar");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let aura = force_new_card_in_hand(&mut s, 0, "Blossombind");
+    cast_card(&mut s, aura);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    resolve_everything(&mut s);
+    clear_summoning_sickness(&mut s, felidar);
+    until_end_of_turn(&mut s, felidar, Modification::Saddled);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, felidar);
+    resolve_everything(&mut s);
+    assert_eq!(counters(&s, giant), 0);
+    assert_eq!(s.life(0), 21, "one life for the Giant that could not take a counter");
+}
