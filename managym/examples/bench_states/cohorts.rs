@@ -109,4 +109,5 @@ cohorts! {
     mkm => "mkm.rs",
     mkm_spells => "mkm_spells.rs",
     otj => "otj.rs",
+    otj_instants => "otj_instants.rs",
 }

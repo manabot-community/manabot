@@ -8,3 +8,6 @@ otj.bucolic_ranch
 otj.vraska_joins_up
 otj.ferocification
 otj.gold_pan
+otj.deserts_due
+otj.neutralize_the_guards
+otj.trick_shot
