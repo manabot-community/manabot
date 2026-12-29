@@ -3843,6 +3843,11 @@ pub enum EffectValue {
         who: Actor,
         #[author(default = Box::<CardPredicate>::default())]
         predicate: Box<CardPredicate>,
+        /// "other spells": the ability's source spell is not counted
+        /// (CR 109.1). A recast after leaving the stack is a new object
+        /// (CR 400.7), so its earlier cast still counts.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        another: bool,
     },
 }
 
@@ -10636,9 +10641,11 @@ impl EffectValue {
             | Self::MostPermanentsSharingName(predicate)
             | Self::AttackedThisTurn(predicate)
             | Self::AttackedThisTurnBy { predicate, .. }
-            | Self::SpellsCastThisTurn { predicate, .. }
             | Self::CreaturesDiedThisTurn { predicate, .. } => Needs::predicate(predicate),
-            Self::PermanentsEnteredThisTurn { predicate, another } => {
+            Self::PermanentsEnteredThisTurn { predicate, another }
+            | Self::SpellsCastThisTurn {
+                predicate, another, ..
+            } => {
                 let needs = Needs::predicate(predicate);
                 if *another {
                     needs.union(Needs::SOURCE)

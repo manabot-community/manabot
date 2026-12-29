@@ -1573,3 +1573,28 @@ mod search_for_azcanta {
         assert!(transformed(&s));
     }
 }
+
+mod skulduggery {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::observed,
+        play::{cast, settle},
+    };
+    use managym::state::game_object::Target;
+
+    /// Both targets are chosen on cast; each gets its own half of the effect.
+    #[test]
+    fn pumps_one_creature_and_shrinks_another() {
+        let mut s = five_color_setup(&["Skulduggery", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Skulduggery");
+        assert!(!s.choose_target(Target::Permanent(theirs)));
+        assert!(s.choose_target(Target::Permanent(mine)));
+        assert!(!s.choose_target(Target::Permanent(mine)));
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        settle(&mut s);
+        assert_eq!(observed(&s, mine).power, 3);
+        assert_eq!(observed(&s, theirs).power, 1);
+    }
+}

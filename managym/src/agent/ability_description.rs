@@ -3432,8 +3432,13 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             "the number of sources controlled by {} that dealt damage this turn",
             player_description(triggering, who)
         ),
-        EffectValue::SpellsCastThisTurn { who, predicate } => format!(
-            "the number of {}{} cast this turn",
+        EffectValue::SpellsCastThisTurn {
+            who,
+            predicate,
+            another,
+        } => format!(
+            "the number of {}{}{} cast this turn",
+            if *another { "other " } else { "" },
             predicate_description(predicate, "spells"),
             match who {
                 Actor::You => " you",

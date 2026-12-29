@@ -261,6 +261,43 @@
     "text_box": "Whenever you commit a crime, put a loot counter on this artifact. This ability triggers only once each turn. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)\n{T}: Add one mana of any color.\n{2}, {T}, Remove two loot counters from this artifact: Draw a card."
   },
   {
+    "key": "otj.betrayal_at_the_vault",
+    "scryfall_id": "c494820f-607d-4ed2-8a86-a916ae390272",
+    "name": "Betrayal at the Vault",
+    "mana_cost": "{4}{G}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 2,
+          "max": 2,
+          "relation": "DistinctFromEarlier"
+        }
+      },
+      {
+        "effect": "DealDamage",
+        "amount": {"value": "Property", "of": {"ClauseTarget": 0}, "property": "Power"},
+        "what": {"ClauseTarget": 1},
+        "by": {"ClauseTarget": 0}
+      }
+    ],
+    "text_box": "Target creature you control deals damage equal to its power to each of two other target creatures."
+  },
+  {
     "key": "otj.boom_box",
     "scryfall_id": "ea61d964-6d73-422e-9e08-360ac66f237a",
     "name": "Boom Box",
@@ -291,6 +328,29 @@
       }
     ],
     "text_box": "{6}, {T}, Sacrifice this artifact: Destroy up to one target artifact, up to one target creature, and up to one target land."
+  },
+  {
+    "key": "otj.bovine_intervention",
+    "scryfall_id": "26c36742-456f-4618-99bc-793ef20b31b0",
+    "name": "Bovine Intervention",
+    "mana_cost": "{1}{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Artifact", "Creature"]
+        }
+      },
+      {
+        "effect": "ForPlayer",
+        "player": "TargetController",
+        "effects": [{"effect": "CreateToken", "token": "token.ox_2_2_w", "count": 1}]
+      }
+    ],
+    "text_box": "Destroy target artifact or creature. Its controller creates a 2/2 white Ox creature token."
   },
   {
     "key": "otj.brimstone_roundup",
@@ -429,6 +489,37 @@
     "text_box": "Whenever this creature attacks, reveal the top card of your library and put it into your hand. You lose life equal to that card's mana value if this creature isn't saddled. Otherwise, each opponent loses that much life.\nSaddle 3 (Tap any number of other creatures you control with total power 3 or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery.)"
   },
   {
+    "key": "otj.consuming_ashes",
+    "scryfall_id": "54f96be9-60fc-4e2f-9172-4cc53c9a095a",
+    "name": "Consuming Ashes",
+    "mana_cost": "{2}{B}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "Move", "what": "Target", "to": "Exile"},
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "Property", "of": "Target", "property": "ManaValue"},
+              "op": "Le",
+              "right": 3
+            },
+            "then": [{"effect": "Surveil", "count": 2}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Exile target creature. If it had mana value 3 or less, surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)"
+  },
+  {
     "key": "otj.demonic_ruckus",
     "scryfall_id": "5b491d11-d00a-4541-8389-2785a455eeee",
     "name": "Demonic Ruckus",
@@ -462,6 +553,67 @@
       {"Plot": "{R}"}
     ],
     "text_box": "Enchant creature\nEnchanted creature gets +1/+1 and has menace and trample.\nWhen this Aura is put into a graveyard from the battlefield, draw a card.\nPlot {R} (You may pay {R} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)"
+  },
+  {
+    "key": "otj.deserts_due",
+    "scryfall_id": "35e899e4-e2de-44cf-b6f4-cace8d3770cb",
+    "name": "Desert's Due",
+    "mana_cost": "{1}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {
+          "ModifyPt": {
+            "power": {
+              "value": "Arithmetic",
+              "op": "Sub",
+              "left": 0,
+              "right": {
+                "value": "Arithmetic",
+                "op": "Add",
+                "left": 2,
+                "right": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "subtype": "Desert"
+                    }
+                  }
+                }
+              }
+            },
+            "toughness": {
+              "value": "Arithmetic",
+              "op": "Sub",
+              "left": 0,
+              "right": {
+                "value": "Arithmetic",
+                "op": "Add",
+                "left": 2,
+                "right": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "subtype": "Desert"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Target creature gets -2/-2 until end of turn. It gets an additional -1/-1 until end of turn for each Desert you control."
   },
   {
     "key": "otj.doc_aurlock_grizzled_genius",
@@ -607,6 +759,41 @@
     "text_box": "At the beginning of your end step, if you haven't cast a spell from your hand this turn and this enchantment isn't a creature, it becomes a 3/3 Spirit creature with flying in addition to its other types.\n{2}{U}: Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
   },
   {
+    "key": "otj.failed_fording",
+    "scryfall_id": "62bbe11b-e959-4080-98ac-09bd57519c00",
+    "name": "Failed Fording",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Target", "zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+        "to": "Hand"
+      },
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "subtype": "Desert"
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 1
+        },
+        "then": [{"effect": "Surveil", "count": 1}]
+      }
+    ],
+    "text_box": "Return target nonland permanent to its owner's hand. If you control a Desert, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
+  },
+  {
     "key": "otj.ferocification",
     "scryfall_id": "78db4260-6fc8-4500-afd7-2c845ac0d53b",
     "name": "Ferocification",
@@ -722,6 +909,49 @@
       }
     },
     "text_box": "Spree (Choose one or more additional costs.)\n+ {1} — All creatures lose all abilities until end of turn.\n+ {1} — Choose a creature you control. It gains indestructible until end of turn.\n+ {3}{W}{W} — Destroy all creatures."
+  },
+  {
+    "key": "otj.fleeting_reflection",
+    "scryfall_id": "8f8c931e-219f-4032-b55b-b5975fbea1e7",
+    "name": "Fleeting Reflection",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "max": 1,
+          "relation": "DistinctFromEarlier"
+        }
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"ClauseTarget": 0},
+        "modification": {"AddKeywords": ["hexproof"]},
+        "duration": "EndOfTurn"
+      },
+      {"effect": "Untap", "what": {"ClauseTarget": 0}},
+      {
+        "effect": "BecomeCopy",
+        "what": {"ClauseTarget": 0},
+        "of": {"ClauseTarget": 1},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Target creature you control gains hexproof until end of turn. Untap that creature. Until end of turn, it becomes a copy of up to one other target creature."
   },
   {
     "key": "otj.forsaken_miner",
@@ -1388,6 +1618,33 @@
     "text_box": "You may cast this spell as though it had flash if you pay {2} more to cast it.\nWhen this enchantment enters, exile target artifact or creature an opponent controls until this enchantment leaves the battlefield."
   },
   {
+    "key": "otj.neutralize_the_guards",
+    "scryfall_id": "60f1a481-598e-4e05-8471-eedb12a39022",
+    "name": "Neutralize the Guards",
+    "mana_cost": "{2}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "controller": "TargetPlayer"
+            },
+            "modification": {"ModifyPt": {"power": -1, "toughness": -1}},
+            "duration": "EndOfTurn"
+          },
+          {"effect": "Surveil", "count": 2}
+        ]
+      }
+    ],
+    "text_box": "Creatures target opponent controls get -1/-1 until end of turn. Surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)"
+  },
+  {
     "key": "otj.nurturing_pixie",
     "scryfall_id": "0fe155f6-888b-41a0-a9a0-be7bea998718",
     "name": "Nurturing Pixie",
@@ -1481,6 +1738,57 @@
     "text_box": "When this creature enters, add one mana of any color.\nWhenever another creature you control with power 4 or greater enters, draw a card.\nPlot {2}{G} (You may pay {2}{G} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)"
   },
   {
+    "key": "otj.outlaws_fury",
+    "scryfall_id": "f7502b9c-b759-499a-8e94-22f87f5eb142",
+    "name": "Outlaws' Fury",
+    "mana_cost": "{2}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          }
+        },
+        "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "subtypes_any": ["Assassin", "Mercenary", "Pirate", "Rogue", "Warlock"]
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 1
+        },
+        "then": [
+          {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+          {
+            "effect": "GrantPlay",
+            "what": "Moved",
+            "until": "ThroughYourNextTurn",
+            "terms": {"play_lands": true}
+          }
+        ]
+      }
+    ],
+    "text_box": "Creatures you control get +2/+0 until end of turn. If you control an outlaw, exile the top card of your library. Until the end of your next turn, you may play that card. (Assassins, Mercenaries, Pirates, Rogues, and Warlocks are outlaws.)"
+  },
+  {
     "key": "otj.phantom_interference",
     "scryfall_id": "00bf4dd1-5468-4594-9c7b-0737610f19d4",
     "name": "Phantom Interference",
@@ -1542,6 +1850,56 @@
     ],
     "statics": [{"Plot": "{1}{B}{G}"}],
     "text_box": "Look at the top X cards of your library, where X is twice the number of lands you control. Put one of them into your hand and the rest on the bottom of your library in a random order.\nPlot {1}{B}{G} (You may pay {1}{B}{G} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)"
+  },
+  {
+    "key": "otj.quick_draw",
+    "scryfall_id": "56399cd0-1214-42b6-be38-f2cbd770915f",
+    "name": "Quick Draw",
+    "mana_cost": "{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"ClauseTarget": 0},
+        "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"ClauseTarget": 0},
+        "modification": {"AddKeywords": ["first_strike"]},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "controller": "TargetPlayer"
+            },
+            "modification": {"LoseKeywords": ["first_strike", "double_strike"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Target creature you control gets +1/+1 and gains first strike until end of turn. Creatures target opponent controls lose first strike and double strike until end of turn."
   },
   {
     "key": "otj.rakdos_the_muscle",
@@ -1900,6 +2258,31 @@
     "text_box": "Destroy target non-outlaw creature. (Assassins, Mercenaries, Pirates, Rogues, and Warlocks are outlaws. Everyone else is fair game.)"
   },
   {
+    "key": "otj.slick_sequence",
+    "scryfall_id": "beb1c974-0d35-4e9f-a310-44eb2af64494",
+    "name": "Slick Sequence",
+    "mana_cost": "{U}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 2,
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+        }
+      },
+      {
+        "effect": "If",
+        "condition": {"if": "CastAnotherThisTurn"},
+        "then": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "Slick Sequence deals 2 damage to any target. If you've cast another spell this turn, draw a card."
+  },
+  {
     "key": "otj.slickshot_show_off",
     "scryfall_id": "7054012b-4f9d-44a0-aaf9-7fd3bddc7b2d",
     "name": "Slickshot Show-Off",
@@ -1930,6 +2313,49 @@
     ],
     "statics": [{"Plot": "{1}{R}"}],
     "text_box": "Flying, haste\nWhenever you cast a noncreature spell, this creature gets +2/+0 until end of turn.\nPlot {1}{R} (You may pay {1}{R} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)"
+  },
+  {
+    "key": "otj.steer_clear",
+    "scryfall_id": "523a4d6e-122b-49b4-bf3d-17d29c0007fb",
+    "name": "Steer Clear",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "in_combat": true, "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {
+              "AsCast": {
+                "if": "Compare",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "subtype": "Mount"
+                    }
+                  }
+                },
+                "op": "Ge",
+                "right": 1
+              }
+            },
+            "then": [{"effect": "DealDamage", "amount": 4, "what": "Target"}],
+            "otherwise": [{"effect": "DealDamage", "amount": 2, "what": "Target"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Steer Clear deals 2 damage to target attacking or blocking creature. Steer Clear deals 4 damage to that creature instead if you controlled a Mount as you cast this spell."
   },
   {
     "key": "otj.stoic_sphinx",
@@ -1983,6 +2409,62 @@
       {"static": "Continuous", "scope": "Attached", "modifications": ["LoseAllAbilities"]}
     ],
     "text_box": "Flash\nEnchant artifact or creature\nWhen this Aura enters, tap enchanted permanent.\nEnchanted permanent loses all abilities and doesn't untap during its controller's untap step."
+  },
+  {
+    "key": "otj.take_the_fall",
+    "scryfall_id": "9fea80c4-923c-40a1-9363-bfa4c267a024",
+    "name": "Take the Fall",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtypes_any": ["Assassin", "Mercenary", "Pirate", "Rogue", "Warlock"]
+                  }
+                }
+              },
+              "op": "Ge",
+              "right": 1
+            },
+            "then": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"ModifyPt": {"power": -4, "toughness": 0}},
+                "duration": "EndOfTurn"
+              }
+            ],
+            "otherwise": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"ModifyPt": {"power": -1, "toughness": 0}},
+                "duration": "EndOfTurn"
+              }
+            ]
+          },
+          {"effect": "DrawCards", "count": 1}
+        ]
+      }
+    ],
+    "text_box": "Target creature gets -1/-0 until end of turn. It gets -4/-0 until end of turn instead if you control an outlaw. (Assassins, Mercenaries, Pirates, Rogues, and Warlocks are outlaws.)\nDraw a card."
   },
   {
     "key": "otj.this_town_ain_t_big_enough",
@@ -2133,6 +2615,26 @@
     "text_box": "When this Equipment enters, attach it to target creature you control.\nEquipped creature gets +1/+1.\nWhenever equipped creature attacks, tap target creature defending player controls.\nEquip {2}"
   },
   {
+    "key": "otj.thunder_salvo",
+    "scryfall_id": "a0bf0ea9-0929-4d33-815a-6df29c399e7e",
+    "name": "Thunder Salvo",
+    "mana_cost": "{1}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": {
+          "value": "Arithmetic",
+          "op": "Add",
+          "left": 2,
+          "right": {"value": "SpellsCastThisTurn", "who": "You", "another": true}
+        },
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "text_box": "Thunder Salvo deals X damage to target creature, where X is 2 plus the number of other spells you've cast this turn."
+  },
+  {
     "key": "otj.tinybones_the_pickpocket",
     "scryfall_id": "3d3025a2-4a17-4137-ba0b-bd676c6f5f88",
     "name": "Tinybones, the Pickpocket",
@@ -2198,5 +2700,38 @@
       }
     ],
     "text_box": "{1}, {T}, Pay 1 life: Create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
+    "key": "otj.trick_shot",
+    "scryfall_id": "cd3c2d02-67ca-4858-9b7a-3cfe8a08356c",
+    "name": "Trick Shot",
+    "mana_cost": "{4}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "token": true, "card_type": "Creature"},
+          "max": 1,
+          "relation": "DistinctFromEarlier"
+        }
+      },
+      {
+        "effect": "Simultaneously",
+        "effects": [
+          {"effect": "DealDamage", "amount": 6, "what": {"ClauseTarget": 0}},
+          {"effect": "DealDamage", "amount": 2, "what": {"ClauseTarget": 1}}
+        ]
+      }
+    ],
+    "text_box": "Trick Shot deals 6 damage to target creature and 2 damage to up to one other target creature token."
   }
 ]

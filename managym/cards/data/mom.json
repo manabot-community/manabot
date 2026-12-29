@@ -138,6 +138,16 @@
     "text_box": "Flying\nWhenever you cast a noncreature spell, incubate X, where X is that spell's mana value. (Create an Incubator token with X +1/+1 counters on it and \"{2}: Transform this token.\" It transforms into a 0/0 Phyrexian artifact creature.)"
   },
   {
+    "key": "mom.corrupted_conviction",
+    "scryfall_id": "ce133ad5-8748-4a3d-ae8c-7b2a5938927d",
+    "name": "Corrupted Conviction",
+    "mana_cost": "{B}",
+    "types": ["Instant"],
+    "additional_costs": [{"Pay": {"cost": "Sacrifice", "predicate": {"card_type": "Creature"}}}],
+    "spell_effects": [{"effect": "DrawCards", "count": 2}],
+    "text_box": "As an additional cost to cast this spell, sacrifice a creature.\nDraw two cards."
+  },
+  {
     "key": "mom.deeproot_wayfinder",
     "scryfall_id": "b4066d41-0eb5-4dfd-93ec-2f242c3a27a4",
     "name": "Deeproot Wayfinder",

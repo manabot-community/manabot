@@ -5,7 +5,7 @@ use crate::support::{
     inspect::{counters, now, offered_targets, top_spell, zone_of},
     play::{
         activate, cast, cast_card, cast_profile, cast_profiles, castable, choose, enter_and_settle,
-        resolve_top, select_card, settle, settle_answering_may, spend_colorless,
+        resolve_top, select_card, settle, settle_answering_may, spend_colorless, target_opponent,
     },
 };
 use managym::{
@@ -4183,5 +4183,364 @@ fn mobile_homestead_top_card_stays_private_from_the_opponent() {
         settle(&mut s);
         let obs = managym::agent::observation::Observation::for_player(s.game(), PlayerId(1));
         assert!(obs.opponent.known_library.is_empty(), "top {top}");
+    }
+}
+
+/// Cast Shock at the opponent's face as player 0's other spell this turn.
+fn cast_shock_at_face(s: &mut Scenario) {
+    cast(s, "Shock");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(s);
+}
+
+fn damage_on(s: &Scenario, creature: PermanentId) -> i32 {
+    crate::support::inspect::permanent(s, creature).damage as i32
+}
+
+/// Thunder Salvo deals 2 plus the number of other spells cast this turn, never
+/// counting itself (CR 109.1), including a spell cast in response while it is
+/// still on the stack and ignoring an opponent's spells.
+#[test]
+fn thunder_salvo_counts_other_spells_cast_this_turn() {
+    for (before, in_response, expected) in
+        [(0, false, 2), (1, false, 3), (2, false, 4), (0, true, 3)]
+    {
+        let mut s = five_color_setup(&["Thunder Salvo", "Shock", "Autarch Mammoth"]);
+        let mammoth = s.force_permanent_on_battlefield(1, "Autarch Mammoth");
+        for _ in 0..before {
+            cast_shock_at_face(&mut s);
+        }
+        cast(&mut s, "Thunder Salvo");
+        assert!(s.choose_target(Target::Permanent(mammoth)));
+        if in_response {
+            spend_colorless(&mut s);
+            cast(&mut s, "Shock");
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+        }
+        settle(&mut s);
+        assert_eq!(
+            damage_on(&s, mammoth),
+            expected,
+            "before={before} in_response={in_response}"
+        );
+    }
+}
+
+/// Slick Sequence draws only when another spell was cast this turn (CR 601.2i).
+#[test]
+fn slick_sequence_draws_only_after_another_spell() {
+    for (shock_first, drawn) in [(false, 0), (true, 1)] {
+        let mut s = five_color_setup(&["Slick Sequence", "Shock"]);
+        if shock_first {
+            cast_shock_at_face(&mut s);
+        }
+        let hand = s.zone_size(0, ZoneType::Hand);
+        cast(&mut s, "Slick Sequence");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        // `cast` moves the spell out of the library and into play.
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            hand + drawn,
+            "{shock_first}"
+        );
+    }
+}
+
+/// Steer Clear deals 4 only if a Mount was controlled as it was cast (CR
+/// 601.2i); a Mount that leaves in response still counts, and an ordinary
+/// creature that is not in combat is not a legal target.
+#[test]
+fn steer_clear_checks_for_a_mount_as_it_is_cast() {
+    use crate::support::play::attack_with;
+    use managym::flow::turn::StepKind;
+    for (mount, expected) in [(false, 2), (true, 4)] {
+        let mut s = crate::support::game::combat_priority_setup(&[
+            "Steer Clear",
+            "Shivan Dragon",
+            "Gilded Ghoda",
+        ]);
+        s.force_permanent_on_battlefield(1, "Gilded Ghoda");
+        let dragon = s.force_permanent_on_battlefield(0, "Shivan Dragon");
+        crate::support::game::clear_summoning_sickness(&mut s, dragon);
+        if mount {
+            s.force_permanent_on_battlefield(0, "Gilded Ghoda");
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, dragon);
+        s.set_player_mana_pool(0, "W");
+        cast(&mut s, "Steer Clear");
+        // The attacker is the only legal target, so it is chosen for us.
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        crate::support::play::pay_committed(&mut s);
+        settle(&mut s);
+        assert_eq!(damage_on(&s, dragon), expected, "mount={mount}");
+    }
+}
+
+/// Betrayal at the Vault: the first target deals damage equal to its power to
+/// each of two other targets (CR 115.3); the same creature cannot be both.
+#[test]
+fn betrayal_at_the_vault_damages_two_other_creatures() {
+    let mut s = five_color_setup(&["Betrayal at the Vault", "Autarch Mammoth", "Gray Ogre"]);
+    let mammoth = s.force_permanent_on_battlefield(0, "Autarch Mammoth");
+    let first = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let second = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Betrayal at the Vault");
+    assert!(s.choose_target(Target::Permanent(mammoth)));
+    assert!(!s.choose_target(Target::Permanent(mammoth)));
+    assert!(s.choose_target(Target::Permanent(first)));
+    assert!(!s.choose_target(Target::Permanent(first)));
+    assert!(s.choose_target(Target::Permanent(second)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert_eq!(damage_on(&s, mammoth), 0, "it deals damage, not takes it");
+}
+
+/// Trick Shot's 2 damage goes to an up-to-one *other* creature token (CR
+/// 115.3); a nontoken creature is not a legal second target.
+#[test]
+fn trick_shot_deals_six_to_a_creature_and_two_to_another_token() {
+    let mut s = five_color_setup(&["Trick Shot", "Autarch Mammoth", "Gray Ogre", "Rakish Crew"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let mammoth = s.force_permanent_on_battlefield(1, "Autarch Mammoth");
+    crate::support::play::enter_and_settle(&mut s, "Rakish Crew");
+    let token = s.battlefield_permanents_named(0, "Mercenary Token")[0];
+    cast(&mut s, "Trick Shot");
+    assert!(s.choose_target(Target::Permanent(mammoth)));
+    assert!(!s.choose_target(Target::Permanent(mammoth)));
+    assert!(
+        !s.choose_target(Target::Permanent(ogre)),
+        "ogre is no token"
+    );
+    assert!(s.choose_target(Target::Permanent(token)));
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Mercenary Token")
+        .is_empty());
+    assert!(s
+        .battlefield_permanents_named(1, "Autarch Mammoth")
+        .is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}
+
+/// Fleeting Reflection: hexproof, untap, and a Layer 1 copy of another
+/// creature that all end at the cleanup step (CR 613.1a).
+#[test]
+fn fleeting_reflection_hexproofs_untaps_and_copies_until_end_of_turn() {
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Fleeting Reflection", "Gray Ogre", "Autarch Mammoth"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let mammoth = s.force_permanent_on_battlefield(1, "Autarch Mammoth");
+    crate::support::play::tap(&mut s, ogre);
+    cast(&mut s, "Fleeting Reflection");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(!s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(mammoth)));
+    settle(&mut s);
+    assert!(!crate::support::inspect::tapped(&s, ogre));
+    assert!(crate::support::inspect::keywords(&s, ogre).has(Keyword::Hexproof));
+    assert_eq!(crate::support::inspect::observed(&s, ogre).power, 5);
+    s.advance_to_step(managym::flow::turn::StepKind::End);
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+    assert_eq!(crate::support::inspect::observed(&s, ogre).power, 2);
+}
+
+/// Fleeting Reflection with no second target still grants hexproof and untaps.
+#[test]
+fn fleeting_reflection_without_a_copy_target_still_untaps() {
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Fleeting Reflection", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::play::tap(&mut s, ogre);
+    cast(&mut s, "Fleeting Reflection");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(!crate::support::inspect::tapped(&s, ogre));
+    assert!(crate::support::inspect::keywords(&s, ogre).has(Keyword::Hexproof));
+    assert_eq!(crate::support::inspect::observed(&s, ogre).power, 2);
+}
+
+/// Quick Draw pumps your creature and strips first and double strike from
+/// every creature the targeted opponent controls.
+#[test]
+fn quick_draw_strips_first_and_double_strike_from_the_opponents_creatures() {
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+    };
+    let mut s = five_color_setup(&["Quick Draw", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        theirs,
+        Modification::AddKeywords(Keywords::of(&[Keyword::FirstStrike, Keyword::DoubleStrike])),
+    );
+    cast(&mut s, "Quick Draw");
+    assert!(s.choose_target(Target::Permanent(mine)));
+    target_opponent(&mut s);
+    settle(&mut s);
+    let keywords = crate::support::inspect::keywords(&s, theirs);
+    assert!(!keywords.has(Keyword::FirstStrike) && !keywords.has(Keyword::DoubleStrike));
+    assert!(crate::support::inspect::keywords(&s, mine).has(Keyword::FirstStrike));
+    assert_eq!(crate::support::inspect::observed(&s, mine).power, 3);
+}
+
+/// Bovine Intervention gives the destroyed permanent's controller an Ox, even
+/// when the target is indestructible and survives (it was still "destroyed").
+#[test]
+fn bovine_intervention_gives_its_controller_an_ox() {
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+    };
+    for indestructible in [false, true] {
+        let mut s = five_color_setup(&["Bovine Intervention", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        if indestructible {
+            crate::support::game::until_end_of_turn(
+                &mut s,
+                ogre,
+                Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+            );
+        }
+        cast(&mut s, "Bovine Intervention");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Ox Token").len(), 1);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Gray Ogre").len(),
+            usize::from(indestructible)
+        );
+        assert!(s.battlefield_permanents_named(0, "Ox Token").is_empty());
+    }
+}
+
+/// Consuming Ashes surveils only when the exiled creature's mana value was 3
+/// or less, read as it last existed (CR 608.2h).
+#[test]
+fn consuming_ashes_surveils_for_cheap_creatures_only() {
+    for (name, surveils) in [("Gray Ogre", true), ("Autarch Mammoth", false)] {
+        let mut s = five_color_setup(&["Consuming Ashes", name]);
+        let target = s.force_permanent_on_battlefield(1, name);
+        cast(&mut s, "Consuming Ashes");
+        assert!(s.choose_target(Target::Permanent(target)));
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(
+            s.action_space().kind == ActionSpaceKind::LookAndSelect,
+            surveils,
+            "{name}"
+        );
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, name).is_empty());
+    }
+}
+
+/// Desert's Due counts Deserts as it resolves and locks the amount in
+/// (CR 608.2h), so a later Desert changes nothing.
+#[test]
+fn deserts_due_counts_deserts_once_on_resolution() {
+    let mut s = five_color_setup(&[
+        "Desert's Due",
+        "Autarch Mammoth",
+        "Endless Sands",
+        "Scavenger Grounds",
+    ]);
+    let mammoth = s.force_permanent_on_battlefield(1, "Autarch Mammoth");
+    s.force_permanent_on_battlefield(0, "Endless Sands");
+    cast(&mut s, "Desert's Due");
+    assert!(s.choose_target(Target::Permanent(mammoth)));
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::observed(&s, mammoth).power, 5 - 3);
+    s.force_permanent_on_battlefield(0, "Scavenger Grounds");
+    assert_eq!(crate::support::inspect::observed(&s, mammoth).power, 5 - 3);
+}
+
+/// Failed Fording bounces only nonland permanents and surveils only if you
+/// control a Desert as it resolves.
+#[test]
+fn failed_fording_surveils_with_a_desert() {
+    for desert in [false, true] {
+        let mut s = five_color_setup(&["Failed Fording", "Gray Ogre", "Endless Sands", "Forest"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let forest = s.force_permanent_on_battlefield(1, "Forest");
+        if desert {
+            s.force_permanent_on_battlefield(0, "Endless Sands");
+        }
+        cast(&mut s, "Failed Fording");
+        assert!(!s.choose_target(Target::Permanent(forest)));
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(
+            s.action_space().kind == ActionSpaceKind::LookAndSelect,
+            desert,
+            "desert={desert}"
+        );
+        settle(&mut s);
+        assert_eq!(s.zone_size(1, ZoneType::Battlefield) > 0, true);
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    }
+}
+
+/// Neutralize the Guards shrinks exactly the targeted opponent's creatures and
+/// then surveils 2.
+#[test]
+fn neutralize_the_guards_shrinks_their_creatures_and_surveils() {
+    let mut s = five_color_setup(&["Neutralize the Guards", "Autarch Mammoth", "Gray Ogre"]);
+    let theirs = s.force_permanent_on_battlefield(1, "Autarch Mammoth");
+    let mine = s.force_permanent_on_battlefield(0, "Autarch Mammoth");
+    cast(&mut s, "Neutralize the Guards");
+    target_opponent(&mut s);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::observed(&s, theirs).power, 4);
+    assert_eq!(crate::support::inspect::observed(&s, mine).power, 5);
+}
+
+/// Outlaws' Fury pumps your team and, only if you control an outlaw as it
+/// resolves, exiles the top card so you may play it through your next turn.
+#[test]
+fn outlaws_fury_exiles_the_top_card_only_with_an_outlaw() {
+    for outlaw in [false, true] {
+        let mut s = five_color_setup(&["Outlaws' Fury", "Gray Ogre", "Swab Goblin", "Forest"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        if outlaw {
+            s.force_permanent_on_battlefield(0, "Swab Goblin");
+        }
+        let top = crate::support::game::pin_top(&mut s, &["Forest"])[0];
+        cast(&mut s, "Outlaws' Fury");
+        settle(&mut s);
+        assert_eq!(crate::support::inspect::observed(&s, ogre).power, 4);
+        assert_eq!(
+            zone_of(&s, now(&s, top)) == Some(ZoneType::Exile),
+            outlaw,
+            "outlaw={outlaw}"
+        );
+    }
+}
+
+/// Take the Fall gives -4/-0 with an outlaw and -1/-0 without, then draws.
+#[test]
+fn take_the_fall_shrinks_power_by_more_with_an_outlaw() {
+    for (outlaw, expected) in [(false, 4), (true, 1)] {
+        let mut s = five_color_setup(&["Take the Fall", "Autarch Mammoth", "Swab Goblin"]);
+        let mammoth = s.force_permanent_on_battlefield(1, "Autarch Mammoth");
+        if outlaw {
+            s.force_permanent_on_battlefield(0, "Swab Goblin");
+        }
+        let hand = s.zone_size(0, ZoneType::Hand);
+        cast(&mut s, "Take the Fall");
+        assert!(s.choose_target(Target::Permanent(mammoth)));
+        settle(&mut s);
+        assert_eq!(
+            crate::support::inspect::observed(&s, mammoth).power,
+            expected
+        );
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
     }
 }

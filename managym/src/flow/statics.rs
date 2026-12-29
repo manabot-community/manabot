@@ -2755,6 +2755,7 @@ impl Game {
         controller: PlayerId,
         who: Actor,
         predicate: &CardPredicate,
+        excluded: Option<ObjectId>,
         asker: Asker<'_>,
     ) -> usize {
         let turn = &self.state.turn;
@@ -2771,7 +2772,8 @@ impl Game {
                     + turn.casts.this_turn[seat.0]
                         .iter()
                         .filter(|&&cast| {
-                            self.recorded_cast_matches_predicate(cast, predicate, asker)
+                            Some(cast.object) != excluded
+                                && self.recorded_cast_matches_predicate(cast, predicate, asker)
                         })
                         .count()
             })

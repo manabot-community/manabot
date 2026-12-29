@@ -87,6 +87,7 @@ pub(crate) fn effect_value_witnesses(
         SpellsCastThisTurn { .. } => SpellsCastThisTurn {
             who: Actor::You,
             predicate: Box::new(CardPredicate::creature()),
+            another: false,
         }, "the number of creature spells you cast this turn";
         Fixed(..) => Fixed(7), "7";
         TimesAdditionalCostPaid(_) => TimesAdditionalCostPaid(AdditionalCostKind::AnyNumber), "the number of times the additional cost was paid";
