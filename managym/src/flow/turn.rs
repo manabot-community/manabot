@@ -1236,6 +1236,22 @@ impl TurnState {
             .count() as u32
     }
 
+    /// Reverse the unique (crewer, vehicle) pairs once for a whole battlefield.
+    /// Keep departed crewers and distinguish a returned Vehicle from its old appearance.
+    pub(crate) fn crewer_counts(
+        &self,
+        reads: super::history_reads::HistoryMask,
+    ) -> impl Fn(ObjectId) -> u32 {
+        let mut counts = crate::fast_hash::FastHashMap::default();
+        if reads.reads(super::history_reads::HistoryMask::CREWED) {
+            counts.reserve(self.crewed_this_turn.len());
+            for &(_, vehicle) in &self.crewed_this_turn {
+                *counts.entry(vehicle).or_insert(0) += 1;
+            }
+        }
+        move |vehicle| counts.get(&vehicle).copied().unwrap_or_default()
+    }
+
     /// The Vehicles `crewer` crewed this turn.
     pub fn crewed_vehicles(&self, crewer: ObjectId) -> impl Iterator<Item = ObjectId> + '_ {
         let start = self.crewed_this_turn.partition_point(|&(c, _)| c < crewer);

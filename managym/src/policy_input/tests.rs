@@ -6195,21 +6195,57 @@ fn input_projects_crewers_this_turn_when_the_roster_reads_it() {
             game.permanent_object(crewer).unwrap(),
         );
         game.state.turn.record_crew(crewer, vehicle);
-        // A crewer that has since left the battlefield still counts.
-        let departed = hand_card(&mut game, player, "Gray Ogre");
+        game.state.turn.record_crew(crewer, vehicle);
+        let other = game
+            .scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+            .unwrap();
+        let other = game.permanent_object(other).unwrap();
+        game.state.turn.record_crew(crewer, other);
+        // The departed crewer still counts, but its own crew history stays
+        // with the old appearance when it returns (CR 400.7).
+        let departed = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let departed = game.permanent_object(departed).unwrap();
         game.state.turn.record_crew(departed, vehicle);
+        game.state.turn.record_crew(crewer, departed);
+        let gone = game.move_object(departed, ZoneType::Graveyard);
+        let returned = game.move_object(gone, ZoneType::Battlefield);
         game.scenario_refresh_priority().unwrap();
+        let counts = game.state.turn.crewer_counts(game.history_reads());
+        for object in [vehicle, other, crewer, departed, returned] {
+            assert_eq!(
+                counts(object),
+                if reads {
+                    game.state.turn.crewers_of(object)
+                } else {
+                    0
+                }
+            );
+        }
+        let obs = Observation::for_player(&game, player);
+        for (rows, objects) in [
+            (&obs.agent_permanents, &[vehicle, crewer, returned][..]),
+            (&obs.opponent_permanents, &[other][..]),
+        ] {
+            assert_eq!(rows.len(), objects.len());
+            for (row, &object) in rows.iter().zip(objects) {
+                assert_eq!(row.crewers_this_turn, counts(object));
+            }
+        }
         for card_frames in [false, true] {
             let input = admitted_input(&game, card_frames);
-            let expected = fact(TextTerm::CrewersThisTurn, number(2));
-            let carriers = input
-                .nodes
-                .iter()
-                .filter(|node| {
-                    node.definition == Some(definition.0) && node.programs.contains(&expected)
-                })
-                .count();
-            assert_eq!(carriers, usize::from(reads), "reader present: {reads}");
+            for count in [1, 2] {
+                let expected = fact(TextTerm::CrewersThisTurn, number(count));
+                let carriers = input
+                    .nodes
+                    .iter()
+                    .filter(|node| {
+                        node.definition == Some(definition.0) && node.programs.contains(&expected)
+                    })
+                    .count();
+                assert_eq!(carriers, usize::from(reads), "reader present: {reads}");
+            }
         }
     }
 }

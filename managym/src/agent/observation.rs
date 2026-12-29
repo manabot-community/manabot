@@ -2373,6 +2373,7 @@ impl Observation {
         let ids = sides
             .into_iter()
             .flat_map(|player| game.iter_battlefield_including_phased_out(player));
+        let crewers = game.state.turn.crewer_counts(game.history_reads());
         let combat = CombatRow::project(game);
         let cant_be_blocked = game.blocking_restriction();
         let mut limits = [None; 2];
@@ -2393,6 +2394,7 @@ impl Observation {
                         combat.get(&perm_id).copied().unwrap_or_default()
                     },
                     cant_be_blocked(perm_id),
+                    crewers(permanent.object),
                     &mut limits[permanent.controller.0],
                 )
             });
@@ -2436,6 +2438,7 @@ impl Observation {
         cards.push(Self::card_data(game, id, zone, card, false, adds_types));
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn permanent_data(
         game: &Game,
         permanent: &Permanent,
@@ -2443,6 +2446,7 @@ impl Observation {
         viewer: Option<&View<'_>>,
         combat: CombatRow,
         cant_be_blocked_this_turn: bool,
+        crewers_this_turn: u32,
         limits: &mut Option<ActivationLimits>,
     ) -> PermanentData {
         let live = &game.state[permanent.object];
@@ -2748,14 +2752,7 @@ impl Observation {
             face_down,
             dealt_damage_this_turn: permanent.history.taken_this_turn(),
             damage_received_this_turn: turn.damage_received_by(permanent.object),
-            crewers_this_turn: if game
-                .history_reads()
-                .reads(crate::flow::history_reads::HistoryMask::CREWED)
-            {
-                turn.crewers_of(permanent.object)
-            } else {
-                0
-            },
+            crewers_this_turn,
             has_dealt_damage: permanent.history.dealt_damage(),
             has_dealt_damage_this_turn: permanent.history.dealt_this_turn(),
             tapped_this_turn: permanent.history.tapped_this_turn(),
@@ -4468,6 +4465,7 @@ mod characteristics_tests {
                             viewer,
                             CombatRow::default(),
                             false,
+                            game.state.turn.crewers_of(permanent.object),
                             &mut limits[permanent.controller.0],
                         ));
                     }
