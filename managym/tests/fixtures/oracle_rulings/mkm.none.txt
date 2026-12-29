@@ -33,3 +33,13 @@ mkm.break_out
 mkm.call_a_surprise_witness
 mkm.cerebral_confiscation
 mkm.macabre_reconstruction
+mkm.festerleech
+mkm.gearbane_orangutan
+mkm.goblin_maskmaker
+mkm.gravestone_strider
+mkm.griffnaut_tracker
+mkm.haazda_vigilante
+mkm.harried_dronesmith
+mkm.inside_source
+mkm.jaded_analyst
+mkm.kraul_whipcracker
