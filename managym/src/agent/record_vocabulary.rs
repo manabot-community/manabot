@@ -1019,7 +1019,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             LifeTotalCantChange, PayLifeToAddMana, ExileLibraryInsteadOfPayLife,
             CantActivatePowerUp, CantGainLife, CantDraw, CastOnlyFromHand, CantPlayFromHand, CastOnlyAsSorcery, CantCastOrActivateNonmana, CantCastOrActivate, HandRevealed,
             FirstCoinFlipWins, ReuseExhaustOnceEachTurn, ExtraPowerUpActivation, ExtraBoastActivation,
-            SeesOpponentsHands, ControlledWhileSearchingLibrary, SearchedCardsExiled, PayLifeForMana,
+            SeesOpponentsHands, LookAtOpponentFaceDownCreatures, ControlledWhileSearchingLibrary, SearchedCardsExiled, PayLifeForMana,
             CantLoseAndOpponentsCantWin, DamageLifeFloor,
             LoseLandTypes, Hexproof, Control,
             HasAbilitiesOfSource, AllCreatureTypes,

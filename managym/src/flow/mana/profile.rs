@@ -373,7 +373,6 @@ impl PaymentProfileBuilder {
             | Fading(_)
             | Reconfigure
             | LookAtLibraryTop
-            | LookAtOpponentFaceDownCreatures
             | RevealLibraryTop
             | Restriction(_)
             | CreatureRule { .. }
@@ -555,6 +554,7 @@ impl PaymentProfileBuilder {
             | CantCastOrActivateNonmana
             | HandRevealed
             | SeesOpponentsHands
+            | LookAtOpponentFaceDownCreatures
             | ControlledWhileSearchingLibrary
             | SearchedCardsExiled
             | SpendAnyManaToCast(_)

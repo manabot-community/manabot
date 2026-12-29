@@ -3363,7 +3363,7 @@
         "effects": [{"effect": "Surveil", "count": 2}, {"effect": "DrawCards", "count": 1}]
       }
     ],
-    "statics": ["LookAtOpponentFaceDownCreatures"],
+    "statics": [{"static": "PlayerHas", "modification": "LookAtOpponentFaceDownCreatures"}],
     "text_box": "You may look at face-down creatures your opponents control any time.\n{2}, Sacrifice this artifact: Surveil 2, then draw a card. (To surveil 2, look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)"
   },
   {

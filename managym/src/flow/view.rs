@@ -495,13 +495,13 @@ impl<'a> View<'a> {
         if !self.game.may_have_board_feature(BoardFeature::Visibility) {
             return false;
         }
-        let may_look = self.game.with_layer_board(|board| {
-            (0..self.game.state.players.len()).any(|seat| {
-                let seat = PlayerId(seat);
-                seat != permanent.controller
-                    && self.shares(seat)
-                    && board.play_rules[seat.0].look_at_opponent_face_down_creatures
-            })
+        let may_look = (0..self.game.state.players.len()).any(|seat| {
+            let seat = PlayerId(seat);
+            seat != permanent.controller
+                && self.shares(seat)
+                && self
+                    .game
+                    .player_has(seat, &Modification::LookAtOpponentFaceDownCreatures)
         });
         may_look
             && self

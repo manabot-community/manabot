@@ -555,9 +555,6 @@ pub(super) struct AlternativeGrant {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct PlayerPlayRules {
     pub library_top: LibraryTopAccess,
-    /// CR 708.5: this player may look at face-down creatures their
-    /// opponents control.
-    pub look_at_opponent_face_down_creatures: bool,
     pub cast_prohibitions: Vec<CastProhibition>,
     /// Creatures that pay {T} costs as though they had haste, per source.
     activation_haste: Vec<(CardPredicate, ObjectId)>,
@@ -1083,7 +1080,9 @@ impl Game {
             for effect in self.state.effects.as_slice() {
                 has_hand_reveal_effect |= matches!(
                     effect.modification,
-                    Modification::HandRevealed | Modification::SeesOpponentsHands
+                    Modification::HandRevealed
+                        | Modification::SeesOpponentsHands
+                        | Modification::LookAtOpponentFaceDownCreatures
                 );
                 arithmetic.add_effect(&effect.modification);
                 if let (
@@ -1190,9 +1189,6 @@ impl Game {
                     }
                     StaticAbility::RevealLibraryTop => {
                         permissions.library_top = LibraryTopAccess::Public;
-                    }
-                    StaticAbility::LookAtOpponentFaceDownCreatures => {
-                        permissions.look_at_opponent_face_down_creatures = true;
                     }
                     StaticAbility::CostModification(modifier) => {
                         for (seat, rules) in play_rules.iter_mut().enumerate() {

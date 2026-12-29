@@ -4450,9 +4450,6 @@ pub enum StaticAbility {
     },
     /// "You may look at the top card of your library any time" (CR 401.2).
     LookAtLibraryTop,
-    /// "You may look at face-down creatures your opponents control any
-    /// time" (CR 708.5).
-    LookAtOpponentFaceDownCreatures,
     /// Both players see the top card of this permanent's controller's library.
     RevealLibraryTop,
     /// "Equipped creature has \"...\"": an activated ability the creature
@@ -4858,7 +4855,6 @@ impl StaticAbility {
             | Self::Miracle(_)
             | Self::Suspend { .. }
             | Self::LookAtLibraryTop
-            | Self::LookAtOpponentFaceDownCreatures
             | Self::RevealLibraryTop
             | Self::AttachedSetsCharacteristics(_)
             | Self::KeywordGrant(_)

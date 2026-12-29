@@ -6382,6 +6382,9 @@ fn modification_sentence(
         Modification::ExtraBoastActivation => format!(
             "During their turn, {subject} may activate each boast ability one more time{until}"
         ),
+        Modification::LookAtOpponentFaceDownCreatures => format!(
+            "{subject} may look at face-down creatures their opponents control{until}"
+        ),
         Modification::SeesOpponentsHands => {
             format!("{subject} {} their opponents' hands{until}", verb("sees", "see"))
         }

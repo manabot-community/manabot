@@ -5234,6 +5234,31 @@
     "text_box": "When this creature enters, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")\nWhenever you draw your second card each turn, this creature gets +1/+1 and gains vigilance until end of turn."
   },
   {
+    "key": "mkm.lumbering_laundry",
+    "scryfall_id": "080ad039-1669-4735-9864-76f4c61fc59e",
+    "name": "Lumbering Laundry",
+    "mana_cost": "{5}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Golem"],
+    "power": 4,
+    "toughness": 5,
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"Players": "You"},
+            "modification": "LookAtOpponentFaceDownCreatures",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "statics": [{"Disguise": "{5}"}],
+    "text_box": "{2}: Until end of turn, you may look at face-down creatures you don't control any time.\nDisguise {5} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)"
+  },
+  {
     "key": "mkm.lush_portico",
     "scryfall_id": "c17816e8-28b1-4295-a637-efb0e5c18873",
     "name": "Lush Portico",

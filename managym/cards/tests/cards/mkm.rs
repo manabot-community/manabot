@@ -11803,3 +11803,66 @@ mod karlov_creatures_part3_choices {
         s.assert_life(1, 17);
     }
 }
+
+/// Lumbering Laundry: "{2}: Until end of turn, you may look at face-down
+/// creatures you don't control any time" (CR 708.5, 611.2c).
+mod lumbering_laundry {
+    use super::board;
+    use crate::support::{game::pin_top, play::activate, play::settle};
+    use managym::{
+        agent::observation::Observation,
+        flow::turn::StepKind,
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+
+    fn opponent_row_keys(s: &crate::support::game::Scenario, seat: usize) -> Vec<i32> {
+        Observation::for_player(s.game(), PlayerId(seat))
+            .opponent_permanents
+            .iter()
+            .filter(|row| row.characteristics.name.is_empty())
+            .map(|row| row.registry_key)
+            .collect()
+    }
+
+    #[test]
+    fn activation_reveals_opponent_face_down_creatures_until_end_of_turn_only_to_the_activator() {
+        let mut s = board(&["Lumbering Laundry", "Gray Ogre"]);
+        let laundry = s.force_permanent_on_battlefield(0, "Lumbering Laundry");
+        let theirs = pin_top(&mut s, &["Gray Ogre"]);
+        let printing = s.game().state[theirs[0]].definition_id;
+        let mine = pin_top(&mut s, &["Gray Ogre"]);
+        s.game_mut().manifest(theirs[0], PlayerId(1));
+        s.game_mut().manifest(mine[0], PlayerId(0));
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(
+            opponent_row_keys(&s, 0),
+            vec![-1],
+            "hidden before activating"
+        );
+
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, laundry, 0);
+        settle(&mut s);
+        assert_eq!(opponent_row_keys(&s, 0), vec![printing.0 as i32]);
+        assert_eq!(
+            opponent_row_keys(&s, 1),
+            vec![-1],
+            "the look is not symmetric"
+        );
+
+        // CR 611.2c: the effect covers a face-down creature entering later this turn.
+        let later = pin_top(&mut s, &["Gray Ogre"]);
+        s.game_mut().manifest(later[0], PlayerId(1));
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(opponent_row_keys(&s, 0).iter().all(|key| *key >= 0));
+
+        // The effect outlives its source, then ends with the turn (ruling 2023-02-04).
+        let object = s.game().state.permanents[laundry].as_ref().unwrap().object;
+        s.game_mut().move_object(object, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(opponent_row_keys(&s, 0).iter().all(|key| *key >= 0));
+
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert!(opponent_row_keys(&s, 0).iter().all(|key| *key == -1));
+    }
+}
