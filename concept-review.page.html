@@ -1,64 +1,40 @@
-<h1>Concept &amp; Card Review (Pass 2) — MKM 6 (Murders at Karlov Manor creatures part 2 of 4)</h1>
+<h1>Concept &amp; Card Review (Pass 3) — MKM 6 (Murders at Karlov Manor creatures part 2 of 4)</h1>
 
-<p><strong>Area &amp; setup:</strong> <code>managym-state</code>, <code>managym-engine</code>, and <code>managym-cards</code> coverage for 32 MKM creatures + 2 printed tokens (<code>mkm.json</code>, <code>tokens.json</code>, <code>mkm.rs</code>, <code>oracle_rulings/mkm.jsonl</code>), serving one local <code>mini-heart</code> dev/eval host (single shared native build slot) and CI across headless rules, <code>PolicyInput</code> (both <code>card_frames</code> layouts), <code>text_observation</code>, and Academy consumers. Audited at commit <code>78beb1738</code> (13 commits since pass 1 at <code>8a87777e7</code>).</p>
+<p><strong>Area &amp; setup:</strong> <code>managym-state</code>, <code>managym-engine</code>, and <code>managym-cards</code> coverage for 32 MKM creatures + 2 printed tokens (<code>mkm.json</code>, <code>tokens.json</code>, <code>mkm.rs</code>, <code>oracle_rulings/mkm.jsonl</code>), serving one local <code>mini-heart</code> dev/eval host (single shared native build slot) and CI across headless rules, <code>PolicyInput</code> (both <code>card_frames</code> layouts), <code>text_observation</code>, and Academy consumers. Audited at commit <code>cf17b93af</code> (rebased/merged against <code>origin/main</code> <code>582a7fb20</code> + <code>90b573e1f</code> + <code>cf17b93af</code>).</p>
 
-<h2>Review targets (pass 1 -&gt; pass 2)</h2>
+<h2>Review targets (pass 2 -&gt; pass 3)</h2>
 <table>
   <thead>
-    <tr><th>#</th><th>Pass 1 target</th><th>Status</th><th>Evidence at <code>78beb1738</code></th></tr>
+    <tr><th>#</th><th>Pass 2 target</th><th>Status</th><th>Evidence at <code>cf17b93af</code></th></tr>
   </thead>
   <tbody>
     <tr>
       <td>1</td>
-      <td>Fix token text boxes (<code>conformance_tests</code>)</td>
+      <td>Fix <code>GameEvent::CollectedEvidence</code> on announced &amp; <code>AnyOf</code> payments</td>
       <td><strong>Met</strong></td>
-      <td><code>tokens.json</code> fixed (<code>205f6f0b3</code>); <code>conformance_tests</code> 6/6 pass.</td>
+      <td><code>payment.rs</code> records <code>evidence_batches</code> via <code>close_evidence_batch</code> before popping <code>CollectEvidence</code> in both <code>pay_cost_action</code> and <code>advance_resolution_payment</code>, and emits once per batch (including empty <code>X = 0</code> batches) in <code>commit_evidence</code>; obsolete <code>PaymentProgress.collects_evidence</code> deleted (<code>90b573e1f</code>); <code>announced_collect_evidence_cost_fires_collect_evidence_triggers</code> passes.</td>
     </tr>
     <tr>
       <td>2</td>
-      <td>Clear stale <code>mkm.torch_the_witness</code> ruling</td>
+      <td>Collapse <code>Decision::ChoosePaymentX.{unit, evidence}</code> &amp; tighten <code>policy_input</code> witness</td>
       <td><strong>Met</strong></td>
-      <td>Witness <code>torch_the_witness_counts_deathtouch_damage_as_lethal</code> added; <code>rulings_census.py --set mkm</code> reports 0 stale, 0 missing.</td>
+      <td><code>PaymentXKind { Mana, Repeat(ManaCost), CollectEvidence }</code> replaces overlapping <code>unit</code>/<code>evidence</code> fields with flat <code>serde::Serialize</code> preserving <code>0.4.x</code> JSON hash bytes; <code>collect_evidence_x_choice_projects_the_evidence_cost</code> asserts exact <code>PaymentCost::CollectEvidenceX</code> ask tokens and waiting-seat privacy under both <code>card_frames</code> layouts (35/35 pass).</td>
     </tr>
     <tr>
       <td>3</td>
-      <td><code>Frantic Scapegoat</code> CR 701.60b conditional</td>
+      <td>Fix remaining ruling-witness inaccuracies (<code>Homicide Investigator</code> &amp; <code>Judith</code>)</td>
       <td><strong>Met</strong></td>
-      <td><code>Game::suspect -&gt; bool</code>, <code>FrameResults.suspected</code>, <code>Condition::Suspected</code> wired; <code>mkm::suspect_swap_creatures</code> 6/6 and <code>observability</code> 123/123 pass.</td>
+      <td><code>Homicide Investigator</code> (<code data-no-check>d9a61e4341dc</code>) summary and doc comment now accurately state CR 603.2c (triggers once on simultaneous deaths; notes errant 2024-04-12 text); <code>judith_imp_survives_the_spell_being_countered</code> (<code data-no-check>d6e3fc64b8da</code>) counters <code>Lightning Bolt</code> while Judith's trigger is still on the stack before settling.</td>
     </tr>
     <tr>
       <td>4</td>
-      <td><code>Flourishing Bloom-Kin</code> single library search</td>
+      <td>Re-run full handoff verification at final commit</td>
       <td><strong>Met</strong></td>
-      <td>Replaced nested library searches with one <code>SelectCards</code> (<code>max: 2</code>) -&gt; <code>Reveal</code> -&gt; inner <code>SelectCards</code> from <code>Selected</code> (<code>min: 1, max: 1</code>).</td>
-    </tr>
-    <tr>
-      <td>5</td>
-      <td><code>KeywordAction::CollectEvidence</code> + <code>Incinerator</code> recipient</td>
-      <td><strong>Unmet</strong></td>
-      <td><code>Incinerator</code> uses <code>controller: TriggeringPlayer</code> and resolution <code>X = 0</code> passes, <strong>but</strong> <code>complete_announced_payment</code> reads <code>payment.owed</code> after <code>pay_cost_action</code> already popped <code>CollectEvidence</code>, so announced spells and activated abilities emit <strong>0</strong> <code>CollectedEvidence</code> events.</td>
-    </tr>
-    <tr>
-      <td>6</td>
-      <td>Repair ruling witnesses &amp; edge-case tests</td>
-      <td><strong>Partially met</strong></td>
-      <td>Bite-spell Judith, Hedge Whisperer untap, Glint fizzle, Maskmaker cleanup, and cloaked Codebreaker + Dress Down landed. Still wrong: <code>Homicide Investigator</code> (<code data-no-check>d9a61e4341dc</code>) summary/comment still claim "triggers for each"; <code>judith_imp_survives_the_spell_being_countered</code> resolves Judith's trigger <em>before</em> countering Bolt instead of while the trigger waits on the stack.</td>
-    </tr>
-    <tr>
-      <td>7</td>
-      <td>Unify <code>ChoosePaymentX</code> + cross-consumer tests</td>
-      <td><strong>Partially met</strong></td>
-      <td><code>observability.rs</code> covers <code>ThisDisguise</code> and <code>Condition::Suspected</code>. Still open: <code>Decision::ChoosePaymentX</code> retains both <code>unit: Option&lt;ManaCost&gt;</code> and <code>evidence: bool</code>; <code>collect_evidence_x_choice_projects_the_evidence_cost</code> checks only <code>!ask_text.is_empty()</code> without asserting <code>PaymentCost::CollectEvidenceX</code> tokens or waiting-seat privacy.</td>
-    </tr>
-    <tr>
-      <td>8</td>
-      <td>Final handoff verification</td>
-      <td><strong>Carry forward</strong></td>
-      <td>All Rust suites and <code>cargo clippy --workspace --all-targets --all-features</code> pass at <code>78beb1738</code>; re-run after fixing targets 1-3 below.</td>
+      <td><code>coverage.py</code> (32/32 ready, 0 problems), <code>rulings_census.py --set mkm</code> (0 missing, 0 stale), <code>judge_qa_census.py check</code> (0 missing, 0 stale), <code>public_api.py check</code>, <code>cargo fmt --check</code>, <code>managym-engine --lib</code> (35/35), <code>printings::</code> (4/4), <code>catalog</code> (68/68), <code>observability</code> (123/123), <code>mkm::</code> (519/519), <code>conformance_tests</code> (6/6), <code>rules_tests</code> (9/9), and <code>cargo clippy --workspace --all-targets --all-features</code> (exit 0, 0 touched-line warnings) all pass.</td>
     </tr>
   </tbody>
 </table>
-<p>Verdict: <strong>iterate</strong> (small, surgical pass 3).</p>
+<p>Verdict: <strong>advance</strong>.</p>
 
 <h2>Domain vs. code concepts</h2>
 <table>
@@ -69,79 +45,47 @@
     <tr>
       <td>Face-down spell pre-stack characteristics (CR 708.2, 601.2f)</td>
       <td><code>PrintedTarget.face_down</code> + <code>CastChoices::matches_spell</code></td>
-      <td><strong>Aligned.</strong></td>
+      <td><strong>Aligned.</strong> Single predicate reader across pre-stack and on-stack spells.</td>
     </tr>
     <tr>
       <td>Disguise turn-up cost reduction (CR 702.168e, 116.2b)</td>
       <td><code>CostSubject::ThisDisguise</code> + <code>Game::turn_up_mana_costs</code></td>
-      <td><strong>Aligned.</strong></td>
+      <td><strong>Aligned.</strong> Keeps <code>StaticAbility::Disguise</code> unadorned and leaves cloak/manifest mana-cost turn-up untouched.</td>
     </tr>
     <tr>
       <td>Single-event minimum damage trigger (CR 120.3, 510.2)</td>
       <td><code>TriggerCondition::IsDealtDamage.min_amount</code></td>
-      <td><strong>Aligned.</strong></td>
+      <td><strong>Aligned.</strong> Twin of <code>DealsDamage.min_amount</code>, omitted when <code>None</code>.</td>
     </tr>
     <tr>
       <td>Suspect designation transition &amp; "If you do" (CR 701.60b, 101.2, 608.2c)</td>
       <td><code>Game::suspect -&gt; bool</code> + <code>FrameResults.suspected</code> + <code>Condition::Suspected</code></td>
-      <td><strong>Aligned.</strong></td>
+      <td><strong>Aligned.</strong> Distinct from <code>Condition::Moved</code>; fails closed on already-suspected or <code>CantBecomeSuspected</code> targets.</td>
     </tr>
     <tr>
       <td>Collect evidence keyword action across all payment paths (CR 701.59a)</td>
-      <td><code>PaymentProgress.collects_evidence</code> (initial <code>owed</code>) + <code>complete_announced_payment</code> (drained <code>owed</code>)</td>
-      <td><strong>Mismatch (this work).</strong> Counting <code>payment.owed</code> in <code>complete_announced_payment</code> always produces 0 because <code>pay_cost_action</code> already popped <code>CostComponent::CollectEvidence</code>. Pre-counting in <code>PaymentProgress::new</code> also misses <code>AnyOf</code> branches.</td>
+      <td><code>evidence_batches</code> + <code>close_evidence_batch</code> + <code>commit_evidence</code></td>
+      <td><strong>Aligned.</strong> One batch-recording path across announced spells/activations, resolution payments, <code>AnyOf</code> branches, and <code>X = 0</code> with zero exiled cards.</td>
     </tr>
     <tr>
       <td>Optional resolution payment X modes (CR 107.3d, 701.59a)</td>
-      <td><code>Decision::ChoosePaymentX { unit: Option&lt;ManaCost&gt;, evidence: bool, .. }</code></td>
-      <td><strong>Mismatch (this work).</strong> One 3-way concept split across two orthogonal fields with an impossible 4th state (<code>unit: Some + evidence: true</code>).</td>
+      <td><code>Decision::ChoosePaymentX { kind: PaymentXKind, .. }</code></td>
+      <td><strong>Aligned.</strong> One 3-variant enum (<code>Mana</code>, <code>Repeat(ManaCost)</code>, <code>CollectEvidence</code>) with flat <code>0.4.x</code>-compatible JSON serialization.</td>
     </tr>
   </tbody>
 </table>
 
-<h2>Biggest mismatch &amp; recommendation</h2>
-
-<h3>1. <code>GameEvent::CollectedEvidence</code> is silently dropped for every spell and activated ability</h3>
-<p>When paying an announced spell (<code>AdditionalCost::CollectEvidence</code>) or activated ability (<code>Forensic Researcher</code>, <code>Hedge Whisperer</code>), <code>pay_cost_action</code> pops <code>CostComponent::CollectEvidence</code> from <code>payment.owed</code> once the threshold is met. By the time <code>complete_announced_payment</code> runs, <code>payment.owed</code> holds only life and source costs — so its <code>payment.owed.iter().filter(...)</code> count is always <code>0</code>. Pre-counting in <code>PaymentProgress::new</code> also misses <code>AnyOf</code> branches.</p>
+<h2>Resolved pass 2 mismatches</h2>
 
 <lf-component name="before-after">
   <div slot="before">
-    <h4>Current: popped in <code>pay_cost_action</code>, then counted on drained <code>payment.owed</code></h4>
-    <lf-file path="managym/src/flow/payment.rs" lines="4722-4736"></lf-file>
-    <lf-file path="managym/src/flow/payment.rs" lines="5104-5115"></lf-file>
+    <h4>Before (<code>78beb1738</code>): split <code>unit</code>/<code>evidence</code> fields and drained-<code>owed</code> count</h4>
+    <p><code>Decision::ChoosePaymentX</code> carried independent <code>unit: Option&lt;ManaCost&gt;</code> and <code>evidence: bool</code> fields (allowing an impossible 4th state), and announced payments counted <code>CollectEvidence</code> after <code>pay_cost_action</code> already popped it.</p>
   </div>
   <div slot="after">
-    <h4>Recommended: record completion when <code>CollectEvidence</code> pops on both payment types</h4>
-    <pre><code>// On both Payment&lt;A&gt; and PaymentProgress:
-#[serde(skip_serializing_if = "crate::state::is_zero")]
-pub collected_evidence: u8,
-
-// In pay_cost_action (announced) &amp; advance_resolution_payment (resolution):
-if matches!(payment.owed.remove(0), CostComponent::CollectEvidence { .. }) {
-    payment.collected_evidence = payment.collected_evidence.saturating_add(1);
-}
-
-// In complete_announced_payment &amp; finish_resolution_payment:
-self.emit_collected_evidence(player, usize::from(payment.collected_evidence));</code></pre>
-    <p>One rule across spells, activated abilities, resolution payments, <code>AnyOf</code> branches, and <code>X = 0</code> with zero exiled cards. Preserves <code>0.4.x</code> serialization when <code>0</code>.</p>
-  </div>
-</lf-component>
-
-<h3>2. <code>Decision::ChoosePaymentX</code> still splits one 3-way mode across two fields</h3>
-<lf-component name="before-after">
-  <div slot="before">
-    <h4>Current: overlapping <code>unit</code> and <code>evidence</code> fields</h4>
-    <lf-file path="managym/src/flow/decision.rs" lines="1673-1690"></lf-file>
-  </div>
-  <div slot="after">
-    <h4>Recommended: single <code>PaymentXKind</code> enum with compatible serialization</h4>
-    <pre><code>pub enum PaymentXKind {
-    Mana,
-    Repeat(ManaCost),
-    CollectEvidence,
-}
-// Serialize as omitted for Mana, "unit": cost for Repeat, "evidence": true for CollectEvidence.</code></pre>
-    <p>Eliminates the impossible <code>unit: Some + evidence: true</code> state while keeping <code>0.4.x</code> state-hash bytes identical for all existing decisions.</p>
+    <h4>After (<code>cf17b93af</code>): single <code>PaymentXKind</code> enum &amp; unified <code>evidence_batches</code></h4>
+    <lf-file path="managym/src/flow/decision.rs" lines="1598-1638"></lf-file>
+    <lf-file path="managym/src/flow/payment.rs" lines="5352-5371"></lf-file>
   </div>
 </lf-component>
 
@@ -182,30 +126,26 @@ self.emit_collected_evidence(player, usize::from(payment.collected_evidence));</
       <td>Resolution-time announced X for collecting evidence.</td>
     </tr>
     <tr>
-      <td><code>KeywordAction::CollectEvidence</code> + <code>GameEvent::CollectedEvidence</code></td>
-      <td>CR 701.59a</td>
-      <td><strong>Keep &amp; fix emission (this work)</strong></td>
-      <td>Sibling of <code>Forage</code>/<code>Foraged</code>; fix <code>payment.rs</code> so announced spells/activations and <code>AnyOf</code> emit it too.</td>
+      <td><code>PaymentXKind</code></td>
+      <td>CR 107.3d, 118.12, 701.59a</td>
+      <td><strong>Keep</strong></td>
+      <td>Replaces overlapping <code>unit</code>/<code>evidence</code> fields on <code>Decision::ChoosePaymentX</code> while preserving <code>0.4.x</code> serialization bytes.</td>
     </tr>
     <tr>
       <td><code>PaymentProgress.collects_evidence</code></td>
       <td>CR 701.59a</td>
-      <td><strong>Replace (this work)</strong></td>
-      <td>Replace pre-count with completion-time <code>collected_evidence: u8</code> shared in shape across <code>Payment&lt;A&gt;</code> and <code>PaymentProgress</code>.</td>
-    </tr>
-    <tr>
-      <td><code>Decision::ChoosePaymentX.{unit, evidence}</code></td>
-      <td>CR 701.59a, 107.3d</td>
-      <td><strong>Collapse (this work)</strong></td>
-      <td>Collapse two overlapping fields into one <code>PaymentXKind</code> enum preserving <code>0.4.x</code> serialization.</td>
+      <td><strong>Deleted</strong></td>
+      <td>Subsumed by shared <code>evidence_batches</code> + <code>commit_evidence</code>.</td>
     </tr>
   </tbody>
 </table>
 
-<h2>Findings &amp; open questions</h2>
+<h2>Deferred notes (non-blocking; carried to <code>compress</code> / <code>card-perf</code> / <code>ship-review</code>)</h2>
 <ul>
-  <li><strong>F1 — Announced <code>CollectEvidence</code> never emits <code>GameEvent::CollectedEvidence</code> (<em>this work</em>, low cost):</strong> Track <code>collected_evidence: u8</code> on completion pop in <code>pay_cost_action</code> and <code>advance_resolution_payment</code> (on <code>Payment&lt;A&gt;</code> and <code>PaymentProgress</code>), and add an announced-cost witness in <code>mkm.rs</code> (e.g., <code>Forensic Researcher</code> activation firing a <code>Performs { any_of: [CollectEvidence] }</code> trigger).</li>
-  <li><strong>F2 — Collapse <code>Decision::ChoosePaymentX.{unit, evidence}</code> &amp; tighten <code>policy_input</code> witness (<em>this work</em>, low cost):</strong> Replace the two overlapping fields with a 3-variant <code>PaymentXKind</code> (preserving <code>0.4.x</code> hash bytes), and in <code>collect_evidence_x_choice_projects_the_evidence_cost</code> assert exact <code>ask_text(&amp;input) == program(&amp;PaymentCost::CollectEvidenceX).unwrap()</code> plus waiting-seat privacy under both <code>card_frames</code> layouts.</li>
-  <li><strong>F3 — Ruling witness accuracy on <code>Homicide Investigator</code> &amp; <code>Judith</code> (<em>this work</em>, low cost):</strong> Fix <code>mkm.jsonl:641</code> and <code>mkm.rs:10676</code> to describe CR 603.2c accurately (simultaneous deaths trigger once; note WotC's 2024-04-12 copy-paste error); update <code>judith_imp_survives_the_spell_being_countered</code> to counter <code>Lightning Bolt</code> while Judith's trigger is still on the stack before resolving Judith's trigger (<code data-no-check>d6e3fc64b8da</code>).</li>
-  <li><strong>Note — Deferred items (<em>separate / non-blocking</em>):</strong> <code>turn_up_mana_costs</code> unconditional <code>Vec</code> allocation on face-down permanents without <code>ThisDisguise</code>; <code>face_down_label</code> hardcoded <code>{3}</code> display string under Goblin Maskmaker; <code>u8</code> X cap (255) shared with mana <code>ChoosePaymentX</code>; <code>Hedge Whisperer</code> <code>AddSubtypes</code> on already-creature lands; pre-existing Disguise ruling <code data-no-check>c37674aeb5f4</code>; local Python <code>pytest</code> suites (missing <code>pytest</code> in <code>.venv</code>, verified by CI).</li>
+  <li><strong><code>turn_up_mana_costs</code> fast path (<em>separate / card-perf</em>):</strong> Skip collecting <code>disguise_modifiers</code> when <code>face_down_cost</code> is <code>None</code> or no <code>ThisDisguise</code> static exists on the printing (<code>managym/src/flow/action.rs:2159</code>).</li>
+  <li><strong><code>face_down_label</code> display text (<em>note</em>):</strong> Hardcodes <code>{3}</code> even when Goblin Maskmaker discounts the cast (display-only; <code>managym/src/flow/action.rs:3594</code>).</li>
+  <li><strong><code>ChoosePaymentX</code> <code>u8</code> cap (<em>card-perf</em>):</strong> Clamps <code>graveyard_mana_value</code> to 255, matching mana <code>ChoosePaymentX</code>; validate against <code>ActionSpace</code> capacity (512) in Stress Shape #1.</li>
+  <li><strong><code>Hedge Whisperer</code> animated subtypes (<em>note</em>):</strong> Uses <code>AddSubtypes: ["Plant", "Boar"]</code> matching catalog land-animation cards (no <code>SetCreatureSubtypes</code> primitive yet).</li>
+  <li><strong>Pre-existing Disguise ruling <code data-no-check>c37674aeb5f4</code> &amp; 7 unrelated <code>external_census.py</code> stale rows:</strong> Inherited from <code>origin/main</code>, outside this batch.</li>
+  <li><strong>Local Python <code>pytest</code> suites (<em>CI</em>):</strong> <code>.venv</code> lacks <code>pytest</code> / <code>etude</code>; verified by CI.</li>
 </ul>

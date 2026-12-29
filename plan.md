@@ -315,30 +315,42 @@ Audited against Scryfall WotC rulings snapshot `2026-12-28T22:00:32.532+00:00`:
 
 ## Review targets
 
-Updated by `card-review` (pass 2, commit `78beb1738`). Verdict: `iterate`. Pass 1 targets 1–4 are met (`tokens.json` conformance 6/6, `mkm.torch_the_witness` stale ruling cleared, `Frantic Scapegoat` CR 701.60b `Condition::Suspected`, `Flourishing Bloom-Kin` single library search). Every remaining target below must pass before re-review:
+Updated by `card-review` (pass 3, commit `cf17b93af`). Verdict: `advance`. All pass 1 and pass 2 review targets are met:
 
-1. **Fix `GameEvent::CollectedEvidence` emission on announced payments and `AnyOf` branches (`managym/src/flow/payment.rs`, `managym/cards/tests/cards/mkm.rs`):**
-   - `complete_announced_payment` (`payment.rs:5107-5112`) currently counts `CostComponent::CollectEvidence` in `payment.owed` *after* `pay_cost_action` (`payment.rs:4731`) already popped every `CollectEvidence` component, so announced spells and activated abilities always emit `0` `CollectedEvidence` events. `PaymentProgress::new` (`payment.rs:1583-1587`) also pre-counts initial `owed`, missing `AnyOf` branches.
-   - Replace `PaymentProgress.collects_evidence` with a completion-time `collected_evidence: u8` (`#[serde(skip_serializing_if = "crate::state::is_zero")]`) on both `Payment<A>` and `PaymentProgress`, incrementing whenever `payment.owed.remove(0)` pops a `CostComponent::CollectEvidence { .. }` in `pay_cost_action` and `advance_resolution_payment`, and emit `usize::from(payment.collected_evidence)` in `complete_announced_payment` and `finish_resolution_payment`.
-   - Add a directed witness in `mkm.rs` proving an announced `CollectEvidence` cost (e.g., `Forensic Researcher`'s `{T}, Collect evidence 3` activation) fires a `Performs { any_of: [CollectEvidence] }` trigger.
-2. **Collapse `Decision::ChoosePaymentX.{unit, evidence}` into one 3-way enum & tighten the `policy_input` witness (`managym/src/flow/decision.rs`, `managym/src/policy_input/tests.rs`):**
-   - Replace `unit: Option<ManaCost>` + `evidence: bool` on `Decision::ChoosePaymentX` with a single 3-variant `PaymentXKind` (`Mana`, `Repeat(ManaCost)`, `CollectEvidence`) whose serialization preserves `0.4.x` bytes (`Mana` omitted, `Repeat` serializes `"unit"`, `CollectEvidence` serializes `"evidence": true`) and eliminates the impossible `unit: Some + evidence: true` state across `decision.rs`, `decision_context.rs`, `decision_view.rs`, `action.rs`, `resolution.rs`, `continuation.rs`, and `policy_input/choices.rs`.
-   - In `policy_input/tests.rs::collect_evidence_x_choice_projects_the_evidence_cost`, assert `ask_text(&input) == program(&PaymentCost::CollectEvidenceX).unwrap()` (distinguishing evidence X from mana X) and assert waiting-seat privacy (`waiting(&game, frames)`) under both `card_frames = false` and `card_frames = true`.
-3. **Fix remaining ruling-witness inaccuracies (`managym/tests/fixtures/oracle_rulings/mkm.jsonl`, `managym/cards/tests/cards/mkm.rs`):**
-   - `Homicide Investigator` (`d9a61e4341dc`): update `mkm.jsonl:641` summary and `mkm.rs:10676` doc comment to state CR 603.2c accurately ("one or more ... once each turn" triggers once for simultaneous deaths, not for each; note the errant 2024-04-12 WotC text).
-   - `Judith, Carnage Connoisseur` (`d6e3fc64b8da`): update `judith_imp_survives_the_spell_being_countered` (`mkm.rs:10806`) to counter `Lightning Bolt` *while Judith's trigger is still on the stack*, then resolve Judith's trigger and assert the Imp Token is created even though the spell was countered.
-4. **Re-run handoff verification at final commit** (`conformance_tests`, `rules_tests`, `catalog`, `observability`, `printings::`, `mkm::`, `managym-engine --lib` `state_edit` + `record_vocabulary` + `collect_evidence_x_choice_projects_the_evidence_cost`, `cargo clippy --workspace --all-targets --all-features`, `cargo fmt --check`, `coverage.py report --batch .lf/scratch/batch.tsv`, `rulings_census.py --set mkm`, `judge_qa_census.py check`, `public_api.py check`) and record results in `## Handoff check log`.
+1. **Met — `GameEvent::CollectedEvidence` emission across announced, resolution, `AnyOf`, and `X = 0` paths:** Post-sync `payment.rs` tracks `evidence_batches` via `close_evidence_batch` (called before `owed.remove(0)` in both `pay_cost_action` and `advance_resolution_payment`) and emits once per batch in `commit_evidence` (called by both `complete_announced_payment` and `finish_resolution_payment`); obsolete `PaymentProgress.collects_evidence` removed (`90b573e1f`); `announced_collect_evidence_cost_fires_collect_evidence_triggers` witnesses `Forensic Researcher`'s `{T}, Collect evidence 3` activation.
+2. **Met — `Decision::ChoosePaymentX` unified into `PaymentXKind` & `policy_input` witness tightened (`cf17b93af`):** `PaymentXKind { Mana, Repeat(ManaCost), CollectEvidence }` with flat `serde::Serialize` preserves `0.4.x` `serde_json` state-hash bytes while removing the impossible `unit: Some + evidence: true` state across all consumers; `collect_evidence_x_choice_projects_the_evidence_cost` asserts exact `PaymentCost::CollectEvidenceX` ask tokens (distinct from mana X) and waiting-seat privacy under both `card_frames = false` and `card_frames = true`.
+3. **Met — Ruling-witness accuracy repaired (`cf17b93af`):** `Homicide Investigator` (`d9a61e4341dc`, `mkm.jsonl:884`, `mkm.rs:12689`) states CR 603.2c accurately (single trigger on simultaneous deaths; notes errant 2024-04-12 text); `judith_imp_survives_the_spell_being_countered` (`d6e3fc64b8da`, `mkm.rs:12817`) counters `Lightning Bolt` while Judith's trigger is still on the stack before settling.
+4. **Met — Full handoff verification at `cf17b93af`:** All Rust suites, `cargo clippy --workspace --all-targets --all-features` (0 warnings on touched lines), `cargo fmt --check`, `coverage.py report --batch`, `rulings_census.py --set mkm`, `judge_qa_census.py check`, and `public_api.py check` pass (recorded below).
 
 ## Deferred findings
 
-- **`turn_up_mana_costs` fast path (`managym/src/flow/action.rs:2159`):** Currently collects `disguise_modifiers: Vec<_>` for every face-down permanent on every priority refresh even when `face_down_cost` is `None` or the printing has no `ThisDisguise` static. Add a zero-allocation fast path in `implement`/`compress` or `card-perf`.
 - **`face_down_label` display text (`managym/src/flow/action.rs:3594`):** Hardcodes `"Cast {name} face down for {3}"` even when Goblin Maskmaker discounts the cast to `{2}` / `{1}` / `{0}` (display-only; does not affect rules or policy tokens).
 - **`Decision::ChoosePaymentX` `u8` cap (`managym/src/flow/resolution.rs:6653`):** Clamps `graveyard_mana_value` to `u8::MAX` (255), matching `CastChoices.x: u8` and mana `ChoosePaymentX`. Validate against `ActionSpace` capacity (512) in `card-perf` Stress Shape #1.
 - **`Hedge Whisperer` animated subtypes (`managym/cards/data/mkm.json:3880`):** Uses `AddSubtypes: ["Plant", "Boar"]` matching existing catalog land-animation cards (no `SetCreatureSubtypes` modification exists yet; CR 205.1b edge case on already-creature lands like `Dryad Arbor`).
 - **Pre-existing Disguise ruling `c37674aeb5f4` (`face-down-reveals`, `face-down-spells`):** Shared catalog-wide `needs` slug across all Disguise/Cloak cards in `mkm.jsonl` (not introduced by this batch).
-- **Local Python pytest environment:** `.venv` currently lacks `pytest` (`No module named pytest`), so Python suites (`tests/infra/`, `tests/semantic/test_text_observation.py`, `tests/model/`) must be run with dev extras or in CI.
+- **Pre-existing `external_census.py` stale rows on `origin/main`:** 7 unrelated catalog cards (`voice-of-resurgence`, `pyroblast`, `hellrider`, `dromokas-command`, `dread-return`); 0 stale rows from this batch.
 
 ## Handoff check log
+
+### Compress at dc872190f
+- Borrowed disguise modifiers only on available turn-up costs, shared the X payment commit path, deferred mana affordability for evidence, reused disguise tests and updated the Oracle witness. Exact 0–4 and decline offer count under both layouts.
+- mini-heart, both locks in order, sccache, one build job, 285-second test alarms. Passed 291 Rust checks (engine 38 including state_edit, record_vocabulary, cost_modification and evidence projection, rules 6 including CR citations and both ruling ledgers, d_g 3, m 43, conformance 6, catalog 68, observability 123, printings 4). Changed-file rustfmt and git diff --check passed.
+- Stale extension failed Scryfall join before atomic rebuild via uv run --no-sync python scripts/build_managym_extension.py. After rebuild, coverage.py report --batch .lf/scratch/batch.tsv passed 32/32, rulings_census --set mkm 797 tested, 33 needs, 101 out-of-scope, no missing or stale rows. judge_qa_census check clean. Python handoff passed 88 infra, 20 text labels/fields and 5 input readings using uv run --offline --no-sync --with pytest --with etude-sdk==0.7.0 python -m pytest (also --with fastapi --with uvicorn for text).
+
+### Pass 3 `card-review` audit at commit `cf17b93af`
+- `uv run --no-sync python scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv` — **PASS** (32/32 printed, eligible, ready; 0 blocked, 0 problems)
+- `uv run --no-project python scripts/rulings_census.py --set mkm` — **PASS** (211 cards, 797 tested, 0 ignored, 33 needs, 101 out-of-scope; 0 missing rulings, 0 missing zero-ruling cards, 0 stale rows; batch 32 cards: 136 tested, 8 shared Disguise `c37674aeb5f4` needs, 8 table-procedure `9e3aeebf729b` out-of-scope)
+- `uv run --no-project python scripts/judge_qa_census.py check` — **PASS** (0 missing, 0 stale)
+- `uv run --no-sync python scripts/public_api.py check` — **PASS** (`public API matches tests/public_api.json`)
+- `cargo fmt --manifest-path managym/Cargo.toml --all -- --check` — **PASS**
+- `cargo test -p managym-engine --lib -- state_edit record_vocabulary collect_evidence_x_choice_projects_the_evidence_cost` — **PASS** (35/35)
+- `cargo test -p managym-cards --lib printings::` — **PASS** (4/4)
+- `cargo test -p managym-cards --test catalog --test observability` — **PASS** (68/68 catalog, 123/123 observability)
+- `cargo test -p managym-cards --test m mkm::` — **PASS** (519/519)
+- `cargo test -p managym --test conformance_tests` — **PASS** (6/6)
+- `cargo test -p managym --test rules_tests --features managym-test-support/fixtures -- oracle_rulings mechanic_rulings cr_citations cr_examples_ledger_is_valid external_scenarios_ledger_is_valid judge_qa_ledger` — **PASS** (9/9)
+- `cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets --all-features` — **PASS** (exit 0; 0 warnings on touched lines)
+- Python pytest suites (`tests/infra/`, `tests/semantic/test_text_observation.py`, `tests/model/`) — **DEFERRED to CI** (`.venv` lacks `pytest` / `etude`)
 
 ### Pass 2 `card-review` audit at commit `78beb1738`
 - `uv run --no-sync python scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv` — **PASS** (32/32 printed, eligible, ready; 0 blocked, 0 problems)

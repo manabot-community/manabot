@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept &amp; Card Review (Pass 2) — MKM 6 (Murders at Karlov Manor creatures part 2 of 4)</title>
+<title>Concept &amp; Card Review (Pass 3) — MKM 6 (Murders at Karlov Manor creatures part 2 of 4)</title>
 <style>
 /* Written by scripts/theme_catalogue.py from Loopflow Light and Loopflow Dark. Do not edit.
  * Override individual properties in .lf/theme.css. */
@@ -1151,67 +1151,43 @@ button.lf-mark-number {
 </head>
 <body>
 <main class="lf-page">
-<h1>Concept &amp; Card Review (Pass 2) — MKM 6 (Murders at Karlov Manor creatures part 2 of 4)</h1>
+<h1>Concept &amp; Card Review (Pass 3) — MKM 6 (Murders at Karlov Manor creatures part 2 of 4)</h1>
 
-<p><strong>Area &amp; setup:</strong> <code>managym-state</code>, <code>managym-engine</code>, and <code>managym-cards</code> coverage for 32 MKM creatures + 2 printed tokens (<code>mkm.json</code>, <code>tokens.json</code>, <code>mkm.rs</code>, <code>oracle_rulings/mkm.jsonl</code>), serving one local <code>mini-heart</code> dev/eval host (single shared native build slot) and CI across headless rules, <code>PolicyInput</code> (both <code>card_frames</code> layouts), <code>text_observation</code>, and Academy consumers. Audited at commit <code>78beb1738</code> (13 commits since pass 1 at <code>8a87777e7</code>).</p>
+<p><strong>Area &amp; setup:</strong> <code>managym-state</code>, <code>managym-engine</code>, and <code>managym-cards</code> coverage for 32 MKM creatures + 2 printed tokens (<code>mkm.json</code>, <code>tokens.json</code>, <code>mkm.rs</code>, <code>oracle_rulings/mkm.jsonl</code>), serving one local <code>mini-heart</code> dev/eval host (single shared native build slot) and CI across headless rules, <code>PolicyInput</code> (both <code>card_frames</code> layouts), <code>text_observation</code>, and Academy consumers. Audited at commit <code>cf17b93af</code> (rebased/merged against <code>origin/main</code> <code>582a7fb20</code> + <code>90b573e1f</code> + <code>cf17b93af</code>).</p>
 
-<h2>Review targets (pass 1 -&gt; pass 2)</h2>
+<h2>Review targets (pass 2 -&gt; pass 3)</h2>
 <table>
   <thead>
-    <tr><th>#</th><th>Pass 1 target</th><th>Status</th><th>Evidence at <code>78beb1738</code></th></tr>
+    <tr><th>#</th><th>Pass 2 target</th><th>Status</th><th>Evidence at <code>cf17b93af</code></th></tr>
   </thead>
   <tbody>
     <tr>
       <td>1</td>
-      <td>Fix token text boxes (<code>conformance_tests</code>)</td>
+      <td>Fix <code>GameEvent::CollectedEvidence</code> on announced &amp; <code>AnyOf</code> payments</td>
       <td><strong>Met</strong></td>
-      <td><code>tokens.json</code> fixed (<code>205f6f0b3</code>); <code>conformance_tests</code> 6/6 pass.</td>
+      <td><code>payment.rs</code> records <code>evidence_batches</code> via <code>close_evidence_batch</code> before popping <code>CollectEvidence</code> in both <code>pay_cost_action</code> and <code>advance_resolution_payment</code>, and emits once per batch (including empty <code>X = 0</code> batches) in <code>commit_evidence</code>; obsolete <code>PaymentProgress.collects_evidence</code> deleted (<code>90b573e1f</code>); <code>announced_collect_evidence_cost_fires_collect_evidence_triggers</code> passes.</td>
     </tr>
     <tr>
       <td>2</td>
-      <td>Clear stale <code>mkm.torch_the_witness</code> ruling</td>
+      <td>Collapse <code>Decision::ChoosePaymentX.{unit, evidence}</code> &amp; tighten <code>policy_input</code> witness</td>
       <td><strong>Met</strong></td>
-      <td>Witness <code>torch_the_witness_counts_deathtouch_damage_as_lethal</code> added; <code>rulings_census.py --set mkm</code> reports 0 stale, 0 missing.</td>
+      <td><code>PaymentXKind { Mana, Repeat(ManaCost), CollectEvidence }</code> replaces overlapping <code>unit</code>/<code>evidence</code> fields with flat <code>serde::Serialize</code> preserving <code>0.4.x</code> JSON hash bytes; <code>collect_evidence_x_choice_projects_the_evidence_cost</code> asserts exact <code>PaymentCost::CollectEvidenceX</code> ask tokens and waiting-seat privacy under both <code>card_frames</code> layouts (35/35 pass).</td>
     </tr>
     <tr>
       <td>3</td>
-      <td><code>Frantic Scapegoat</code> CR 701.60b conditional</td>
+      <td>Fix remaining ruling-witness inaccuracies (<code>Homicide Investigator</code> &amp; <code>Judith</code>)</td>
       <td><strong>Met</strong></td>
-      <td><code>Game::suspect -&gt; bool</code>, <code>FrameResults.suspected</code>, <code>Condition::Suspected</code> wired; <code>mkm::suspect_swap_creatures</code> 6/6 and <code>observability</code> 123/123 pass.</td>
+      <td><code>Homicide Investigator</code> (<code data-no-check>d9a61e4341dc</code>) summary and doc comment now accurately state CR 603.2c (triggers once on simultaneous deaths; notes errant 2024-04-12 text); <code>judith_imp_survives_the_spell_being_countered</code> (<code data-no-check>d6e3fc64b8da</code>) counters <code>Lightning Bolt</code> while Judith's trigger is still on the stack before settling.</td>
     </tr>
     <tr>
       <td>4</td>
-      <td><code>Flourishing Bloom-Kin</code> single library search</td>
+      <td>Re-run full handoff verification at final commit</td>
       <td><strong>Met</strong></td>
-      <td>Replaced nested library searches with one <code>SelectCards</code> (<code>max: 2</code>) -&gt; <code>Reveal</code> -&gt; inner <code>SelectCards</code> from <code>Selected</code> (<code>min: 1, max: 1</code>).</td>
-    </tr>
-    <tr>
-      <td>5</td>
-      <td><code>KeywordAction::CollectEvidence</code> + <code>Incinerator</code> recipient</td>
-      <td><strong>Unmet</strong></td>
-      <td><code>Incinerator</code> uses <code>controller: TriggeringPlayer</code> and resolution <code>X = 0</code> passes, <strong>but</strong> <code>complete_announced_payment</code> reads <code>payment.owed</code> after <code>pay_cost_action</code> already popped <code>CollectEvidence</code>, so announced spells and activated abilities emit <strong>0</strong> <code>CollectedEvidence</code> events.</td>
-    </tr>
-    <tr>
-      <td>6</td>
-      <td>Repair ruling witnesses &amp; edge-case tests</td>
-      <td><strong>Partially met</strong></td>
-      <td>Bite-spell Judith, Hedge Whisperer untap, Glint fizzle, Maskmaker cleanup, and cloaked Codebreaker + Dress Down landed. Still wrong: <code>Homicide Investigator</code> (<code data-no-check>d9a61e4341dc</code>) summary/comment still claim "triggers for each"; <code>judith_imp_survives_the_spell_being_countered</code> resolves Judith's trigger <em>before</em> countering Bolt instead of while the trigger waits on the stack.</td>
-    </tr>
-    <tr>
-      <td>7</td>
-      <td>Unify <code>ChoosePaymentX</code> + cross-consumer tests</td>
-      <td><strong>Partially met</strong></td>
-      <td><code>observability.rs</code> covers <code>ThisDisguise</code> and <code>Condition::Suspected</code>. Still open: <code>Decision::ChoosePaymentX</code> retains both <code>unit: Option&lt;ManaCost&gt;</code> and <code>evidence: bool</code>; <code>collect_evidence_x_choice_projects_the_evidence_cost</code> checks only <code>!ask_text.is_empty()</code> without asserting <code>PaymentCost::CollectEvidenceX</code> tokens or waiting-seat privacy.</td>
-    </tr>
-    <tr>
-      <td>8</td>
-      <td>Final handoff verification</td>
-      <td><strong>Carry forward</strong></td>
-      <td>All Rust suites and <code>cargo clippy --workspace --all-targets --all-features</code> pass at <code>78beb1738</code>; re-run after fixing targets 1-3 below.</td>
+      <td><code>coverage.py</code> (32/32 ready, 0 problems), <code>rulings_census.py --set mkm</code> (0 missing, 0 stale), <code>judge_qa_census.py check</code> (0 missing, 0 stale), <code>public_api.py check</code>, <code>cargo fmt --check</code>, <code>managym-engine --lib</code> (35/35), <code>printings::</code> (4/4), <code>catalog</code> (68/68), <code>observability</code> (123/123), <code>mkm::</code> (519/519), <code>conformance_tests</code> (6/6), <code>rules_tests</code> (9/9), and <code>cargo clippy --workspace --all-targets --all-features</code> (exit 0, 0 touched-line warnings) all pass.</td>
     </tr>
   </tbody>
 </table>
-<p>Verdict: <strong>iterate</strong> (small, surgical pass 3).</p>
+<p>Verdict: <strong>advance</strong>.</p>
 
 <h2>Domain vs. code concepts</h2>
 <table>
@@ -1222,139 +1198,115 @@ button.lf-mark-number {
     <tr>
       <td>Face-down spell pre-stack characteristics (CR 708.2, 601.2f)</td>
       <td><code>PrintedTarget.face_down</code> + <code>CastChoices::matches_spell</code></td>
-      <td><strong>Aligned.</strong></td>
+      <td><strong>Aligned.</strong> Single predicate reader across pre-stack and on-stack spells.</td>
     </tr>
     <tr>
       <td>Disguise turn-up cost reduction (CR 702.168e, 116.2b)</td>
       <td><code>CostSubject::ThisDisguise</code> + <code>Game::turn_up_mana_costs</code></td>
-      <td><strong>Aligned.</strong></td>
+      <td><strong>Aligned.</strong> Keeps <code>StaticAbility::Disguise</code> unadorned and leaves cloak/manifest mana-cost turn-up untouched.</td>
     </tr>
     <tr>
       <td>Single-event minimum damage trigger (CR 120.3, 510.2)</td>
       <td><code>TriggerCondition::IsDealtDamage.min_amount</code></td>
-      <td><strong>Aligned.</strong></td>
+      <td><strong>Aligned.</strong> Twin of <code>DealsDamage.min_amount</code>, omitted when <code>None</code>.</td>
     </tr>
     <tr>
       <td>Suspect designation transition &amp; "If you do" (CR 701.60b, 101.2, 608.2c)</td>
       <td><code>Game::suspect -&gt; bool</code> + <code>FrameResults.suspected</code> + <code>Condition::Suspected</code></td>
-      <td><strong>Aligned.</strong></td>
+      <td><strong>Aligned.</strong> Distinct from <code>Condition::Moved</code>; fails closed on already-suspected or <code>CantBecomeSuspected</code> targets.</td>
     </tr>
     <tr>
       <td>Collect evidence keyword action across all payment paths (CR 701.59a)</td>
-      <td><code>PaymentProgress.collects_evidence</code> (initial <code>owed</code>) + <code>complete_announced_payment</code> (drained <code>owed</code>)</td>
-      <td><strong>Mismatch (this work).</strong> Counting <code>payment.owed</code> in <code>complete_announced_payment</code> always produces 0 because <code>pay_cost_action</code> already popped <code>CostComponent::CollectEvidence</code>. Pre-counting in <code>PaymentProgress::new</code> also misses <code>AnyOf</code> branches.</td>
+      <td><code>evidence_batches</code> + <code>close_evidence_batch</code> + <code>commit_evidence</code></td>
+      <td><strong>Aligned.</strong> One batch-recording path across announced spells/activations, resolution payments, <code>AnyOf</code> branches, and <code>X = 0</code> with zero exiled cards.</td>
     </tr>
     <tr>
       <td>Optional resolution payment X modes (CR 107.3d, 701.59a)</td>
-      <td><code>Decision::ChoosePaymentX { unit: Option&lt;ManaCost&gt;, evidence: bool, .. }</code></td>
-      <td><strong>Mismatch (this work).</strong> One 3-way concept split across two orthogonal fields with an impossible 4th state (<code>unit: Some + evidence: true</code>).</td>
+      <td><code>Decision::ChoosePaymentX { kind: PaymentXKind, .. }</code></td>
+      <td><strong>Aligned.</strong> One 3-variant enum (<code>Mana</code>, <code>Repeat(ManaCost)</code>, <code>CollectEvidence</code>) with flat <code>0.4.x</code>-compatible JSON serialization.</td>
     </tr>
   </tbody>
 </table>
 
-<h2>Biggest mismatch &amp; recommendation</h2>
-
-<h3>1. <code>GameEvent::CollectedEvidence</code> is silently dropped for every spell and activated ability</h3>
-<p>When paying an announced spell (<code>AdditionalCost::CollectEvidence</code>) or activated ability (<code>Forensic Researcher</code>, <code>Hedge Whisperer</code>), <code>pay_cost_action</code> pops <code>CostComponent::CollectEvidence</code> from <code>payment.owed</code> once the threshold is met. By the time <code>complete_announced_payment</code> runs, <code>payment.owed</code> holds only life and source costs — so its <code>payment.owed.iter().filter(...)</code> count is always <code>0</code>. Pre-counting in <code>PaymentProgress::new</code> also misses <code>AnyOf</code> branches.</p>
+<h2>Resolved pass 2 mismatches</h2>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-    <h4>Current: popped in <code>pay_cost_action</code>, then counted on drained <code>payment.owed</code></h4>
-    <div class="lf-codeblock" data-path="managym/src/flow/payment.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/payment.rs</span><span class="lf-codeblock-range">:4722-4736</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="4722"><td class="lf-ln lf-ln-single">4722</td><td>                let mut payment = payment.clone();</td></tr>
-<tr class="lf-code-row" data-line="4723"><td class="lf-ln lf-ln-single">4723</td><td>                self.finish_tap_power(player, &amp;mut payment);</td></tr>
-<tr class="lf-code-row" data-line="4724"><td class="lf-ln lf-ln-single">4724</td><td>                self.advance_payment(player, payment)</td></tr>
-<tr class="lf-code-row" data-line="4725"><td class="lf-ln lf-ln-single">4725</td><td>            }</td></tr>
-<tr class="lf-code-row" data-line="4726"><td class="lf-ln lf-ln-single">4726</td><td>            component =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="4727"><td class="lf-ln lf-ln-single">4727</td><td>                component</td></tr>
-<tr class="lf-code-row" data-line="4728"><td class="lf-ln lf-ln-single">4728</td><td>                    .check_graveyard_threshold()</td></tr>
-<tr class="lf-code-row" data-line="4729"><td class="lf-ln lf-ln-single">4729</td><td>                    .map_err(|msg| AgentError(msg.into()))?;</td></tr>
-<tr class="lf-code-row" data-line="4730"><td class="lf-ln lf-ln-single">4730</td><td>                let mut payment = payment.clone();</td></tr>
-<tr class="lf-code-row" data-line="4731"><td class="lf-ln lf-ln-single">4731</td><td>                payment.owed.remove(0);</td></tr>
-<tr class="lf-code-row" data-line="4732"><td class="lf-ln lf-ln-single">4732</td><td>                self.advance_payment(player, payment)</td></tr>
-<tr class="lf-code-row" data-line="4733"><td class="lf-ln lf-ln-single">4733</td><td>            }</td></tr>
-<tr class="lf-code-row" data-line="4734"><td class="lf-ln lf-ln-single">4734</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="4735"><td class="lf-ln lf-ln-single">4735</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="4736"><td class="lf-ln lf-ln-single">4736</td><td></td></tr>
-</tbody></table></div></div>
-    <div class="lf-codeblock" data-path="managym/src/flow/payment.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/payment.rs</span><span class="lf-codeblock-range">:5104-5115</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="5104"><td class="lf-ln lf-ln-single">5104</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="5105"><td class="lf-ln lf-ln-single">5105</td><td>        self.commit_announced_taps(player, &amp;payment)?;</td></tr>
-<tr class="lf-code-row" data-line="5106"><td class="lf-ln lf-ln-single">5106</td><td>        self.emit_foraged(player, &amp;payment.receipt);</td></tr>
-<tr class="lf-code-row" data-line="5107"><td class="lf-ln lf-ln-single">5107</td><td>        let collected = payment</td></tr>
-<tr class="lf-code-row" data-line="5108"><td class="lf-ln lf-ln-single">5108</td><td>            .owed</td></tr>
-<tr class="lf-code-row" data-line="5109"><td class="lf-ln lf-ln-single">5109</td><td>            .iter()</td></tr>
-<tr class="lf-code-row" data-line="5110"><td class="lf-ln lf-ln-single">5110</td><td>            .filter(|component| matches!(component, CostComponent::CollectEvidence { .. }))</td></tr>
-<tr class="lf-code-row" data-line="5111"><td class="lf-ln lf-ln-single">5111</td><td>            .count();</td></tr>
-<tr class="lf-code-row" data-line="5112"><td class="lf-ln lf-ln-single">5112</td><td>        self.emit_collected_evidence(player, collected);</td></tr>
-<tr class="lf-code-row" data-line="5113"><td class="lf-ln lf-ln-single">5113</td><td>        for object in payment.receipt.paid_as(How::Unattached).collect::&lt;Vec&lt;_&gt;&gt;() {</td></tr>
-<tr class="lf-code-row" data-line="5114"><td class="lf-ln lf-ln-single">5114</td><td>            if let Some(id) = self.state.permanent_of(object) {</td></tr>
-<tr class="lf-code-row" data-line="5115"><td class="lf-ln lf-ln-single">5115</td><td>                self.detach_permanent(id);</td></tr>
-</tbody></table></div></div>
+    <h4>Before (<code>78beb1738</code>): split <code>unit</code>/<code>evidence</code> fields and drained-<code>owed</code> count</h4>
+    <p><code>Decision::ChoosePaymentX</code> carried independent <code>unit: Option&lt;ManaCost&gt;</code> and <code>evidence: bool</code> fields (allowing an impossible 4th state), and announced payments counted <code>CollectEvidence</code> after <code>pay_cost_action</code> already popped it.</p>
   
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-    <h4>Recommended: record completion when <code>CollectEvidence</code> pops on both payment types</h4>
-    <pre><code>// On both Payment&lt;A&gt; and PaymentProgress:
-#[serde(skip_serializing_if = "crate::state::is_zero")]
-pub collected_evidence: u8,
-
-// In pay_cost_action (announced) &amp; advance_resolution_payment (resolution):
-if matches!(payment.owed.remove(0), CostComponent::CollectEvidence { .. }) {
-    payment.collected_evidence = payment.collected_evidence.saturating_add(1);
-}
-
-// In complete_announced_payment &amp; finish_resolution_payment:
-self.emit_collected_evidence(player, usize::from(payment.collected_evidence));</code></pre>
-    <p>One rule across spells, activated abilities, resolution payments, <code>AnyOf</code> branches, and <code>X = 0</code> with zero exiled cards. Preserves <code>0.4.x</code> serialization when <code>0</code>.</p>
-  
-  </div>
-</div>
-
-
-<h3>2. <code>Decision::ChoosePaymentX</code> still splits one 3-way mode across two fields</h3>
-<div class="lf-before-after">
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">Before</div>
-    
-    <h4>Current: overlapping <code>unit</code> and <code>evidence</code> fields</h4>
-    <div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/decision.rs</span><span class="lf-codeblock-range">:1673-1690</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1673"><td class="lf-ln lf-ln-single">1673</td><td>    },</td></tr>
-<tr class="lf-code-row" data-line="1674"><td class="lf-ln lf-ln-single">1674</td><td>    /// Select X or a repetition count for an optional resolution payment, or decline.</td></tr>
-<tr class="lf-code-row" data-line="1675"><td class="lf-ln lf-ln-single">1675</td><td>    ChoosePaymentX {</td></tr>
-<tr class="lf-code-row" data-line="1676"><td class="lf-ln lf-ln-single">1676</td><td>        player: PlayerId,</td></tr>
-<tr class="lf-code-row" data-line="1677"><td class="lf-ln lf-ln-single">1677</td><td>        /// The smallest X offered.</td></tr>
-<tr class="lf-code-row" data-line="1678"><td class="lf-ln lf-ln-single">1678</td><td>        min: u8,</td></tr>
-<tr class="lf-code-row" data-line="1679"><td class="lf-ln lf-ln-single">1679</td><td>        /// The largest X offered.</td></tr>
-<tr class="lf-code-row" data-line="1680"><td class="lf-ln lf-ln-single">1680</td><td>        max: Option&lt;u8&gt;,</td></tr>
-<tr class="lf-code-row" data-line="1681"><td class="lf-ln lf-ln-single">1681</td><td>        /// A repeated cost sets TimesPaid. Otherwise pay generic X and set X.</td></tr>
-<tr class="lf-code-row" data-line="1682"><td class="lf-ln lf-ln-single">1682</td><td>        #[serde(skip_serializing_if = &quot;Option::is_none&quot;)]</td></tr>
-<tr class="lf-code-row" data-line="1683"><td class="lf-ln lf-ln-single">1683</td><td>        unit: Option&lt;ManaCost&gt;,</td></tr>
-<tr class="lf-code-row" data-line="1684"><td class="lf-ln lf-ln-single">1684</td><td>        /// &quot;Collect evidence X&quot; (CR 701.59a): X is the mana value to exile</td></tr>
-<tr class="lf-code-row" data-line="1685"><td class="lf-ln lf-ln-single">1685</td><td>        /// from the graveyard, not mana to pay; `max` is the graveyard&#39;s total.</td></tr>
-<tr class="lf-code-row" data-line="1686"><td class="lf-ln lf-ln-single">1686</td><td>        #[serde(skip_serializing_if = &quot;crate::state::is_zero&quot;)]</td></tr>
-<tr class="lf-code-row" data-line="1687"><td class="lf-ln lf-ln-single">1687</td><td>        evidence: bool,</td></tr>
-<tr class="lf-code-row" data-line="1688"><td class="lf-ln lf-ln-single">1688</td><td>        #[serde(skip_serializing_if = &quot;Vec::is_empty&quot;)]</td></tr>
-<tr class="lf-code-row" data-line="1689"><td class="lf-ln lf-ln-single">1689</td><td>        if_declined: Vec&lt;Effect&gt;,</td></tr>
-<tr class="lf-code-row" data-line="1690"><td class="lf-ln lf-ln-single">1690</td><td>        if_paid: Vec&lt;Effect&gt;,</td></tr>
+    <h4>After (<code>cf17b93af</code>): single <code>PaymentXKind</code> enum &amp; unified <code>evidence_batches</code></h4>
+    <div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/decision.rs</span><span class="lf-codeblock-range">:1598-1638</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1598"><td class="lf-ln lf-ln-single">1598</td><td>/// What the number an optional resolution payment announces means.</td></tr>
+<tr class="lf-code-row" data-line="1599"><td class="lf-ln lf-ln-single">1599</td><td>/// Serialized flat into `Decision::ChoosePaymentX`: `Mana` omits both keys,</td></tr>
+<tr class="lf-code-row" data-line="1600"><td class="lf-ln lf-ln-single">1600</td><td>/// `Repeat` writes `unit`, `CollectEvidence` writes `evidence: true`.</td></tr>
+<tr class="lf-code-row" data-line="1601"><td class="lf-ln lf-ln-single">1601</td><td>#[derive(Clone, Debug, PartialEq, Eq)]</td></tr>
+<tr class="lf-code-row" data-line="1602"><td class="lf-ln lf-ln-single">1602</td><td>pub enum PaymentXKind {</td></tr>
+<tr class="lf-code-row" data-line="1603"><td class="lf-ln lf-ln-single">1603</td><td>    /// Pay generic X and set X.</td></tr>
+<tr class="lf-code-row" data-line="1604"><td class="lf-ln lf-ln-single">1604</td><td>    Mana,</td></tr>
+<tr class="lf-code-row" data-line="1605"><td class="lf-ln lf-ln-single">1605</td><td>    /// A repeated cost sets TimesPaid (CR 118.12); the unit is one repetition.</td></tr>
+<tr class="lf-code-row" data-line="1606"><td class="lf-ln lf-ln-single">1606</td><td>    Repeat(ManaCost),</td></tr>
+<tr class="lf-code-row" data-line="1607"><td class="lf-ln lf-ln-single">1607</td><td>    /// &quot;Collect evidence X&quot; (CR 701.59a): X is the mana value to exile from</td></tr>
+<tr class="lf-code-row" data-line="1608"><td class="lf-ln lf-ln-single">1608</td><td>    /// the graveyard, not mana to pay; `max` is the graveyard&#39;s total.</td></tr>
+<tr class="lf-code-row" data-line="1609"><td class="lf-ln lf-ln-single">1609</td><td>    CollectEvidence,</td></tr>
+<tr class="lf-code-row" data-line="1610"><td class="lf-ln lf-ln-single">1610</td><td>}</td></tr>
+<tr class="lf-code-row" data-line="1611"><td class="lf-ln lf-ln-single">1611</td><td></td></tr>
+<tr class="lf-code-row" data-line="1612"><td class="lf-ln lf-ln-single">1612</td><td>impl PaymentXKind {</td></tr>
+<tr class="lf-code-row" data-line="1613"><td class="lf-ln lf-ln-single">1613</td><td>    pub(crate) fn unit(&amp;self) -&gt; Option&lt;&amp;ManaCost&gt; {</td></tr>
+<tr class="lf-code-row" data-line="1614"><td class="lf-ln lf-ln-single">1614</td><td>        match self {</td></tr>
+<tr class="lf-code-row" data-line="1615"><td class="lf-ln lf-ln-single">1615</td><td>            Self::Repeat(unit) =&gt; Some(unit),</td></tr>
+<tr class="lf-code-row" data-line="1616"><td class="lf-ln lf-ln-single">1616</td><td>            _ =&gt; None,</td></tr>
+<tr class="lf-code-row" data-line="1617"><td class="lf-ln lf-ln-single">1617</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="1618"><td class="lf-ln lf-ln-single">1618</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="1619"><td class="lf-ln lf-ln-single">1619</td><td>}</td></tr>
+<tr class="lf-code-row" data-line="1620"><td class="lf-ln lf-ln-single">1620</td><td></td></tr>
+<tr class="lf-code-row" data-line="1621"><td class="lf-ln lf-ln-single">1621</td><td>impl serde::Serialize for PaymentXKind {</td></tr>
+<tr class="lf-code-row" data-line="1622"><td class="lf-ln lf-ln-single">1622</td><td>    fn serialize&lt;S: serde::Serializer&gt;(&amp;self, serializer: S) -&gt; Result&lt;S::Ok, S::Error&gt; {</td></tr>
+<tr class="lf-code-row" data-line="1623"><td class="lf-ln lf-ln-single">1623</td><td>        use serde::ser::SerializeMap;</td></tr>
+<tr class="lf-code-row" data-line="1624"><td class="lf-ln lf-ln-single">1624</td><td>        match self {</td></tr>
+<tr class="lf-code-row" data-line="1625"><td class="lf-ln lf-ln-single">1625</td><td>            Self::Mana =&gt; serializer.serialize_map(Some(0))?.end(),</td></tr>
+<tr class="lf-code-row" data-line="1626"><td class="lf-ln lf-ln-single">1626</td><td>            Self::Repeat(unit) =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="1627"><td class="lf-ln lf-ln-single">1627</td><td>                let mut map = serializer.serialize_map(Some(1))?;</td></tr>
+<tr class="lf-code-row" data-line="1628"><td class="lf-ln lf-ln-single">1628</td><td>                map.serialize_entry(&quot;unit&quot;, unit)?;</td></tr>
+<tr class="lf-code-row" data-line="1629"><td class="lf-ln lf-ln-single">1629</td><td>                map.end()</td></tr>
+<tr class="lf-code-row" data-line="1630"><td class="lf-ln lf-ln-single">1630</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="1631"><td class="lf-ln lf-ln-single">1631</td><td>            Self::CollectEvidence =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="1632"><td class="lf-ln lf-ln-single">1632</td><td>                let mut map = serializer.serialize_map(Some(1))?;</td></tr>
+<tr class="lf-code-row" data-line="1633"><td class="lf-ln lf-ln-single">1633</td><td>                map.serialize_entry(&quot;evidence&quot;, &amp;true)?;</td></tr>
+<tr class="lf-code-row" data-line="1634"><td class="lf-ln lf-ln-single">1634</td><td>                map.end()</td></tr>
+<tr class="lf-code-row" data-line="1635"><td class="lf-ln lf-ln-single">1635</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="1636"><td class="lf-ln lf-ln-single">1636</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="1637"><td class="lf-ln lf-ln-single">1637</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="1638"><td class="lf-ln lf-ln-single">1638</td><td>}</td></tr>
 </tbody></table></div></div>
-  
-  </div>
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">After</div>
-    
-    <h4>Recommended: single <code>PaymentXKind</code> enum with compatible serialization</h4>
-    <pre><code>pub enum PaymentXKind {
-    Mana,
-    Repeat(ManaCost),
-    CollectEvidence,
-}
-// Serialize as omitted for Mana, "unit": cost for Repeat, "evidence": true for CollectEvidence.</code></pre>
-    <p>Eliminates the impossible <code>unit: Some + evidence: true</code> state while keeping <code>0.4.x</code> state-hash bytes identical for all existing decisions.</p>
+    <div class="lf-codeblock" data-path="managym/src/flow/payment.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/payment.rs</span><span class="lf-codeblock-range">:5352-5371</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="5352"><td class="lf-ln lf-ln-single">5352</td><td>    /// CR 701.59a, 601.2h: each collect evidence cost exiles its cards as one</td></tr>
+<tr class="lf-code-row" data-line="5353"><td class="lf-ln lf-ln-single">5353</td><td>    /// event, so a spell that pays two of them exiles twice.</td></tr>
+<tr class="lf-code-row" data-line="5354"><td class="lf-ln lf-ln-single">5354</td><td>    fn commit_evidence(</td></tr>
+<tr class="lf-code-row" data-line="5355"><td class="lf-ln lf-ln-single">5355</td><td>        &amp;mut self,</td></tr>
+<tr class="lf-code-row" data-line="5356"><td class="lf-ln lf-ln-single">5356</td><td>        player: PlayerId,</td></tr>
+<tr class="lf-code-row" data-line="5357"><td class="lf-ln lf-ln-single">5357</td><td>        batches: &amp;[Vec&lt;ObjectId&gt;],</td></tr>
+<tr class="lf-code-row" data-line="5358"><td class="lf-ln lf-ln-single">5358</td><td>    ) -&gt; Result&lt;(), AgentError&gt; {</td></tr>
+<tr class="lf-code-row" data-line="5359"><td class="lf-ln lf-ln-single">5359</td><td>        for _ in batches {</td></tr>
+<tr class="lf-code-row" data-line="5360"><td class="lf-ln lf-ln-single">5360</td><td>            self.emit(GameEvent::CollectedEvidence { player });</td></tr>
+<tr class="lf-code-row" data-line="5361"><td class="lf-ln lf-ln-single">5361</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="5362"><td class="lf-ln lf-ln-single">5362</td><td>        for batch in batches {</td></tr>
+<tr class="lf-code-row" data-line="5363"><td class="lf-ln lf-ln-single">5363</td><td>            let exiles = batch</td></tr>
+<tr class="lf-code-row" data-line="5364"><td class="lf-ln lf-ln-single">5364</td><td>                .iter()</td></tr>
+<tr class="lf-code-row" data-line="5365"><td class="lf-ln lf-ln-single">5365</td><td>                .map(|&amp;object| self.graveyard_exile_proposal(object))</td></tr>
+<tr class="lf-code-row" data-line="5366"><td class="lf-ln lf-ln-single">5366</td><td>                .collect::&lt;Result&lt;Vec&lt;_&gt;, _&gt;&gt;()?;</td></tr>
+<tr class="lf-code-row" data-line="5367"><td class="lf-ln lf-ln-single">5367</td><td>            let batch = self.event_batch(EventBinding::None, exiles);</td></tr>
+<tr class="lf-code-row" data-line="5368"><td class="lf-ln lf-ln-single">5368</td><td>            self.complete_immediate_batch(batch)?;</td></tr>
+<tr class="lf-code-row" data-line="5369"><td class="lf-ln lf-ln-single">5369</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="5370"><td class="lf-ln lf-ln-single">5370</td><td>        Ok(())</td></tr>
+<tr class="lf-code-row" data-line="5371"><td class="lf-ln lf-ln-single">5371</td><td>    }</td></tr>
+</tbody></table></div></div>
   
   </div>
 </div>
@@ -1397,35 +1349,31 @@ self.emit_collected_evidence(player, usize::from(payment.collected_evidence));</
       <td>Resolution-time announced X for collecting evidence.</td>
     </tr>
     <tr>
-      <td><code>KeywordAction::CollectEvidence</code> + <code>GameEvent::CollectedEvidence</code></td>
-      <td>CR 701.59a</td>
-      <td><strong>Keep &amp; fix emission (this work)</strong></td>
-      <td>Sibling of <code>Forage</code>/<code>Foraged</code>; fix <code>payment.rs</code> so announced spells/activations and <code>AnyOf</code> emit it too.</td>
+      <td><code>PaymentXKind</code></td>
+      <td>CR 107.3d, 118.12, 701.59a</td>
+      <td><strong>Keep</strong></td>
+      <td>Replaces overlapping <code>unit</code>/<code>evidence</code> fields on <code>Decision::ChoosePaymentX</code> while preserving <code>0.4.x</code> serialization bytes.</td>
     </tr>
     <tr>
       <td><code>PaymentProgress.collects_evidence</code></td>
       <td>CR 701.59a</td>
-      <td><strong>Replace (this work)</strong></td>
-      <td>Replace pre-count with completion-time <code>collected_evidence: u8</code> shared in shape across <code>Payment&lt;A&gt;</code> and <code>PaymentProgress</code>.</td>
-    </tr>
-    <tr>
-      <td><code>Decision::ChoosePaymentX.{unit, evidence}</code></td>
-      <td>CR 701.59a, 107.3d</td>
-      <td><strong>Collapse (this work)</strong></td>
-      <td>Collapse two overlapping fields into one <code>PaymentXKind</code> enum preserving <code>0.4.x</code> serialization.</td>
+      <td><strong>Deleted</strong></td>
+      <td>Subsumed by shared <code>evidence_batches</code> + <code>commit_evidence</code>.</td>
     </tr>
   </tbody>
 </table>
 
-<h2>Findings &amp; open questions</h2>
+<h2>Deferred notes (non-blocking; carried to <code>compress</code> / <code>card-perf</code> / <code>ship-review</code>)</h2>
 <ul>
-  <li><strong>F1 — Announced <code>CollectEvidence</code> never emits <code>GameEvent::CollectedEvidence</code> (<em>this work</em>, low cost):</strong> Track <code>collected_evidence: u8</code> on completion pop in <code>pay_cost_action</code> and <code>advance_resolution_payment</code> (on <code>Payment&lt;A&gt;</code> and <code>PaymentProgress</code>), and add an announced-cost witness in <code>mkm.rs</code> (e.g., <code>Forensic Researcher</code> activation firing a <code>Performs { any_of: [CollectEvidence] }</code> trigger).</li>
-  <li><strong>F2 — Collapse <code>Decision::ChoosePaymentX.{unit, evidence}</code> &amp; tighten <code>policy_input</code> witness (<em>this work</em>, low cost):</strong> Replace the two overlapping fields with a 3-variant <code>PaymentXKind</code> (preserving <code>0.4.x</code> hash bytes), and in <code>collect_evidence_x_choice_projects_the_evidence_cost</code> assert exact <code>ask_text(&amp;input) == program(&amp;PaymentCost::CollectEvidenceX).unwrap()</code> plus waiting-seat privacy under both <code>card_frames</code> layouts.</li>
-  <li><strong>F3 — Ruling witness accuracy on <code>Homicide Investigator</code> &amp; <code>Judith</code> (<em>this work</em>, low cost):</strong> Fix <code>mkm.jsonl:641</code> and <code>mkm.rs:10676</code> to describe CR 603.2c accurately (simultaneous deaths trigger once; note WotC's 2024-04-12 copy-paste error); update <code>judith_imp_survives_the_spell_being_countered</code> to counter <code>Lightning Bolt</code> while Judith's trigger is still on the stack before resolving Judith's trigger (<code data-no-check>d6e3fc64b8da</code>).</li>
-  <li><strong>Note — Deferred items (<em>separate / non-blocking</em>):</strong> <code>turn_up_mana_costs</code> unconditional <code>Vec</code> allocation on face-down permanents without <code>ThisDisguise</code>; <code>face_down_label</code> hardcoded <code>{3}</code> display string under Goblin Maskmaker; <code>u8</code> X cap (255) shared with mana <code>ChoosePaymentX</code>; <code>Hedge Whisperer</code> <code>AddSubtypes</code> on already-creature lands; pre-existing Disguise ruling <code data-no-check>c37674aeb5f4</code>; local Python <code>pytest</code> suites (missing <code>pytest</code> in <code>.venv</code>, verified by CI).</li>
+  <li><strong><code>turn_up_mana_costs</code> fast path (<em>separate / card-perf</em>):</strong> Skip collecting <code>disguise_modifiers</code> when <code>face_down_cost</code> is <code>None</code> or no <code>ThisDisguise</code> static exists on the printing (<code>managym/src/flow/action.rs:2159</code>).</li>
+  <li><strong><code>face_down_label</code> display text (<em>note</em>):</strong> Hardcodes <code>{3}</code> even when Goblin Maskmaker discounts the cast (display-only; <code>managym/src/flow/action.rs:3594</code>).</li>
+  <li><strong><code>ChoosePaymentX</code> <code>u8</code> cap (<em>card-perf</em>):</strong> Clamps <code>graveyard_mana_value</code> to 255, matching mana <code>ChoosePaymentX</code>; validate against <code>ActionSpace</code> capacity (512) in Stress Shape #1.</li>
+  <li><strong><code>Hedge Whisperer</code> animated subtypes (<em>note</em>):</strong> Uses <code>AddSubtypes: ["Plant", "Boar"]</code> matching catalog land-animation cards (no <code>SetCreatureSubtypes</code> primitive yet).</li>
+  <li><strong>Pre-existing Disguise ruling <code data-no-check>c37674aeb5f4</code> &amp; 7 unrelated <code>external_census.py</code> stale rows:</strong> Inherited from <code>origin/main</code>, outside this batch.</li>
+  <li><strong>Local Python <code>pytest</code> suites (<em>CI</em>):</strong> <code>.venv</code> lacks <code>pytest</code> / <code>etude</code>; verified by CI.</li>
 </ul>
 </main>
-<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-02381722/847c09-mkm-6-murders","work":{"kind":"task","issue":"847c09"},"steer":{"kind":"work","work_id":"847c09ac-4c69-8763-8d97-759c6c667700"},"operations":[],"images":[],"base":"15bfee8777a7d0b05f4f0f05c9ae487d3b8dd0f6","head":"78beb1738","path":".lf/scratch/concept-review.html","build_id":"73e6c3b217b61855","controls":[],"protocol":{"revision":52,"min_revision":52}}</script>
+<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-02381722/847c09-mkm-6-murders","work":{"kind":"task","issue":"847c09"},"steer":{"kind":"work","work_id":"847c09ac-4c69-8763-8d97-759c6c667700"},"operations":[],"images":[],"base":"582a7fb208c205ff53307d9b20e82094f030e16f","head":"cf17b93af","path":".lf/scratch/concept-review.html","build_id":"10081d5563b5c472","controls":[],"protocol":{"revision":52,"min_revision":52}}</script>
 <script>
 (function () {
   "use strict";

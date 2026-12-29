@@ -1,0 +1,1 @@
+Compress assumes the existing X range and display text remain unchanged. Keep the task's single native build job on mini-heart. Use cached pytest and etude-sdk 0.7.0 via uv --with to avoid changing the checkout environment.
