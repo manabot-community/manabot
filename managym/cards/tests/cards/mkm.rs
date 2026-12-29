@@ -10206,6 +10206,52 @@ mod fugitive_codebreaker_disguise_cost {
         assert!(turn_up_offered(8, 0, 0, "R"));
     }
 
+    /// Cloaked Codebreaker turns up for its {1}{R} mana cost (CR 701.58b), not
+    /// the disguise cost, so graveyard instants never reduce it; Dress Down
+    /// strips the face-down ward without taking the turn-up away.
+    #[test]
+    fn a_cloaked_codebreaker_turns_up_for_its_unreduced_mana_cost_even_after_dress_down() {
+        use crate::support::{
+            game::pin_top,
+            play::{cast, resolve_top},
+        };
+        let mut s = five_color_setup(&[
+            CODEBREAKER,
+            "Cryptic Coat",
+            "Dress Down",
+            "Lightning Bolt",
+            "Shock",
+        ]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let card = pin_top(&mut s, &[CODEBREAKER])[0];
+        cast(&mut s, "Cryptic Coat");
+        settle(&mut s);
+        let object = now(&s, card);
+        assert!(s.game().state[object].is_cloaked());
+        for name in ["Lightning Bolt", "Shock", "Lightning Bolt"] {
+            plant_in_graveyard(&mut s, 0, name);
+        }
+        let offered = |s: &mut Scenario, pool: &str| {
+            s.set_player_mana_pool(0, pool);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            s.game_mut()
+                .action_space()
+                .unwrap()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::TurnFaceUp { object: o, .. } if *o == object))
+        };
+        assert!(!offered(&mut s, "R"), "three instants do not discount {{1}}{{R}}");
+        assert!(offered(&mut s, "1R"));
+
+        s.set_player_mana_pool(0, "1U");
+        cast(&mut s, "Dress Down");
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert!(!offered(&mut s, "R"));
+        assert!(offered(&mut s, "1R"), "cloak turn-up is not an ability");
+    }
+
     #[test]
     fn only_own_instants_and_sorceries_count() {
         assert!(!turn_up_offered(0, 3, 0, "2R"));
