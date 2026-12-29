@@ -7,13 +7,13 @@ use crate::support::{
         plant_in_graveyard, set_counters, until_end_of_turn, Scenario,
     },
     inspect::{
-        can_play_land, counters, hand, keywords, library, now, observed, offered_cards,
-        offered_targets, permanent_of, tapped, top_spell, zone_of,
+        can_activate, can_play_land, card_of, counters, counters_of, hand, keywords, library, now,
+        observed, offered_cards, offered_targets, permanent_of, tapped, top_spell, zone_of,
     },
     play::{
         activate, attack_with, cast, cast_card, cast_profile, cast_profiles, castable,
-        castable_with_pool, choose, enter_and_settle, enter_until_target, pay_committed,
-        resolve_top, select_card, settle, settle_answering_may, spend_colorless, tap,
+        castable_with_pool, choose, enter_and_settle, enter_until_target, pay_committed, pay_rest,
+        resolve_top, select_card, settle, settle_answering_may, spend_colorless, tap, tap_for_mana,
         target_opponent,
     },
 };
@@ -7755,4 +7755,290 @@ fn honest_rutstein_returns_a_creature_card_and_discounts_creature_spells() {
         castable_with_pool(&mut s, "1W", cow),
         "creature spell costs {{1}} less"
     );
+}
+
+/// Djinn of Fool's Fall: flying, plotted for `{3}{U}` and cast free on a
+/// later turn.
+#[test]
+fn djinn_of_fools_fall_plots_for_less_and_casts_free_later() {
+    let mut s = five_color_unfunded_setup(&["Djinn of Fool's Fall"]);
+    let card = in_hand(&mut s, 0, "Djinn of Fool's Fall");
+    s.set_player_mana_pool(0, "3U");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::Plot { object, .. } if *object == card),
+    );
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert!(!castable(&mut s, card), "not on the turn it was plotted");
+    next_main(&mut s);
+    cast_card(&mut s, card);
+    assert_eq!(pool(&s, 0), 0);
+    settle(&mut s);
+    let djinn = permanent_of(&s, card).unwrap();
+    assert!(keywords(&s, djinn).has(Keyword::Flying));
+}
+
+/// Put the Mount and a lone rider on the battlefield, saddle with the rider
+/// when asked, and attack with the Mount.
+fn attack_with_mount(s: &mut Scenario, mount: PermanentId, rider: PermanentId, saddle: bool) {
+    if saddle {
+        activate(s, mount, 0);
+        let card = card_of(s, rider);
+        select_card(s, card);
+        if crate::support::inspect::has_action(s, |a| matches!(a, Action::PayCost { .. })) {
+            choose(s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        settle(s);
+        assert!(tapped(s, rider));
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(s, mount);
+    settle(s);
+}
+
+/// Drover Grizzly: only a saddled attack gives your creatures trample.
+#[test]
+fn drover_grizzly_grants_trample_only_when_it_attacks_saddled() {
+    for saddled in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Drover Grizzly", "Llanowar Elves", "Gray Ogre"]);
+        let grizzly = s.force_permanent_on_battlefield(0, "Drover Grizzly");
+        let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, grizzly);
+        clear_summoning_sickness(&mut s, ogre);
+        attack_with_mount(&mut s, grizzly, elves, saddled);
+        for creature in [grizzly, ogre, elves] {
+            assert_eq!(
+                keywords(&s, creature).has(Keyword::Trample),
+                saddled,
+                "saddled={saddled}"
+            );
+        }
+    }
+}
+
+/// Gila Courser: a saddled attack exiles the top card, which may be played
+/// afterwards; an unsaddled attack does nothing.
+#[test]
+fn gila_courser_exiles_the_top_card_only_when_it_attacks_saddled() {
+    for saddled in [false, true] {
+        let mut s =
+            five_color_unfunded_setup(&["Gila Courser", "Llanowar Elves", "Lightning Bolt"]);
+        let courser = s.force_permanent_on_battlefield(0, "Gila Courser");
+        let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        clear_summoning_sickness(&mut s, courser);
+        let top = pin_top(&mut s, &["Lightning Bolt"])[0];
+        attack_with_mount(&mut s, courser, elves, saddled);
+        if saddled {
+            let bolt = now(&s, top);
+            assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+            assert!(castable_with_pool(&mut s, "R", bolt));
+        } else {
+            assert_eq!(zone_of(&s, now(&s, top)), Some(ZoneType::Library));
+        }
+    }
+}
+
+/// Dust Animus: counters only with five or more untapped lands, as one entry.
+#[test]
+fn dust_animus_enters_with_counters_only_with_five_untapped_lands() {
+    for (lands, tapped_lands) in [(4, 0), (5, 1), (5, 0)] {
+        let mut s = five_color_unfunded_setup(&["Dust Animus", "Plains", "Forest"]);
+        for n in 0..lands {
+            let name = if n < 3 { "Plains" } else { "Forest" };
+            let land = s.force_permanent_on_battlefield(0, name);
+            if n < tapped_lands {
+                s.game_mut().state.permanents[land].as_mut().unwrap().tapped = true;
+            }
+        }
+        let card = in_hand(&mut s, 0, "Dust Animus");
+        s.set_player_mana_pool(0, "1W");
+        cast_card(&mut s, card);
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        let animus = s.battlefield_permanents_named(0, "Dust Animus")[0];
+        let counted = lands == 5 && tapped_lands == 0;
+        let view = s.game().characteristics(animus);
+        assert_eq!(
+            (view.power, view.toughness),
+            if counted { (4, 5) } else { (2, 3) }
+        );
+        assert_eq!(keywords(&s, animus).has(Keyword::Lifelink), counted);
+        assert_eq!(
+            counters_of(&s, animus, CounterKind::Lifelink),
+            i32::from(counted)
+        );
+    }
+}
+
+/// Freestrider Commando: two counters unless mana was spent to cast it.
+#[test]
+fn freestrider_commando_gets_counters_when_not_cast_or_cast_free() {
+    let mut s = five_color_unfunded_setup(&["Freestrider Commando"]);
+    let entered = enter_and_settle(&mut s, "Freestrider Commando");
+    let permanent = permanent_of(&s, entered).unwrap();
+    assert_eq!(s.game().characteristics(permanent).power, 5);
+
+    let mut s = five_color_unfunded_setup(&["Freestrider Commando"]);
+    let card = in_hand(&mut s, 0, "Freestrider Commando");
+    s.set_player_mana_pool(0, "2G");
+    cast_card(&mut s, card);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let permanent = permanent_of(&s, card).unwrap();
+    assert_eq!(s.game().characteristics(permanent).power, 3);
+
+    let mut s = five_color_unfunded_setup(&["Freestrider Commando"]);
+    let card = in_hand(&mut s, 0, "Freestrider Commando");
+    s.set_player_mana_pool(0, "3G");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::Plot { object, .. } if *object == card),
+    );
+    next_main(&mut s);
+    cast_card(&mut s, card);
+    settle(&mut s);
+    let permanent = permanent_of(&s, card).unwrap();
+    assert_eq!(s.game().characteristics(permanent).power, 5);
+}
+
+/// Frontier Seeker offers only the Mount creature and the Plains from the
+/// top five, and bottoms the rest.
+#[test]
+fn frontier_seeker_takes_a_mount_creature_or_a_plains_from_the_top_five() {
+    let mut s = five_color_unfunded_setup(&[
+        "Frontier Seeker",
+        "Drover Grizzly",
+        "Plains",
+        "Gray Ogre",
+        "Lightning Bolt",
+        "Llanowar Elves",
+    ]);
+    pin_top(
+        &mut s,
+        &[
+            "Gray Ogre",
+            "Plains",
+            "Drover Grizzly",
+            "Lightning Bolt",
+            "Llanowar Elves",
+        ],
+    );
+    let hand_before = hand(&s, 0).len();
+    enter_and_settle_selecting(&mut s, "Frontier Seeker");
+    assert_eq!(offered_cards(&s).len(), 2, "Mount creature and Plains");
+    let pick = offered_cards(&s)[0];
+    select_card(&mut s, pick);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), hand_before + 1);
+}
+
+fn enter_and_settle_selecting(s: &mut Scenario, name: &str) -> ObjectId {
+    let id = crate::support::inspect::library_card(s, 0, name);
+    crate::support::game::move_card(s, id, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for _ in 0..4 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    id
+}
+
+/// Geyser Drake: spells cost `{1}` less only during turns other than yours,
+/// never reducing colored mana.
+#[test]
+fn geyser_drake_discounts_spells_only_on_other_turns() {
+    let mut s = five_color_unfunded_setup(&["Geyser Drake", "Salvation Swan"]);
+    s.force_permanent_on_battlefield(0, "Geyser Drake");
+    let swan = in_hand(&mut s, 0, "Salvation Swan");
+    assert!(
+        !castable_with_pool(&mut s, "2W", swan),
+        "full price on my turn"
+    );
+    assert!(castable_with_pool(&mut s, "3W", swan));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    assert_ne!(s.active_player(), 0);
+    assert!(
+        castable_with_pool(&mut s, "2W", swan),
+        "{{1}} less on their turn"
+    );
+    assert!(
+        !castable_with_pool(&mut s, "3", swan),
+        "colored mana is not reduced"
+    );
+}
+
+/// Ghired gives each nontoken creature a tap ability that copies a token that
+/// entered this turn; the token copies cannot do it themselves.
+#[test]
+fn ghired_lets_nontoken_creatures_copy_a_token_that_entered_this_turn() {
+    let mut s = five_color_unfunded_setup(&[
+        "Ghired, Mirror of the Wilds",
+        "Gray Ogre",
+        "Autarch Mammoth",
+    ]);
+    s.force_permanent_on_battlefield(0, "Ghired, Mirror of the Wilds");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    enter_and_settle(&mut s, "Autarch Mammoth");
+    let elephants = |s: &Scenario| s.battlefield_permanents_named(0, "Elephant Token").len();
+    assert_eq!(elephants(&s), 1);
+    let token = s.battlefield_permanents_named(0, "Elephant Token")[0];
+    assert!(!can_activate(&s, token), "tokens do not gain the ability");
+    activate(&mut s, ogre, 0);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        target(&mut s, &[Target::Permanent(token)]);
+    }
+    settle(&mut s);
+    assert_eq!(elephants(&s), 2);
+    assert!(tapped(&s, ogre));
+}
+
+/// Intrepid Stablemaster: its second ability's mana pays for Mount spells
+/// only.
+#[test]
+fn intrepid_stablemaster_mana_pays_only_for_mount_or_vehicle_spells() {
+    for (name, castable_with_it) in [("Caustic Bronco", true), ("Deadeye Duelist", false)] {
+        let mut s = five_color_unfunded_setup(&["Intrepid Stablemaster", name]);
+        let master = s.force_permanent_on_battlefield(0, "Intrepid Stablemaster");
+        clear_summoning_sickness(&mut s, master);
+        let card = in_hand(&mut s, 0, name);
+        assert_eq!(castable(&mut s, card), castable_with_it, "{name}");
+        if castable_with_it {
+            cast_card(&mut s, card);
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Stack));
+            assert!(tapped(&s, master));
+        }
+    }
+}
+
+/// Inventive Wingsmith gets a flying counter at your end step only if you
+/// cast nothing from your hand this turn.
+#[test]
+fn inventive_wingsmith_gains_a_flying_counter_unless_a_spell_was_cast_from_hand() {
+    for cast_from_hand in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Inventive Wingsmith", "Gray Ogre"]);
+        let smith = s.force_permanent_on_battlefield(0, "Inventive Wingsmith");
+        if cast_from_hand {
+            s.set_player_mana_pool(0, "2R");
+            let ogre = in_hand(&mut s, 0, "Gray Ogre");
+            cast_card(&mut s, ogre);
+            pay_rest(&mut s);
+            settle(&mut s);
+        }
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(
+            counters_of(&s, smith, CounterKind::Flying),
+            i32::from(!cast_from_hand)
+        );
+    }
 }
