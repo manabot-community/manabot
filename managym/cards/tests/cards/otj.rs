@@ -6048,3 +6048,125 @@ fn one_last_job_does_not_attach_an_aura_to_an_uncrewed_vehicle() {
     resolve_everything(&mut s);
     assert_eq!(zone_of(&s, aura), Some(ZoneType::Graveyard));
 }
+
+/// Step Between Worlds: when only the opponent accepts, the opponent's hand
+/// and graveyard are shuffled away, not the caster's (CR 608.2c).
+#[test]
+fn step_between_worlds_acts_on_the_accepting_player_only() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::hand,
+        play::{choose_mode, resolve_everything},
+    };
+    let mut s = five_color_setup(&["Step Between Worlds", "Gray Ogre", "Craw Wurm"]);
+    let mine = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let theirs = plant_in_graveyard(&mut s, 1, "Craw Wurm");
+    let kept_hand = hand(&s, 0).len();
+    let spell = force_new_card_in_hand(&mut s, 0, "Step Between Worlds");
+    s.set_player_mana_pool(0, "3UU");
+    cast_card(&mut s, spell);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    choose_mode(&mut s, 0);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, mine), Some(ZoneType::Graveyard));
+    assert_eq!(
+        hand(&s, 0).len(),
+        kept_hand,
+        "the decliner keeps their hand"
+    );
+    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Library));
+    assert_eq!(hand(&s, 1).len(), 7);
+}
+
+/// Jailbreak Scheme offers the owner the top or the bottom (not second from
+/// the top): choosing the top puts the card on top of the library.
+#[test]
+fn jailbreak_scheme_top_choice_puts_the_card_on_top() {
+    let mut s = five_color_setup(&["Jailbreak Scheme", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let card = crate::support::inspect::card_of(&s, wurm);
+    let spell = force_new_card_in_hand(&mut s, 0, "Jailbreak Scheme");
+    s.set_player_mana_pool(0, "U2");
+    cast_card(&mut s, spell);
+    choose_modes(&mut s, &[1]);
+    target(&mut s, &[Target::Permanent(wurm)]);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Library));
+}
+
+/// Insatiable Avarice's unqualified library search cannot decline while the
+/// library has cards (CR 701.19b).
+#[test]
+fn insatiable_avarice_search_cannot_be_declined() {
+    use crate::support::play::pass_until;
+    let mut s = five_color_setup(&["Insatiable Avarice", "Gray Ogre"]);
+    let spell = force_new_card_in_hand(&mut s, 0, "Insatiable Avarice");
+    s.set_player_mana_pool(0, "B2BB");
+    cast_card(&mut s, spell);
+    choose_modes(&mut s, &[0, 1]);
+    target(&mut s, &[Target::Player(PlayerId(0))]);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    assert!(
+        !s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::Decline { .. })),
+        "no decline while the library is non-empty"
+    );
+}
+
+/// Pitiless Carnage sacrifices tokens and stolen permanents too: it reads
+/// permanents you control, not cards you own.
+#[test]
+fn pitiless_carnage_offers_tokens_and_stolen_permanents() {
+    use crate::support::play::resolve_everything;
+    use crate::support::{inspect::hand, play::pass_until};
+    let mut s = five_color_setup(&["Pitiless Carnage", "Take for a Ride", "Craw Wurm"]);
+    let token = s
+        .game_mut()
+        .create_token("token.cat_1_1_w", PlayerId(0))
+        .unwrap();
+    let stolen = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let ride = force_new_card_in_hand(&mut s, 0, "Take for a Ride");
+    s.set_player_mana_pool(0, "2R");
+    cast_card(&mut s, ride);
+    assert!(s.choose_target(Target::Permanent(stolen)));
+    resolve_everything(&mut s);
+    assert_eq!(
+        s.game().state.permanents[stolen]
+            .as_ref()
+            .unwrap()
+            .controller,
+        PlayerId(0)
+    );
+    let before = hand(&s, 0).len();
+    let spell = force_new_card_in_hand(&mut s, 0, "Pitiless Carnage");
+    s.set_player_mana_pool(0, "3B");
+    cast_card(&mut s, spell);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let offered = crate::support::inspect::offered_cards_with_aliases(&s);
+    assert_eq!(
+        offered.len(),
+        2,
+        "token {:?} stolen {:?} offered {offered:?}",
+        crate::support::inspect::card_of(&s, token),
+        crate::support::inspect::card_of(&s, stolen)
+    );
+    for card in offered {
+        select_card(&mut s, card);
+    }
+    settle(&mut s);
+    assert!(s.game().state.permanents[token].is_none());
+    assert!(s.game().state.permanents[stolen].is_none());
+    assert_eq!(hand(&s, 0).len(), before + 2);
+}

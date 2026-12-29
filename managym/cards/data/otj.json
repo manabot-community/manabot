@@ -91,7 +91,14 @@
         "count": {"value": "Arithmetic", "op": "Add", "left": "X", "right": 1},
         "then": {
           "effect": "SelectCards",
-          "from": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature", "whose": {"controlled_by": "You"}}},
+          "from": {
+            "select": "Each",
+            "clause": {
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          },
           "max": 2147483647,
           "effects": [
             {"effect": "Move", "what": "Selected", "to": "Exile"},
@@ -297,7 +304,21 @@
       },
       {
         "effect": "TargetClause",
-        "requirement": {"spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_types_any": ["Artifact", "Battle", "Creature", "Enchantment", "Land", "Planeswalker"]}, "max": 1},
+        "requirement": {
+          "spec": {
+            "zones": ["Graveyard"],
+            "whose": {"owned_by": "You"},
+            "card_types_any": [
+              "Artifact",
+              "Battle",
+              "Creature",
+              "Enchantment",
+              "Land",
+              "Planeswalker"
+            ]
+          },
+          "max": 1
+        },
         "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
       }
     ],
@@ -2660,7 +2681,10 @@
     "spell_effects": [
       {
         "effect": "SelectCards",
-        "from": {"select": "Each", "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}},
+        "from": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+        },
         "max": 2147483647,
         "effects": [
           {"effect": "Sacrifice", "what": "Selected"},
@@ -3080,7 +3104,14 @@
                   "effects": [
                     {
                       "effect": "SelectCards",
-                      "from": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature", "whose": {"controlled_by": "You"}}},
+                      "from": {
+                        "select": "Each",
+                        "clause": {
+                          "zones": ["Battlefield"],
+                          "whose": {"controlled_by": "You"},
+                          "card_type": "Creature"
+                        }
+                      },
                       "min": 99,
                       "max": {
                         "value": "Arithmetic",
