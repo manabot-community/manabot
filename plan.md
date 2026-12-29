@@ -220,3 +220,6 @@ Deleted symbols: none.
    - *Cards:* 3-mode Spree spells on crowded boards (e.g., `Shifting Grift` with many creatures, artifacts, and enchantments).
    - *Step:* Cast announcement (`Program::Modes` legal-mode check + multi-clause target enumeration, 2 targets per chosen mode).
    - *Growth axis:* Number of legal targets `N` per permanent type (up to 6 target picks across 3 modes, checking `ModeSelection` legality before paying mana).
+
+## Progress
+- Pass 1 (commit HEAD): authored + tested 6 slice-1 cards (Eriette's Lullaby, Form a Posse, Map the Frontier, Mourner's Surprise, Badlands Revival, Hell to Pay). Scryfall ids come from the local bulk (plan's ids were Oracle IDs); mana costs must be WUBRG-ordered (`{X}{W}{R}`). Cards use `five_color_setup`; X via `choose_mode`; searches via `pass_until(LookAndSelect)`+`select_card`. Hell to Pay deathtouch (Judith) and 4 ruling witnesses still outstanding. Remaining slice 1: Another Round, Full Steam Ahead, Seize the Secrets, Take for a Ride, Throw from the Saddle + 2 tokens (elemental_x_g, varmint_2_1_g); then slices 2-3.
