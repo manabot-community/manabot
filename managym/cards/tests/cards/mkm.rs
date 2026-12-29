@@ -15059,6 +15059,31 @@ mod creatures_part_four {
         assert_eq!(clues(&s), 1);
     }
 
+    /// A 2/3 entrant triggers on toughness; in response it becomes 3/2, so
+    /// power is now the greater stat and the ability still resolves
+    /// (ruling c139ad1ee113).
+    #[test]
+    fn sharp_eyed_rookie_resolves_when_the_greater_stat_flips() {
+        use crate::support::{
+            game::{force_new_card_in_hand, move_card},
+            play::cast_card,
+        };
+        let mut s = five_color_setup(&["Sharp-Eyed Rookie", "Sample Collector", "Desperate Measures"]);
+        let rookie = s.force_permanent_on_battlefield(0, "Sharp-Eyed Rookie");
+        s.advance_to_active_step(0, StepKind::Main);
+        let entrant_card = crate::support::inspect::library_card(&mut s, 0, "Sample Collector");
+        move_card(&mut s, entrant_card, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let entrant = s.battlefield_permanents_named(0, "Sample Collector")[0];
+        s.set_player_mana_pool(0, "B");
+        let measures = force_new_card_in_hand(&mut s, 0, "Desperate Measures");
+        cast_card(&mut s, measures);
+        assert!(s.choose_target(Target::Permanent(entrant)));
+        settle(&mut s);
+        assert_eq!(counters(&s, rookie), 1);
+        assert_eq!(clues(&s), 1);
+    }
+
     /// Tunnel Tipster grows at the end step only if a face-down creature
     /// entered under its controller this turn (ruling 495d5d7f7e24).
     #[test]
