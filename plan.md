@@ -143,7 +143,7 @@ Card test roots: **`--test n_r`** mounts both `managym/cards/tests/cards/otj.rs`
   - `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog`
   - `cargo test -p managym-cards --test n_r otj::` (filtered to slice-2 test names)
 
-### `slice-3-becomes-plotted` — `TriggerCondition::BecomesPlotted` + Aloe Alchemist
+### `slice-3-becomes-plotted` — DONE (committed; 2 witnesses; per-ruling witnesses deferred to slice 5)
 
 - **Engine edits:** `managym/state/src/ability.rs`, `managym/src/flow/{event,cast_permission,triggers,functioning_abilities}.rs`, `managym/src/agent/{ability_description,record_vocabulary}.rs`, `managym/cards/tests/cards/observability.rs` (plus any exhaustive `TriggerCondition` matches in `compiler/`, `conformance/`, `interchangeable.rs`).
 - **Cards (`managym/cards/data/otj.json`):** `otj.aloe_alchemist` (5 Plot rulings + dedicated `BecomesPlotted` trigger witnesses).
