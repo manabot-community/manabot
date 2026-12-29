@@ -3426,3 +3426,25 @@ fn bandit_s_haul_collects_loot_and_draws_for_two() {
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
     assert_eq!(counters_of(&s, haul, Loot), 0);
 }
+
+/// Emergent Haunting animates at your end step unless you cast a spell from
+/// your hand this turn; the animation has no duration (CR 611.2a).
+#[test]
+fn emergent_haunting_animates_unless_a_spell_was_cast_from_hand() {
+    for (casts, animates) in [(false, true), (true, false)] {
+        let mut s = five_color_setup(&["Emergent Haunting", "Shock"]);
+        let haunting = s.force_permanent_on_battlefield(0, "Emergent Haunting");
+        if casts {
+            s.set_player_mana_pool(0, "R");
+            let id = force_new_card_in_hand(&mut s, 0, "Shock");
+            cast_card(&mut s, id);
+            target(&mut s, &[Target::Player(PlayerId(1))]);
+            settle(&mut s);
+        }
+        s.advance_to_step(managym::flow::turn::StepKind::End);
+        settle(&mut s);
+        let seen = crate::support::inspect::observed(&s, haunting);
+        assert_eq!(seen.power, if animates { 3 } else { 0 }, "cast from hand: {casts}");
+        assert_eq!(seen.toughness, if animates { 3 } else { 0 });
+    }
+}

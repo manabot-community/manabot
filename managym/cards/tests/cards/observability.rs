@@ -2467,6 +2467,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::CastThisTurn {
             who: Actor::You,
             spell: CardPredicate::instant_or_sorcery(),
+            from_hand: true,
         },
         Condition::CastAnotherThisTurn(CardPredicate::default()),
         Condition::FirstSpellOfGame,

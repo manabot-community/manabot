@@ -1437,13 +1437,17 @@ pub enum Condition {
         who: Actor,
     },
     /// "if you've cast a [predicate] spell this turn", read from the
-    /// turn's recorded casts as each spell was cast.
+    /// turn's recorded casts as each spell was cast. `from_hand` narrows it
+    /// to casts from the caster's hand (CR 601.2a): "if you haven't cast a
+    /// spell from your hand this turn".
     #[serde(serialize_with = "serialize_cast_this_turn")]
     CastThisTurn {
         #[author(default = Actor::You)]
         who: Actor,
         #[author(flatten)]
         spell: CardPredicate,
+        #[author(default)]
+        from_hand: bool,
     },
     /// "If this spell is the first spell you've cast this game" (CR 601.2i):
     /// this spell's own cast was its controller's first, asked of the spell
@@ -1677,9 +1681,14 @@ pub enum Condition {
 
 /// "You've cast" serializes as its predicate alone, so definitions keep their
 /// identity; only another caster is named beside it.
+fn is_false(flag: &&bool) -> bool {
+    !**flag
+}
+
 fn serialize_cast_this_turn<S: serde::Serializer>(
     who: &Actor,
     spell: &CardPredicate,
+    from_hand: &bool,
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
     use serde::Serialize;
@@ -1688,12 +1697,19 @@ fn serialize_cast_this_turn<S: serde::Serializer>(
     struct CastBy<'a> {
         who: &'a Actor,
         spell: &'a CardPredicate,
+        #[serde(skip_serializing_if = "is_false")]
+        from_hand: &'a bool,
     }
 
-    if who.is_you() {
+    if who.is_you() && !from_hand {
         spell.serialize(serializer)
     } else {
-        CastBy { who, spell }.serialize(serializer)
+        CastBy {
+            who,
+            spell,
+            from_hand,
+        }
+        .serialize(serializer)
     }
 }
 

@@ -3743,11 +3743,18 @@ impl Game {
             Condition::UnspentManaAtLeast { count } => {
                 u32::from(self.pooled_mana(controller).total()) >= *count
             }
-            Condition::CastThisTurn { who, spell } => [PlayerId(0), PlayerId(1)]
+            Condition::CastThisTurn {
+                who,
+                spell,
+                from_hand,
+            } => [PlayerId(0), PlayerId(1)]
                 .into_iter()
                 .filter(|&player| who.includes(controller, player))
                 .flat_map(|player| &self.state.turn.casts.this_turn[player.0])
-                .any(|&cast| self.recorded_cast_matches_predicate(cast, spell, asker)),
+                .any(|&cast| {
+                    (!from_hand || !cast.outside_hand)
+                        && self.recorded_cast_matches_predicate(cast, spell, asker)
+                }),
             Condition::FirstSpellOfGame => {
                 let casts = &self.state.turn.casts;
                 !casts.cast_in_earlier_turn[controller.0]
@@ -4621,6 +4628,7 @@ mod cache_tests {
             let condition = Condition::CastThisTurn {
                 who: crate::state::ability::Actor::You,
                 spell: CardPredicate::noncreature(),
+                from_hand: false,
             };
             let reads = crate::compiler::history(&condition);
             assert!(!reads.is_empty());

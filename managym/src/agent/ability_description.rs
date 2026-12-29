@@ -1710,14 +1710,19 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::UnspentManaAtLeast { count } => {
             format!("you have {count} or more unspent mana")
         }
-        Condition::CastThisTurn { who, spell } => format!(
-            "{} cast {} this turn",
+        Condition::CastThisTurn {
+            who,
+            spell,
+            from_hand,
+        } => format!(
+            "{} cast {}{} this turn",
             match who {
                 Actor::You => "you've",
                 Actor::Opponent => "an opponent has",
                 Actor::AnyPlayer => "a player has",
             },
-            with_indefinite_article(&predicate_description(spell, "spell"))
+            with_indefinite_article(&predicate_description(spell, "spell")),
+            if *from_hand { " from their hand" } else { "" }
         ),
         Condition::FirstSpellOfGame => "this spell is the first spell you've cast this game".into(),
         Condition::CastAnotherNamedThisGame { named: name } => {
@@ -1974,14 +1979,19 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
                     with_indefinite_article(&predicate_description(predicate, "permanent"))
                 )
             }
-            Condition::CastThisTurn { who, spell } => format!(
-                "{} cast {} this turn",
+            Condition::CastThisTurn {
+                who,
+                spell,
+                from_hand,
+            } => format!(
+                "{} cast {}{} this turn",
                 match who {
                     Actor::You => "you haven't",
                     Actor::Opponent => "no opponent has",
                     Actor::AnyPlayer => "no player has",
                 },
-                with_indefinite_article(&predicate_description(spell, "spell"))
+                with_indefinite_article(&predicate_description(spell, "spell")),
+                if *from_hand { " from their hand" } else { "" }
             ),
             Condition::Compare { .. }
                 if let Some((predicate, 1)) = inner.control_count_threshold() =>
