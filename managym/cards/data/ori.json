@@ -3,7 +3,7 @@
     "key": "ori.archangel_of_tithes",
     "scryfall_id": "1af50bf1-c51e-4592-86bf-4197ec85a45d",
     "name": "Archangel of Tithes",
-    "mana_cost": "{1}{W}{W}",
+    "mana_cost": "{1}{W}{W}{W}",
     "types": ["Creature"],
     "subtypes": ["Angel"],
     "power": 3,
