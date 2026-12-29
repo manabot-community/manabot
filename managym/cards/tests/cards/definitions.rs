@@ -243,7 +243,9 @@ fn walk_values(
                         "PlayerHas"
                         | "CastSpellsAsThoughFlash"
                         | "TriggersAdditionalTime"
-                        | "UntapLimit",
+                        | "UntapLimit"
+                        | "AttackTax"
+                        | "BlockTax",
                         "condition",
                     ) => Needs::SOURCE,
                     (

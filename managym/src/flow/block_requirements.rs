@@ -99,11 +99,26 @@ impl Game {
         let board = self.layer_board();
         let combat = self.state.combat.as_ref().expect("declaring blockers");
         let attackers: Vec<_> = combat.attackers().collect();
-        let rules: Vec<_> = attackers
+        // CR 509.1c: no requirement compels paying a cost to block, so a block
+        // tax excuses every blocking requirement; restrictions still bind, and
+        // the payable budget keeps a Menace group from starting unfinishable.
+        let budget = self
+            .block_budget()
+            .map(|paid| paid.saturating_sub(self.declared_blocker_count()));
+        if budget == Some(0) {
+            return vec![None];
+        }
+        let mut rules: Vec<_> = attackers
             .iter()
             .map(|&id| self.block_requirements(&board, id))
             .collect();
-        let required = self.has_blocking_requirements(&board);
+        if budget.is_some() {
+            for rule in &mut rules {
+                rule.first = 0;
+                rule.each = 0;
+            }
+        }
+        let required = budget.is_none() && self.has_blocking_requirements(&board);
         let needs_partner = |id| self.has_restriction_on(&board, id, Restriction::CantBlockAlone);
         let company = if self.may_have_restriction(Restriction::CantBlockAlone) {
             let mut declared = combat.attacker_to_blockers.values().flatten().copied();
@@ -253,6 +268,28 @@ impl Game {
         };
         if blocker_suppressed && chosen.len() > 1 && chosen.contains(&None) {
             chosen.retain(Option::is_none);
+        }
+        if let Some(budget) = budget {
+            // Groups already started must stay completable within the budget,
+            // and a blocker needing a partner can't be the budget's last.
+            let deficit = |counts: &[usize]| -> usize {
+                counts
+                    .iter()
+                    .zip(&rules)
+                    .filter(|(&n, _)| n > 0)
+                    .map(|(&n, r)| r.min_blockers.saturating_sub(n))
+                    .sum()
+            };
+            chosen.retain(|choice| {
+                let Some(i) = *choice else { return true };
+                let mut next = counts.clone();
+                next[i] += 1;
+                let lone = company.as_ref().is_some_and(|c| !c.committed && c.current);
+                deficit(&next) < budget && !(lone && budget == 1)
+            });
+            if chosen.is_empty() {
+                chosen.push(None);
+            }
         }
         chosen
             .into_iter()

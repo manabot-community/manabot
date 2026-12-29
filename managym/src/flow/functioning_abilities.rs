@@ -197,6 +197,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::ActivateAbilitiesAsThoughHaste(_)
         | StaticAbility::CreatureRule { .. }
         | StaticAbility::AttackTax { .. }
+        | StaticAbility::BlockTax { .. }
         | StaticAbility::SuppressEntersTriggers(_)
         | StaticAbility::IgnoreHexproof(_)
         | StaticAbility::SuppressWardTriggers(_)

@@ -403,17 +403,24 @@ impl Game {
     /// The mana that must be paid for one creature to attack `target`: the
     /// sum of the attack taxes the defending player's permanents and player
     /// effects impose (CR 508.1d), `None` when attacking it is free.
-    /// Planeswalkers and battles are never taxed by "can't attack you"
-    /// (CR 506.2).
+    /// Planeswalkers are taxed only by a static that names them
+    /// (`include_planeswalkers`); battles never are (CR 506.2).
     pub(crate) fn attack_tax(&self, target: AttackTarget) -> Option<ManaCost> {
-        let AttackTarget::Player(defender) = target else {
-            return None;
-        };
         if !self.may_have_attack_tax() {
             return None;
         }
+        let (defender, planeswalker) = match target {
+            AttackTarget::Player(defender) => (defender, false),
+            AttackTarget::Permanent(object) => {
+                let id = self.state.permanent_of(object)?;
+                if !self.characteristics(id).types.is_planeswalker() {
+                    return None;
+                }
+                (self.live_permanent(id).controller, true)
+            }
+        };
         let mut total: Option<ManaCost> = None;
-        if self.state.effects.has_attack_tax() {
+        if !planeswalker && self.state.effects.has_attack_tax() {
             for effect in self.player_effects(defender) {
                 if let crate::state::effect::Modification::AttackTax(cost) = &effect.modification {
                     total = Some(
@@ -425,16 +432,23 @@ impl Game {
             }
         }
         let _ = self.try_for_each_functioning_static(Some(defender), |source, ability| {
-            if let StaticAbility::AttackTax { cost, condition } = ability {
-                if condition.as_ref().is_none_or(|condition| {
-                    self.condition_holds(
-                        condition,
-                        source.controller,
-                        None,
-                        Some(source.object),
-                        None,
-                    )
-                }) {
+            if let StaticAbility::AttackTax {
+                cost,
+                condition,
+                include_planeswalkers,
+            } = ability
+            {
+                if (!planeswalker || *include_planeswalkers)
+                    && condition.as_ref().is_none_or(|condition| {
+                        self.condition_holds(
+                            condition,
+                            source.controller,
+                            None,
+                            Some(source.object),
+                            None,
+                        )
+                    })
+                {
                     total = Some(
                         total
                             .as_ref()
@@ -564,16 +578,21 @@ impl Game {
         };
         let needs_partner =
             lone.is_some_and(|id| self.has_restriction(id, Restriction::CantAttackAlone));
-        let opponent = AttackTarget::Player(self.non_active_player());
-        let owes_tax = target == Some(opponent)
-            || declared.iter().any(|&(_, target)| target == Some(opponent));
+        let owes_tax = target.is_some_and(|t| self.attack_tax(t).is_some())
+            || declared
+                .iter()
+                .any(|&(_, t)| t.is_some_and(|t| self.attack_tax(t).is_some()));
         let needs_untaxed_attack = owes_tax
             && combat
                 .attackers_to_declare
                 .iter()
                 .any(|&id| self.must_attack(id))
             && self.untaxed_attack_exists();
-        (needs_partner || needs_untaxed_attack) && self.attack_tax(opponent).is_some()
+        (needs_partner
+            && self
+                .declaration_targets(self.active_player())
+                .any(|target| self.attack_tax(target).is_some()))
+            || needs_untaxed_attack
     }
 
     // Each candidate already meets its obligation and can pay at this prefix.
@@ -636,6 +655,103 @@ impl Game {
         self.state.mark_attack_tax_charged();
         let mut payment = crate::flow::payment::PaymentProgress::new(
             active,
+            vec![crate::flow::payment::CostComponent::mana(owed)],
+            Vec::new(),
+            Vec::new(),
+        );
+        payment.committed = true;
+        self.suspend_rule_decision(payment.decision());
+        true
+    }
+
+    /// Whether a permanent's static may tax blocks.
+    pub(crate) fn may_have_block_tax(&self) -> bool {
+        self.may_have_board_feature(BoardFeature::BlockTax)
+    }
+
+    /// The mana one creature must pay to block: the sum of every functioning
+    /// block tax (CR 509.1c). Taxes the defending player's creatures only;
+    /// the source's controller is the attacker.
+    pub(crate) fn block_tax(&self) -> Option<ManaCost> {
+        if !self.may_have_block_tax() {
+            return None;
+        }
+        let mut total: Option<ManaCost> = None;
+        let _ = self.try_for_each_functioning_static(None, |source, ability| {
+            if let StaticAbility::BlockTax { cost, condition } = ability {
+                if condition.as_ref().is_none_or(|condition| {
+                    self.condition_holds(
+                        condition,
+                        source.controller,
+                        None,
+                        Some(source.object),
+                        None,
+                    )
+                }) {
+                    total = Some(
+                        total
+                            .as_ref()
+                            .map_or_else(|| cost.clone(), |t| t.plus(cost)),
+                    );
+                }
+            }
+            std::ops::ControlFlow::Continue(())
+        });
+        total
+    }
+
+    /// The blockers declared so far this step, each counted once however many
+    /// attackers it blocks (CR 509.1d).
+    pub(super) fn declared_blocker_count(&self) -> usize {
+        let Some(combat) = self.state.combat.as_ref() else {
+            return 0;
+        };
+        let mut seen: Vec<PermanentId> = Vec::new();
+        for &blocker in combat.attacker_to_blockers.values().flatten() {
+            if !seen.contains(&blocker) {
+                seen.push(blocker);
+            }
+        }
+        seen.len()
+    }
+
+    /// The total block tax owed by the creatures declared so far, `None`
+    /// when blocking is free.
+    pub(crate) fn declared_block_tax(&self) -> Option<ManaCost> {
+        let per = self.block_tax()?;
+        let count = self.declared_blocker_count();
+        (count > 0).then(|| (1..count).fold(per.clone(), |total, _| total.plus(&per)))
+    }
+
+    /// How many more creatures the defending player could still pay to block,
+    /// counting those already declared. Blockers don't tap, so a blocking mana
+    /// creature can pay its own tax. `None` when blocking is untaxed.
+    pub(crate) fn block_budget(&self) -> Option<usize> {
+        let per = self.block_tax()?;
+        let defender = self.non_active_player();
+        let pool = self.pooled_mana(defender);
+        let permissions =
+            crate::flow::payment::CostPermissionContext::from_help(Default::default());
+        let mut owed = per.clone();
+        let mut count = 0;
+        // A cap well above any board; each probe is one payability check.
+        while count < 64 && self.payable_with_help(defender, &pool, &owed, permissions.clone()) {
+            count += 1;
+            owed = owed.plus(&per);
+        }
+        Some(count)
+    }
+
+    /// CR 509.1d: once every creature has answered, the defending player pays
+    /// the declaration's total block tax through the resolution payment. Each
+    /// block was offered only while the total stayed payable.
+    pub(crate) fn charge_block_tax(&mut self, defending: PlayerId) -> bool {
+        let Some(owed) = self.declared_block_tax() else {
+            return false;
+        };
+        self.state.mark_block_tax_charged();
+        let mut payment = crate::flow::payment::PaymentProgress::new(
+            defending,
             vec![crate::flow::payment::CostComponent::mana(owed)],
             Vec::new(),
             Vec::new(),

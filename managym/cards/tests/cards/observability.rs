@@ -2998,6 +2998,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "platypus_bear_mills_two_and_attacks_once_a_lesson_is_in_your_graveyard",
         ),
+        StaticAbility::BlockTax { .. } => witnessed(
+            "StaticAbility::BlockTax",
+            Seen::Actions("blocks offered only while the total tax stays payable, then its payment"),
+            "Archangel of Tithes",
+            "ori",
+            "archangel_of_tithes_taxes_every_block_while_attacking",
+        ),
         StaticAbility::AttackTax { .. } => witnessed(
             "StaticAbility::AttackTax",
             Seen::Actions("attacks offered only while the total tax stays payable, then its payment"),
@@ -3446,6 +3453,11 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::AttackTax {
             cost: ManaCost::parse("{1}"),
             condition: Some(Condition::HasEnduringStory),
+            include_planeswalkers: false,
+        },
+        StaticAbility::BlockTax {
+            cost: ManaCost::parse("{1}"),
+            condition: Some(Condition::YourTurn),
         },
         StaticAbility::SuppressEntersTriggers(CardPredicate::creature()),
         StaticAbility::IgnoreHexproof(CardPredicate::creature()),

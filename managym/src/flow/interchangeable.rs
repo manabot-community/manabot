@@ -741,6 +741,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             detached_declarers: _,   // already excluded from declaration candidates
             attack_tax_charged: _,   // the pending payment is the decision itself
             enlist_asked: _,         // the pending enlist choice is the decision itself
+            block_tax_charged: _,    // the pending payment is the decision itself
         } = combat;
         for &id in first_strikers {
             self.mark_permanent(id);

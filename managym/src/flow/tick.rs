@@ -712,6 +712,12 @@ impl Game {
             }
             StepKind::DeclareBlockers => {
                 let defending = self.non_active_player();
+                if self.state.combat.as_ref().is_some_and(|combat| {
+                    combat.blockers_to_declare.is_empty() && !combat.block_tax_charged
+                }) && self.charge_block_tax(defending)
+                {
+                    return Ok(self.suspended_decision_action_space());
+                }
                 let Some(blocker) = self.state.next_declarer(DeclarationKind::Blockers) else {
                     self.state.finish_declaration(DeclarationKind::Blockers);
                     let mut assignments = Vec::new();

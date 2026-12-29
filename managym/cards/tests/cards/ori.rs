@@ -2239,3 +2239,222 @@ fn whirler_rogue_unblockable_after_blockers_leaves_the_attacker_blocked() {
         "the blocked Ogre deals no damage to the player"
     );
 }
+
+mod archangel_of_tithes {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_unfunded_setup, set_counters, until_end_of_turn,
+            Scenario,
+        },
+        play::{attack_with, pass_until, spend_colorless},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::combat::AttackTarget,
+        state::{
+            card::{Restriction, StaticAbility, StaticRestriction, StaticScope},
+            effect::Modification,
+            game_object::{PermanentId, PlayerId},
+            permanent::CounterKind,
+        },
+    };
+
+    const ARCHANGEL: &str = "Archangel of Tithes";
+    const CHANDRA: &str = "Chandra, Chill of Compliance";
+    const PLAYER: Option<AttackTarget> = Some(AttackTarget::Player(PlayerId(1)));
+
+    fn board() -> Scenario {
+        five_color_unfunded_setup(&[
+            ARCHANGEL,
+            CHANDRA,
+            "Gray Ogre",
+            "Bear Cub",
+            "Llanowar Elves",
+            "Wind Drake",
+        ])
+    }
+
+    fn creature(s: &mut Scenario, player: usize, name: &str) -> PermanentId {
+        let id = s.force_permanent_on_battlefield(player, name);
+        clear_summoning_sickness(s, id);
+        id
+    }
+
+    fn offers(s: &Scenario) -> Vec<Option<AttackTarget>> {
+        s.action_space()
+            .actions
+            .iter()
+            .filter_map(|action| match action {
+                Action::DeclareAttacker { attack, .. } => Some(*attack),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn to_attack(s: &mut Scenario) {
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(s, ActionSpaceKind::DeclareAttacker);
+    }
+
+    /// Blockers offered a block of `attacker`, in the order asked.
+    fn block_offers(s: &Scenario) -> Vec<Option<PermanentId>> {
+        s.action_space()
+            .actions
+            .iter()
+            .filter_map(|action| match action {
+                Action::DeclareBlocker { attacker, .. } => Some(*attacker),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn blocked_by(s: &Scenario, attacker: PermanentId) -> Vec<PermanentId> {
+        s.game()
+            .state
+            .combat
+            .as_ref()
+            .and_then(|combat| combat.attacker_to_blockers.get(&attacker).cloned())
+            .unwrap_or_default()
+    }
+
+    /// Untapped, Archangel taxes attacks on its controller and on their
+    /// planeswalkers ({1} each, CR 508.1d) but not on a battle (CR 506.2);
+    /// an attacker with no mana to pay can only decline. Tapped, it taxes
+    /// nothing.
+    #[test]
+    fn archangel_of_tithes_taxes_attacks_on_you_and_your_planeswalkers_while_untapped() {
+        let mut s = board();
+        let archangel = s.force_permanent_on_battlefield(1, ARCHANGEL);
+        let walker = s.force_permanent_on_battlefield(1, CHANDRA);
+        set_counters(&mut s, walker, CounterKind::Loyalty, 3);
+        creature(&mut s, 0, "Gray Ogre");
+        to_attack(&mut s);
+        assert_eq!(offers(&s), vec![None], "no mana pays for any attack");
+
+        let mut s = board();
+        let archangel_id = s.force_permanent_on_battlefield(1, ARCHANGEL);
+        let walker = s.force_permanent_on_battlefield(1, CHANDRA);
+        set_counters(&mut s, walker, CounterKind::Loyalty, 3);
+        creature(&mut s, 0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Forest");
+        to_attack(&mut s);
+        let walker_target = s.game().state.permanents[walker].as_ref().unwrap().object;
+        let mut taxed = offers(&s);
+        taxed.sort_by_key(|o| o.is_some());
+        assert_eq!(
+            taxed,
+            vec![None, PLAYER, Some(AttackTarget::Permanent(walker_target))],
+            "{{1}} pays for the player or the planeswalker"
+        );
+
+        let mut s = board();
+        let tapped = s.force_permanent_on_battlefield(1, ARCHANGEL);
+        s.game_mut().state.permanents[tapped]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
+        creature(&mut s, 0, "Gray Ogre");
+        to_attack(&mut s);
+        assert!(
+            offers(&s).contains(&PLAYER),
+            "a tapped Archangel taxes nothing"
+        );
+        let _ = (archangel, archangel_id);
+    }
+
+    /// Ruling ee51f5021031: a creature that attacks each combat if able may
+    /// stay home when every defender is taxed and nothing pays.
+    #[test]
+    fn archangel_of_tithes_excuses_a_creature_that_must_attack() {
+        let mut s = board();
+        s.force_permanent_on_battlefield(1, ARCHANGEL);
+        let elves = creature(&mut s, 0, "Llanowar Elves");
+        until_end_of_turn(
+            &mut s,
+            elves,
+            Modification::GrantStatic(Box::new(StaticAbility::Restriction(StaticRestriction {
+                any_zone: false,
+                kind: Restriction::AttacksEachCombat,
+                scope: StaticScope::This,
+                unless: None,
+            }))),
+        );
+        // The Elves tap for {G} to pay, so it must attack when it can.
+        s.game_mut().state.permanents[elves]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
+        let ogre = creature(&mut s, 0, "Gray Ogre");
+        to_attack(&mut s);
+        assert_eq!(
+            offers(&s),
+            vec![None],
+            "{ogre:?} can't pay, Elves is excused"
+        );
+    }
+
+    fn attacking_archangel(s: &mut Scenario) -> PermanentId {
+        let archangel = creature(s, 0, ARCHANGEL);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        attack_with(s, archangel);
+        pass_until(s, ActionSpaceKind::DeclareBlocker);
+        archangel
+    }
+
+    /// An attacking Archangel taxes each blocking creature {1} (CR 509.1c):
+    /// with one {1} only one of two blockers may block, and the tax is paid
+    /// after the last blocker answers; with two, both may.
+    #[test]
+    fn archangel_of_tithes_taxes_every_block_while_attacking() {
+        for (plains, blockers) in [(1, 1), (2, 2)] {
+            let mut s = board();
+            for _ in 0..plains {
+                s.force_permanent_on_battlefield(1, "Plains");
+            }
+            s.force_permanent_on_battlefield(1, "Wind Drake");
+            s.force_permanent_on_battlefield(1, "Wind Drake");
+            let archangel = attacking_archangel(&mut s);
+            assert!(block_offers(&s).contains(&Some(archangel)));
+            s.declare_block();
+            while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+                if block_offers(&s).contains(&None) && blocked_by(&s, archangel).len() < blockers {
+                    assert!(blocked_by(&s, archangel).len() < blockers);
+                    s.declare_block();
+                } else {
+                    s.decline_block();
+                }
+            }
+            spend_colorless(&mut s);
+            assert_eq!(
+                blocked_by(&s, archangel).len(),
+                blockers,
+                "{plains} mana pays for {blockers} blockers"
+            );
+        }
+    }
+
+    /// With nothing to pay, blocking isn't offered at all.
+    #[test]
+    fn archangel_of_tithes_leaves_blockers_unoffered_without_mana() {
+        let mut s = board();
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let archangel = creature(&mut s, 0, ARCHANGEL);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        attack_with(&mut s, archangel);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::CombatDamage);
+        assert!(blocked_by(&s, archangel).is_empty());
+    }
+
+    /// A Archangel that isn't attacking taxes no block.
+    #[test]
+    fn archangel_of_tithes_taxes_no_block_while_not_attacking() {
+        let mut s = board();
+        s.force_permanent_on_battlefield(0, ARCHANGEL);
+        let ogre = creature(&mut s, 0, "Gray Ogre");
+        creature(&mut s, 1, "Bear Cub");
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        assert!(block_offers(&s).contains(&Some(ogre)));
+    }
+}
