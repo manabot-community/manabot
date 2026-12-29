@@ -5658,6 +5658,21 @@ fn binding_negotiation_discards_or_takes_face_up_exile() {
     let offered = offered_cards(&s);
     assert!(offered.contains(&now(&s, up)), "{offered:?}");
     assert!(!offered.contains(&now(&s, down)), "{offered:?}");
+    // The foretold card stays hidden from the caster mid-choice and is shown
+    // face down only to its owner.
+    let down_id = s.game().state[now(&s, down)].id.0 as i32;
+    for (viewer, sees) in [(PlayerId(0), false), (PlayerId(1), true)] {
+        let view = managym::agent::observation::Observation::for_player(s.game(), viewer);
+        let row = view
+            .agent_cards
+            .iter()
+            .chain(&view.opponent_cards)
+            .find(|c| c.id == down_id);
+        assert_eq!(row.is_some(), sees, "viewer {viewer:?}");
+        if let Some(row) = row {
+            assert!(row.face_down);
+        }
+    }
     select_card(&mut s, up);
     resolve_everything(&mut s);
     assert_eq!(zone_of(&s, up), Some(ZoneType::Graveyard));
