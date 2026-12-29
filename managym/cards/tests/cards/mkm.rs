@@ -204,7 +204,7 @@ fn warleaders_call_counts_simultaneous_entries_and_ignores_opposing_ones() {
 fn escape_tunnel_fetches_a_tapped_basic_land() {
     let mut s = five_color_setup(&["Escape Tunnel"]);
     let tunnel = s.force_permanent_on_battlefield(0, "Escape Tunnel");
-    let before = s.battlefield_permanents_named(0, "Hill Giant").len();
+    let before = s.battlefield_permanents_named(0, "Forest").len();
     activate(&mut s, tunnel, 0);
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
@@ -219,7 +219,7 @@ fn escape_tunnel_fetches_a_tapped_basic_land() {
         .filter(|p| p.controller == PlayerId(0) && p.tapped)
         .count();
     assert!(lands >= 1, "the fetched land entered tapped");
-    assert!(s.battlefield_permanents_named(0, "Hill Giant").len() >= before);
+    assert!(s.battlefield_permanents_named(0, "Forest").len() >= before);
 }
 
 /// Escape Tunnel's second ability needs power 2 or less on resolution: a
@@ -1321,7 +1321,7 @@ fn aftermath_analyst_returns_only_your_land_cards_tapped() {
     let theirs = plant_in_graveyard(&mut s, 1, "Island");
     activate(&mut s, analyst, 0);
     resolve_everything(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 2);
+    assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 2);
     assert_eq!(s.battlefield_permanents_named(0, "Mountain").len(), 1);
     for land in s
         .battlefield_permanents_named(0, "Forest")
@@ -3162,7 +3162,7 @@ mod auras_and_lands_part_2 {
         assert!(s.game().state.permanents[land].is_some());
         assert!(tapped(
             &s,
-            s.battlefield_permanents_named(0, "Hill Giant")[0]
+            s.battlefield_permanents_named(0, "Forest")[0]
         ));
         assert!(tapped(&s, land), "enters tapped");
     }
@@ -3188,7 +3188,7 @@ mod auras_and_lands_part_2 {
         pass_until(&mut s, ActionSpaceKind::ChooseTarget);
         assert!(s.choose_target(Target::GraveyardCard(forest)));
         settle(&mut s);
-        let back = s.battlefield_permanents_named(0, "Hill Giant");
+        let back = s.battlefield_permanents_named(0, "Forest");
         assert!(back.iter().any(|&p| tapped(&s, p)));
     }
 }
@@ -13325,7 +13325,7 @@ mod disguise_creatures {
         put_onto_battlefield(&mut s, 0, "Forest");
         let (_, kin) = face_down(&mut s, "Flourishing Bloom-Kin");
         let pinned = pin_library_top(&mut s, 0, &["Forest", "Forest"]);
-        let forests = s.battlefield_permanents_named(0, "Hill Giant").len();
+        let forests = s.battlefield_permanents_named(0, "Forest").len();
         let cards = hand(&s, 0).len();
         turn_up(&mut s, "4G");
         crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
@@ -13333,7 +13333,7 @@ mod disguise_creatures {
         crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
         crate::support::play::select_card(&mut s, pinned[1]);
         resolve_everything(&mut s);
-        let on_field = s.battlefield_permanents_named(0, "Hill Giant");
+        let on_field = s.battlefield_permanents_named(0, "Forest");
         assert_eq!(on_field.len(), forests + 1);
         assert_eq!(hand(&s, 0).len(), cards + 1);
         assert_eq!(s.game().characteristics(kin).power, on_field.len() as i32);
@@ -13347,14 +13347,14 @@ mod disguise_creatures {
         put_onto_battlefield(&mut s, 0, "Forest");
         let (_, _kin) = face_down(&mut s, "Flourishing Bloom-Kin");
         let pinned = pin_library_top(&mut s, 0, &["Forest", "Gray Ogre"]);
-        let forests = s.battlefield_permanents_named(0, "Hill Giant").len();
+        let forests = s.battlefield_permanents_named(0, "Forest").len();
         let cards = hand(&s, 0).len();
         turn_up(&mut s, "4G");
         crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
         crate::support::play::select_card(&mut s, pinned[0]);
         resolve_everything(&mut s);
         assert_eq!(
-            s.battlefield_permanents_named(0, "Hill Giant").len(),
+            s.battlefield_permanents_named(0, "Forest").len(),
             forests + 1
         );
         assert_eq!(hand(&s, 0).len(), cards);
