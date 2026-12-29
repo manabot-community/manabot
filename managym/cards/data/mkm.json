@@ -3064,18 +3064,20 @@
             },
             "per": "Batch"
           },
+          "intervening_if": {"if": "SourceMatches", "designation": "suspected"},
           "program": [
             {
               "effect": "SelectCards",
               "from": "Remembered",
               "predicate": {"card_type": "Creature"},
-              "min": 0,
               "max": 1,
               "may": true,
-              "effects": [{"effect": "Suspect", "what": "Selected"}, {"effect": "Unsuspect", "what": "This"}]
+              "effects": [
+                {"effect": "Suspect", "what": "Selected"},
+                {"effect": "Unsuspect", "what": "This"}
+              ]
             }
-          ],
-          "intervening_if": {"if": "SourceMatches", "designation": "suspected"}
+          ]
         }
       }
     ],
@@ -3091,6 +3093,31 @@
     "power": 2,
     "toughness": 1,
     "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "TurnedFaceUp", "subject": "This"},
+          "program": [{"effect": "DiscardHand", "who": "You"}, {"effect": "DrawCards", "count": 3}]
+        }
+      }
+    ],
     "statics": [
       {"Disguise": "{5}{R}"},
       {
@@ -3112,27 +3139,6 @@
               }
             }
           }
-        }
-      }
-    ],
-    "abilities": [
-      {
-        "Triggered": {
-          "condition": {"when": "Casts", "who": "You", "predicate": {"none_of": [{"card_type": "Creature"}]}},
-          "program": [
-            {
-              "effect": "ApplyContinuous",
-              "affected": "This",
-              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
-              "duration": "EndOfTurn"
-            }
-          ]
-        }
-      },
-      {
-        "Triggered": {
-          "condition": {"when": "TurnedFaceUp", "subject": "This"},
-          "program": [{"effect": "DiscardHand", "who": "You"}, {"effect": "DrawCards", "count": 3}]
         }
       }
     ],
@@ -3497,7 +3503,11 @@
               "affected": {"Players": "You"},
               "modification": {
                 "SpellCost": {
-                  "subject": {"subject": "Spells", "predicate": {"face_down": true}, "origin": "Any"},
+                  "subject": {
+                    "subject": "Spells",
+                    "predicate": {"face_down": true},
+                    "origin": "Any"
+                  },
                   "change": {"Reduce": {"amount": {"Generic": 1}}}
                 }
               },
@@ -4220,7 +4230,12 @@
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "DealsCombatDamage", "subject": "This", "to": "AnyPlayer", "per": "Object"},
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
           "program": [
             {
               "effect": "OptionalPayment",
@@ -4240,8 +4255,7 @@
                           "whose": {"controlled_by": "Opponent"},
                           "card_types_any": ["Creature", "Planeswalker"]
                         }
-                      },
-                      "by": "This"
+                      }
                     }
                   ]
                 }

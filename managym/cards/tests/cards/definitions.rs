@@ -2410,7 +2410,8 @@ fn every_authored_subtype_has_a_category() {
 fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<String> {
     fn supported(modifier: &Value, own_ability: bool) -> bool {
         let subject = &modifier["subject"];
-        let own = subject == "This";
+        // ThisDisguise is priced when turning the card face up (CR 702.168a).
+        let own = subject == "This" || subject == "ThisDisguise";
         // Plotting (CR 702.170a) and unlocking (CR 709.5e) are priced by generic
         // reductions and taxes.
         let special_action = subject == "Plot" || subject == "Unlock";
