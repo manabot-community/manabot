@@ -6620,3 +6620,38 @@ fn breeches_sacrifices_an_artifact_on_the_second_spell() {
     accept_everything(&mut s);
     assert!(s.battlefield_permanents_named(0, "Sol Ring").is_empty());
 }
+
+/// Cactarantula: several Deserts still discount only {1} (ruling 73f45a4fb74a).
+#[test]
+fn cactarantula_discount_does_not_stack_with_several_deserts() {
+    let mut s = five_color_unfunded_setup(&["Cactarantula", "Abraded Bluffs"]);
+    let card = in_hand(&mut s, 0, "Cactarantula");
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(0, "Abraded Bluffs");
+    }
+    // The two Deserts also tap for the remaining generic mana.
+    assert!(castable_with_pool_of(&mut s, "1GG", card));
+    assert!(!castable_with_pool_of(&mut s, "GG", card));
+}
+
+/// Cactusfolk Sureshot: only creatures controlled when the trigger resolves are affected (ruling e23cb12919c2).
+#[test]
+fn cactusfolk_sureshot_ignores_creatures_that_arrive_after_it_resolves() {
+    let mut s = five_color_setup(&["Cactusfolk Sureshot", "Ambush Gigapede"]);
+    s.force_permanent_on_battlefield(0, "Cactusfolk Sureshot");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    settle(&mut s);
+    let late = s.force_permanent_on_battlefield(0, "Ambush Gigapede");
+    assert!(!keywords(&s, late).has(Keyword::Haste));
+    assert!(!keywords(&s, late).has(Keyword::Trample));
+}
+
+/// Claim Jumper: no trigger when no opponent controls more lands (ruling f3d4cb445011).
+#[test]
+fn claim_jumper_does_nothing_without_an_opponent_ahead_on_lands() {
+    let mut s = five_color_unfunded_setup(&["Claim Jumper", "Plains"]);
+    let plains = crate::support::game::pin_library_top(&mut s, 0, &["Plains"])[0];
+    crate::support::game::move_from_library(&mut s, 0, "Claim Jumper", ZoneType::Battlefield);
+    accept_everything(&mut s);
+    assert_eq!(zone_of(&s, plains), Some(ZoneType::Library));
+}
