@@ -1,5 +1,47 @@
 [
   {
+    "key": "otj.annie_joins_up",
+    "scryfall_id": "1624a5f4-f5bc-47c9-85de-c5520ee234ce",
+    "name": "Annie Joins Up",
+    "mana_cost": "{1}{W}{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_types_any": ["Creature", "Planeswalker"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "DealDamage", "amount": 5, "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "TriggersAdditionalTime",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"supertype": "legendary", "card_type": "Creature"}
+          }
+        }
+      }
+    ],
+    "text_box": "When Annie Joins Up enters, it deals 5 damage to target creature or planeswalker an opponent controls.\nIf a triggered ability of a legendary creature you control triggers, that ability triggers an additional time."
+  },
+  {
     "key": "otj.assimilation_aegis",
     "scryfall_id": "014bf3c6-e46f-48f8-902f-82deeba260b2",
     "name": "Assimilation Aegis",
@@ -919,6 +961,71 @@
     "text_box": "You may discard a card or sacrifice a land. If you do, draw two cards.\nPlot {1}{R} (You may pay {1}{R} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)"
   },
   {
+    "key": "otj.jace_reawakened",
+    "scryfall_id": "fd17e8d4-499e-4005-ae3c-bc9c44dc5a67",
+    "name": "Jace Reawakened",
+    "mana_cost": "{U}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Jace"],
+    "loyalty": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "DrawCards", "count": 1}, {"effect": "Discard"}]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Hand"},
+            "predicate": {"none_of": [{"card_type": "Land"}]},
+            "max_mana_value": 3,
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Exile"},
+              {"effect": "BecomePlotted", "what": "Moved"}
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -6}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "Casts", "who": "You"}},
+            "frequency": "EachMatch",
+            "expiry": "ThisTurn",
+            "program": ["CopyTriggeringObject"]
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "CastOnlyIf": {
+          "Not": {
+            "AllOf": [
+              "YourTurn",
+              {
+                "if": "Compare",
+                "left": {"value": "Player", "who": "You", "quantity": "TurnsTaken"},
+                "op": "Le",
+                "right": 3
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "text_box": "You can't cast Jace Reawakened during your first, second, or third turns of the game.\n+1: Draw a card, then discard a card.\n+1: You may exile a nonland card with mana value 3 or less from your hand. If you do, it becomes plotted.\n−6: Until end of turn, whenever you cast a spell, copy it. You may choose new targets for the copy."
+  },
+  {
     "key": "otj.jagged_barrens",
     "scryfall_id": "5d809f5b-d965-4cb1-a9f8-2048f8534373",
     "name": "Jagged Barrens",
@@ -955,6 +1062,63 @@
     ],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
     "text_box": "This land enters tapped.\nWhen this land enters, it deals 1 damage to target opponent.\n{T}: Add {B} or {R}."
+  },
+  {
+    "key": "otj.kellan_joins_up",
+    "scryfall_id": "2e7f95d5-b279-4469-9c89-1e02630d61e6",
+    "name": "Kellan Joins Up",
+    "mana_cost": "{W}{U}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Hand"},
+              "predicate": {"none_of": [{"card_type": "Land"}]},
+              "max_mana_value": 3,
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Exile"},
+                {"effect": "BecomePlotted", "what": "Moved"}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"supertype": "legendary", "card_type": "Creature"}
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "kind": "plus_one_plus_one",
+              "amount": 1
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When Kellan Joins Up enters, you may exile a nonland card with mana value 3 or less from your hand. If you do, it becomes plotted. (You may cast it as a sorcery on a later turn without paying its mana cost.)\nWhenever a legendary creature you control enters, put a +1/+1 counter on each creature you control."
   },
   {
     "key": "otj.lavaspur_boots",
@@ -1323,6 +1487,70 @@
     ],
     "statics": [{"Plot": "{1}{B}{G}"}],
     "text_box": "Look at the top X cards of your library, where X is twice the number of lands you control. Put one of them into your hand and the rest on the bottom of your library in a random order.\nPlot {1}{B}{G} (You may pay {1}{B}{G} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)"
+  },
+  {
+    "key": "otj.rakdos_joins_up",
+    "scryfall_id": "c7154dca-7e10-4c34-aa56-9f200c6277d1",
+    "name": "Rakdos Joins Up",
+    "mana_cost": "{3}{B}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": "Targets",
+                  "to": "Battlefield",
+                  "with_counters": [{"kind": "plus_one_plus_one", "count": 2}]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"supertype": "legendary", "card_type": "Creature"}
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "DealDamage",
+                  "amount": {"value": "Property", "of": "Triggering", "property": "Power"},
+                  "what": "Target"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When Rakdos Joins Up enters, return target creature card from your graveyard to the battlefield with two additional +1/+1 counters on it.\nWhenever a legendary creature you control dies, Rakdos Joins Up deals damage equal to that creature's power to target opponent."
   },
   {
     "key": "otj.rakdos_the_muscle",
@@ -1741,6 +1969,77 @@
     "text_box": "Flash\nFlying\nThis creature has hexproof as long as you haven't cast a spell this turn."
   },
   {
+    "key": "otj.the_key_to_the_vault",
+    "scryfall_id": "166814af-a444-4a62-937e-7491673d9387",
+    "name": "The Key to the Vault",
+    "mana_cost": "{1}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "Attached",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": "TriggeringAmount"},
+              "predicate": {"none_of": [{"card_type": "Land"}]},
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Exile"},
+                {
+                  "effect": "MayCast",
+                  "from": {"Objects": "Moved"},
+                  "cost": "WithoutPayingManaCost"
+                },
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ],
+              "if_declined": [
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}{U}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever equipped creature deals combat damage to a player, look at that many cards from the top of your library. You may exile a nonland card from among them. Put the rest on the bottom of your library in a random order. You may cast the exiled card without paying its mana cost.\nEquip {2}{U}"
+  },
+  {
     "key": "otj.this_town_ain_t_big_enough",
     "scryfall_id": "bb206e27-da4d-4abe-9d8c-6d18c5f2f52a",
     "name": "This Town Ain't Big Enough",
@@ -1805,6 +2104,52 @@
       }
     },
     "text_box": "Spree (Choose one or more additional costs.)\n+ {1}{U} — Counter target spell.\n+ {3} — Create a token that's a copy of target artifact or creature you control.\n+ {2} — Draw two cards, then discard a card."
+  },
+  {
+    "key": "otj.tinybones_joins_up",
+    "scryfall_id": "5724a15f-0ba0-421a-9cd4-a2b701e6141f",
+    "name": "Tinybones Joins Up",
+    "mana_cost": "{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "max": 2147483647},
+              "effects": [{"effect": "Discard", "who": {"TargetClause": 0}}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"supertype": "legendary", "card_type": "Creature"}
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "max": 2147483647},
+              "effects": [
+                {"effect": "MillCards", "player": {"TargetClause": 0}, "count": 1},
+                {"effect": "LoseLife", "player": {"TargetClause": 0}, "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When Tinybones Joins Up enters, any number of target players each discard a card.\nWhenever a legendary creature you control enters, any number of target players each mill a card and lose 1 life."
   },
   {
     "key": "otj.tinybones_the_pickpocket",
@@ -1872,5 +2217,52 @@
       }
     ],
     "text_box": "{1}, {T}, Pay 1 life: Create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
+    "key": "otj.vraska_joins_up",
+    "scryfall_id": "06e546c2-737e-4b17-bf60-3069b1ccdf31",
+    "name": "Vraska Joins Up",
+    "mana_cost": "{B}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "kind": "deathtouch",
+              "amount": 1
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"supertype": "legendary", "card_type": "Creature"}
+              }
+            },
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When Vraska Joins Up enters, put a deathtouch counter on each creature you control.\nWhenever a legendary creature you control deals combat damage to a player, draw a card."
   }
 ]

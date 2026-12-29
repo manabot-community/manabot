@@ -3202,3 +3202,103 @@ mod deserts {
         assert_eq!(cant_block_sources(&s, cub).len(), 1);
     }
 }
+
+mod joins_up {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_setup, move_to_hand, planeswalker_with_loyalty,
+            plant_in_graveyard,
+        },
+        inspect::{card_of, counters_of, hand, keywords, zone_of},
+        play::{activate, castable, enter_and_settle, enter_until_target, settle},
+    };
+    use managym::state::{
+        card::Keyword,
+        game_object::{PlayerId, Target},
+        permanent::CounterKind,
+        zone::ZoneType,
+    };
+
+    const LEGEND: &str = "Kotis, the Fangkeeper";
+
+    #[test]
+    fn annie_joins_up_deals_five_to_an_opponents_creature() {
+        let mut s = five_color_setup(&["Annie Joins Up", "Bear Cub"]);
+        let cub = s.force_permanent_on_battlefield(1, "Bear Cub");
+        let cub_card = card_of(&s, cub);
+        enter_until_target(&mut s, "Annie Joins Up");
+        assert!(s.choose_target(Target::Permanent(cub)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, cub_card), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn kellan_joins_up_pumps_every_creature_when_a_legend_enters() {
+        let mut s = five_color_setup(&["Kellan Joins Up", "Bear Cub", LEGEND]);
+        let ally = s.force_permanent_on_battlefield(0, "Bear Cub");
+        enter_and_settle(&mut s, "Kellan Joins Up");
+        enter_and_settle(&mut s, LEGEND);
+        assert_eq!(counters_of(&s, ally, CounterKind::PlusOnePlusOne), 1);
+        let legend = s.battlefield_permanents_named(0, LEGEND)[0];
+        assert_eq!(counters_of(&s, legend, CounterKind::PlusOnePlusOne), 1);
+    }
+
+    #[test]
+    fn rakdos_joins_up_reanimates_with_two_extra_counters() {
+        let mut s = five_color_setup(&["Rakdos Joins Up", LEGEND]);
+        let dead = plant_in_graveyard(&mut s, 0, LEGEND);
+        enter_until_target(&mut s, "Rakdos Joins Up");
+        assert!(s.choose_target(Target::GraveyardCard(dead)));
+        settle(&mut s);
+        let legend = s.battlefield_permanents_named(0, LEGEND)[0];
+        assert_eq!(counters_of(&s, legend, CounterKind::PlusOnePlusOne), 2);
+    }
+
+    #[test]
+    fn vraska_joins_up_gives_each_creature_deathtouch() {
+        let mut s = five_color_setup(&["Vraska Joins Up", "Bear Cub"]);
+        let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+        assert!(!keywords(&s, cub).has(Keyword::Deathtouch));
+        enter_and_settle(&mut s, "Vraska Joins Up");
+        assert!(keywords(&s, cub).has(Keyword::Deathtouch));
+    }
+
+    #[test]
+    fn tinybones_joins_up_discards_for_the_targeted_player() {
+        let mut s = five_color_setup(&["Tinybones Joins Up", "Bear Cub"]);
+        s.force_card_in_hand(1, "Bear Cub");
+        let theirs = hand(&s, 1).len();
+        enter_until_target(&mut s, "Tinybones Joins Up");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        assert_eq!(hand(&s, 1).len(), theirs - 1);
+    }
+
+    #[test]
+    fn jace_reawakened_cannot_be_cast_on_your_first_turn_and_loots() {
+        let mut s = five_color_setup(&["Jace Reawakened", "Bear Cub"]);
+        let jace_card = move_to_hand(&mut s, "Jace Reawakened");
+        s.set_player_mana_pool(0, "UU");
+        assert!(!castable(&mut s, jace_card));
+        let jace = planeswalker_with_loyalty(&mut s, "Jace Reawakened", 3);
+        s.force_card_in_hand(0, "Bear Cub");
+        activate(&mut s, jace, 0);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, jace, CounterKind::Loyalty), 4);
+    }
+
+    #[test]
+    fn the_key_to_the_vault_equips_for_two_and_a_blue() {
+        let mut s = five_color_setup(&["The Key to the Vault", "Bear Cub"]);
+        let key = s.force_permanent_on_battlefield(0, "The Key to the Vault");
+        let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+        clear_summoning_sickness(&mut s, cub);
+        s.set_player_mana_pool(0, "2U");
+        activate(&mut s, key, 0);
+        assert!(s.choose_target(Target::Permanent(cub)));
+        settle(&mut s);
+        assert!(crate::support::inspect::permanent(&s, key)
+            .attached_to
+            .is_some());
+    }
+}
