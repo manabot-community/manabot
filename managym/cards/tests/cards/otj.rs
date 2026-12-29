@@ -3243,6 +3243,76 @@ mod joins_up {
         assert_eq!(counters_of(&s, legend, CounterKind::PlusOnePlusOne), 1);
     }
 
+    /// Rulings 2024-04-12: X is 0, no mana cost is 0, and a split card's value
+    /// is the sum of both halves, so only the first two are offered at MV <= 3.
+    #[test]
+    fn kellan_joins_up_reads_mana_value_in_hand_with_x_zero_no_cost_and_split_sums() {
+        use crate::support::{inspect::library_card, play::pass_until};
+        use managym::agent::action::{Action, ActionSpaceKind};
+        let mut s = five_color_setup(&[
+            "Kellan Joins Up",
+            "Hydroid Krasis",
+            "Asmoranomardicadaistinaculdacar",
+            "Fire // Ice",
+        ]);
+        let krasis = move_to_hand(&mut s, "Hydroid Krasis");
+        let free = move_to_hand(&mut s, "Asmoranomardicadaistinaculdacar");
+        let split = move_to_hand(&mut s, "Fire // Ice");
+        let id = library_card(&s, 0, "Kellan Joins Up");
+        s.game_mut().move_object(id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        for _ in 0..10 {
+            let offers = |s: &crate::support::game::Scenario| {
+                s.action_space()
+                    .actions
+                    .iter()
+                    .filter_map(|a| match a {
+                        Action::SelectCard { object, .. } => Some(*object),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>()
+            };
+            if !offers(&s).is_empty() {
+                break;
+            }
+            if s.action_space().kind == ActionSpaceKind::Modal {
+                crate::support::play::choose_mode(&mut s, 0);
+            } else {
+                pass_until(&mut s, ActionSpaceKind::Priority);
+                s.pass_priority();
+            }
+        }
+        let offered: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::SelectCard { object, .. } => Some(*object),
+                _ => None,
+            })
+            .collect();
+        assert!(offered.contains(&krasis), "X is 0: {{X}}{{U}}{{G}} is 2");
+        assert!(offered.contains(&free), "no mana cost is 0");
+        assert!(!offered.contains(&split), "Fire // Ice is 2 + 2 = 4");
+    }
+
+    /// Ruling 2024-04-12: each legendary creature entering triggers
+    /// Kellan separately, so two legends at once add two counters to each.
+    #[test]
+    fn kellan_joins_up_triggers_once_for_each_legend_entering() {
+        let mut s = five_color_setup(&["Kellan Joins Up", LEGEND]);
+        enter_and_settle(&mut s, "Kellan Joins Up");
+        for _ in 0..2 {
+            let id = crate::support::inspect::library_card(&s, 0, LEGEND);
+            s.game_mut().move_object(id, ZoneType::Battlefield);
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::resolve_everything(&mut s);
+        for legend in s.battlefield_permanents_named(0, LEGEND) {
+            assert_eq!(counters_of(&s, legend, CounterKind::PlusOnePlusOne), 2);
+        }
+    }
+
     #[test]
     fn rakdos_joins_up_reanimates_with_two_extra_counters() {
         let mut s = five_color_setup(&["Rakdos Joins Up", LEGEND]);
@@ -3287,6 +3357,35 @@ mod joins_up {
         assert_eq!(counters_of(&s, jace, CounterKind::Loyalty), 4);
     }
 
+    /// Rulings 2024-04-12: the limit counts turns you have taken, not turns
+    /// the game has had, and an effect (Leyline of Anticipation) can enable a
+    /// cast during another player's first three turns.
+    #[test]
+    fn jace_reawakened_counts_your_own_turns_and_allows_an_opponents_turn_cast() {
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_setup(&["Jace Reawakened", "Leyline of Anticipation"]);
+        let jace_card = move_to_hand(&mut s, "Jace Reawakened");
+        s.force_permanent_on_battlefield(0, "Leyline of Anticipation");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.game_mut().state.turn.turn_number = 9;
+        s.set_player_mana_pool(0, "UU");
+        s.pass_priority();
+        assert!(
+            castable(&mut s, jace_card),
+            "an opponent's turn is not one of your first three"
+        );
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().state.turn.turn_number = 9;
+        s.game_mut().state.turn.turns_completed[0] = 2;
+        s.set_player_mana_pool(0, "UU");
+        assert!(
+            !castable(&mut s, jace_card),
+            "turn 9 of the game is only your third turn"
+        );
+        s.game_mut().state.turn.turns_completed[0] = 3;
+        assert!(castable(&mut s, jace_card), "your fourth turn");
+    }
+
     #[test]
     fn jace_reawakened_minus_six_copies_each_spell_cast_this_turn() {
         let mut s = five_color_setup(&["Jace Reawakened", "Divination"]);
@@ -3297,7 +3396,8 @@ mod joins_up {
         crate::support::play::cast(&mut s, "Divination");
         crate::support::play::spend_colorless(&mut s);
         settle(&mut s);
-        // `cast` conjures the spell; it and its copy draw two each.
+        // CR 707.10: the copy is created on the stack, not cast, so it does not
+        // trigger Jace again; `cast` conjures the spell and each draws two.
         assert_eq!(hand(&s, 0).len(), hand_before + 4);
     }
 
@@ -3535,6 +3635,51 @@ mod oko_the_ringleader {
         assert!(types.is_creature);
         assert!(!types.is_planeswalker);
         assert_eq!(hand(&s, 0).len(), hand_before);
+    }
+
+    /// Rulings 2024-04-12: Oko copies only the printed values, not counters.
+    #[test]
+    fn becoming_a_copy_ignores_counters_on_the_copied_creature() {
+        use crate::support::{game::set_counters, inspect::observed, play::resolve_everything};
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_setup(&["Oko, the Ringleader", "Bear Cub"]);
+        let oko = planeswalker_with_loyalty(&mut s, "Oko, the Ringleader", 3);
+        let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+        set_counters(&mut s, cub, CounterKind::PlusOnePlusOne, 2);
+        assert_eq!(observed(&s, cub).power, 4);
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
+            assert!(s.choose_target(Target::Permanent(cub)));
+        }
+        resolve_everything(&mut s);
+        let row = observed(&s, oko);
+        assert_eq!((row.power, row.toughness), (2, 2));
+        assert_eq!(counters_of(&s, oko, CounterKind::PlusOnePlusOne), 0);
+    }
+
+    /// Ruling 2024-04-12: with an illegal target the ability does nothing and
+    /// Oko gains no hexproof.
+    #[test]
+    fn an_illegal_target_leaves_oko_a_planeswalker_without_hexproof() {
+        use crate::support::{
+            inspect::{keywords, observed},
+            play::resolve_everything,
+        };
+        use managym::{
+            flow::turn::StepKind,
+            state::{card::Keyword, zone::ZoneType},
+        };
+        let mut s = five_color_setup(&["Oko, the Ringleader", "Bear Cub"]);
+        let oko = planeswalker_with_loyalty(&mut s, "Oko, the Ringleader", 3);
+        let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+        let cub_card = crate::support::inspect::card_of(&s, cub);
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        assert!(s.choose_target(Target::Permanent(cub)));
+        let object = crate::support::inspect::now(&s, cub_card);
+        s.game_mut().move_object(object, ZoneType::Graveyard);
+        resolve_everything(&mut s);
+        assert!(observed(&s, oko).characteristics.card_types.is_planeswalker);
+        assert!(!keywords(&s, oko).has(Keyword::Hexproof));
     }
 
     #[test]
