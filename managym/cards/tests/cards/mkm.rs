@@ -10366,6 +10366,49 @@ mod part_two_witnesses {
         assert!(!courier_is_blockable(true));
     }
 
+    /// Sacrificing an artifact after Courier is blocked does not unblock it.
+    #[test]
+    fn furtive_courier_stays_blocked_after_a_later_artifact_sacrifice() {
+        let mut s = five_color_setup(&[
+            "Furtive Courier",
+            "Hill Giant",
+            "Gearbane Orangutan",
+            "Gravestone Strider",
+        ]);
+        let courier = put_onto_battlefield(&mut s, 0, "Furtive Courier");
+        clear_summoning_sickness(&mut s, courier);
+        put_onto_battlefield(&mut s, 1, "Hill Giant");
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, courier);
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
+            "no block offer".into(),
+        );
+        choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::DeclareBlocker {
+                    attacker: Some(_),
+                    ..
+                }
+            )
+        });
+        s.advance_until(
+            |s| s.action_space().kind != ActionSpaceKind::DeclareBlocker,
+            "blocks not finished".into(),
+        );
+        put_onto_battlefield(&mut s, 0, "Gravestone Strider");
+        put_onto_battlefield(&mut s, 0, "Gearbane Orangutan");
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 1);
+        resolve_everything(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Gravestone Strider")
+            .is_empty());
+        s.advance_to_step(StepKind::EndOfCombat);
+        assert_eq!(s.life(1), 20, "the blocked Courier deals no damage to the player");
+    }
+
     /// Tail the Suspect investigates and allows a second land play this turn;
     /// the third is still refused, and Kellan can be cast from exile later.
     #[test]
