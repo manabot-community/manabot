@@ -316,3 +316,8 @@ Audited against Scryfall WotC rulings snapshot `2026-12-28T22:00:32.532+00:00`:
 ## Handoff check log
 
 _(Populated by `card-implement`, `card-review`, and `compress` with tested commit hash and pass/fail receipts.)_
+
+## Pass 6 log
+- Committed: `IsDealtDamage.min_amount` (state/ability.rs, triggers.rs, ability_description.rs, observability fixture) + Innocent Bystander + 2 tests (`mod damage_threshold_creatures`). 28/32 authored.
+- Tooling: `/tmp/mkm6/fmt.py` `add()` splices cards into mkm.json in repo format (json.dump reformats the whole file — do not use it); `/tmp/mkm6/batch5.py` is the template. Clue token name in tests is "Clue Token".
+- Remaining: Frantic Scapegoat (Condition::Suspected + Game::suspect -> bool), Goblin Maskmaker (PrintedTarget.face_down), Fugitive Codebreaker (CostSubject::ThisDisguise), Incinerator (CollectEvidenceX; largest), then open witnesses and handoff checks.
