@@ -8446,3 +8446,136 @@ fn one_last_job_attaches_a_reconfigure_equipment_as_a_non_creature() {
     );
     assert!(!s.game().characteristics(id).types.is_creature());
 }
+
+/// Cast two Lightning Bolts at the opponent with Breeches and a Sol Ring in play, answering the
+/// sacrifice prompt with `accept`; Breeches enters between the casts when `late`. Returns the coin
+/// flip result, how many spells were cast, how many copies were made, and the opponent's life.
+fn breeches_second_spell(
+    seed: u64,
+    accept: bool,
+    late: bool,
+    retarget: bool,
+) -> (Option<bool>, usize, usize, i32) {
+    use managym::flow::event::GameEvent;
+    let mut s =
+        five_color_unfunded_setup(&["Breeches, the Blastmaker", "Sol Ring", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    if !late {
+        s.force_permanent_on_battlefield(0, "Breeches, the Blastmaker");
+    }
+    s.game_mut().reseed(seed);
+    for cast_number in 0..2 {
+        if late && cast_number == 1 {
+            s.force_permanent_on_battlefield(0, "Breeches, the Blastmaker");
+        }
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        spend_colorless(&mut s);
+    }
+    for _ in 0..80 {
+        match s.action_space().kind {
+            ActionSpaceKind::Priority
+                if s.game().state.stack_objects.is_empty()
+                    && s.game().state.pending_triggers.is_empty() =>
+            {
+                break
+            }
+            ActionSpaceKind::Modal => {
+                let wanted = usize::from(!accept);
+                choose(&mut s, |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == wanted));
+            }
+            ActionSpaceKind::ChooseTarget => {
+                let keep = !retarget
+                    && s.action_space()
+                        .actions
+                        .iter()
+                        .any(|a| matches!(a, Action::Decline { .. }));
+                if keep {
+                    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+                } else {
+                    let aim = PlayerId(usize::from(!retarget));
+                    choose(
+                        &mut s,
+                        |a| matches!(a, Action::ChooseTarget { target: Target::Player(p), .. } if *p == aim),
+                    );
+                }
+            }
+            ActionSpaceKind::LookAndSelect | ActionSpaceKind::OrderTriggers => s.step_action(0),
+            _ => s.pass_priority(),
+        }
+    }
+    let events = &s.game().state.events;
+    let flip = events.iter().find_map(|e| match e {
+        GameEvent::CoinFlipped { won, .. } => Some(*won),
+        _ => None,
+    });
+    let cast = events
+        .iter()
+        .filter(|e| matches!(e, GameEvent::SpellCast { .. }))
+        .count();
+    let copied = events
+        .iter()
+        .filter(|e| matches!(e, GameEvent::SpellCopied { .. }))
+        .count();
+    (flip, cast, copied, s.life(1))
+}
+
+/// Breeches (rulings 4d5ef7, 208bab, b43aab): the trigger needs no target; a won flip puts a copy
+/// of the second spell on the stack without casting it, and a lost flip deals its mana value.
+#[test]
+fn breeches_copies_the_second_spell_on_a_won_flip_and_burns_on_a_lost_one() {
+    let outcomes: Vec<_> = (0..16)
+        .map(|seed| breeches_second_spell(seed, true, false, false))
+        .collect();
+    assert!(outcomes.iter().any(|o| o.0 == Some(true)));
+    assert!(outcomes.iter().any(|o| o.0 == Some(false)));
+    for (flip, cast, _, life) in outcomes {
+        assert_eq!(cast, 2, "a copy is never cast");
+        match flip.expect("the sacrifice paid for a flip") {
+            true => assert_eq!(life, 11, "the copy hit for another 3"),
+            false => {
+                assert_eq!(life, 13, "Breeches deals the Bolt's mana value 1");
+            }
+        }
+    }
+}
+
+/// Breeches (ruling b43aab): the copy may take any new legal target instead of the original's.
+#[test]
+fn breeches_copy_may_choose_a_new_target() {
+    let outcomes: Vec<_> = (0..16)
+        .map(|seed| breeches_second_spell(seed, true, false, true))
+        .collect();
+    let won: Vec<_> = outcomes.iter().filter(|o| o.0 == Some(true)).collect();
+    assert!(!won.is_empty());
+    for (_, _, _, life) in won {
+        assert_eq!(*life, 14, "the copy left the opponent alone");
+    }
+}
+
+/// Breeches (rulings c41275, af09ab): declining the sacrifice skips the flip and both delayed
+/// triggers, and spells cast before Breeches entered still count toward "second spell".
+#[test]
+fn breeches_declining_the_sacrifice_skips_the_flip_and_counts_earlier_spells() {
+    assert_eq!(breeches_second_spell(0, false, false, false), (None, 2, 0, 14));
+    let (flip, cast, ..) = breeches_second_spell(0, true, true, false);
+    assert!(flip.is_some(), "the spell cast before Breeches entered counts");
+    assert_eq!(cast, 2);
+}
+
+/// Cactarantula (ruling 6ec76c): an opponent's spell targeting it draws its controller a card.
+#[test]
+fn cactarantula_draws_before_the_opposing_spell_resolves() {
+    use crate::support::play::settle_answering_may;
+    let mut s = five_color_unfunded_setup(&["Cactarantula", "Lightning Bolt"]);
+    let spider = s.force_permanent_on_battlefield(0, "Cactarantula");
+    let before = crate::support::inspect::hand(&s, 0).len();
+    s.advance_to_active_step(1, StepKind::Main);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.set_player_mana_pool(1, "R");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(spider)));
+    settle_answering_may(&mut s, true);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), before + 1);
+}
