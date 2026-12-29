@@ -418,3 +418,9 @@ Updated by `card-review` (pass 2, commit `78beb1738`). Verdict: `iterate`. Pass 
 - **Pass 25:** Glint Weaver full-fizzle witness committed. Judged covered: Airtight Alibi vs CantBecomeSuspected (`a_creature_with_airtight_alibi_cannot_become_suspected_until_it_leaves`), Bystander 3-at-once/split. Open: Homicide wording, cloaked Codebreaker+Dress Down, Maskmaker cleanup, two-entrant Scapegoat, ChoosePaymentX policy_input, handoff checks (catalog, clippy, record_vocabulary, policy_input, census, coverage.py).
 - **Pass 26:** Maskmaker cleanup witness committed (4 pass). Homicide wording judged covered by once-each-turn/token test. Open: cloaked Codebreaker+Dress Down, two-entrant Scapegoat, ChoosePaymentX policy_input unification, handoff checks.
 - **Pass 27:** cloaked Codebreaker+Dress Down, two-entrant Scapegoat (Lingering Souls), evidence ChoosePaymentX policy_input (both card_frames; unification already in code) committed. Handoff: catalog 68, coverage.py 32/32, census clean, fmt clean, mkm:: 431 pass. Not run: clippy, record_vocabulary (CI).
+
+### Pass 3 review-fix at this commit
+- Target 1: engine already emits `CollectedEvidence` per `evidence_batches` at commit (`c395aeaff`, `commit_evidence`), covering announced and `AnyOf` paths; added `announced_collect_evidence_cost_fires_collect_evidence_triggers` (Forensic Researcher activation) — PASS.
+- Target 2: `PaymentXKind {Mana, Repeat, CollectEvidence}` replaces `unit`/`evidence` (flat serde, 0.4.x bytes); policy_input witness asserts exact evidence ask tokens + waiting-seat privacy under both frames — PASS.
+- Target 3: Homicide Investigator ruling text (CR 603.2c) and Judith counter-while-trigger-on-stack witness — PASS.
+- `mkm::` 519/519, conformance_tests 6/6, rules_tests ledgers 7/7, rulings_census/coverage/judge_qa clean, fmt applied. Clippy `--workspace --all-targets --all-features` not re-run (CI).
