@@ -1,0 +1,13 @@
+at: 72f75fd8453fdd10f70685f48c26d60660083f61
+first:
+  - path: managym/state/src/effect.rs
+    why: New effect/data model for the 32 MKM cards
+  - path: managym/cards/
+    why: Card definitions for the new creatures
+  - path: managym/src/flow/
+    why: Engine logic: costs, payment, decisions
+  - path: managym/cards/tests/cards/mkm.rs
+    why: Witnesses for each new card
+hide:
+  - path: managym/tests/fixtures/
+    why: Scryfall/ruling fixtures, mechanical data
