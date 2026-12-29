@@ -8579,3 +8579,40 @@ fn cactarantula_draws_before_the_opposing_spell_resolves() {
     settle_answering_may(&mut s, true);
     assert_eq!(crate::support::inspect::hand(&s, 0).len(), before + 1);
 }
+
+/// Beastbond Outcaster: the trigger rechecks on resolution (ruling c74f8ed3243e).
+#[test]
+fn beastbond_outcaster_draws_nothing_if_the_power_four_creature_leaves_first() {
+    let mut s = five_color_unfunded_setup(&["Beastbond Outcaster", "Ambush Gigapede"]);
+    let big = s.force_permanent_on_battlefield(0, "Ambush Gigapede");
+    s.set_player_mana_pool(0, "4G");
+    cast(&mut s, "Beastbond Outcaster");
+    resolve_top(&mut s);
+    let hand = crate::support::inspect::hand(&s, 0).len();
+    let object = crate::support::inspect::card_of(&s, big);
+    crate::support::game::move_card(&mut s, object, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand);
+}
+
+/// Congregation Gryff: X is counted as the ability resolves (ruling f5b76af77fcc).
+#[test]
+fn congregation_gryff_counts_mounts_when_the_trigger_resolves() {
+    use crate::support::play::resolve_everything;
+    let sized = |mount_leaves: bool| {
+        let mut s = five_color_setup(&["Congregation Gryff", "Bridled Bighorn"]);
+        let gryff = s.force_permanent_on_battlefield(0, "Congregation Gryff");
+        let mount = s.force_permanent_on_battlefield(0, "Bridled Bighorn");
+        clear_summoning_sickness(&mut s, gryff);
+        until_end_of_turn(&mut s, gryff, Modification::Saddled);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, gryff);
+        if mount_leaves {
+            let object = crate::support::inspect::card_of(&s, mount);
+            crate::support::game::move_card(&mut s, object, ZoneType::Graveyard);
+        }
+        resolve_everything(&mut s);
+        pt(&s, gryff)
+    };
+    assert_eq!(sized(true).0 + 1, sized(false).0);
+}
