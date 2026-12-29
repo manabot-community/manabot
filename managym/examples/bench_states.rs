@@ -1509,7 +1509,10 @@ fn build(recipe: &Recipe) -> Env {
     if recipe.state == "pentad-prisms" {
         setup.mana_floats[0] = ManaFloats::Usable;
     }
-    if recipe.state == "relic-lumberjack-auto" {
+    if matches!(
+        recipe.state.as_str(),
+        "relic-lumberjack-auto" | "otj-lands-auto"
+    ) {
         setup.mana_payment[0] = managym::state::player::ManaPayment::Auto;
     }
     if matches!(

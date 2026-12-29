@@ -328,6 +328,7 @@ class PlayerTurnHistoryView(ProtocolModel):
     creature_cards_put_into_graveyard: UInt32 = Field(
         default=0, exclude_if=lambda value: not value
     )
+    crimes_committed: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     proliferated: bool = Field(default=False, exclude_if=lambda value: not value)
     counters_put_on_creatures: UInt32 = Field(
         default=0, exclude_if=lambda value: not value

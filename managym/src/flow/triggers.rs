@@ -1,6 +1,7 @@
 // triggers.rs
 // Triggered ability processing: event handling, trigger matching, and target selection.
 
+use super::history_reads::PlayerHistoryFact;
 use super::modes::ModeSelection;
 use crate::flow::decision::Frame;
 use crate::state::ability::Modes;
@@ -1184,7 +1185,7 @@ impl Game {
         self.emit_targeted(&answers.chosen, Target::StackAbility(id), controller);
         // Trigger ordering can suspend before dispatch. Pending events are
         // part of the saved state even without listeners (CR 603.3b).
-        self.emit_crime_if_committed(&answers.chosen, controller);
+        self.emit_crime_if_committed(&answers.chosen, controller, true);
         self.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
             source_face,
             source_transforms: trigger
@@ -1331,12 +1332,9 @@ impl Game {
             return;
         }
         self.emit_targeted(targets, by, controller);
-        if self.state.cast_caller.is_some()
-            || self.watches(EventMask::of(EventKind::CrimeCommitted))
-            || self.delayed_watches(EventKind::CrimeCommitted)
-        {
-            self.emit_crime_if_committed(targets, controller);
-        }
+        // A cast inside a resolving effect can suspend before dispatch, so
+        // its pending events are saved state even without listeners.
+        self.emit_crime_if_committed(targets, controller, self.state.cast_caller.is_some());
     }
 
     /// CR 700.13: `controller` commits a crime when the spell or ability they
@@ -1344,7 +1342,23 @@ impl Game {
     /// ability an opponent controls, or a card in an opponent's graveyard.
     /// One crime per stack object however many targets qualify (CR 700.13);
     /// retargeting and uncast copies never reach this call.
-    fn emit_crime_if_committed(&mut self, targets: &[Target], controller: PlayerId) {
+    fn emit_crime_if_committed(
+        &mut self,
+        targets: &[Target],
+        controller: PlayerId,
+        always_emit: bool,
+    ) {
+        let emit = always_emit
+            || self.watches(EventMask::of(EventKind::CrimeCommitted))
+            || self.delayed_watches(EventKind::CrimeCommitted);
+        let record = self.pool_history_reads.reads(
+            PlayerHistoryFact::CrimesCommitted
+                .bit(HistoryTurn::ThisTurn)
+                .union(PlayerHistoryFact::CrimesCommitted.bit(HistoryTurn::LastTurn)),
+        );
+        if !emit && !record {
+            return;
+        }
         let against_opponent = |game: &Self, target: &Target| match *target {
             Target::Player(player) => player != controller,
             Target::Permanent(id) => game
@@ -1361,7 +1375,15 @@ impl Game {
                 .is_some_and(|owner| owner != controller),
             Target::ExiledCard(_) => false,
         };
-        if targets.iter().any(|target| against_opponent(self, target)) {
+        if !targets.iter().any(|target| against_opponent(self, target)) {
+            return;
+        }
+        if record {
+            self.state
+                .record_player(controller, PlayerHistoryFact::CrimesCommitted)
+                .crimes_committed += 1;
+        }
+        if emit {
             self.emit_trigger_event(GameEvent::CrimeCommitted { player: controller });
         }
     }
