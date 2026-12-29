@@ -1,0 +1,65 @@
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/b5d8d1-otj-4-outlaws/managym/src)
+    Finished `test` profile [optimized + debuginfo] target(s) in 3m 59s
+  Executable unittests lib.rs (target/debug/deps/managym_engine-fa2d63fd2ad22a2f)
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.15s
+     Running unittests lib.rs (target/debug/deps/managym_engine-fa2d63fd2ad22a2f)
+
+running 3 tests
+test agent::continuation::tests::departed_sources_and_stack_targets_never_follow_new_incarnations ... ok
+test agent::continuation::tests::face_down_spell_reference_uses_stack_alias_for_both_viewers ... ok
+test flow::decision::learn_tests::outside_game_reference_is_private_before_reveal ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1806 filtered out; finished in 0.08s
+
+        0.84 real         0.09 user         0.07 sys
+            52084736  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                6101  page reclaims
+                 824  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   1  signals received
+                 886  voluntary context switches
+                 422  involuntary context switches
+           629399382  instructions retired
+           247657534  cycles elapsed
+            18859520  peak memory footprint
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/b5d8d1-otj-4-outlaws/managym/src)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/b5d8d1-otj-4-outlaws/managym)
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/b5d8d1-otj-4-outlaws/managym/tests/support)
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/b5d8d1-otj-4-outlaws/managym/cards)
+    Finished `test` profile [optimized + debuginfo] target(s) in 1m 57s
+  Executable tests/n_r.rs (target/debug/deps/n_r-7fa198bc75228665)
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.10s
+     Running tests/n_r.rs (target/debug/deps/n_r-7fa198bc75228665)
+
+running 3 tests
+test otj::another_round_offers_tokens_and_stolen_creatures ... ok
+test otj::another_round_flickers_creatures_and_tokens_do_not_return ... ok
+test otj::another_round_repeats_with_fresh_choices_and_batches_triggers ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1088 filtered out; finished in 0.27s
+
+        0.86 real         0.28 user         0.06 sys
+            92258304  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                9321  page reclaims
+                 170  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   1  signals received
+                 701  voluntary context switches
+                 253  involuntary context switches
+           521182070  instructions retired
+           190270991  cycles elapsed
+            18761216  peak memory footprint

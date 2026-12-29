@@ -315,3 +315,20 @@ Slice 1 complete in 8ee2732cc. PermanentLkiLog::retained_form skips empty form h
 ### engine-performance follow-up (recorded here per no additional Work)
 
 General permanent projection and search priority costs predate these cards. Reproduce with the two release examples above. Require a paired instruction reduction at equal digests and unchanged observations, legal offers and order before considering broad changes. No global optimization slice in this batch.
+
+## Engine performance review — pass 1 (commit `8ee2732cc`)
+
+### What held
+- **Semantic soundness of Slice 1 (`PermanentLkiLog::retained_form`):** `by_object` and `indexes` are private to `PermanentLkiLog`; `insert` indexes every `copiable.is_some()` departure into `indexes.forms`, `retain_forms` removes entries only when clearing `copiable = None`, and no deserialization path bypasses `insert`. `source_face` preserves live copy checks, live face checks, departed retained forms, and base-definition fallback.
+- **Honest same-machine numbers (`mini-heart`, verified via `compare-form.py` and `compare-batches.py`):**
+  - Uninstrumented release `bench_steps` vs isolated base `6424518b9`: `26,333,991,076 -> 26,319,966,928` instructions retired (`-0.053%`), exact work & digest `143573614047661880`.
+  - Uninstrumented release `bench_search` vs isolated base `6424518b9`: `286,071,902,756 -> 286,132,171,862` instructions retired (`+0.021%`), exact work, seed 1–3 digests (`315857608085864485`, `4742163620004439216`, `17561986124750677614`), and all three `score_digest_blake3` hashes.
+  - Paired ABBA `otj-round` (`16×64` Gluttons, `a6d38deaf` vs `8ee2732cc`): retired instructions `40.024B / 40.060B -> 38.383B / 38.272B` (`-4.14%` / `-4.42%`), median resolve `46.25 / 49.02 ms -> 42.62 / 42.83 ms`, all 113 non-timing fields identical. CPU profile `source_face -> PermanentLkiLog::get` dropped from `201/2516` (`8.0%`) to `0/2213`.
+
+Slice 2 complete in ce332c421. View::live_reference bypasses discarded LKI while preserving full reference and uncatalogued stack fallback. Debug visibility 3/3 and another_round 3/3 including forked replay passed, fmt and diff clean. mini-heart under both ordered locks with sccache and one job, live-paired.sh vs 8ee2732cc ABBA 16×64 Gluttons 38.335/36.777/36.789/38.357B instructions (−4.06%/−4.09%), medians 42.87/39.52/38.70/42.56 ms, all 113 non-time records identical. PermanentLkiLog::get 237/2213 → 13/2120 samples. live-ordinary.sh release steps 26,349,411,326 (+0.059%), search 286,161,145,958 (+0.031%) vs isolated 6424518b9, work and all digests identical. Kept for measured trigger savings, no ordinary speedup claimed. CI Engine Budget pending. No further planned slices.
+
+### Ruled out / global `engine-performance` follow-ups (out of scope for this card batch)
+- `Observation::permanent_data` (`264/2213` in `otj-round`, `189/2545` leaf in `bench_steps`) and `priority_actions` / `priority_play_routes` in `bench_search` — pre-existing global costs.
+- `ContinuationFrame` by-value construction/moves (`_platform_memmove` ~150+ samples in `try_build_continuation_frames` / `program_frame`) — `ContinuationFrame` is a public `#[pyclass(get_all, frozen)]` surface; boxing/layout changes belong to a separate global `engine-performance` follow-up.
+- Quadratic `OrderTriggers` projection (`Observation::populate_stack_objects` + `flow/triggers.rs` offering all remaining triggers per pick) — inherent to preserving full `5N` trigger choices and observations without narrowing choices.
+- `otj-grift` N=64 fixture panic (`msh.rs:189`, unexpected `PlayerId(1)` priority offers with 32 `Bonesplitter`s) — benchmark harness setup quirk, not a card/engine regression.
