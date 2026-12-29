@@ -1,13 +1,49 @@
 at: 72f75fd8453fdd10f70685f48c26d60660083f61
 first:
+  - path: managym/state/src/predicate.rs
+    why: Face-down flag on pre-stack printed spell predicates
+  - path: managym/state/src/cost_modification.rs
+    why: ThisDisguise subject for turn-face-up cost modifiers
+  - path: managym/state/src/ability.rs
+    why: IsDealtDamage threshold, Suspected condition, CollectEvidenceX cost
+  - path: managym/src/flow/decision.rs
+    why: PaymentXKind enum (flat 0.4.x serde) and FrameResults.suspected
+  - path: managym/src/flow/play.rs
+    why: Pre-stack face-down predicate wiring and player-effect guards
+  - path: managym/src/flow/action.rs
+    why: Disguise turn-up pricing with per-priority DisguiseCounts cache
+  - path: managym/src/flow/resolution.rs
+    why: Open ChoosePaymentX for CollectEvidenceX up to graveyard MV
+  - path: managym/src/flow/payment.rs
+    why: CollectEvidenceX payments and indexed graveyard reservations
+  - path: managym/src/flow/zones.rs
+    why: Game::suspect returns whether designation actually changed
+  - path: managym/src/flow/triggers.rs
+    why: Enforce IsDealtDamage minimum damage threshold
+  - path: managym/src/policy_input/choices.rs
+    why: Distinct CollectEvidenceX ask tokens for policy input
+  - path: managym/src/agent/
+    why: Ability text, continuation, and vocabulary wiring
   - path: managym/state/src/effect.rs
-    why: New effect/data model for the 32 MKM cards
-  - path: managym/cards/
-    why: Card definitions for the new creatures
-  - path: managym/src/flow/
-    why: Engine logic: costs, payment, decisions
+    why: Per-player SpellCostRecord and PlayerEffectRecord summary bitmasks
+  - path: managym/src/flow/cost_modification.rs
+    why: DisguiseCounts cache and face-down generic discount fast path
+  - path: managym/src/flow/interchangeable.rs
+    why: Slot-chained ReferenceCensus replacing WatchList BTreeMap
+  - path: managym/cards/data/mkm.json
+    why: 32 Murders at Karlov Manor creature definitions
+  - path: managym/cards/data/tokens.json
+    why: Imp and Spider tokens for Judith and Izoni
+  - path: managym/cards/src/printings/mkm.tsv
+    why: 32 canonical MKM printings
   - path: managym/cards/tests/cards/mkm.rs
-    why: Witnesses for each new card
+    why: Directed rules, interaction, and Oracle ruling witnesses
+  - path: managym/src/policy_input/tests.rs
+    why: CollectEvidenceX projection and privacy under both card_frames
+  - path: managym/examples/bench_states/mkm.rs
+    why: Seven MKM stress-shape benchmark recipes
 hide:
-  - path: managym/tests/fixtures/
-    why: Scryfall/ruling fixtures, mechanical data
+  - path: managym/tests/fixtures/scryfall_cards/
+    why: Regenerated Scryfall card snapshots
+  - path: managym/tests/fixtures/oracle_rulings/mkm.none.txt
+    why: Mechanical list of zero-ruling MKM cards

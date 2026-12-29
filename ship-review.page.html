@@ -1,0 +1,227 @@
+<h1>Ship Review — MKM 6: Murders at Karlov Manor Creatures (Part 2 of 4, 32 Cards)</h1>
+
+<p><strong>What ships:</strong> PR #1319 (commit <code>72f75fd84</code> against merge base <code>582a7fb20</code>, Task <code>847c09</code>) adds 32 Standard-legal <em>Murders at Karlov Manor</em> (MKM) creatures and 2 tokens (Imp, Spider) on top of 5 shared rules mechanisms in <code>managym</code>, plus 5 localized hot-path optimizations that eliminate O(N&sup2;) priority/payment scaling on large Disguise and graveyard boards while reducing baseline <code>bench_steps</code> retired instructions by <strong>&minus;0.177%</strong> and <code>bench_search</code> by <strong>&minus;0.705%</strong> with exact digest and score-hash parity. <code>manabot/</code> and <code>academy/</code> are untouched, and <code>0.4.x</code> serialization bytes stay intact. Hosted Linux CI (including <code>Engine Budget</code>) is currently running on <code>72f75fd84</code> (run <code data-no-check>52471988542</code>) and remains a merge gate.</p>
+
+<p><strong>Phone / tailnet review:</strong> on the tailnet, open <a href="https://mini-heart.tail0eda02.ts.net/"><code>https://mini-heart.tail0eda02.ts.net/</code></a> (proxies Loopflow on <code>mini-heart</code>) and navigate to Task <code>847c09</code> &rarr; <code>.lf/scratch/ship-review.html</code>, or use the loopback URL printed by <code>lf page show</code>.</p>
+
+<h2>What changes for the person</h2>
+
+<ul>
+  <li><strong>32 playable MKM creatures + 2 printed tokens:</strong> Faerie Snoop through Kraul Whipcracker (canonical collector numbers #16&ndash;#252 in <code>managym/cards/src/printings/mkm.tsv</code>), plus Judith's 2/2 Imp token and Izoni's 2/1 Spider token in <code>managym/cards/data/tokens.json</code>. Parts 3 and 4 of MKM creatures remain in later Tasks.</li>
+  <li><strong>Five reusable Comprehensive Rules (CR) mechanisms:</strong> face-down pre-stack spell cost reduction (Goblin Maskmaker), self-modifying Disguise turn-face-up cost (Fugitive Codebreaker), single-event minimum damage trigger threshold (Innocent Bystander), conditional "if you do" outcome on suspecting a creature (Frantic Scapegoat), and resolution-time announced <code>CollectEvidenceX</code> with <code>X = 0</code> support (Incinerator of the Guilty).</li>
+  <li><strong>Verified end-to-end play &amp; coverage:</strong> <code>coverage.py report --batch .lf/scratch/batch.tsv</code> reports <strong>32/32</strong> printed, eligible, and ready (0 blocked, 0 problems); <code>rulings_census.py --set mkm</code> has 0 missing and 0 stale rows; QA at <code>72f75fd84</code> ran 36 seeded random games (3 seeds &times; 6 decks of 6 new cards &times; auto/manual) to completion with 0 exceptions.</li>
+</ul>
+
+<p><strong>Try it locally (MKM witness suite + coverage report):</strong></p>
+<pre><code>uv run --no-sync python scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv
+/usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock \
+  env CARGO_BUILD_JOBS=1 cargo test --manifest-path managym/Cargo.toml -p managym-cards --test m mkm::</code></pre>
+
+<h2>How it works</h2>
+
+<p>Click any subsystem node in the map to inspect its real diff hunks, key types, and consumer wiring. Abbreviations used below: <strong>CR</strong> = Comprehensive Rules, <strong>MV</strong> = Mana Value, <strong>LKI</strong> = Last Known Information (CR 608.2h), <strong><code>card_frames</code></strong> = the policy input layout toggle (both <code>false</code> and <code>true</code> layouts are verified).</p>
+
+<div class="lf-split">
+  <div class="lf-sticky">
+    <lf-map group="sub">
+      <lf-node key="data" title="Rules Data" kicker="managym-state" delta="5 additions" diff="changed">New variants and fields for face-down spells, Disguise pricing, damage thresholds, suspect outcome, and CollectEvidenceX.</lf-node>
+      <lf-node key="rules" title="Rules Flow" kicker="managym/src/flow" delta="7 files" diff="changed">Pre-stack matching, turn-up pricing, suspect transition, damage threshold, and resolution CollectEvidenceX.</lf-node>
+      <lf-node key="perf" title="Hot-Path Indexes" kicker="effect.rs + flow" delta="5 slices" diff="changed">Per-player summary bitmasks, priority Disguise count cache, slot-chained ReferenceCensus, and open-addressed graveyard reservations.</lf-node>
+      <lf-node key="consumers" title="Policy &amp; Cards" kicker="policy_input + cards" delta="32 cards + 2 tokens" diff="added">Distinct CollectEvidenceX ask tokens under both card_frames layouts, plus MKM definitions, tokens, and ruling witnesses.</lf-node>
+      <lf-tier label="Model">data</lf-tier>
+      <lf-tier label="Engine">rules perf</lf-tier>
+      <lf-tier label="Consumers">consumers</lf-tier>
+      <lf-edge from="data" to="rules"></lf-edge>
+      <lf-edge from="data" to="perf"></lf-edge>
+      <lf-edge from="rules" to="consumers"></lf-edge>
+    </lf-map>
+  </div>
+
+  <div>
+    <section data-panel="sub:data">
+      <h3>Rules data &amp; 0.4.x wire compatibility</h3>
+      <p>Every new card mechanic adds one narrow CR primitive rather than card-specific branches. Existing <code>0.4.x</code> JSON hash bytes stay unchanged via omit-default fields and flat serialization on <code>PaymentXKind</code>.</p>
+      <table>
+        <thead>
+          <tr><th>Type / Field</th><th>Owner</th><th>CR Rule</th><th>Wire / Compatibility Note</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>PrintedTarget.face_down</code></td><td><code>state/src/predicate.rs</code></td><td>CR 708.2, 601.2f</td><td>Runtime-only struct field (defaults <code>false</code>).</td></tr>
+          <tr><td><code>CostSubject::ThisDisguise</code></td><td><code>state/src/cost_modification.rs</code></td><td>CR 702.168e, 116.2b</td><td>Appended enum variant; keeps <code>StaticAbility::Disguise</code> unadorned.</td></tr>
+          <tr><td><code>IsDealtDamage.min_amount</code></td><td><code>state/src/ability.rs</code></td><td>CR 120.3, 510.2</td><td><code>skip_serializing_if = "Option::is_none"</code>; existing cards unchanged.</td></tr>
+          <tr><td><code>Condition::Suspected</code></td><td><code>state/src/ability.rs</code></td><td>CR 701.60b, 608.2c</td><td>Appended variant reading <code>FrameResults.suspected</code>.</td></tr>
+          <tr><td><code>PaymentCost::CollectEvidenceX</code></td><td><code>state/src/ability.rs</code></td><td>CR 701.59a, 107.3d</td><td>Appended variant; <code>KeywordAction::CollectEvidence</code> and <code>GameEvent::CollectedEvidence</code> already landed on <code>main</code> in <code>582a7fb20</code>.</td></tr>
+          <tr><td><code>PaymentXKind</code> (on <code>ChoosePaymentX</code>)</td><td><code>src/flow/decision.rs</code></td><td>CR 107.3d, 118.12</td><td>Flat serde: <code>Mana</code> writes <code>{}</code>, <code>Repeat(u)</code> writes <code>unit</code>, <code>CollectEvidence</code> writes <code>evidence: true</code>.</td></tr>
+        </tbody>
+      </table>
+      <lf-diff path="managym/src/flow/decision.rs" lines="1595-1645">
+        <lf-note line="1601">Replaces overlapping <code>unit: Option&lt;ManaCost&gt;</code> + <code>evidence: bool</code> fields so the impossible fourth state cannot exist, while keeping <code>0.4.x</code> JSON serialization identical for <code>Mana</code> and <code>Repeat</code>.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/state/src/predicate.rs" lines="1162-1185"></lf-diff>
+    </section>
+
+    <section data-panel="sub:rules">
+      <h3>Rules engine flow</h3>
+      <p>All five mechanisms route through existing cast, turn-up, zone, trigger, and payment authorities:</p>
+      <ul>
+        <li><strong>Face-down pre-stack pricing:</strong> <code>CastChoices::matches_spell</code> passes <code>face_down: self.profile == SpellProfile::FaceDown</code> into <code>PrintedTarget</code>, so Goblin Maskmaker's discount applies during pre-stack affordability and payment without exposing hidden card identity.</li>
+        <li><strong>Disguise turn-up pricing:</strong> <code>Game::turn_up_prices</code> calls <code>price_turn_up_cost</code> only on <code>printing.face_down_cost()</code> (never on manifest/cloak mana-cost turn-up, CR 701.40c) and skips when the permanent lost its turn-up ability (e.g., Dress Down).</li>
+        <li><strong>Suspect outcome:</strong> <code>Game::suspect</code> returns <code>bool</code> (<code>false</code> if already suspected or blocked by <code>CantBecomeSuspected</code>), recorded into <code>FrameResults.suspected</code> for Frantic Scapegoat's "If you do" unsuspect.</li>
+        <li><strong>Minimum damage threshold:</strong> <code>TriggerCondition::IsDealtDamage</code> checks <code>amount &gt;= min</code> per single damage event (3 at once or 2+1 simultaneous combat damage triggers; two separate 2-damage events do not).</li>
+        <li><strong>Collect evidence X:</strong> <code>Effect::OptionalPayment</code> with <code>CollectEvidenceX</code> opens <code>Decision::ChoosePaymentX</code> over <code>0..=graveyard_mana_value.min(255)</code>, then hands <code>CostComponent::CollectEvidence { min_value: x }</code> to the shared <code>close_evidence_batch</code> / <code>commit_evidence</code> path so <code>GameEvent::CollectedEvidence</code> fires even at <code>X = 0</code> with zero cards exiled.</li>
+      </ul>
+      <lf-diff path="managym/src/flow/play.rs" lines="361-378">
+        <lf-note line="369">Single pre-stack predicate path: every spell-cost modifier and cast prohibition sees face-down status identically before and on the stack.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/src/flow/zones.rs" lines="1197-1236">
+        <lf-note line="1201">Fails closed on already-suspected permanents (CR 701.60b) and <code>CantBecomeSuspected</code> (CR 101.2), so Frantic Scapegoat only unsuspects itself when suspicion actually changes state.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/src/flow/triggers.rs" lines="4897-4918"></lf-diff>
+    </section>
+
+    <section data-panel="sub:perf">
+      <h3>Hot-path indexing (5 localized performance slices)</h3>
+      <p>Stress-testing the new MKM mechanics exposed two O(N&sup2;) blowups at N=64: (1) priority enumeration with many disguised Fugitive Codebreakers and stacked Goblin Maskmaker discounts, and (2) automatic-X evidence payment over 128 identical graveyard cards (85 trivial-skip picks). Five localized slices cleared both:</p>
+      <ol>
+        <li><strong><code>DisguiseCounts</code> (<code>abd9b1818</code>):</strong> Caches source-independent type-only graveyard counts across one immutable <code>append_priority_activations</code> call (actual payments pass <code>counts = None</code>).</li>
+        <li><strong><code>SpellCostRecord::FaceDownGenericReduction</code> (<code>fbcf3c431</code>):</strong> Lets front-face casts skip stacked Maskmaker face-down generic discounts in O(1).</li>
+        <li><strong><code>PlayerEffectRecord</code> + <code>SpellCostRecord::ReadsCastMove</code> (<code>b8d2f2025</code>, <code>9fd1e7120</code>):</strong> Per-player 8-bit summary mask on <code>EffectRecordsInner</code> (zero <code>EffectRecords</code> outer-size growth) guards <code>Spending</code>, <code>PayLifeForMana</code>, <code>LifeTotalCantChange</code>, <code>ExileLibraryInsteadOfPayLife</code>, <code>NextSpellFree</code>, <code>CantPlayFromHand</code>, <code>NextCreatureFlash</code>, and <code>PayLifeToAddMana</code> scans.</li>
+        <li><strong>Slot-chained <code>ReferenceCensus</code> (<code>8bc15d684</code>):</strong> Replaces <code>WatchList</code>'s <code>BTreeMap&lt;ObjectId, usize&gt;</code> and <code>by_object.sort_unstable()</code> in <code>find_interchangeable_reps</code> with a <code>SmallVec</code> + modulo-bucket slot chain checked by exact <code>ObjectId</code> (slot + generation).</li>
+        <li><strong>Indexed <code>unreserved_graveyard_cards</code> (<code>72f75fd84</code>):</strong> Replaces <code>sort_unstable</code> + <code>binary_search</code> with an inline <code>SmallVec&lt;[ObjectId; 8]&gt;</code> fast path and a half-full power-of-two open-addressed table for &gt; 8 reservations, plus upfront <code>Vec::with_capacity</code> for evidence candidates.</li>
+      </ol>
+      <lf-diff path="managym/src/flow/cost_modification.rs" lines="781-795">
+        <lf-note line="787">Front-face spells skip face-down-only generic reductions in O(1), turning stacked Goblin Maskmaker records from O(N&sup2;) into O(N).</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/src/flow/interchangeable.rs" lines="106-126">
+        <lf-note line="112">Eliminates <code>BTreeMap</code> allocation and <code>sort_unstable</code> on large interchangeable candidate sets while preserving exact <code>ObjectId</code> equality and duplicate marking.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/src/flow/payment.rs" lines="5839-5880">
+        <lf-note line="5852">Sized to <code>(2 * contributions.len()).next_power_of_two()</code> (&le; 50% load factor) so linear probing always terminates and preserves exact graveyard iteration order.</lf-note>
+      </lf-diff>
+    </section>
+
+    <section data-panel="sub:consumers">
+      <h3>Policy input, cards, and rulings</h3>
+      <p><code>PolicyInput</code> distinguishes <code>PaymentXKind::CollectEvidence</code> from mana X by writing <code>PaymentCost::CollectEvidenceX</code> ask tokens on the decision choice; waiting-seat views hide suspended decision frames under both <code>card_frames = false</code> and <code>card_frames = true</code> (verified by <code>collect_evidence_x_choice_projects_the_evidence_cost</code>).</p>
+      <lf-diff path="managym/src/policy_input/choices.rs" lines="2016-2035">
+        <lf-note line="2026">Writes distinct <code>CollectEvidenceX</code> ask tokens so models never confuse graveyard evidence X with generic mana X.</lf-note>
+      </lf-diff>
+      <p><strong>Card coverage highlights:</strong> All 32 cards in <code>managym/cards/data/mkm.json</code> (plus 2 tokens in <code>managym/cards/data/tokens.json</code>) reuse existing catalog primitives wherever possible (19 pure non-Disguise compositions + 8 pure Disguise compositions + 5 cards exercising the 5 shared mechanisms). Two pre-existing MKM token text boxes and Bloom-Kin's single-Forest search were also repaired along the way.</p>
+    </section>
+  </div>
+</div>
+
+<h2>Engine Budget &amp; performance verification</h2>
+
+<p><strong>Hosted CI status:</strong> The Linux <code>Engine Budget</code> job on PR #1319 (<code>72f75fd84</code>, workflow run <code data-no-check>52471988542</code>) is currently <strong>in progress</strong>; paired Linux wall-clock timing stays deferred to that CI gate before merge.</p>
+
+<p><strong>Same-machine uninstrumented release parity on <code>mini-heart</code> (<code>582a7fb20</code> base vs <code>72f75fd84</code> head; no <code>--features benchmark</code> on steps/search; <code>/usr/bin/time -l</code>):</strong></p>
+
+<table>
+  <thead>
+    <tr><th>Workload</th><th>Base (<code>582a7fb20</code>)</th><th>Head (<code>72f75fd84</code>)</th><th>Delta</th><th>Determinism &amp; Memory</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>bench_steps</code> (512 games, 119,452 steps)</td>
+      <td>26,296,950,361 instr<br>9.37B cycles &middot; 3.025 s (39,483.5 steps/s)</td>
+      <td>26,250,531,799 instr<br>9.22B cycles &middot; 3.039 s (39,309.2 steps/s)</td>
+      <td><strong>&minus;0.177% instr</strong><br>(&minus;1.61% cycles; 0 caps)</td>
+      <td>Exact digest <code data-no-check>143573614047661880</code>; 51.07 MB max RSS (35.6 MiB peak footprint)</td>
+    </tr>
+    <tr>
+      <td><code>bench_search</code> (3 seeds, 40 decisions each, 6400/6912/6464 sims)</td>
+      <td>288,343,762,766 instr<br>127.37B cycles &middot; 48.322 s total &middot; worst 1.726 s</td>
+      <td>286,311,841,276 instr<br>112.74B cycles &middot; 37.091 s total &middot; worst 0.944 s</td>
+      <td><strong>&minus;0.705% instr</strong><br>(&minus;11.5% cycles; 0 cap hits)</td>
+      <td>All 3 seed digests &amp; BLAKE3 score hashes match base bit-for-bit; 50.86 MB max RSS (35.3 MiB peak)</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><strong>Large-board MKM stress recipes (<code>bench_states</code>, 4-run medians at N=16/32/64, digest <code data-no-check>20d132f9bd7fad6dcd75e355cc9e84914b9724f1d1376f464bf7a431283ecb29</code> matched across all 145 non-timing rows):</strong></p>
+
+<table>
+  <thead>
+    <tr><th>Recipe &amp; Checkpoint</th><th>Pre-opt (<code>8a612bd00</code>) N=16/32/64</th><th>Final (<code>72f75fd84</code>) N=16/32/64</th><th>N=64 Speedup</th><th>Scaling &amp; Notes</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>mkm-codebreaker priority actions</code></td>
+      <td>48.04 / 145.17 / 482.12 &mu;s</td>
+      <td>24.10 / 50.83 / 116.69 &mu;s</td>
+      <td><strong>4.13&times; faster</strong></td>
+      <td><code>priority &minus; disguise</code> is strictly linear O(N): +5.10 / +9.45 / +18.63 &mu;s.</td>
+    </tr>
+    <tr>
+      <td><code>mkm-codebreaker-fixed priority actions</code></td>
+      <td>39.77 / 109.69 / 341.42 &mu;s</td>
+      <td>23.83 / 49.77 / 112.96 &mu;s</td>
+      <td><strong>3.02&times; faster</strong></td>
+      <td>O(N&sup2;) Maskmaker scans eliminated (+5.25 / +9.73 / +18.69 &mu;s delta).</td>
+    </tr>
+    <tr>
+      <td><code>mkm-incinerator-auto x step:choice</code> (128 identical MV-3 cards, 85 picks)</td>
+      <td>134.46 / 447.12 / 1,297.67 &mu;s<br>(3,804 allocs, 3.18 MB)</td>
+      <td>92.75 / 219.75 / 513.85 &mu;s<br>(2,497 allocs, 3.12 MB)</td>
+      <td><strong>2.53&times; faster</strong><br>(&minus;34% alloc count)</td>
+      <td>Remaining 2.33&times; (32&rarr;64) growth is 85 sequential trivial-skip picks each running <code>ActionSpace</code> + <code>fold_action_space</code> (48/79 CPU samples).</td>
+    </tr>
+    <tr>
+      <td><code>mkm-incinerator x</code> / <code>evidence</code> (mixed printings)</td>
+      <td>23.17 / 32.79 / 53.79 &mu;s</td>
+      <td>21.35 / 28.13 / 45.25 &mu;s</td>
+      <td><strong>1.19&times; faster</strong></td>
+      <td>Linear scaling (64/32 ratio 1.61&times; / 1.56&times;).</td>
+    </tr>
+    <tr>
+      <td><code>mkm-izoni</code>, <code>mkm-glint</code>, <code>mkm-scapegoat</code></td>
+      <td>linear</td>
+      <td>linear</td>
+      <td>unchanged</td>
+      <td>All 64/32 ratios 1.0&times;&ndash;1.72&times;; no superlinear bottleneck.</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><em>Why non-mechanic boards did not regress:</em> the <code>EffectRecords</code> bitmasks are 2 bytes each inside the heap-allocated <code>EffectRecordsInner</code> (zero outer <code>EffectRecords</code> size growth), and skipping empty player-effect scans saves instructions on ordinary boards as well (&minus;0.177% on <code>bench_steps</code>, &minus;0.705% on <code>bench_search</code>). No avoidable hot-path work introduced by this PR remains unaddressed.</p>
+
+<h2>Trade-offs &amp; security</h2>
+
+<ul>
+  <li><strong>Settled default — <code>PaymentXKind</code> flat serde over new wire field:</strong> keeps <code>0.4.x</code> JSON state-hash bytes identical for existing <code>Mana</code> and <code>Repeat</code> choices while eliminating the impossible <code>unit: Some + evidence: true</code> state.</li>
+  <li><strong>Settled default — narrow <code>DisguiseCounts</code> cache:</strong> scoped strictly to one immutable priority enumeration and only pure card-type graveyard predicates (excluding <code>ChosenCardType</code> / source-dependent leaves), with actual payments always recomputing uncached.</li>
+  <li><strong>Settled default — upfront reservation table &amp; vector capacity (<code>72f75fd84</code>):</strong> raised total allocated bytes by +5% (<code>2.97 &rarr; 3.12 MB</code>) on the 128-card automatic-X stress test in exchange for &minus;28% median time (<code>713.46 &rarr; 513.85 &mu;s</code>), &minus;302 allocations, and zero peak RSS growth.</li>
+  <li><strong>Settled default — Academy UI not manually exercised:</strong> this PR changes only <code>managym/</code> and adds no Academy protocol schema fields; Academy contract/play/UI verification runs in CI.</li>
+  <li><strong>Viewer privacy &amp; security:</strong> Face-down spells and permanents continue hiding face-up definitions and Disguise turn-up costs from opponents; suspended <code>ChoosePaymentX</code> frames stay acting-seat-only (explicitly asserted under both <code>card_frames</code> layouts). No external input surface, network, or public API contract changed; a dedicated <code>lf security-review</code> or <code>lf tech-review</code> is not needed unless widening <code>X</code> past <code>u8</code> across the engine.</li>
+</ul>
+
+<h2>Outside findings &amp; open decisions</h2>
+
+<p>No code fixes were needed in this pass (all concept-review targets, compression, 5 performance passes, and 36-game seeded QA landed cleanly at <code>72f75fd84</code>; <code>.lf/scratch/tour.yaml</code> was refreshed to match the actual diff reading order). Three bounded follow-ups remain open for your call (numbered to match the summary):</p>
+
+<lf-component name="decision" id="f1" title="1. CollectEvidenceX u8 cap (X capped at 255)" recommendation="Drop">
+  <p><code>managym/src/flow/resolution.rs:6653</code> clamps <code>graveyard_mana_value</code> to <code>u8::MAX</code> (255), matching <code>CastChoices.x</code> and mana <code>ChoosePaymentX</code>. In Stress Shape #1 (128 graveyard cards, total MV 384), the engine offers 257 actions (<code>0..=255</code> + decline), staying safely below <code>ActionSpace</code>'s 512 ceiling while omitting <code>X = 256..=384</code>.</p>
+  <p><strong>Practical effect:</strong> Only affects extreme games where one graveyard's total mana value exceeds 255. Widening past 255 requires coordinating with <code>ActionSpace</code>'s 512 flat-action limit (or structured X input) across all announced-X paths.</p>
+  <p><strong>Options:</strong> <strong>1a (Recommended — Drop):</strong> keep the engine-wide <code>u8</code> cap until structured X choices lift the 512 ceiling. <strong>1b (File Task):</strong> widen <code>ChoosePaymentX</code> / <code>CastChoices.x</code> together with an action-space strategy for <code>X &gt; 510</code>.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="2. Hedge Whisperer land-animation creature subtypes (CR 205.1b)" recommendation="Drop">
+  <p><code>managym/cards/data/mkm.json:5111</code> uses <code>{"AddSubtypes": ["Plant", "Boar"]}</code>, matching every existing land-animation card in the catalog because <code>Modification</code> has no <code>SetCreatureSubtypes</code> primitive yet.</p>
+  <p><strong>Practical effect:</strong> Under CR 205.1b, animating a land that already has creature subtypes (e.g., <em>Dryad Arbor</em> or a previously animated land) should replace its creature subtypes with Plant Boar rather than keeping old creature subtypes. Ordinary non-creature lands behave identically.</p>
+  <p><strong>Options:</strong> <strong>2a (Recommended — Drop):</strong> keep parity with existing catalog land-animators until a creature-land batch needs <code>SetCreatureSubtypes</code>. <strong>2b (File Task):</strong> add shared <code>SetCreatureSubtypes</code> and migrate Hedge Whisperer + existing land-animators together.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. Multi-pick trivial-skip batching &amp; pre-existing global engine hotspots" recommendation="Drop">
+  <p>After 5 optimization passes, <code>mkm-incinerator-auto</code> at 128 identical graveyard cards is 2.53&times; faster (<code>513.85 &mu;s</code>), with remaining 2.33&times; (32&rarr;64) scaling driven by 85 sequential trivial-skip picks each rebuilding <code>ActionSpace</code> / <code>fold_action_space</code>. Profiling also logged pre-existing global hotspots outside this PR: <code>project_full_board</code> (<code>bench_steps</code>), <code>priority_actions</code> in search playouts (<code>bench_search</code>), and O(hand&sup2;) <code>spell_hand_mana</code>.</p>
+  <p><strong>Practical effect:</strong> Batching multi-pick trivial skips alters general payment/trivial-skip architecture for a rare 64+ identical-graveyard-card scenario; pre-existing hotspots belong in the dedicated <code>engine-performance</code> queue (and Task <code>847c09</code>'s brief specifies no additional Work).</p>
+  <p><strong>Options:</strong> <strong>3a (Recommended — Drop):</strong> ship as-is and leave global hotspots to existing <code>engine-performance</code> work. <strong>3b (File Task):</strong> file one bundled follow-up for trivial-skip multi-pick batching and the three global hotspots.</p>
+</lf-component>
+
+<h3>Clear drops (no action needed)</h3>
+<ul>
+  <li><strong><code>face_down_label</code> display text (<code>managym/src/flow/action.rs:3677</code>):</strong> hardcodes <code>"Cast {name} face down for {3}"</code> even under Goblin Maskmaker's discount — matches <code>spell_profile_label</code>, which always names printed mode costs while payment applies discounts accurately.</li>
+  <li><strong><code>turn_up_mana_costs</code> fast path (from concept-review):</strong> already fixed in <code>dc872190f</code> (<code>price_turn_up_cost</code> borrows <code>printing.statics</code> without allocating and skips when no face-down cost applies).</li>
+  <li><strong>Pre-existing Disguise ruling <code data-no-check>c37674aeb5f4</code> (<code>face-down-reveals</code>, <code>face-down-spells</code>):</strong> shared catalog-wide <code>needs</code> row across all Disguise/Cloak cards inherited from <code>main</code>.</li>
+  <li><strong>Pre-existing <code>external_census.py</code> stale rows on <code>origin/main</code>:</strong> 7 unrelated catalog cards (<code>voice-of-resurgence</code>, <code>pyroblast</code>, <code>hellrider</code>, <code>dromokas-command</code>, <code>dread-return</code>); 0 from this batch.</li>
+</ul>
