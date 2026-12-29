@@ -9874,7 +9874,10 @@ mod disguise_creatures {
         crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
         crate::support::play::select_card(&mut s, pinned[0]);
         resolve_everything(&mut s);
-        assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), forests + 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Forest").len(),
+            forests + 1
+        );
         assert_eq!(hand(&s, 0).len(), cards);
     }
 
@@ -10406,7 +10409,11 @@ mod part_two_witnesses {
             .battlefield_permanents_named(0, "Gravestone Strider")
             .is_empty());
         s.advance_to_step(StepKind::EndOfCombat);
-        assert_eq!(s.life(1), 20, "the blocked Courier deals no damage to the player");
+        assert_eq!(
+            s.life(1),
+            20,
+            "the blocked Courier deals no damage to the player"
+        );
     }
 
     /// Tail the Suspect investigates and allows a second land play this turn;
@@ -10480,5 +10487,103 @@ mod part_two_witnesses {
                 .is_empty(),
             "the reflexive trigger still deals 2"
         );
+    }
+
+    /// CR 603.2c: Investigator dying with another nontoken creature triggers
+    /// for each, but the once-each-turn limit lets only one Clue be made.
+    #[test]
+    fn homicide_investigator_simultaneous_deaths_make_one_clue() {
+        let mut s = five_color_setup(&["Homicide Investigator", "Gray Ogre", "Day of Judgment"]);
+        s.force_permanent_on_battlefield(0, "Homicide Investigator");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.set_player_mana_pool(0, "2WW");
+        crate::support::play::cast_owned(&mut s, "Day of Judgment");
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Homicide Investigator")
+            .is_empty());
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    }
+
+    /// Kellan's draw depends on who controlled the artifact, not on whether
+    /// destruction happened: an indestructible artifact still draws.
+    #[test]
+    fn kellan_draws_when_the_artifact_is_indestructible() {
+        use crate::support::inspect::hand;
+        let mut s = five_color_setup(&["Kellan, Inquisitive Prodigy", "Darksteel Colossus"]);
+        let kellan = put_onto_battlefield(&mut s, 0, "Kellan, Inquisitive Prodigy");
+        clear_summoning_sickness(&mut s, kellan);
+        let colossus = put_onto_battlefield(&mut s, 0, "Darksteel Colossus");
+        s.advance_to_step(StepKind::DeclareAttackers);
+        let cards = hand(&s, 0).len();
+        attack_with(&mut s, kellan);
+        assert!(s.choose_target(Target::Permanent(colossus)));
+        resolve_everything(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Darksteel Colossus")
+                .len(),
+            1
+        );
+        assert_eq!(hand(&s, 0).len(), cards + 1);
+    }
+
+    /// Two Tail the Suspects stack: three land plays in the turn in total.
+    #[test]
+    fn stacked_tail_the_suspects_add_land_plays_cumulatively() {
+        let mut s = five_color_setup(&["Kellan, Inquisitive Prodigy", "Forest"]);
+        for _ in 0..2 {
+            let k = force_new_card_in_hand(&mut s, 0, "Kellan, Inquisitive Prodigy");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            s.set_player_mana_pool(0, "UG");
+            cast_profile(&mut s, k, SpellProfile::Adventure);
+            settle(&mut s);
+        }
+        play_land(&mut s, "Forest");
+        play_land(&mut s, "Forest");
+        play_land(&mut s, "Forest");
+        let fourth = force_new_card_in_hand(&mut s, 0, "Forest");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_play_land(&s, fourth));
+    }
+
+    /// Judith's deathtouch and lifelink only matter for damage the spell
+    /// itself deals: a bounce spell gains no life and destroys nothing.
+    #[test]
+    fn judith_keywords_need_the_spell_to_deal_damage() {
+        let mut s = five_color_setup(&[
+            "Judith, Carnage Connoisseur",
+            "Izoni, Center of the Web",
+            "Unauthorized Exit",
+        ]);
+        put_onto_battlefield(&mut s, 0, "Judith, Carnage Connoisseur");
+        let big = put_onto_battlefield(&mut s, 1, "Izoni, Center of the Web");
+        s.set_player_mana_pool(0, "1U");
+        let life = s.life(0);
+        crate::support::play::cast_owned(&mut s, "Unauthorized Exit");
+        assert!(s.choose_target(Target::Permanent(big)));
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(s.life(0), life);
+        assert!(s
+            .battlefield_permanents_named(1, "Izoni, Center of the Web")
+            .is_empty());
+    }
+
+    /// Judith's trigger goes above the spell: the Imp exists while the
+    /// spell is still on the stack.
+    #[test]
+    fn judith_trigger_resolves_before_the_spell() {
+        let mut s = five_color_setup(&["Judith, Carnage Connoisseur", "Lightning Bolt"]);
+        put_onto_battlefield(&mut s, 0, "Judith, Carnage Connoisseur");
+        s.set_player_mana_pool(0, "R");
+        let opp = s.life(1);
+        crate::support::play::cast_owned(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 1);
+        crate::support::play::resolve_top(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Imp Token").len(), 1);
+        assert_eq!(s.life(1), opp, "the spell has not resolved yet");
     }
 }
