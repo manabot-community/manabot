@@ -1987,7 +1987,12 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             subject: this(),
             by: Default::default(),
         },
-        TriggerCondition::BecomesAttached { subject: this() },
+        TriggerCondition::BecomesAttached {
+            subject: this(),
+            host_whose: Default::default(),
+            host: Default::default(),
+            host_mana_value_at_most_attachment: false,
+        },
         TriggerCondition::Transforms {
             subject: this(),
             into: Some(

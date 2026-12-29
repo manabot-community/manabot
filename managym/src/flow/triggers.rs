@@ -2906,6 +2906,10 @@ impl Game {
                 GameEvent::PermanentTargeted { permanent, .. } => {
                     self.permanent_object(*permanent).into_iter().collect()
                 }
+                // CR 611.2b: "that Aura" is the attachment that moved.
+                GameEvent::PermanentAttached { attachment, .. } => {
+                    self.permanent_object(*attachment).into_iter().collect()
+                }
                 GameEvent::ManifestedDread {
                     graveyard_cards, ..
                 } => graveyard_cards.clone(),
@@ -5133,9 +5137,27 @@ impl Game {
                 .as_ref()
                 .is_some_and(|p| who.includes(source_controller, p.controller)),
             (
-                TriggerCondition::BecomesAttached { subject },
-                GameEvent::PermanentAttached { attachment, .. },
-            ) => self.subject_matches_permanent(subject, owner, *attachment),
+                TriggerCondition::BecomesAttached {
+                    subject,
+                    host_whose,
+                    host,
+                    host_mana_value_at_most_attachment,
+                },
+                GameEvent::PermanentAttached {
+                    attachment,
+                    host: attached_to,
+                },
+            ) => {
+                self.subject_matches_permanent(subject, owner, *attachment)
+                    && self.attached_host_matches(
+                        owner,
+                        *host_whose,
+                        host,
+                        *host_mana_value_at_most_attachment,
+                        *attachment,
+                        *attached_to,
+                    )
+            }
             (
                 TriggerCondition::TurnedFaceUp { subject, by },
                 GameEvent::PermanentTurnedFaceUp {
@@ -6036,6 +6058,26 @@ impl Game {
             }
             _ => false,
         }
+    }
+
+    /// CR 701.3a: the permanent an attachment became attached to.
+    fn attached_host_matches(
+        &self,
+        owner: TriggerOwner<'_>,
+        whose: crate::state::ability::Whose,
+        predicate: &crate::state::predicate::CardPredicate,
+        mana_value_at_most_attachment: bool,
+        attachment: PermanentId,
+        host: PermanentId,
+    ) -> bool {
+        let Some(permanent) = self.state.permanents[host].as_ref() else {
+            return false;
+        };
+        whose.matches(owner.controller, permanent.controller, || {
+            Some(self.state[permanent.object].owner)
+        }) && self.permanent_matches_predicate(host, predicate, Asker::Source(owner.object))
+            && (!mana_value_at_most_attachment
+                || self.permanent_mana_value(host) <= self.permanent_mana_value(attachment))
     }
 
     fn subject_matches_permanent(

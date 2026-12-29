@@ -3814,6 +3814,27 @@ impl Game {
         Some(modification)
     }
 
+    /// CR 611.2b: "for as long as that Aura is attached to it" follows the
+    /// attachment the trigger remembered, not the ability's source; from here
+    /// it is an ordinary `WhileAttached` record on that attachment.
+    fn attachment_bound_duration(
+        &self,
+        frame: &Frame,
+        duration: EffectDuration,
+    ) -> (Option<ObjectId>, EffectDuration) {
+        if duration != EffectDuration::WhileRememberedAttached {
+            return (frame.source_ref(), duration);
+        }
+        (
+            frame
+                .scope()
+                .remembered
+                .first()
+                .map(|binding| binding.object),
+            EffectDuration::WhileAttached,
+        )
+    }
+
     fn apply_continuous_in_frame(
         &mut self,
         frame: &Frame,
@@ -3821,7 +3842,8 @@ impl Game {
         modification: Modification,
         duration: EffectDuration,
     ) {
-        let mut source_object = frame.source_ref();
+        let (source_object, duration) = self.attachment_bound_duration(frame, duration);
+        let mut source_object = source_object;
         if duration == EffectDuration::UntilSourceCastFromExile {
             source_object = source_object
                 .filter(|source| self.state.zones.zone_of(*source) == Some(ZoneType::Exile));
@@ -5868,13 +5890,14 @@ impl Game {
                         frame.results_mut().moved.push(permanent.object);
                     }
                 }
+                let (source_object, duration) = self.attachment_bound_duration(frame, *duration);
                 self.record_continuous(
                     frame.source(),
-                    frame.source_ref(),
+                    source_object,
                     player,
                     affected,
                     Modification::Control,
-                    *duration,
+                    duration,
                 );
                 frame.results_mut().moved.retain(|&object| {
                     self.state

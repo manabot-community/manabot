@@ -559,7 +559,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ControllersNextTurn,
         WhileSourceOnBattlefield, WhileSourceTapped, WhileAffectedHasCounter(counter),
         WhileAffectedHasDesignation(Designation::Suspected),
-        EndOfCombat, WhileYouControlAffected, WhileAttached, UntilNextEndStep,
+        EndOfCombat, WhileYouControlAffected, WhileAttached, WhileRememberedAttached, UntilNextEndStep,
     );
     let two = OfferedMana::new(&ManaCost::parse("{2}")).expect("plain cost");
     witnesses!(out, CastAlternative; PayCountersManaValue(counter), Discard, Free, Permission, Warp, FaceDown, Cost(0), Mana(two), TextSwap(TextSwap::Cleave));
@@ -1326,6 +1326,9 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         out,
         &TriggerCondition::BecomesAttached {
             subject: TriggerSubject::This,
+            host_whose: Whose::controlled_by(Actor::Opponent),
+            host: CardPredicate::nonland(),
+            host_mana_value_at_most_attachment: true,
         },
     );
     register_rules(

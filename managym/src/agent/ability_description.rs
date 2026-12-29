@@ -555,11 +555,31 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 one_or_more(subject, "permanents", attached)
             ),
         },
-        TriggerCondition::BecomesAttached { subject } => {
-            format!(
+        TriggerCondition::BecomesAttached {
+            subject,
+            host_whose,
+            host,
+            host_mana_value_at_most_attachment,
+        } => {
+            let mut text = format!(
                 "Whenever {} becomes attached to a permanent",
                 subject_description(subject, attached)
-            )
+            );
+            if !host_whose.is_any() || !host.is_default() {
+                text = text.replacen(
+                    "a permanent",
+                    &format!(
+                        "a {}{}",
+                        predicate_description(host, "permanent"),
+                        whose_description(*host_whose, false)
+                    ),
+                    1,
+                );
+            }
+            if *host_mana_value_at_most_attachment {
+                text.push_str(" with mana value at most its mana value");
+            }
+            text
         }
         TriggerCondition::TurnedFaceUp { subject, by } => {
             let when = if matches!(subject, TriggerSubject::This) {
@@ -5683,7 +5703,9 @@ fn duration_text(duration: EffectDuration) -> &'static str {
     match duration {
         EffectDuration::EndOfTurn => " until end of turn",
         EffectDuration::Indefinite => "",
-        EffectDuration::WhileAttached => " while attached",
+        EffectDuration::WhileAttached | EffectDuration::WhileRememberedAttached => {
+            " while attached"
+        }
         EffectDuration::WhileYouControlSource => " for as long as you control this",
         EffectDuration::UntilNextEndStep => " until the next end step",
         EffectDuration::UntilYourNextTurn => " until your next turn",

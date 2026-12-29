@@ -1114,6 +1114,9 @@ fn an_aura_entering_attached_becomes_attached() {
                     another: false,
                     predicate: Box::new(managym::state::predicate::CardPredicate::subtype("Aura")),
                 },
+                host_whose: Default::default(),
+                host: Default::default(),
+                host_mana_value_at_most_attachment: false,
             },
             program: vec![Effect::GainLife {
                 who: PlayerSelector::You,

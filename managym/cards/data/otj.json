@@ -1396,6 +1396,42 @@
     "text_box": "At the beginning of your end step, if you haven't cast a spell from your hand this turn and this enchantment isn't a creature, it becomes a 3/3 Spirit creature with flying in addition to its other types.\n{2}{U}: Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
   },
   {
+    "key": "otj.eriette_the_beguiler",
+    "scryfall_id": "f46c133a-7ae4-431b-88f2-ec606a7baf69",
+    "name": "Eriette, the Beguiler",
+    "mana_cost": "{1}{W}{U}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warlock"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "BecomesAttached",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Aura"}}
+            },
+            "host_whose": {"controlled_by": "Opponent"},
+            "host": {"none_of": [{"card_type": "Land"}]},
+            "host_mana_value_at_most_attachment": true
+          },
+          "program": [
+            {
+              "effect": "GainControl",
+              "player": "You",
+              "what": "Triggering",
+              "duration": "WhileRememberedAttached"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Lifelink\nWhenever an Aura you control becomes attached to a nonland permanent an opponent controls with mana value less than or equal to that Aura's mana value, gain control of that permanent for as long as that Aura is attached to it."
+  },
+  {
     "key": "otj.eriettes_lullaby",
     "scryfall_id": "184c18b6-40e2-4f7f-a3bb-49bc695b68ec",
     "name": "Eriette's Lullaby",

@@ -7470,6 +7470,9 @@ fn one_last_job_attaches_a_reconfigure_equipment_as_a_non_creature() {
                         "Equipment",
                     )),
                 },
+                host_whose: Default::default(),
+                host: Default::default(),
+                host_mana_value_at_most_attachment: false,
             },
             program: vec![managym::state::ability::Effect::GainLife {
                 who: managym::state::ability::PlayerSelector::You,
@@ -8323,4 +8326,90 @@ fn hollow_marauder_costs_less_for_creature_cards_in_your_graveyard() {
     assert!(!castable_with_pool(&mut s, "4B", marauder));
     plant_in_graveyard(&mut s, 0, "Bear Cub");
     assert!(castable_with_pool(&mut s, "4B", marauder));
+}
+
+fn controller_of(s: &Scenario, id: PermanentId) -> PlayerId {
+    crate::support::inspect::permanent(s, id).controller
+}
+
+/// Eriette, the Beguiler: an Aura you control that attaches to an opponent's
+/// nonland permanent of no greater mana value takes it for as long as the
+/// Aura stays attached, even after Eriette leaves (CR 611.2b; rulings
+/// 2023-04-04).
+#[test]
+fn eriette_takes_the_enchanted_permanent_until_the_aura_leaves_and_survives_eriette() {
+    use crate::support::game::move_card;
+    let mut s = five_color_setup(&["Eriette, the Beguiler", "Pacifism", "Bear Cub"]);
+    let eriette = s.force_permanent_on_battlefield(0, "Eriette, the Beguiler");
+    let cub = s.force_permanent_on_battlefield(1, "Bear Cub");
+    cast(&mut s, "Pacifism");
+    assert!(s.choose_target(Target::Permanent(cub)));
+    settle(&mut s);
+    assert_eq!(controller_of(&s, cub), PlayerId(0), "MV 2 Aura, MV 2 host");
+
+    let eriette_object = card_of(&s, eriette);
+    move_card(&mut s, eriette_object, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(controller_of(&s, cub), PlayerId(0), "Eriette left");
+
+    let pacifism = s.battlefield_permanents_named(0, "Pacifism")[0];
+    let aura = card_of(&s, pacifism);
+    move_card(&mut s, aura, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(controller_of(&s, cub), PlayerId(1), "the Aura left");
+}
+
+/// The host's mana value may not exceed the Aura's, and the host must be an
+/// opponent's nonland permanent.
+#[test]
+fn eriette_ignores_costlier_hosts_lands_and_your_own_permanents() {
+    let mut s = five_color_setup(&["Eriette, the Beguiler", "Pacifism", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Eriette, the Beguiler");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Pacifism");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(controller_of(&s, ogre), PlayerId(1), "MV 3 host, MV 2 Aura");
+
+    let mut s = five_color_setup(&["Eriette, the Beguiler", "Pacifism", "Bear Cub"]);
+    s.force_permanent_on_battlefield(0, "Eriette, the Beguiler");
+    let own = s.force_permanent_on_battlefield(0, "Bear Cub");
+    cast(&mut s, "Pacifism");
+    assert!(s.choose_target(Target::Permanent(own)));
+    settle(&mut s);
+    assert_eq!(controller_of(&s, own), PlayerId(0));
+    assert_eq!(s.battlefield_permanents_named(0, "Bear Cub").len(), 1);
+}
+
+/// CR 611.2b, ruling 1: if the Aura is gone before the trigger resolves, the
+/// control effect never starts.
+#[test]
+fn eriette_does_nothing_when_the_aura_leaves_before_the_trigger_resolves() {
+    use crate::support::game::move_card;
+    let mut s = five_color_setup(&["Eriette, the Beguiler", "Pacifism", "Bear Cub"]);
+    s.force_permanent_on_battlefield(0, "Eriette, the Beguiler");
+    let cub = s.force_permanent_on_battlefield(1, "Bear Cub");
+    cast(&mut s, "Pacifism");
+    assert!(s.choose_target(Target::Permanent(cub)));
+    // Step until Pacifism has resolved and Eriette's trigger waits on the stack.
+    for _ in 0..20 {
+        if !s.battlefield_permanents_named(0, "Pacifism").is_empty()
+            && s.game().state.stack_objects.len() == 1
+        {
+            break;
+        }
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::PassPriority { .. }))
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    assert_eq!(s.game().state.stack_objects.len(), 1, "Eriette's trigger");
+    let pacifism = s.battlefield_permanents_named(0, "Pacifism")[0];
+    let aura = card_of(&s, pacifism);
+    move_card(&mut s, aura, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(controller_of(&s, cub), PlayerId(1));
 }
