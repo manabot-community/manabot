@@ -3612,6 +3612,47 @@ mod joins_up {
         s.assert_life(0, life + 3);
     }
 
+    /// Vraska Joins Up draws once for a legendary creature's combat damage to
+    /// a player, and not for a nonlegendary one.
+    #[test]
+    fn vraska_joins_up_draws_for_legendary_combat_damage_only() {
+        use crate::support::play::{attack_with, pass_until};
+        use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+        for (name, draws) in [(LEGEND, 1), ("Bear Cub", 0)] {
+            let mut s = five_color_setup(&["Vraska Joins Up", LEGEND, "Bear Cub"]);
+            s.force_permanent_on_battlefield(0, "Vraska Joins Up");
+            let attacker = s.force_permanent_on_battlefield(0, name);
+            clear_summoning_sickness(&mut s, attacker);
+            let before = hand(&s, 0).len();
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with(&mut s, attacker);
+            pass_until(&mut s, ActionSpaceKind::Priority);
+            crate::support::play::resolve_everything(&mut s);
+            s.advance_to_active_step(0, StepKind::End);
+            assert_eq!(hand(&s, 0).len(), before + draws, "{name}");
+        }
+    }
+
+    /// Jace Reawakened's second +1 exiles a nonland card with mana value 3 or
+    /// less from hand and plots it (CR 702.170).
+    #[test]
+    fn jace_reawakened_plus_one_plots_a_cheap_nonland_card() {
+        let mut s = five_color_setup(&["Jace Reawakened", "Bear Cub"]);
+        let jace = planeswalker_with_loyalty(&mut s, "Jace Reawakened", 3);
+        let cub_card = move_to_hand(&mut s, "Bear Cub");
+        activate(&mut s, jace, 1);
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::LookAndSelect,
+        );
+        crate::support::play::select_card(&mut s, cub_card);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, jace, CounterKind::Loyalty), 4);
+        let exiled = crate::support::inspect::now(&s, cub_card);
+        assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+        assert!(!castable(&mut s, exiled), "not castable the turn it plots");
+    }
+
     /// Rakdos Joins Up deals damage equal to the dying legend's last-known
     /// power, counters included.
     #[test]
