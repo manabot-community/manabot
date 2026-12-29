@@ -9313,6 +9313,25 @@ mod karlov_creatures_turn_face_up_counters {
             .all(|c| c.zone != managym::state::zone::ZoneType::Battlefield));
     }
 
+    /// Etrata's trigger: an Assassin dealing combat damage to an opponent cloaks
+    /// the top card of that player's library under Etrata's controller.
+    #[test]
+    fn etrata_cloaks_the_top_card_when_an_assassin_connects() {
+        let mut s = board(&["Etrata, Deadly Fugitive", "Hill Giant"]);
+        let etrata = s.force_permanent_on_battlefield(0, "Etrata, Deadly Fugitive");
+        crate::support::game::clear_summoning_sickness(&mut s, etrata);
+        let library = s.zone_size(1, managym::state::zone::ZoneType::Library);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        crate::support::play::attack_with_group(&mut s, &[etrata]);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::End);
+        crate::support::play::settle(&mut s);
+        assert_eq!(
+            s.zone_size(1, managym::state::zone::ZoneType::Library),
+            library - 1
+        );
+        assert_eq!(s.battlefield_permanents_named(0, "").len(), 1);
+    }
+
     /// A cloaked creature turns face up normally and is not exiled.
     #[test]
     fn etrata_turns_a_cloaked_creature_face_up_without_exiling_it() {
