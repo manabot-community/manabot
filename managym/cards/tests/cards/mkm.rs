@@ -192,7 +192,7 @@ fn warleaders_call_counts_simultaneous_entries_and_ignores_opposing_ones() {
     s.assert_life(1, 18);
     s.assert_life(0, 20);
 
-    let giant = force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    let giant = crate::support::game::force_new_card_in_hand(&mut s, 1, "Hill Giant");
     move_and_settle(&mut s, giant, ZoneType::Battlefield);
     s.assert_life(0, 20);
     s.assert_life(1, 18);
@@ -378,7 +378,8 @@ fn krenko_triggers_for_artifacts_that_die_with_him_including_opponents_tokens() 
         "Marionette Apprentice",
     ]);
     s.advance_to_active_step(1, StepKind::Main);
-    let apprentice = force_new_card_in_hand(&mut s, 1, "Marionette Apprentice");
+    let apprentice =
+        crate::support::game::force_new_card_in_hand(&mut s, 1, "Marionette Apprentice");
     s.set_player_mana_pool(1, "1B");
     cast_card(&mut s, apprentice);
     resolve_top(&mut s);
@@ -2209,7 +2210,7 @@ fn cryptic_coat_stays_attached_when_its_cloak_turns_up_after_ward_payment() {
     let view = s.game().characteristics(creature);
     assert_eq!((view.power, view.toughness), (3, 2));
     s.advance_to_active_step(1, StepKind::Main);
-    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    let bolt = crate::support::game::force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
     s.set_player_mana_pool(1, "2R");
     s.set_player_mana_pool(0, "3WW");
     let start = s.snapshot();
@@ -2918,7 +2919,7 @@ mod deadly_cover_up {
         let forest = plant_in_graveyard(&mut s, 0, "Forest");
         cast_cover_up_with_evidence(&mut s);
         let cover_up = top_spell(&s).object;
-        let fork = force_new_card_in_hand(&mut s, 1, "Fork");
+        let fork = crate::support::game::force_new_card_in_hand(&mut s, 1, "Fork");
         s.set_player_mana_pool(1, "RR");
         s.pass_priority();
         cast_card(&mut s, fork);
@@ -5690,7 +5691,7 @@ mod turn_history_cases {
             let object = s.game().state.permanents[token].as_ref().unwrap().object;
             move_card(&mut s, object, ZoneType::Graveyard);
             if third_card {
-                let card = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+                let card = crate::support::game::force_new_card_in_hand(&mut s, 1, "Gray Ogre");
                 move_card(&mut s, card, ZoneType::Graveyard);
             }
             end_step(&mut s);
@@ -6718,7 +6719,7 @@ fn settle_choosing_top(s: &mut Scenario) {
 fn reenact_the_crime_casts_a_free_copy_of_a_card_put_into_a_graveyard_this_turn() {
     use crate::support::game::force_new_card_in_hand;
     let mut s = five_color_setup(&["Reenact the Crime", "Lightning Bolt"]);
-    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    let bolt = crate::support::game::force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
     move_card(&mut s, bolt, ZoneType::Graveyard);
     let reenact = force_new_card_in_hand(&mut s, 0, "Reenact the Crime");
     s.set_player_mana_pool(0, "1UUU");
@@ -6744,7 +6745,7 @@ fn reenact_the_crime_casts_a_free_copy_of_a_card_put_into_a_graveyard_this_turn(
 fn reenact_the_crime_cannot_target_a_land_card() {
     use crate::support::game::force_new_card_in_hand;
     let mut s = five_color_setup(&["Reenact the Crime", "Forest"]);
-    let forest = force_new_card_in_hand(&mut s, 1, "Forest");
+    let forest = crate::support::game::force_new_card_in_hand(&mut s, 1, "Forest");
     move_card(&mut s, forest, ZoneType::Graveyard);
     let reenact = force_new_card_in_hand(&mut s, 0, "Reenact the Crime");
     s.set_player_mana_pool(0, "1UUU");
@@ -7209,7 +7210,7 @@ fn officious_interrogation_ignores_a_target_player_that_became_illegal() {
 fn reenact_the_crime_free_cast_of_officious_interrogation_still_pays_for_extra_targets() {
     use crate::support::game::force_new_card_in_hand;
     let mut s = five_color_setup(&["Reenact the Crime", "Officious Interrogation"]);
-    let spell = force_new_card_in_hand(&mut s, 1, "Officious Interrogation");
+    let spell = crate::support::game::force_new_card_in_hand(&mut s, 1, "Officious Interrogation");
     move_card(&mut s, spell, ZoneType::Graveyard);
     let reenact = force_new_card_in_hand(&mut s, 0, "Reenact the Crime");
     s.set_player_mana_pool(0, "1UUU");
@@ -7242,7 +7243,7 @@ fn reenact_the_crime_free_cast_of_demand_answers_still_pays_its_discard() {
     };
     let mut s = five_color_setup(&["Reenact the Crime", "Demand Answers", "Hill Giant"]);
     s.force_card_in_hand(0, "Hill Giant");
-    let answers = force_new_card_in_hand(&mut s, 1, "Demand Answers");
+    let answers = crate::support::game::force_new_card_in_hand(&mut s, 1, "Demand Answers");
     move_card(&mut s, answers, ZoneType::Graveyard);
     let reenact = force_new_card_in_hand(&mut s, 0, "Reenact the Crime");
     s.set_player_mana_pool(0, "1UUU");
@@ -7603,7 +7604,7 @@ fn outrageous_robbery_with_x_zero_exiles_nothing() {
 fn reenact_the_crime_can_target_a_nonland_permanent_card() {
     use crate::support::game::force_new_card_in_hand;
     let mut s = five_color_setup(&["Reenact the Crime", "Hill Giant"]);
-    let giant = force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    let giant = crate::support::game::force_new_card_in_hand(&mut s, 1, "Hill Giant");
     move_card(&mut s, giant, ZoneType::Graveyard);
     let reenact = force_new_card_in_hand(&mut s, 0, "Reenact the Crime");
     s.set_player_mana_pool(0, "1UUU");
@@ -8609,7 +8610,7 @@ mod karlov_creatures_disguise_compositions {
         clear_summoning_sickness(&mut s, falcon);
         let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
         s.advance_to_active_step(1, StepKind::Main);
-        let magic = force_new_card_in_hand(&mut s, 1, "Control Magic");
+        let magic = crate::support::game::force_new_card_in_hand(&mut s, 1, "Control Magic");
         s.set_player_mana_pool(1, "2UU");
         cast_card(&mut s, magic);
         pass_until(&mut s, ActionSpaceKind::ChooseTarget);
@@ -8658,7 +8659,7 @@ mod karlov_creatures_disguise_compositions {
         let before = s.zone_size(0, ZoneType::Hand);
         falcon_trigger_targeting(&mut s, giant);
         s.pass_priority();
-        let theft = force_new_card_in_hand(&mut s, 1, "Caught Red-Handed");
+        let theft = crate::support::game::force_new_card_in_hand(&mut s, 1, "Caught Red-Handed");
         s.set_player_mana_pool(1, "4R");
         cast_card(&mut s, theft);
         assert!(s.choose_target(Target::Permanent(giant)));
@@ -9836,7 +9837,7 @@ mod murders_part_two {
         for (card, spirits) in [("Giant Growth", 1), ("Living End", 1), ("Gray Ogre", 0)] {
             let mut s = five_color_setup(&["Soul Search", card]);
             s.set_player_mana_pool(0, "WB");
-            let target = force_new_card_in_hand(&mut s, 1, card);
+            let target = crate::support::game::force_new_card_in_hand(&mut s, 1, card);
             let spell = force_new_card_in_hand(&mut s, 0, "Soul Search");
             cast_card(&mut s, spell);
             crate::support::play::target_opponent(&mut s);
@@ -10479,8 +10480,8 @@ mod murders_part_two {
         let mut s = five_color_setup(&["Cerebral Confiscation", "Gray Ogre", "Forest"]);
         s.set_player_mana_pool(0, "2B");
         crate::support::game::clear_hand(&mut s, 1);
-        let land = force_new_card_in_hand(&mut s, 1, "Forest");
-        let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        let land = crate::support::game::force_new_card_in_hand(&mut s, 1, "Forest");
+        let ogre = crate::support::game::force_new_card_in_hand(&mut s, 1, "Gray Ogre");
         let spell = force_new_card_in_hand(&mut s, 0, "Cerebral Confiscation");
         cast_card(&mut s, spell);
         choose_mode(&mut s, 1);
@@ -14798,6 +14799,95 @@ mod creatures_part_four {
         settle(&mut s);
         assert!(s.game().state.permanents[giant].is_none());
         assert_eq!(s.life(0), 20);
+    }
+
+    #[test]
+    fn rubblebelt_maverick_surveils_two_on_entry() {
+        let mut s = five_color_setup(&["Rubblebelt Maverick"]);
+        let id = crate::support::inspect::library_card(&s, 0, "Rubblebelt Maverick");
+        move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    }
+
+    #[test]
+    fn unscrupulous_agent_makes_the_opponent_exile_from_hand() {
+        let mut s = five_color_setup(&["Unscrupulous Agent", "Gray Ogre", "Hill Giant"]);
+        let ogre = crate::support::game::force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        let other = crate::support::game::force_new_card_in_hand(&mut s, 1, "Hill Giant");
+        enters(&mut s, 0, "Unscrupulous Agent");
+        while s.action_space().kind != ActionSpaceKind::Priority {
+            choose(&mut s, |_| true);
+        }
+        settle(&mut s);
+        let exiled = [ogre, other]
+            .iter()
+            .filter(|c| zone_of(&s, **c) == Some(ZoneType::Exile))
+            .count();
+        assert_eq!(exiled, 1);
+    }
+
+    #[test]
+    fn slimy_dualleech_gives_a_small_creature_deathtouch_and_power() {
+        let mut s = five_color_setup(&["Slimy Dualleech", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Slimy Dualleech");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(ogre)));
+        }
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(ogre).pt(), (3, 2));
+        assert!(s
+            .game()
+            .characteristics(ogre)
+            .keywords
+            .has(managym::state::card::Keyword::Deathtouch));
+    }
+
+    #[test]
+    fn topiary_panther_landcycles_for_a_basic_land() {
+        let mut s = five_color_setup(&["Topiary Panther"]);
+        s.set_player_mana_pool(0, "1G");
+        let card = crate::support::game::move_to_hand(&mut s, "Topiary Panther");
+        let index = s.game().state[card]
+            .activated_abilities
+            .iter()
+            .position(|a| a.discards_source())
+            .unwrap();
+        crate::support::play::activate_card(&mut s, card, index);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    }
+
+    #[test]
+    fn sanguine_savior_turned_up_grants_another_creature_lifelink() {
+        let mut s = five_color_setup(&["Sanguine Savior", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        cast_face_down(&mut s, "Sanguine Savior");
+        turn_up(&mut s, "WB");
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(giant)));
+        }
+        settle(&mut s);
+        assert!(s
+            .game()
+            .characteristics(giant)
+            .keywords
+            .has(managym::state::card::Keyword::Lifelink));
+    }
+
+    #[test]
+    fn vengeful_creeper_turned_up_destroys_an_opposing_enchantment() {
+        let mut s = five_color_setup(&["Vengeful Creeper", "Control Magic"]);
+        let magic = s.force_permanent_on_battlefield(1, "Control Magic");
+        cast_face_down(&mut s, "Vengeful Creeper");
+        turn_up(&mut s, "5G");
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(magic)));
+        }
+        settle(&mut s);
+        assert!(s.game().state.permanents[magic].is_none());
     }
 
     fn enters(s: &mut Scenario, seat: usize, name: &str) {
