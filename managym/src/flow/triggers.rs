@@ -1409,6 +1409,65 @@ impl Game {
         }
     }
 
+    /// Whether `targets` (CR 115.1) satisfy a trigger's target filter.
+    fn targets_match(
+        &self,
+        filter: &SpellTargetFilter,
+        targets: &[Target],
+        source_controller: PlayerId,
+        owner: TriggerOwner<'_>,
+    ) -> bool {
+        match filter {
+            SpellTargetFilter::Any => true,
+            SpellTargetFilter::Single => targets.len() == 1,
+            SpellTargetFilter::Matches {
+                quantifier,
+                player,
+                permanent,
+            } => {
+                let matches = |target| match target {
+                    Target::Player(target) => {
+                        player.is_some_and(|who| who.includes(source_controller, target))
+                    }
+                    Target::Permanent(target) => permanent.as_ref().is_some_and(|subject| {
+                        self.subject_matches_permanent(subject, owner, target)
+                    }),
+                    _ => false,
+                };
+                match quantifier {
+                    SpellTargetQuantifier::Any => targets.iter().copied().any(matches),
+                    SpellTargetQuantifier::Only => targets.first().is_some_and(|&first| {
+                        matches(first) && targets.iter().all(|&target| target == first)
+                    }),
+                }
+            }
+        }
+    }
+
+    /// An activation's chosen targets against a filter; a mana ability is
+    /// not on the stack and has none (CR 605.1a).
+    fn activation_targets_match(
+        &self,
+        filter: &SpellTargetFilter,
+        stack_ability: Option<crate::state::game_object::PublicId>,
+        source_controller: PlayerId,
+        owner: TriggerOwner<'_>,
+    ) -> bool {
+        if filter.is_any() {
+            return true;
+        }
+        stack_ability
+            .and_then(|id| self.stack_index_of(Target::StackAbility(id)))
+            .is_some_and(|index| {
+                self.targets_match(
+                    filter,
+                    self.state.stack_objects[index].targets(),
+                    source_controller,
+                    owner,
+                )
+            })
+    }
+
     /// Offer an activation (CR 602.2b, 605.3b) to the abilities watching
     /// for one. Mana abilities activate inside payments, so nothing is
     /// recorded while no ability could trigger, and whether the ability was an
@@ -5429,35 +5488,7 @@ impl Game {
                         predicate,
                         linked.map_or(Asker::Source(source_object), Asker::Linked),
                     )
-                    && match filter {
-                        SpellTargetFilter::Any => true,
-                        SpellTargetFilter::Single => targets.len() == 1,
-                        SpellTargetFilter::Matches {
-                            quantifier,
-                            player,
-                            permanent,
-                        } => {
-                            let matches = |target| match target {
-                                Target::Player(target) => player
-                                    .is_some_and(|who| who.includes(source_controller, target)),
-                                Target::Permanent(target) => {
-                                    permanent.as_ref().is_some_and(|subject| {
-                                        self.subject_matches_permanent(subject, owner, target)
-                                    })
-                                }
-                                _ => false,
-                            };
-                            match quantifier {
-                                SpellTargetQuantifier::Any => targets.iter().copied().any(matches),
-                                SpellTargetQuantifier::Only => {
-                                    targets.first().is_some_and(|&first| {
-                                        matches(first)
-                                            && targets.iter().all(|&target| target == first)
-                                    })
-                                }
-                            }
-                        }
-                    }
+                    && self.targets_match(filter, targets, source_controller, owner)
                     && (nth.is_some() || min_nth.is_some()).then(|| {
                         self.state.turn.cast_of(*object).map(|this| {
                             self.state
@@ -5619,6 +5650,8 @@ impl Game {
                     source,
                     exhaust_only,
                     nonmana_only,
+                    targets,
+                    any_zone,
                 },
                 GameEvent::AbilityActivated {
                     player,
@@ -5631,13 +5664,20 @@ impl Game {
                 who.includes(source_controller, *player)
                     && (*exhaust || !exhaust_only)
                     && (stack_ability.is_some() || !nonmana_only)
-                    && match self.object_lki(*activated) {
-                        Some(lki) => self.lki_matches_predicate(lki, source, asker),
-                        None => {
-                            self.state.permanent_of(*activated).is_some()
-                                && self.object_matches_predicate(*activated, source, asker)
-                        }
-                    }
+                    && (*any_zone
+                        || match self.object_lki(*activated) {
+                            Some(lki) => self.lki_matches_predicate(lki, source, asker),
+                            None => {
+                                self.state.permanent_of(*activated).is_some()
+                                    && self.object_matches_predicate(*activated, source, asker)
+                            }
+                        })
+                    && self.activation_targets_match(
+                        targets,
+                        *stack_ability,
+                        source_controller,
+                        owner,
+                    )
             }
             (
                 TriggerCondition::BeginningOf {

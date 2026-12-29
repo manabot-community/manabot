@@ -8413,3 +8413,74 @@ fn eriette_does_nothing_when_the_aura_leaves_before_the_trigger_resolves() {
     settle(&mut s);
     assert_eq!(controller_of(&s, cub), PlayerId(1));
 }
+
+/// Drain the stack, declining every optional retarget of a copy.
+fn resolve_declining_retargets(s: &mut Scenario) {
+    for _ in 0..30 {
+        if s.game().state.stack_objects.is_empty() {
+            break;
+        }
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::Decline { .. }))
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
+/// Ertha Jo copies an activated ability that targets a player (CR 707.10);
+/// the copy is not itself activated, so it does not copy again (CR 707.10c),
+/// and its source is already sacrificed.
+#[test]
+fn ertha_jo_copies_an_activation_that_targets_a_player_once() {
+    let mut s = five_color_setup(&["Ertha Jo, Frontier Mentor", "Fanatical Firebrand"]);
+    s.force_permanent_on_battlefield(0, "Ertha Jo, Frontier Mentor");
+    let firebrand = s.force_permanent_on_battlefield(0, "Fanatical Firebrand");
+    clear_summoning_sickness(&mut s, firebrand);
+    activate(&mut s, firebrand, 0);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    resolve_declining_retargets(&mut s);
+    s.assert_life(1, 18);
+}
+
+/// A copy may choose a new legal target: the opponent's creature, rather than
+/// the activation's original target.
+#[test]
+fn ertha_jo_copy_may_retarget() {
+    let mut s = five_color_setup(&["Ertha Jo, Frontier Mentor", "Fanatical Firebrand"]);
+    s.force_permanent_on_battlefield(0, "Ertha Jo, Frontier Mentor");
+    let firebrand = s.force_permanent_on_battlefield(0, "Fanatical Firebrand");
+    clear_summoning_sickness(&mut s, firebrand);
+    activate(&mut s, firebrand, 0);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    // Resolve Ertha's trigger, then retarget the copy at the controller.
+    for _ in 0..30 {
+        if s.game().state.stack_objects.is_empty() {
+            break;
+        }
+        let actions = &s.action_space().actions;
+        let index = actions
+            .iter()
+            .position(|a| {
+                matches!(
+                    a,
+                    Action::ChooseTarget {
+                        target: Target::Player(PlayerId(0)),
+                        ..
+                    }
+                )
+            })
+            .or_else(|| {
+                actions
+                    .iter()
+                    .position(|a| matches!(a, Action::Decline { .. }))
+            })
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    s.assert_life(0, 19);
+    s.assert_life(1, 19);
+}

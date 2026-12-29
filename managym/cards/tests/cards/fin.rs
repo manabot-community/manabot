@@ -5822,6 +5822,8 @@ fn gogo_copies_x_divided_shares_and_the_sacrificed_creatures_power() {
                     source: CardPredicate::subtype("Ogre"),
                     exhaust_only: false,
                     nonmana_only: false,
+                    targets: managym_state::ability::SpellTargetFilter::Any,
+                    any_zone: false,
                 },
                 intervening_if: None,
                 program: vec![Effect::draw_cards(1.into())].into(),

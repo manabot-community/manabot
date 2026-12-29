@@ -1490,6 +1490,44 @@
     "text_box": "This land enters tapped.\nWhen this land enters, it deals 1 damage to target opponent.\n{T}: Add {U} or {R}."
   },
   {
+    "key": "otj.ertha_jo_frontier_mentor",
+    "scryfall_id": "a4e81be6-6447-4f1e-be00-6fcdb2ab35af",
+    "name": "Ertha Jo, Frontier Mentor",
+    "mana_cost": "{2}{W}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Kor", "Advisor"],
+    "power": 2,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.mercenary_1_1_r", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "ActivatesAbility",
+            "who": "You",
+            "source": {"card_type": "Creature"},
+            "targets": {
+              "Matches": {
+                "quantifier": "Any",
+                "player": "AnyPlayer",
+                "permanent": {"Matching": {"predicate": {"card_type": "Creature"}}}
+              }
+            },
+            "any_zone": true
+          },
+          "program": [{"effect": "CopySpell", "what": "Triggering", "targets": "MayChooseNew"}]
+        }
+      }
+    ],
+    "text_box": "When Ertha Jo enters, create a 1/1 red Mercenary creature token with \"{T}: Target creature you control gets +1/+0 until end of turn. Activate only as a sorcery.\"\nWhenever you activate an ability that targets a creature or player, copy that ability. You may choose new targets for the copy."
+  },
+  {
     "key": "otj.explosive_derailment",
     "scryfall_id": "f0e3df9c-0a86-4e6f-a3c7-84a883328a3d",
     "name": "Explosive Derailment",
