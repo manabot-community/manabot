@@ -100,6 +100,44 @@
     "text_box": "Flash\nFlying\nWhen this creature enters, exile target spell. It becomes plotted. (Its owner may cast it as a sorcery on a later turn without paying its mana cost.)\nSpells your opponents cast from graveyards or from exile cost {2} more to cast."
   },
   {
+    "key": "otj.bristling_backwoods",
+    "scryfall_id": "d61dfeb7-7f6b-4601-8396-2cbb98165489",
+    "name": "Bristling Backwoods",
+    "types": ["Land"],
+    "subtypes": ["Desert"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [{"effect": "DealDamage", "amount": 1, "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, it deals 1 damage to target opponent.\n{T}: Add {R} or {G}."
+  },
+  {
     "key": "otj.bristly_bill_spine_sower",
     "scryfall_id": "52eef0d6-24b7-40b7-8403-e8e863d0cd55",
     "name": "Bristly Bill, Spine Sower",
@@ -164,6 +202,109 @@
     "text_box": "Landfall — Whenever a land you control enters, put a +1/+1 counter on target creature.\n{3}{G}{G}: Double the number of +1/+1 counters on each creature you control."
   },
   {
+    "key": "otj.bucolic_ranch",
+    "scryfall_id": "6c4f6b81-53d0-49fb-b404-c2ad67de7493",
+    "name": "Bucolic Ranch",
+    "types": ["Land"],
+    "subtypes": ["Desert"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [{"restriction": {"Only": [{"Spell": {"subtype": "Mount"}}]}}, "{W}"]
+                    ]
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [{"restriction": {"Only": [{"Spell": {"subtype": "Mount"}}]}}, "{U}"]
+                    ]
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [{"restriction": {"Only": [{"Spell": {"subtype": "Mount"}}]}}, "{B}"]
+                    ]
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [{"restriction": {"Only": [{"Spell": {"subtype": "Mount"}}]}}, "{R}"]
+                    ]
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [{"restriction": {"Only": [{"Spell": {"subtype": "Mount"}}]}}, "{G}"]
+                    ]
+                  }
+                }
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{3}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"LibraryTop": 1},
+            "predicate": {"subtype": "Mount"},
+            "max": 1,
+            "effects": [
+              {"effect": "Reveal", "what": "Selected"},
+              {"effect": "Move", "what": "Selected", "to": "Hand"}
+            ],
+            "if_declined": [
+              {
+                "effect": "SelectCards",
+                "from": "Unselected",
+                "max": 1,
+                "effects": [
+                  {"effect": "Move", "library_end": "Bottom", "what": "Selected", "to": "Library"}
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a Mount spell.\n{3}, {T}: Look at the top card of your library. If it's a Mount card, you may reveal it and put it into your hand. If you don't put it into your hand, you may put it on the bottom of your library."
+  },
+  {
     "key": "otj.caustic_bronco",
     "scryfall_id": "e9a268ba-c442-4fe4-90b4-2810c8474f4e",
     "name": "Caustic Bronco",
@@ -217,6 +358,79 @@
       }
     ],
     "text_box": "Whenever this creature attacks, reveal the top card of your library and put it into your hand. You lose life equal to that card's mana value if this creature isn't saddled. Otherwise, each opponent loses that much life.\nSaddle 3 (Tap any number of other creatures you control with total power 3 or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery.)"
+  },
+  {
+    "key": "otj.conduit_pylons",
+    "scryfall_id": "5ffa48cc-b991-4d47-b7ec-cf678915c758",
+    "name": "Conduit Pylons",
+    "types": ["Land"],
+    "subtypes": ["Desert"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Surveil", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "When this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)\n{T}: Add {C}.\n{1}, {T}: Add one mana of any color."
+  },
+  {
+    "key": "otj.creosote_heath",
+    "scryfall_id": "c5523dac-7aa0-4486-89c8-3b22a1411f26",
+    "name": "Creosote Heath",
+    "types": ["Land"],
+    "subtypes": ["Desert"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [{"effect": "DealDamage", "amount": 1, "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{W}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, it deals 1 damage to target opponent.\n{T}: Add {G} or {W}."
   },
   {
     "key": "otj.doc_aurlock_grizzled_genius",
@@ -292,6 +506,82 @@
     "text_box": "Flying, vigilance\nDuelist of the Mind's power is equal to the number of cards you've drawn this turn.\nWhenever you commit a crime, you may draw a card. If you do, discard a card. This ability triggers only once each turn."
   },
   {
+    "key": "otj.eroded_canyon",
+    "scryfall_id": "5c9d080f-28d7-41d6-a4e0-5b3e3a5ed770",
+    "name": "Eroded Canyon",
+    "types": ["Land"],
+    "subtypes": ["Desert"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [{"effect": "DealDamage", "amount": 1, "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{R}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, it deals 1 damage to target opponent.\n{T}: Add {U} or {R}."
+  },
+  {
+    "key": "otj.festering_gulch",
+    "scryfall_id": "4ad841eb-da0d-43d4-8b60-efe30922990b",
+    "name": "Festering Gulch",
+    "types": ["Land"],
+    "subtypes": ["Desert"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [{"effect": "DealDamage", "amount": 1, "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, it deals 1 damage to target opponent.\n{T}: Add {B} or {G}."
+  },
+  {
     "key": "otj.final_showdown",
     "scryfall_id": "358968f9-45bd-4022-b6bc-f1f7e0adf0e7",
     "name": "Final Showdown",
@@ -342,6 +632,44 @@
       }
     },
     "text_box": "Spree (Choose one or more additional costs.)\n+ {1} — All creatures lose all abilities until end of turn.\n+ {1} — Choose a creature you control. It gains indestructible until end of turn.\n+ {3}{W}{W} — Destroy all creatures."
+  },
+  {
+    "key": "otj.forlorn_flats",
+    "scryfall_id": "963c100e-4e12-438f-b5ae-14391406dff6",
+    "name": "Forlorn Flats",
+    "types": ["Land"],
+    "subtypes": ["Desert"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [{"effect": "DealDamage", "amount": 1, "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{B}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, it deals 1 damage to target opponent.\n{T}: Add {W} or {B}."
   },
   {
     "key": "otj.forsaken_miner",
@@ -591,6 +919,44 @@
     "text_box": "You may discard a card or sacrifice a land. If you do, draw two cards.\nPlot {1}{R} (You may pay {1}{R} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)"
   },
   {
+    "key": "otj.jagged_barrens",
+    "scryfall_id": "5d809f5b-d965-4cb1-a9f8-2048f8534373",
+    "name": "Jagged Barrens",
+    "types": ["Land"],
+    "subtypes": ["Desert"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [{"effect": "DealDamage", "amount": 1, "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, it deals 1 damage to target opponent.\n{T}: Add {B} or {R}."
+  },
+  {
     "key": "otj.lavaspur_boots",
     "scryfall_id": "e50709de-e6ef-4dbc-af1e-290fed279f34",
     "name": "Lavaspur Boots",
@@ -669,6 +1035,82 @@
     "text_box": "Spree (Choose one or more additional costs.)\n+ {1} — Search your library for a card, put it into your graveyard, then shuffle.\n+ {2} — Return up to two creature cards with total mana value 4 or less from your graveyard to the battlefield."
   },
   {
+    "key": "otj.lonely_arroyo",
+    "scryfall_id": "4b778b63-e5fc-4d63-a93b-4372f32cade2",
+    "name": "Lonely Arroyo",
+    "types": ["Land"],
+    "subtypes": ["Desert"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [{"effect": "DealDamage", "amount": 1, "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, it deals 1 damage to target opponent.\n{T}: Add {W} or {U}."
+  },
+  {
+    "key": "otj.lush_oasis",
+    "scryfall_id": "988e44c5-4632-4ebb-b6ae-c3886e49d637",
+    "name": "Lush Oasis",
+    "types": ["Land"],
+    "subtypes": ["Desert"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [{"effect": "DealDamage", "amount": 1, "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{U}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, it deals 1 damage to target opponent.\n{T}: Add {G} or {U}."
+  },
+  {
     "key": "otj.magda_the_hoardmaster",
     "scryfall_id": "2834e84e-e932-4052-9dad-2e1c8e76fbbc",
     "name": "Magda, the Hoardmaster",
@@ -706,6 +1148,25 @@
       }
     ],
     "text_box": "Whenever you commit a crime, create a tapped Treasure token. This ability triggers only once each turn. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)\nSacrifice three Treasures: Create a 4/4 red Scorpion Dragon creature token with flying and haste. Activate only as a sorcery."
+  },
+  {
+    "key": "otj.mirage_mesa",
+    "scryfall_id": "c3d2e816-c06d-4c5d-98fe-c350d8cfab27",
+    "name": "Mirage Mesa",
+    "types": ["Land"],
+    "subtypes": ["Desert"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddOneColorManaValue", "amount": 1, "chosen_color": true}]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersTapped", "on": "This"},
+      {"replace": "AsEntersChoose", "kind": "Color"}
+    ],
+    "text_box": "This land enters tapped. As it enters, choose a color.\n{T}: Add one mana of the chosen color."
   },
   {
     "key": "otj.nurturing_pixie",
@@ -1077,6 +1538,40 @@
     "text_box": "Whenever you cast a modal spell, choose up to X, where X is the number of times you chose a mode for that spell —\n• Exile the top card of your library. Until the end of your next turn, you may play it.\n• Put a +1/+1 counter on Riku. It gains trample until end of turn.\n• Create a 1/1 blue Bird creature token with flying."
   },
   {
+    "key": "otj.sandstorm_verge",
+    "scryfall_id": "3ab4e0a4-2faf-456b-99e3-ee06c008538c",
+    "name": "Sandstorm Verge",
+    "types": ["Land"],
+    "subtypes": ["Desert"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{3}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"Restriction": "CantBlock"},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{3}, {T}: Target creature can't block this turn. Activate only as a sorcery."
+  },
+  {
     "key": "otj.satoru_the_infiltrator",
     "scryfall_id": "acc9a5cc-2b3c-4c2f-8176-4a2d86265cc5",
     "name": "Satoru, the Infiltrator",
@@ -1186,6 +1681,44 @@
     ],
     "statics": [{"Plot": "{1}{R}"}],
     "text_box": "Flying, haste\nWhenever you cast a noncreature spell, this creature gets +2/+0 until end of turn.\nPlot {1}{R} (You may pay {1}{R} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)"
+  },
+  {
+    "key": "otj.soured_springs",
+    "scryfall_id": "67daa31c-d9c4-4c22-b29c-1b8a17d577e5",
+    "name": "Soured Springs",
+    "types": ["Land"],
+    "subtypes": ["Desert"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [{"effect": "DealDamage", "amount": 1, "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, it deals 1 damage to target opponent.\n{T}: Add {U} or {B}."
   },
   {
     "key": "otj.stoic_sphinx",

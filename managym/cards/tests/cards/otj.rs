@@ -3000,3 +3000,205 @@ fn lively_dirge_counts_x_as_zero_for_cards_in_the_graveyard() {
     assert_eq!(zone_of(&s, mockingbird), Some(ZoneType::Battlefield));
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
 }
+
+/// OTJ Deserts: the nine ping lands, Bucolic Ranch, Conduit Pylons, Mirage
+/// Mesa, and Sandstorm Verge.
+mod deserts {
+    use crate::support::{
+        cards::cant_block_sources,
+        game::{five_color_setup, five_color_unfunded_setup, move_to_hand, pin_top, Scenario},
+        inspect::{hand, library, tapped, zone_of},
+        play::{
+            activate, cast_card, castable, choose, choose_entry_value, play_land, select_card,
+            settle, tap_for_mana, tapped_dual_land_pays_either_color,
+        },
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{game_object::PermanentId, mana::Mana, zone::ZoneType},
+    };
+
+    fn is_desert(s: &Scenario, land: PermanentId) -> bool {
+        s.game()
+            .characteristics(land)
+            .subtypes
+            .iter()
+            .any(|t| t == "Desert")
+    }
+
+    /// CR 603.2: each ping Desert enters tapped, deals 1 damage to the
+    /// opponent as it enters, and taps for either of its two colors.
+    #[test]
+    fn ping_deserts_enter_tapped_ping_and_pay_either_color() {
+        for (name, colors) in [
+            ("Bristling Backwoods", "RG"),
+            ("Creosote Heath", "GW"),
+            ("Eroded Canyon", "UR"),
+            ("Festering Gulch", "BG"),
+            ("Forlorn Flats", "WB"),
+            ("Jagged Barrens", "BR"),
+            ("Lonely Arroyo", "WU"),
+            ("Lush Oasis", "GU"),
+            ("Soured Springs", "UB"),
+        ] {
+            tapped_dual_land_pays_either_color(name, colors, |s, land| {
+                settle(s);
+                assert_eq!(s.life(1), 19, "{name} pings the opponent");
+                assert_eq!(s.life(0), 20);
+                assert!(is_desert(s, land), "{name} is a Desert");
+            });
+        }
+    }
+
+    /// WotC ruling: Desert is only a land subtype; it grants no mana ability.
+    #[test]
+    fn desert_subtype_grants_no_mana_ability() {
+        let mut s = five_color_unfunded_setup(&["Sandstorm Verge"]);
+        let verge = play_land(&mut s, "Sandstorm Verge");
+        assert!(is_desert(&s, verge));
+        s.allow_priority_floats();
+        tap_for_mana(&mut s, verge);
+        assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("C"));
+    }
+
+    fn ranch_with_top(top: &str) -> (Scenario, PermanentId) {
+        let mut s = five_color_setup(&["Bucolic Ranch", "Caustic Bronco", "Bear Cub"]);
+        let ranch = s.force_permanent_on_battlefield(0, "Bucolic Ranch");
+        pin_top(&mut s, &[top]);
+        s.set_player_mana_pool(0, "3");
+        (s, ranch)
+    }
+
+    /// The Ranch's colored mana is spendable only on Mount spells.
+    #[test]
+    fn bucolic_ranch_colored_mana_is_for_mount_spells_only() {
+        let mut s = five_color_unfunded_setup(&["Bucolic Ranch", "Caustic Bronco", "Bear Cub"]);
+        s.force_permanent_on_battlefield(0, "Bucolic Ranch");
+        s.set_player_mana_pool(0, "1");
+        let bronco = move_to_hand(&mut s, "Caustic Bronco");
+        let cub = move_to_hand(&mut s, "Bear Cub");
+        assert!(castable(&mut s, bronco), "Ranch pays the {{B}}");
+        assert!(!castable(&mut s, cub));
+        cast_card(&mut s, bronco);
+        settle(&mut s);
+    }
+
+    #[test]
+    fn bucolic_ranch_puts_a_revealed_mount_into_hand() {
+        let (mut s, ranch) = ranch_with_top("Caustic Bronco");
+        activate(&mut s, ranch, 1);
+        settle_choice(&mut s, &[true]);
+        assert!(hand(&s, 0)
+            .iter()
+            .any(|c| s.game().state[*c].name == "Caustic Bronco"));
+    }
+
+    #[test]
+    fn bucolic_ranch_declined_mount_may_go_to_the_bottom() {
+        let (mut s, ranch) = ranch_with_top("Caustic Bronco");
+        let bronco = *library(&s, 0).last().unwrap();
+        activate(&mut s, ranch, 1);
+        settle_choice(&mut s, &[false, true]);
+        assert_eq!(zone_of(&s, bronco), Some(ZoneType::Library));
+        assert_eq!(library(&s, 0)[0], bronco);
+    }
+
+    #[test]
+    fn bucolic_ranch_non_mount_may_go_to_the_bottom_or_stay() {
+        for bottom in [true, false] {
+            let (mut s, ranch) = ranch_with_top("Bear Cub");
+            let cub = *library(&s, 0).last().unwrap();
+            let hand_size = hand(&s, 0).len();
+            activate(&mut s, ranch, 1);
+            settle_choice(&mut s, &[bottom]);
+            assert_eq!(hand(&s, 0).len(), hand_size);
+            if bottom {
+                assert_eq!(library(&s, 0)[0], cub);
+            } else {
+                assert_eq!(*library(&s, 0).last().unwrap(), cub);
+            }
+        }
+    }
+
+    /// Answer each optional card selection in turn: `true` selects the offered
+    /// card, `false` declines it.
+    fn settle_choice(s: &mut Scenario, answers: &[bool]) {
+        let mut answers = answers.iter();
+        for _ in 0..20 {
+            if s.action_space().kind == ActionSpaceKind::Priority {
+                if s.game().state.stack_objects.is_empty() {
+                    assert!(answers.next().is_none(), "unanswered choice");
+                    return;
+                }
+                s.pass_priority();
+                continue;
+            }
+            let take = *answers.next().expect("unexpected choice");
+            if take {
+                let i = s
+                    .action_space()
+                    .actions
+                    .iter()
+                    .position(|a| matches!(a, Action::SelectCard { .. }))
+                    .unwrap();
+                s.step_action(i);
+            } else {
+                choose(s, |a| matches!(a, Action::Decline { .. }));
+            }
+        }
+    }
+
+    #[test]
+    fn conduit_pylons_surveils_then_filters_one_paid_mana() {
+        let mut s = five_color_setup(&["Conduit Pylons"]);
+        s.allow_priority_floats();
+        let entered = play_land(&mut s, "Conduit Pylons");
+        let top = *library(&s, 0).last().unwrap();
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, top);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top), Some(ZoneType::Graveyard));
+        assert!(!tapped(&s, entered));
+        s.set_player_mana_pool(0, "1");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, entered, 0);
+        if s.action_space().kind == ActionSpaceKind::Modal {
+            choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 2, .. }));
+        }
+        assert!(tapped(&s, entered));
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+    }
+
+    #[test]
+    fn mirage_mesa_taps_for_the_color_chosen_as_it_enters() {
+        let mut s = five_color_unfunded_setup(&["Mirage Mesa"]);
+        let card = move_to_hand(&mut s, "Mirage Mesa");
+        choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, .. } if *object == card),
+        );
+        choose_entry_value(&mut s, "Blue");
+        settle(&mut s);
+        let mesa = s.battlefield_permanents_named(0, "Mirage Mesa")[0];
+        assert!(tapped(&s, mesa));
+        s.game_mut().state.permanents[mesa].as_mut().unwrap().tapped = false;
+        s.allow_priority_floats();
+        tap_for_mana(&mut s, mesa);
+        assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("U"));
+    }
+
+    #[test]
+    fn sandstorm_verge_stops_a_creature_blocking_at_sorcery_speed() {
+        let mut s = five_color_setup(&["Sandstorm Verge", "Bear Cub"]);
+        let verge = s.force_permanent_on_battlefield(0, "Sandstorm Verge");
+        let cub = s.force_permanent_on_battlefield(1, "Bear Cub");
+        s.set_player_mana_pool(0, "3");
+        activate(&mut s, verge, 0);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(managym::state::game_object::Target::Permanent(cub)));
+        }
+        settle(&mut s);
+        assert!(tapped(&s, verge));
+        assert_eq!(cant_block_sources(&s, cub).len(), 1);
+    }
+}
