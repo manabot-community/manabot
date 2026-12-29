@@ -13125,4 +13125,22 @@ mod creatures_part_four {
         settle(&mut s);
         s.assert_life(1, 18);
     }
+    /// Vengeful Tracker deals 2 damage to an opponent who sacrifices an
+    /// artifact, and ignores artifacts its own controller sacrifices.
+    #[test]
+    fn vengeful_tracker_punishes_only_opponents_artifact_sacrifices() {
+        for (seat, life) in [(1usize, (20, 18)), (0usize, (20, 20))] {
+            let mut s = five_color_setup(&["Vengeful Tracker"]);
+            s.force_permanent_on_battlefield(0, "Vengeful Tracker");
+            s.advance_to_active_step(seat, StepKind::Main);
+            let clue = s
+                .game_mut()
+                .create_token("token.clue", PlayerId(seat))
+                .unwrap();
+            s.set_player_mana_pool(seat, "2");
+            activate(&mut s, clue, 0);
+            settle(&mut s);
+            assert_eq!((s.life(0), s.life(1)), life, "seat {seat}");
+        }
+    }
 }
