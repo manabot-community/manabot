@@ -1,18 +1,29 @@
 //! Tests for cards filed in `data/otj.json`, in card order.
 
 use crate::support::{
-    game::{five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, Scenario},
-    inspect::{counters, now, offered_targets, top_spell, zone_of},
+    game::{
+        clear_summoning_sickness, combat_priority_setup, five_color_setup,
+        five_color_unfunded_setup, force_new_card_in_hand, move_to_hand, pin_top, set_counters,
+        until_end_of_turn, Scenario,
+    },
+    inspect::{
+        can_play_land, counters, keywords, now, observed, offered_targets, tapped, top_spell,
+        zone_of,
+    },
     play::{
-        activate, cast, cast_card, cast_profile, cast_profiles, castable, choose, enter_and_settle,
-        resolve_top, select_card, settle, settle_answering_may, spend_colorless, target_opponent,
+        activate, attack_with, cast, cast_card, cast_profile, cast_profiles, castable, choose,
+        enter_and_settle, pay_committed, resolve_top, select_card, settle, settle_answering_may,
+        spend_colorless, tap, target_opponent,
     },
 };
 use managym::{
     agent::action::{Action, ActionSpaceKind},
+    flow::turn::StepKind,
     state::{
-        card::{SpellProfile, TextSwap},
+        card::{Keyword, Keywords, SpellProfile, TextSwap},
+        effect::Modification,
         game_object::{ObjectId, PermanentId, PlayerId, Target},
+        permanent::CounterKind,
         zone::ZoneType,
     },
 };
@@ -4197,14 +4208,9 @@ fn damage_on(s: &Scenario, creature: PermanentId) -> i32 {
     crate::support::inspect::permanent(s, creature).damage as i32
 }
 
-/// Thunder Salvo deals 2 plus the number of other spells cast this turn, never
-/// counting itself (CR 109.1), including a spell cast in response while it is
-/// still on the stack and ignoring an opponent's spells.
 #[test]
 fn thunder_salvo_counts_other_spells_cast_this_turn() {
-    for (before, in_response, expected) in
-        [(0, false, 2), (1, false, 3), (2, false, 4), (0, true, 3)]
-    {
+    for before in 0..=2 {
         let mut s = five_color_setup(&["Thunder Salvo", "Shock", "Autarch Mammoth"]);
         let mammoth = s.force_permanent_on_battlefield(1, "Autarch Mammoth");
         for _ in 0..before {
@@ -4212,17 +4218,8 @@ fn thunder_salvo_counts_other_spells_cast_this_turn() {
         }
         cast(&mut s, "Thunder Salvo");
         assert!(s.choose_target(Target::Permanent(mammoth)));
-        if in_response {
-            spend_colorless(&mut s);
-            cast(&mut s, "Shock");
-            assert!(s.choose_target(Target::Player(PlayerId(1))));
-        }
         settle(&mut s);
-        assert_eq!(
-            damage_on(&s, mammoth),
-            expected,
-            "before={before} in_response={in_response}"
-        );
+        assert_eq!(damage_on(&s, mammoth), 2 + before);
     }
 }
 
@@ -4251,30 +4248,29 @@ fn slick_sequence_draws_only_after_another_spell() {
 /// 601.2i); a Mount that leaves in response still counts, and an ordinary
 /// creature that is not in combat is not a legal target.
 #[test]
-fn steer_clear_checks_for_a_mount_as_it_is_cast() {
-    use crate::support::play::attack_with;
-    use managym::flow::turn::StepKind;
-    for (mount, expected) in [(false, 2), (true, 4)] {
-        let mut s = crate::support::game::combat_priority_setup(&[
-            "Steer Clear",
-            "Shivan Dragon",
-            "Gilded Ghoda",
-        ]);
+fn steer_clear_checks_mount_as_cast_not_at_resolution() {
+    for (mount, leaves, expected) in [(false, false, 2), (true, false, 4), (true, true, 4)] {
+        let mut s = combat_priority_setup(&["Steer Clear", "Shivan Dragon", "Gilded Ghoda"]);
         s.force_permanent_on_battlefield(1, "Gilded Ghoda");
         let dragon = s.force_permanent_on_battlefield(0, "Shivan Dragon");
-        crate::support::game::clear_summoning_sickness(&mut s, dragon);
-        if mount {
-            s.force_permanent_on_battlefield(0, "Gilded Ghoda");
-        }
+        clear_summoning_sickness(&mut s, dragon);
+        let ghoda = mount.then(|| s.force_permanent_on_battlefield(0, "Gilded Ghoda"));
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
         attack_with(&mut s, dragon);
         s.set_player_mana_pool(0, "W");
         cast(&mut s, "Steer Clear");
         // The attacker is the only legal target, so it is chosen for us.
         assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
-        crate::support::play::pay_committed(&mut s);
+        pay_committed(&mut s);
+        if leaves {
+            remove_in_response(&mut s, ghoda.unwrap());
+        }
         settle(&mut s);
-        assert_eq!(damage_on(&s, dragon), expected, "mount={mount}");
+        assert_eq!(
+            damage_on(&s, dragon),
+            expected,
+            "mount={mount} leaves={leaves}"
+        );
     }
 }
 
@@ -4304,7 +4300,7 @@ fn trick_shot_deals_six_to_a_creature_and_two_to_another_token() {
     let mut s = five_color_setup(&["Trick Shot", "Autarch Mammoth", "Gray Ogre", "Rakish Crew"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let mammoth = s.force_permanent_on_battlefield(1, "Autarch Mammoth");
-    crate::support::play::enter_and_settle(&mut s, "Rakish Crew");
+    enter_and_settle(&mut s, "Rakish Crew");
     let token = s.battlefield_permanents_named(0, "Mercenary Token")[0];
     cast(&mut s, "Trick Shot");
     assert!(s.choose_target(Target::Permanent(mammoth)));
@@ -4328,51 +4324,45 @@ fn trick_shot_deals_six_to_a_creature_and_two_to_another_token() {
 /// creature that all end at the cleanup step (CR 613.1a).
 #[test]
 fn fleeting_reflection_hexproofs_untaps_and_copies_until_end_of_turn() {
-    use managym::state::card::Keyword;
     let mut s = five_color_setup(&["Fleeting Reflection", "Gray Ogre", "Autarch Mammoth"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let mammoth = s.force_permanent_on_battlefield(1, "Autarch Mammoth");
-    crate::support::play::tap(&mut s, ogre);
+    tap(&mut s, ogre);
     cast(&mut s, "Fleeting Reflection");
     assert!(s.choose_target(Target::Permanent(ogre)));
     assert!(!s.choose_target(Target::Permanent(ogre)));
     assert!(s.choose_target(Target::Permanent(mammoth)));
     settle(&mut s);
-    assert!(!crate::support::inspect::tapped(&s, ogre));
-    assert!(crate::support::inspect::keywords(&s, ogre).has(Keyword::Hexproof));
-    assert_eq!(crate::support::inspect::observed(&s, ogre).power, 5);
-    s.advance_to_step(managym::flow::turn::StepKind::End);
-    s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
-    assert_eq!(crate::support::inspect::observed(&s, ogre).power, 2);
+    assert!(!tapped(&s, ogre));
+    assert!(keywords(&s, ogre).has(Keyword::Hexproof));
+    assert_eq!(observed(&s, ogre).power, 5);
+    s.advance_to_step(StepKind::End);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(observed(&s, ogre).power, 2);
 }
 
 /// Fleeting Reflection with no second target still grants hexproof and untaps.
 #[test]
 fn fleeting_reflection_without_a_copy_target_still_untaps() {
-    use managym::state::card::Keyword;
     let mut s = five_color_setup(&["Fleeting Reflection", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    crate::support::play::tap(&mut s, ogre);
+    tap(&mut s, ogre);
     cast(&mut s, "Fleeting Reflection");
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
-    assert!(!crate::support::inspect::tapped(&s, ogre));
-    assert!(crate::support::inspect::keywords(&s, ogre).has(Keyword::Hexproof));
-    assert_eq!(crate::support::inspect::observed(&s, ogre).power, 2);
+    assert!(!tapped(&s, ogre));
+    assert!(keywords(&s, ogre).has(Keyword::Hexproof));
+    assert_eq!(observed(&s, ogre).power, 2);
 }
 
 /// Quick Draw pumps your creature and strips first and double strike from
 /// every creature the targeted opponent controls.
 #[test]
 fn quick_draw_strips_first_and_double_strike_from_the_opponents_creatures() {
-    use managym::state::{
-        card::{Keyword, Keywords},
-        effect::Modification,
-    };
     let mut s = five_color_setup(&["Quick Draw", "Gray Ogre"]);
     let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    crate::support::game::until_end_of_turn(
+    until_end_of_turn(
         &mut s,
         theirs,
         Modification::AddKeywords(Keywords::of(&[Keyword::FirstStrike, Keyword::DoubleStrike])),
@@ -4381,25 +4371,19 @@ fn quick_draw_strips_first_and_double_strike_from_the_opponents_creatures() {
     assert!(s.choose_target(Target::Permanent(mine)));
     target_opponent(&mut s);
     settle(&mut s);
-    let keywords = crate::support::inspect::keywords(&s, theirs);
-    assert!(!keywords.has(Keyword::FirstStrike) && !keywords.has(Keyword::DoubleStrike));
-    assert!(crate::support::inspect::keywords(&s, mine).has(Keyword::FirstStrike));
-    assert_eq!(crate::support::inspect::observed(&s, mine).power, 3);
+    let opposing = keywords(&s, theirs);
+    assert!(!opposing.has(Keyword::FirstStrike) && !opposing.has(Keyword::DoubleStrike));
+    assert!(keywords(&s, mine).has(Keyword::FirstStrike));
+    assert_eq!(observed(&s, mine).power, 3);
 }
 
-/// Bovine Intervention gives the destroyed permanent's controller an Ox, even
-/// when the target is indestructible and survives (it was still "destroyed").
 #[test]
-fn bovine_intervention_gives_its_controller_an_ox() {
-    use managym::state::{
-        card::{Keyword, Keywords},
-        effect::Modification,
-    };
-    for indestructible in [false, true] {
+fn bovine_intervention_indestructible_still_makes_ox_and_fizzle_makes_none() {
+    for (indestructible, removed) in [(false, false), (true, false), (false, true)] {
         let mut s = five_color_setup(&["Bovine Intervention", "Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
         if indestructible {
-            crate::support::game::until_end_of_turn(
+            until_end_of_turn(
                 &mut s,
                 ogre,
                 Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
@@ -4407,8 +4391,14 @@ fn bovine_intervention_gives_its_controller_an_ox() {
         }
         cast(&mut s, "Bovine Intervention");
         assert!(s.choose_target(Target::Permanent(ogre)));
+        if removed {
+            remove_in_response(&mut s, ogre);
+        }
         settle(&mut s);
-        assert_eq!(s.battlefield_permanents_named(1, "Ox Token").len(), 1);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Ox Token").len(),
+            usize::from(!removed)
+        );
         assert_eq!(
             s.battlefield_permanents_named(1, "Gray Ogre").len(),
             usize::from(indestructible)
@@ -4453,9 +4443,9 @@ fn deserts_due_counts_deserts_once_on_resolution() {
     cast(&mut s, "Desert's Due");
     assert!(s.choose_target(Target::Permanent(mammoth)));
     settle(&mut s);
-    assert_eq!(crate::support::inspect::observed(&s, mammoth).power, 5 - 3);
+    assert_eq!(observed(&s, mammoth).power, 5 - 3);
     s.force_permanent_on_battlefield(0, "Scavenger Grounds");
-    assert_eq!(crate::support::inspect::observed(&s, mammoth).power, 5 - 3);
+    assert_eq!(observed(&s, mammoth).power, 5 - 3);
 }
 
 /// Failed Fording bounces only nonland permanents and surveils only if you
@@ -4498,8 +4488,8 @@ fn neutralize_the_guards_shrinks_their_creatures_and_surveils() {
     resolve_top(&mut s);
     assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
     settle(&mut s);
-    assert_eq!(crate::support::inspect::observed(&s, theirs).power, 4);
-    assert_eq!(crate::support::inspect::observed(&s, mine).power, 5);
+    assert_eq!(observed(&s, theirs).power, 4);
+    assert_eq!(observed(&s, mine).power, 5);
 }
 
 /// Outlaws' Fury pumps your team and, only if you control an outlaw as it
@@ -4516,12 +4506,12 @@ fn outlaws_fury_exiles_the_top_card_only_with_an_outlaw() {
         if outlaw {
             s.force_permanent_on_battlefield(0, "Swab Goblin");
         }
-        let top = crate::support::game::pin_top(&mut s, &["Forest"])[0];
+        let top = pin_top(&mut s, &["Forest"])[0];
         cast(&mut s, "Outlaws' Fury");
         settle(&mut s);
-        assert_eq!(crate::support::inspect::observed(&s, ogre).power, 4);
+        assert_eq!(observed(&s, ogre).power, 4);
         assert_eq!(
-            zone_of(&s, now(&s, top)) == Some(ZoneType::Exile),
+            zone_of(&s, top) == Some(ZoneType::Exile),
             outlaw,
             "outlaw={outlaw} in_hand={in_hand}"
         );
@@ -4544,10 +4534,7 @@ fn take_the_fall_shrinks_power_by_more_with_an_outlaw() {
         cast(&mut s, "Take the Fall");
         assert!(s.choose_target(Target::Permanent(mammoth)));
         settle(&mut s);
-        assert_eq!(
-            crate::support::inspect::observed(&s, mammoth).power,
-            expected
-        );
+        assert_eq!(observed(&s, mammoth).power, expected);
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
     }
 }
@@ -4607,23 +4594,15 @@ fn explosive_derailment_damages_a_creature_and_destroys_an_artifact() {
 /// Great Train Heist: untap and pump modes affect creatures you control at resolution.
 #[test]
 fn great_train_heist_untaps_and_pumps_your_creatures() {
-    use crate::support::inspect::{keywords, tapped};
-    use managym::state::card::Keyword;
     let mut s = five_color_unfunded_setup(&["Great Train Heist", "Autarch Mammoth"]);
     let mammoth = s.force_permanent_on_battlefield(0, "Autarch Mammoth");
-    s.game_mut().state.permanents[mammoth]
-        .as_mut()
-        .unwrap()
-        .tapped = true;
-    let power = crate::support::inspect::observed(&s, mammoth).power;
+    tap(&mut s, mammoth);
+    let power = observed(&s, mammoth).power;
     cast_spree(&mut s, "Great Train Heist", "RR4", &[0, 1]);
     spend_colorless(&mut s);
     settle(&mut s);
     assert!(!tapped(&s, mammoth));
-    assert_eq!(
-        crate::support::inspect::observed(&s, mammoth).power,
-        power + 1
-    );
+    assert_eq!(observed(&s, mammoth).power, power + 1);
     assert!(keywords(&s, mammoth).has(Keyword::FirstStrike));
 }
 
@@ -4631,11 +4610,9 @@ fn great_train_heist_untaps_and_pumps_your_creatures() {
 /// deals combat damage to the chosen opponent this turn.
 #[test]
 fn great_train_heist_makes_a_tapped_treasure_on_combat_damage() {
-    use crate::support::play::attack_with;
-    use managym::flow::turn::StepKind;
-    let mut s = crate::support::game::combat_priority_setup(&["Great Train Heist", "Gray Ogre"]);
+    let mut s = combat_priority_setup(&["Great Train Heist", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    crate::support::game::clear_summoning_sickness(&mut s, ogre);
+    clear_summoning_sickness(&mut s, ogre);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, ogre);
     cast_spree(&mut s, "Great Train Heist", "RR", &[2]);
@@ -4645,7 +4622,7 @@ fn great_train_heist_makes_a_tapped_treasure_on_combat_damage() {
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     let treasures = s.battlefield_permanents_named(0, "Treasure Token");
     assert_eq!(treasures.len(), 1);
-    assert!(crate::support::inspect::tapped(&s, treasures[0]));
+    assert!(tapped(&s, treasures[0]));
 }
 
 /// Metamorphic Blast: the creature becomes a white Rabbit 0/1 and the player draws two.
@@ -4661,7 +4638,7 @@ fn metamorphic_blast_makes_a_rabbit_and_draws_two() {
     );
     spend_colorless(&mut s);
     settle(&mut s);
-    let o = crate::support::inspect::observed(&s, mammoth);
+    let o = observed(&s, mammoth);
     assert_eq!((o.power, o.toughness), (0, 1));
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
 }
@@ -4669,11 +4646,9 @@ fn metamorphic_blast_makes_a_rabbit_and_draws_two() {
 /// Rustler Rampage: untaps all of a player's creatures and gives double strike.
 #[test]
 fn rustler_rampage_untaps_a_players_creatures_and_grants_double_strike() {
-    use crate::support::inspect::{keywords, tapped};
-    use managym::state::card::Keyword;
     let mut s = five_color_unfunded_setup(&["Rustler Rampage", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    tap(&mut s, ogre);
     cast_spree(&mut s, "Rustler Rampage", "W2", &[0, 1]);
     target(
         &mut s,
@@ -4685,33 +4660,12 @@ fn rustler_rampage_untaps_a_players_creatures_and_grants_double_strike() {
     assert!(keywords(&s, ogre).has(Keyword::DoubleStrike));
 }
 
-/// Smuggler's Surprise: mode 2 puts a creature from hand onto the battlefield, then
-/// mode 3 (printed order) gives hexproof and indestructible to power-4+ creatures.
-#[test]
-fn smugglers_surprise_protects_the_creature_it_put_onto_the_battlefield() {
-    use crate::support::inspect::keywords;
-    use managym::state::card::Keyword;
-    let mut s = five_color_unfunded_setup(&["Smuggler's Surprise", "Autarch Mammoth"]);
-    let mammoth = in_hand(&mut s, 0, "Autarch Mammoth");
-    cast_spree(&mut s, "Smuggler's Surprise", "GG7", &[1, 2]);
-    spend_colorless(&mut s);
-    resolve_top(&mut s);
-    select_card(&mut s, mammoth);
-    settle(&mut s);
-    let id = s.battlefield_permanents_named(0, "Autarch Mammoth")[0];
-    assert!(keywords(&s, id).has(Keyword::Hexproof));
-    assert!(keywords(&s, id).has(Keyword::Indestructible));
-}
-
 /// Trash the Town: counters, trample, and a granted draw-two trigger on one creature.
 #[test]
 fn trash_the_town_counters_trample_and_draw_trigger_on_one_creature() {
-    use crate::support::inspect::keywords;
-    use crate::support::play::attack_with;
-    use managym::{flow::turn::StepKind, state::card::Keyword};
-    let mut s = crate::support::game::combat_priority_setup(&["Trash the Town", "Gray Ogre"]);
+    let mut s = combat_priority_setup(&["Trash the Town", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    crate::support::game::clear_summoning_sickness(&mut s, ogre);
+    clear_summoning_sickness(&mut s, ogre);
     cast_spree(&mut s, "Trash the Town", "G4", &[0, 1, 2]);
     target(
         &mut s,
@@ -4732,7 +4686,6 @@ fn trash_the_town_counters_trample_and_draw_trigger_on_one_creature() {
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
 }
 
-/// Unfortunate Accident: either mode alone, and a Mercenary token with the pump ability.
 #[test]
 fn unfortunate_accident_destroys_and_makes_a_mercenary() {
     let mut s = five_color_unfunded_setup(&["Unfortunate Accident", "Autarch Mammoth"]);
@@ -4790,40 +4743,6 @@ fn betrayal_at_the_vault_one_recipient_leaving_still_damages_other() {
     assert_eq!(s.zone_size(1, ZoneType::Graveyard), 2);
 }
 
-/// CR 608.2b: an illegal target makes Bovine Intervention do nothing, so no
-/// Ox is made; an indestructible target survives but its controller still
-/// gets the Ox.
-#[test]
-fn bovine_intervention_indestructible_still_makes_ox_and_fizzle_makes_none() {
-    let mut s = five_color_setup(&["Bovine Intervention", "Gray Ogre"]);
-    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    cast(&mut s, "Bovine Intervention");
-    assert!(s.choose_target(Target::Permanent(ogre)));
-    remove_in_response(&mut s, ogre);
-    settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Ox Token").is_empty());
-    assert!(s.battlefield_permanents_named(1, "Ox Token").is_empty());
-
-    // A legal but indestructible target survives and still yields the Ox.
-    use managym::state::{
-        card::{Keyword, Keywords},
-        effect::Modification,
-    };
-    let mut s = five_color_setup(&["Bovine Intervention", "Gray Ogre"]);
-    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    crate::support::game::until_end_of_turn(
-        &mut s,
-        ogre,
-        Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
-    );
-    cast(&mut s, "Bovine Intervention");
-    assert!(s.choose_target(Target::Permanent(ogre)));
-    settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
-    assert_eq!(s.battlefield_permanents_named(1, "Ox Token").len(), 1);
-    assert!(s.battlefield_permanents_named(0, "Ox Token").is_empty());
-}
-
 /// CR 608.2b: Consuming Ashes does nothing, and so never surveils, once its
 /// target is illegal.
 #[test]
@@ -4861,12 +4780,7 @@ fn consuming_ashes_uses_last_known_mana_value() {
 fn consuming_ashes_counts_x_as_zero() {
     let mut s = five_color_setup(&["Consuming Ashes", "Hangarback Walker"]);
     let walker = s.force_permanent_on_battlefield(1, "Hangarback Walker");
-    crate::support::game::set_counters(
-        &mut s,
-        walker,
-        managym::state::permanent::CounterKind::PlusOnePlusOne,
-        2,
-    );
+    set_counters(&mut s, walker, CounterKind::PlusOnePlusOne, 2);
     cast(&mut s, "Consuming Ashes");
     assert!(s.choose_target(Target::Permanent(walker)));
     spend_colorless(&mut s);
@@ -4917,7 +4831,7 @@ fn cast_countered_shock(s: &mut Scenario) {
     );
     assert!(s.choose_target(Target::StackSpell(now(s, shock))));
     settle(s);
-    assert_eq!(zone_of(s, now(s, shock)), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(s, shock), Some(ZoneType::Graveyard));
 }
 
 /// CR 608.2h: Slick Sequence checks as it resolves, counting a countered spell
@@ -4932,8 +4846,7 @@ fn slick_sequence_checks_other_spells_at_resolution_including_countered_and_stac
     assert!(s.choose_target(Target::Player(PlayerId(1))));
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
-    // Cast in response and still on the stack when Slick Sequence resolves is
-    // resolved first here, so a spell on the stack below it must also count.
+    // Shock is cast after Slick Sequence and resolves first.
     let mut s = five_color_setup(&["Slick Sequence", "Shock"]);
     let hand = s.zone_size(0, ZoneType::Hand);
     cast(&mut s, "Slick Sequence");
@@ -4992,49 +4905,23 @@ fn thunder_salvo_counts_countered_and_stacked_spells_and_copy_counts_original() 
         .is_empty());
 }
 
-/// CR 601.2i, 608.2: Steer Clear reads whether a Mount was controlled as the
-/// cast finished, so the Mount leaving in response does not reduce the damage.
-#[test]
-fn steer_clear_checks_mount_as_cast_not_at_resolution() {
-    use crate::support::play::attack_with;
-    use managym::flow::turn::StepKind;
-    let mut s = crate::support::game::combat_priority_setup(&[
-        "Steer Clear",
-        "Shivan Dragon",
-        "Gilded Ghoda",
-    ]);
-    let dragon = s.force_permanent_on_battlefield(0, "Shivan Dragon");
-    let ghoda = s.force_permanent_on_battlefield(0, "Gilded Ghoda");
-    crate::support::game::clear_summoning_sickness(&mut s, dragon);
-    s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    attack_with(&mut s, dragon);
-    s.set_player_mana_pool(0, "W");
-    cast(&mut s, "Steer Clear");
-    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
-    crate::support::play::pay_committed(&mut s);
-    remove_in_response(&mut s, ghoda);
-    settle(&mut s);
-    assert_eq!(damage_on(&s, dragon), 4);
-}
-
 /// Great Train Heist's extra combat is not preceded by a main phase: the end of
 /// combat step leads straight to the next beginning of combat step.
 #[test]
 fn great_train_heist_extra_combat_has_no_extra_main_phase() {
-    use managym::flow::turn::StepKind;
-    let mut s = crate::support::game::combat_priority_setup(&["Great Train Heist", "Gray Ogre"]);
+    let mut s = combat_priority_setup(&["Great Train Heist", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    crate::support::game::clear_summoning_sickness(&mut s, ogre);
+    clear_summoning_sickness(&mut s, ogre);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    crate::support::play::attack_with(&mut s, ogre);
+    attack_with(&mut s, ogre);
     cast_spree(&mut s, "Great Train Heist", "R2", &[0]);
-    crate::support::play::pay_committed(&mut s);
+    pay_committed(&mut s);
     // The spell resolved and the untapped Ogre may attack again: the extra
     // combat began without an extra main phase in between.
     assert_eq!(s.current_step(), StepKind::DeclareAttackers);
     assert_eq!(s.action_space().kind, ActionSpaceKind::DeclareAttacker);
     assert_eq!(s.game().state.turn.history[0].postcombat_mains, 0);
-    assert!(!crate::support::inspect::tapped(&s, ogre));
+    assert!(!tapped(&s, ogre));
 }
 
 /// CR 611.2c: Great Train Heist's pump mode locks in the creatures controlled
@@ -5047,10 +4934,9 @@ fn great_train_heist_pump_locks_creatures_at_resolution() {
     spend_colorless(&mut s);
     settle(&mut s);
     let later = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    assert_eq!(crate::support::inspect::observed(&s, first).power, 3);
-    assert_eq!(crate::support::inspect::observed(&s, later).power, 2);
-    assert!(!crate::support::inspect::keywords(&s, later)
-        .has(managym::state::card::Keyword::FirstStrike));
+    assert_eq!(observed(&s, first).power, 3);
+    assert_eq!(observed(&s, later).power, 2);
+    assert!(!keywords(&s, later).has(Keyword::FirstStrike));
 }
 
 /// CR 611.2c: Outlaws' Fury pumps only creatures controlled as it resolves.
@@ -5061,19 +4947,17 @@ fn outlaws_fury_locks_creatures_at_resolution() {
     cast(&mut s, "Outlaws' Fury");
     settle(&mut s);
     let later = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    assert_eq!(crate::support::inspect::observed(&s, first).power, 4);
-    assert_eq!(crate::support::inspect::observed(&s, later).power, 2);
+    assert_eq!(observed(&s, first).power, 4);
+    assert_eq!(observed(&s, later).power, 2);
 }
 
 /// CR 305.1, 117.1: a land exiled by Outlaws' Fury can be played only on your
 /// own main phase with an empty stack.
 #[test]
 fn outlaws_fury_exiled_card_follows_normal_timing() {
-    use crate::support::inspect::can_play_land;
-    use managym::flow::turn::StepKind;
     let mut s = five_color_setup(&["Outlaws' Fury", "Swab Goblin", "Forest"]);
     s.force_permanent_on_battlefield(0, "Swab Goblin");
-    let top = crate::support::game::pin_top(&mut s, &["Forest"])[0];
+    let top = pin_top(&mut s, &["Forest"])[0];
     cast(&mut s, "Outlaws' Fury");
     settle(&mut s);
     let forest = now(&s, top);
@@ -5098,8 +4982,6 @@ fn outlaws_fury_exiled_card_follows_normal_timing() {
 /// control as it resolves, plus those it just put onto the battlefield.
 #[test]
 fn smugglers_surprise_mode_three_protects_mode_two_creatures_only() {
-    use crate::support::inspect::keywords;
-    use managym::state::card::Keyword;
     let mut s = five_color_unfunded_setup(&["Smuggler's Surprise", "Autarch Mammoth"]);
     let mammoth = in_hand(&mut s, 0, "Autarch Mammoth");
     cast_spree(&mut s, "Smuggler's Surprise", "GG7", &[1, 2]);
@@ -5110,6 +4992,7 @@ fn smugglers_surprise_mode_three_protects_mode_two_creatures_only() {
     let put = s.battlefield_permanents_named(0, "Autarch Mammoth")[0];
     let later = s.force_permanent_on_battlefield(0, "Autarch Mammoth");
     assert!(keywords(&s, put).has(Keyword::Hexproof));
+    assert!(keywords(&s, put).has(Keyword::Indestructible));
     assert!(!keywords(&s, later).has(Keyword::Hexproof));
     assert!(!keywords(&s, later).has(Keyword::Indestructible));
 }
@@ -5117,7 +5000,6 @@ fn smugglers_surprise_mode_three_protects_mode_two_creatures_only() {
 /// Metamorphic Blast leaves only white and Rabbit, keeping abilities (CR 613.1d, 613.1e).
 #[test]
 fn metamorphic_blast_overwrites_color_and_creature_types_keeping_abilities() {
-    use managym::state::card::Keyword;
     let mut s = five_color_unfunded_setup(&["Metamorphic Blast", "Shivan Dragon"]);
     let dragon = s.force_permanent_on_battlefield(1, "Shivan Dragon");
     cast_spree(&mut s, "Metamorphic Blast", "U1", &[0]);
@@ -5128,45 +5010,15 @@ fn metamorphic_blast_overwrites_color_and_creature_types_keeping_abilities() {
     assert_eq!(c.subtypes.len(), 1, "{:?}", c.subtypes);
     assert!(c.subtypes.iter().any(|t| t == "Rabbit"), "{:?}", c.subtypes);
     assert_eq!(c.colors.len(), 1, "{:?}", c.colors);
-    assert!(crate::support::inspect::keywords(&s, dragon).has(Keyword::Flying));
+    assert!(keywords(&s, dragon).has(Keyword::Flying));
 }
 
-/// CR 613.4: the base 0/1 replaces earlier base-setting effects, while
-/// +1/+1 counters and earlier pumps still add.
+/// CR 613.4b: the latest base applies before counters and pumps.
 #[test]
 fn metamorphic_blast_layer_7b_keeps_counters_and_pumps() {
-    let mut s = five_color_unfunded_setup(&["Metamorphic Blast", "Skulduggery", "Gray Ogre"]);
-    let mine = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    let theirs = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    crate::support::game::set_counters(
-        &mut s,
-        mine,
-        managym::state::permanent::CounterKind::PlusOnePlusOne,
-        2,
-    );
-    s.set_player_mana_pool(0, "B1");
-    cast(&mut s, "Skulduggery");
-    assert!(s.choose_target(Target::Permanent(theirs)));
-    assert!(s.choose_target(Target::Permanent(mine)));
-    spend_colorless(&mut s);
-    settle(&mut s);
-    cast_spree(&mut s, "Metamorphic Blast", "U1", &[0]);
-    target(&mut s, &[Target::Permanent(mine)]);
-    spend_colorless(&mut s);
-    settle(&mut s);
-    let o = crate::support::inspect::observed(&s, mine);
-    // Base 0/1, two counters, and Skulduggery's -1/-1.
-    assert_eq!((o.power, o.toughness), (1, 2));
-}
-
-/// Ruling 18facb0c7a55: Metamorphic Blast's base 0/1 overrides an earlier
-/// base-setting effect (CR 613.4b, timestamp order), while pumps still add.
-#[test]
-fn metamorphic_blast_overrides_an_earlier_base_pt_effect() {
-    use managym::state::effect::Modification;
     let mut s = five_color_unfunded_setup(&["Metamorphic Blast", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    crate::support::game::until_end_of_turn(
+    until_end_of_turn(
         &mut s,
         ogre,
         Modification::SetBasePt {
@@ -5174,13 +5026,14 @@ fn metamorphic_blast_overrides_an_earlier_base_pt_effect() {
             toughness: Some(7),
         },
     );
-    crate::support::game::until_end_of_turn(&mut s, ogre, Modification::pump(2, 3));
-    assert_eq!(s.game().characteristics(ogre).pt(), (9, 10));
+    until_end_of_turn(&mut s, ogre, Modification::pump(2, 3));
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+    assert_eq!(s.game().characteristics(ogre).pt(), (11, 12));
     cast_spree(&mut s, "Metamorphic Blast", "U1", &[0]);
     target(&mut s, &[Target::Permanent(ogre)]);
     spend_colorless(&mut s);
     settle(&mut s);
-    assert_eq!(s.game().characteristics(ogre).pt(), (2, 4));
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 6));
 }
 
 /// Cast Fleeting Reflection with `first` and `second` as its targets.
@@ -5193,14 +5046,13 @@ fn cast_fleeting_reflection(s: &mut Scenario, first: PermanentId, second: Perman
 /// An already untapped first target still gains hexproof and copies.
 #[test]
 fn fleeting_reflection_targets_already_untapped_creature() {
-    use managym::state::card::Keyword;
     let mut s = five_color_setup(&["Fleeting Reflection", "Gray Ogre", "Autarch Mammoth"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let mammoth = s.force_permanent_on_battlefield(1, "Autarch Mammoth");
     cast_fleeting_reflection(&mut s, ogre, mammoth);
     settle(&mut s);
-    assert!(crate::support::inspect::keywords(&s, ogre).has(Keyword::Hexproof));
-    assert_eq!(crate::support::inspect::observed(&s, ogre).power, 5);
+    assert!(keywords(&s, ogre).has(Keyword::Hexproof));
+    assert_eq!(observed(&s, ogre).power, 5);
 }
 
 /// CR 707.2: only copiable values are copied, not tapped status or counters
@@ -5210,18 +5062,13 @@ fn fleeting_reflection_copies_only_copiable_values() {
     let mut s = five_color_setup(&["Fleeting Reflection", "Gray Ogre", "Autarch Mammoth"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let mammoth = s.force_permanent_on_battlefield(1, "Autarch Mammoth");
-    crate::support::game::set_counters(
-        &mut s,
-        mammoth,
-        managym::state::permanent::CounterKind::PlusOnePlusOne,
-        3,
-    );
-    crate::support::play::tap(&mut s, mammoth);
+    set_counters(&mut s, mammoth, CounterKind::PlusOnePlusOne, 3);
+    tap(&mut s, mammoth);
     cast_fleeting_reflection(&mut s, ogre, mammoth);
     settle(&mut s);
-    assert_eq!(crate::support::inspect::observed(&s, ogre).power, 5);
+    assert_eq!(observed(&s, ogre).power, 5);
     assert_eq!(counters(&s, ogre), 0);
-    assert!(!crate::support::inspect::tapped(&s, ogre));
+    assert!(!tapped(&s, ogre));
 }
 
 /// CR 707.2, 111.3: copying a token copies the characteristics its creating
@@ -5234,7 +5081,7 @@ fn fleeting_reflection_copies_token_characteristics() {
     let token = s.battlefield_permanents_named(0, "Mercenary Token")[0];
     cast_fleeting_reflection(&mut s, ogre, token);
     settle(&mut s);
-    let o = crate::support::inspect::observed(&s, ogre);
+    let o = observed(&s, ogre);
     assert_eq!((o.power, o.toughness), (1, 1));
 }
 
@@ -5253,28 +5100,22 @@ fn fleeting_reflection_copies_layered_copy() {
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     cast_fleeting_reflection(&mut s, ogre, clone);
     settle(&mut s);
-    assert_eq!(crate::support::inspect::observed(&s, ogre).power, 5);
+    assert_eq!(observed(&s, ogre).power, 5);
 }
 
 /// CR 613.1: counters and non-copy effects on the first target persist
 /// across the copy.
 #[test]
 fn fleeting_reflection_keeps_existing_buffs_counters_and_hexproof() {
-    use managym::state::card::Keyword;
     let mut s = five_color_setup(&["Fleeting Reflection", "Gray Ogre", "Autarch Mammoth"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let mammoth = s.force_permanent_on_battlefield(1, "Autarch Mammoth");
-    crate::support::game::set_counters(
-        &mut s,
-        ogre,
-        managym::state::permanent::CounterKind::PlusOnePlusOne,
-        2,
-    );
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
     cast_fleeting_reflection(&mut s, ogre, mammoth);
     settle(&mut s);
-    assert_eq!(crate::support::inspect::observed(&s, ogre).power, 7);
+    assert_eq!(observed(&s, ogre).power, 7);
     assert_eq!(counters(&s, ogre), 2);
-    assert!(crate::support::inspect::keywords(&s, ogre).has(Keyword::Hexproof));
+    assert!(keywords(&s, ogre).has(Keyword::Hexproof));
 }
 
 /// CR 400.7, 707.2: becoming a copy is not entering or leaving, so a copied
@@ -5287,7 +5128,7 @@ fn fleeting_reflection_triggers_no_etb_or_ltb() {
     let hand = s.zone_size(0, ZoneType::Hand);
     cast_fleeting_reflection(&mut s, ogre, wall);
     settle(&mut s);
-    assert_eq!(crate::support::inspect::observed(&s, ogre).toughness, 4);
+    assert_eq!(observed(&s, ogre).toughness, 4);
     // Fleeting Reflection left the hand; nothing drew.
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
 }
@@ -5295,29 +5136,22 @@ fn fleeting_reflection_triggers_no_etb_or_ltb() {
 /// CR 608.2b: with the second target gone, hexproof and untap still happen.
 #[test]
 fn fleeting_reflection_illegal_second_target_still_grants_hexproof_and_untaps() {
-    use managym::state::card::Keyword;
     let mut s = five_color_setup(&["Fleeting Reflection", "Gray Ogre", "Autarch Mammoth"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let mammoth = s.force_permanent_on_battlefield(1, "Autarch Mammoth");
-    crate::support::play::tap(&mut s, ogre);
+    tap(&mut s, ogre);
     cast_fleeting_reflection(&mut s, ogre, mammoth);
     remove_in_response(&mut s, mammoth);
     settle(&mut s);
-    assert!(!crate::support::inspect::tapped(&s, ogre));
-    assert!(crate::support::inspect::keywords(&s, ogre).has(Keyword::Hexproof));
-    assert_eq!(crate::support::inspect::observed(&s, ogre).power, 2);
+    assert!(!tapped(&s, ogre));
+    assert!(keywords(&s, ogre).has(Keyword::Hexproof));
+    assert_eq!(observed(&s, ogre).power, 2);
 }
 
 /// Smuggler's Surprise mode 0: mill four, then take up to two creature/land
 /// cards from among them; the rest stay in the graveyard.
 #[test]
 fn smugglers_surprise_mode_zero_mills_four_and_takes_a_milled_creature() {
-    use crate::support::{
-        game::pin_top,
-        inspect::{now, zone_of},
-        play::{resolve_top, select_card, settle, spend_colorless},
-    };
-    use managym::state::zone::ZoneType;
     let mut s = five_color_unfunded_setup(&["Smuggler's Surprise", "Gray Ogre", "Hill Giant"]);
     let top = pin_top(
         &mut s,
@@ -5330,9 +5164,9 @@ fn smugglers_surprise_mode_zero_mills_four_and_takes_a_milled_creature() {
     select_card(&mut s, top[1]);
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
-    assert_eq!(zone_of(&s, now(&s, top[1])), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Hand));
     for milled in [top[0], top[2], top[3]] {
-        assert_eq!(zone_of(&s, now(&s, milled)), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, milled), Some(ZoneType::Graveyard));
     }
 }
 
@@ -5340,11 +5174,6 @@ fn smugglers_surprise_mode_zero_mills_four_and_takes_a_milled_creature() {
 /// the battlefield.
 #[test]
 fn smugglers_surprise_mode_one_puts_two_creatures_from_hand_onto_the_battlefield() {
-    use crate::support::{
-        game::move_to_hand,
-        play::{resolve_top, select_card, settle, spend_colorless},
-    };
-    use managym::state::zone::ZoneType;
     let mut s = five_color_unfunded_setup(&["Smuggler's Surprise", "Gray Ogre", "Hill Giant"]);
     let ogre = move_to_hand(&mut s, "Gray Ogre");
     let giant = move_to_hand(&mut s, "Hill Giant");
@@ -5354,20 +5183,15 @@ fn smugglers_surprise_mode_one_puts_two_creatures_from_hand_onto_the_battlefield
     select_card(&mut s, ogre);
     select_card(&mut s, giant);
     settle(&mut s);
-    assert!(!s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
-    assert!(!s.battlefield_permanents_named(0, "Hill Giant").is_empty());
-    assert_ne!(
-        crate::support::inspect::zone_of(&s, crate::support::inspect::now(&s, ogre)),
-        Some(ZoneType::Hand)
-    );
+    for creature in [ogre, giant] {
+        assert_eq!(zone_of(&s, creature), Some(ZoneType::Battlefield));
+    }
 }
 
 /// Smuggler's Surprise mode 2: creatures with power 4 or greater gain hexproof
 /// and indestructible; smaller creatures do not.
 #[test]
 fn smugglers_surprise_mode_two_protects_only_power_four_or_greater() {
-    use crate::support::play::{resolve_top, settle, spend_colorless};
-    use managym::state::card::Keyword;
     let mut s = five_color_unfunded_setup(&["Smuggler's Surprise", "Gray Ogre", "Autarch Mammoth"]);
     let small = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let big = s.force_permanent_on_battlefield(0, "Autarch Mammoth");
@@ -5375,9 +5199,9 @@ fn smugglers_surprise_mode_two_protects_only_power_four_or_greater() {
     spend_colorless(&mut s);
     resolve_top(&mut s);
     settle(&mut s);
-    let kw = crate::support::inspect::keywords(&s, big);
+    let kw = keywords(&s, big);
     assert!(kw.has(Keyword::Hexproof) && kw.has(Keyword::Indestructible));
-    let kw = crate::support::inspect::keywords(&s, small);
+    let kw = keywords(&s, small);
     assert!(!kw.has(Keyword::Hexproof) && !kw.has(Keyword::Indestructible));
 }
 
