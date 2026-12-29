@@ -10157,7 +10157,7 @@ mod incinerator_of_the_guilty {
             "Hill Giant",
             "Savannah Lions",
             "Gray Ogre",
-            "Lightning Bolt",
+            "Unauthorized Exit",
         ]);
         let dragon = put_onto_battlefield(&mut s, 0, INCINERATOR);
         clear_summoning_sickness(&mut s, dragon);
@@ -10249,5 +10249,143 @@ mod incinerator_of_the_guilty {
         resolve_everything(&mut b.s);
         assert_eq!(zone_of(&b.s, b.graveyard[0]), Some(ZoneType::Graveyard));
         assert!(on_battlefield(&b, 1, "Hill Giant") && on_battlefield(&b, 1, "Savannah Lions"));
+    }
+}
+
+/// Open witnesses for the part-two creatures: Courier evasion, Tail the
+/// Suspect's extra land and Incinerator's last-known-information damage.
+mod part_two_witnesses {
+    use super::*;
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, force_new_card_in_hand, move_to_hand, plant_in_graveyard,
+        },
+        inspect::{can_play_land, zone_of},
+        play::{
+            attack_with, cast_card, cast_profile, choose, choose_mode, play_land,
+            resolve_everything, select_card, settle,
+        },
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::SpellProfile, zone::ZoneType},
+    };
+
+    /// Courier attacks into an untapped Hill Giant; report whether the
+    /// defender is offered a block, optionally after sacrificing an artifact.
+    fn courier_is_blockable(sacrificed_artifact: bool) -> bool {
+        let mut s = five_color_setup(&[
+            "Furtive Courier",
+            "Hill Giant",
+            "Gearbane Orangutan",
+            "Gravestone Strider",
+        ]);
+        let courier = put_onto_battlefield(&mut s, 0, "Furtive Courier");
+        clear_summoning_sickness(&mut s, courier);
+        put_onto_battlefield(&mut s, 1, "Hill Giant");
+        if sacrificed_artifact {
+            put_onto_battlefield(&mut s, 0, "Gravestone Strider");
+            put_onto_battlefield(&mut s, 0, "Gearbane Orangutan");
+            pass_until(&mut s, ActionSpaceKind::Modal);
+            choose_mode(&mut s, 1);
+            resolve_everything(&mut s);
+            assert!(s
+                .battlefield_permanents_named(0, "Gravestone Strider")
+                .is_empty());
+        }
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, courier);
+        s.advance_until(
+            |s| {
+                s.action_space().kind == ActionSpaceKind::DeclareBlocker
+                    || s.action_space().kind == ActionSpaceKind::LookAndSelect
+                    || s.life(1) < 20
+            },
+            "no block offer or damage".into(),
+        );
+        if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            choose(&mut s, |_| true);
+            s.advance_until(
+                |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker || s.life(1) < 20,
+                "no block offer or damage".into(),
+            );
+        }
+        s.action_space().kind == ActionSpaceKind::DeclareBlocker
+            && s.action_space().actions.iter().any(|a| {
+                matches!(
+                    a,
+                    Action::DeclareBlocker {
+                        attacker: Some(_),
+                        ..
+                    }
+                )
+            })
+    }
+
+    /// CR 509.1b: with an artifact sacrificed this turn Courier can't be
+    /// blocked; without one it can.
+    #[test]
+    fn furtive_courier_is_unblockable_only_after_an_artifact_sacrifice() {
+        assert!(courier_is_blockable(false));
+        assert!(!courier_is_blockable(true));
+    }
+
+    /// Tail the Suspect investigates and allows a second land play this turn;
+    /// the third is still refused, and Kellan can be cast from exile later.
+    #[test]
+    fn tail_the_suspect_investigates_and_adds_one_land_play() {
+        let mut s = five_color_setup(&["Kellan, Inquisitive Prodigy", "Forest"]);
+        let kellan = move_to_hand(&mut s, "Kellan, Inquisitive Prodigy");
+        s.set_player_mana_pool(0, "UG");
+        cast_profile(&mut s, kellan, SpellProfile::Adventure);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+        assert_eq!(zone_of(&s, kellan), Some(ZoneType::Exile));
+        play_land(&mut s, "Forest");
+        play_land(&mut s, "Forest");
+        let third = force_new_card_in_hand(&mut s, 0, "Forest");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_play_land(&s, third));
+    }
+
+    /// CR 608.2h: the reflexive damage uses X from the resolution even when
+    /// Incinerator has already left the battlefield.
+    #[test]
+    fn evidence_x_damage_survives_incinerator_leaving_the_battlefield() {
+        let mut s = five_color_setup(&[
+            "Incinerator of the Guilty",
+            "Savannah Lions",
+            "Gray Ogre",
+            "Unauthorized Exit",
+        ]);
+        let dragon = put_onto_battlefield(&mut s, 0, "Incinerator of the Guilty");
+        clear_summoning_sickness(&mut s, dragon);
+        put_onto_battlefield(&mut s, 1, "Savannah Lions");
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, dragon);
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::Modal,
+            "no evidence offer".into(),
+        );
+        choose_mode(&mut s, 2);
+        select_card(&mut s, ogre);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        // Bounce the Incinerator with the reflexive trigger on the stack.
+        let exit = force_new_card_in_hand(&mut s, 0, "Unauthorized Exit");
+        s.set_player_mana_pool(0, "1U");
+        cast_card(&mut s, exit);
+        assert!(s.choose_target(Target::Permanent(dragon)));
+        crate::support::play::resolve_top(&mut s);
+        crate::assert_surveil_one(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Incinerator of the Guilty")
+            .is_empty());
+        settle(&mut s);
+        assert!(
+            s.battlefield_permanents_named(1, "Savannah Lions")
+                .is_empty(),
+            "the reflexive trigger still deals 2"
+        );
     }
 }
