@@ -6321,3 +6321,199 @@ fn daring_thunder_thief_enters_tapped() {
     let thief = enter(&mut s, "Daring Thunder-Thief");
     assert!(tapped(&s, thief));
 }
+
+/// Drive the stack to rest, taking the first offer at every "you may", search and sacrifice choice.
+fn accept_everything(s: &mut Scenario) {
+    for _ in 0..80 {
+        match s.action_space().kind {
+            ActionSpaceKind::Priority
+                if s.game().state.stack_objects.is_empty()
+                    && s.game().state.pending_triggers.is_empty() =>
+            {
+                return
+            }
+            ActionSpaceKind::Modal
+            | ActionSpaceKind::LookAndSelect
+            | ActionSpaceKind::OrderTriggers
+            | ActionSpaceKind::ChooseTarget => s.step_action(0),
+            _ => s.pass_priority(),
+        }
+    }
+    panic!("stack did not settle: {:?}", s.action_space());
+}
+
+/// Akul the Unrepentant: sacrificing three other creatures puts a creature card from hand onto the battlefield.
+#[test]
+fn akul_sacrifices_three_others_to_put_a_creature_from_hand_onto_the_battlefield() {
+    let mut s = five_color_unfunded_setup(&["Akul the Unrepentant", "Hill Giant", "Bear Cub"]);
+    let akul = s.force_permanent_on_battlefield(0, "Akul the Unrepentant");
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Hill Giant");
+    }
+    let cub = in_hand(&mut s, 0, "Bear Cub");
+    activate(&mut s, akul, 0);
+    crate::support::play::select_cost_cards(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, cub);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, cub), Some(ZoneType::Battlefield));
+    assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+    assert!(
+        s.battlefield_permanents_named(0, "Akul the Unrepentant")
+            .len()
+            == 1
+    );
+}
+
+/// Annie Flash returns a cheap permanent card tapped only when cast.
+#[test]
+fn annie_flash_returns_a_cheap_permanent_when_cast() {
+    let mut s = five_color_unfunded_setup(&["Annie Flash, the Veteran", "Sol Ring"]);
+    let ring = crate::support::game::plant_in_graveyard(&mut s, 0, "Sol Ring");
+    s.set_player_mana_pool(0, "3WRG");
+    cast(&mut s, "Annie Flash, the Veteran");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    target(&mut s, &[Target::GraveyardCard(ring)]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ring), Some(ZoneType::Battlefield));
+    let ring = crate::support::inspect::permanent_of(&s, ring).unwrap();
+    assert!(tapped(&s, ring));
+}
+
+/// Archmage's Newt: combat damage grants flashback at the card's own cost, or {0} when saddled.
+#[test]
+fn archmages_newt_grants_flashback_and_free_flashback_when_saddled() {
+    use crate::support::play::resolve_everything;
+    for saddled in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Archmage's Newt", "Lightning Bolt"]);
+        let newt = s.force_permanent_on_battlefield(0, "Archmage's Newt");
+        clear_summoning_sickness(&mut s, newt);
+        let bolt = crate::support::game::plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        if saddled {
+            until_end_of_turn(&mut s, newt, Modification::Saddled);
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, newt);
+        s.advance_to_active_step(0, StepKind::CombatDamage);
+        resolve_everything(&mut s);
+        target(&mut s, &[Target::GraveyardCard(bolt)]);
+        resolve_everything(&mut s);
+        assert!(!crate::support::play::castable_with_pool(&mut s, "", bolt) || saddled);
+        assert!(crate::support::play::castable_with_pool(&mut s, "R", bolt));
+        assert_eq!(
+            crate::support::play::castable_with_pool(&mut s, "", bolt),
+            saddled
+        );
+    }
+}
+
+/// Bonny Pall makes Beau, whose size is the number of lands its controller has.
+#[test]
+fn bonny_pall_makes_beau_sized_by_lands() {
+    let mut s = five_color_unfunded_setup(&["Bonny Pall, Clearcutter", "Forest"]);
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(0, "Forest");
+    }
+    enter(&mut s, "Bonny Pall, Clearcutter");
+    let beau = s.battlefield_permanents_named(0, "Beau")[0];
+    assert_eq!(pt(&s, beau), (2, 2));
+    s.force_permanent_on_battlefield(0, "Forest");
+    assert_eq!(pt(&s, beau), (3, 3));
+}
+
+/// Bounding Felidar: attacking saddled counters each other creature and gains life per creature.
+#[test]
+fn bounding_felidar_counters_others_and_gains_life_when_saddled() {
+    use crate::support::play::resolve_everything;
+    let mut s = five_color_setup(&["Bounding Felidar", "Hill Giant", "Bear Cub"]);
+    let felidar = s.force_permanent_on_battlefield(0, "Bounding Felidar");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+    clear_summoning_sickness(&mut s, felidar);
+    until_end_of_turn(&mut s, felidar, Modification::Saddled);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, felidar);
+    resolve_everything(&mut s);
+    assert_eq!(
+        (
+            counters(&s, giant),
+            counters(&s, cub),
+            counters(&s, felidar)
+        ),
+        (1, 1, 0)
+    );
+    assert_eq!(s.life(0), 22);
+}
+
+/// Congregation Gryff: attacking saddled grows it by the Mounts its controller has.
+#[test]
+fn congregation_gryff_grows_by_mounts_when_saddled() {
+    use crate::support::play::resolve_everything;
+    let mut s = five_color_setup(&["Congregation Gryff", "Bridled Bighorn"]);
+    let gryff = s.force_permanent_on_battlefield(0, "Congregation Gryff");
+    s.force_permanent_on_battlefield(0, "Bridled Bighorn");
+    clear_summoning_sickness(&mut s, gryff);
+    until_end_of_turn(&mut s, gryff, Modification::Saddled);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, gryff);
+    resolve_everything(&mut s);
+    assert_eq!(pt(&s, gryff), (3, 6));
+}
+
+/// Colossal Rattlewurm: exiling it from the graveyard fetches a tapped Desert.
+#[test]
+fn colossal_rattlewurm_fetches_a_desert_from_the_graveyard() {
+    let mut s = five_color_unfunded_setup(&["Colossal Rattlewurm", "Abraded Bluffs"]);
+    let wurm = crate::support::game::plant_in_graveyard(&mut s, 0, "Colossal Rattlewurm");
+    let desert = crate::support::game::pin_library_top(&mut s, 0, &["Abraded Bluffs"])[0];
+    s.set_player_mana_pool(0, "1G");
+    crate::support::play::activate_card(&mut s, wurm, 0);
+    resolve_top(&mut s);
+    select_card(&mut s, desert);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, wurm), Some(ZoneType::Exile));
+    let desert = crate::support::inspect::permanent_of(&s, desert).unwrap();
+    assert!(tapped(&s, desert));
+}
+
+/// Bruse Tarl: a land makes an Ox that has double strike; a nonland card is exiled to cast.
+#[test]
+fn bruse_tarl_makes_a_double_striking_ox_off_a_land() {
+    let mut s = five_color_unfunded_setup(&["Bruse Tarl, Roving Rancher", "Forest"]);
+    let forest = crate::support::game::pin_library_top(&mut s, 0, &["Forest"])[0];
+    enter(&mut s, "Bruse Tarl, Roving Rancher");
+    let _ = forest;
+    let ox = s.battlefield_permanents_named(0, "Ox Token")[0];
+    assert!(keywords(&s, ox).has(Keyword::DoubleStrike));
+}
+
+/// Claim Jumper fetches a tapped Plains while an opponent controls more lands.
+#[test]
+fn claim_jumper_fetches_a_plains_when_behind_on_lands() {
+    let mut s = five_color_unfunded_setup(&["Claim Jumper", "Plains", "Island", "Swamp"]);
+    for land in ["Plains", "Island", "Swamp"] {
+        s.force_permanent_on_battlefield(1, land);
+    }
+    let plains = crate::support::game::pin_library_top(&mut s, 0, &["Plains"])[0];
+    crate::support::game::move_from_library(&mut s, 0, "Claim Jumper", ZoneType::Battlefield);
+    accept_everything(&mut s);
+    assert_eq!(zone_of(&s, plains), Some(ZoneType::Battlefield));
+}
+
+/// Breeches: sacrificing an artifact on the second spell each turn pays for the coin flip.
+#[test]
+fn breeches_sacrifices_an_artifact_on_the_second_spell() {
+    let mut s =
+        five_color_unfunded_setup(&["Breeches, the Blastmaker", "Sol Ring", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Breeches, the Blastmaker");
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    for _ in 0..2 {
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        spend_colorless(&mut s);
+    }
+    accept_everything(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Sol Ring").is_empty());
+}
