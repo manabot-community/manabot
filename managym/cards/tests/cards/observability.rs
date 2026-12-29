@@ -2031,6 +2031,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             who: Actor::Opponent,
             predicate: CardPredicate::creature(),
             nth: Some(2),
+            min_nth: Some(2),
             targets: SpellTargetFilter::Any,
             cast_from: None,
             cast_outside_hand: false,
@@ -2043,6 +2044,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             who: Actor::You,
             predicate: CardPredicate::default(),
             nth: None,
+            min_nth: None,
             targets: SpellTargetFilter::Matches {
                 quantifier: SpellTargetQuantifier::Any,
                 player: None,
@@ -3821,6 +3823,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         who: Actor::You,
         predicate: CardPredicate::default(),
         nth: None,
+        min_nth: None,
         targets: SpellTargetFilter::Matches {
             quantifier: SpellTargetQuantifier::Any,
             player: Some(Actor::Opponent),

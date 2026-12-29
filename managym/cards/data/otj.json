@@ -2057,6 +2057,52 @@
     "text_box": "Until end of turn, each creature you control gets +2/+2 and gains trample and \"This creature can't be blocked by more than one creature.\""
   },
   {
+    "key": "otj.geralf_the_fleshwright",
+    "scryfall_id": "afe3b678-b340-4c53-bbf6-19252a809d73",
+    "name": "Geralf, the Fleshwright",
+    "mana_cost": "{2}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warlock"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": "YourTurn",
+            "condition": {"when": "Casts", "who": "You", "min_nth": 2}
+          },
+          "program": [{"effect": "CreateToken", "token": "token.zombie_rogue_2_2_ub", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Zombie"}}
+            }
+          },
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": "Triggering",
+              "kind": "plus_one_plus_one",
+              "amount": {
+                "value": "PermanentsEnteredThisTurn",
+                "predicate": {"subtype": "Zombie"},
+                "except_triggering": true
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast a spell during your turn other than your first spell that turn, create a 2/2 blue and black Zombie Rogue creature token.\nWhenever a Zombie you control enters, put a +1/+1 counter on it for each other Zombie that entered the battlefield under your control this turn."
+  },
+  {
     "key": "otj.getaway_glamer",
     "scryfall_id": "69689049-a704-4f16-84ee-4d5d915028ec",
     "name": "Getaway Glamer",
@@ -2773,6 +2819,73 @@
     ],
     "statics": [{"Plot": "{1}{R}"}],
     "text_box": "You may discard a card or sacrifice a land. If you do, draw two cards.\nPlot {1}{R} (You may pay {1}{R} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)"
+  },
+  {
+    "key": "otj.hollow_marauder",
+    "scryfall_id": "df2913d5-57c7-4f9b-bc96-8a46beef2563",
+    "name": "Hollow Marauder",
+    "mana_cost": "{6}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Specter", "Rogue"],
+    "power": 4,
+    "toughness": 2,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "max": 2147483647},
+              "effects": [
+                {"effect": "Discard", "who": {"TargetClause": 0}},
+                {
+                  "effect": "DrawCards",
+                  "count": {
+                    "value": "Arithmetic",
+                    "op": "Sub",
+                    "left": {"value": "Player", "who": {"TargetClause": 0}, "quantity": "Count"},
+                    "right": {
+                      "value": "Objects",
+                      "of": {
+                        "select": "Matching",
+                        "of": "CardsThisWay",
+                        "predicate": {"min_mana_value": 4}
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Graveyard"],
+                    "whose": {"owned_by": "You"},
+                    "card_type": "Creature"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "This spell costs {1} less to cast for each creature card in your graveyard.\nFlying\nWhen this creature enters, any number of target opponents each discard a card. For each of those opponents who didn't discard a card with mana value 4 or greater, draw a card."
   },
   {
     "key": "otj.holy_cow",

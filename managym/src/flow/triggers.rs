@@ -5367,6 +5367,7 @@ impl Game {
                     who,
                     predicate,
                     nth,
+                    min_nth,
                     targets: filter,
                     owner: spell_owner,
                     cast_from,
@@ -5435,7 +5436,7 @@ impl Game {
                             }
                         }
                     }
-                    && nth.is_none_or(|n| {
+                    && (nth.is_some() || min_nth.is_some()).then(|| {
                         self.state.turn.cast_of(*object).map(|this| {
                             self.state
                                 .turn
@@ -5453,7 +5454,12 @@ impl Game {
                                         )
                                 })
                                 .count()
-                        }) == Some(n as usize - 1)
+                        })
+                    }).is_none_or(|earlier| {
+                        earlier.is_some_and(|earlier| {
+                            nth.is_none_or(|n| earlier == n as usize - 1)
+                                && min_nth.is_none_or(|n| earlier + 1 >= n as usize)
+                        })
                     })
             }
             (

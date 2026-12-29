@@ -1143,11 +1143,24 @@ impl ValueEnv for GameValueEnv<'_> {
         })
     }
 
-    fn entered_permanents(&self, predicate: &CardPredicate, another: bool) -> usize {
+    fn triggering_object(&self) -> Option<ObjectId> {
+        self.game
+            .select_triggering(self.triggering?.target)
+            .into_iter()
+            .next()
+    }
+
+    fn entered_permanents(
+        &self,
+        predicate: &CardPredicate,
+        another: bool,
+        except: Option<ObjectId>,
+    ) -> usize {
         self.game.matching_entries(
             self.controller,
             self.source,
             another,
+            except,
             predicate,
             |object, entered_as| match entered_as {
                 Some(lki) => self.game.lki_matches_predicate(lki, predicate, self.asker),

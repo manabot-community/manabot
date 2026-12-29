@@ -4338,6 +4338,7 @@ fn nth_cast_predicate_with_source_counts_departed_casts() {
         who: Actor::AnyPlayer,
         predicate: CardPredicate::namesake(),
         nth: Some(2),
+        min_nth: None,
         targets: SpellTargetFilter::Any,
         cast_from: None,
         cast_outside_hand: false,

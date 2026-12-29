@@ -329,7 +329,12 @@ impl Visitor for Analysis<'_> {
                     }
                 }
                 TriggerCondition::Draws { nth: Some(_), .. } => Player::CardsDrawn.bit(ThisTurn),
-                TriggerCondition::Casts { nth: Some(_), .. } => Player::SpellsCast.bit(ThisTurn),
+                TriggerCondition::Casts {
+                    nth: Some(_), ..
+                }
+                | TriggerCondition::Casts {
+                    min_nth: Some(_), ..
+                } => Player::SpellsCast.bit(ThisTurn),
                 TriggerCondition::GainsLife { nth: Some(_), .. } => Player::LifeGains.bit(ThisTurn),
                 TriggerCondition::BeginningOf {
                     step: TurnStep::SecondMain,

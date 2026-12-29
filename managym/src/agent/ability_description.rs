@@ -860,6 +860,7 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             who,
             predicate,
             nth,
+            min_nth,
             targets,
             cast_from,
             cast_outside_hand,
@@ -900,6 +901,12 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 }
             };
             match nth {
+                None if min_nth.is_some() => format!(
+                    "Whenever {} {} {} or later {spell} each turn",
+                    actor_does(*who, "cast", "casts"),
+                    actor_possessive(*who),
+                    ordinal(min_nth.unwrap_or(1)),
+                ),
                 None => format!("Whenever {} a {spell}", actor_does(*who, "cast", "casts")),
                 Some(n) => format!(
                     "Whenever {} {} {} {spell} each turn",
@@ -1746,7 +1753,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             predicate_description(predicate, "spell")
         ),
         Condition::Compare { .. }
-            if let Some(EffectValue::PermanentsEnteredThisTurn { predicate, another }) =
+            if let Some(EffectValue::PermanentsEnteredThisTurn { predicate, another, .. }) =
                 condition.at_least_one_value() =>
         {
             let noun = predicate_description(predicate, "permanent");
@@ -3417,9 +3424,13 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             "the number of differently named {} you control",
             predicate_description(predicate, "permanents"),
         ),
-        EffectValue::PermanentsEnteredThisTurn { predicate, another } => format!(
+        EffectValue::PermanentsEnteredThisTurn {
+            predicate,
+            another,
+            except_triggering,
+        } => format!(
             "the number of {}{} that entered the battlefield under your control this turn",
-            if *another { "other " } else { "" },
+            if *another || *except_triggering { "other " } else { "" },
             predicate_description(predicate, "permanents"),
         ),
         EffectValue::AttackedThisTurn(predicate) => format!(
@@ -3873,6 +3884,7 @@ fn player_value_description(
             "the number of counters on {}",
             player_description(triggering, who)
         ),
+        PlayerQuantity::Count => format!("the number of {player}"),
         PlayerQuantity::PartySize => format!("the number of creatures in {} party", possessive()),
         PlayerQuantity::Counters(kind) => format!(
             "the number of {} counters on {}",
@@ -7850,6 +7862,7 @@ mod tests {
                     EffectValue::PermanentsEnteredThisTurn {
                         predicate: Box::new(CardPredicate::creature()),
                         another: true,
+                        except_triggering: false,
                     },
                     1,
                 ),
@@ -8035,6 +8048,7 @@ mod tests {
                     who: Actor::Opponent,
                     predicate: CardPredicate::creature(),
                     nth: Some(2),
+                    min_nth: None,
                     cast_from: None,
                     cast_outside_hand: false,
                     card_only: false,
@@ -8450,6 +8464,7 @@ mod tests {
                     who: Actor::You,
                     predicate: CardPredicate::default(),
                     nth: None,
+                    min_nth: None,
                     targets: SpellTargetFilter::Any,
                     cast_from: None,
                     cast_outside_hand: false,
