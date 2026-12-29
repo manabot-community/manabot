@@ -15,10 +15,62 @@ use crate::state::{
     game_object::{ObjectId, PermanentId, PlayerId, Target, Timestamp},
     mana::{ManaCost, ManaSpending},
     permanent::CounterKind,
+    predicate::CardPredicate,
     zone::ZoneType,
 };
 use smallvec::SmallVec;
 use std::{borrow::Cow, cell::LazyCell, sync::Arc};
+
+/// One immutable priority enumeration. Only plain type tests on cards in
+/// your graveyard are independent of the permanent being turned face up.
+#[derive(Default)]
+pub(super) struct DisguiseCounts(Option<(PlayerId, CardPredicate, i32)>);
+
+impl DisguiseCounts {
+    fn read(
+        &mut self,
+        player: PlayerId,
+        value: &EffectValue,
+        evaluate: impl FnOnce() -> i32,
+    ) -> i32 {
+        use crate::state::ability::{EachSelector, ObjectClause, ObjectSelector};
+        let EffectValue::Objects { of, in_zone: None } = value else {
+            return evaluate();
+        };
+        let ObjectSelector::Each(each) = of.as_ref() else {
+            return evaluate();
+        };
+        let EachSelector {
+            clause,
+            controller: None,
+            except: None,
+            max_mana_value: None,
+            exact_mana_value: None,
+            max_toughness: None,
+            min_power: None,
+        } = each.as_ref()
+        else {
+            return evaluate();
+        };
+        let predicate = &clause.predicate;
+        // ChosenCardType also reads only the types domain, but its leaf
+        // consults the choice recorded on this particular source.
+        if !predicate.only_card_types()
+            || !predicate.leaves().is_empty()
+            || **clause != ObjectClause::graveyard_card_you_own(predicate.clone())
+        {
+            return evaluate();
+        }
+        if let Some((owner, prior, count)) = &self.0 {
+            if *owner == player && prior == predicate {
+                return *count;
+            }
+        }
+        let count = evaluate();
+        self.0 = Some((player, predicate.clone(), count));
+        count
+    }
+}
 
 /// A functioning battlefield or command-zone modifier, indexed by the payer.
 #[derive(Clone, Debug, PartialEq)]
@@ -910,19 +962,22 @@ impl Game {
         controller: PlayerId,
         printing: &PrintedCharacteristics,
         cost: ManaCost,
+        mut counts: Option<&mut DisguiseCounts>,
     ) -> ManaCost {
         let prices = printing
             .statics
             .iter()
             .filter_map(cost_modification)
             .filter(|modifier| matches!(modifier.subject, CostSubject::ThisDisguise))
-            .filter_map(|modifier| self.special_action_price(object, controller, modifier));
+            .filter_map(|modifier| {
+                self.special_action_price(object, controller, modifier, counts.as_deref_mut())
+            });
         apply_activation_prices(cost, prices)
     }
 
     fn price_special_action(&self, cost: ManaCost, modifiers: &[CostModifierSource]) -> ManaCost {
         let prices = modifiers.iter().filter_map(|source| {
-            self.special_action_price(source.object, source.controller, &source.modifier)
+            self.special_action_price(source.object, source.controller, &source.modifier, None)
         });
         apply_activation_prices(cost, prices)
     }
@@ -932,12 +987,17 @@ impl Game {
         object: ObjectId,
         controller: PlayerId,
         modifier: &CostModification,
+        counts: Option<&mut DisguiseCounts>,
     ) -> Option<ActivationPrice> {
         if !self.modifier_condition(modifier, controller, Some(object), None) {
             return None;
         }
         activation_price(&modifier.change, |value| {
-            self.bound_value(value, controller, Some(object), None)
+            let evaluate = || self.bound_value(value, controller, Some(object), None);
+            match counts {
+                Some(counts) => counts.read(controller, value, evaluate),
+                None => evaluate(),
+            }
         })
     }
 
@@ -1314,6 +1374,38 @@ fn activation_increases_precede_even_earlier_reductions_with_floors() {
 #[cfg(test)]
 mod activation_price_tests {
     use super::*;
+
+    #[test]
+    fn disguise_counts_share_only_identical_source_independent_reads() {
+        use crate::state::ability::{Except, ObjectClause, ObjectSelector};
+        let mut counts = DisguiseCounts::default();
+        let objects = |predicate| EffectValue::Objects {
+            of: Box::new(ObjectSelector::each(ObjectClause::graveyard_card_you_own(
+                predicate,
+            ))),
+            in_zone: None,
+        };
+        let spells = objects(CardPredicate::instant_or_sorcery());
+        assert_eq!(counts.read(PlayerId(0), &spells, || 3), 3);
+        assert_eq!(counts.read(PlayerId(0), &spells, || unreachable!()), 3);
+        assert_eq!(counts.read(PlayerId(1), &spells, || 1), 1);
+        let chosen = objects(CardPredicate::default().with(|fields| {
+            fields.source_relation = Some(crate::state::predicate::SourceRelation::ChosenCardType);
+        }));
+        assert_eq!(counts.read(PlayerId(1), &chosen, || 2), 2);
+        assert_eq!(counts.read(PlayerId(1), &chosen, || 5), 5);
+        let mut creatures = objects(CardPredicate::creature());
+        assert_eq!(counts.read(PlayerId(1), &creatures, || 4), 4);
+        let EffectValue::Objects { of, .. } = &mut creatures else {
+            unreachable!()
+        };
+        let ObjectSelector::Each(each) = of.as_mut() else {
+            unreachable!()
+        };
+        each.except = Some(Except::This);
+        assert_eq!(counts.read(PlayerId(1), &creatures, || 2), 2);
+        assert_eq!(counts.read(PlayerId(1), &creatures, || 3), 3);
+    }
 
     #[test]
     fn unlock_costs_match_ordered_pricing() {

@@ -11761,6 +11761,42 @@ mod disguise_creatures {
     }
 
     #[test]
+    fn codebreaker_copies_reprice_at_each_priority_and_charge_the_selected_copy() {
+        use crate::support::game::plant_in_graveyard;
+        let name = "Fugitive Codebreaker";
+        let mut s = five_color_setup(&[name, "Lightning Bolt", "Hill Giant", "Forest"]);
+        let (first, _) = face_down(&mut s, name);
+        let (second, _) = face_down(&mut s, name);
+        plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+        plant_in_graveyard(&mut s, 0, "Hill Giant");
+        s.set_player_mana_pool(0, "4R");
+        let offers = |s: &mut Scenario| {
+            s.game_mut().scenario_refresh_priority().unwrap();
+            s.game_mut()
+                .action_space()
+                .unwrap()
+                .actions
+                .iter()
+                .filter_map(|a| match a {
+                    Action::TurnFaceUp { object, .. } => Some(*object),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        assert!(offers(&mut s).is_empty());
+        plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        assert_eq!(offers(&mut s), [first, second]);
+        s.game_mut().mana_payment[0] = super::ManaPayment::Auto;
+        choose(
+            &mut s,
+            |a| matches!(a, Action::TurnFaceUp { object, .. } if *object == second),
+        );
+        assert!(s.game().state[first].is_face_down());
+        assert!(!s.game().state[second].is_face_down());
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    }
+
+    #[test]
     fn codebreaker_with_an_empty_hand_still_draws_three() {
         let mut s = five_color_setup(&["Fugitive Codebreaker", "Forest", "Forest", "Forest"]);
         let (object, _) = face_down(&mut s, "Fugitive Codebreaker");

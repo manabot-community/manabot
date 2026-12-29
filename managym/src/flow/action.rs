@@ -1,3 +1,4 @@
+use super::cost_modification::DisguiseCounts;
 use super::effects::ActivationLock;
 use crate::flow::view::View;
 use crate::state::card::NameFilter;
@@ -2144,6 +2145,14 @@ impl Game {
         &self,
         object: ObjectId,
     ) -> impl Iterator<Item = ManaCost> + '_ {
+        self.turn_up_prices(object, None)
+    }
+
+    fn turn_up_prices<'a>(
+        &'a self,
+        object: ObjectId,
+        mut counts: Option<&'a mut DisguiseCounts>,
+    ) -> impl Iterator<Item = ManaCost> + 'a {
         let card = &self.state[object];
         let permanent = self
             .state
@@ -2156,7 +2165,13 @@ impl Game {
                 .face_down_cost()
                 .filter(|_| !self.loses_turn_up_ability(id, object))
                 .map(|cost| {
-                    self.price_turn_up_cost(object, permanent.controller, printing, cost.clone())
+                    self.price_turn_up_cost(
+                        object,
+                        permanent.controller,
+                        printing,
+                        cost.clone(),
+                        counts.as_deref_mut(),
+                    )
                 });
             // CR 701.40c: the manifest route always uses the printed mana cost.
             let manifest = printing
@@ -2264,8 +2279,13 @@ impl Game {
 
     // CR 107.3: a cloaked creature's fixed mana cost cannot pay a positive
     // X announced for its disguise cost.
-    fn turn_up_costs_at(&self, object: ObjectId, x: u8) -> impl Iterator<Item = ManaCost> + '_ {
-        self.turn_up_mana_costs(object)
+    fn turn_up_costs_at<'a>(
+        &'a self,
+        object: ObjectId,
+        x: u8,
+        counts: Option<&'a mut DisguiseCounts>,
+    ) -> impl Iterator<Item = ManaCost> + 'a {
+        self.turn_up_prices(object, counts)
             .filter(move |cost| x == 0 || cost.x > 0)
             .map(move |mut cost| {
                 cost.announce_x(x);
@@ -2273,8 +2293,14 @@ impl Game {
             })
     }
 
-    fn can_pay_turn_up_x(&self, player: PlayerId, object: ObjectId, x: u8) -> bool {
-        self.turn_up_costs_at(object, x).any(|cost| {
+    fn can_pay_turn_up_x(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        x: u8,
+        counts: Option<&mut DisguiseCounts>,
+    ) -> bool {
+        self.turn_up_costs_at(object, x, counts).any(|cost| {
             self.can_pay_mana_cost(player, &cost)
                 || self.offers_life_for_mana(player, &cost)
                     && self.can_pay_with_mana_abilities(player, &cost, None)
@@ -2287,7 +2313,7 @@ impl Game {
         player: PlayerId,
         object: ObjectId,
     ) -> impl Iterator<Item = u8> + '_ {
-        (0..=u8::MAX).take_while(move |&x| self.can_pay_turn_up_x(player, object, x))
+        (0..=u8::MAX).take_while(move |&x| self.can_pay_turn_up_x(player, object, x, None))
     }
 
     fn choose_turn_up_x_action(&mut self, player: PlayerId, x: usize) -> Result<(), AgentError> {
@@ -2299,7 +2325,7 @@ impl Game {
             return Err(AgentError("no value of X is pending".into()));
         };
         let x = u8::try_from(x).map_err(|_| AgentError("illegal value of X".into()))?;
-        if chooser != player || !self.can_pay_turn_up_x(player, object, x) {
+        if chooser != player || !self.can_pay_turn_up_x(player, object, x, None) {
             return Err(AgentError("illegal value of X".into()));
         }
         self.pay_turn_up_cost(player, object, x)?;
@@ -2314,7 +2340,9 @@ impl Game {
         x: u8,
     ) -> Result<(), AgentError> {
         let cost = {
-            let mut costs = self.turn_up_costs_at(object, x).map(CostComponent::mana);
+            let mut costs = self
+                .turn_up_costs_at(object, x, None)
+                .map(CostComponent::mana);
             let first = costs
                 .next()
                 .ok_or_else(|| AgentError("no turn-up cost".into()))?;
@@ -2363,6 +2391,7 @@ impl Game {
                     || !board.view(id).activated_abilities.is_empty()
             )));
         let barred = self.has_activation_bars(board, player);
+        let mut counts = DisguiseCounts::default();
         for permanent_id in controlled_sources.chain(shared) {
             let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
                 continue;
@@ -2374,7 +2403,7 @@ impl Game {
                     permanent_id,
                     crate::state::card::Restriction::CantTurnFaceUp,
                 )
-                && self.can_pay_turn_up_x(player, permanent.object, 0)
+                && self.can_pay_turn_up_x(player, permanent.object, 0, Some(&mut counts))
             {
                 actions.push(Action::TurnFaceUp {
                     player,
