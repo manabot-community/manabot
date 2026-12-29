@@ -4208,6 +4208,52 @@
     "text_box": "Flash\nWhen this enchantment enters, put an impostor counter on each creature you control.\nWhenever a creature you control with an impostor counter on it dies, exile it. Return up to one other target creature card from your graveyard to the battlefield."
   },
   {
+    "key": "mkm.incinerator_of_the_guilty",
+    "scryfall_id": "0c6aca64-a554-45c1-9f23-4f7878abeda5",
+    "name": "Incinerator of the Guilty",
+    "mana_cost": "{4}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["flying", "trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "DealsCombatDamage", "subject": "This", "to": "AnyPlayer", "per": "Object"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": "CollectEvidenceX",
+              "if_paid": [
+                {
+                  "effect": "WhenYouDo",
+                  "x": "X",
+                  "program": [
+                    {
+                      "effect": "DealDamage",
+                      "amount": "X",
+                      "what": {
+                        "select": "Each",
+                        "clause": {
+                          "zones": ["Battlefield"],
+                          "whose": {"controlled_by": "Opponent"},
+                          "card_types_any": ["Creature", "Planeswalker"]
+                        }
+                      },
+                      "by": "This"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying, trample\nWhenever this creature deals combat damage to a player, you may collect evidence X. When you do, this creature deals X damage to each creature and planeswalker that player controls. (To collect evidence X, exile cards with total mana value X or greater from your graveyard.)"
+  },
+  {
     "key": "mkm.innocent_bystander",
     "scryfall_id": "085f4595-4ae5-428e-a934-e918774df6fd",
     "name": "Innocent Bystander",

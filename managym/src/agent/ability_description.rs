@@ -4004,6 +4004,7 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
         PaymentCost::CollectEvidenceValue(value) => {
             format!("collect evidence equal to {}", describe_value(value))
         }
+        PaymentCost::CollectEvidenceX => "collect evidence X".into(),
         PaymentCost::ExileFromGraveyardCardTypes {
             predicate,
             min_types,
@@ -4289,6 +4290,7 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
         PaymentCost::CollectEvidenceValue(value) => {
             format!("collect evidence equal to {}", describe_value(value))
         }
+        PaymentCost::CollectEvidenceX => "collect evidence X".into(),
         PaymentCost::ExileFromGraveyardCardTypes {
             predicate,
             min_types,

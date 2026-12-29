@@ -597,6 +597,8 @@ impl CostComponent {
             | PaymentCost::ObjectManaCost { .. } => Vec::new(),
             // Owed from the spell's targets by `spell_cost_branches_targeting`.
             PaymentCost::CollectEvidenceValue(_) => Vec::new(),
+            // Announced by the resolving effect's `ChoosePaymentX`.
+            PaymentCost::CollectEvidenceX => Vec::new(),
             PaymentCost::GetCounters { kind, count } => vec![Self::GetCounters(*kind, *count)],
             PaymentCost::Discard => vec![Self::Discard],
             PaymentCost::DiscardAtRandom => vec![Self::DiscardAtRandom],
@@ -3206,6 +3208,14 @@ impl Game {
     ) -> impl Iterator<Item = ObjectId> + 'a {
         self.graveyard_objects(player)
             .filter(self.graveyard_exile_filter(source, excluded, predicate))
+    }
+
+    /// Total mana value of `player`'s graveyard: the most evidence they can
+    /// collect (CR 701.59a).
+    pub(super) fn graveyard_mana_value(&self, player: PlayerId) -> u32 {
+        self.graveyard_objects(player)
+            .map(|id| u32::from(self.object_mana_value(id)))
+            .sum()
     }
 
     fn graveyard_objects(&self, player: PlayerId) -> impl Iterator<Item = ObjectId> + '_ {

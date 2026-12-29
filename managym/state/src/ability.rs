@@ -4016,6 +4016,10 @@ pub enum PaymentCost {
     /// "Collect evidence X, where X is [value]" (CR 701.59a): the value is
     /// read from the chosen targets and fixed with them (CR 601.2c, f).
     CollectEvidenceValue(Box<EffectValue>),
+    /// "Collect evidence X" (CR 701.59a, 107.3d): the resolving effect's
+    /// controller announces X, then exiles cards with total mana value X or
+    /// greater; X is 0 or more and is read by the effects that follow.
+    CollectEvidenceX,
     /// Generic mana evaluated when a resolution payment is offered (CR 608.2h).
     GenericMana(Box<EffectValue>),
     /// "Remove [value] [kind] counters from [from]", read when the resolving
@@ -4092,6 +4096,7 @@ impl PaymentCost {
             | Self::ExileFromGraveyardCardTypes { .. }
             | Self::CollectEvidence(_)
             | Self::CollectEvidenceValue(_)
+            | Self::CollectEvidenceX
             | Self::CollectEvidenceLinked(_) => false,
         }
     }
@@ -4270,6 +4275,7 @@ impl PaymentCost {
             | Self::ExileFromGraveyardCardTypes { .. }
             | Self::CollectEvidence(_)
             | Self::CollectEvidenceValue(_)
+            | Self::CollectEvidenceX
             | Self::CollectEvidenceLinked(_)
             | Self::ExileFromGraveyardX { .. }
             | Self::DiscardX
@@ -8007,6 +8013,7 @@ impl PaymentCost {
             | Self::ExileFromGraveyardSymbols { .. }
             | Self::ExileFromGraveyardCardTypes { .. }
             | Self::CollectEvidence(_)
+            | Self::CollectEvidenceX
             | Self::CollectEvidenceLinked(_) => ContextMask::NONE,
         }
     }
@@ -8059,6 +8066,7 @@ impl PaymentCost {
             | Self::ExileFromGraveyardCardTypes { .. }
             | Self::CollectEvidence(_)
             | Self::CollectEvidenceValue(_)
+            | Self::CollectEvidenceX
             | Self::CollectEvidenceLinked(_) => false,
         }
     }

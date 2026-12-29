@@ -1294,6 +1294,10 @@ impl Game {
                     "resolution_payment",
                     "Choose how many times to pay the displayed cost, or decline.",
                 ),
+                Decision::ChoosePaymentX { evidence: true, .. } => (
+                    "resolution_payment",
+                    "Choose X, the mana value to exile from your graveyard as evidence, or decline.",
+                ),
                 Decision::ChoosePaymentX { .. } => (
                     "resolution_payment",
                     "Choose X for the optional payment, or decline. Targets are chosen only after payment.",

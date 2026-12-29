@@ -2017,12 +2017,16 @@ impl<'game> Projection<'game> {
                 }
                 Decision::ChoosePaymentX {
                     unit,
+                    evidence,
                     if_paid,
                     if_declined,
                     ..
                 } => {
                     if let Some(unit) = unit {
                         self.ask_text = pips(unit)?;
+                    }
+                    if *evidence {
+                        self.ask_text = program(&PaymentCost::CollectEvidenceX)?;
                     }
                     self.resolving_choice(&suspended.execution, &suspended.decision)?;
                     self.ask_term = Some(AskTerm::X);

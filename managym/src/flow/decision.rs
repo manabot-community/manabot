@@ -1677,6 +1677,10 @@ pub enum Decision {
         /// A repeated cost sets TimesPaid. Otherwise pay generic X and set X.
         #[serde(skip_serializing_if = "Option::is_none")]
         unit: Option<ManaCost>,
+        /// "Collect evidence X" (CR 701.59a): X is the mana value to exile
+        /// from the graveyard, not mana to pay; `max` is the graveyard's total.
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        evidence: bool,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         if_declined: Vec<Effect>,
         if_paid: Vec<Effect>,
@@ -4047,6 +4051,7 @@ impl Game {
                 min,
                 max,
                 unit,
+                evidence,
                 ..
             } => {
                 let payable = self.mana_affordability(*player, None);
@@ -4055,9 +4060,10 @@ impl Game {
                     kind: ActionSpaceKind::Modal,
                     actions: (*min..=max.unwrap_or(u8::MAX))
                         .take_while(|x| {
-                            payment_x_cost(unit.as_ref(), *x)
-                                .as_ref()
-                                .is_some_and(&payable)
+                            *evidence
+                                || payment_x_cost(unit.as_ref(), *x)
+                                    .as_ref()
+                                    .is_some_and(&payable)
                         })
                         .map(|x| Action::ChooseMode {
                             player: *player,
@@ -5242,6 +5248,38 @@ impl Game {
                 }
                 *self.state.suspended_decision_mut() = Some(suspended);
                 Ok(())
+            }
+            (
+                Decision::ChoosePaymentX {
+                    player,
+                    min,
+                    max,
+                    evidence,
+                    if_paid,
+                    ..
+                },
+                Action::ChooseMode { mode, .. },
+            ) if *evidence => {
+                let Some(x) = u8::try_from(*mode)
+                    .ok()
+                    .filter(|x| (*min..=max.unwrap_or(u8::MAX)).contains(x))
+                else {
+                    *self.state.suspended_decision_mut() = Some(suspended);
+                    return Err(AgentError("unavailable evidence X".into()));
+                };
+                let mut payment = PaymentProgress::new(
+                    *player,
+                    vec![CostComponent::CollectEvidence {
+                        min_value: u16::from(x),
+                        value: 0,
+                        linked: false,
+                    }],
+                    std::mem::take(if_paid),
+                    Vec::new(),
+                );
+                payment.committed = true;
+                suspended.execution.env_mut().x = i32::from(x);
+                self.continue_resolution(suspended.execution, Some(Decision::Payment(payment)))
             }
             (
                 Decision::ChoosePaymentX {

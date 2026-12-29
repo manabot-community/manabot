@@ -6640,10 +6640,26 @@ impl Game {
                             min: 1,
                             max: *max_times,
                             unit: Some(unit.clone()),
+                            evidence: false,
                             if_paid: if_paid.clone(),
                             if_declined: if_declined.clone(),
                         }));
                     }
+                }
+                // CR 701.59a, 107.3d: announce X before exiling any card.
+                if let PaymentCost::CollectEvidenceX = cost.as_ref() {
+                    let graveyard = self
+                        .graveyard_mana_value(frame.actor)
+                        .min(u32::from(u8::MAX));
+                    return Some(Ok(Decision::ChoosePaymentX {
+                        player: frame.actor,
+                        min: 0,
+                        max: Some(graveyard as u8),
+                        unit: None,
+                        evidence: true,
+                        if_paid: if_paid.clone(),
+                        if_declined: if_declined.clone(),
+                    }));
                 }
                 let owed = CostComponent::resolving(&self.bind_resolution_cost(cost, frame));
                 if !*repeat {
@@ -7366,6 +7382,7 @@ impl Game {
                 min: *min,
                 max: *max,
                 unit: None,
+                evidence: false,
                 if_declined: Vec::new(),
                 if_paid: if_paid.clone(),
             }),

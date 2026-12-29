@@ -938,6 +938,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         CollectEvidence(6),
         CollectEvidenceLinked(6),
         CollectEvidenceValue(Box::new(EffectValue::Fixed(1))),
+        CollectEvidenceX,
         ExileFromGraveyardCardTypes { predicate: creature(), min_types: 4 },
         GenericMana(Box::new(EffectValue::Fixed(1))),
     );

@@ -10129,3 +10129,125 @@ mod fugitive_codebreaker_disguise_cost {
         assert!(turn_up_offered(0, 0, 0, "5R"));
     }
 }
+
+/// Incinerator of the Guilty: collect evidence X at resolution (CR 701.59a),
+/// then a reflexive trigger deals X damage (CR 603.12, 107.3d).
+mod incinerator_of_the_guilty {
+    use super::*;
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        inspect::zone_of,
+        play::{attack_with, choose, choose_mode, resolve_everything, select_card, settle},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+    const INCINERATOR: &str = "Incinerator of the Guilty";
+
+    struct Board {
+        s: Scenario,
+        graveyard: Vec<ObjectId>,
+    }
+
+    /// Incinerator connects against `Hill Giant` and `Savannah Lions`, with
+    /// `graveyard` already in its controller's graveyard, stopping at the
+    /// "collect evidence X" offer.
+    fn connect(graveyard: &[&str]) -> Board {
+        let mut s = five_color_setup(&[
+            INCINERATOR,
+            "Hill Giant",
+            "Savannah Lions",
+            "Gray Ogre",
+            "Lightning Bolt",
+        ]);
+        let dragon = put_onto_battlefield(&mut s, 0, INCINERATOR);
+        clear_summoning_sickness(&mut s, dragon);
+        put_onto_battlefield(&mut s, 1, "Hill Giant");
+        put_onto_battlefield(&mut s, 1, "Savannah Lions");
+        put_onto_battlefield(&mut s, 0, "Hill Giant");
+        let graveyard = graveyard
+            .iter()
+            .map(|name| plant_in_graveyard(&mut s, 0, name))
+            .collect();
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, dragon);
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::Modal,
+            "no evidence offer".into(),
+        );
+        Board { s, graveyard }
+    }
+
+    fn offered_x(s: &Scenario) -> Vec<usize> {
+        s.action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::ChooseMode { mode, .. } => Some(*mode),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn on_battlefield(b: &Board, seat: usize, name: &str) -> bool {
+        !b.s.battlefield_permanents_named(seat, name).is_empty()
+    }
+
+    /// X ranges over 0..=the graveyard's total mana value, and the opponent's
+    /// board takes X damage only after the exile.
+    #[test]
+    fn evidence_x_deals_x_to_the_damaged_players_creatures_only() {
+        let mut b = connect(&["Gray Ogre", "Lightning Bolt"]);
+        assert_eq!(offered_x(&b.s), vec![0, 1, 2, 3, 4]);
+        choose_mode(&mut b.s, 2);
+        // X = 2 may be paid with the Ogre alone (overpaying) or the Bolt and more.
+        select_card(&mut b.s, b.graveyard[0]);
+        choose(&mut b.s, |a| matches!(a, Action::PayCost { .. }));
+        assert_eq!(zone_of(&b.s, b.graveyard[0]), Some(ZoneType::Exile));
+        settle(&mut b.s);
+        assert!(
+            on_battlefield(&b, 1, "Hill Giant"),
+            "2 damage doesn't kill a 3/3"
+        );
+        assert!(
+            !on_battlefield(&b, 1, "Savannah Lions"),
+            "2 damage kills the 2/1"
+        );
+        assert!(
+            on_battlefield(&b, 0, "Hill Giant"),
+            "your own creatures are untouched"
+        );
+        assert_eq!(zone_of(&b.s, b.graveyard[1]), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn evidence_x_kills_the_three_toughness_creature_at_three() {
+        let mut b = connect(&["Gray Ogre"]);
+        choose_mode(&mut b.s, 3);
+        select_card(&mut b.s, b.graveyard[0]);
+        choose(&mut b.s, |a| matches!(a, Action::PayCost { .. }));
+        settle(&mut b.s);
+        assert!(!on_battlefield(&b, 1, "Hill Giant"));
+        assert!(!on_battlefield(&b, 1, "Savannah Lions"));
+        assert!(on_battlefield(&b, 0, "Hill Giant"));
+    }
+
+    /// Ruling: X may be 0; evidence is collected from nothing and the
+    /// reflexive trigger still happens, dealing 0 damage.
+    #[test]
+    fn evidence_x_of_zero_exiles_nothing_and_deals_no_damage() {
+        let mut b = connect(&[]);
+        assert_eq!(offered_x(&b.s), vec![0]);
+        choose_mode(&mut b.s, 0);
+        resolve_everything(&mut b.s);
+        assert!(on_battlefield(&b, 1, "Hill Giant") && on_battlefield(&b, 1, "Savannah Lions"));
+    }
+
+    #[test]
+    fn declining_collects_no_evidence() {
+        let mut b = connect(&["Gray Ogre"]);
+        choose(&mut b.s, |a| matches!(a, Action::Decline { .. }));
+        resolve_everything(&mut b.s);
+        assert_eq!(zone_of(&b.s, b.graveyard[0]), Some(ZoneType::Graveyard));
+        assert!(on_battlefield(&b, 1, "Hill Giant") && on_battlefield(&b, 1, "Savannah Lions"));
+    }
+}
