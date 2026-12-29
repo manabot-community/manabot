@@ -12,7 +12,7 @@ use managym::{
     agent::action::{Action, ActionSpaceKind},
     state::{
         card::{SpellProfile, TextSwap},
-        game_object::{ObjectId, PlayerId, Target},
+        game_object::{ObjectId, PermanentId, PlayerId, Target},
         zone::ZoneType,
     },
 };
@@ -3158,8 +3158,7 @@ fn rakish_crew_makes_a_mercenary_and_drains_when_an_outlaw_dies() {
     let ogre_card = crate::support::inspect::card_of(&s, ogre);
     crate::support::play::move_and_settle(&mut s, ogre_card, ZoneType::Graveyard);
     s.assert_life(1, 20);
-    let crew = enter_and_settle(&mut s, "Rakish Crew");
-    let _ = crew;
+    enter_and_settle(&mut s, "Rakish Crew");
     let mercs = s.battlefield_permanents_named(0, MERCENARY);
     assert_eq!(mercs.len(), 1);
     let merc = crate::support::inspect::card_of(&s, mercs[0]);
@@ -3314,43 +3313,35 @@ fn double_down_copies_an_outlaw_spell_but_not_others() {
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
 }
 
+fn crew(s: &mut Scenario, vehicle: PermanentId, creatures: &[PermanentId]) {
+    activate(s, vehicle, 0);
+    for &creature in creatures {
+        select_card(s, crate::support::inspect::card_of(s, creature));
+    }
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        choose(s, |a| matches!(a, Action::PayCost { .. }));
+    }
+    settle(s);
+}
+
+fn attack_with_homestead(s: &mut Scenario, home: PermanentId, top: &str) {
+    use managym::flow::turn::StepKind;
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::game::pin_library_top(s, 0, &[top]);
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    crew(s, home, &[ogre]);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    crate::support::play::attack_with(s, home);
+}
+
 /// Mobile Homestead: Crew 2, 3/3, and a land on top enters tapped when it attacks.
 #[test]
 fn mobile_homestead_puts_a_top_land_onto_the_battlefield_when_it_attacks() {
-    use crate::support::{game::clear_summoning_sickness, play::attack_with};
-    use managym::flow::turn::StepKind;
     let mut s = five_color_setup(&["Mobile Homestead", "Gray Ogre", "Forest"]);
     let home = s.force_permanent_on_battlefield(0, "Mobile Homestead");
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    clear_summoning_sickness(&mut s, home);
-    clear_summoning_sickness(&mut s, ogre);
-    crate::support::game::pin_library_top(&mut s, 0, &["Forest"]);
+    crate::support::game::clear_summoning_sickness(&mut s, home);
     let lands = s.battlefield_permanents_named(0, "Forest").len();
-    let ability = s.game().characteristics(home).activated_abilities.len() - 1;
-    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
-    activate(&mut s, home, ability);
-    for _ in 0..4 {
-        if s.action_space().kind != ActionSpaceKind::LookAndSelect {
-            break;
-        }
-        choose(&mut s, |a| {
-            matches!(a, Action::SelectCard { .. } | Action::PayCost { .. })
-        });
-    }
-    settle(&mut s);
-    s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    attack_with(&mut s, home);
-    for _ in 0..8 {
-        match s.action_space().kind {
-            ActionSpaceKind::LookAndSelect => {
-                choose(&mut s, |a| matches!(a, Action::SelectCard { .. }))
-            }
-            ActionSpaceKind::Modal => {
-                choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }))
-            }
-            _ => break,
-        }
-    }
+    attack_with_homestead(&mut s, home, "Forest");
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), lands + 1);
     assert_eq!(
@@ -3511,36 +3502,16 @@ fn luxurious_locomotive_makes_a_treasure_for_each_creature_that_crewed_it() {
         play::attack_with,
     };
     use managym::flow::turn::StepKind;
-    use managym::state::game_object::PermanentId;
-    for (crewers, crewed, lose_one, treasures) in [
-        (2, true, false, 2),
-        (2, true, true, 2),
-        (3, true, false, 3),
-        (0, false, false, 0),
-    ] {
+    for (crewers, lose_one) in [(2, false), (2, true), (3, false), (0, false)] {
         let mut s = five_color_unfunded_setup(&["Luxurious Locomotive", "Gray Ogre"]);
         let train = s.force_permanent_on_battlefield(0, "Luxurious Locomotive");
         clear_summoning_sickness(&mut s, train);
-        let ogres: Vec<PermanentId> = (0..crewers)
-            .map(|_| {
-                let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-                clear_summoning_sickness(&mut s, ogre);
-                ogre
-            })
+        let ogres: Vec<_> = (0..crewers)
+            .map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"))
             .collect();
         s.advance_to_active_step(0, StepKind::BeginningOfCombat);
-        if crewed {
-            let ability = s.game().characteristics(train).activated_abilities.len() - 1;
-            activate(&mut s, train, ability);
-            for _ in 0..8 {
-                if s.action_space().kind != ActionSpaceKind::LookAndSelect {
-                    break;
-                }
-                choose(&mut s, |a| {
-                    matches!(a, Action::SelectCard { .. } | Action::PayCost { .. })
-                });
-            }
-            settle(&mut s);
+        if !ogres.is_empty() {
+            crew(&mut s, train, &ogres);
             assert_eq!(
                 s.game()
                     .state
@@ -3570,7 +3541,7 @@ fn luxurious_locomotive_makes_a_treasure_for_each_creature_that_crewed_it() {
         settle(&mut s);
         assert_eq!(
             s.battlefield_permanents_named(0, "Treasure Token").len() - before,
-            treasures,
+            crewers,
             "crewers={crewers} lose_one={lose_one}"
         );
     }
@@ -3617,48 +3588,32 @@ fn lassoed_by_the_law_leaving_before_its_exile_trigger_resolves_exiles_nothing()
     assert_eq!(s.battlefield_permanents_named(0, MERCENARY).len(), 1);
 }
 
-/// A Demonic Ruckus whose target is gone on resolution fizzles: it goes to
-/// the graveyard from the stack and its draw trigger never fires.
-#[test]
-fn demonic_ruckus_fizzles_without_drawing_when_its_target_is_gone() {
-    use crate::support::game::move_card;
-    let mut s = five_color_setup(&["Demonic Ruckus", "Bear Cub", "Lightning Bolt"]);
+/// An Aura whose target disappears goes to the graveyard from the stack,
+/// so its leaves-the-battlefield draw ability never triggers (CR 608.2b).
+fn assert_aura_fizzles_without_drawing(aura: &str, mana: &str) {
+    let mut s = five_color_setup(&[aura, "Bear Cub"]);
     let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
-    s.set_player_mana_pool(0, "1R");
-    cast(&mut s, "Demonic Ruckus");
+    s.set_player_mana_pool(0, mana);
+    cast(&mut s, aura);
     assert!(s.choose_target(Target::Permanent(cub)));
     spend_colorless(&mut s);
     let hand = s.zone_size(0, ZoneType::Hand);
-    let object = s.game().permanent_object(cub).expect("cub object");
-    move_card(&mut s, object, ZoneType::Graveyard);
+    let object = crate::support::inspect::card_of(&s, cub);
+    crate::support::game::move_card(&mut s, object, ZoneType::Graveyard);
     resolve_top(&mut s);
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
-    assert!(s
-        .battlefield_permanents_named(0, "Demonic Ruckus")
-        .is_empty());
+    assert!(s.battlefield_permanents_named(0, aura).is_empty());
 }
 
-/// A Reach for the Sky whose target is gone on resolution fizzles into the
-/// graveyard and never draws.
+#[test]
+fn demonic_ruckus_fizzles_without_drawing_when_its_target_is_gone() {
+    assert_aura_fizzles_without_drawing("Demonic Ruckus", "1R");
+}
+
 #[test]
 fn reach_for_the_sky_fizzles_without_drawing_when_its_target_is_gone() {
-    use crate::support::game::move_card;
-    let mut s = five_color_setup(&["Reach for the Sky", "Craw Wurm"]);
-    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
-    s.set_player_mana_pool(0, "3G");
-    cast(&mut s, "Reach for the Sky");
-    assert!(s.choose_target(Target::Permanent(wurm)));
-    spend_colorless(&mut s);
-    let hand = s.zone_size(0, ZoneType::Hand);
-    let object = s.game().permanent_object(wurm).expect("wurm object");
-    move_card(&mut s, object, ZoneType::Graveyard);
-    resolve_top(&mut s);
-    settle(&mut s);
-    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
-    assert!(s
-        .battlefield_permanents_named(0, "Reach for the Sky")
-        .is_empty());
+    assert_aura_fizzles_without_drawing("Reach for the Sky", "3G");
 }
 
 /// Casting High Noon counts as your one spell that turn, so a second spell
@@ -3918,39 +3873,11 @@ fn at_knifepoint_leaving_after_first_strike_damage_deals_no_second_damage() {
 /// A Vehicle that has attacked stays attacking after losing haste (CR 506.4).
 #[test]
 fn mobile_homestead_keeps_attacking_after_the_mount_leaves() {
-    use crate::support::{game::clear_summoning_sickness, play::attack_with};
     use managym::flow::turn::StepKind;
     let mut s = five_color_setup(&["Mobile Homestead", "Gray Ogre", "Caustic Bronco", "Shock"]);
     let home = s.force_permanent_on_battlefield(0, "Mobile Homestead");
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let bronco = s.force_permanent_on_battlefield(0, "Caustic Bronco");
-    clear_summoning_sickness(&mut s, ogre);
-    crate::support::game::pin_library_top(&mut s, 0, &["Forest"]);
-    let ability = s.game().characteristics(home).activated_abilities.len() - 1;
-    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
-    activate(&mut s, home, ability);
-    for _ in 0..4 {
-        if s.action_space().kind != ActionSpaceKind::LookAndSelect {
-            break;
-        }
-        choose(&mut s, |a| {
-            matches!(a, Action::SelectCard { .. } | Action::PayCost { .. })
-        });
-    }
-    settle(&mut s);
-    s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    attack_with(&mut s, home);
-    for _ in 0..8 {
-        match s.action_space().kind {
-            ActionSpaceKind::LookAndSelect => {
-                choose(&mut s, |a| matches!(a, Action::SelectCard { .. }))
-            }
-            ActionSpaceKind::Modal => {
-                choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }))
-            }
-            _ => break,
-        }
-    }
+    attack_with_homestead(&mut s, home, "Forest");
     settle(&mut s);
     s.set_player_mana_pool(0, "R");
     let shock = force_new_card_in_hand(&mut s, 0, "Shock");
@@ -3998,8 +3925,7 @@ fn emergent_haunting_still_animates_after_a_flashback_cast() {
     assert_eq!(crate::support::inspect::observed(&s, haunting).power, 3);
 }
 
-/// Crew 1 may be activated only once each turn: after the first crewing the
-/// ability is no longer offered, and it returns the next turn.
+/// Crew 1 may be activated only once each turn: another creature remains untapped.
 #[test]
 fn luxurious_locomotive_crews_once_each_turn() {
     use crate::support::game::clear_summoning_sickness;
@@ -4007,10 +3933,8 @@ fn luxurious_locomotive_crews_once_each_turn() {
     let mut s = five_color_unfunded_setup(&["Luxurious Locomotive", "Gray Ogre"]);
     let train = s.force_permanent_on_battlefield(0, "Luxurious Locomotive");
     clear_summoning_sickness(&mut s, train);
-    for _ in 0..2 {
-        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        clear_summoning_sickness(&mut s, ogre);
-    }
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
     let offered = |s: &Scenario| {
         crate::support::inspect::has_action(
             s,
@@ -4018,26 +3942,9 @@ fn luxurious_locomotive_crews_once_each_turn() {
         )
     };
     s.advance_to_active_step(0, StepKind::BeginningOfCombat);
-    let ability = s.game().characteristics(train).activated_abilities.len() - 1;
     assert!(offered(&s));
-    activate(&mut s, train, ability);
-    for _ in 0..8 {
-        if s.action_space().kind != ActionSpaceKind::LookAndSelect {
-            break;
-        }
-        choose(&mut s, |a| {
-            matches!(a, Action::SelectCard { .. } | Action::PayCost { .. })
-        });
-    }
-    settle(&mut s);
-    assert!(
-        !crate::support::inspect::has_action(&s, |a| matches!(
-            a,
-            Action::ActivateAbility { permanent, ability_index, .. }
-                if *permanent == train && *ability_index == ability
-        )),
-        "Crew is once each turn"
-    );
+    crew(&mut s, train, &[ogre]);
+    assert!(!offered(&s), "Crew is once each turn");
 }
 
 /// The Mercenary token's {T}: +1/+0 ability is sorcery-speed only.
@@ -4108,12 +4015,11 @@ fn mystical_tether_needs_its_surcharge_only_when_cast_at_instant_speed() {
 fn abraded_bluffs_pays_real_red_and_white_costs() {
     for (cost, spell) in [("R", "Shock"), ("W", "Savannah Lions")] {
         let mut s = five_color_unfunded_setup(&["Abraded Bluffs", spell]);
-        let bluffs = s.force_permanent_on_battlefield(0, "Abraded Bluffs");
+        s.force_permanent_on_battlefield(0, "Abraded Bluffs");
         let id = force_new_card_in_hand(&mut s, 0, spell);
         s.set_player_mana_pool(0, "");
         s.game_mut().scenario_refresh_priority().unwrap();
         assert!(castable(&mut s, id), "{cost}: Bluffs taps for it");
-        let _ = bluffs;
     }
 }
 
@@ -4207,19 +4113,8 @@ fn luxurious_locomotive_departed_before_its_trigger_resolves_still_counts_crewer
     let train = s.force_permanent_on_battlefield(0, "Luxurious Locomotive");
     clear_summoning_sickness(&mut s, train);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    clear_summoning_sickness(&mut s, ogre);
     s.advance_to_active_step(0, StepKind::BeginningOfCombat);
-    let ability = s.game().characteristics(train).activated_abilities.len() - 1;
-    activate(&mut s, train, ability);
-    for _ in 0..8 {
-        if s.action_space().kind != ActionSpaceKind::LookAndSelect {
-            break;
-        }
-        choose(&mut s, |a| {
-            matches!(a, Action::SelectCard { .. } | Action::PayCost { .. })
-        });
-    }
-    settle(&mut s);
+    crew(&mut s, train, &[ogre]);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, train);
     let card = crate::support::inspect::card_of(&s, train);
@@ -4248,32 +4143,14 @@ fn emergent_haunting_rechecks_its_condition_on_resolution() {
 }
 
 /// An opponent never sees the top card Mobile Homestead looks at, whether it
-/// is a land taken or a nonland left on top.
+/// is a declined land or a nonland left on top.
 #[test]
 fn mobile_homestead_top_card_stays_private_from_the_opponent() {
-    use crate::support::{game::clear_summoning_sickness, play::attack_with};
-    use managym::flow::turn::StepKind;
     for top in ["Forest", "Gray Ogre"] {
         let mut s = five_color_setup(&["Mobile Homestead", "Gray Ogre", "Forest"]);
         let home = s.force_permanent_on_battlefield(0, "Mobile Homestead");
-        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        clear_summoning_sickness(&mut s, home);
-        clear_summoning_sickness(&mut s, ogre);
-        crate::support::game::pin_library_top(&mut s, 0, &[top]);
-        let ability = s.game().characteristics(home).activated_abilities.len() - 1;
-        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
-        activate(&mut s, home, ability);
-        for _ in 0..4 {
-            if s.action_space().kind != ActionSpaceKind::LookAndSelect {
-                break;
-            }
-            choose(&mut s, |a| {
-                matches!(a, Action::SelectCard { .. } | Action::PayCost { .. })
-            });
-        }
-        settle(&mut s);
-        s.advance_to_active_step(0, StepKind::DeclareAttackers);
-        attack_with(&mut s, home);
+        crate::support::game::clear_summoning_sickness(&mut s, home);
+        attack_with_homestead(&mut s, home, top);
         let mut looked = false;
         for _ in 0..20 {
             let obs = managym::agent::observation::Observation::for_player(s.game(), PlayerId(1));

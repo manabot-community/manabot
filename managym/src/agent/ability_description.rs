@@ -1632,6 +1632,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             if matches!(
                 inner.as_ref(),
                 Condition::CastFrom { .. }
+                    | Condition::CastThisTurn { .. }
                     | Condition::TargetMatches { .. }
                     | Condition::AttachedTo { .. }
             ) =>
@@ -1714,16 +1715,25 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             who,
             spell,
             from_hand,
-        } => format!(
-            "{} cast {}{} this turn",
-            match who {
-                Actor::You => "you've",
-                Actor::Opponent => "an opponent has",
-                Actor::AnyPlayer => "a player has",
-            },
-            with_indefinite_article(&predicate_description(spell, "spell")),
-            if *from_hand { " from their hand" } else { "" }
-        ),
+        } => {
+            let subject = match (who, negative) {
+                (Actor::You, false) => "you've",
+                (Actor::You, true) => "you haven't",
+                (Actor::Opponent, false) => "an opponent has",
+                (Actor::Opponent, true) => "no opponent has",
+                (Actor::AnyPlayer, false) => "a player has",
+                (Actor::AnyPlayer, true) => "no player has",
+            };
+            let spell = with_indefinite_article(&predicate_description(spell, "spell"));
+            if *from_hand {
+                format!(
+                    "{subject} cast {spell} from {} hand this turn",
+                    actor_possessive(*who)
+                )
+            } else {
+                format!("{subject} cast {spell} this turn")
+            }
+        }
         Condition::FirstSpellOfGame => "this spell is the first spell you've cast this game".into(),
         Condition::CastAnotherNamedThisGame { named: name } => {
             format!("you've cast another spell named {name} this game")
@@ -1979,20 +1989,6 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
                     with_indefinite_article(&predicate_description(predicate, "permanent"))
                 )
             }
-            Condition::CastThisTurn {
-                who,
-                spell,
-                from_hand,
-            } => format!(
-                "{} cast {}{} this turn",
-                match who {
-                    Actor::You => "you haven't",
-                    Actor::Opponent => "no opponent has",
-                    Actor::AnyPlayer => "no player has",
-                },
-                with_indefinite_article(&predicate_description(spell, "spell")),
-                if *from_hand { " from their hand" } else { "" }
-            ),
             Condition::Compare { .. }
                 if let Some((predicate, 1)) = inner.control_count_threshold() =>
             {
@@ -6964,6 +6960,23 @@ pub(crate) mod value_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cast_origin_agrees_with_the_caster() {
+        let cast = |who| Condition::CastThisTurn {
+            who,
+            spell: CardPredicate::default(),
+            from_hand: true,
+        };
+        assert_eq!(
+            condition_text("this", &Condition::not(cast(Actor::You))),
+            "you haven't cast a spell from your hand this turn"
+        );
+        assert_eq!(
+            condition_text("this", &cast(Actor::Opponent)),
+            "an opponent has cast a spell from their hand this turn"
+        );
+    }
 
     #[test]
     fn mana_symbols_combine_restricted_and_ordinary_pips_in_color_order() {

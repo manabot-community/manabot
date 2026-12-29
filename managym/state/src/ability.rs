@@ -1679,12 +1679,7 @@ pub enum Condition {
     },
 }
 
-/// "You've cast" serializes as its predicate alone, so definitions keep their
-/// identity; only another caster is named beside it.
-fn is_false(flag: &&bool) -> bool {
-    !**flag
-}
-
+/// Keep the predicate-only encoding for unqualified casts by you.
 fn serialize_cast_this_turn<S: serde::Serializer>(
     who: &Actor,
     spell: &CardPredicate,
@@ -1697,8 +1692,8 @@ fn serialize_cast_this_turn<S: serde::Serializer>(
     struct CastBy<'a> {
         who: &'a Actor,
         spell: &'a CardPredicate,
-        #[serde(skip_serializing_if = "is_false")]
-        from_hand: &'a bool,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        from_hand: bool,
     }
 
     if who.is_you() && !from_hand {
@@ -1707,7 +1702,7 @@ fn serialize_cast_this_turn<S: serde::Serializer>(
         CastBy {
             who,
             spell,
-            from_hand,
+            from_hand: *from_hand,
         }
         .serialize(serializer)
     }
