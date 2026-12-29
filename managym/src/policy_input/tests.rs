@@ -15229,9 +15229,15 @@ fn turn_face_up_x_projects_to_both_seats_and_the_policy_input() {
     let theirs = Observation::for_player(&game, PlayerId(1));
     assert!(theirs.action_space.actions.is_empty());
     assert!(theirs.action_space.focus.is_empty());
-    // The card stays hidden from the waiting seat until the X choice resolves
-    // and it is actually turned face up (CR 702.168b).
-    assert!(!theirs.to_json().contains("Aurelia's Vindicator"));
+    // The announced turn-up shows the card to both seats while X is chosen
+    // (CR 702.168e).
+    let definition = default_content_pack()
+        .definition_id("Aurelia's Vindicator")
+        .unwrap();
+    let [permanent] = theirs.opponent_permanents.as_slice() else {
+        panic!("the cloaked permanent is the only opposing permanent");
+    };
+    assert_eq!(permanent.registry_key, definition.0 as i32);
     project(&game).unwrap().admit().unwrap();
     step_offer(&mut game, |a| {
         matches!(a, Action::ChooseMode { mode: 2, .. })

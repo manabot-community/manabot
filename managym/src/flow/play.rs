@@ -6137,7 +6137,11 @@ impl Game {
             player,
             object,
             cost,
-            RootCompletion::TurnFaceUp { object, x },
+            RootCompletion::TurnFaceUp {
+                object,
+                x,
+                turned: false,
+            },
         );
         Ok(())
     }

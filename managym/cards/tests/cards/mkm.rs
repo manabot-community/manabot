@@ -8198,14 +8198,19 @@ mod karlov_creatures_disguise_compositions {
         s.assert_life(0, 23);
     }
 
-    /// CR 603.3d: with no legal target (the opponent has hexproof from Crystal
-    /// Barricade) the trigger is removed, so there is no drain and no life gain.
+    /// CR 608.2b: the trigger is on the stack targeting the opponent; Crystal
+    /// Barricade then gives the player hexproof, the target is illegal, and the
+    /// trigger fizzles with no drain and no life gain.
     #[test]
-    fn alley_assailant_without_a_legal_target_does_nothing_when_turned_up() {
+    fn alley_assailant_trigger_fizzles_when_the_opponent_gains_hexproof() {
         let mut s = board(&["Alley Assailant", "Crystal Barricade"]);
-        s.force_permanent_on_battlefield(1, "Crystal Barricade");
         face_down(&mut s, "Alley Assailant");
         unmask(&mut s, "4BB");
+        while s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+            crate::support::play::target_opponent(&mut s);
+        }
+        assert!(!s.game().state.stack_objects.is_empty());
+        s.force_permanent_on_battlefield(1, "Crystal Barricade");
         settle(&mut s);
         s.assert_life(1, 20);
         s.assert_life(0, 20);
@@ -9220,10 +9225,16 @@ mod karlov_creatures_turn_face_up_counters {
                 .map(|d| &d.decision),
             Some(managym::flow::decision::Decision::OrderReplacement { .. })
         ));
+        // CR 614.1c/708.8: turn-up triggers wait for the counters to commit.
+        assert_eq!(s.game().state.turn.history[0].permanents_turned_face_up, 0);
         let mut totals = Vec::new();
         for pick in 0..2 {
             let mut branch = crate::support::play::fork_stepping(&s, pick);
             settle(&mut branch);
+            assert_eq!(
+                branch.game().state.turn.history[0].permanents_turned_face_up,
+                1
+            );
             let id = branch.battlefield_permanents_named(0, "Bubble Smuggler")[0];
             totals.push(counters_of(&branch, id, CounterKind::PlusOnePlusOne));
         }
@@ -9396,21 +9407,22 @@ mod karlov_creatures_turn_face_up_counters {
         assert_eq!(s.battlefield_permanents_named(0, "").len(), 1);
     }
 
-    /// CR 613.1f: under Unable to Scream Etrata has lost all abilities, so she
-    /// grants no turn-face-up activation to the cloaked creature.
+    /// Unable to Scream on the cloaked creature stops it turning face up
+    /// (CR 101.2); Etrata, entering later, still grants the exile-and-cast
+    /// ability (CR 613.7), which exiles the creature and offers a free cast.
     #[test]
-    fn etrata_under_unable_to_scream_grants_no_turn_face_up_ability() {
+    fn etrata_exiles_a_cloaked_creature_under_unable_to_scream() {
         let mut s = board(&["Etrata, Deadly Fugitive", "Unable to Scream", "Hill Giant"]);
-        let etrata = s.force_permanent_on_battlefield(0, "Etrata, Deadly Fugitive");
-        let (_, id) = cloak(&mut s, "Hill Giant");
-        crate::support::play::enchant_with(&mut s, "Unable to Scream", "U", etrata);
-        s.set_player_mana_pool(0, "2UB");
-        s.game_mut().scenario_refresh_priority().unwrap();
-        assert!(!s
-            .action_space()
-            .actions
-            .iter()
-            .any(|a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == id)));
+        let (object, id) = cloak(&mut s, "Hill Giant");
+        crate::support::play::enchant_with(&mut s, "Unable to Scream", "U", id);
+        s.force_permanent_on_battlefield(0, "Etrata, Deadly Fugitive");
+        turn_up_with_etrata(&mut s, id);
+        settle(&mut s);
+        assert!(s.game().state.permanent_of(object).is_none());
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, object),
+            Some(managym::state::zone::ZoneType::Exile)
+        );
     }
 
     /// CR 616.1 through the resolving-effect path: Etrata's granted ability turns

@@ -2518,13 +2518,27 @@ impl Game {
         }
     }
 
-    /// CR 708.8, 603.2. Check triggers on the revealed face, with the
-    /// permanent's identity and continuous effects intact.
+    /// CR 708.8, 603.2: turn face up and collect its "as this is turned face
+    /// up" counters; triggers wait for `finish_turn_face_up` once they commit.
     pub(super) fn turn_permanent_face_up(
         &mut self,
         object: ObjectId,
         by: PlayerId,
         x: u8,
+        counters: &mut Vec<ProposedEvent>,
+    ) -> bool {
+        let turned = self.begin_turn_face_up(object, counters);
+        if turned {
+            self.finish_turn_face_up(object, by, x);
+        }
+        turned
+    }
+
+    /// CR 708.8: the face-up half. Identity and continuous effects stay
+    /// intact; counter placements go to the caller's batch (CR 614.1c).
+    pub(super) fn begin_turn_face_up(
+        &mut self,
+        object: ObjectId,
         counters: &mut Vec<ProposedEvent>,
     ) -> bool {
         let Some(id) = self.state.permanent_of(object) else {
@@ -2551,6 +2565,14 @@ impl Game {
         self.renew_permanent_timestamp(id);
         self.refresh_control();
         self.turned_face_up_counters(id, counters);
+        true
+    }
+
+    /// CR 603.2: check triggers on the revealed face once its counters are on.
+    pub(super) fn finish_turn_face_up(&mut self, object: ObjectId, by: PlayerId, x: u8) {
+        let Some(id) = self.state.permanent_of(object) else {
+            return;
+        };
         super::turn::saturating_bump(
             &mut self
                 .state
@@ -2563,7 +2585,6 @@ impl Game {
             by,
             x,
         });
-        true
     }
 
     /// "As this is turned face up, put counters on it" (CR 614.1c, 708.8):

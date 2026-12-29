@@ -3224,6 +3224,7 @@ impl Game {
                     RootCompletion::TurnFaceUp {
                         object: *object,
                         x: 0,
+                        turned: false,
                     },
                 )
             }

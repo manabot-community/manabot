@@ -178,6 +178,9 @@ pub enum RootCompletion {
         /// The announced X of the turn-up cost (CR 702.37e); 0 without {X}.
         #[serde(skip_serializing_if = "crate::state::is_zero")]
         x: u8,
+        /// Turned up; its counter batch commits before triggers (CR 614.1c).
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        turned: bool,
     },
     /// CR 116.2k: the paid special action unlocks this Room's door.
     UnlockDoor {
@@ -3408,20 +3411,27 @@ impl Game {
                 self.complete_companion(frame.actor, card);
                 return Ok(None);
             }
-            RootCompletion::TurnFaceUp { object, x } => {
+            RootCompletion::TurnFaceUp { object, x, turned } => {
                 let mut counters = Vec::new();
-                if self.turn_permanent_face_up(object, frame.actor, x, &mut counters) {
+                let turned = turned || self.begin_turn_face_up(object, &mut counters);
+                if !counters.is_empty() {
+                    // Competing counter modifiers suspend on this frame
+                    // (CR 616.1); triggers follow the committed batch.
+                    frame.batch = Some(self.event_batch(EventBinding::None, counters));
+                    frame.root = RootCompletion::TurnFaceUp {
+                        object,
+                        x,
+                        turned: true,
+                    };
+                    return Ok(Some(frame));
+                }
+                if turned {
+                    self.finish_turn_face_up(object, frame.actor, x);
                     self.process_game_events();
                 }
                 self.complete_announcement(Announcement::TurnFaceUp);
                 self.state.priority_mut().on_non_pass_action();
-                if counters.is_empty() {
-                    return Ok(None);
-                }
-                // Competing counter modifiers suspend on this frame (CR 616.1).
-                frame.batch = Some(self.event_batch(EventBinding::None, counters));
-                frame.root = RootCompletion::Continue;
-                return Ok(Some(frame));
+                return Ok(None);
             }
             RootCompletion::UnlockDoor { object, door } => {
                 if let Ok(permanent) = self.lookup_current_permanent(object) {
