@@ -1,0 +1,24 @@
+s3check 145 matched
+s3-steps 1 matched
+s3-search 4 matched
+s3repeat 160 matched
+s3baseline mkm-incinerator-auto x [140.33, 428.92, 1255.79]
+s3baseline mkm-incinerator x [53.65, 33.73, 55.33]
+s3baseline mkm-incinerator evidence [26.06, 34.44, 53.67]
+s3baseline mkm-codebreaker-fixed disguise [19.5, 40.92, 98.37]
+s3baseline mkm-codebreaker-fixed priority [25.33, 57.42, 138.46]
+s3baseline mkm-codebreaker disguise [19.73, 43.5, 102.38]
+s3baseline mkm-codebreaker priority [26.25, 59.19, 141.92]
+s3repeat mkm-incinerator-auto x [112.79, 306.48, 713.46]
+s3repeat mkm-incinerator x [21.6, 29.1, 45.27]
+s3repeat mkm-incinerator evidence [21.69, 29.42, 44.98]
+s3repeat mkm-codebreaker-fixed disguise [19.25, 40.48, 95.4]
+s3repeat mkm-codebreaker-fixed priority [24.19, 50.25, 116.08]
+s3repeat mkm-codebreaker disguise [19.33, 41.98, 100.67]
+s3repeat mkm-codebreaker priority [24.38, 51.77, 119.65]
+stressalloc mkm-incinerator-auto x [(262389, 766), (926157, 1828), (3175941, 3804)]
+stressalloc mkm-incinerator x [(42232, 159), (68304, 205), (121392, 296)]
+stressalloc mkm-incinerator evidence [(41955, 164), (68027, 210), (121306, 302)]
+s3alloc mkm-incinerator-auto x [(248520, 707), (866592, 1547), (2969688, 2799)]
+s3alloc mkm-incinerator x [(41251, 155), (66555, 197), (117723, 279)]
+s3alloc mkm-incinerator evidence [(40953, 159), (66203, 197), (117370, 279)]

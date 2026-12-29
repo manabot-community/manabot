@@ -1,0 +1,94 @@
+   Compiling managym-state v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/847c09-mkm-6-murders/managym/state)
+    Finished `test` profile [optimized + debuginfo] target(s) in 10.74s
+  Executable unittests src/lib.rs (managym/target/debug/deps/managym_state-60228644548f3859)
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.07s
+     Running unittests src/lib.rs (managym/target/debug/deps/managym_state-60228644548f3859)
+
+running 6 tests
+test effect::effect_records_tests::expiring_player_effects_preserves_other_seats_and_forks ... ok
+test effect::effect_records_tests::departures_one_by_one_edit_an_owned_table_like_a_rebuild ... ok
+test effect::effect_records_tests::fork_writes_do_not_reach_the_source ... ok
+test effect::effect_records_tests::retaining_everything_keeps_the_shared_table ... ok
+test effect::effect_records_tests::retaining_nothing_equals_default ... ok
+test effect::effect_records_tests::turn_start_without_matching_records_keeps_the_shared_table ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 92 filtered out; finished in 0.00s
+
+   Compiling managym-state v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/847c09-mkm-6-murders/managym/state)
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/847c09-mkm-6-murders/managym/cards)
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/847c09-mkm-6-murders/managym/src)
+    Finished `test` profile [optimized + debuginfo] target(s) in 3m 52s
+  Executable unittests lib.rs (managym/target/debug/deps/managym_engine-fa2d63fd2ad22a2f)
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.07s
+     Running unittests lib.rs (managym/target/debug/deps/managym_engine-fa2d63fd2ad22a2f)
+
+running 5 tests
+test flow::mana::tests::channel_shares_life_with_phyrexian_mana ... ok
+test flow::mana::tests::manual_payment::coupled_boards::channel_and_phyrexian_payment_can_be_chosen_in_either_order ... ok
+test flow::mana::tests::manual_payment::coupled_boards::channel_x_and_pinned_payments_match_exact_witnesses ... ok
+test flow::resolution::resolution_tests::a_library_reveal_names_every_watched_occurrence_of_only_that_object ... ok
+test flow::mana::tests::manual_payment::coupled_boards::channel_funds_a_mana_fee_before_the_saved_caller ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1794 filtered out; finished in 0.07s
+
+   Compiling managym-state v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/847c09-mkm-6-murders/managym/state)
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/847c09-mkm-6-murders/managym/src)
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/847c09-mkm-6-murders/managym/cards)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/847c09-mkm-6-murders/managym)
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/847c09-mkm-6-murders/managym/tests/support)
+    Finished `test` profile [optimized + debuginfo] target(s) in 2m 19s
+  Executable tests/m.rs (managym/target/debug/deps/m-27732990c331867b)
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.08s
+     Running tests/m.rs (managym/target/debug/deps/m-27732990c331867b)
+
+running 15 tests
+test mkm::axebane_ferox::evidence_preserves_order_and_allows_extra_cards_after_four ... ok
+test mkm::disguise_creatures::codebreaker_copies_reprice_at_each_priority_and_charge_the_selected_copy ... ok
+test mkm::disguise_creatures::codebreaker_with_an_empty_hand_still_draws_three ... ok
+test mkm::axebane_ferox::evidence_rejects_reserved_and_opponents_cards_after_many_picks ... ok
+test mkm::fugitive_codebreaker_disguise_cost::a_cloaked_codebreaker_turns_up_for_its_unreduced_mana_cost_even_after_dress_down ... ok
+test mkm::fugitive_codebreaker_disguise_cost::only_own_instants_and_sorceries_count ... ok
+test mkm::fugitive_codebreaker_disguise_cost::the_reduction_cannot_remove_the_colored_mana ... ok
+test mkm::fugitive_codebreaker_disguise_cost::three_instants_reduce_the_disguise_cost_by_three ... ok
+test mkm::incinerator_of_the_guilty::declining_collects_no_evidence ... ok
+test mkm::incinerator_of_the_guilty::declining_evidence_fires_no_collect_evidence_trigger ... ok
+test mkm::incinerator_of_the_guilty::collecting_zero_evidence_fires_collect_evidence_triggers ... ok
+test mkm::incinerator_of_the_guilty::evidence_x_damages_the_damaged_players_planeswalkers ... ok
+test mkm::incinerator_of_the_guilty::evidence_x_deals_x_to_the_damaged_players_creatures_only ... ok
+test mkm::incinerator_of_the_guilty::evidence_x_of_zero_exiles_nothing_and_deals_no_damage ... ok
+test mkm::incinerator_of_the_guilty::evidence_x_kills_the_three_toughness_creature_at_three ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 2246 filtered out; finished in 0.09s
+
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/847c09-mkm-6-murders/managym/src)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/847c09-mkm-6-murders/managym)
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/847c09-mkm-6-murders/managym/tests/support)
+    Finished `test` profile [optimized + debuginfo] target(s) in 1m 46s
+  Executable tests/interchangeable.rs (managym/target/debug/deps/interchangeable-b735da684e9ead76)
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.12s
+     Running tests/interchangeable.rs (managym/target/debug/deps/interchangeable-b735da684e9ead76)
+
+running 20 tests
+test convoke_with_four_identical_tokens_folds_to_one_waterbend_tap ... ok
+test cost_component_sacrifice_and_delve_fold_with_aliases ... ok
+test declare_blocker_offer_source_and_aliases_name_folded_attackers ... ok
+test declare_blockers_folds_identical_attackers_and_declined_blockers ... ok
+test foretell_folds_with_aliases ... ok
+test discard_one_from_two_identical_cards_folds_and_skips_when_trivial ... ok
+test hand_play_land_and_cast_spell_fold_with_aliases ... ok
+test graveyard_activations_fold_only_when_readable_history_matches ... ok
+test history_folding_is_independent_of_a_closed_opposing_roster ... ok
+test learn_folds_hand_discards_and_sideboard_lessons_via_entry_object ... ok
+test manual_payment_eight_forests_and_one_mountain_folds_to_two_taps ... ok
+test london_mulligan_bottom_putting_folds_duplicates_and_skips_seven_identical ... ok
+test manual_payment_kyoshi_village_plus_three_plains_folds_to_three_offers_with_aliases ... ok
+test priority_all_floats_eight_forests_folds_to_one_tap_with_seven_aliases ... ok
+test many_targets_with_distinct_counters_fold_like_the_pairwise_predicate ... ok
+test revealed_hand_folding_hides_opponent_drawn_this_turn ... ok
+test select_card_decision_and_zone_gates_block_disallowed_folding ... ok
+test self_gated_trigger_grants_fold_until_their_views_differ ... ok
+test twins_fold_when_both_spent_their_once_each_turn_activation ... ok
+test revealed_hand_folded_offer_replays_after_cold_restore ... ok
+
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 25 filtered out; finished in 0.31s
+
