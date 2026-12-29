@@ -8702,10 +8702,12 @@ fn breeches_declining_the_sacrifice_skips_the_flip_and_counts_earlier_spells() {
     assert_eq!(cast, 2);
 }
 
-/// Cactarantula (ruling 6ec76c): an opposing spell targeting it draws a card; ordering before the spell is not asserted.
+/// Cactarantula (ruling 6ec76c): the draw trigger goes above the targeting spell, so the card is
+/// drawn while the spell is still on the stack and no longer depends on that spell resolving.
 #[test]
 fn cactarantula_draws_when_an_opposing_spell_targets_it() {
-    use crate::support::play::settle_answering_may;
+    use crate::support::play::choose_mode;
+    use managym::agent::action::ActionSpaceKind;
     let mut s = five_color_unfunded_setup(&["Cactarantula", "Lightning Bolt"]);
     let spider = s.force_permanent_on_battlefield(0, "Cactarantula");
     let before = crate::support::inspect::hand(&s, 0).len();
@@ -8714,8 +8716,21 @@ fn cactarantula_draws_when_an_opposing_spell_targets_it() {
     s.set_player_mana_pool(1, "R");
     cast_card(&mut s, bolt);
     assert!(s.choose_target(Target::Permanent(spider)));
-    settle_answering_may(&mut s, true);
+    for _ in 0..20 {
+        if s.action_space().kind == ActionSpaceKind::Modal {
+            choose_mode(&mut s, 0);
+        }
+        if crate::support::inspect::hand(&s, 0).len() > before {
+            break;
+        }
+        s.pass_priority();
+    }
     assert_eq!(crate::support::inspect::hand(&s, 0).len(), before + 1);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "the draw resolved while Lightning Bolt was still on the stack"
+    );
 }
 
 /// Beastbond Outcaster: the trigger rechecks on resolution (ruling c74f8ed3243e).

@@ -2272,6 +2272,7 @@ mod archangel_of_tithes {
             "Llanowar Elves",
             "Wind Drake",
             "Boggart Brute",
+            "Invasion of Gobakhan",
         ])
     }
 
@@ -2332,6 +2333,18 @@ mod archangel_of_tithes {
         to_attack(&mut s);
         assert_eq!(offers(&s), vec![None], "no mana pays for any attack");
 
+        // CR 506.2: a battle isn't a player or planeswalker, so it is untaxed.
+        let mut s = board();
+        s.force_permanent_on_battlefield(1, ARCHANGEL);
+        let siege = crate::support::play::enter_and_settle(&mut s, "Invasion of Gobakhan");
+        creature(&mut s, 0, "Gray Ogre");
+        to_attack(&mut s);
+        assert!(
+            offers(&s).contains(&Some(AttackTarget::Permanent(siege))),
+            "the battle can be attacked without paying"
+        );
+        assert!(!offers(&s).contains(&PLAYER), "the player stays taxed");
+
         let mut s = board();
         let archangel_id = s.force_permanent_on_battlefield(1, ARCHANGEL);
         let walker = s.force_permanent_on_battlefield(1, CHANDRA);
@@ -2363,16 +2376,17 @@ mod archangel_of_tithes {
         let _ = (archangel, archangel_id);
     }
 
-    /// Ruling ee51f5021031: a creature that attacks each combat if able may
-    /// stay home when every defender is taxed and nothing pays.
+    /// Ruling ee51f5021031: an untapped creature that attacks each combat if
+    /// able, with mana available to pay, may still stay home: it is never
+    /// required to pay the tax (CR 508.1d).
     #[test]
     fn archangel_of_tithes_excuses_a_creature_that_must_attack() {
         let mut s = board();
         s.force_permanent_on_battlefield(1, ARCHANGEL);
-        let elves = creature(&mut s, 0, "Llanowar Elves");
+        let ogre = creature(&mut s, 0, "Gray Ogre");
         until_end_of_turn(
             &mut s,
-            elves,
+            ogre,
             Modification::GrantStatic(Box::new(StaticAbility::Restriction(StaticRestriction {
                 any_zone: false,
                 kind: Restriction::AttacksEachCombat,
@@ -2380,18 +2394,11 @@ mod archangel_of_tithes {
                 unless: None,
             }))),
         );
-        // The Elves tap for {G} to pay, so it must attack when it can.
-        s.game_mut().state.permanents[elves]
-            .as_mut()
-            .unwrap()
-            .tapped = true;
-        let ogre = creature(&mut s, 0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Forest");
         to_attack(&mut s);
-        assert_eq!(
-            offers(&s),
-            vec![None],
-            "{ogre:?} can't pay, Elves is excused"
-        );
+        let offered = offers(&s);
+        assert!(offered.contains(&PLAYER), "{{1}} pays for the attack");
+        assert!(offered.contains(&None), "the Ogre may decline to attack");
     }
 
     fn attacking_archangel(s: &mut Scenario) -> PermanentId {
@@ -2463,7 +2470,7 @@ mod archangel_of_tithes {
     #[test]
     fn archangel_of_tithes_leaves_blockers_unoffered_without_mana() {
         let mut s = board();
-        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Wind Drake");
         let archangel = creature(&mut s, 0, ARCHANGEL);
         s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
         attack_with(&mut s, archangel);
