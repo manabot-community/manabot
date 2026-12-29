@@ -3276,7 +3276,7 @@
                 "min": 2,
                 "max": 2
               },
-              "effects": [{"effect": "ExchangeControl", "what": "AllTargets"}]
+              "effects": [{"effect": "ExchangeControl", "what": "Targets"}]
             }
           ],
           [
@@ -3287,7 +3287,7 @@
                 "min": 2,
                 "max": 2
               },
-              "effects": [{"effect": "ExchangeControl", "what": "AllTargets"}]
+              "effects": [{"effect": "ExchangeControl", "what": "Targets"}]
             }
           ],
           [
@@ -3298,7 +3298,7 @@
                 "min": 2,
                 "max": 2
               },
-              "effects": [{"effect": "ExchangeControl", "what": "AllTargets"}]
+              "effects": [{"effect": "ExchangeControl", "what": "Targets"}]
             }
           ]
         ],

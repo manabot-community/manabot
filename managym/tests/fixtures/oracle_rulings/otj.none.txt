@@ -8,3 +8,7 @@ otj.bucolic_ranch
 otj.vraska_joins_up
 otj.ferocification
 otj.gold_pan
+otj.badlands_revival
+otj.binding_negotiation
+otj.form_a_posse
+otj.map_the_frontier
