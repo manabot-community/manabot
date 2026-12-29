@@ -4506,9 +4506,13 @@ fn neutralize_the_guards_shrinks_their_creatures_and_surveils() {
 /// resolves, exiles the top card so you may play it through your next turn.
 #[test]
 fn outlaws_fury_exiles_the_top_card_only_with_an_outlaw() {
-    for outlaw in [false, true] {
+    // An outlaw card in hand is not an outlaw (ruling: battlefield only).
+    for (outlaw, in_hand) in [(false, false), (false, true), (true, false)] {
         let mut s = five_color_setup(&["Outlaws' Fury", "Gray Ogre", "Swab Goblin", "Forest"]);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        if in_hand {
+            s.force_card_in_hand(0, "Swab Goblin");
+        }
         if outlaw {
             s.force_permanent_on_battlefield(0, "Swab Goblin");
         }
@@ -4519,7 +4523,7 @@ fn outlaws_fury_exiles_the_top_card_only_with_an_outlaw() {
         assert_eq!(
             zone_of(&s, now(&s, top)) == Some(ZoneType::Exile),
             outlaw,
-            "outlaw={outlaw}"
+            "outlaw={outlaw} in_hand={in_hand}"
         );
     }
 }
@@ -4527,9 +4531,12 @@ fn outlaws_fury_exiles_the_top_card_only_with_an_outlaw() {
 /// Take the Fall gives -4/-0 with an outlaw and -1/-0 without, then draws.
 #[test]
 fn take_the_fall_shrinks_power_by_more_with_an_outlaw() {
-    for (outlaw, expected) in [(false, 4), (true, 1)] {
+    for (outlaw, in_hand, expected) in [(false, false, 4), (false, true, 4), (true, false, 1)] {
         let mut s = five_color_setup(&["Take the Fall", "Autarch Mammoth", "Swab Goblin"]);
         let mammoth = s.force_permanent_on_battlefield(1, "Autarch Mammoth");
+        if in_hand {
+            s.force_card_in_hand(0, "Swab Goblin");
+        }
         if outlaw {
             s.force_permanent_on_battlefield(0, "Swab Goblin");
         }
@@ -4796,6 +4803,25 @@ fn bovine_intervention_indestructible_still_makes_ox_and_fizzle_makes_none() {
     settle(&mut s);
     assert!(s.battlefield_permanents_named(0, "Ox Token").is_empty());
     assert!(s.battlefield_permanents_named(1, "Ox Token").is_empty());
+
+    // A legal but indestructible target survives and still yields the Ox.
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+    };
+    let mut s = five_color_setup(&["Bovine Intervention", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+    );
+    cast(&mut s, "Bovine Intervention");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(1, "Ox Token").len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Ox Token").is_empty());
 }
 
 /// CR 608.2b: Consuming Ashes does nothing, and so never surveils, once its
