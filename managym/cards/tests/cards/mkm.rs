@@ -11804,6 +11804,55 @@ mod karlov_creatures_part3_choices {
     }
 }
 
+/// Pompous Gadabout: "This creature can't be blocked by creatures that don't
+/// have a name" (CR 201.2a, 708.2a); rulings 98107a40936b, 157ffc32ba05.
+mod pompous_gadabout {
+    use super::board;
+    use crate::support::{
+        game::clear_summoning_sickness, inspect::library_card, play::attack_with,
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::{card::Keyword, game_object::PlayerId};
+
+    #[test]
+    fn a_face_down_creature_cannot_block_it_but_a_named_one_can() {
+        let mut s = board(&["Pompous Gadabout", "Gray Ogre", "Gray Ogre"]);
+        let gadabout = s.force_permanent_on_battlefield(0, "Pompous Gadabout");
+        let named = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let hidden_card = library_card(&s, 1, "Gray Ogre");
+        let hidden = s.game_mut().manifest(hidden_card, PlayerId(1));
+        let hidden = s.game().lookup_current_permanent(hidden).unwrap();
+        clear_summoning_sickness(&mut s, gadabout);
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, gadabout);
+        let blocks = crate::walk_block_declaration(&mut s);
+        assert!(blocks
+            .iter()
+            .any(|(id, targets)| *id == named && targets.contains(&gadabout)));
+        assert!(blocks
+            .iter()
+            .all(|(id, targets)| *id != hidden || !targets.contains(&gadabout)));
+    }
+
+    #[test]
+    fn it_has_hexproof_only_during_its_controllers_turn() {
+        let mut s = board(&["Pompous Gadabout"]);
+        let gadabout = s.force_permanent_on_battlefield(0, "Pompous Gadabout");
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        assert!(s
+            .game()
+            .characteristics(gadabout)
+            .keywords
+            .has(Keyword::Hexproof));
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert!(!s
+            .game()
+            .characteristics(gadabout)
+            .keywords
+            .has(Keyword::Hexproof));
+    }
+}
+
 /// Lumbering Laundry: "{2}: Until end of turn, you may look at face-down
 /// creatures you don't control any time" (CR 708.5, 611.2c).
 mod lumbering_laundry {

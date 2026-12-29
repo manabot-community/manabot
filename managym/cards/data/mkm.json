@@ -6117,6 +6117,26 @@
     "text_box": "When this artifact enters, look at the top four cards of your library. Put two of them into your hand and the rest into your graveyard. You lose 2 life.\n{2}, {T}, Collect evidence 3: Each opponent loses 3 life unless they discard a card or sacrifice a creature. (To collect evidence 3, exile cards with total mana value 3 or greater from your graveyard.)"
   },
   {
+    "key": "mkm.pompous_gadabout",
+    "scryfall_id": "6d803b93-c1df-4a02-9dbb-d347c841d4d7",
+    "name": "Pompous Gadabout",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Citizen"],
+    "power": 4,
+    "toughness": 2,
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": "YourTurn",
+        "modifications": [{"AddKeywords": ["hexproof"]}]
+      },
+      {"BlockRestriction": {"CantBeBlockedBy": {"no_name": true, "card_type": "Creature"}}}
+    ],
+    "text_box": "During your turn, this creature has hexproof.\nThis creature can't be blocked by creatures that don't have a name."
+  },
+  {
     "key": "mkm.presumed_dead",
     "scryfall_id": "4dd64e5c-ea0b-4ea0-aba3-88e7e96ac7ba",
     "name": "Presumed Dead",

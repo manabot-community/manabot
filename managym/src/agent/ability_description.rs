@@ -2234,6 +2234,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         play_keyword,
         cast_with,
         even_mana_value,
+        no_name,
         supertype,
         any_of,
         none_of,
@@ -2474,6 +2475,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if *even_mana_value {
         terms.push("with even mana value".into());
+    }
+    if *no_name {
+        terms.push("that doesn't have a name".into());
     }
     if *has_x_in_mana_cost {
         terms.push("with {X} in its mana cost".into());
