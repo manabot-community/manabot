@@ -2674,6 +2674,38 @@
     "text_box": "Flash\nEnchant creature\nWhen this Aura enters, enchanted creature gains hexproof until end of turn.\nEnchanted creature gets +1/+0 and has flying."
   },
   {
+    "key": "mkm.faerie_snoop",
+    "scryfall_id": "20267dab-8898-4b44-8ef4-8a239967662c",
+    "name": "Faerie Snoop",
+    "mana_cost": "{1}{U}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Detective"],
+    "power": 1,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "TurnedFaceUp", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 2},
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Hand"},
+                {"effect": "Move", "what": "Unselected", "to": "Graveyard"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Disguise": "{1}{U/B}{U/B}"}],
+    "text_box": "Flying\nDisguise {1}{U/B}{U/B} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)\nWhen this creature is turned face up, look at the top two cards of your library. Put one into your hand and the other into your graveyard."
+  },
+  {
     "key": "mkm.fanatical_strength",
     "scryfall_id": "28ee8b5b-ab55-4a26-9491-a0dc20cf54c8",
     "name": "Fanatical Strength",
@@ -2819,6 +2851,83 @@
     }
   },
   {
+    "key": "mkm.flourishing_bloom_kin",
+    "scryfall_id": "5ddcb31e-9301-44f1-b138-0573fbf56a47",
+    "name": "Flourishing Bloom-Kin",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Plant", "Elemental"],
+    "power": 0,
+    "toughness": 0,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "TurnedFaceUp", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {"subtype": "Forest"},
+              "max": 1,
+              "effects": [
+                {"effect": "Reveal", "what": "Selected"},
+                {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"subtype": "Forest"},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Reveal", "what": "Selected"},
+                    {"effect": "Move", "what": "Selected", "to": "Hand"}
+                  ]
+                },
+                "ShuffleLibrary"
+              ],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtype": "Forest"
+                  }
+                }
+              },
+              "toughness": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtype": "Forest"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {"Disguise": "{4}{G}"}
+    ],
+    "text_box": "This creature gets +1/+1 for each Forest you control.\nDisguise {4}{G}\nWhen this creature is turned face up, search your library for up to two Forest cards and reveal them. Put one of them onto the battlefield tapped and the other into your hand, then shuffle."
+  },
+  {
     "key": "mkm.forensic_gadgeteer",
     "scryfall_id": "97d08a15-e61c-4421-a541-c68a4f87cb74",
     "name": "Forensic Gadgeteer",
@@ -2887,6 +2996,43 @@
       }
     ],
     "text_box": "{T}: Untap another target permanent you control.\n{T}, Collect evidence 3: Tap target creature you don't control. (To collect evidence 3, exile cards with total mana value 3 or greater from your graveyard.)"
+  },
+  {
+    "key": "mkm.forum_familiar",
+    "scryfall_id": "b06a243d-acc8-42cd-926c-98a4cc96ab21",
+    "name": "Forum Familiar",
+    "mana_cost": "{W}",
+    "types": ["Creature"],
+    "subtypes": ["Cat"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "TurnedFaceUp", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "source_relation": "Other"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Hand"},
+                {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Disguise": "{1}{W}"}],
+    "text_box": "Disguise {1}{W} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)\nWhen this creature is turned face up, return another target permanent you control to its owner's hand and put a +1/+1 counter on this creature."
   },
   {
     "key": "mkm.furtive_courier",
@@ -2963,6 +3109,32 @@
         }
       }
     }
+  },
+  {
+    "key": "mkm.gadget_technician",
+    "scryfall_id": "3b489a54-ee43-4962-be7b-16e0e28800e0",
+    "name": "Gadget Technician",
+    "mana_cost": "{2}{U}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Artificer"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.thopter_1_1_c_flying", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "TurnedFaceUp", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.thopter_1_1_c_flying", "count": 1}]
+        }
+      }
+    ],
+    "statics": [{"Disguise": "{U/R}{U/R}"}],
+    "text_box": "When this creature enters or is turned face up, create a 1/1 colorless Thopter artifact creature token with flying.\nDisguise {U/R}{U/R} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)"
   },
   {
     "key": "mkm.galvanize",
@@ -3203,6 +3375,46 @@
     "text_box": "Reach\nWhen this creature enters, distribute three +1/+1 counters among one, two, or three target creatures, then you gain life equal to the greatest toughness among creatures you control."
   },
   {
+    "key": "mkm.granite_witness",
+    "scryfall_id": "daee9d98-f8c6-4980-8f23-c6c636b69430",
+    "name": "Granite Witness",
+    "mana_cost": "{2}{W}{U}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Gargoyle", "Detective"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["flying", "vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "TurnedFaceUp", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ChooseOne",
+                  "options": [
+                    [{"effect": "Tap", "what": "Target"}],
+                    [{"effect": "Untap", "what": "Target"}],
+                    []
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Disguise": "{W/U}{W/U}"}],
+    "text_box": "Flying, vigilance\nDisguise {W/U}{W/U} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)\nWhen this creature is turned face up, you may tap or untap target creature."
+  },
+  {
     "key": "mkm.gravestone_strider",
     "scryfall_id": "1f952d8d-c089-432c-822a-8ef1e605ae38",
     "name": "Gravestone Strider",
@@ -3242,6 +3454,53 @@
       }
     ],
     "text_box": "{1}: Add one mana of any color. Activate only once each turn.\n{2}, Exile this card from your graveyard: Exile target card from a graveyard."
+  },
+  {
+    "key": "mkm.greenbelt_radical",
+    "scryfall_id": "88e62346-cc62-4938-970c-b56beeb79fa6",
+    "name": "Greenbelt Radical",
+    "mana_cost": "{3}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Centaur", "Citizen"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "TurnedFaceUp", "subject": "This"},
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "kind": "plus_one_plus_one",
+              "amount": 1
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"AddKeywords": ["trample"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Disguise": "{5}{G}{G}"}],
+    "text_box": "Disguise {5}{G}{G} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)\nWhen this creature is turned face up, put a +1/+1 counter on each creature you control. Creatures you control gain trample until end of turn."
   },
   {
     "key": "mkm.griffnaut_tracker",
@@ -3590,6 +3849,45 @@
       }
     ],
     "text_box": "When this creature enters, return up to one other target creature to its owner's hand. If you controlled it, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
+  },
+  {
+    "key": "mkm.hunted_bonebrute",
+    "scryfall_id": "a4ca0e10-8b7c-4ce2-888b-752fc909757a",
+    "name": "Hunted Bonebrute",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Skeleton", "Beast"],
+    "power": 6,
+    "toughness": 2,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "ForPlayer",
+                  "player": "Target",
+                  "effects": [{"effect": "CreateToken", "token": "token.dog_1_1_w", "count": 2}]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "LoseLife", "player": "EachOpponent", "amount": 3}]
+        }
+      }
+    ],
+    "statics": [{"Disguise": "{1}{B}"}],
+    "text_box": "Menace\nWhen this creature enters, target opponent creates two 1/1 white Dog creature tokens.\nWhen this creature dies, each opponent loses 3 life.\nDisguise {1}{B}"
   },
   {
     "key": "mkm.hustle_bustle",
@@ -4058,6 +4356,58 @@
       }
     ],
     "text_box": "Whenever you cast an instant or sorcery spell, choose one —\n• That spell gains deathtouch and lifelink.\n• Create a 2/2 red Imp creature token with \"When this token dies, it deals 2 damage to each opponent.\""
+  },
+  {
+    "key": "mkm.karlov_watchdog",
+    "scryfall_id": "79cfb366-ae2a-4b3d-9a80-383a32db1509",
+    "name": "Karlov Watchdog",
+    "mana_cost": "{3}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Dog"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "per": "Batch",
+            "attackers": {"AtLeast": 3}
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": {"Matching": {"whose": {"controlled_by": "Opponent"}}},
+        "kind": "CantTurnFaceUp",
+        "unless": {"Not": "YourTurn"}
+      }
+    ],
+    "text_box": "Vigilance\nPermanents your opponents control can't be turned face up during your turn.\nWhenever you attack with three or more creatures, creatures you control get +1/+1 until end of turn."
   },
   {
     "key": "mkm.kaya_spirits_justice",

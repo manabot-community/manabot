@@ -9709,3 +9709,213 @@ fn izoni_collects_evidence_for_spiders_and_sacrifices_four_tokens() {
     assert_eq!(hand(&s, 0).len(), cards + 2);
     assert_eq!(s.life(0), life + 2);
 }
+
+/// Murders at Karlov Manor Disguise creatures: each is cast face down for {3}
+/// (CR 702.168a) and its "turned face up" ability fires when the special
+/// action turns it up (CR 708.8).
+mod disguise_creatures {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, pin_library_top, put_onto_battlefield, Scenario},
+        inspect::{counters, hand, now},
+        play::{cast_profile, resolve_everything, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{
+            card::SpellProfile,
+            game_object::{ObjectId, PermanentId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    fn face_down(s: &mut Scenario, name: &str) -> (ObjectId, PermanentId) {
+        let card = move_to_hand(s, name);
+        s.set_player_mana_pool(0, "3");
+        cast_profile(s, card, SpellProfile::FaceDown);
+        spend_colorless(s);
+        settle(s);
+        let object = now(s, card);
+        let permanent = s.game().state.permanent_of(object).expect("entered");
+        (object, permanent)
+    }
+
+    fn turn_up(s: &mut Scenario, pool: &str) {
+        s.set_player_mana_pool(0, pool);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::TurnFaceUp { .. }))
+            .expect("turn face up offered");
+        s.step_action(index);
+        while s.action_space().kind == ActionSpaceKind::PayOrNot {
+            let pay = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::PayCost { .. }))
+                .expect("a payment");
+            s.step_action(pay);
+        }
+    }
+
+    #[test]
+    fn forum_familiar_bounces_another_permanent_and_grows() {
+        let mut s = five_color_setup(&["Forum Familiar", "Gray Ogre"]);
+        let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        let (_, familiar) = face_down(&mut s, "Forum Familiar");
+        turn_up(&mut s, "1W");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_everything(&mut s);
+        assert_eq!(counters(&s, familiar), 1);
+        assert_eq!(s.game().characteristics(familiar).power, 2);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    }
+
+    #[test]
+    fn gadget_technician_makes_a_thopter_entering_and_turning_up() {
+        let mut s = five_color_setup(&["Gadget Technician"]);
+        let _ = face_down(&mut s, "Gadget Technician");
+        assert!(s
+            .battlefield_permanents_named(0, "Thopter Token")
+            .is_empty());
+        turn_up(&mut s, "UU");
+        resolve_everything(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Thopter Token").len(), 1);
+
+        let mut s = five_color_setup(&["Gadget Technician"]);
+        let card = move_to_hand(&mut s, "Gadget Technician");
+        s.set_player_mana_pool(0, "2UR");
+        cast_profile(&mut s, card, SpellProfile::Front);
+        settle(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Thopter Token").len(), 1);
+    }
+
+    #[test]
+    fn granite_witness_taps_or_untaps_a_creature_when_turned_up() {
+        let mut s = five_color_setup(&["Granite Witness", "Gray Ogre"]);
+        let ogre = put_onto_battlefield(&mut s, 1, "Gray Ogre");
+        let (_, _) = face_down(&mut s, "Granite Witness");
+        turn_up(&mut s, "WW");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::Modal);
+        crate::support::play::choose_mode(&mut s, 0);
+        resolve_everything(&mut s);
+        assert!(s.game().state.permanents[ogre].as_ref().unwrap().tapped);
+    }
+
+    #[test]
+    fn greenbelt_radical_counters_every_creature_and_grants_trample() {
+        let mut s = five_color_setup(&["Greenbelt Radical", "Gray Ogre"]);
+        let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        let (_, radical) = face_down(&mut s, "Greenbelt Radical");
+        turn_up(&mut s, "5GG");
+        resolve_everything(&mut s);
+        assert_eq!(counters(&s, ogre), 1);
+        assert_eq!(counters(&s, radical), 1);
+        assert!(
+            crate::support::inspect::keywords(&s, ogre).has(managym::state::card::Keyword::Trample)
+        );
+    }
+
+    #[test]
+    fn faerie_snoop_keeps_one_of_the_top_two_and_bins_the_other() {
+        let mut s = five_color_setup(&["Faerie Snoop", "Forest", "Island"]);
+        let (_, _) = face_down(&mut s, "Faerie Snoop");
+        let pinned = pin_library_top(&mut s, 0, &["Forest", "Island"]);
+        let cards = hand(&s, 0).len();
+        let yard = s.zone_size(0, ZoneType::Graveyard);
+        turn_up(&mut s, "1UU");
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        crate::support::play::select_card(&mut s, pinned[0]);
+        resolve_everything(&mut s);
+        assert_eq!(hand(&s, 0).len(), cards + 1);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), yard + 1);
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, pinned[1]),
+            Some(ZoneType::Graveyard)
+        );
+    }
+
+    #[test]
+    fn flourishing_bloom_kin_fetches_two_forests_one_tapped_one_to_hand() {
+        let mut s = five_color_setup(&["Flourishing Bloom-Kin", "Forest"]);
+        // A 0/0 face up, it needs a Forest already in play to survive turning up.
+        put_onto_battlefield(&mut s, 0, "Forest");
+        let (_, kin) = face_down(&mut s, "Flourishing Bloom-Kin");
+        let pinned = pin_library_top(&mut s, 0, &["Forest", "Forest"]);
+        let forests = s.battlefield_permanents_named(0, "Forest").len();
+        let cards = hand(&s, 0).len();
+        turn_up(&mut s, "4G");
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        crate::support::play::select_card(&mut s, pinned[0]);
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        crate::support::play::select_card(&mut s, pinned[1]);
+        resolve_everything(&mut s);
+        let on_field = s.battlefield_permanents_named(0, "Forest");
+        assert_eq!(on_field.len(), forests + 1);
+        assert_eq!(hand(&s, 0).len(), cards + 1);
+        assert_eq!(s.game().characteristics(kin).power, on_field.len() as i32);
+    }
+
+    #[test]
+    fn hunted_bonebrute_gives_dogs_and_drains_three_on_death() {
+        let mut s = five_color_setup(&["Hunted Bonebrute", "Lightning Bolt"]);
+        crate::support::play::enter_until_target(&mut s, "Hunted Bonebrute");
+        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+        resolve_everything(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Dog Token").len(), 2);
+        let brute = s.battlefield_permanents_named(0, "Hunted Bonebrute")[0];
+        let life = s.life(1);
+        s.set_player_mana_pool(0, "R");
+        crate::support::play::cast_owned(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(brute)));
+        resolve_everything(&mut s);
+        assert_eq!(s.life(1), life - 3);
+    }
+
+    #[test]
+    fn karlov_watchdog_pumps_a_three_creature_attack() {
+        use crate::support::{game::clear_summoning_sickness, play::attack_with_group};
+        let mut s = five_color_setup(&["Karlov Watchdog", "Gray Ogre"]);
+        let dog = put_onto_battlefield(&mut s, 0, "Karlov Watchdog");
+        let a = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        let b = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        for p in [dog, a, b] {
+            clear_summoning_sickness(&mut s, p);
+        }
+        s.advance_to_step(managym::flow::turn::StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[dog, a, b]);
+        resolve_everything(&mut s);
+        assert_eq!(s.game().characteristics(dog).power, 4);
+        assert_eq!(s.game().characteristics(a).power, 3);
+    }
+
+    #[test]
+    fn karlov_watchdog_stops_opponents_turning_up_on_its_controllers_turn() {
+        let mut t = five_color_setup(&["Karlov Watchdog", "Forum Familiar"]);
+        let _ = put_onto_battlefield(&mut t, 1, "Karlov Watchdog");
+        let (_, _) = face_down(&mut t, "Forum Familiar");
+        t.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+        t.set_player_mana_pool(0, "1W");
+        t.game_mut().scenario_refresh_priority().unwrap();
+        // Watchdog's controller holds priority on their own turn; pass to seat 0.
+        t.pass_priority();
+        assert!(!t
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::TurnFaceUp { .. })));
+        // On seat 0's own turn the restriction is gone.
+        t.advance_to_active_step(0, managym::flow::turn::StepKind::Upkeep);
+        t.set_player_mana_pool(0, "1W");
+        t.game_mut().scenario_refresh_priority().unwrap();
+        assert!(t
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::TurnFaceUp { .. })));
+    }
+}
