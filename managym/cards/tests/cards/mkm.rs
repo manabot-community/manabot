@@ -9952,3 +9952,48 @@ mod damage_threshold_creatures {
         assert_eq!(clues(&s), 0, "2 + 2 in separate events is not 3 at once");
     }
 }
+
+mod suspect_swap_creatures {
+    use super::*;
+    use crate::support::inspect::permanent;
+    use managym::state::permanent::Designation;
+
+    fn suspected(s: &Scenario, id: PermanentId) -> bool {
+        permanent(s, id).has_designation(Designation::Suspected)
+    }
+
+    #[test]
+    fn frantic_scapegoat_suspects_itself_when_it_enters() {
+        let mut s = five_color_setup(&["Frantic Scapegoat"]);
+        let goat = put_onto_battlefield(&mut s, 0, "Frantic Scapegoat");
+        resolve_everything(&mut s);
+        assert!(suspected(&s, goat));
+    }
+
+    #[test]
+    fn frantic_scapegoat_passes_suspicion_to_a_creature_that_enters() {
+        let mut s = five_color_setup(&["Frantic Scapegoat", "Hill Giant"]);
+        let goat = put_onto_battlefield(&mut s, 0, "Frantic Scapegoat");
+        resolve_everything(&mut s);
+        let giant = put_onto_battlefield(&mut s, 0, "Hill Giant");
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        { let o = permanent(&s, giant).object; crate::support::play::select_card(&mut s, o); }
+        resolve_everything(&mut s);
+        assert!(suspected(&s, giant));
+        assert!(!suspected(&s, goat), "the Scapegoat is no longer suspected");
+    }
+
+    #[test]
+    fn frantic_scapegoat_does_nothing_once_it_is_no_longer_suspected() {
+        let mut s = five_color_setup(&["Frantic Scapegoat", "Hill Giant", "Hill Giant"]);
+        let goat = put_onto_battlefield(&mut s, 0, "Frantic Scapegoat");
+        resolve_everything(&mut s);
+        let first = put_onto_battlefield(&mut s, 0, "Hill Giant");
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        { let o = permanent(&s, first).object; crate::support::play::select_card(&mut s, o); }
+        resolve_everything(&mut s);
+        let second = put_onto_battlefield(&mut s, 0, "Hill Giant");
+        resolve_everything(&mut s);
+        assert!(!suspected(&s, goat) && !suspected(&s, second));
+    }
+}
