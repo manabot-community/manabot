@@ -6,3 +6,6 @@ otj.this_town_ain_t_big_enough
 otj.scorching_shot
 otj.ferocification
 otj.gold_pan
+otj.deserts_due
+otj.neutralize_the_guards
+otj.trick_shot
