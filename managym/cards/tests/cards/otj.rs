@@ -3682,6 +3682,44 @@ mod oko_the_ringleader {
         assert!(!keywords(&s, oko).has(Keyword::Hexproof));
     }
 
+    /// Ruling 2024-04-12: each -5 token copies only printed values, not counters.
+    #[test]
+    fn minus_five_copies_printed_values_without_counters() {
+        use crate::support::{game::set_counters, inspect::observed};
+        let mut s = five_color_setup(&["Oko, the Ringleader", "Bear Cub"]);
+        let oko = planeswalker_with_loyalty(&mut s, "Oko, the Ringleader", 6);
+        let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+        set_counters(&mut s, cub, CounterKind::PlusOnePlusOne, 2);
+        activate(&mut s, oko, 2);
+        settle(&mut s);
+        let cubs = s.battlefield_permanents_named(0, "Bear Cub");
+        assert_eq!(cubs.len(), 2);
+        let copy = *cubs.iter().find(|c| **c != cub).unwrap();
+        assert_eq!(counters_of(&s, copy, CounterKind::PlusOnePlusOne), 0);
+        assert_eq!(observed(&s, copy).power, 2);
+    }
+
+    /// Ruling 2024-04-12: copying a token uses the token's original
+    /// characteristics as stated by the effect that created it.
+    #[test]
+    fn becoming_a_copy_of_a_token_uses_its_original_characteristics() {
+        use crate::support::{inspect::observed, play::resolve_everything};
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_setup(&["Oko, the Ringleader"]);
+        let oko = planeswalker_with_loyalty(&mut s, "Oko, the Ringleader", 3);
+        activate(&mut s, oko, 1);
+        settle(&mut s);
+        let elk = s.battlefield_permanents_named(0, "Elk Token")[0];
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
+            assert!(s.choose_target(Target::Permanent(elk)));
+        }
+        resolve_everything(&mut s);
+        let row = observed(&s, oko);
+        assert_eq!((row.power, row.toughness), (3, 3));
+        assert!(row.characteristics.card_types.is_creature);
+    }
+
     #[test]
     fn beginning_of_combat_becomes_a_hexproof_copy_of_your_creature() {
         use crate::support::{
