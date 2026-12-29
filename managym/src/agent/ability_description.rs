@@ -3528,6 +3528,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 }
                 ObjectProperty::Keywords(_) => "keywords".into(),
                 ObjectProperty::Colors => "colors".into(),
+                ObjectProperty::ColorCombination => "color combinations".into(),
                 ObjectProperty::BasicLandTypes => "basic land types".into(),
                 ObjectProperty::Subtypes(category) => format!("{} types", subtype_word(*category)),
                 ObjectProperty::Counters(kind) => {
@@ -3552,6 +3553,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                     let property = match property {
                         ObjectProperty::Colors => "colors".into(),
                         ObjectProperty::ManaValue => "different mana values".into(),
+                        ObjectProperty::ColorCombination => "different color combinations".into(),
                         _ if is_set => format!("different {noun}"),
                         _ => format!("different {noun} values"),
                     };
@@ -5779,6 +5781,7 @@ fn target_unit_description(property: ObjectProperty) -> String {
     match property {
         ObjectProperty::Counters(kind) => format!("{} counter on", counter_description(kind)),
         ObjectProperty::Colors => "color of".into(),
+        ObjectProperty::ColorCombination => "color combination of".into(),
         ObjectProperty::Power => "point of power of".into(),
         ObjectProperty::Toughness => "point of toughness of".into(),
         ObjectProperty::ManaValue => "point of mana value of".into(),

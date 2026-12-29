@@ -11853,6 +11853,55 @@ mod pompous_gadabout {
     }
 }
 
+/// Niv-Mizzet, Guildpact: X is the number of different color pairs among
+/// permanents you control that are exactly two colors (CR 105.2, 608.2h);
+/// rulings f8c806029642, 2ef65dbd192d.
+mod niv_mizzet_guildpact {
+    use super::board;
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{attack_with, settle},
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    #[test]
+    fn combat_damage_deals_draws_and_gains_the_number_of_exact_two_color_pairs() {
+        let mut s = board(&[
+            "Niv-Mizzet, Guildpact",
+            "Swiftblade Vindicator",
+            "Swiftblade Vindicator",
+            "Likeness Looter",
+            "Gray Ogre",
+        ]);
+        let niv = s.force_permanent_on_battlefield(0, "Niv-Mizzet, Guildpact");
+        for name in [
+            "Swiftblade Vindicator",
+            "Swiftblade Vindicator",
+            "Likeness Looter",
+            "Gray Ogre",
+        ] {
+            s.force_permanent_on_battlefield(0, name);
+        }
+        clear_summoning_sickness(&mut s, niv);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, niv);
+        s.advance_to_active_step(0, StepKind::CombatDamage);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(&mut s);
+        // Two {W}{R} creatures count once, {U}{B} once; the five-color and
+        // mono-colored permanents count none: X = 2.
+        s.assert_life(1, 20 - 6 - 2);
+        s.assert_life(0, 22);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+    }
+}
+
 /// Lumbering Laundry: "{2}: Until end of turn, you may look at face-down
 /// creatures you don't control any time" (CR 708.5, 611.2c).
 mod lumbering_laundry {

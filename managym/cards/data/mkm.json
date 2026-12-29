@@ -5678,6 +5678,112 @@
     "text_box": "Flying\nWhen this creature enters, you lose 3 life.\nDisguise {B}{B} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)"
   },
   {
+    "key": "mkm.niv_mizzet_guildpact",
+    "scryfall_id": "32a8fda6-8614-45cd-879c-0cb7fa29647e",
+    "name": "Niv-Mizzet, Guildpact",
+    "mana_cost": "{W}{U}{B}{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Dragon", "Avatar"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "players": "AnyPlayer",
+                  "zones": ["Battlefield"],
+                  "card_types_any": ["Creature", "Planeswalker", "Battle"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "DealDamage",
+                  "amount": {
+                    "value": "Property",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "min_colors": 2,
+                        "none_of": [{"min_colors": 3}]
+                      }
+                    },
+                    "property": "ColorCombination",
+                    "aggregate": "Distinct"
+                  },
+                  "what": "Target"
+                }
+              ]
+            },
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "ForPlayer",
+                  "player": "Target",
+                  "effects": [
+                    {
+                      "effect": "DrawCards",
+                      "count": {
+                        "value": "Property",
+                        "of": {
+                          "select": "Each",
+                          "clause": {
+                            "zones": ["Battlefield"],
+                            "whose": {"controlled_by": "You"},
+                            "min_colors": 2,
+                            "none_of": [{"min_colors": 3}]
+                          }
+                        },
+                        "property": "ColorCombination",
+                        "aggregate": "Distinct"
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "effect": "GainLife",
+              "amount": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "min_colors": 2,
+                    "none_of": [{"min_colors": 3}]
+                  }
+                },
+                "property": "ColorCombination",
+                "aggregate": "Distinct"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"HexproofFrom": "Multicolored"}],
+    "text_box": "Flying, hexproof from multicolored\nWhenever Niv-Mizzet deals combat damage to a player, it deals X damage to any target, target player draws X cards, and you gain X life, where X is the number of different color pairs among permanents you control that are exactly two colors."
+  },
+  {
     "key": "mkm.no_more_lies",
     "scryfall_id": "1e0c695d-62f9-4805-9e2f-7032e8464136",
     "name": "No More Lies",

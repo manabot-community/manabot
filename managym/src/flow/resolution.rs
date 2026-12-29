@@ -1712,6 +1712,9 @@ impl Game {
                         Self::symbols_in(&printing().mana_cost, color),
                     )),
                     ObjectProperty::Colors => Some(PropertyValue::colors(&spell.colors)),
+                    ObjectProperty::ColorCombination => {
+                        Some(PropertyValue::color_combination(&spell.colors))
+                    }
                     ObjectProperty::CardTypes => Some(PropertyValue::card_types(&printing().types)),
                     ObjectProperty::Keywords(listed) => {
                         Some(PropertyValue::keywords(printing().keywords, listed))
@@ -1787,6 +1790,7 @@ impl Game {
                 PropertyValue::keywords(view.keyword_abilities(&view.static_abilities), listed)
             }
             ObjectProperty::Colors => PropertyValue::colors(&view().colors),
+            ObjectProperty::ColorCombination => PropertyValue::color_combination(&view().colors),
             ObjectProperty::BasicLandTypes => PropertyValue::basic_land_types(&view().subtypes),
             ObjectProperty::Subtypes(category) => {
                 let view = view();
@@ -1844,6 +1848,9 @@ impl Game {
             ObjectProperty::CardTypes => PropertyValue::card_types(&lki.battlefield.types),
             ObjectProperty::Keywords(listed) => PropertyValue::keywords(lki.keywords, listed),
             ObjectProperty::Colors => PropertyValue::colors(&lki.battlefield.colors),
+            ObjectProperty::ColorCombination => {
+                PropertyValue::color_combination(&lki.battlefield.colors)
+            }
             ObjectProperty::BasicLandTypes => {
                 PropertyValue::basic_land_types(&lki.battlefield.subtypes)
             }
@@ -1884,7 +1891,10 @@ impl Game {
         object: ObjectId,
         property: ObjectProperty,
     ) -> Option<PropertyValue> {
-        let added_colors = if property == ObjectProperty::Colors {
+        let added_colors = if matches!(
+            property,
+            ObjectProperty::Colors | ObjectProperty::ColorCombination
+        ) {
             self.global_added_colors()
         } else {
             0
@@ -1903,7 +1913,7 @@ impl Game {
         // Counters belong to the object, wherever it is (CR 122.1).
         let counters = || self.state.object_counters.get(&object);
         match property {
-            ObjectProperty::Colors => {
+            ObjectProperty::Colors | ObjectProperty::ColorCombination => {
                 // CR 613.1e: global effects can add colors outside the battlefield.
                 let mut colors = self.state[object].colors();
                 colors.extend(
@@ -1911,7 +1921,11 @@ impl Game {
                         .into_iter()
                         .filter(|color| added_colors & color.bit() != 0),
                 );
-                return Some(PropertyValue::colors(&colors));
+                return Some(if property == ObjectProperty::Colors {
+                    PropertyValue::colors(&colors)
+                } else {
+                    PropertyValue::color_combination(&colors)
+                });
             }
             ObjectProperty::Counters(kind) => {
                 let count = counters().map_or(0, |counters| counters.get(kind));
@@ -1949,6 +1963,7 @@ impl Game {
             ObjectProperty::CardTypes => PropertyValue::card_types(&card.types),
             ObjectProperty::Keywords(listed) => PropertyValue::keywords(card.keywords, listed),
             ObjectProperty::Colors => PropertyValue::colors(&card.colors()),
+            ObjectProperty::ColorCombination => PropertyValue::color_combination(&card.colors()),
             ObjectProperty::BasicLandTypes => PropertyValue::basic_land_types(&card.subtypes),
             ObjectProperty::Subtypes(category) => {
                 PropertyValue::subtypes(category, &card.subtypes, card.has_all_creature_types())

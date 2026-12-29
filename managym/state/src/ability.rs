@@ -3282,6 +3282,9 @@ pub enum ObjectProperty {
     /// as -1/-1 counters, or to a noncreature permanent. Regeneration does
     /// not erase it (CR 120.3, 701.19a).
     DamageDealtThisTurn,
+    /// Its exact set of colors as one value (CR 105.2): `Distinct` counts
+    /// the different color combinations among several objects.
+    ColorCombination,
 }
 
 #[derive(
@@ -3338,6 +3341,11 @@ pub enum PropertyValue {
 impl PropertyValue {
     pub fn colors(colors: &crate::mana::Colors) -> Self {
         Self::from_bits(u32::from(crate::mana::Color::bits(colors)))
+    }
+
+    /// The exact color set as one number, so `Distinct` counts combinations.
+    pub fn color_combination(colors: &crate::mana::Colors) -> Self {
+        Self::Number(i32::from(crate::mana::Color::bits(colors)))
     }
 
     pub fn card_types(types: &crate::card::CardTypes) -> Self {
