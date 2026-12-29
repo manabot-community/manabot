@@ -2545,6 +2545,33 @@ mod archangel_of_tithes {
         }
     }
 
+    /// A block tax excuses a blocking requirement (CR 509.1c: no requirement
+    /// compels paying a cost): with {1} available, a creature that must block
+    /// is offered both the block and declining.
+    #[test]
+    fn archangel_of_tithes_excuses_a_creature_that_must_block() {
+        let mut s = board();
+        s.force_permanent_on_battlefield(1, "Plains");
+        let drake = s.force_permanent_on_battlefield(1, "Wind Drake");
+        until_end_of_turn(
+            &mut s,
+            drake,
+            Modification::GrantStatic(Box::new(StaticAbility::Restriction(StaticRestriction {
+                any_zone: false,
+                kind: Restriction::BlocksEachCombat,
+                scope: StaticScope::This,
+                unless: None,
+            }))),
+        );
+        let archangel = attacking_archangel(&mut s);
+        let offered = block_offers(&s);
+        assert!(
+            offered.contains(&Some(archangel)),
+            "{{1}} pays for the block"
+        );
+        assert!(offered.contains(&None), "the tax excuses the must-block");
+    }
+
     /// A Archangel that isn't attacking taxes no block.
     #[test]
     fn archangel_of_tithes_taxes_no_block_while_not_attacking() {
