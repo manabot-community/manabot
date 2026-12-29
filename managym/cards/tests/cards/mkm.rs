@@ -11345,6 +11345,23 @@ mod karlov_creatures_part3_core {
         }
     }
 
+    /// Ruling c3cc12dabc1d: the trigger is not tied to the attackers staying around.
+    #[test]
+    fn meddling_youths_investigates_even_if_the_attackers_leave_in_response() {
+        let mut s = board(&["Meddling Youths", "Gray Ogre"]);
+        let youths = on_battlefield(&mut s, "Meddling Youths");
+        let a = on_battlefield(&mut s, "Gray Ogre");
+        let b = on_battlefield(&mut s, "Gray Ogre");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[youths, a, b]);
+        for id in [youths, a, b] {
+            let object = s.game().permanent_object(id).unwrap();
+            move_card(&mut s, object, ZoneType::Graveyard);
+        }
+        settle(&mut s);
+        assert_eq!(count(&s, 0, "Clue Token"), 1);
+    }
+
     #[test]
     fn meddling_youths_investigates_when_you_attack_with_three_creatures() {
         for (ogres, clues) in [(1, 0), (2, 1)] {
@@ -11544,7 +11561,7 @@ mod karlov_creatures_part3_choices {
     use super::karlov_creatures_disguise_compositions::{face_down, unmask};
     use super::{board, pt};
     use crate::support::{
-        game::{clear_summoning_sickness, pin_top},
+        game::{clear_summoning_sickness, move_card, pin_top},
         inspect::{keywords, library_card, permanent_of, zone_of},
         play::{
             attack_with_group, choose, choose_mode, enter_and_settle, enter_until_target,
@@ -11723,6 +11740,20 @@ mod karlov_creatures_part3_choices {
         unmask(&mut s, "R");
         settle(&mut s);
         s.assert_life(1, 17);
+    }
+
+    /// Ruling 5e7ff7b1de3b: a turned-up creature that dies in response still deals its last-known power.
+    #[test]
+    fn pyrotechnic_performer_uses_the_last_known_power_of_a_creature_killed_in_response() {
+        let mut s = board(&["Pyrotechnic Performer", "Riftburst Hellion"]);
+        on_battlefield(&mut s, "Pyrotechnic Performer");
+        face_down(&mut s, "Riftburst Hellion");
+        unmask(&mut s, "4RG");
+        let hellion = s.battlefield_permanents_named(0, "Riftburst Hellion")[0];
+        let object = s.game().permanent_object(hellion).unwrap();
+        move_card(&mut s, object, ZoneType::Graveyard);
+        settle(&mut s);
+        s.assert_life(1, 14);
     }
 
     /// Ruling: investigates once for each creature that deals combat damage this turn.
@@ -11977,6 +12008,30 @@ mod lumbering_laundry {
             .filter(|row| row.characteristics.name.is_empty())
             .map(|row| row.registry_key)
             .collect()
+    }
+
+    /// Ruling 163e30873272: a face-down spell on the stack is not a permanent, so it stays hidden.
+    #[test]
+    fn it_does_not_reveal_a_face_down_spell_on_the_stack() {
+        use crate::support::{
+            game::move_to_hand,
+            play::{cast_profile, spend_colorless},
+        };
+        use managym::state::card::SpellProfile;
+        let mut s = board(&["Lumbering Laundry", "Grim Haruspex"]);
+        let laundry = s.force_permanent_on_battlefield(1, "Lumbering Laundry");
+        let card = move_to_hand(&mut s, "Grim Haruspex");
+        s.set_player_mana_pool(0, "3");
+        cast_profile(&mut s, card, SpellProfile::FaceDown);
+        spend_colorless(&mut s);
+        s.pass_priority();
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        s.set_player_mana_pool(1, "2");
+        activate(&mut s, laundry, 0);
+        let looker = Observation::for_player(s.game(), PlayerId(1));
+        let row = looker.stack_objects.last().unwrap().spell.as_ref();
+        assert!(row.is_none_or(|row| row.registry_key == -1));
+        assert!(!looker.to_json().contains("Grim Haruspex"));
     }
 
     #[test]
