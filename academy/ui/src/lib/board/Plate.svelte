@@ -18,6 +18,7 @@
     NothingCanBeCountered: "Spells and abilities can't be countered",
     CantGainLife: "Can't gain life",
     CantDraw: "Can't draw cards",
+    LookAtOpponentFaceDownCreatures: 'May look at opponents’ face-down creatures',
     LifeTotalCantChange: "Life total can't change",
     CastOnlyFromHand: 'Can cast spells only from hand',
     CantPlayFromHand: "Can't play cards from hand",

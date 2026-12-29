@@ -5122,7 +5122,7 @@ mod cache_tests {
         let object = game.permanent_object(holder).unwrap();
         let blocked_life_gain = |game: &Game, player| !game.can_gain_life(player);
         type PlayerCheck = fn(&Game, PlayerId) -> bool;
-        let rules: [(Modification, PlayerCheck); 9] = [
+        let rules: [(Modification, PlayerCheck); 10] = [
             (Modification::CantGainLife, blocked_life_gain),
             (Modification::CantPlayFromHand, Game::cant_play_from_hand),
             (Modification::CastOnlyFromHand, Game::casts_only_from_hand),
@@ -5151,6 +5151,9 @@ mod cache_tests {
             (Modification::HandRevealed, |game, player| {
                 game.view_for_seat(game.next_player(player))
                     .reveals_opponent_hand()
+            }),
+            (Modification::LookAtOpponentFaceDownCreatures, |game, player| {
+                game.player_has(player, &Modification::LookAtOpponentFaceDownCreatures)
             }),
         ];
         for (modification, restricted) in rules {
