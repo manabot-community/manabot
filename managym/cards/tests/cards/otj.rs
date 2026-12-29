@@ -6707,6 +6707,23 @@ fn bristlepack_sentry_attacks_when_it_pumps_itself_to_power_four() {
     assert!(offers_attack(&mut s, sentry));
 }
 
+/// Bristlepack Sentry (ruling 23c659043ed6): once it has attacked, losing the power-four creature
+/// does not remove it from combat, so it still deals combat damage.
+#[test]
+fn bristlepack_sentry_keeps_attacking_after_the_power_four_creature_leaves() {
+    let mut s = five_color_setup(&["Bristlepack Sentry", "Ambush Gigapede"]);
+    let sentry = s.force_permanent_on_battlefield(0, "Bristlepack Sentry");
+    let big = s.force_permanent_on_battlefield(0, "Ambush Gigapede");
+    clear_summoning_sickness(&mut s, sentry);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, sentry);
+    let object = crate::support::inspect::card_of(&s, big);
+    crate::support::game::move_card(&mut s, object, ZoneType::Graveyard);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    settle(&mut s);
+    assert!(s.life(1) < 20, "the Sentry stayed in combat and connected");
+}
+
 /// Canyon Crab: casting a spell from hand stops the end-step loot (ruling 78f649).
 #[test]
 fn canyon_crab_does_not_loot_after_a_spell_cast_from_hand() {
