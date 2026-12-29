@@ -8163,7 +8163,7 @@ mod karlov_creatures_disguise_compositions {
     };
 
     /// Casts `name` face down for {3} (CR 702.168a) and returns its permanent.
-    fn face_down(s: &mut Scenario, name: &str) -> PermanentId {
+    pub(super) fn face_down(s: &mut Scenario, name: &str) -> PermanentId {
         let card = move_to_hand(s, name);
         s.set_player_mana_pool(0, "3");
         cast_profile(s, card, SpellProfile::FaceDown);
@@ -8178,7 +8178,7 @@ mod karlov_creatures_disguise_compositions {
     }
 
     /// Turns it up for `cost` (CR 702.168b): a special action, then the trigger.
-    fn unmask(s: &mut Scenario, cost: &str) {
+    pub(super) fn unmask(s: &mut Scenario, cost: &str) {
         s.set_player_mana_pool(0, cost);
         s.game_mut().scenario_refresh_priority().unwrap();
         choose(s, |a| matches!(a, Action::TurnFaceUp { .. }));
@@ -11191,5 +11191,320 @@ mod murders_part_two {
         assert!(offered(&s, 0), "X=0 needs no targets");
         assert!(offered(&s, 1), "X=1 has its one target");
         assert!(!offered(&s, 2), "X=2 lacks a second permanent");
+    }
+}
+
+/// Murders at Karlov Manor creatures part 3: abilities composed from existing parts.
+mod karlov_creatures_part3_core {
+    use super::karlov_creatures_disguise_compositions::{face_down, unmask};
+    use super::{board, pt};
+    use crate::support::{
+        game::{clear_summoning_sickness, move_card, until_end_of_turn, Scenario},
+        inspect::{
+            counters_of, keywords, library_card, offered_targets, permanent, permanent_of, tapped,
+            zone_of,
+        },
+        play::{
+            activate, activate_card, attack_with_group, bolt, enter_and_settle, enter_until_target,
+            resolve_top, settle, settle_answering_may, spend_colorless, target_opponent,
+        },
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            card::Keyword,
+            effect::Modification,
+            game_object::{PermanentId, PlayerId, Target},
+            permanent::{CounterKind, Designation},
+            zone::ZoneType,
+        },
+    };
+
+    fn count(s: &Scenario, player: usize, name: &str) -> usize {
+        s.battlefield_permanents_named(player, name).len()
+    }
+
+    fn on_battlefield(s: &mut Scenario, name: &str) -> PermanentId {
+        let id = s.force_permanent_on_battlefield(0, name);
+        clear_summoning_sickness(s, id);
+        id
+    }
+
+    /// Draws one card by cracking a Clue, so draw triggers see a real resolution.
+    fn crack_clue(s: &mut Scenario) {
+        let clue = s
+            .game_mut()
+            .create_token("token.clue", PlayerId(0))
+            .expect("Clue");
+        s.set_player_mana_pool(0, "2");
+        activate(s, clue, 0);
+    }
+
+    /// Direct fixture writes leave triggers and state-based actions pending until priority refreshes.
+    fn refresh(s: &mut Scenario) {
+        s.game_mut().scenario_refresh_priority().unwrap();
+    }
+
+    fn poison(s: &Scenario, player: usize) -> i32 {
+        s.game().state.players[player]
+            .counters
+            .get(CounterKind::Poison)
+    }
+
+    #[test]
+    fn leering_onlooker_returns_two_tapped_bats_from_the_graveyard() {
+        let mut s = board(&["Leering Onlooker"]);
+        let card = library_card(&s, 0, "Leering Onlooker");
+        let card = move_card(&mut s, card, ZoneType::Graveyard);
+        s.set_player_mana_pool(0, "2BB");
+        activate_card(&mut s, card, 0);
+        settle(&mut s);
+        let bats = s.battlefield_permanents_named(0, "Bat Token");
+        assert_eq!(bats.len(), 2);
+        assert!(bats.iter().all(|&b| tapped(&s, b)));
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+
+    /// CR 121.2: the trigger counts cards drawn this turn, so only the second one pumps.
+    #[test]
+    fn loxodon_eavesdropper_investigates_then_pumps_on_the_second_draw() {
+        let mut s = board(&["Loxodon Eavesdropper"]);
+        s.game_mut().state.turn.history[0].cards_drawn = 0;
+        let id = enter_and_settle(&mut s, "Loxodon Eavesdropper");
+        assert_eq!(count(&s, 0, "Clue Token"), 1);
+        let id = permanent_of(&s, id).unwrap();
+        crack_clue(&mut s);
+        settle(&mut s);
+        assert_eq!(pt(&s, id), (3, 3));
+        crack_clue(&mut s);
+        settle(&mut s);
+        assert_eq!(pt(&s, id), (4, 4));
+        assert!(keywords(&s, id).has(Keyword::Vigilance));
+    }
+
+    /// Ruling 145de032c17c: power is read as the creature enters.
+    #[test]
+    fn marketwatch_phantom_flies_for_small_entrants_only() {
+        let mut s = board(&["Marketwatch Phantom", "Gray Ogre", "Hill Giant"]);
+        let phantom = on_battlefield(&mut s, "Marketwatch Phantom");
+        enter_and_settle(&mut s, "Hill Giant");
+        assert!(!keywords(&s, phantom).has(Keyword::Flying));
+        enter_and_settle(&mut s, "Gray Ogre");
+        assert!(keywords(&s, phantom).has(Keyword::Flying));
+    }
+
+    #[test]
+    fn neighborhood_guardian_pumps_a_creature_when_a_small_one_enters() {
+        let mut s = board(&["Neighborhood Guardian", "Gray Ogre"]);
+        let guardian = on_battlefield(&mut s, "Neighborhood Guardian");
+        enter_until_target(&mut s, "Gray Ogre");
+        assert!(s.choose_target(Target::Permanent(guardian)));
+        settle(&mut s);
+        assert_eq!(pt(&s, guardian), (3, 3));
+    }
+
+    /// Ruling f0f93b7bf146: your creatures have wither.
+    #[test]
+    fn massacre_girl_gives_your_creatures_wither() {
+        let mut s = board(&["Massacre Girl, Known Killer", "Gray Ogre"]);
+        on_battlefield(&mut s, "Massacre Girl, Known Killer");
+        let ogre = on_battlefield(&mut s, "Gray Ogre");
+        assert!(keywords(&s, ogre).has(Keyword::Wither));
+    }
+
+    /// Ruling c7f3a2d80866: only an opponent's creature with toughness below 1 draws.
+    #[test]
+    fn massacre_girl_draws_when_an_opposing_creature_dies_with_no_toughness() {
+        for (shrink, draws) in [(-2, 1), (0, 0)] {
+            let mut s = board(&["Massacre Girl, Known Killer", "Gray Ogre", "Lightning Bolt"]);
+            on_battlefield(&mut s, "Massacre Girl, Known Killer");
+            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            let hand = s.zone_size(0, ZoneType::Hand);
+            if shrink != 0 {
+                until_end_of_turn(
+                    &mut s,
+                    ogre,
+                    Modification::ModifyPt {
+                        power: shrink,
+                        toughness: shrink,
+                    },
+                );
+                refresh(&mut s);
+                s.pass_priority();
+                s.pass_priority();
+            } else {
+                bolt(&mut s, ogre);
+            }
+            settle(&mut s);
+            assert_eq!(count(&s, 1, "Gray Ogre"), 0, "shrink {shrink}");
+            assert_eq!(
+                s.zone_size(0, ZoneType::Hand),
+                hand + draws,
+                "shrink {shrink}"
+            );
+        }
+    }
+
+    #[test]
+    fn meddling_youths_investigates_when_you_attack_with_three_creatures() {
+        for (ogres, clues) in [(1, 0), (2, 1)] {
+            let mut s = board(&["Meddling Youths", "Gray Ogre"]);
+            let mut group = vec![on_battlefield(&mut s, "Meddling Youths")];
+            for _ in 0..ogres {
+                group.push(on_battlefield(&mut s, "Gray Ogre"));
+            }
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with_group(&mut s, &group);
+            settle(&mut s);
+            assert_eq!(
+                count(&s, 0, "Clue Token"),
+                clues,
+                "{} attackers",
+                group.len()
+            );
+        }
+    }
+
+    /// Face down, the printed dies ability is not there.
+    #[test]
+    fn museum_nightwatch_leaves_a_detective_only_when_face_up() {
+        let mut s = board(&["Museum Nightwatch", "Lightning Bolt"]);
+        let up = on_battlefield(&mut s, "Museum Nightwatch");
+        bolt(&mut s, up);
+        settle(&mut s);
+        assert_eq!(count(&s, 0, "Detective Token"), 1);
+        let mut s = board(&["Museum Nightwatch", "Lightning Bolt"]);
+        let down = face_down(&mut s, "Museum Nightwatch");
+        bolt(&mut s, down);
+        settle(&mut s);
+        assert_eq!(count(&s, 0, "Detective Token"), 0);
+    }
+
+    #[test]
+    fn nightdrinker_moroii_costs_three_life_only_when_it_enters_face_up() {
+        let mut s = board(&["Nightdrinker Moroii"]);
+        enter_and_settle(&mut s, "Nightdrinker Moroii");
+        s.assert_life(0, 17);
+        let mut s = board(&["Nightdrinker Moroii"]);
+        face_down(&mut s, "Nightdrinker Moroii");
+        unmask(&mut s, "BB");
+        settle(&mut s);
+        s.assert_life(0, 20);
+    }
+
+    /// Ruling 891c36371979: the suspect and the token are independent.
+    #[test]
+    fn person_of_interest_suspects_itself_and_makes_a_detective() {
+        let mut s = board(&["Person of Interest"]);
+        let id = enter_and_settle(&mut s, "Person of Interest");
+        let id = permanent_of(&s, id).unwrap();
+        assert!(permanent(&s, id).has_designation(Designation::Suspected));
+        assert_eq!(count(&s, 0, "Detective Token"), 1);
+    }
+
+    #[test]
+    fn persuasive_interrogators_poison_the_opponent_for_each_clue_sacrificed() {
+        let mut s = board(&["Persuasive Interrogators", "Red Herring"]);
+        on_battlefield(&mut s, "Persuasive Interrogators");
+        let clue = s
+            .game_mut()
+            .create_token("token.clue", PlayerId(0))
+            .expect("Clue");
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, clue, 0);
+        target_opponent(&mut s);
+        settle(&mut s);
+        assert_eq!(poison(&s, 1), 2);
+        let herring = on_battlefield(&mut s, "Red Herring");
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, herring, 0);
+        target_opponent(&mut s);
+        settle(&mut s);
+        assert_eq!(poison(&s, 1), 4, "a nontoken Clue counts too");
+    }
+
+    #[test]
+    fn private_eye_buffs_other_detectives_and_targets_any_detective_on_the_second_draw() {
+        let mut s = board(&["Private Eye", "Marketwatch Phantom"]);
+        s.game_mut().state.turn.history[0].cards_drawn = 0;
+        let eye = on_battlefield(&mut s, "Private Eye");
+        let spy = s.force_permanent_on_battlefield(1, "Marketwatch Phantom");
+        let ally = on_battlefield(&mut s, "Marketwatch Phantom");
+        assert_eq!(pt(&s, eye), (3, 3));
+        assert_eq!(pt(&s, ally), (3, 3));
+        assert_eq!(pt(&s, spy), (2, 2));
+        crack_clue(&mut s);
+        settle(&mut s);
+        crack_clue(&mut s);
+        resolve_top(&mut s);
+        assert!(offered_targets(&s).contains(&Target::Permanent(spy)));
+    }
+
+    #[test]
+    fn red_herring_cashes_in_for_a_card() {
+        let mut s = board(&["Red Herring"]);
+        let herring = on_battlefield(&mut s, "Red Herring");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, herring, 0);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+        assert_eq!(count(&s, 0, "Red Herring"), 0);
+    }
+
+    #[test]
+    fn repeat_offender_suspects_then_grows() {
+        let mut s = board(&["Repeat Offender"]);
+        let id = on_battlefield(&mut s, "Repeat Offender");
+        s.set_player_mana_pool(0, "2B");
+        activate(&mut s, id, 0);
+        settle(&mut s);
+        assert!(permanent(&s, id).has_designation(Designation::Suspected));
+        s.set_player_mana_pool(0, "2B");
+        activate(&mut s, id, 0);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), 1);
+    }
+
+    /// Ruling 7caabe4a5a10: a creature card and a land leaving together trigger once;
+    /// a land card alone does not.
+    #[test]
+    fn rot_farm_mortipede_triggers_once_for_a_batch_with_a_creature_card() {
+        for (cards, bonus) in [
+            (&["Island"][..], 0),
+            (&["Gray Ogre", "Island", "Gray Ogre"][..], 1),
+        ] {
+            let mut s = board(&[
+                "Rot Farm Mortipede",
+                "Gray Ogre",
+                "Island",
+                "Lantern of the Lost",
+            ]);
+            let id = on_battlefield(&mut s, "Rot Farm Mortipede");
+            for name in cards {
+                let card = library_card(&s, 0, name);
+                move_card(&mut s, card, ZoneType::Graveyard);
+            }
+            let lantern = on_battlefield(&mut s, "Lantern of the Lost");
+            activate(&mut s, lantern, 0);
+            spend_colorless(&mut s);
+            settle(&mut s);
+            assert_eq!(pt(&s, id), (3 + bonus, 4), "{cards:?}");
+            let kw = keywords(&s, id);
+            assert_eq!(
+                kw.has(Keyword::Menace) && kw.has(Keyword::Lifelink),
+                bonus == 1
+            );
+        }
+    }
+
+    #[test]
+    fn rubblebelt_braggart_may_suspect_itself_when_it_attacks_unsuspected() {
+        let mut s = board(&["Rubblebelt Braggart"]);
+        let id = on_battlefield(&mut s, "Rubblebelt Braggart");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[id]);
+        settle_answering_may(&mut s, true);
+        assert!(permanent(&s, id).has_designation(Designation::Suspected));
     }
 }
