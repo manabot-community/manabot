@@ -15194,3 +15194,52 @@ fn simian_spirit_guide_stays_private_until_exiled_for_mana_tithe() {
         assert!(zone_definitions(&waiting(&game, frames), ZoneType::Exile).contains(&definition));
     }
 }
+
+/// "Collect evidence X" (CR 701.59a) is a `ChoosePaymentX` whose X is exiled
+/// mana value rather than mana: the ask carries the evidence cost, and every
+/// offer (each X and the decline) projects under both card-frame layouts.
+#[test]
+fn collect_evidence_x_choice_projects_the_evidence_cost() {
+    use crate::flow::decision::Decision;
+
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Incinerator of the Guilty", "Gray Ogre", "Lightning Bolt"]);
+    game.scenario_force_battlefield(player, "Incinerator of the Guilty", true)
+        .unwrap();
+    for name in ["Gray Ogre", "Lightning Bolt"] {
+        let card = hand_card(&mut game, player, name);
+        game.move_object(card, ZoneType::Graveyard);
+    }
+    game.scenario_refresh_priority().unwrap();
+    let attack = |a: &Action| matches!(a, Action::DeclareAttacker { attack: Some(_), .. });
+    let pass = |a: &Action| {
+        matches!(
+            a,
+            Action::PassPriority { .. } | Action::DeclareAttacker { attack: None, .. }
+        )
+    };
+    for _ in 0..64 {
+        if matches!(
+            game.state.suspended_decision.as_ref().map(|s| &s.decision),
+            Some(Decision::ChoosePaymentX { evidence: true, .. })
+        ) {
+            break;
+        }
+        if game.action_space().unwrap().actions.iter().any(attack) {
+            step_offer(&mut game, attack);
+        } else {
+            step_offer(&mut game, pass);
+        }
+    }
+    assert!(matches!(
+        game.state.suspended_decision.as_ref().map(|s| &s.decision),
+        Some(Decision::ChoosePaymentX { evidence: true, .. })
+    ));
+    let offered = game.action_space().unwrap().actions.len();
+    assert!(offered >= 3, "X = 0..=4 plus decline");
+    for frames in [false, true] {
+        let input = admitted_input(&game, frames);
+        assert_eq!(offers(&input).count(), offered);
+        assert!(!ask_text(&input).is_empty());
+    }
+}
