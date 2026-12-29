@@ -1,5 +1,43 @@
 [
   {
+    "key": "otj.abraded_bluffs",
+    "scryfall_id": "19e96521-b4ce-4a36-a887-200e05ccc804",
+    "name": "Abraded Bluffs",
+    "types": ["Land"],
+    "subtypes": ["Desert"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": 1,
+              "what": {"select": "Target", "players": "Opponent"}
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{W}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, it deals 1 damage to target opponent.\n{T}: Add {R} or {W}."
+  },
+  {
     "key": "otj.assimilation_aegis",
     "scryfall_id": "014bf3c6-e46f-48f8-902f-82deeba260b2",
     "name": "Assimilation Aegis",
@@ -219,6 +257,41 @@
     "text_box": "Whenever this creature attacks, reveal the top card of your library and put it into your hand. You lose life equal to that card's mana value if this creature isn't saddled. Otherwise, each opponent loses that much life.\nSaddle 3 (Tap any number of other creatures you control with total power 3 or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery.)"
   },
   {
+    "key": "otj.demonic_ruckus",
+    "scryfall_id": "5b491d11-d00a-4541-8389-2785a455eeee",
+    "name": "Demonic Ruckus",
+    "mana_cost": "{1}{R}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 1, "toughness": 1}},
+          {"AddKeywords": ["trample", "menace"]}
+        ]
+      },
+      {"Plot": "{R}"}
+    ],
+    "text_box": "Enchant creature\nEnchanted creature gets +1/+1 and has menace and trample.\nWhen this Aura is put into a graveyard from the battlefield, draw a card.\nPlot {R} (You may pay {R} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)"
+  },
+  {
     "key": "otj.doc_aurlock_grizzled_genius",
     "scryfall_id": "6fc27b30-8c8e-434c-a72c-e1d409efc1ae",
     "name": "Doc Aurlock, Grizzled Genius",
@@ -290,6 +363,71 @@
       }
     ],
     "text_box": "Flying, vigilance\nDuelist of the Mind's power is equal to the number of cards you've drawn this turn.\nWhenever you commit a crime, you may draw a card. If you do, discard a card. This ability triggers only once each turn."
+  },
+  {
+    "key": "otj.ferocification",
+    "scryfall_id": "78db4260-6fc8-4500-afd7-2c845ac0d53b",
+    "name": "Ferocification",
+    "mana_cost": "{2}{R}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Creature"
+                      },
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": "Target",
+                        "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+                        "duration": "EndOfTurn"
+                      }
+                    ]
+                  }
+                ],
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Creature"
+                      },
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": "Target",
+                        "modification": {"AddKeywords": ["haste", "menace"]},
+                        "duration": "EndOfTurn"
+                      }
+                    ]
+                  }
+                ]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "At the beginning of combat on your turn, choose one —\n• Target creature you control gets +2/+0 until end of turn.\n• Target creature you control gains menace and haste until end of turn."
   },
   {
     "key": "otj.final_showdown",
@@ -485,6 +623,49 @@
       }
     ],
     "text_box": "Ward—{2}, Pay 2 life.\nSkeletons and Zombies you control get +1/+1 and have menace.\nWhenever you commit a crime, create two tapped 2/2 blue and black Zombie Rogue creature tokens. This ability triggers only once each turn. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)"
+  },
+  {
+    "key": "otj.gold_pan",
+    "scryfall_id": "dc098aae-3d9b-453b-a37e-e102f81a8311",
+    "name": "Gold Pan",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{1}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "When this Equipment enters, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")\nEquipped creature gets +1/+1.\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)"
   },
   {
     "key": "otj.gold_rush",
@@ -706,6 +887,39 @@
       }
     ],
     "text_box": "Whenever you commit a crime, create a tapped Treasure token. This ability triggers only once each turn. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)\nSacrifice three Treasures: Create a 4/4 red Scorpion Dragon creature token with flying and haste. Activate only as a sorcery."
+  },
+  {
+    "key": "otj.mystical_tether",
+    "scryfall_id": "18344498-952e-489c-8b03-bd1bef4c26ca",
+    "name": "Mystical Tether",
+    "mana_cost": "{2}{W}",
+    "types": ["Enchantment"],
+    "additional_costs": [{"FlashSurcharge": {"Mana": "{2}"}}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "any_of": [{"card_type": "Artifact"}, {"card_type": "Creature"}]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "UntilSourceLeaves"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "You may cast this spell as though it had flash if you pay {2} more to cast it.\nWhen this enchantment enters, exile target artifact or creature an opponent controls until this enchantment leaves the battlefield."
   },
   {
     "key": "otj.nurturing_pixie",
@@ -930,6 +1144,38 @@
       }
     ],
     "text_box": "Flying, trample\nWhenever you sacrifice another creature, exile cards equal to its mana value from the top of target player's library. Until your next end step, you may play those cards, and mana of any type can be spent to cast those spells.\nSacrifice another creature: Rakdos gains indestructible until end of turn. Tap it. Activate only once each turn."
+  },
+  {
+    "key": "otj.reach_for_the_sky",
+    "scryfall_id": "eb871985-a11b-4dfe-b0e3-898888c86277",
+    "name": "Reach for the Sky",
+    "mana_cost": "{3}{G}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "keywords": ["flash"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 3, "toughness": 2}}, {"AddKeywords": ["reach"]}]
+      }
+    ],
+    "text_box": "Flash\nEnchant creature\nEnchanted creature gets +3/+2 and has reach.\nWhen this Aura is put into a graveyard from the battlefield, draw a card."
   },
   {
     "key": "otj.requisition_raid",

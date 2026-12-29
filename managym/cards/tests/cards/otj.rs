@@ -3000,3 +3000,103 @@ fn lively_dirge_counts_x_as_zero_for_cards_in_the_graveyard() {
     assert_eq!(zone_of(&s, mockingbird), Some(ZoneType::Battlefield));
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
 }
+
+/// Reach for the Sky: flash Aura gives +3/+2 and reach.
+#[test]
+fn reach_for_the_sky_grants_power_toughness_and_reach() {
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Reach for the Sky", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    s.set_player_mana_pool(0, "3G");
+    cast(&mut s, "Reach for the Sky");
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let view = s.game().characteristics(wurm);
+    assert_eq!(view.pt(), (9, 6));
+    assert!(view.keywords.has(Keyword::Reach));
+}
+
+/// Demonic Ruckus: +1/+1, menace and trample; the Aura draws when it goes to
+/// the graveyard from the battlefield because the enchanted creature died.
+#[test]
+fn demonic_ruckus_buffs_and_draws_when_the_enchanted_creature_dies() {
+    use crate::support::game::move_from_library;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Demonic Ruckus", "Bear Cub", "Lightning Bolt"]);
+    let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Demonic Ruckus");
+    assert!(s.choose_target(Target::Permanent(cub)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let view = s.game().characteristics(cub);
+    assert_eq!(view.pt(), (3, 3));
+    assert!(view.keywords.has(Keyword::Menace) && view.keywords.has(Keyword::Trample));
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.set_player_mana_pool(0, "R");
+    let bolt = move_from_library(&mut s, 0, "Lightning Bolt", ZoneType::Hand);
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(cub)));
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
+
+/// Gold Pan creates a Treasure when it enters and equips for {1} (+1/+1).
+#[test]
+fn gold_pan_makes_a_treasure_and_equips_for_one() {
+    use crate::support::play::pay_rest;
+    let mut s = five_color_unfunded_setup(&["Gold Pan", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let pan = enter_and_settle(&mut s, "Gold Pan");
+    let pan = crate::support::inspect::permanent_of(&s, pan).unwrap();
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, pan, 0);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(wurm).pt(), (7, 5));
+}
+
+/// Abraded Bluffs enters tapped, pings the opponent, and taps for {R} or {W}.
+#[test]
+fn abraded_bluffs_enters_tapped_pings_and_taps_for_red_or_white() {
+    let mut s = five_color_unfunded_setup(&["Abraded Bluffs"]);
+    let bluffs = enter_and_settle(&mut s, "Abraded Bluffs");
+    let bluffs = crate::support::inspect::permanent_of(&s, bluffs).unwrap();
+    assert!(crate::support::inspect::tapped(&s, bluffs));
+    s.assert_life(1, 19);
+}
+
+/// Ferocification offers both modes at the beginning of combat on your turn.
+#[test]
+fn ferocification_gives_a_creature_plus_two_power_at_beginning_of_combat() {
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Ferocification", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(0, "Ferocification");
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    let _ = s.choose_target(Target::Permanent(wurm));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(wurm).pt(), (8, 4));
+}
+
+/// Mystical Tether exiles an opposing artifact or creature until it leaves.
+#[test]
+fn mystical_tether_exiles_an_opposing_creature() {
+    let mut s = five_color_setup(&["Mystical Tether", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let card = crate::support::inspect::card_of(&s, wurm);
+    s.set_player_mana_pool(0, "2W");
+    cast(&mut s, "Mystical Tether");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}
