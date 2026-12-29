@@ -3966,3 +3966,80 @@ fn high_noon_counts_a_countered_spell() {
     s.set_player_mana_pool(0, "R");
     assert!(!castable(&mut s, second), "the countered spell was cast");
 }
+
+/// A spell cast from the graveyard is not cast from hand, so Emergent Haunting
+/// still animates (CR 601.2a).
+#[test]
+fn emergent_haunting_still_animates_after_a_flashback_cast() {
+    let mut s = five_color_setup(&["Emergent Haunting", "Faithless Looting"]);
+    let haunting = s.force_permanent_on_battlefield(0, "Emergent Haunting");
+    let looting = crate::support::game::plant_in_graveyard(&mut s, 0, "Faithless Looting");
+    s.set_player_mana_pool(0, "2R");
+    cast_card(&mut s, looting);
+    settle(&mut s);
+    s.advance_to_step(managym::flow::turn::StepKind::End);
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::observed(&s, haunting).power, 3);
+}
+
+/// Crew 1 may be activated only once each turn: after the first crewing the
+/// ability is no longer offered, and it returns the next turn.
+#[test]
+fn luxurious_locomotive_crews_once_each_turn() {
+    use crate::support::game::clear_summoning_sickness;
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Luxurious Locomotive", "Gray Ogre"]);
+    let train = s.force_permanent_on_battlefield(0, "Luxurious Locomotive");
+    clear_summoning_sickness(&mut s, train);
+    for _ in 0..2 {
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+    }
+    let offered = |s: &Scenario| {
+        crate::support::inspect::has_action(
+            s,
+            |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == train),
+        )
+    };
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    let ability = s.game().characteristics(train).activated_abilities.len() - 1;
+    assert!(offered(&s));
+    activate(&mut s, train, ability);
+    for _ in 0..8 {
+        if s.action_space().kind != ActionSpaceKind::LookAndSelect {
+            break;
+        }
+        choose(&mut s, |a| {
+            matches!(a, Action::SelectCard { .. } | Action::PayCost { .. })
+        });
+    }
+    settle(&mut s);
+    assert!(
+        !crate::support::inspect::has_action(&s, |a| matches!(
+            a,
+            Action::ActivateAbility { permanent, ability_index, .. }
+                if *permanent == train && *ability_index == ability
+        )),
+        "Crew is once each turn"
+    );
+}
+
+/// The Mercenary token's {T}: +1/+0 ability is sorcery-speed only.
+#[test]
+fn mercenary_token_pump_is_sorcery_speed() {
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Rakish Crew"]);
+    enter_and_settle(&mut s, "Rakish Crew");
+    let merc = s.battlefield_permanents_named(0, MERCENARY)[0];
+    crate::support::game::ready(&mut s, MERCENARY);
+    let offered = |s: &Scenario| {
+        crate::support::inspect::has_action(
+            s,
+            |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == merc),
+        )
+    };
+    settle(&mut s);
+    assert!(offered(&s), "offered in own main phase with empty stack");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert!(!offered(&s), "not offered at instant speed");
+}
