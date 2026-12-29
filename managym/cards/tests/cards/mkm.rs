@@ -10720,6 +10720,38 @@ mod part_two_witnesses {
         assert_eq!(s.life(1), opp, "the spell has not resolved yet");
     }
 
+    /// Judith's Imp is created on cast, so countering the spell afterwards
+    /// leaves the Imp on the battlefield (the trigger is independent of the spell).
+    #[test]
+    fn judith_imp_survives_the_spell_being_countered() {
+        use crate::support::{
+            inspect::top_spell,
+            play::{cast_card, spend_colorless},
+        };
+        let mut s = five_color_setup(&[
+            "Judith, Carnage Connoisseur",
+            "Lightning Bolt",
+            "Counterspell",
+        ]);
+        put_onto_battlefield(&mut s, 0, "Judith, Carnage Connoisseur");
+        s.set_player_mana_pool(0, "R");
+        let opp = s.life(1);
+        crate::support::play::cast_owned(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 1);
+        crate::support::play::resolve_top(&mut s);
+        let spell = top_spell(&s).object;
+        s.set_player_mana_pool(0, "UU");
+        let counter = force_new_card_in_hand(&mut s, 0, "Counterspell");
+        cast_card(&mut s, counter);
+        assert!(s.choose_target(Target::StackSpell(spell)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Imp Token").len(), 1);
+        assert_eq!(s.life(1), opp, "the countered Bolt dealt no damage");
+    }
+
     /// CR 608.2b: a target that became illegal gets none of the counters;
     /// the other target keeps only the share assigned to it.
     #[test]
