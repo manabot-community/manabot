@@ -13045,7 +13045,7 @@ mod creatures_part_four {
     use super::*;
     use crate::support::{
         game::clear_summoning_sickness,
-        play::{attack_with_group, bolt, choose, pay_rest},
+        play::{attack_with_group, bolt, choose, pass_until, pay_rest},
     };
     use managym::state::card::SpellProfile;
 
@@ -13584,5 +13584,78 @@ mod creatures_part_four {
         assert_eq!(view.name, "Mileva, the Stalwart");
         assert!(view.is_legendary);
         assert!(s.game().characteristics(ally).keywords.has(Keyword::Indestructible));
+    }
+
+    /// Unyielding Gatekeeper returns a permanent you controlled tapped, and
+    /// gives an opponent's permanent's controller a Detective (rulings).
+    #[test]
+    fn unyielding_gatekeeper_returns_yours_tapped_or_pays_the_opponent_a_detective() {
+        use crate::support::inspect::tapped;
+        for mine in [true, false] {
+            let mut s = five_color_setup(&["Unyielding Gatekeeper", "Hill Giant"]);
+            let giant = s.force_permanent_on_battlefield(usize::from(!mine), "Hill Giant");
+            s.advance_to_active_step(0, StepKind::Main);
+            s.game_mut().mana_payment[0] = ManaPayment::Auto;
+            cast_face_down(&mut s, "Unyielding Gatekeeper");
+            turn_up(&mut s, "1W");
+            pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+            assert!(s.choose_target(Target::Permanent(giant)));
+            settle(&mut s);
+            assert!(s.game().state.permanents[giant].is_none(), "exiled");
+            let back = s.battlefield_permanents_named(0, "Hill Giant");
+            let detectives = s.battlefield_permanents_named(1, "Detective Token").len();
+            if mine {
+                assert_eq!(back.len(), 1);
+                assert!(tapped(&s, back[0]), "returns tapped");
+                assert_eq!(detectives, 0);
+            } else {
+                assert!(back.is_empty());
+                assert_eq!(detectives, 1);
+            }
+        }
+    }
+
+    /// Surveillance Monitor makes a Thopter when its own enter trigger
+    /// collects evidence, and not when the payment is declined.
+    #[test]
+    fn surveillance_monitor_makes_a_thopter_for_collected_evidence() {
+        use crate::support::game::plant_in_graveyard;
+        for collect in [true, false] {
+            let mut s = five_color_setup(&["Surveillance Monitor", "Serra Angel"]);
+            let fuel = plant_in_graveyard(&mut s, 0, "Serra Angel");
+            let id = crate::support::inspect::library_card(&s, 0, "Surveillance Monitor");
+            crate::support::game::move_card(&mut s, id, ZoneType::Battlefield);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+            if collect {
+                pay_evidence_ability(&mut s, &[fuel]);
+            } else {
+                choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+                settle(&mut s);
+            }
+            let thopters = s.battlefield_permanents_named(0, "Thopter Token").len();
+            assert_eq!(thopters, usize::from(collect), "{collect}");
+            let expected = if collect { ZoneType::Exile } else { ZoneType::Graveyard };
+            assert_eq!(zone_of(&s, fuel), Some(expected));
+        }
+    }
+
+    /// The Pride of Hull Clade costs {X} less, X being the total toughness
+    /// of your creatures.
+    #[test]
+    fn the_pride_of_hull_clade_costs_less_by_total_toughness() {
+        use crate::support::{game::move_to_hand, play::cast_card};
+        let mut s = five_color_setup(&["The Pride of Hull Clade", "Hill Giant", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let card = move_to_hand(&mut s, "The Pride of Hull Clade");
+        s.set_player_mana_pool(0, "5G");
+        cast_card(&mut s, card);
+        pay_rest(&mut s);
+        settle(&mut s);
+        let pride = crate::support::inspect::now(&s, card);
+        assert!(s.game().state.permanent_of(pride).is_some(), "5 toughness leaves {{5}}{{G}}");
     }
 }
