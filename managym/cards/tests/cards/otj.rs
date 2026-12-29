@@ -3315,6 +3315,101 @@ mod joins_up {
             .attached_to
             .is_some());
     }
+
+    /// Ruling 2024-04-12: combat damage looks at that many cards; the exiled
+    /// nonland card is cast for free and the rest go to the bottom.
+    #[test]
+    fn the_key_to_the_vault_casts_a_nonland_card_after_combat_damage() {
+        use crate::support::{
+            game::pin_library_top,
+            play::{attack_with, pass_until, select_card},
+        };
+        use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+        let mut s = five_color_setup(&[
+            "The Key to the Vault",
+            "Bear Cub",
+            "Lightning Bolt",
+            "Forest",
+        ]);
+        let key = s.force_permanent_on_battlefield(0, "The Key to the Vault");
+        let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+        clear_summoning_sickness(&mut s, cub);
+        s.set_player_mana_pool(0, "2U");
+        activate(&mut s, key, 0);
+        assert!(s.choose_target(Target::Permanent(cub)));
+        settle(&mut s);
+        let top = pin_library_top(&mut s, 0, &["Forest", "Lightning Bolt"]);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, cub);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, top[1]);
+        // The exiled card is then offered for a free cast.
+        select_card(&mut s, top[1]);
+        crate::support::play::target_opponent(&mut s);
+        settle(&mut s);
+        s.assert_life(1, 15);
+    }
+
+    /// Both players may be targeted at once: each discards a card.
+    #[test]
+    fn tinybones_joins_up_discards_for_both_players_when_both_are_targeted() {
+        let mut s = five_color_setup(&["Tinybones Joins Up", "Bear Cub"]);
+        s.force_card_in_hand(0, "Bear Cub");
+        s.force_card_in_hand(1, "Bear Cub");
+        let mine = hand(&s, 0).len();
+        let theirs = hand(&s, 1).len();
+        enter_until_target(&mut s, "Tinybones Joins Up");
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), mine - 1);
+        assert_eq!(hand(&s, 1).len(), theirs - 1);
+    }
+
+    /// Annie makes a legendary creature's triggered ability trigger an
+    /// additional time: Tinybones's combat-damage trigger asks for two targets.
+    #[test]
+    fn annie_joins_up_doubles_a_legendary_creatures_trigger() {
+        use crate::support::{
+            game::plant_in_graveyard,
+            play::{attack_with, pass_until},
+        };
+        use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+        let mut s = five_color_setup(&["Annie Joins Up", "Tinybones, the Pickpocket", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Annie Joins Up");
+        let bones = s.force_permanent_on_battlefield(0, "Tinybones, the Pickpocket");
+        clear_summoning_sickness(&mut s, bones);
+        let first = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        let second = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, bones);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::GraveyardCard(first)));
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::GraveyardCard(second)));
+    }
+
+    /// Rakdos Joins Up deals damage equal to the dying legend's last-known
+    /// power, counters included.
+    #[test]
+    fn rakdos_joins_up_deals_damage_equal_to_the_dead_legends_power() {
+        use crate::support::{
+            game::set_counters,
+            play::{move_and_settle, settle_answering_may},
+        };
+        let mut s = five_color_setup(&["Rakdos Joins Up", LEGEND]);
+        s.force_permanent_on_battlefield(0, "Rakdos Joins Up");
+        let legend = s.force_permanent_on_battlefield(0, LEGEND);
+        set_counters(&mut s, legend, CounterKind::PlusOnePlusOne, 2);
+        let power = s.game().characteristics(legend).power;
+        let object = crate::support::inspect::permanent(&s, legend).object;
+        move_and_settle(&mut s, object, ZoneType::Graveyard);
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+        }
+        settle_answering_may(&mut s, true);
+        s.assert_life(1, 20 - power);
+    }
 }
 
 mod oko_the_ringleader {
