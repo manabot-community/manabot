@@ -5,3 +5,5 @@ Card-perf uses the synced merge base 582a7fb and the task's explicit serialized 
 Engine-measure kept the Work brief's one native job on mini-heart and reused the paired card-perf baseline. Keep general profile observations here for engine-performance because the brief excludes additional Work.
 
 Slice 3 uses watch-length buckets and exact ObjectId comparison to bound scratch storage by candidate count even for sparse storage slots. The separate anchor/candidate loop retains WatchList.
+
+Pass 5 sizes the table from the receipt contribution count as a one-pass upper bound. At most half full, with linear probing for collisions.

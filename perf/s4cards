@@ -1,0 +1,111 @@
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/847c09-mkm-6-murders/managym/src)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/847c09-mkm-6-murders/managym)
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/847c09-mkm-6-murders/managym/tests/support)
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/847c09-mkm-6-murders/managym/cards)
+    Finished `test` profile [optimized + debuginfo] target(s) in 2m 26s
+  Executable tests/a_c.rs (managym/target/debug/deps/a_c-580c784ea06bbc42)
+  Executable tests/h_l.rs (managym/target/debug/deps/h_l-f748082c2d2794eb)
+  Executable tests/m.rs (managym/target/debug/deps/m-27732990c331867b)
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.10s
+     Running tests/a_c.rs (managym/target/debug/deps/a_c-580c784ea06bbc42)
+
+running 25 tests
+test afr::deadly_dispute_additional_sacrifice_uses_delve_from_teval ... ok
+test afr::deadly_dispute_delves_the_creature_it_sacrifices ... ok
+test blb::creatures_1b::bushy_bodyguard_without_forage_stays_two_one ... ok
+test blb::creatures_1b::bushy_bodyguard_forages_for_two_counters ... ok
+test blb::creatures_1b::camellia_forages_for_counters_on_each_other_squirrel ... ok
+test blb::creatures_1b::corpseberry_cultivator_counts_each_forage_by_any_source ... ok
+test blb::creatures_1b::curious_forager_forages_then_returns_a_card_that_was_not_exiled ... ok
+test blb::creatures_1b::curious_forager_may_decline_to_forage ... ok
+test blb::creatures_1b::curious_forager_with_nothing_to_forage_is_a_no_op ... ok
+test blb::creatures_1b::treetop_sentries_forages_three_cards_to_draw ... ok
+test blb::creatures_1b::treetop_sentries_may_decline_to_forage ... ok
+test blb::creatures_1b::treetop_sentries_without_forage_resources_draws_nothing ... ok
+test blb::feed_the_cycle_forages_a_food_token_and_delves_another_card ... ok
+test blb::feed_the_cycle_delves_its_food_only_if_it_reaches_the_payers_graveyard ... ok
+test blb::osteomancer_adept::a_sacrificed_card_can_supply_the_third_forage_card_but_a_token_cannot ... ok
+test blb::osteomancer_adept::abhorrent_oculus_exile_and_forage_never_count_a_graveyard_card_twice ... ok
+test blb::osteomancer_adept::either_food_creature_can_be_sacrificed_when_the_other_pays_for_forage ... ok
+test blb::feed_the_cycle_forages_with_a_food_or_three_cards_or_pays_black ... ok
+test blb::osteomancer_adept::forage_composes_with_a_creature_sacrifice_and_a_discard ... ok
+test blb::osteomancer_adept::forage_exiles_three_other_cards_and_never_the_spell_itself ... ok
+test blb::osteomancer_adept::one_food_never_pays_for_both_the_sacrifice_and_the_forage ... ok
+test blb::osteomancer_adept::teval_delve_and_forage_never_count_graveyard_cards_twice ... ok
+test blb::teval_delve_composes_with_convoke ... ok
+test c21::laelia_grows_once_for_a_delve_that_exiles_seven_cards ... ok
+test blb::osteomancer_adept::the_creature_sacrifice_leaves_a_food_for_the_forage ... ok
+
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 1598 filtered out; finished in 0.27s
+
+     Running tests/h_l.rs (managym/target/debug/deps/h_l-f748082c2d2794eb)
+
+running 4 tests
+test ktk::dig_through_time_delve_exiles_at_most_its_generic_cost_and_keeps_mana_value ... ok
+test ktk::murderous_cut_tests::murderous_cut_delves_the_graveyard_to_destroy_a_creature ... ok
+test ktk::treasure_cruise_delves_seven_cards_and_draws_three ... ok
+test isd::delver_of_secrets_flips_only_on_an_instant_or_sorcery ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 951 filtered out; finished in 0.08s
+
+     Running tests/m.rs (managym/target/debug/deps/m-27732990c331867b)
+
+running 55 tests
+test mh1::magmatic_sinkhole::delve_makes_it_castable_for_one_red_mana ... ok
+test mh1::magmatic_sinkhole::delved_cast_deals_five_damage ... ok
+test mh2::hard_evidence_persist_tests::hard_evidence_makes_a_crab_and_a_clue ... ok
+test mh2::hard_evidence_persist_tests::persist_returns_a_nonlegendary_creature_with_a_minus_counter ... ok
+test mh2::hard_evidence_persist_tests::persist_returns_a_one_toughness_creature_only_to_die_to_state_based_actions ... ok
+test mh1::hogaak_tower_sacrifice_feeds_delve_without_spending_the_mana ... ok
+test mh2::murktide_regent_spell_copy_has_no_delve_counters ... ok
+test mh3::detectives_phoenix_evidence_supplied_by_mana_abilities ... ok
+test mkm::analyze_the_pollen::collecting_evidence_can_find_a_nonbasic_land ... ok
+test mkm::analyze_the_pollen::collecting_evidence_exiles_the_graveyard_and_widens_the_search ... ok
+test mkm::analyze_the_pollen::evidence_is_not_offered_below_its_threshold ... ok
+test mkm::analyze_the_pollen::without_evidence_the_search_finds_only_a_basic_land ... ok
+test mkm::announced_collect_evidence_cost_fires_collect_evidence_triggers ... ok
+test mkm::axebane_ferox::evidence_preserves_order_and_allows_extra_cards_after_four ... ok
+test mkm::axebane_ferox::evidence_rejects_reserved_and_opponents_cards_after_many_picks ... ok
+test mkm::axebane_ferox::insufficient_evidence_counters_without_asking ... ok
+test mkm::behind_the_mask_makes_an_artifact_creature_four_three_or_one_one_with_evidence ... ok
+test mkm::deadly_cover_up::deadly_cover_up_collects_evidence_with_overshoot_or_not_at_all ... ok
+test mkm::deadly_cover_up::deadly_cover_up_copy_keeps_the_collected_evidence ... ok
+test mkm::deadly_cover_up::deadly_cover_up_evidence_is_one_leave_graveyard_batch ... ok
+test mkm::deadly_cover_up::deadly_cover_up_offers_no_evidence_below_the_total ... ok
+test mkm::forensic_researcher_untaps_others_and_taps_with_evidence ... ok
+test mkm::incinerator_of_the_guilty::collecting_zero_evidence_fires_collect_evidence_triggers ... ok
+test mkm::incinerator_of_the_guilty::declining_collects_no_evidence ... ok
+test mkm::incinerator_of_the_guilty::declining_evidence_fires_no_collect_evidence_trigger ... ok
+test mkm::incinerator_of_the_guilty::evidence_x_damages_the_damaged_players_planeswalkers ... ok
+test mkm::incinerator_of_the_guilty::evidence_x_deals_x_to_the_damaged_players_creatures_only ... ok
+test mkm::incinerator_of_the_guilty::evidence_x_kills_the_three_toughness_creature_at_three ... ok
+test mkm::incinerator_of_the_guilty::evidence_x_of_zero_exiles_nothing_and_deals_no_damage ... ok
+test mkm::izoni_collects_evidence_for_spiders_and_sacrifices_four_tokens ... ok
+test mkm::karlov_creatures_evidence_and_case_events::case_file_auditor_lets_white_mana_cast_a_red_case ... ok
+test mkm::karlov_creatures_evidence_and_case_events::case_file_auditor_takes_an_enchantment_from_the_top_six ... ok
+test mkm::karlov_creatures_evidence_and_case_events::case_file_auditor_triggers_when_you_solve_a_case_but_not_an_opponents ... ok
+test mkm::karlov_creatures_evidence_and_case_events::conspiracy_unraveler_alternative_and_additional_evidence_collect_twice ... ok
+test mkm::karlov_creatures_evidence_and_case_events::conspiracy_unraveler_cannot_exile_the_spell_it_is_casting_as_evidence ... ok
+test mkm::karlov_creatures_evidence_and_case_events::conspiracy_unraveler_casts_a_spell_by_collecting_evidence_10 ... ok
+test mkm::karlov_creatures_evidence_and_case_events::conspiracy_unraveler_does_not_apply_to_a_flashback_cast ... ok
+test mkm::karlov_creatures_evidence_and_case_events::conspiracy_unraveler_evidence_does_not_count_as_the_additional_cost ... ok
+test mkm::karlov_creatures_evidence_and_case_events::conspiracy_unraveler_offers_both_evidence_costs_only_when_the_graveyard_holds_both ... ok
+test mkm::karlov_creatures_evidence_and_case_events::conspiracy_unraveler_still_requires_the_spells_additional_cost ... ok
+test mkm::karlov_creatures_evidence_and_case_events::crimestopper_sprite_stuns_a_target_that_is_already_tapped ... ok
+test mkm::karlov_creatures_evidence_and_case_events::evidence_examiner_collects_evidence_at_the_beginning_of_combat ... ok
+test mkm::karlov_creatures_evidence_and_case_events::evidence_examiner_does_not_investigate_when_no_evidence_is_collected ... ok
+test mkm::karlov_creatures_evidence_and_case_events::evidence_examiner_ignores_the_opponents_evidence ... ok
+test mkm::karlov_creatures_evidence_and_case_events::evidence_examiner_investigates_for_any_collected_evidence ... ok
+test mkm::kylox_s_voltstrider_collect_evidence_6_requires_mv6 ... ok
+test mkm::murders_part_two::bite_down_on_crime_with_evidence_costs_two_less_and_bites ... ok
+test mkm::murders_part_two::bite_down_on_crime_without_evidence_is_not_castable_for_two ... ok
+test mkm::murders_part_two::extract_a_confession_evidence_forces_the_greatest_power_sacrifice ... ok
+test mkm::murders_part_two::urgent_necropsy_collects_evidence_equal_to_the_targets_mana_value ... ok
+test mkm::murders_part_two::urgent_necropsy_with_no_targets_collects_no_evidence ... ok
+test mkm::part_1_compositions::krovod_haunch_is_a_food_that_forage_can_sacrifice ... ok
+test mkm::part_1_compositions::polygraph_orb_evidence_activation_lets_the_opponent_pay_or_lose_three ... ok
+test mkm::part_two_witnesses::evidence_x_damage_survives_incinerator_leaving_the_battlefield ... ok
+test mh3::detectives_phoenix_evidence_payment ... ok
+
+test result: ok. 55 passed; 0 failed; 0 ignored; 0 measured; 2206 filtered out; finished in 0.28s
+
