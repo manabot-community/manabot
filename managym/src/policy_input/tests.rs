@@ -6250,6 +6250,52 @@ fn input_projects_crewers_this_turn_when_the_roster_reads_it() {
     }
 }
 
+/// CR 702.171c: the Mounts a creature saddled this turn reach the model as an
+/// edge only when a card in the game reads it (Giant Beaver), under both frame
+/// layouts, never mix up with crew, and always reach the observation.
+#[test]
+fn input_projects_saddled_mounts_when_the_roster_reads_it() {
+    let player = PlayerId(0);
+    for reads in [false, true] {
+        let mut names = vec!["Gray Ogre", "Gray Ogre"];
+        if reads {
+            names.push("Giant Beaver");
+        }
+        let mut game = priority_fixture_with_decklists(&names, DecklistMode::Open);
+        let mount = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let saddler = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let (mount, saddler) = (
+            game.permanent_object(mount).unwrap(),
+            game.permanent_object(saddler).unwrap(),
+        );
+        game.state.turn.record_saddle(saddler, mount);
+        game.state.turn.record_saddle(saddler, mount);
+        game.scenario_refresh_priority().unwrap();
+        assert!(game.state.turn.saddled_by(saddler, mount));
+        assert!(!game.state.turn.crewed_by(saddler, mount));
+        let obs = Observation::for_player(&game, player);
+        let rows: Vec<_> = obs
+            .agent_permanents
+            .iter()
+            .map(|row| row.saddled_mounts.len())
+            .collect();
+        assert_eq!(rows.iter().sum::<usize>(), 1, "{rows:?}");
+        for card_frames in [false, true] {
+            let input = admitted_input(&game, card_frames);
+            assert_eq!(
+                answers(&input, "saddled").count(),
+                usize::from(reads),
+                "reader present: {reads}"
+            );
+            assert_eq!(answers(&input, "crewed").count(), 0);
+        }
+    }
+}
+
 /// CR 120.2: the damage log reaches the model only when a card in the game
 /// reads it (Ojer Axonil's Temple of Power), under both frame layouts, summed
 /// per (seat, combat, colors) on each seat's node, and a search fork keeps it.

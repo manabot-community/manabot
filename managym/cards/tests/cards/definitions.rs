@@ -3346,6 +3346,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Flitterwing Nuisance",
             "Flitterwing Nuisance",
             "Forth Eorlingas!",
+            "Fortune, Loyal Steed",
             "Full Throttle",
             "Garruk, Curse Breaker",
             "Geist of Saint Traft",

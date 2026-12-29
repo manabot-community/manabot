@@ -707,6 +707,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ability_uses_this_turn: _,
         attacks_this_turn: _,
         crewed_this_turn: _,
+        saddled_this_turn: _,
         counters_put_this_turn: _,
         targeted_this_turn: _,
         damage_pairs: _,
@@ -1012,6 +1013,10 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         (
             "crewed_this_turn",
             Seen::Via("crewer and crewed Vehicle relation and PermanentData.crewers_this_turn"),
+        ),
+        (
+            "saddled_this_turn",
+            Seen::Via("saddler and saddled Mount relation and PermanentData.saddled_mounts"),
         ),
         (
             "combat_hit_sources",

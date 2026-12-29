@@ -3003,6 +3003,9 @@
           "remaining_activated_abilities": {
             "kind": "attribute"
           },
+          "saddled_mounts": {
+            "kind": "attribute"
+          },
           "tapped": {
             "kind": "attribute"
           },

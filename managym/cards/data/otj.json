@@ -1799,6 +1799,90 @@
     "text_box": "This creature can't block.\nWhenever you commit a crime, you may pay {B}. If you do, return this card from your graveyard to the battlefield. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)"
   },
   {
+    "key": "otj.fortune_loyal_steed",
+    "scryfall_id": "069294a8-e65a-47af-942f-7e99d18658f2",
+    "name": "Fortune, Loyal Steed",
+    "mana_cost": "{2}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Beast", "Mount"],
+    "power": 2,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Scry", "count": 2}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": "SourceSaddled",
+            "condition": {
+              "when": "Attacks",
+              "subject": "This",
+              "per": "Object",
+              "attackers": "Any"
+            }
+          },
+          "program": [
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {"Whenever": {"when": "BeginningOf", "step": "EndOfCombat"}},
+              "frequency": "Once",
+              "expiry": "ThisTurn",
+              "remember": "This",
+              "program": [
+                {
+                  "effect": "SelectCards",
+                  "from": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "card_type": "Creature",
+                      "saddled_source_this_turn": true
+                    }
+                  },
+                  "max": 1,
+                  "effects": [
+                    {
+                      "effect": "Move",
+                      "what": {"Union": ["Remembered", "Selected"]},
+                      "to": "Exile"
+                    },
+                    {"effect": "Move", "what": "Moved", "to": "Battlefield", "under": "Owner"}
+                  ],
+                  "if_declined": [
+                    {"effect": "Move", "what": "Remembered", "to": "Exile"},
+                    {"effect": "Move", "what": "Moved", "to": "Battlefield", "under": "Owner"}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "TapPower", "power": 1, "toward": "Saddle"}],
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "Saddled",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "When Fortune enters, scry 2.\nWhenever Fortune attacks while saddled, at end of combat, exile it and up to one creature that saddled it this turn, then return those cards to the battlefield under their owner's control.\nSaddle 1"
+  },
+  {
     "key": "otj.freestrider_commando",
     "scryfall_id": "92762169-095e-46e2-82f6-5b2ff2232240",
     "name": "Freestrider Commando",
@@ -2113,6 +2197,62 @@
       }
     ],
     "text_box": "Haste\nNontoken creatures you control have \"{T}: Create a token that's a copy of target token you control that entered this turn.\""
+  },
+  {
+    "key": "otj.giant_beaver",
+    "scryfall_id": "919826a9-c427-42c6-8885-a87f0b6d2192",
+    "name": "Giant Beaver",
+    "mana_cost": "{3}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Beaver", "Mount"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": "SourceSaddled",
+            "condition": {
+              "when": "Attacks",
+              "subject": "This",
+              "per": "Object",
+              "attackers": "Any"
+            }
+          },
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "card_type": "Creature",
+                "saddled_source_this_turn": true
+              },
+              "kind": "plus_one_plus_one",
+              "amount": 1
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "TapPower", "power": 3, "toward": "Saddle"}],
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "Saddled",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Vigilance\nWhenever this creature attacks while saddled, put a +1/+1 counter on target creature that saddled it this turn.\nSaddle 3 (Tap any number of other creatures you control with total power 3 or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery.)"
   },
   {
     "key": "otj.gila_courser",

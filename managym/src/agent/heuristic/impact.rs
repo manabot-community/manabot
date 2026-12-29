@@ -1188,7 +1188,7 @@ fn observed_predicate_atoms(
                     InCombat => p.attacking || p.blocking.is_some(),
                     Token => p.is_token,
                     FromBattlefield | Graveyard | Warped => false,
-                    HasDealtDamageThisTurn | Crewed => true,
+                    HasDealtDamageThisTurn | Crewed | Saddled => true,
                     _ => return None,
                 })
             }),

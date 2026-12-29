@@ -2091,6 +2091,9 @@ permanent tapped to crew this turn (CR 702.122a), recorded when the crew cost
 is paid, so a countered crew ability still counts (CR 702.122d). Either one
 leaving and returning breaks the relation (CR 400.7);
 `TriggerSubject::CrewedByThis` reads it.
+A permanent's `saddled_mounts` is the same relation for saddle costs (CR 702.171c),
+kept apart from crew; the `saddled_source_this_turn` predicate reads it against the
+asking Mount's exact appearance, so a blinked Mount or saddler starts over.
 For combat damage to a player, `combat_damage_to_players` lists the seats hit
 by that exact source this turn. An activated ability on the stack retains
 this information when its source leaves. Steel Hellkite checks those

@@ -13,7 +13,7 @@ use crate::support::{
     play::{
         activate, attack_with, cast, cast_card, cast_profile, cast_profiles, castable,
         castable_with_pool, choose, enter_and_settle, enter_until_target, pay_committed, pay_rest,
-        resolve_top, select_card, settle, settle_answering_may, spend_colorless, tap, tap_for_mana,
+        resolve_top, select_card, settle, settle_answering_may, spend_colorless, tap,
         target_opponent,
     },
 };
@@ -8041,4 +8041,180 @@ fn inventive_wingsmith_gains_a_flying_counter_unless_a_spell_was_cast_from_hand(
             i32::from(!cast_from_hand)
         );
     }
+}
+
+/// Tap each rider to pay a Mount's saddle cost, in the order given.
+fn saddle_with(s: &mut Scenario, mount: PermanentId, riders: &[PermanentId]) {
+    activate(s, mount, 0);
+    for &rider in riders {
+        let card = card_of(s, rider);
+        select_card(s, card);
+    }
+    if crate::support::inspect::has_action(s, |a| matches!(a, Action::PayCost { .. })) {
+        choose(s, |a| matches!(a, Action::PayCost { .. }));
+    }
+    settle(s);
+    for &rider in riders {
+        assert!(tapped(s, rider));
+    }
+}
+
+/// Giant Beaver (CR 702.171c): the counter goes only on a creature that
+/// saddled it this turn; a bystander is not offered, and with one saddler
+/// the choice is made for the player.
+#[test]
+fn giant_beaver_puts_a_counter_on_a_creature_that_saddled_it() {
+    let mut s =
+        five_color_unfunded_setup(&["Giant Beaver", "Gray Ogre", "Bear Cub", "Llanowar Elves"]);
+    let beaver = s.force_permanent_on_battlefield(0, "Giant Beaver");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let bystander = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    clear_summoning_sickness(&mut s, beaver);
+    saddle_with(&mut s, beaver, &[ogre, cub]);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, beaver);
+    let offered = offered_targets(&s);
+    assert_eq!(offered.len(), 2, "{offered:?}");
+    assert!(!offered.contains(&Target::Permanent(bystander)));
+    let pick = offered
+        .into_iter()
+        .find(|t| *t == Target::Permanent(cub))
+        .expect("a saddler is offered");
+    assert!(s.choose_target(pick));
+    settle(&mut s);
+    assert_eq!(counters(&s, cub), 1);
+    assert_eq!(counters(&s, ogre), 0);
+    assert_eq!(counters(&s, bystander), 0);
+}
+
+/// Giant Beaver attacking unsaddled has no saddlers, so nothing triggers.
+#[test]
+fn giant_beaver_attacking_unsaddled_does_not_trigger() {
+    let mut s = five_color_unfunded_setup(&["Giant Beaver", "Gray Ogre"]);
+    let beaver = s.force_permanent_on_battlefield(0, "Giant Beaver");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, beaver);
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, beaver);
+    settle(&mut s);
+    assert_eq!(counters(&s, ogre), 0);
+    assert_eq!(counters(&s, beaver), 0);
+}
+
+/// The engine object id behind a permanent, new for each appearance (CR 400.7).
+fn appearance(s: &Scenario, permanent: PermanentId) -> ObjectId {
+    s.game().state.permanents[permanent]
+        .as_ref()
+        .expect("permanent is live")
+        .object
+}
+
+/// Saddle Fortune with a lone Llanowar Elves, attack, and stop at end of combat.
+fn fortune_attacks_saddled(s: &mut Scenario) -> (PermanentId, PermanentId, ObjectId, ObjectId) {
+    let fortune = s.force_permanent_on_battlefield(0, "Fortune, Loyal Steed");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    clear_summoning_sickness(s, fortune);
+    let (fortune_card, elves_card) = (card_of(s, fortune), card_of(s, elves));
+    saddle_with(s, fortune, &[elves]);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(s, fortune);
+    settle(s);
+    (fortune, elves, fortune_card, elves_card)
+}
+
+/// Fortune, Loyal Steed: at end of combat it and the saddler are exiled and
+/// return together, untapped, as new objects.
+#[test]
+fn fortune_flickers_itself_and_a_saddler_at_end_of_combat() {
+    let mut s = five_color_unfunded_setup(&["Fortune, Loyal Steed", "Llanowar Elves"]);
+    let (fortune, elves, fortune_card, elves_card) = fortune_attacks_saddled(&mut s);
+    let (old_fortune, old_elves) = (appearance(&s, fortune), appearance(&s, elves));
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    resolve_top(&mut s);
+    select_card(&mut s, elves_card);
+    settle(&mut s);
+    let fortune_now = permanent_of(&s, fortune_card).expect("Fortune returned");
+    let elves_now = permanent_of(&s, elves_card).expect("the saddler returned");
+    assert_ne!(appearance(&s, fortune_now), old_fortune);
+    assert_ne!(appearance(&s, elves_now), old_elves);
+    assert!(!tapped(&s, fortune_now));
+    assert!(!tapped(&s, elves_now));
+}
+
+/// Choosing no saddler still flickers Fortune alone.
+#[test]
+fn fortune_may_choose_no_saddler() {
+    let mut s = five_color_unfunded_setup(&["Fortune, Loyal Steed", "Llanowar Elves"]);
+    let (fortune, elves, fortune_card, elves_card) = fortune_attacks_saddled(&mut s);
+    let (old_fortune, old_elves) = (appearance(&s, fortune), appearance(&s, elves));
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    let fortune_now = permanent_of(&s, fortune_card).expect("Fortune returned");
+    assert_ne!(appearance(&s, fortune_now), old_fortune);
+    assert_eq!(
+        appearance(&s, permanent_of(&s, elves_card).unwrap()),
+        old_elves
+    );
+    assert!(tapped(&s, permanent_of(&s, elves_card).unwrap()));
+}
+
+/// XMage `FortuneLoyalSteedTest`: a Fortune that died in combat still
+/// returns the saddler at end of combat (ruling: the delayed trigger happens
+/// even if Fortune has left the battlefield).
+#[test]
+fn fortune_that_died_in_combat_still_returns_the_saddler() {
+    let mut s = five_color_unfunded_setup(&["Fortune, Loyal Steed", "Llanowar Elves", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    clear_summoning_sickness(&mut s, wurm);
+    let fortune = s.force_permanent_on_battlefield(0, "Fortune, Loyal Steed");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    clear_summoning_sickness(&mut s, fortune);
+    let (fortune_card, elves_card) = (card_of(&s, fortune), card_of(&s, elves));
+    let old_elves = appearance(&s, elves);
+    saddle_with(&mut s, fortune, &[elves]);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, fortune);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.declare_block();
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    assert_eq!(zone_of(&s, fortune_card), Some(ZoneType::Graveyard));
+    resolve_top(&mut s);
+    if crate::support::inspect::has_action(&s, |a| matches!(a, Action::SelectCard { .. })) {
+        select_card(&mut s, elves_card);
+    }
+    settle(&mut s);
+    assert_eq!(zone_of(&s, fortune_card), Some(ZoneType::Graveyard));
+    assert_ne!(
+        appearance(&s, permanent_of(&s, elves_card).unwrap()),
+        old_elves
+    );
+}
+
+/// XMage `FortuneLoyalSteedTest`: a Fortune blinked after saddling is a new
+/// object that saddled nothing (CR 400.7), so it neither is saddled nor
+/// flickers anyone at end of combat.
+#[test]
+fn a_blinked_fortune_is_not_saddled_and_flickers_nothing() {
+    let mut s = five_color_setup(&["Fortune, Loyal Steed", "Llanowar Elves", "Ephemerate"]);
+    let fortune = s.force_permanent_on_battlefield(0, "Fortune, Loyal Steed");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let fortune_card = card_of(&s, fortune);
+    saddle_with(&mut s, fortune, &[elves]);
+    let ephemerate = force_new_card_in_hand(&mut s, 0, "Ephemerate");
+    cast_card(&mut s, ephemerate);
+    assert!(s.choose_target(Target::Permanent(fortune)));
+    settle(&mut s);
+    let fresh = permanent_of(&s, fortune_card).expect("Fortune returned");
+    assert_ne!(fresh, fortune);
+    clear_summoning_sickness(&mut s, fresh);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, fresh);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    settle(&mut s);
+    assert_eq!(permanent_of(&s, card_of(&s, elves)), Some(elves));
 }

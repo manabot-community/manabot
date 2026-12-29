@@ -1295,6 +1295,13 @@ impl Projection<'_> {
                         AnswerLabel::Crewed,
                     );
                 }
+                if self.reads.reads(HistoryMask::SADDLED) && !turn.saddled_this_turn.is_empty() {
+                    self.permanent_edges(
+                        source,
+                        turn.saddled_mounts(permanent.object),
+                        AnswerLabel::Saddled,
+                    );
+                }
                 if let Some(host) = permanent
                     .attached_to
                     .and_then(|host| self.attachment_node(host))
