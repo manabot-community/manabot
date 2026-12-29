@@ -8057,6 +8057,32 @@ mod karlov_creatures_combat_suspect_clues {
     }
 
     #[test]
+    fn agency_outfitter_finds_the_pair_in_graveyard_and_hand_without_the_library() {
+        let mut s = board(&["Agency Outfitter", "Magnifying Glass", "Thinking Cap"]);
+        let glass = crate::support::inspect::library_card(&s, 0, "Magnifying Glass");
+        let cap = crate::support::inspect::library_card(&s, 0, "Thinking Cap");
+        move_card(&mut s, glass, ZoneType::Hand);
+        move_card(&mut s, cap, ZoneType::Graveyard);
+        let id = crate::support::inspect::library_card(&s, 0, "Agency Outfitter");
+        move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::Modal);
+        crate::support::play::choose_mode(&mut s, 0); // you may
+        crate::support::play::choose_mode(&mut s, 0); // graveyard and hand only
+        for card in [glass, cap] {
+            if s.action_space().kind == managym::agent::action::ActionSpaceKind::LookAndSelect {
+                crate::support::play::select_card(&mut s, card);
+            }
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Magnifying Glass").len(),
+            1
+        );
+        assert_eq!(s.battlefield_permanents_named(0, "Thinking Cap").len(), 1);
+    }
+
+    #[test]
     fn anzrag_untaps_your_creatures_and_adds_a_combat_phase_when_blocked() {
         let mut s = board(&["Anzrag, the Quake-Mole", "Hill Giant"]);
         let anzrag = s.force_permanent_on_battlefield(0, "Anzrag, the Quake-Mole");
