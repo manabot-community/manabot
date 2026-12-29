@@ -6505,7 +6505,14 @@ impl Game {
                 let controller = frame.actor;
                 let mut objects = Vec::new();
                 for &each in &players {
-                    if players.len() > 1 {
+                    if players.len() > 1
+                        || matches!(
+                            player,
+                            PlayerSelector::Accepting
+                                | PlayerSelector::EachPlayer
+                                | PlayerSelector::EachOpponent
+                        )
+                    {
                         frame.actor = each;
                     }
                     objects.extend(self.select(what, frame));
