@@ -3585,3 +3585,41 @@ fn demonic_ruckus_fizzles_without_drawing_when_its_target_is_gone() {
         .battlefield_permanents_named(0, "Demonic Ruckus")
         .is_empty());
 }
+
+/// A Reach for the Sky whose target is gone on resolution fizzles into the
+/// graveyard and never draws.
+#[test]
+fn reach_for_the_sky_fizzles_without_drawing_when_its_target_is_gone() {
+    use crate::support::game::move_card;
+    let mut s = five_color_setup(&["Reach for the Sky", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    s.set_player_mana_pool(0, "3G");
+    cast(&mut s, "Reach for the Sky");
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    spend_colorless(&mut s);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    let object = s.game().permanent_object(wurm).expect("wurm object");
+    move_card(&mut s, object, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+    assert!(s
+        .battlefield_permanents_named(0, "Reach for the Sky")
+        .is_empty());
+}
+
+/// Casting High Noon counts as your one spell that turn, so a second spell
+/// cast the same turn is refused.
+#[test]
+fn high_noon_counts_itself_as_the_spell_cast_this_turn() {
+    let mut s = five_color_setup(&["High Noon", "Shock"]);
+    let noon = force_new_card_in_hand(&mut s, 0, "High Noon");
+    let shock = force_new_card_in_hand(&mut s, 0, "Shock");
+    s.set_player_mana_pool(0, "3WW");
+    cast_card(&mut s, noon);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "High Noon").len(), 1);
+    s.set_player_mana_pool(0, "RR");
+    assert!(!castable(&mut s, shock), "High Noon was this turn's spell");
+}
