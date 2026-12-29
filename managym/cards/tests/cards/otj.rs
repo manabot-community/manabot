@@ -3720,6 +3720,33 @@ mod oko_the_ringleader {
         assert!(row.characteristics.card_types.is_creature);
     }
 
+    /// Ruling 2024-04-12: copying a creature that is itself a copy makes Oko a
+    /// copy of whatever that creature copied.
+    #[test]
+    fn becoming_a_copy_of_a_copy_copies_what_it_copied() {
+        use crate::support::{inspect::observed, play::resolve_everything};
+        use managym::flow::turn::StepKind;
+        let mut s = crate::support::game::five_color_unfunded_setup(&[
+            "Oko, the Ringleader",
+            "Clone",
+            "Wall of Omens",
+        ]);
+        let oko = planeswalker_with_loyalty(&mut s, "Oko, the Ringleader", 3);
+        let wall = s.force_permanent_on_battlefield(0, "Wall of Omens");
+        s.set_player_mana_pool(0, "3U");
+        let clone = crate::support::play::cast(&mut s, "Clone");
+        crate::support::play::resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(wall)));
+        settle(&mut s);
+        let clone = crate::support::inspect::permanent_of(&s, clone).expect("Clone entered");
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        assert!(s.choose_target(Target::Permanent(clone)));
+        resolve_everything(&mut s);
+        let row = observed(&s, oko);
+        assert_eq!((row.power, row.toughness), (0, 4));
+        assert_eq!(s.game().characteristics(oko).name, "Wall of Omens");
+    }
+
     #[test]
     fn beginning_of_combat_becomes_a_hexproof_copy_of_your_creature() {
         use crate::support::{
