@@ -13199,4 +13199,107 @@ mod creatures_part_four {
             .keywords
             .has(managym::state::card::Keyword::Vigilance));
     }
+    /// Snarling Gorehound surveils when another creature with power 2 or less
+    /// enters under its controller, and ignores bigger ones.
+    #[test]
+    fn snarling_gorehound_surveils_only_for_small_creatures() {
+        for (name, surveils) in [("Hill Giant", false), ("Gray Ogre", true)] {
+            let mut s = five_color_setup(&["Snarling Gorehound", name]);
+            s.force_permanent_on_battlefield(0, "Snarling Gorehound");
+            let id = crate::support::inspect::library_card(&s, 0, name);
+            crate::support::game::move_card(&mut s, id, ZoneType::Battlefield);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            if surveils {
+                crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+            } else {
+                settle(&mut s);
+            }
+        }
+    }
+
+    /// Sample Collector's reflexive trigger only exists once evidence is
+    /// collected; the counter goes on a creature its controller controls.
+    #[test]
+    fn sample_collector_collects_evidence_then_puts_a_counter() {
+        use crate::support::{
+            game::plant_in_graveyard,
+            play::pass_until,
+        };
+        let mut s = five_color_setup(&["Sample Collector", "Serra Angel"]);
+        let fuel = plant_in_graveyard(&mut s, 0, "Serra Angel");
+        let collector = s.force_permanent_on_battlefield(0, "Sample Collector");
+        clear_summoning_sickness(&mut s, collector);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        crate::support::play::attack_with(&mut s, collector);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        crate::support::play::select_card(&mut s, fuel);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(collector)));
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, fuel), Some(ZoneType::Exile));
+        assert_eq!(counters(&s, collector), 1);
+    }
+
+    /// Declining the collect-evidence payment leaves the graveyard alone.
+    #[test]
+    fn sample_collector_declined_does_nothing() {
+        use crate::support::{game::plant_in_graveyard, play::pass_until};
+        let mut s = five_color_setup(&["Sample Collector", "Serra Angel"]);
+        let fuel = plant_in_graveyard(&mut s, 0, "Serra Angel");
+        let collector = s.force_permanent_on_battlefield(0, "Sample Collector");
+        clear_summoning_sickness(&mut s, collector);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        crate::support::play::attack_with(&mut s, collector);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        crate::support::play::choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, fuel), Some(ZoneType::Graveyard));
+        assert_eq!(counters(&s, collector), 0);
+    }
+
+    /// Undercity Eliminator: sacrificing is optional; when you do, exile an
+    /// opposing creature.
+    #[test]
+    fn undercity_eliminator_sacrifices_then_exiles() {
+        for sacrifice in [true, false] {
+            let mut s = five_color_setup(&["Undercity Eliminator", "Gray Ogre", "Hill Giant"]);
+            let fodder = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+            let id = crate::support::inspect::library_card(&s, 0, "Undercity Eliminator");
+            crate::support::game::move_card(&mut s, id, ZoneType::Battlefield);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            let mut seen = Vec::new();
+            for _ in 0..30 {
+                let kind = s.action_space().kind;
+                seen.push(kind);
+                match kind {
+                    ActionSpaceKind::Priority
+                        if s.game().state.stack_objects.is_empty()
+                            && s.game().state.pending_triggers.is_empty() =>
+                    {
+                        break
+                    }
+                    ActionSpaceKind::ChooseTarget => {
+                        if !s.choose_target(Target::Permanent(giant)) {
+                            s.step_action(0)
+                        }
+                    }
+                    ActionSpaceKind::PayOrNot | ActionSpaceKind::LookAndSelect => {
+                        crate::support::play::choose(&mut s, |a| {
+                            if sacrifice {
+                                !matches!(a, Action::Decline { .. })
+                            } else {
+                                matches!(a, Action::Decline { .. })
+                            }
+                        })
+                    }
+                    _ => s.pass_priority(),
+                }
+            }
+            assert_eq!(s.game().state.permanents[giant].is_none(), sacrifice, "{seen:?}");
+            assert_eq!(s.game().state.permanents[fodder].is_none(), sacrifice, "{seen:?}");
+        }
+    }
+
 }
