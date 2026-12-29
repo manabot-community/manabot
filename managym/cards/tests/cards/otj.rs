@@ -5787,6 +5787,40 @@ fn one_last_job_attaches_the_returned_aura_or_equipment() {
     let _ = wurm;
 }
 
+/// Another Round offers tokens and stolen creatures (permanents you control):
+/// the token is gone for good, the stolen creature returns to its owner.
+#[test]
+fn another_round_offers_tokens_and_stolen_creatures() {
+    use crate::support::{
+        inspect::{card_of, offered_cards_with_aliases},
+        play::{choose_mode, resolve_everything},
+    };
+    let mut s = five_color_setup(&["Another Round", "Take for a Ride", "Craw Wurm"]);
+    let token = s
+        .game_mut()
+        .create_token("token.cat_1_1_w", PlayerId(0))
+        .unwrap();
+    let stolen = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let ride = force_new_card_in_hand(&mut s, 0, "Take for a Ride");
+    s.set_player_mana_pool(0, "2R");
+    cast_card(&mut s, ride);
+    assert!(s.choose_target(Target::Permanent(stolen)));
+    resolve_everything(&mut s);
+    let (token_card, stolen_card) = (card_of(&s, token), card_of(&s, stolen));
+    let spell = force_new_card_in_hand(&mut s, 0, "Another Round");
+    s.set_player_mana_pool(0, "2W");
+    cast_card(&mut s, spell);
+    choose_mode(&mut s, 0);
+    resolve_top(&mut s);
+    assert_eq!(offered_cards_with_aliases(&s).len(), 2);
+    select_card(&mut s, token_card);
+    select_card(&mut s, stolen_card);
+    settle(&mut s);
+    assert!(s.game().state.permanents[token].is_none());
+    assert_eq!(s.battlefield_permanents_named(1, "Craw Wurm").len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Craw Wurm").is_empty());
+}
+
 /// Another Round repeats with a fresh choice each pass: one pass flickers two
 /// creatures, the next only one. Each returns as a new object (counters are
 /// gone), a creature flickered twice triggers twice, and no trigger goes on
