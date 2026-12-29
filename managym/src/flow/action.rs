@@ -26,7 +26,7 @@ use crate::{
     fast_hash::FastHashMap,
     flow::{
         cast_permission::{PlayGrant, PlayRoute},
-        decision::Decision,
+        decision::{Decision, PaymentXKind},
         game::{ActivationSource, CastChoices, Game, PendingChoice},
         mana::scale_mana_choices,
         payment::{BeholdTypeOption, CostComponent, LifePayment, Operation, Payment, TapPayment},
@@ -1249,7 +1249,8 @@ impl Game {
         };
         if let Some(suspended) = self.state.suspended_decision.as_ref() {
             if let Decision::ChoosePaymentX {
-                unit: Some(unit), ..
+                kind: PaymentXKind::Repeat(unit),
+                ..
             } = &suspended.decision
             {
                 let cost = super::decision::payment_x_cost(Some(unit), mode)?;

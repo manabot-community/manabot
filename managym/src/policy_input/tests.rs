@@ -1,6 +1,7 @@
 //! Read directed engine positions through the same policy input used by Env.
 use super::*;
 use crate::cards::content_pack::accesses_outside_game;
+use crate::flow::decision::PaymentXKind;
 use crate::state::card::TextSwap;
 use crate::state::stack_object::AdditionalCostKind;
 use crate::{
@@ -15201,6 +15202,7 @@ fn simian_spirit_guide_stays_private_until_exiled_for_mana_tithe() {
 #[test]
 fn collect_evidence_x_choice_projects_the_evidence_cost() {
     use crate::flow::decision::Decision;
+    use crate::state::ability::PaymentCost;
 
     let player = PlayerId(0);
     let mut game = priority_fixture(&["Incinerator of the Guilty", "Gray Ogre", "Lightning Bolt"]);
@@ -15229,7 +15231,10 @@ fn collect_evidence_x_choice_projects_the_evidence_cost() {
     for _ in 0..64 {
         if matches!(
             game.state.suspended_decision.as_ref().map(|s| &s.decision),
-            Some(Decision::ChoosePaymentX { evidence: true, .. })
+            Some(Decision::ChoosePaymentX {
+                kind: PaymentXKind::CollectEvidence,
+                ..
+            })
         ) {
             break;
         }
@@ -15241,14 +15246,24 @@ fn collect_evidence_x_choice_projects_the_evidence_cost() {
     }
     assert!(matches!(
         game.state.suspended_decision.as_ref().map(|s| &s.decision),
-        Some(Decision::ChoosePaymentX { evidence: true, .. })
+        Some(Decision::ChoosePaymentX {
+            kind: PaymentXKind::CollectEvidence,
+            ..
+        })
     ));
     let offered = game.action_space().unwrap().actions.len();
     assert!(offered >= 3, "X = 0..=4 plus decline");
     for frames in [false, true] {
         let input = admitted_input(&game, frames);
         assert_eq!(offers(&input).count(), offered);
-        assert!(!ask_text(&input).is_empty());
+        let evidence = program(&PaymentCost::CollectEvidenceX).unwrap();
+        let mana = program(&PaymentCost::Mana(Default::default())).unwrap();
+        assert_ne!(evidence, mana);
+        assert!(ask_text(&input).ends_with(&evidence));
+        assert!(!ask_text(&input).ends_with(&mana));
+        let waiting = project_for_player(&game, PlayerId(1), 64, frames).unwrap();
+        assert_eq!(offers(&waiting).count(), 0);
+        assert_eq!(waiting.ask.remaining, None);
     }
 }
 

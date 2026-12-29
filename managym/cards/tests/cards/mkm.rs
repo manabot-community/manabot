@@ -11261,6 +11261,42 @@ fn forensic_researcher_untaps_others_and_taps_with_evidence() {
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
 }
 
+/// CR 701.59a: paying an announced activation's collect evidence cost is
+/// collecting evidence, so "whenever you collect evidence" triggers on it.
+#[test]
+fn announced_collect_evidence_cost_fires_collect_evidence_triggers() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        inspect::card_of,
+    };
+
+    let mut s = five_color_setup(&["Forensic Researcher", "Novice Inspector", "Gray Ogre"]);
+    let researcher = put_onto_battlefield(&mut s, 0, "Forensic Researcher");
+    clear_summoning_sickness(&mut s, researcher);
+    let watcher = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    let source = card_of(&s, watcher);
+    inject_ability(
+        &mut s,
+        source,
+        TriggeredAbility {
+            condition: TriggerCondition::Performs {
+                who: Actor::You,
+                any_of: vec![KeywordAction::CollectEvidence],
+            },
+            intervening_if: None,
+            program: vec![Effect::gain_life(1)].into(),
+        },
+    );
+    let bear = put_onto_battlefield(&mut s, 1, "Novice Inspector");
+    let card = plant_in_graveyard(&mut s, 0, "Forensic Researcher");
+    let life = s.life(0);
+    activate(&mut s, researcher, 1);
+    assert!(s.choose_target(Target::Permanent(bear)));
+    select_card(&mut s, card);
+    resolve_everything(&mut s);
+    assert_eq!(s.life(0), life + 1);
+}
+
 /// Kraul Whipcracker destroys only a token an opponent controls: neither its
 /// controller's token nor an opponent's nontoken permanent is a legal target.
 #[test]
@@ -12650,8 +12686,10 @@ mod part_two_witnesses {
         );
     }
 
-    /// CR 603.2c: Investigator dying with another nontoken creature triggers
-    /// for each, but the once-each-turn limit lets only one Clue be made.
+    /// CR 603.2c: "one or more" nontoken creatures dying at once is a single
+    /// event, so Investigator triggers once for the simultaneous deaths (the
+    /// 2024-04-12 ruling's "for each of them" is superseded by the CR); one
+    /// Clue is made.
     #[test]
     fn homicide_investigator_simultaneous_deaths_make_one_clue() {
         let mut s = five_color_setup(&["Homicide Investigator", "Gray Ogre", "Day of Judgment"]);
@@ -12776,8 +12814,8 @@ mod part_two_witnesses {
         assert_eq!(s.life(1), opp, "the spell has not resolved yet");
     }
 
-    /// Judith's Imp is created on cast, so countering the spell afterwards
-    /// leaves the Imp on the battlefield (the trigger is independent of the spell).
+    /// Judith's trigger is independent of the spell: countering Lightning
+    /// Bolt while the trigger is still on the stack leaves the Imp created.
     #[test]
     fn judith_imp_survives_the_spell_being_countered() {
         use crate::support::{
@@ -12796,7 +12834,6 @@ mod part_two_witnesses {
         assert!(s.choose_target(Target::Player(PlayerId(1))));
         pass_until(&mut s, ActionSpaceKind::Modal);
         choose_mode(&mut s, 1);
-        crate::support::play::resolve_top(&mut s);
         let spell = top_spell(&s).object;
         s.set_player_mana_pool(0, "UU");
         let counter = force_new_card_in_hand(&mut s, 0, "Counterspell");

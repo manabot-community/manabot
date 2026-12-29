@@ -1114,8 +1114,7 @@ mod tests {
             frame,
             Some(Decision::ChoosePaymentX {
                 player: actor,
-                unit: None,
-                evidence: false,
+                kind: crate::flow::decision::PaymentXKind::Mana,
                 if_declined: Vec::new(),
                 min: 0,
                 max: None,
@@ -1380,8 +1379,7 @@ mod tests {
             )),
             Decision::ChoosePaymentX {
                 player,
-                unit: None,
-                evidence: false,
+                kind: crate::flow::decision::PaymentXKind::Mana,
                 if_declined: Vec::new(),
                 min: 0,
                 max: None,

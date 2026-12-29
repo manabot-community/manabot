@@ -28,7 +28,7 @@ use crate::{
         RetargetView, StackRenderId, SubjectRef,
     },
     flow::{
-        decision::{Decision, DecisionKind},
+        decision::{Decision, DecisionKind, PaymentXKind},
         game::{Game, PendingChoice},
         payment::CostComponent,
         retarget::Retargeted,
@@ -1294,11 +1294,17 @@ impl Game {
                     "order_replacement",
                     "Choose the next replacement to apply to the proposed event.",
                 ),
-                Decision::ChoosePaymentX { unit: Some(_), .. } => (
+                Decision::ChoosePaymentX {
+                    kind: PaymentXKind::Repeat(_),
+                    ..
+                } => (
                     "resolution_payment",
                     "Choose how many times to pay the displayed cost, or decline.",
                 ),
-                Decision::ChoosePaymentX { evidence: true, .. } => (
+                Decision::ChoosePaymentX {
+                    kind: PaymentXKind::CollectEvidence,
+                    ..
+                } => (
                     "resolution_payment",
                     "Choose X, the mana value to exile from your graveyard as evidence, or decline.",
                 ),

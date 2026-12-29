@@ -1595,6 +1595,48 @@ pub struct ObjectVote {
     pub object: ObjectId,
 }
 
+/// What the number an optional resolution payment announces means.
+/// Serialized flat into `Decision::ChoosePaymentX`: `Mana` omits both keys,
+/// `Repeat` writes `unit`, `CollectEvidence` writes `evidence: true`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PaymentXKind {
+    /// Pay generic X and set X.
+    Mana,
+    /// A repeated cost sets TimesPaid (CR 118.12); the unit is one repetition.
+    Repeat(ManaCost),
+    /// "Collect evidence X" (CR 701.59a): X is the mana value to exile from
+    /// the graveyard, not mana to pay; `max` is the graveyard's total.
+    CollectEvidence,
+}
+
+impl PaymentXKind {
+    pub(crate) fn unit(&self) -> Option<&ManaCost> {
+        match self {
+            Self::Repeat(unit) => Some(unit),
+            _ => None,
+        }
+    }
+}
+
+impl serde::Serialize for PaymentXKind {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        match self {
+            Self::Mana => serializer.serialize_map(Some(0))?.end(),
+            Self::Repeat(unit) => {
+                let mut map = serializer.serialize_map(Some(1))?;
+                map.serialize_entry("unit", unit)?;
+                map.end()
+            }
+            Self::CollectEvidence => {
+                let mut map = serializer.serialize_map(Some(1))?;
+                map.serialize_entry("evidence", &true)?;
+                map.end()
+            }
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, strum::EnumDiscriminants)]
 #[strum_discriminants(name(DecisionKind))]
 pub enum Decision {
@@ -1687,13 +1729,8 @@ pub enum Decision {
         min: u8,
         /// The largest X offered.
         max: Option<u8>,
-        /// A repeated cost sets TimesPaid. Otherwise pay generic X and set X.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        unit: Option<ManaCost>,
-        /// "Collect evidence X" (CR 701.59a): X is the mana value to exile
-        /// from the graveyard, not mana to pay; `max` is the graveyard's total.
-        #[serde(skip_serializing_if = "crate::state::is_zero")]
-        evidence: bool,
+        #[serde(flatten)]
+        kind: PaymentXKind,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         if_declined: Vec<Effect>,
         if_paid: Vec<Effect>,
@@ -4077,8 +4114,7 @@ impl Game {
                 player,
                 min,
                 max,
-                unit,
-                evidence,
+                kind,
                 ..
             } => {
                 let payable = self.mana_affordability(*player, None);
@@ -4087,8 +4123,8 @@ impl Game {
                     kind: ActionSpaceKind::Modal,
                     actions: (*min..=max.unwrap_or(u8::MAX))
                         .take_while(|x| {
-                            *evidence
-                                || payment_x_cost(unit.as_ref(), *x)
+                            matches!(kind, PaymentXKind::CollectEvidence)
+                                || payment_x_cost(kind.unit(), *x)
                                     .as_ref()
                                     .is_some_and(&payable)
                         })
@@ -5281,12 +5317,12 @@ impl Game {
                     player,
                     min,
                     max,
-                    evidence,
+                    kind: PaymentXKind::CollectEvidence,
                     if_paid,
                     ..
                 },
                 Action::ChooseMode { mode, .. },
-            ) if *evidence => {
+            ) => {
                 let Some(x) = u8::try_from(*mode)
                     .ok()
                     .filter(|x| (*min..=max.unwrap_or(u8::MAX)).contains(x))
@@ -5313,7 +5349,7 @@ impl Game {
                     player,
                     min,
                     max,
-                    unit,
+                    kind,
                     if_paid,
                     ..
                 },
@@ -5322,7 +5358,7 @@ impl Game {
                 let Some((x, cost)) = u8::try_from(*mode)
                     .ok()
                     .filter(|x| (*min..=max.unwrap_or(u8::MAX)).contains(x))
-                    .and_then(|x| Some((x, payment_x_cost(unit.as_ref(), x)?)))
+                    .and_then(|x| Some((x, payment_x_cost(kind.unit(), x)?)))
                     .filter(|(_, cost)| self.can_pay_with_mana_abilities(*player, cost, None))
                 else {
                     *self.state.suspended_decision_mut() = Some(suspended);
@@ -5335,7 +5371,7 @@ impl Game {
                     Vec::new(),
                 );
                 payment.committed = true;
-                if unit.is_some() {
+                if kind.unit().is_some() {
                     payment.times_paid = x;
                 } else {
                     suspended.execution.env_mut().x = i32::from(x);
