@@ -207,7 +207,8 @@ pub struct PlayerData {
     /// Spells this player cast this turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub spells_cast: u32,
-    /// Spells this player cast this turn from their hand (CR 601.2a).
+    /// Spells this player cast this turn from their hand (CR 601.2a); zero unless a
+    /// card in the game reads it.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub spells_cast_from_hand: u32,
     /// Spells this player cast during the preceding turn.
@@ -2216,11 +2217,16 @@ impl Observation {
                 HistoryTurn::ThisTurn,
                 TurnCount::SpellsCast,
             ),
-            spells_cast_from_hand: game.state.turn.count(
-                player,
-                HistoryTurn::ThisTurn,
-                TurnCount::SpellsCastFromHand,
-            ),
+            spells_cast_from_hand: if game.history_reads().reads(
+                crate::flow::history_reads::PlayerHistoryFact::SpellsCastFromHand
+                    .bit(HistoryTurn::ThisTurn),
+            ) {
+                game.state
+                    .turn
+                    .count(player, HistoryTurn::ThisTurn, TurnCount::SpellsCastFromHand)
+            } else {
+                0
+            },
             spells_cast_last_turn: game.state.turn.count(
                 player,
                 HistoryTurn::LastTurn,

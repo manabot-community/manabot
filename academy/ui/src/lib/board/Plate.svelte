@@ -178,7 +178,7 @@
   const sources = $derived(player.damage_sources_this_turn
     ? [`${player.damage_sources_this_turn} source${player.damage_sources_this_turn === 1 ? '' : 's'} dealt damage this turn.`]
     : []);
-  const label = $derived([name, `${player.life} life`, declared ?? '', player.hexproof ? 'hexproof' : '', player.speed ? `speed ${player.speed}` : '', player.ring_temptations ? `Ring tempted ${player.ring_temptations}` : '', player.monarch ? 'monarch' : '', player.citys_blessing ? 'city’s blessing' : '', counters, ...statuses, ...dealt, ...sources]
+  const label = $derived([name, `${player.life} life`, declared ?? '', player.hexproof ? 'hexproof' : '', player.speed ? `speed ${player.speed}` : '', player.spells_cast_from_hand ? `${player.spells_cast_from_hand} ${player.spells_cast_from_hand === 1 ? 'spell' : 'spells'} cast from hand this turn` : '', player.ring_temptations ? `Ring tempted ${player.ring_temptations}` : '', player.monarch ? 'monarch' : '', player.citys_blessing ? 'city’s blessing' : '', counters, ...statuses, ...dealt, ...sources]
     .filter(Boolean).join(', ') + (offers.length ? ` — ${offers.map(placed => `${placed.offer.label} (${placed.number})`).join('; ')}` : ''));
 </script>
 
@@ -204,6 +204,7 @@
     {#if player.speed}<span class="type-caption" data-testid="player-speed">Speed {player.speed}</span>{/if}
     {#if player.venture_marker}<span class="type-caption" data-testid="player-venture">{DUNGEONS[player.venture_marker[0]]}, {DUNGEON_ROOMS[player.venture_marker[0]][player.venture_marker[1]]}</span>{/if}
     {#if player.completed_dungeons}<span class="type-caption" data-testid="player-completed-dungeons">Completed {DUNGEONS.filter((_, bit) => (player.completed_dungeons ?? 0) >> bit & 1).join(', ')}</span>{/if}
+    {#if player.spells_cast_from_hand}<span class="type-caption" data-testid="player-spells-cast-from-hand">{player.spells_cast_from_hand} cast from hand this turn</span>{/if}
     {#if player.names_cast?.length}<span class="type-caption" data-testid="player-names-cast">Cast {player.names_cast.join(', ')}</span>{/if}
     {#if player.monarch}<span class="type-caption" data-testid="player-monarch">Monarch</span>{/if}
     {#if player.ring_temptations}<span class="type-caption" data-testid="player-ring">Ring tempted {player.ring_temptations}</span>{/if}

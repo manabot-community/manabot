@@ -2010,7 +2010,7 @@
           "minimum": 0
         },
         "spells_cast_from_hand": {
-          "description": "Spells this player cast this turn from their hand (CR 601.2a).",
+          "description": "Spells this player cast this turn from their hand (CR 601.2a); zero unless a\ncard in the game reads it.",
           "type": "integer",
           "format": "uint32",
           "minimum": 0

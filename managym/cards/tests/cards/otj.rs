@@ -3468,7 +3468,7 @@ fn emergent_haunting_animates_unless_a_spell_was_cast_from_hand() {
 /// what the viewer sees.
 #[test]
 fn spells_cast_from_hand_excludes_a_cast_from_outside_the_hand() {
-    let mut s = five_color_setup(&["Shock", "Faithless Looting"]);
+    let mut s = five_color_setup(&["Shock", "Faithless Looting", "Emergent Haunting"]);
     s.set_player_mana_pool(0, "RR");
     let shock = force_new_card_in_hand(&mut s, 0, "Shock");
     cast_card(&mut s, shock);
@@ -3482,6 +3482,22 @@ fn spells_cast_from_hand_excludes_a_cast_from_outside_the_hand() {
     assert_eq!(
         (obs.opponent.spells_cast, obs.opponent.spells_cast_from_hand),
         (2, 1)
+    );
+}
+
+/// Without a card that reads it, the from-hand count stays out of the observation.
+#[test]
+fn spells_cast_from_hand_is_hidden_without_a_reader() {
+    let mut s = five_color_setup(&["Shock"]);
+    s.set_player_mana_pool(0, "R");
+    let shock = force_new_card_in_hand(&mut s, 0, "Shock");
+    cast_card(&mut s, shock);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    settle(&mut s);
+    let obs = managym::agent::observation::Observation::for_player(s.game(), PlayerId(1));
+    assert_eq!(
+        (obs.opponent.spells_cast, obs.opponent.spells_cast_from_hand),
+        (1, 0)
     );
 }
 
@@ -4179,4 +4195,100 @@ fn arid_archway_surveils_when_a_land_temporarily_gained_desert_returns() {
     choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, chosen)), Some(ZoneType::Hand));
+}
+
+/// Luxurious Locomotive leaving the battlefield with its attack trigger on the
+/// stack still makes a Treasure for each creature that crewed it (CR 608.2h).
+#[test]
+fn luxurious_locomotive_departed_before_its_trigger_resolves_still_counts_crewers() {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with};
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Luxurious Locomotive", "Gray Ogre"]);
+    let train = s.force_permanent_on_battlefield(0, "Luxurious Locomotive");
+    clear_summoning_sickness(&mut s, train);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    let ability = s.game().characteristics(train).activated_abilities.len() - 1;
+    activate(&mut s, train, ability);
+    for _ in 0..8 {
+        if s.action_space().kind != ActionSpaceKind::LookAndSelect {
+            break;
+        }
+        choose(&mut s, |a| {
+            matches!(a, Action::SelectCard { .. } | Action::PayCost { .. })
+        });
+    }
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, train);
+    let card = crate::support::inspect::card_of(&s, train);
+    crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+    let before = s.battlefield_permanents_named(0, "Treasure Token").len();
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Treasure Token").len() - before,
+        1
+    );
+}
+
+/// Emergent Haunting's end-step trigger checks its condition again on
+/// resolution (CR 603.4): casting a spell from hand in response stops it.
+#[test]
+fn emergent_haunting_rechecks_its_condition_on_resolution() {
+    let mut s = five_color_setup(&["Emergent Haunting", "Shock"]);
+    let haunting = s.force_permanent_on_battlefield(0, "Emergent Haunting");
+    let shock = force_new_card_in_hand(&mut s, 0, "Shock");
+    s.advance_to_step(managym::flow::turn::StepKind::End);
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, shock);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::observed(&s, haunting).power, 0);
+}
+
+/// An opponent never sees the top card Mobile Homestead looks at, whether it
+/// is a land taken or a nonland left on top.
+#[test]
+fn mobile_homestead_top_card_stays_private_from_the_opponent() {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with};
+    use managym::flow::turn::StepKind;
+    for top in ["Forest", "Gray Ogre"] {
+        let mut s = five_color_setup(&["Mobile Homestead", "Gray Ogre", "Forest"]);
+        let home = s.force_permanent_on_battlefield(0, "Mobile Homestead");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, home);
+        clear_summoning_sickness(&mut s, ogre);
+        crate::support::game::pin_library_top(&mut s, 0, &[top]);
+        let ability = s.game().characteristics(home).activated_abilities.len() - 1;
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        activate(&mut s, home, ability);
+        for _ in 0..4 {
+            if s.action_space().kind != ActionSpaceKind::LookAndSelect {
+                break;
+            }
+            choose(&mut s, |a| {
+                matches!(a, Action::SelectCard { .. } | Action::PayCost { .. })
+            });
+        }
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, home);
+        for _ in 0..8 {
+            let obs = managym::agent::observation::Observation::for_player(s.game(), PlayerId(1));
+            assert!(obs.opponent.known_library.is_empty(), "top {top}");
+            match s.action_space().kind {
+                ActionSpaceKind::LookAndSelect => {
+                    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }))
+                }
+                ActionSpaceKind::Modal => {
+                    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }))
+                }
+                _ => break,
+            }
+        }
+        settle(&mut s);
+        let obs = managym::agent::observation::Observation::for_player(s.game(), PlayerId(1));
+        assert!(obs.opponent.known_library.is_empty(), "top {top}");
+    }
 }

@@ -5838,8 +5838,6 @@ def test_restored_retarget_assignment_binds_viewer_frames(
         projection = serialize_observation(obs)
         for seat in ("agent", "opponent"):
             player = projection[seat]
-            # The retained frame predates the from-hand cast count.
-            player.pop("spells_cast_from_hand", None)
             for field in ("main_counts", "unseen_counts"):
                 player[field] = {
                     str(definition_ids[int(key)]): count
