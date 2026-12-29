@@ -17,8 +17,8 @@ use managym::{
     flow::turn::StepKind,
     state::{
         ability::{
-            Effect, Modes, ObjectSelector, Program, TriggerCondition, TriggerSubject,
-            TriggeredAbility,
+            Actor, Effect, KeywordAction, Modes, ObjectSelector, Program, TriggerCondition,
+            TriggerSubject, TriggeredAbility,
         },
         effect::Modification,
         game_object::{ObjectId, PermanentId, PlayerId, Target},
@@ -10227,12 +10227,17 @@ mod incinerator_of_the_guilty {
     /// `graveyard` already in its controller's graveyard, stopping at the
     /// "collect evidence X" offer.
     fn connect(graveyard: &[&str]) -> Board {
+        connect_with(graveyard, |_, _| {})
+    }
+
+    fn connect_with(graveyard: &[&str], setup: impl FnOnce(&mut Scenario, ObjectId)) -> Board {
         let mut s = five_color_setup(&[
             INCINERATOR,
             "Hill Giant",
             "Savannah Lions",
             "Gray Ogre",
             "Lightning Bolt",
+            "Kaya, Spirits' Justice",
         ]);
         let dragon = put_onto_battlefield(&mut s, 0, INCINERATOR);
         clear_summoning_sickness(&mut s, dragon);
@@ -10243,6 +10248,8 @@ mod incinerator_of_the_guilty {
             .iter()
             .map(|name| plant_in_graveyard(&mut s, 0, name))
             .collect();
+        let dragon_object = card_of(&s, dragon);
+        setup(&mut s, dragon_object);
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
         attack_with(&mut s, dragon);
         s.advance_until(
@@ -10315,6 +10322,68 @@ mod incinerator_of_the_guilty {
         choose_mode(&mut b.s, 0);
         resolve_everything(&mut b.s);
         assert!(on_battlefield(&b, 1, "Hill Giant") && on_battlefield(&b, 1, "Savannah Lions"));
+    }
+
+    /// "Whenever you collect evidence" probe on the Dragon.
+    fn watch_evidence(s: &mut Scenario, dragon: ObjectId) {
+        inject_ability(
+            s,
+            dragon,
+            TriggeredAbility {
+                condition: TriggerCondition::Performs {
+                    who: Actor::You,
+                    any_of: vec![KeywordAction::CollectEvidence],
+                },
+                intervening_if: None,
+                program: vec![Effect::gain_life(1)].into(),
+            },
+        );
+    }
+
+    /// CR 701.59a, ruling 73c7c8350f95: collecting evidence 0 still counts,
+    /// whether or not the graveyard has cards; declining does not.
+    #[test]
+    fn collecting_zero_evidence_fires_collect_evidence_triggers() {
+        for graveyard in [&[][..], &["Gray Ogre"][..]] {
+            let mut b = connect_with(graveyard, watch_evidence);
+            let life = b.s.life(0);
+            choose_mode(&mut b.s, 0);
+            resolve_everything(&mut b.s);
+            assert_eq!(b.s.life(0), life + 1, "graveyard {graveyard:?}");
+            assert!(graveyard
+                .iter()
+                .all(|_| zone_of(&b.s, b.graveyard[0]) == Some(ZoneType::Graveyard)));
+        }
+    }
+
+    #[test]
+    fn declining_evidence_fires_no_collect_evidence_trigger() {
+        let mut b = connect_with(&["Gray Ogre"], watch_evidence);
+        let life = b.s.life(0);
+        choose(&mut b.s, |a| matches!(a, Action::Decline { .. }));
+        resolve_everything(&mut b.s);
+        assert_eq!(b.s.life(0), life);
+    }
+
+    /// The reflexive damage goes to each creature and planeswalker the
+    /// damaged player controls.
+    #[test]
+    fn evidence_x_damages_the_damaged_players_planeswalkers() {
+        let mut walker = None;
+        let mut b = connect_with(&["Gray Ogre"], |s, _| {
+            let kaya = s.force_permanent_on_battlefield(1, "Kaya, Spirits' Justice");
+            crate::support::game::set_counters(s, kaya, CounterKind::Loyalty, 5);
+            walker = Some(kaya);
+        });
+        let walker = walker.unwrap();
+        choose_mode(&mut b.s, 3);
+        select_card(&mut b.s, b.graveyard[0]);
+        choose(&mut b.s, |a| matches!(a, Action::PayCost { .. }));
+        settle(&mut b.s);
+        assert_eq!(
+            crate::support::inspect::counters_of(&b.s, walker, CounterKind::Loyalty),
+            2
+        );
     }
 
     #[test]

@@ -4255,9 +4255,9 @@
                         "select": "Each",
                         "clause": {
                           "zones": ["Battlefield"],
-                          "whose": {"controlled_by": "Opponent"},
                           "card_types_any": ["Creature", "Planeswalker"]
-                        }
+                        },
+                        "controller": "TriggeringPlayer"
                       }
                     }
                   ]

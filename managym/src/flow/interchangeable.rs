@@ -1161,6 +1161,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             | GameEvent::RingTempted { .. }
             | GameEvent::Investigated { .. }
             | GameEvent::Foraged { .. }
+            | GameEvent::CollectedEvidence { .. }
             | GameEvent::GaveGift { .. }
             | GameEvent::LibrarySearched { .. }
             | GameEvent::CardsLeftGraveyard { .. }
@@ -1625,6 +1626,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             spends,
             counters_on_decline,
             exiles_countered: _,
+            collects_evidence: _,
         } = progress;
         self.mark_opt_object(*entry);
         for component in owed {

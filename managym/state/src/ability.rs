@@ -2864,6 +2864,8 @@ pub enum KeywordAction {
     Investigate,
     /// A completed forage: a Food sacrificed or three graveyard cards exiled (CR 701.61a).
     Forage,
+    /// A collected evidence cost, even at X = 0 (CR 701.59a, 107.3d).
+    CollectEvidence,
     /// "Whenever you give a gift" (CR 702.174d): once the promised opponent
     /// receives the gift as the spell or its enters trigger resolves.
     GiveGift,

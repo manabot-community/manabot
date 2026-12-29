@@ -1554,6 +1554,10 @@ pub struct PaymentProgress {
     /// graveyard (Syncopate).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub exiles_countered: bool,
+    /// Collect-evidence costs this payment owes; each is one keyword action
+    /// when it finishes, even with no card exiled (CR 701.59a).
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub collects_evidence: u8,
 }
 
 pub(super) fn miracle_cast_cost(program: &Program) -> Option<&ManaCost> {
@@ -1576,7 +1580,13 @@ impl PaymentProgress {
         if_paid: Vec<Effect>,
         if_declined: Vec<Effect>,
     ) -> Self {
+        let collects_evidence = owed
+            .iter()
+            .filter(|component| matches!(component, CostComponent::CollectEvidence { .. }))
+            .count()
+            .min(usize::from(u8::MAX)) as u8;
         Self {
+            collects_evidence,
             player,
             owed,
             receipt: PaymentReceipt::default(),
@@ -2795,6 +2805,13 @@ impl Game {
         Ok(())
     }
 
+    /// CR 701.59a: each collect-evidence cost paid is one keyword action.
+    fn emit_collected_evidence(&mut self, player: PlayerId, collected: usize) {
+        for _ in 0..collected {
+            self.emit(GameEvent::CollectedEvidence { player });
+        }
+    }
+
     /// CR 701.61a: each Food sacrificed, or three cards exiled, is a forage.
     fn emit_foraged(&mut self, player: PlayerId, receipt: &PaymentReceipt) {
         let foraged = receipt.contributed(How::Sacrificed, Toward::Forage).count()
@@ -2824,6 +2841,7 @@ impl Game {
         let counters = self.removed_counter_events(payment.player, &payment.receipt);
         debug_assert!(counters.is_ok());
         self.emit_foraged(payment.player, &payment.receipt);
+        self.emit_collected_evidence(payment.player, usize::from(payment.collects_evidence));
         let exiles = self.reserved_exile_proposals(&payment.receipt);
         debug_assert!(exiles.is_ok());
         let cost_events: Vec<_> = counters
@@ -5086,6 +5104,12 @@ impl Game {
         }
         self.commit_announced_taps(player, &payment)?;
         self.emit_foraged(player, &payment.receipt);
+        let collected = payment
+            .owed
+            .iter()
+            .filter(|component| matches!(component, CostComponent::CollectEvidence { .. }))
+            .count();
+        self.emit_collected_evidence(player, collected);
         for object in payment.receipt.paid_as(How::Unattached).collect::<Vec<_>>() {
             if let Some(id) = self.state.permanent_of(object) {
                 self.detach_permanent(id);
