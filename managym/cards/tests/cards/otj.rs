@@ -3522,3 +3522,64 @@ fn luxurious_locomotive_makes_a_treasure_for_each_creature_that_crewed_it() {
         );
     }
 }
+
+/// Mystical Tether leaving before its entry trigger resolves exiles nothing
+/// (CR 610.3).
+#[test]
+fn mystical_tether_leaving_before_its_trigger_resolves_exiles_nothing() {
+    use crate::support::{
+        game::move_card,
+        play::{enter_until_target, resolve_top},
+    };
+    let mut s = five_color_setup(&["Mystical Tether", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(1, "Craw Wurm");
+    enter_until_target(&mut s, "Mystical Tether");
+    s.choose_target_named("Craw Wurm");
+    let tether = s.battlefield_permanents_named(0, "Mystical Tether")[0];
+    let object = s.game().permanent_object(tether).expect("tether object");
+    move_card(&mut s, object, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Craw Wurm").len(), 1);
+}
+
+/// Lassoed by the Law leaving before its exile trigger resolves exiles
+/// nothing, while the Mercenary trigger still resolves (CR 610.3).
+#[test]
+fn lassoed_by_the_law_leaving_before_its_exile_trigger_resolves_exiles_nothing() {
+    use crate::support::{
+        game::move_card,
+        play::{enter_until_target, resolve_top},
+    };
+    let mut s = five_color_setup(&["Lassoed by the Law", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(1, "Craw Wurm");
+    enter_until_target(&mut s, "Lassoed by the Law");
+    s.choose_target_named("Craw Wurm");
+    let lasso = s.battlefield_permanents_named(0, "Lassoed by the Law")[0];
+    let object = s.game().permanent_object(lasso).expect("lasso object");
+    move_card(&mut s, object, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Craw Wurm").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, MERCENARY).len(), 1);
+}
+
+/// A Demonic Ruckus whose target is gone on resolution fizzles: it goes to
+/// the graveyard from the stack and its draw trigger never fires.
+#[test]
+fn demonic_ruckus_fizzles_without_drawing_when_its_target_is_gone() {
+    use crate::support::game::move_card;
+    let mut s = five_color_setup(&["Demonic Ruckus", "Bear Cub", "Lightning Bolt"]);
+    let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Demonic Ruckus");
+    assert!(s.choose_target(Target::Permanent(cub)));
+    spend_colorless(&mut s);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    let object = s.game().permanent_object(cub).expect("cub object");
+    move_card(&mut s, object, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+    assert!(s.battlefield_permanents_named(0, "Demonic Ruckus").is_empty());
+}
