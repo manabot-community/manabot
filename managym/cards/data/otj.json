@@ -350,6 +350,41 @@
     "text_box": "Whenever you commit a crime, put a loot counter on this artifact. This ability triggers only once each turn. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)\n{T}: Add one mana of any color.\n{2}, {T}, Remove two loot counters from this artifact: Draw a card."
   },
   {
+    "key": "otj.binding_negotiation",
+    "scryfall_id": "1c4c26b9-981f-47cf-b0f4-769e788d9537",
+    "name": "Binding Negotiation",
+    "mana_cost": "{1}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+        "effects": [
+          {
+            "effect": "RevealHandDiscardChosen",
+            "player": "Target",
+            "predicate": {"none_of": [{"card_type": "Land"}]},
+            "optional": true
+          },
+          {
+            "effect": "If",
+            "condition": "Moved",
+            "otherwise": [
+              {
+                "effect": "SelectCards",
+                "from": {"select": "ZoneOf", "player": "Target", "zone": "Exile"},
+                "predicate": {"none_of": [{"face_down": true}]},
+                "max": 1,
+                "effects": [{"effect": "Move", "what": "Selected", "to": "Graveyard"}]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Target opponent reveals their hand. You may choose a nonland card from it. If you do, they discard it. Otherwise, you may put a face-up exiled card they own into their graveyard."
+  },
+  {
     "key": "otj.boom_box",
     "scryfall_id": "ea61d964-6d73-422e-9e08-360ac66f237a",
     "name": "Boom Box",
@@ -2427,6 +2462,84 @@
       }
     ],
     "text_box": "At the beginning of combat on your turn, Oko becomes a copy of up to one target creature you control until end of turn, except he has hexproof.\n+1: Draw two cards. If you've committed a crime this turn, discard a card. Otherwise, discard two cards.\n−1: Create a 3/3 green Elk creature token.\n−5: For each other nonland permanent you control, create a token that's a copy of that permanent."
+  },
+  {
+    "key": "otj.one_last_job",
+    "scryfall_id": "71bfbfae-e7eb-4f80-81c6-9ab6a1bbd39d",
+    "name": "One Last Job",
+    "mana_cost": "{2}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "subtypes_any": ["Mount", "Vehicle"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "subtypes_any": ["Aura", "Equipment"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": "Target",
+                  "to": "Battlefield",
+                  "attach_to": {
+                    "Permanent": {
+                      "select": "Chosen",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Creature"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        ],
+        "min": 1,
+        "up_to": 3,
+        "costs": ["{2}", "{1}", "{1}"]
+      }
+    },
+    "text_box": "Spree (Choose one or more additional costs.)\n+ {2} — Return target creature card from your graveyard to the battlefield.\n+ {1} — Return target Mount or Vehicle card from your graveyard to the battlefield.\n+ {1} — Return target Aura or Equipment card from your graveyard to the battlefield attached to a creature you control."
   },
   {
     "key": "otj.outcaster_trailblazer",

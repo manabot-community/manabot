@@ -5594,3 +5594,171 @@ fn shifting_grift_exchanges_two_creatures() {
     assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm").len(), 1);
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
 }
+
+/// Binding Negotiation: a chosen nonland card is discarded and the exile
+/// branch never runs; declining (or a hand with no nonland card) offers only
+/// the opponent's face-up exiled cards, never a face-down foretold one
+/// (CR 406.3).
+#[test]
+fn binding_negotiation_discards_or_takes_face_up_exile() {
+    use crate::support::{
+        game::{clear_hand, plant_in_graveyard},
+        inspect::{hand, offered_cards},
+        play::{pass_until, resolve_everything},
+    };
+    let setup = || {
+        let mut s = five_color_setup(&[
+            "Binding Negotiation",
+            "Gray Ogre",
+            "Delayed Blast Fireball",
+            "Forest",
+        ]);
+        let up = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        let up = s.game_mut().move_object(up, ZoneType::Exile);
+        let down = force_new_card_in_hand(&mut s, 1, "Delayed Blast Fireball");
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+        s.set_player_mana_pool(1, "2");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::choose(
+            &mut s,
+            |a| matches!(a, Action::Foretell { object, .. } if *object == down),
+        );
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+        clear_hand(&mut s, 1);
+        (s, up, down)
+    };
+    let _ = plant_in_graveyard;
+
+    // A nonland card in hand is discarded; the exile branch does not run.
+    let (mut s, up, down) = setup();
+    let card = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    let spell = force_new_card_in_hand(&mut s, 0, "Binding Negotiation");
+    s.set_player_mana_pool(0, "1B");
+    cast_card(&mut s, spell);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, card);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, up), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, down), Some(ZoneType::Exile));
+    assert!(hand(&s, 1).is_empty());
+
+    // No nonland card: only the face-up exiled card is offered.
+    let (mut s, up, down) = setup();
+    force_new_card_in_hand(&mut s, 1, "Forest");
+    let spell = force_new_card_in_hand(&mut s, 0, "Binding Negotiation");
+    s.set_player_mana_pool(0, "1B");
+    cast_card(&mut s, spell);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let offered = offered_cards(&s);
+    assert!(offered.contains(&now(&s, up)), "{offered:?}");
+    assert!(!offered.contains(&now(&s, down)), "{offered:?}");
+    select_card(&mut s, up);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, up), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, down), Some(ZoneType::Exile));
+}
+
+/// One Last Job's third mode: the Aura or Equipment enters attached to a
+/// creature chosen as it enters (CR 303.4f, 301.5c). The host isn't targeted,
+/// so a creature returned by the first mode is a legal host; an Aura with no
+/// legal host stays in the graveyard and an Equipment enters unattached.
+#[test]
+fn one_last_job_attaches_the_returned_aura_or_equipment() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{card_of, permanent},
+        play::{choose, resolve_everything},
+    };
+    use managym::state::game_object::AttachmentTarget;
+    let cast_third = |s: &mut Scenario, returned: &[ObjectId]| {
+        let spell = force_new_card_in_hand(s, 0, "One Last Job");
+        s.set_player_mana_pool(0, "2W1");
+        cast_card(s, spell);
+        choose_modes(s, &[2]);
+        target(
+            s,
+            &returned
+                .iter()
+                .map(|&c| Target::GraveyardCard(c))
+                .collect::<Vec<_>>(),
+        );
+        spend_colorless(s);
+        resolve_top(s);
+    };
+    let host_of = |s: &Scenario, name: &str| {
+        let id = s.battlefield_permanents_named(0, name)[0];
+        permanent(s, id).attached_to
+    };
+
+    // An Aura picks among the creatures it could enchant; it may not decline.
+    let mut s = five_color_setup(&["One Last Job", "Pacifism", "Gray Ogre", "Craw Wurm"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let aura = plant_in_graveyard(&mut s, 0, "Pacifism");
+    cast_third(&mut s, &[aura]);
+    let offered = offered_targets(&s);
+    assert_eq!(offered.len(), 2, "{offered:?}");
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == wurm),
+    );
+    resolve_everything(&mut s);
+    assert_eq!(
+        host_of(&s, "Pacifism"),
+        Some(AttachmentTarget::Permanent(card_of(&s, wurm)))
+    );
+    let _ = ogre;
+
+    // No creature to enchant: the Aura stays in the graveyard (CR 303.4g).
+    let mut s = five_color_setup(&["One Last Job", "Pacifism", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let aura = plant_in_graveyard(&mut s, 0, "Pacifism");
+    cast_third(&mut s, &[aura]);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, aura), Some(ZoneType::Graveyard));
+
+    // An Equipment with no creature to equip enters unattached (CR 301.5c).
+    let mut s = five_color_setup(&["One Last Job", "Bonesplitter"]);
+    let gear = plant_in_graveyard(&mut s, 0, "Bonesplitter");
+    cast_third(&mut s, &[gear]);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Bonesplitter").len(), 1);
+    assert_eq!(host_of(&s, "Bonesplitter"), None);
+
+    // With a creature, the Equipment attaches to it; a creature the first mode
+    // returned counts, so the choice is between it and the one already there.
+    let mut s = five_color_setup(&["One Last Job", "Bonesplitter", "Gray Ogre", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let gear = plant_in_graveyard(&mut s, 0, "Bonesplitter");
+    let spell = force_new_card_in_hand(&mut s, 0, "One Last Job");
+    s.set_player_mana_pool(0, "2W3");
+    cast_card(&mut s, spell);
+    choose_modes(&mut s, &[0, 2]);
+    target(
+        &mut s,
+        &[Target::GraveyardCard(ogre), Target::GraveyardCard(gear)],
+    );
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let offered = offered_targets(&s);
+    assert_eq!(offered.len(), 2, "{offered:?}");
+    let returned = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == returned),
+    );
+    resolve_everything(&mut s);
+    assert_eq!(
+        host_of(&s, "Bonesplitter"),
+        Some(AttachmentTarget::Permanent(card_of(&s, returned)))
+    );
+    let _ = wurm;
+}

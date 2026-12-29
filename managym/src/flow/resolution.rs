@@ -4483,10 +4483,21 @@ impl Game {
                 // nothing to attach to once that target is no longer legal.
                 // CR 303.4g: an Aura without its host stays put; CR 301.5c: any
                 // other permanent (an Equipment) enters unattached instead.
+                let attach_choice = match attach_to {
+                    Some(AttachHost::Permanent(host)) => match host.as_ref() {
+                        ObjectSelector::Chosen { clause, .. } => {
+                            Some(std::sync::Arc::new((**clause).clone()))
+                        }
+                        _ => None,
+                    },
+                    _ => None,
+                };
                 let attached_to = attach_to
                     .as_ref()
+                    .filter(|_| attach_choice.is_none())
                     .and_then(|host| self.attach_hosts(host, frame).into_iter().next());
-                let host_missing = attach_to.is_some() && attached_to.is_none();
+                let host_missing =
+                    attach_to.is_some() && attach_choice.is_none() && attached_to.is_none();
                 let mut counters = Counters::default();
                 for entry in with_counters {
                     counters.change(entry.kind, self.effect_value(&entry.count, frame).max(0));
@@ -4589,6 +4600,7 @@ impl Game {
                             entry_modifications: entry_modifications.clone(),
                             controller,
                             attached_to,
+                            attach_choice: attach_choice.clone(),
                             library_departure,
                             ..ZoneEntry::default()
                         }

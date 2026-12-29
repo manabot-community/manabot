@@ -9380,10 +9380,18 @@ impl Effect {
     /// The choice a `Chosen` selector asks of the resolving player, if the
     /// verb has one; an optional `Sacrifice` or `Attach` lets them decline.
     pub fn chosen(&self) -> Option<(&ObjectClause, Option<&Except>, bool)> {
-        let (clause, except) = self.find_selector(|selector| match selector {
-            ObjectSelector::Chosen { clause, except } => Some((clause, except.as_ref())),
-            _ => None,
-        })?;
+        fn chosen(selector: &ObjectSelector) -> Option<(&ObjectClause, Option<&Except>)> {
+            match selector {
+                ObjectSelector::Chosen { clause, except } => Some((clause, except.as_ref())),
+                _ => None,
+            }
+        }
+        // A `Move`'s `attach_to` host is chosen as the card enters (CR 303.4f,
+        // 301.5c), not before the move, so only `what` is chosen first.
+        let (clause, except) = match self {
+            Effect::Move { what, .. } => chosen(what)?,
+            _ => self.find_selector(chosen)?,
+        };
         let optional = matches!(
             self,
             Effect::Sacrifice { optional: true, .. }

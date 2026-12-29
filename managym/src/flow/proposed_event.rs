@@ -188,6 +188,10 @@ pub(crate) struct ZoneEntry {
         serialize_with = "crate::state::game_object::exact"
     )]
     pub attached_to: Option<crate::state::game_object::AttachmentTarget>,
+    /// Battlefield: "attached to a creature you control" chosen as it enters
+    /// (CR 303.4f, 301.5c), among the permanents this clause names.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attach_choice: Option<Arc<crate::state::ability::ObjectClause>>,
     /// How a card leaving a library relates to remembered library order.
     #[serde(flatten)]
     pub library_departure: LibraryDeparture,
@@ -4865,6 +4869,20 @@ impl Game {
             return None;
         };
         let face = self.battlefield_entry_face(object_id, entry)?;
+        if let Some(clause) = entry
+            .attach_choice
+            .as_deref()
+            .filter(|_| entry.attached_to.is_none())
+        {
+            let choice = self.constrained_attach_choice(object_id, entry, face, clause, defer);
+            return match choice {
+                Ok(decision) => Some(decision),
+                Err(suppress) => {
+                    pending.suppressed |= suppress;
+                    None
+                }
+            };
+        }
         if !face.has_subtype("Aura") {
             return None;
         }
@@ -4940,6 +4958,69 @@ impl Game {
             std::iter::once(first).chain(hosts).collect()
         };
         Some(Decision::AttachOnEntry {
+            player,
+            aura: object_id,
+            candidates,
+        })
+    }
+
+    /// CR 303.4f–g, 301.5c: an Aura or Equipment put onto the battlefield
+    /// "attached to a [clause]" chooses among the permanents that clause names
+    /// and that it could legally attach to (not targeted, so hexproof and
+    /// shroud don't apply; protection does, CR 702.16c). An Aura with no legal
+    /// host stays where it is; any other permanent enters unattached.
+    fn constrained_attach_choice(
+        &self,
+        object_id: ObjectId,
+        entry: &ZoneEntry,
+        face: &PrintedCharacteristics,
+        clause: &crate::state::ability::ObjectClause,
+        defer: bool,
+    ) -> Result<Decision, bool> {
+        let player = self.entry_controller(object_id, entry);
+        let source = self.face_targeting_source(player, face);
+        let aura = face.has_subtype("Aura");
+        let enchant = face.enchant().filter(|_| !face.types.is_creature());
+        // CR 702.151a: only a Reconfigure creature Equipment attaches.
+        let attachable = aura
+            || (face.has_subtype("Equipment")
+                && (!face.types.is_creature()
+                    || face
+                        .statics
+                        .iter()
+                        .any(|ability| matches!(ability, StaticAbility::Reconfigure))));
+        let mut hosts = [self.active_player(), self.non_active_player()]
+            .into_iter()
+            .flat_map(|seat| self.iter_battlefield_permanents(seat))
+            .filter(|&id| {
+                attachable
+                    && self.permanent_matches_clause(id, clause, player, Asker::Source(object_id))
+                    && !self.protected_from(id, &source)
+                    && if aura {
+                        enchant.is_some_and(|spec| {
+                            spec.permanent_clause().is_some_and(|enchant| {
+                                self.permanent_matches_clause(
+                                    id,
+                                    enchant,
+                                    player,
+                                    Asker::Source(object_id),
+                                )
+                            })
+                        })
+                    } else {
+                        self.layer_view(id).is_creature()
+                    }
+            })
+            .map(Target::Permanent);
+        let Some(first) = hosts.next() else {
+            return Err(aura);
+        };
+        let candidates = if defer {
+            Vec::new()
+        } else {
+            std::iter::once(first).chain(hosts).collect()
+        };
+        Ok(Decision::AttachOnEntry {
             player,
             aura: object_id,
             candidates,

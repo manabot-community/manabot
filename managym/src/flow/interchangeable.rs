@@ -2014,6 +2014,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             face,
             entry_copy: _,
             attached_to,
+            attach_choice,
             attack_target,
             enters_attacking: _,
             blocked_attacker,
@@ -2051,6 +2052,8 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             | EntryFace::Cloaked => {}
             EntryFace::Melded { partner, result: _ } => self.mark_card(*partner),
         }
+        // The host clause names no objects: it is read when the entry resolves.
+        let _ = attach_choice;
         self.mark_opt_object(attached_to.and_then(AttachmentTarget::object));
         self.mark_opt_attack_target(*attack_target);
         self.mark_opt_object(*blocked_attacker);
