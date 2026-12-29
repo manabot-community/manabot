@@ -15196,7 +15196,7 @@ fn simian_spirit_guide_stays_private_until_exiled_for_mana_tithe() {
 }
 
 #[test]
-fn turn_face_up_x_projects_to_both_seats_and_both_policy_layouts() {
+fn turn_face_up_x_projects_to_both_seats_and_the_policy_input() {
     use crate::agent::observation::Observation;
     let mut game = priority_fixture(&["Aurelia's Vindicator"]);
     let player = PlayerId(0);
