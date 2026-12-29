@@ -6103,6 +6103,36 @@ fn pitiless_carnage_sacrifices_only_on_resolution_and_may_choose_none() {
     assert_eq!(hand(&s, 0).len(), before);
 }
 
+/// Pitiless Carnage: triggers from the sacrifices (Blood Artist sees itself and
+/// the Ogre die) wait until the draw has finished, then target (CR 603.3).
+#[test]
+fn pitiless_carnage_draws_before_sacrifice_triggers_go_on_the_stack() {
+    use crate::support::{
+        inspect::{card_of, hand},
+        play::pass_until,
+    };
+    let mut s = five_color_setup(&["Pitiless Carnage", "Blood Artist", "Gray Ogre"]);
+    let artist = s.force_permanent_on_battlefield(0, "Blood Artist");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let before = hand(&s, 0).len();
+    let (life0, life1) = (s.life(0), s.life(1));
+    let spell = force_new_card_in_hand(&mut s, 0, "Pitiless Carnage");
+    s.set_player_mana_pool(0, "3B");
+    cast_card(&mut s, spell);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    for p in [artist, ogre] {
+        let card = card_of(&s, p);
+        select_card(&mut s, card);
+    }
+    assert_eq!(s.life(0), life0, "no trigger has resolved yet");
+    assert_eq!(hand(&s, 0).len(), before + 2, "both draws came first");
+    crate::support::play::settle_targeting_opponent(&mut s);
+    assert_eq!(s.life(1), life1 - 2);
+    assert_eq!(s.life(0), life0 + 2);
+}
+
 /// Make Your Own Luck with only two cards left looks at both.
 #[test]
 fn make_your_own_luck_with_a_short_library_looks_at_what_is_left() {
