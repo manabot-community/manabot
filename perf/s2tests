@@ -1,0 +1,50 @@
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.20s
+     Running tests/m.rs (managym/target/debug/deps/m-27732990c331867b)
+
+running 5 tests
+test mkm::face_down_spell_discount::goblin_maskmaker_attack_discounts_a_face_down_cast_by_one ... ok
+test mkm::face_down_spell_discount::goblin_maskmaker_discount_ends_at_cleanup ... ok
+test mkm::face_down_spell_discount::goblin_maskmaker_does_not_discount_the_face_up_cast ... ok
+test mkm::face_down_spell_discount::goblin_maskmaker_discounts_stack_per_attacking_maskmaker ... ok
+test mkm::face_down_spell_discount::maskmakers_stack_with_a_one_shot_spent_only_on_the_face_down_cast ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 2256 filtered out; finished in 0.09s
+
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.04s
+     Running tests/m.rs (managym/target/debug/deps/m-27732990c331867b)
+
+running 6 tests
+test mkm::disguise_creatures::codebreaker_with_an_empty_hand_still_draws_three ... ok
+test mkm::disguise_creatures::codebreaker_copies_reprice_at_each_priority_and_charge_the_selected_copy ... ok
+test mkm::fugitive_codebreaker_disguise_cost::only_own_instants_and_sorceries_count ... ok
+test mkm::fugitive_codebreaker_disguise_cost::the_reduction_cannot_remove_the_colored_mana ... ok
+test mkm::fugitive_codebreaker_disguise_cost::a_cloaked_codebreaker_turns_up_for_its_unreduced_mana_cost_even_after_dress_down ... ok
+test mkm::fugitive_codebreaker_disguise_cost::three_instants_reduce_the_disguise_cost_by_three ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 2255 filtered out; finished in 0.07s
+
+   Compiling managym-state v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/847c09-mkm-6-murders/managym/state)
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/847c09-mkm-6-murders/managym/src)
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/847c09-mkm-6-murders/managym/cards)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/847c09-mkm-6-murders/managym)
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/847c09-mkm-6-murders/managym/tests/support)
+    Finished `test` profile [optimized + debuginfo] target(s) in 3m 43s
+  Executable tests/rules_tests.rs (managym/target/debug/deps/rules_tests-f6cbbb8ccf60f83b)
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.10s
+     Running tests/rules_tests.rs (managym/target/debug/deps/rules_tests-f6cbbb8ccf60f83b)
+
+running 11 tests
+test rules::cr_601_casting::cr_601_2f_next_spell_cost_is_spent_if_it_matched_when_the_cost_was_locked ... ok
+test rules::cr_601_casting::cr_601_2f_noncreature_tax_applies_to_its_controllers_spell ... ok
+test rules::cr_601_casting::cr_601_2f_recorded_spell_cost_checks_the_graveyard_after_the_spell_moves ... ok
+test rules::cr_601_casting::cr_601_2f_preview_and_payment_use_the_final_target_price ... ok
+test rules::cr_601_casting::cr_601_2f_recorded_tax_precedes_reductions_and_only_the_casters_tax_is_spent ... ok
+test rules::cr_601_casting::cr_601_2f_thalia_increases_before_aangs_colored_reduction_spills ... ok
+test rules::cr_601_casting::cr_601_2f_thalia_increases_before_geist_reduces ... ok
+test rules::cr_602_activated_abilities::cr_601_2f_equip_target_reduction_follows_training_grounds_floor ... ok
+test rules::cr_602_activated_abilities::cr_601_2f_kili_offers_a_free_alternative_only_for_the_first_equip ... ok
+test rules::cr_602_activated_abilities::cr_601_2f_training_grounds_floor_allows_further_reduction ... ok
+test rules::cr_601_casting::cr_601_2f_recorded_spell_costs_use_their_controller_condition_and_cast_origin ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 544 filtered out; finished in 0.26s
+

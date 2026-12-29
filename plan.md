@@ -500,11 +500,7 @@ Reran the seven-recipe cargo command above. The digest matched 20d132f9bd7fad6dc
 
 ### Slice 1 — abd9b1818 shared one controller and type-only graveyard count per priority enumeration. ChosenCardType requires a source even under only_card_types(). Debug disguise_counts (1) and codebreaker (6) passed. Under both locks on mini-heart, seven-recipe digest and all 145 non-timing rows matched, steps and search matched including ordered scores (26,272,213,430 and 287,552,719,225 instructions, 3.096 and 49.987 s). Four-run median disguise actions at 16/32/64 fell from 28.42/77.04/241.21 to 20.54/44.15/105.77 µs vs fixed 20.38/42.77/99.67. Discounted priority still costs 349.46 µs at 64. See .lf/scratch/perf/s1*.
 
-### Slice 2 — Skip inapplicable face-down reductions
-
-In the fixed-graveyard 62-sample run stack, 18 samples reached price_spell_cost, 17 reduce_spell_cost and 15 spell_modifier_applies. The 245 µs incremental cost at 64 persists with four instants. The reduction loop already exits at zero generic mana. Front-face casts keep scanning all N inapplicable records. Index unconditional face-down-only generic reductions separately for the affected player so front-face probes skip that entire set. Keep the ordinary ordered path for mixed conditions, increases and mana reductions. Preserve individual effects and consumption. A cheaper predicate alone leaves the cross product.
-
-Compare before and after installing discounts at fixed graveyard size. Require 49/97/193 ordered priority actions, unchanged face-up price, stacking to zero only for face-down casts, correct next-spell expiry and unchanged turn-up costs. Reject if bookkeeping regresses ordinary casts.
+### Slice 2 — fbcf3c431 indexed face-down generic discounts per player. All 22 focused debug tests and touched rustfmt passed. On mini-heart with both locks, four-run fixed priority medians fell 39.77/109.69/341.42 → 31.04/76.21/209.96 µs (49/97/193 actions), ordinary 19.90/41.88/97.15. Remaining +11/34/113 µs is superlinear, reprofile before further changes. All 145 non-timing rows, full digest, steps and search including ordered score hashes matched. Steps/search initially retired 26,644,177,746/289,065,016,094 under contention, repeats with fewer involuntary switches 26,293,536,118/287,775,166,846 (+0.08% each vs S1, below base). See .lf/scratch/perf/s2*. Paired Linux timing stays with CI.
 
 ### Slice 3 — Remove duplicate indexing during evidence folding
 
@@ -513,3 +509,23 @@ Of 157 samples in Incinerator's step stack, two fold_action_space branches accou
 Compare interchangeable and mixed evidence at 16/32/64 including allocation bytes, ordered exile receipts, referenced copies that must stay distinct, explicit choices and replay. Retain only a measurable improvement on the automatic path without a mixed-path regression. The existing X ceiling remains a separate correctness issue.
 
 For every slice rerun the full stress digest and paired release workloads above, preserving all choices, observations, skip_trivial and debug assertions. No payment-loop rewrite, layer cache or other optimization planned.
+
+## Engine-performance-review — Pass 1 (`abd9b1818`)
+
+**Verdict: `iterate` (Slice 1 holds; proceed to Slice 2).**
+
+### What held (Slice 1 — `abd9b1818`)
+- **Uninstrumented release parity on `mini-heart` (binaries verified newer than edited sources; same manifest, no `benchmark` feature):**
+  - `bench_steps`: `26,272,213,430` retired instructions vs `582a7fb` base `26,296,950,361` (−0.094%) and pre-S1 `26,286,778,430` (−0.055%); digest `143573614047661880` (512 games, 119,452 steps, 0 capped); peak RSS ~51.1 MB.
+  - `bench_search`: `287,552,719,225` retired instructions vs base `288,343,762,766` (−0.274%) and pre-S1 `287,352,762,107` (+0.069% noise); all 3 seeds match action counts, simulations (6400/6912/6464), 0 cap hits, digests (`315857608085864485`, `4742163620004439216`, `17561986124750677614`), and `score_digest_blake3`; peak RSS ~50.8 MB. Wall-clock seconds varied with contention; paired Linux timing deferred to CI `Engine Budget`.
+- **Large-board speedup (`bench_states`, 7 MKM recipes):**
+  - Digest `20d132f9bd7fad6dcd75e355cc9e84914b9724f1d1376f464bf7a431283ecb29` and all 145 non-timing rows matched bit-for-bit.
+  - `mkm-codebreaker disguise actions` (N=16/32/64): `28.42 / 77.04 / 241.21 µs` → `20.54 / 44.15 / 105.77 µs` (**2.28× faster at N=64**, eliminating O(N²) graveyard rescanning and tracking `mkm-codebreaker-fixed` `20.38 / 42.77 / 99.67 µs` within the single ~6 µs 64-card scan).
+  - `mkm-codebreaker disguise step:choice` (N=64): `421.83 µs` → `297.17 µs` (min `269.67 µs`).
+  - `mkm-codebreaker priority actions` (N=64): `482.12 µs` → `349.46 µs`.
+- **Semantic soundness:** `DisguiseCounts` is scoped to one immutable `append_priority_activations` call, keys on `(player, predicate)`, and caches only `EffectValue::Objects { of: Each(each), in_zone: None }` with all optional `EachSelector` filters `None`, `predicate.only_card_types()` (`domain.only(PredicateDomain::TYPES)`, ruling out `D::SOURCE` / `D::BRANCH`), `predicate.leaves().is_empty()`, and `**clause == ObjectClause::graveyard_card_you_own(predicate.clone())`. Actual payments (`turn_up_costs_at`/`pay_turn_up_cost`) pass `counts = None`. Debug tests `disguise_counts` (1) and `codebreaker` (6) passed.
+
+### Remaining superlinear growth & headroom
+1. **Next (`engine-implement` Pass 2) — Slice 2 (Maskmaker face-down-only `SpellCost` records):** `mkm-codebreaker-fixed priority actions` still grows superlinearly at `39.77 / 109.69 / 341.42 µs` (N=16/32/64) vs `20.38 / 42.77 / 99.67 µs` without discounts — an O(N²) delta of `+19.4 / +66.9 / +241.8 µs` (3.45× and 3.61× per doubling) because front-face casts scan all N inapplicable face-down-only generic reduction records in `price_spell_cost` without hitting `cost.generic() == 0`. Separating/indexing unconditional face-down-only generic reductions in `EffectRecordsInner` (`managym/state/src/effect.rs`) and `price_spell_cost` (`managym/src/flow/cost_modification.rs`) lets front-face casts skip them in O(1) while preserving stacking, mixed conditions/increases/mana reductions, and `next_spell_costs` one-shot consumption.
+2. **Queued (Pass 3 if warranted after Slice 2) — Slice 3 (`mkm-incinerator-auto x step:choice`):** Still `132.63 / 435.04 / 1,270.08 µs` (262 KB / 926 KB / 3.18 MB allocated at N=16/32/64), with 98/157 samples in `fold_action_space` (`WatchList::slot` 44 + `BTreeMap::drop` 6 + `ReferenceCensus::run_with_perm_flag` 26). Removing `WatchList`'s `BTreeMap` for unique evidence candidates in `managym/src/flow/interchangeable.rs` remains credible follow-on headroom.
+3. **Pre-existing global hotspots (logged for `engine-performance`; no separate Work created per Task brief):** `project_full_board` (898/2,319 samples in `bench_steps`) and `priority_actions` within random playouts (1,061/3,637 samples in `bench_search`).
