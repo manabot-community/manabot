@@ -11597,11 +11597,15 @@ mod karlov_creatures_part3_choices {
                         choose(s, |a| matches!(a, Action::Decline { .. }))
                     }
                 }
-                _ if !pay
-                    && s.action_space()
-                        .actions
-                        .iter()
-                        .any(|a| matches!(a, Action::Decline { .. })) =>
+                _ if {
+                    let actions = &s.action_space().actions;
+                    let declines = |a: &Action| matches!(a, Action::Decline { .. });
+                    if pay {
+                        !actions.is_empty() && actions.iter().all(declines)
+                    } else {
+                        actions.iter().any(declines)
+                    }
+                } =>
                 {
                     choose(s, |a| matches!(a, Action::Decline { .. }))
                 }
@@ -11854,10 +11858,13 @@ mod karlov_creatures_part3_choices {
         s.force_permanent_on_battlefield(1, "Gray Ogre");
         s.force_permanent_on_battlefield(1, "Mountain");
         s.force_permanent_on_battlefield(1, "Mountain");
+        s.game_mut()
+            .create_token("token.clue", PlayerId(1))
+            .unwrap();
         let hand = s.zone_size(0, ZoneType::Hand);
         s.advance_to_active_step(0, StepKind::End);
         crate::support::play::target_opponent(&mut s);
-        settle_paying(&mut s, false);
+        settle_paying(&mut s, true);
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
         assert_eq!(count(&s, 1, "Gray Ogre"), 1);
     }
@@ -12414,13 +12421,18 @@ mod lamplight_phoenix {
             }
             s.pass_priority();
         }
-        assert!(!s.game().state.stack_objects.is_empty(), "dies trigger on stack");
+        assert!(
+            !s.game().state.stack_objects.is_empty(),
+            "dies trigger on stack"
+        );
         move_card(&mut s, phoenix, ZoneType::Exile);
         settle(&mut s);
         assert!(!offers_payment(&s));
         assert_eq!(zone_of(&s, phoenix), Some(ZoneType::Exile));
         assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
-        assert!(s.battlefield_permanents_named(0, "Lamplight Phoenix").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "Lamplight Phoenix")
+            .is_empty());
     }
 
     /// Ruling 4c2a8dff1249 / CR 701.59a: Phoenix is exiled as part of the same cost, so it

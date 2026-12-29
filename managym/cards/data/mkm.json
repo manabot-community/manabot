@@ -4810,7 +4810,12 @@
                           "predicate": {"supertype": "basic", "card_type": "Land"},
                           "max": 1,
                           "effects": [
-                            {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                            {
+                              "effect": "Move",
+                              "what": "Selected",
+                              "to": "Battlefield",
+                              "tapped": true
+                            },
                             "ShuffleLibrary"
                           ],
                           "if_declined": ["ShuffleLibrary"]
@@ -4956,7 +4961,11 @@
               "effect": "EachPlayerChooses",
               "from": {
                 "select": "Each",
-                "clause": {"zones": ["Battlefield"], "card_type": "Creature", "whose": {"controlled_by": "You"}},
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
                 "except": "This"
               },
               "own": true,
