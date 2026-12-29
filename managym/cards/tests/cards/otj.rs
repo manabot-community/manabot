@@ -4861,3 +4861,268 @@ fn failed_fording_illegal_target_does_not_surveil() {
     settle(&mut s);
     assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
 }
+
+/// CR 601.2c: Quick Draw needs a creature you control as its target to be cast.
+#[test]
+fn quick_draw_requires_a_legal_creature_you_control() {
+    for (mine, theirs) in [(false, false), (false, true), (true, false)] {
+        let mut s = five_color_setup(&["Quick Draw", "Gray Ogre"]);
+        if mine {
+            s.force_permanent_on_battlefield(0, "Gray Ogre");
+        }
+        if theirs {
+            s.force_permanent_on_battlefield(1, "Gray Ogre");
+        }
+        let spell = force_new_card_in_hand(&mut s, 0, "Quick Draw");
+        assert_eq!(castable(&mut s, spell), mine, "{mine} {theirs}");
+    }
+}
+
+/// Cast Shock at the opponent's face and have player 1 counter it.
+fn cast_countered_shock(s: &mut Scenario) {
+    let counterspell = force_new_card_in_hand(s, 1, "Counterspell");
+    s.set_player_mana_pool(1, "UU");
+    let shock = cast(s, "Shock");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    s.pass_priority();
+    choose(
+        s,
+        move |a| matches!(a, Action::CastSpell { object, .. } if *object == counterspell),
+    );
+    assert!(s.choose_target(Target::StackSpell(now(s, shock))));
+    settle(s);
+    assert_eq!(zone_of(s, now(s, shock)), Some(ZoneType::Graveyard));
+}
+
+/// CR 608.2h: Slick Sequence checks as it resolves, counting a countered spell
+/// and a spell still on the stack.
+#[test]
+fn slick_sequence_checks_other_spells_at_resolution_including_countered_and_stacked() {
+    // Countered earlier this turn.
+    let mut s = five_color_setup(&["Slick Sequence", "Shock", "Counterspell"]);
+    cast_countered_shock(&mut s);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast(&mut s, "Slick Sequence");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    // Cast in response and still on the stack when Slick Sequence resolves is
+    // resolved first here, so a spell on the stack below it must also count.
+    let mut s = five_color_setup(&["Slick Sequence", "Shock"]);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast(&mut s, "Slick Sequence");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    cast(&mut s, "Shock");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
+
+/// CR 608.2h: Thunder Salvo reads X once as it resolves, never counting itself.
+#[test]
+fn thunder_salvo_locks_x_at_resolution_and_excludes_self() {
+    let mut s = five_color_setup(&["Thunder Salvo", "Shock", "Autarch Mammoth"]);
+    let mammoth = s.force_permanent_on_battlefield(1, "Autarch Mammoth");
+    cast(&mut s, "Thunder Salvo");
+    assert!(s.choose_target(Target::Permanent(mammoth)));
+    spend_colorless(&mut s);
+    cast(&mut s, "Shock");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(damage_on(&s, mammoth), 3);
+    // Casting more spells afterwards does not change what was already dealt.
+    cast_shock_at_face(&mut s);
+    assert_eq!(damage_on(&s, mammoth), 3);
+}
+
+/// CR 608.2h, 707.10: Thunder Salvo counts a countered spell, and with a
+/// copy of itself on the stack it counts the Fork that made the copy but not
+/// the copy, which was never cast.
+#[test]
+fn thunder_salvo_counts_countered_and_stacked_spells_and_copy_counts_original() {
+    let mut s = five_color_setup(&["Thunder Salvo", "Shock", "Counterspell", "Autarch Mammoth"]);
+    let mammoth = s.force_permanent_on_battlefield(1, "Autarch Mammoth");
+    cast_countered_shock(&mut s);
+    cast(&mut s, "Thunder Salvo");
+    assert!(s.choose_target(Target::Permanent(mammoth)));
+    settle(&mut s);
+    assert_eq!(damage_on(&s, mammoth), 3);
+
+    let mut s = five_color_setup(&["Thunder Salvo", "Fork", "Autarch Mammoth"]);
+    let mammoth = s.force_permanent_on_battlefield(1, "Autarch Mammoth");
+    let salvo = cast(&mut s, "Thunder Salvo");
+    assert!(s.choose_target(Target::Permanent(mammoth)));
+    spend_colorless(&mut s);
+    cast(&mut s, "Fork");
+    assert!(s.choose_target(Target::StackSpell(now(&s, salvo))));
+    // The copy sees Salvo and Fork (2 + 2); the original sees only Fork (2 + 1).
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(damage_on(&s, mammoth), 4);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Autarch Mammoth").is_empty());
+}
+
+/// CR 601.2i, 608.2: Steer Clear reads whether a Mount was controlled as the
+/// cast finished, so the Mount leaving in response does not reduce the damage.
+#[test]
+fn steer_clear_checks_mount_as_cast_not_at_resolution() {
+    use crate::support::play::attack_with;
+    use managym::flow::turn::StepKind;
+    let mut s = crate::support::game::combat_priority_setup(&[
+        "Steer Clear",
+        "Shivan Dragon",
+        "Gilded Ghoda",
+    ]);
+    let dragon = s.force_permanent_on_battlefield(0, "Shivan Dragon");
+    let ghoda = s.force_permanent_on_battlefield(0, "Gilded Ghoda");
+    crate::support::game::clear_summoning_sickness(&mut s, dragon);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, dragon);
+    s.set_player_mana_pool(0, "W");
+    cast(&mut s, "Steer Clear");
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    crate::support::play::pay_committed(&mut s);
+    remove_in_response(&mut s, ghoda);
+    settle(&mut s);
+    assert_eq!(damage_on(&s, dragon), 4);
+}
+
+/// Great Train Heist's extra combat is not preceded by a main phase: the end of
+/// combat step leads straight to the next beginning of combat step.
+#[test]
+fn great_train_heist_extra_combat_has_no_extra_main_phase() {
+    use managym::flow::turn::StepKind;
+    let mut s = crate::support::game::combat_priority_setup(&["Great Train Heist", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::game::clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    crate::support::play::attack_with(&mut s, ogre);
+    cast_spree(&mut s, "Great Train Heist", "R2", &[0]);
+    crate::support::play::pay_committed(&mut s);
+    // The spell resolved and the untapped Ogre may attack again: the extra
+    // combat began without an extra main phase in between.
+    assert_eq!(s.current_step(), StepKind::DeclareAttackers);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::DeclareAttacker);
+    assert_eq!(s.game().state.turn.history[0].postcombat_mains, 0);
+    assert!(!crate::support::inspect::tapped(&s, ogre));
+}
+
+/// CR 611.2c: Great Train Heist's pump mode locks in the creatures controlled
+/// as it resolves.
+#[test]
+fn great_train_heist_pump_locks_creatures_at_resolution() {
+    let mut s = five_color_unfunded_setup(&["Great Train Heist", "Gray Ogre"]);
+    let first = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast_spree(&mut s, "Great Train Heist", "R1R", &[1]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let later = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert_eq!(crate::support::inspect::observed(&s, first).power, 3);
+    assert_eq!(crate::support::inspect::observed(&s, later).power, 2);
+    assert!(!crate::support::inspect::keywords(&s, later).has(managym::state::card::Keyword::FirstStrike));
+}
+
+/// CR 611.2c: Outlaws' Fury pumps only creatures controlled as it resolves.
+#[test]
+fn outlaws_fury_locks_creatures_at_resolution() {
+    let mut s = five_color_setup(&["Outlaws' Fury", "Gray Ogre"]);
+    let first = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Outlaws' Fury");
+    settle(&mut s);
+    let later = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert_eq!(crate::support::inspect::observed(&s, first).power, 4);
+    assert_eq!(crate::support::inspect::observed(&s, later).power, 2);
+}
+
+/// CR 305.1, 117.1: a land exiled by Outlaws' Fury can be played only on your
+/// own main phase with an empty stack.
+#[test]
+fn outlaws_fury_exiled_card_follows_normal_timing() {
+    use crate::support::inspect::can_play_land;
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Outlaws' Fury", "Swab Goblin", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Swab Goblin");
+    let top = crate::support::game::pin_top(&mut s, &["Forest"])[0];
+    cast(&mut s, "Outlaws' Fury");
+    settle(&mut s);
+    let forest = now(&s, top);
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Exile));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_play_land(&s, forest), "own main phase, empty stack");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_play_land(&s, now(&s, top)), "not during combat");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_play_land(&s, now(&s, top)), "not on an opponent's turn");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_play_land(&s, now(&s, top)), "on your next main phase");
+}
+
+/// CR 611.2c, 608.2: Smuggler's Surprise protects only 4+-power creatures you
+/// control as it resolves, plus those it just put onto the battlefield.
+#[test]
+fn smugglers_surprise_mode_three_protects_mode_two_creatures_only() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_unfunded_setup(&["Smuggler's Surprise", "Autarch Mammoth"]);
+    let mammoth = in_hand(&mut s, 0, "Autarch Mammoth");
+    cast_spree(&mut s, "Smuggler's Surprise", "GG7", &[1, 2]);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, mammoth);
+    settle(&mut s);
+    let put = s.battlefield_permanents_named(0, "Autarch Mammoth")[0];
+    let later = s.force_permanent_on_battlefield(0, "Autarch Mammoth");
+    assert!(keywords(&s, put).has(Keyword::Hexproof));
+    assert!(!keywords(&s, later).has(Keyword::Hexproof));
+    assert!(!keywords(&s, later).has(Keyword::Indestructible));
+}
+
+/// Metamorphic Blast leaves only white and Rabbit, keeping abilities (CR 613.1d, 613.1e).
+#[test]
+fn metamorphic_blast_overwrites_color_and_creature_types_keeping_abilities() {
+    use managym::state::card::Keyword;
+    let mut s = five_color_unfunded_setup(&["Metamorphic Blast", "Shivan Dragon"]);
+    let dragon = s.force_permanent_on_battlefield(1, "Shivan Dragon");
+    cast_spree(&mut s, "Metamorphic Blast", "U1", &[0]);
+    target(&mut s, &[Target::Permanent(dragon)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let c = s.game().characteristics(dragon);
+    assert_eq!(c.subtypes.len(), 1, "{:?}", c.subtypes);
+    assert!(c.subtypes.iter().any(|t| t == "Rabbit"), "{:?}", c.subtypes);
+    assert_eq!(c.colors.len(), 1, "{:?}", c.colors);
+    assert!(crate::support::inspect::keywords(&s, dragon).has(Keyword::Flying));
+}
+
+/// CR 613.4: the base 0/1 replaces earlier base-setting effects, while
+/// +1/+1 counters and earlier pumps still add.
+#[test]
+fn metamorphic_blast_layer_7b_keeps_counters_and_pumps() {
+    let mut s = five_color_unfunded_setup(&["Metamorphic Blast", "Skulduggery", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::game::set_counters(
+        &mut s,
+        mine,
+        managym::state::permanent::CounterKind::PlusOnePlusOne,
+        2,
+    );
+    s.set_player_mana_pool(0, "B1");
+    cast(&mut s, "Skulduggery");
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    assert!(s.choose_target(Target::Permanent(mine)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    cast_spree(&mut s, "Metamorphic Blast", "U1", &[0]);
+    target(&mut s, &[Target::Permanent(mine)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let o = crate::support::inspect::observed(&s, mine);
+    // Base 0/1, two counters, and Skulduggery's -1/-1.
+    assert_eq!((o.power, o.toughness), (1, 2));
+}
