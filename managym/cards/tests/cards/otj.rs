@@ -6682,3 +6682,26 @@ fn canyon_crab_does_not_loot_after_a_spell_cast_from_hand() {
     settle(&mut s);
     assert_eq!(crate::support::inspect::library(&s, 0).len(), library);
 }
+
+/// Armored Armadillo: X is fixed when the ability resolves (ruling 4b9122e8a9e2).
+#[test]
+fn armored_armadillo_power_ignores_later_toughness_changes() {
+    let mut s = five_color_unfunded_setup(&["Armored Armadillo"]);
+    let armadillo = s.force_permanent_on_battlefield(0, "Armored Armadillo");
+    s.set_player_mana_pool(0, "3W");
+    activate(&mut s, armadillo, 0);
+    settle(&mut s);
+    until_end_of_turn(&mut s, armadillo, Modification::pump(0, 2));
+    assert_eq!(pt(&s, armadillo), (4, 6));
+}
+
+/// Bruse Tarl: a land exiled by the trigger stays in exile and cannot be played (ruling 7e1daf1d8b17).
+#[test]
+fn bruse_tarl_does_not_let_you_play_the_exiled_land() {
+    let mut s = five_color_unfunded_setup(&["Bruse Tarl, Roving Rancher", "Forest"]);
+    let forest = crate::support::game::pin_library_top(&mut s, 0, &["Forest"])[0];
+    enter(&mut s, "Bruse Tarl, Roving Rancher");
+    assert_eq!(s.battlefield_permanents_named(0, "Ox Token").len(), 1);
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Exile));
+    assert!(!can_play_land(&s, forest));
+}
