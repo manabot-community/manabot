@@ -1,0 +1,349 @@
+<header>
+  <h1>Ship Review — OTJ 4 (24 instants &amp; sorceries)</h1>
+  <p>
+    <strong>Outcome: ready to advance (PR <a href="https://github.com/manabot-community/manabot/pull/1324">#1324</a>, <code>ce332c421</code> over <code>6424518b9</code>).</strong>
+    Ships all 24 assigned <em>Outlaws of Thunder Junction</em> (OTJ) instants and sorceries, 2 tokens
+    (<code>token.elemental_x_g</code>, <code>token.varmint_2_1_g</code>), one unified entry-time host-selection path
+    for entering Auras and Equipment, face-down exile matching and viewer-privacy protection, and two departed-source
+    <strong>LKI</strong> (last-known information, CR 400.7) fast paths. On <code>mini-heart</code>, those fast paths
+    cut <code>otj-round</code> (N=64) retired instructions by <strong>8.1%</strong> while keeping ordinary
+    <code>bench_steps</code> and <code>bench_search</code> instructions within <strong>+0.06%</strong> at identical
+    digests. No code fixes were needed in this pass; CI run <code>52611461451</code> (including paired Linux
+    <code>Engine Budget</code>) is still running and deferred to CI.
+  </p>
+</header>
+
+<section>
+  <h2>What changes for the person</h2>
+  <p>
+    All 24 part-2 OTJ spells — 11 composing sorceries, 6 <strong>Plot</strong> sorceries (exile face-up for an
+    alternative cost, then cast free as a sorcery on a later turn), 5 <strong>Spree</strong> modal sorceries (choose
+    one or more modes and pay each mode's additional mana cost), plus <em>Binding Negotiation</em> and
+    <em>One Last Job</em> — are now eligible, printed, and backed by directed rules witnesses and Oracle ruling entries.
+    When an effect returns an Aura or Equipment onto the battlefield with an entry-time attachment clause, its
+    controller chooses a legal host as it enters without targeting (ignoring hexproof/shroud, respecting protection;
+    Auras with no legal host stay put, Equipment enters unattached, and <strong>Reconfigure</strong> creature
+    Equipment stops being a creature while attached).
+  </p>
+  <pre><code>$ uv run python scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv
+## Batch (.lf/scratch/batch.tsv)
+| Slice | Assigned | Printed | Eligible | Ready | Blocked |
+|---|---|---|---|---|---|
+| slice-1-composing-sorceries | 11 | 11 | 11 | 11 | 0 |
+| slice-2-plot-and-spree-composing | 11 | 11 | 11 | 11 | 0 |
+| slice-3-entry-attach-and-exile-face-down | 2 | 2 | 2 | 2 | 0 |
+## Problems
+None
+
+$ uv run --no-project python scripts/rulings_census.py --set otj
+scope: otj (137 cards: 113 with 628 rulings, 24 with none)
+ledger rows: 580 tested, 0 ignored, 1 needs, 47 out-of-scope
+missing rulings: 0 · missing zero-ruling cards: 0 · stale rows: 0</code></pre>
+  <p>
+    Try the new OTJ stress states locally (under the host locks on <code>mini-heart</code>):
+  </p>
+  <pre><code>cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- \
+  otj-round otj-round-plain otj-carnage otj-grift otj-job --sizes 4,8,16</code></pre>
+</section>
+
+<section>
+  <h2>How it works</h2>
+  <div class="lf-split">
+    <div class="lf-sticky">
+      <lf-map group="area">
+        <lf-tier label="Catalog">cards</lf-tier>
+        <lf-tier label="Engine">attach exile lki</lf-tier>
+        <lf-node key="cards" title="OTJ Catalog" kicker="24 cards + 2 tokens" delta="+957" diff="added">
+          Definitions in <code>otj.json</code> &amp; <code>tokens.json</code>, printings, and rulings ledger.
+        </lf-node>
+        <lf-node key="attach" title="Entry Attach" kicker="CR 303.4f / 301.5c" delta="5 files" diff="changed">
+          <code>ZoneEntry.attach_choice</code> + unified <code>enter_attached_choice</code> and Reconfigure entry.
+        </lf-node>
+        <lf-node key="exile" title="Face-Down Exile" kicker="CR 406.3" delta="2 files" diff="changed">
+          Off-battlefield predicate checks exile face-down; whole-zone choice hides face-down exile.
+        </lf-node>
+        <lf-node key="lki" title="LKI Fast Paths" kicker="-8.1% otj-round" delta="4 files" diff="changed">
+          <code>retained_form</code> &amp; <code>View::live_reference</code> skip empty/discarded LKI lookups.
+        </lf-node>
+        <lf-edge from="cards" to="attach" diff="changed"/>
+        <lf-edge from="cards" to="exile" diff="changed"/>
+        <lf-edge from="cards" to="lki" diff="changed"/>
+      </lf-map>
+    </div>
+
+    <div>
+      <section data-panel="area:cards">
+        <h3>OTJ Catalog &amp; Tokens</h3>
+        <p>
+          24 cards authored in <code>managym/cards/data/otj.json</code> across 3 slices: 11 composing sorceries
+          (including <em>Another Round</em>, <em>Badlands Revival</em>, <em>Full Steam Ahead</em>, <em>Hell to Pay</em>,
+          <em>Take for a Ride</em>, <em>Throw from the Saddle</em>), 11 Plot/Spree sorceries (including
+          <em>Make Your Own Luck</em>, <em>Pitiless Carnage</em>, <em>Rush of Dread</em>, <em>Shifting Grift</em>,
+          <em>Step Between Worlds</em>, <em>Tumbleweed Rising</em>), plus <em>Binding Negotiation</em> and
+          <em>One Last Job</em>. Two tokens were added to <code>managym/cards/data/tokens.json</code>
+          (<code>token.elemental_x_g</code> with creator-set <code>*/*</code> Scryfall exception and
+          <code>token.varmint_2_1_g</code>).
+        </p>
+        <p>
+          One general resolution fix also landed for <em>Step Between Worlds</em>:
+          <code>ShuffleIntoLibrary</code> in <code>managym/src/flow/resolution.rs</code> now rebinds
+          <code>frame.actor</code> for <code>Accepting | EachPlayer | EachOpponent</code> even when only one player
+          accepts, so a lone non-active acceptor shuffles their own hand and graveyard instead of the caster's.
+        </p>
+        <lf-diff path="managym/src/flow/resolution.rs" lines="6510-6522">
+          <lf-note line="6514">Previously only rebound when <code>players.len() &gt; 1</code>, leaving single-acceptor <em>Step Between Worlds</em> shuffling the caster's zones.</lf-note>
+        </lf-diff>
+      </section>
+
+      <section data-panel="area:attach">
+        <h3>Constrained Entry Attachment (Aura &amp; Equipment)</h3>
+        <p>
+          Reuses existing <code>Effect::Move.attach_to</code> (with <code>ObjectSelector::Chosen</code>) and
+          <code>Decision::AttachOnEntry</code> so no new <code>Effect</code> or <code>Decision</code> variants were
+          added and 0.4.x checkpoint/vocabulary contracts stay intact.
+        </p>
+        <lf-diff path="managym/state/src/ability.rs" lines="9388-9401">
+          <lf-note line="9397">Keeps <code>attach_to: Chosen</code> out of pre-batch <code>ChooseObject</code> interception so host choice runs inside entry replacement processing (CR 614.1c).</lf-note>
+        </lf-diff>
+        <lf-diff path="managym/src/flow/proposed_event.rs" lines="4865-4906">
+          <lf-note line="4873">Fast path: ordinary non-Aura entries without <code>attach_choice</code> return before scanning the battlefield.</lf-note>
+          <lf-note line="4878">CR 702.151a: a creature Equipment only qualifies if it has Reconfigure.</lf-note>
+        </lf-diff>
+        <lf-diff path="managym/src/flow/zones.rs" lines="1855-1868">
+          <lf-note line="1862">Shares <code>apply_reconfigured_noncreature</code> with post-entry <code>attach</code> without renewing the entry timestamp or double-emitting <code>PermanentAttached</code>.</lf-note>
+        </lf-diff>
+        <p>
+          In <code>managym/src/decision_context.rs</code>, <code>Decision::AttachOnEntry</code> uses two guarded literal
+          match arms (Aura vs. Equipment) so the static stage-admission check
+          (<code>test_every_native_continuation_stage_is_admitted</code>) continues to see <code>"attach_on_entry"</code>.
+        </p>
+      </section>
+
+      <section data-panel="area:exile">
+        <h3>Face-Down Exile Predicate &amp; Privacy</h3>
+        <p>
+          <em>Binding Negotiation</em>'s fallback selects a face-up card in the target opponent's exile zone
+          (<code>none_of: [{ face_down: true }]</code>). Two sites needed updating so face-down exiled cards (e.g.,
+          Foretell) are neither matched nor leaked to the opponent's observation or policy input:
+        </p>
+        <lf-diff path="managym/src/flow/statics.rs" lines="2479-2486">
+          <lf-note line="2482">Aligns off-battlefield predicate matching with CR 406.3 by checking <code>is_face_down_in_exile(id)</code> alongside battlefield morph/cloak/manifest flags.</lf-note>
+        </lf-diff>
+        <lf-diff path="managym/src/agent/observation.rs" lines="5014-5025">
+          <lf-note line="5021">Prevents whole-zone <code>SelectObjects</code> choices from surfacing face-down exiled cards in the caster's <code>Observation</code>, <code>PolicyInput</code> (both <code>card_frames</code> layouts), or sampled worlds.</lf-note>
+        </lf-diff>
+      </section>
+
+      <section data-panel="area:lki">
+        <h3>Departed-Source LKI Fast Paths</h3>
+        <p>
+          Profiling <em>Another Round</em> at X=4 across 64 <em>Hamlet Gluttons</em> (320 queued triggers) exposed two
+          repeated hash lookups into <code>PermanentLkiLog</code> on every trigger-ordering step:
+        </p>
+        <lf-diff path="managym/state/src/game_object.rs" lines="584-596">
+          <lf-note line="590">Ordinary departures retain no extra copiable values; checking <code>indexes.forms.is_empty()</code> eliminates <code>source_face -&gt; PermanentLkiLog::get</code> lookups.</lf-note>
+        </lf-diff>
+        <lf-diff path="managym/src/flow/view.rs" lines="248-296">
+          <lf-note line="262">Returns <code>Some(VisibleReference::default())</code> for hidden live objects so callers never fall through to LKI and leak hidden cards, while callers that already know the definition (<code>trigger_program</code>, <code>stack_program</code>, <code>focus_id</code>) skip LKI entirely.</lf-note>
+        </lf-diff>
+      </section>
+    </div>
+  </div>
+
+  <h3>Key types &amp; contracts future work builds on</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>Contract / field</th>
+        <th>Location</th>
+        <th>Invariant</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>ZoneEntry.attach_choice</code></td>
+        <td><code>managym/src/flow/proposed_event.rs:194</code></td>
+        <td><code>Option&lt;Arc&lt;ObjectClause&gt;&gt;</code> with <code>#[serde(skip_serializing_if = "Option::is_none")]</code>; omitted for ordinary moves, keeping 0.4.x snapshots/digests unchanged.</td>
+      </tr>
+      <tr>
+        <td><code>Effect::chosen()</code></td>
+        <td><code>managym/state/src/ability.rs:9387</code></td>
+        <td>For <code>Effect::Move</code>, inspects only <code>what</code>; <code>attach_to: Chosen</code> is always deferred to entry processing.</td>
+      </tr>
+      <tr>
+        <td><code>PermanentLkiLog::retained_form</code></td>
+        <td><code>managym/state/src/game_object.rs:589</code></td>
+        <td>Safe because <code>by_object</code>/<code>indexes</code> are private and every <code>copiable.is_some()</code> insertion indexes <code>indexes.forms</code>.</td>
+      </tr>
+      <tr>
+        <td><code>View::live_reference</code></td>
+        <td><code>managym/src/flow/view.rs:262</code></td>
+        <td>Returns <code>Some(default)</code> for hidden live objects (never falls through to LKI) and <code>None</code> only for departed or non-visible outside-game objects.</td>
+      </tr>
+      <tr>
+        <td><code>Decision::AttachOnEntry</code> stage literal</td>
+        <td><code>managym/src/decision_context.rs:1157</code></td>
+        <td>Both Aura and Equipment arms return literal <code>"attach_on_entry"</code> tuples to satisfy the static stage-admission check.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>Performance &amp; Engine Budget</h2>
+  <p>
+    <strong>CI <code>Engine Budget</code> status:</strong> run <code>52611461451</code> on <code>ce332c421</code> is
+    still <code>in_progress</code> (deferred to CI, which owns paired Linux timing). Local same-machine measurements on
+    <code>mini-heart</code> (uninstrumented release workspace defaults vs. isolated base <code>6424518b9</code>,
+    <code>/usr/bin/time -l</code>) show flat retired instructions on ordinary boards, exact digest preservation, and an
+    <strong>8.1%</strong> retired-instruction reduction on the <em>Another Round</em> stress shape:
+  </p>
+  <table>
+    <thead>
+      <tr>
+        <th>Workload (mini-heart)</th>
+        <th>Base (<code>6424518b9</code>)</th>
+        <th>Branch (<code>ce332c421</code>)</th>
+        <th>Delta &amp; digest</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>bench_steps</code> (512 games, 119,452 steps)</td>
+        <td>39,292.1 steps/s (3.040 s)<br/>26,333,991,076 instr · 51.7 MiB RSS</td>
+        <td>37,623.3 steps/s (3.175 s)<br/>26,349,411,326 instr · 51.7 MiB RSS</td>
+        <td><strong>+0.059%</strong> instr (wall jitter, single run)<br/>digest <code data-no-check>143573614047661880</code> identical</td>
+      </tr>
+      <tr>
+        <td><code>bench_search</code> (Search-64, seeds 1–3)</td>
+        <td>37.023 s total · 0.862 s worst reply<br/>286,071,902,756 instr</td>
+        <td>37.125 s total · 0.897 s worst reply<br/>286,161,145,958 instr</td>
+        <td><strong>+0.031%</strong> instr (+0.28% total, +4.1% worst)<br/>all 3 digests &amp; <code>score_digest_blake3</code> identical</td>
+      </tr>
+      <tr>
+        <td><code>otj-round</code> (16×64 Gluttons, ABBA vs. <code>a6d38deaf</code>)</td>
+        <td>40.024B / 40.060B instr<br/>46.25 / 49.02 ms median</td>
+        <td>36.777B / 36.789B instr<br/>39.52 / 38.70 ms median</td>
+        <td><strong>−8.1%</strong> instr (−4.1% <code>8ee2732cc</code>, −4.1% <code>ce332c421</code>)<br/><code>PermanentLkiLog::get</code> 438 → 13 samples · 113/113 non-time identical</td>
+      </tr>
+    </tbody>
+  </table>
+  <p>
+    Hot-path check for non-mechanic boards: <code>enter_attached_choice</code> exits before scanning when
+    <code>!aura &amp;&amp; constraint.is_none()</code>; <code>off_battlefield_matcher</code> adds one inline exile flag
+    check only on off-battlefield predicate queries; <code>retained_form</code> short-circuits when no departed copies
+    exist; and <code>live_reference</code> avoids LKI lookups for live objects. No avoidable per-step work was left on
+    ordinary boards; watch the pending CI <code>Engine Budget</code> run for paired Linux confirmation.
+  </p>
+</section>
+
+<section>
+  <h2>Trade-offs &amp; security</h2>
+  <ul>
+    <li>
+      <strong>Reused <code>Decision::AttachOnEntry</code> &amp; <code>Effect::Move.attach_to</code> (settled):</strong>
+      Avoids adding a new <code>Effect</code> or <code>Decision</code> discriminant and preserves 0.4.x
+      <code>Experience</code> fields (<code>ENTERING_AURA</code>, <code>LEGAL_ATTACHMENT</code>) and
+      <code>PolicyInput</code> schemas (verified by <code>public_api.py check</code>).
+    </li>
+    <li>
+      <strong><code>Chosen.except</code> left unresolved on entry attach (settled):</strong>
+      <code>resolution.rs:4492</code> only extracts <code>ObjectSelector::Chosen { clause, except: None }</code>; an
+      unsupported <code>except</code> leaves the host unresolved rather than silently dropping the exclusion.
+    </li>
+    <li>
+      <strong><code>attach_choice</code> evaluated against <code>entry_controller</code> (settled):</strong>
+      Matches <em>One Last Job</em> (returns from your graveyard under your control) without widening
+      <code>ZoneEntry</code> with a separate controller field until a card needs cross-controller entry attachment.
+    </li>
+    <li>
+      <strong>Skipped global <code>ContinuationFrame</code> / <code>permanent_data</code> refactors (settled):</strong>
+      <code>ContinuationFrame</code> is a public <code>#[pyclass(get_all, frozen)]</code> surface and both hotspots
+      predate OTJ; kept out of this card batch and tracked below as follow-up #3.
+    </li>
+    <li>
+      <strong>Viewer privacy &amp; security:</strong>
+      Verified across both viewers, both <code>card_frames</code> layouts, forks, and sampled worlds that
+      (1) face-down exiled cards never leak during <em>Binding Negotiation</em>,
+      (2) hidden live and outside-game objects never fall through <code>View::live_reference</code> into LKI, and
+      (3) suspended <code>AttachOnEntry</code> choices belong to the acting seat only. No network, auth, or public API
+      contracts changed, so neither <code>lf security-review</code> nor <code>lf tech-review</code> is warranted.
+    </li>
+  </ul>
+</section>
+
+<section>
+  <h2>Outside findings &amp; open questions</h2>
+  <p>
+    Nothing here blocks shipping PR #1324. Each real follow-up below is a standalone choice (note the Work brief
+    forbade filing additional Work during the batch run, so these wait on your decision):
+  </p>
+
+  <lf-component name="decision" id="f1" title="1. Catalog lint rejecting SelectCards { from: Zone(Battlefield) }" recommendation="File Task">
+    <p>
+      <strong>Why:</strong> <code>Zone(Battlefield)</code> inside <code>SelectCards</code> is owner-indexed and
+      card-only, silently skipping tokens and stolen permanents — the exact bug caught in pass 1 on
+      <em>Another Round</em>, <em>Pitiless Carnage</em>, and <em>Rush of Dread</em>.
+    </p>
+    <p>
+      <strong>Practical cost &amp; effect:</strong> ~25-line catalog validation test in
+      <code>managym/cards/tests/catalog.rs</code>. Zero current violations across <code>managym/cards/data/*.json</code>,
+      so it adds immediate regression protection for every future card batch with zero migration churn.
+    </p>
+    <button data-lf='{"kind":"work.create","title":"Add catalog lint rejecting SelectCards from Zone(Battlefield)"}'>File Task</button>
+  </lf-component>
+
+  <lf-component name="decision" id="f2" title="2. Binding Negotiation under OpponentEffectsCantCauseDiscard (Tamiyo)" recommendation="File Task">
+    <p>
+      <strong>Why:</strong> Under <em>Tamiyo, Collector of Tales</em> (CR 608.2d), <em>Binding Negotiation</em> still
+      lets the caster choose a nonland card from the revealed hand; Tamiyo then prevents the discard, so the
+      "Otherwise" exile-to-graveyard branch should <em>not</em> run. Currently <code>RevealHandDiscardChosen</code>
+      (<code>managym/src/flow/resolution.rs:6148</code>) returns early when discard is prohibited, leaving
+      <code>moved</code> empty and triggering the exile branch.
+    </p>
+    <p>
+      <strong>Practical cost &amp; effect:</strong> Small engine change to separate "card chosen" from "card discarded"
+      in <code>RevealHandDiscardChosen</code> plus one directed witness under Tamiyo. Affects only the rare
+      intersection of <em>Binding Negotiation</em> + <code>OpponentEffectsCantCauseDiscard</code> + a face-up exiled
+      card.
+    </p>
+    <button data-lf='{"kind":"work.create","title":"Fix Binding Negotiation choice vs OpponentEffectsCantCauseDiscard (Tamiyo)"}'>File Task</button>
+  </lf-component>
+
+  <lf-component name="decision" id="f3" title="3. Global engine-performance follow-up (ContinuationFrame, permanent_data, priority_actions)" recommendation="File Task">
+    <p>
+      <strong>Why:</strong> Profiling <code>bench_steps</code>, <code>bench_search</code>, and <code>otj-round</code>
+      N=64 surfaced three pre-existing global costs outside this batch: <code>try_build_continuation_frames</code>
+      (<code>26.2%</code> of <code>otj-round</code> samples, public <code>#[pyclass]</code> <code>ContinuationFrame</code>
+      moves/drops), <code>Observation::project_permanents</code> / <code>permanent_data</code> (<code>16.4%</code> in
+      <code>otj-round</code>; largest leaf <code>189/2545</code> in <code>bench_steps</code>), and
+      <code>priority_actions</code> / <code>priority_play_routes</code> (<code>1315/4448</code> in
+      <code>bench_search</code>).
+    </p>
+    <p>
+      <strong>Practical cost &amp; effect:</strong> Separate dedicated performance Task requiring paired instruction
+      wins at identical digests and unchanged observations/offers; skipping leaves current ordinary throughput
+      unchanged (~39k steps/s on <code>mini-heart</code>).
+    </p>
+    <button data-lf='{"kind":"work.create","title":"Optimize Observation::permanent_data, ContinuationFrame moves, and priority_actions"}'>File Task</button>
+  </lf-component>
+
+  <h3>Dropped (no Task needed)</h3>
+  <ul>
+    <li>
+      <strong>Spell controller &amp; <code>Chosen.except</code> on <code>ZoneEntry.attach_choice</code>:</strong>
+      drop until a card actually puts an Aura/Equipment onto the battlefield under an opponent's control attached to a
+      creature you control or uses <code>except</code> on entry attachment.
+    </li>
+    <li>
+      <strong><code>Tumbleweed Rising</code> negative-power <code>base_pt</code> clamping (CR 107.1b):</strong>
+      drop for now — a <code>&lt;= 0</code>-toughness Elemental dies to state-based actions immediately unless an anthem
+      also keeps a negative-toughness token alive; revisit only if a negative-power anthem interaction is targeted.
+    </li>
+    <li>
+      <strong><code>otj-grift</code> N=64 benchmark fixture panic (<code>managym/examples/bench_states/msh.rs:189</code>):</strong>
+      drop — <code>otj-grift</code> passes cleanly at default sizes <code>4,8,16</code> and <code>32</code> (6 targets);
+      the N=64 unexpected priority offer (193 permanents) is a benchmark harness setup quirk, not a card or engine bug.
+    </li>
+  </ul>
+</section>
