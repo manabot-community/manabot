@@ -13517,6 +13517,28 @@ mod creatures_part_four {
         assert_eq!(clues(&s), 1);
     }
 
+    /// Two 3/3s entering together on a 2/2 Rookie: the first trigger grows it
+    /// to 3/3 and the second then fails its intervening-if (ruling
+    /// b82323af4b8d).
+    #[test]
+    fn sharp_eyed_rookie_second_simultaneous_entrant_fizzles() {
+        use crate::support::game::move_card;
+        let mut s = five_color_setup(&["Sharp-Eyed Rookie", "Hill Giant"]);
+        let rookie = s.force_permanent_on_battlefield(0, "Sharp-Eyed Rookie");
+        s.advance_to_active_step(0, StepKind::Main);
+        for _ in 0..2 {
+            let giant = crate::support::inspect::library_card(&mut s, 0, "Hill Giant");
+            move_card(&mut s, giant, ZoneType::Battlefield);
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(s.game().state.pending_triggers.len(), 2);
+        s.pass_priority();
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 2);
+        assert_eq!(counters(&s, rookie), 1);
+        assert_eq!(clues(&s), 1);
+    }
+
     /// Tunnel Tipster grows at the end step only if a face-down creature
     /// entered under its controller this turn (ruling 495d5d7f7e24).
     #[test]
