@@ -4485,7 +4485,12 @@ impl Game {
                 // other permanent (an Equipment) enters unattached instead.
                 let attach_choice = match attach_to {
                     Some(AttachHost::Permanent(host)) => match host.as_ref() {
-                        ObjectSelector::Chosen { clause, .. } => {
+                        // An `except` clause has no entry-time form yet; it leaves
+                        // the host unresolved rather than being dropped.
+                        ObjectSelector::Chosen {
+                            clause,
+                            except: None,
+                        } => {
                             Some(std::sync::Arc::new((**clause).clone()))
                         }
                         _ => None,

@@ -1154,9 +1154,13 @@ impl Game {
                 Decision::ChooseEntryValue { .. } => {
                     ("entry_choice", "Choose for the entering permanent.")
                 }
-                Decision::AttachOnEntry { .. } => (
+                Decision::AttachOnEntry { aura, .. } => (
                     "attach_on_entry",
-                    "Choose what the Aura enters attached to.",
+                    if self.state.entry_object(*aura).has_subtype("Aura") {
+                        "Choose what the Aura enters attached to."
+                    } else {
+                        "Choose what the Equipment enters attached to."
+                    },
                 ),
                 Decision::Vote { .. } => (
                     "vote",

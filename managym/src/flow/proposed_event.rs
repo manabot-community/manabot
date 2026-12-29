@@ -4890,10 +4890,7 @@ impl Game {
         let enchant = face.enchant().filter(|_| !face.types.is_creature());
         let aura = self.face_targeting_source(player, face);
         let can_enchant = |id: PermanentId, spec: &crate::state::ability::TargetSpec| {
-            spec.permanent_clause().is_some_and(|clause| {
-                self.permanent_matches_clause(id, clause, player, Asker::Source(object_id))
-                    && !self.protected_from(id, &aura)
-            })
+            self.can_enchant_permanent(id, spec, player, object_id, &aura)
         };
         if let Some(attachment) = entry.attached_to {
             // CR 303.4g: an Aura that can't enchant the stated object or
@@ -4964,6 +4961,22 @@ impl Game {
         })
     }
 
+    /// CR 303.4d, 702.16c: a permanent the Aura's `Enchant` clause names and
+    /// that doesn't have protection from it. Hexproof and shroud don't apply.
+    fn can_enchant_permanent(
+        &self,
+        id: PermanentId,
+        spec: &crate::state::ability::TargetSpec,
+        player: PlayerId,
+        aura_object: ObjectId,
+        aura: &crate::flow::resolution::TargetingSource,
+    ) -> bool {
+        spec.permanent_clause().is_some_and(|clause| {
+            self.permanent_matches_clause(id, clause, player, Asker::Source(aura_object))
+                && !self.protected_from(id, aura)
+        })
+    }
+
     /// CR 303.4f–g, 301.5c: an Aura or Equipment put onto the battlefield
     /// "attached to a [clause]" chooses among the permanents that clause names
     /// and that it could legally attach to (not targeted, so hexproof and
@@ -4998,14 +5011,7 @@ impl Game {
                     && !self.protected_from(id, &source)
                     && if aura {
                         enchant.is_some_and(|spec| {
-                            spec.permanent_clause().is_some_and(|enchant| {
-                                self.permanent_matches_clause(
-                                    id,
-                                    enchant,
-                                    player,
-                                    Asker::Source(object_id),
-                                )
-                            })
+                            self.can_enchant_permanent(id, spec, player, object_id, &source)
                         })
                     } else {
                         self.layer_view(id).is_creature()
