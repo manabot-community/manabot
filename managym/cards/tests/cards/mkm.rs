@@ -11729,7 +11729,7 @@ mod disguise_creatures {
     use crate::support::{
         game::{five_color_setup, move_to_hand, pin_library_top, put_onto_battlefield, Scenario},
         inspect::{counters, hand, now},
-        play::{cast_profile, resolve_everything, settle, spend_colorless},
+        play::{cast_profile, choose, resolve_everything, settle, spend_colorless},
     };
     use managym::{
         agent::action::{Action, ActionSpaceKind},
@@ -11754,22 +11754,23 @@ mod disguise_creatures {
     fn turn_up(s: &mut Scenario, pool: &str) {
         s.set_player_mana_pool(0, pool);
         s.game_mut().scenario_refresh_priority().unwrap();
-        let index = s
-            .action_space()
-            .actions
-            .iter()
-            .position(|a| matches!(a, Action::TurnFaceUp { .. }))
-            .expect("turn face up offered");
-        s.step_action(index);
+        choose(s, |a| matches!(a, Action::TurnFaceUp { .. }));
         while s.action_space().kind == ActionSpaceKind::PayOrNot {
-            let pay = s
-                .action_space()
-                .actions
-                .iter()
-                .position(|a| matches!(a, Action::PayCost { .. }))
-                .expect("a payment");
-            s.step_action(pay);
+            choose(s, |a| matches!(a, Action::PayCost { .. }));
         }
+    }
+
+    #[test]
+    fn codebreaker_with_an_empty_hand_still_draws_three() {
+        let mut s = five_color_setup(&["Fugitive Codebreaker", "Forest", "Forest", "Forest"]);
+        let (object, _) = face_down(&mut s, "Fugitive Codebreaker");
+        assert!(s.game().state[object].is_face_down());
+        for card in hand(&s, 0) {
+            crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+        }
+        turn_up(&mut s, "5R");
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 3);
     }
 
     #[test]
@@ -12915,40 +12916,6 @@ mod part_two_witnesses {
         resolve_everything(&mut s);
         let c = s.game().characteristics(forest);
         assert!(!c.types.is_creature(), "the land stays a plain land");
-    }
-
-    /// Turning Fugitive Codebreaker up with no cards in hand discards nothing
-    /// and still draws three.
-    #[test]
-    fn codebreaker_with_an_empty_hand_still_draws_three() {
-        use crate::support::{
-            game::move_card,
-            inspect::{hand, now},
-        };
-        let mut s = five_color_setup(&["Fugitive Codebreaker", "Forest", "Forest", "Forest"]);
-        let card = move_to_hand(&mut s, "Fugitive Codebreaker");
-        s.set_player_mana_pool(0, "3");
-        cast_profile(&mut s, card, SpellProfile::FaceDown);
-        crate::support::play::spend_colorless(&mut s);
-        settle(&mut s);
-        assert!(s.game().state[now(&s, card)].is_face_down());
-        for object in hand(&s, 0) {
-            move_card(&mut s, object, ZoneType::Graveyard);
-        }
-        s.set_player_mana_pool(0, "5R");
-        s.game_mut().scenario_refresh_priority().unwrap();
-        let index = s
-            .action_space()
-            .actions
-            .iter()
-            .position(|a| matches!(a, Action::TurnFaceUp { .. }))
-            .expect("turn face up offered");
-        s.step_action(index);
-        while s.action_space().kind == ActionSpaceKind::PayOrNot {
-            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-        }
-        settle(&mut s);
-        assert_eq!(hand(&s, 0).len(), 3);
     }
 
     /// Hedge Whisperer's land stays a creature only while Whisperer is tapped:

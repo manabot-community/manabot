@@ -903,29 +903,42 @@ impl Game {
         ))
     }
 
-    /// Plotting and unlocking apply increases before generic reductions
-    /// (CR 601.2f, 118.7b, 702.170a, 709.5e).
-    pub(super) fn price_special_action(
+    // CR 702.168e: read disguise modifiers from the face-up printing.
+    pub(super) fn price_turn_up_cost(
         &self,
+        object: ObjectId,
+        controller: PlayerId,
+        printing: &PrintedCharacteristics,
         cost: ManaCost,
-        modifiers: &[CostModifierSource],
     ) -> ManaCost {
-        let prices = modifiers
+        let prices = printing
+            .statics
             .iter()
-            .filter(|source| {
-                self.modifier_condition(
-                    &source.modifier,
-                    source.controller,
-                    Some(source.object),
-                    None,
-                )
-            })
-            .filter_map(|source| {
-                activation_price(&source.modifier.change, |value| {
-                    self.bound_value(value, source.controller, Some(source.object), None)
-                })
-            });
+            .filter_map(cost_modification)
+            .filter(|modifier| matches!(modifier.subject, CostSubject::ThisDisguise))
+            .filter_map(|modifier| self.special_action_price(object, controller, modifier));
         apply_activation_prices(cost, prices)
+    }
+
+    fn price_special_action(&self, cost: ManaCost, modifiers: &[CostModifierSource]) -> ManaCost {
+        let prices = modifiers.iter().filter_map(|source| {
+            self.special_action_price(source.object, source.controller, &source.modifier)
+        });
+        apply_activation_prices(cost, prices)
+    }
+
+    fn special_action_price(
+        &self,
+        object: ObjectId,
+        controller: PlayerId,
+        modifier: &CostModification,
+    ) -> Option<ActivationPrice> {
+        if !self.modifier_condition(modifier, controller, Some(object), None) {
+            return None;
+        }
+        activation_price(&modifier.change, |value| {
+            self.bound_value(value, controller, Some(object), None)
+        })
     }
 
     pub(super) fn price_card_activation_cost(

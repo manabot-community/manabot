@@ -2154,35 +2154,16 @@ impl Game {
             let (_, printing) = card.retained_base();
             let face_down_cost = printing
                 .face_down_cost()
-                .filter(|_| !self.loses_turn_up_ability(id, object));
-            // A permanent cast face down was not manifested.
+                .filter(|_| !self.loses_turn_up_ability(id, object))
+                .map(|cost| {
+                    self.price_turn_up_cost(object, permanent.controller, printing, cost.clone())
+                });
+            // CR 701.40c: the manifest route always uses the printed mana cost.
             let manifest = printing
                 .mana_cost
                 .as_ref()
                 .filter(|_| permanent.spell_entry.is_none() && printing.types.is_creature());
-            // CR 702.168e: only the disguise cost is modified, not a manifest's mana cost.
-            let disguise_modifiers: Vec<_> = printing
-                .statics
-                .iter()
-                .filter_map(|ability| match ability {
-                    StaticAbility::CostModification(modifier)
-                        if matches!(
-                            modifier.subject,
-                            crate::state::cost_modification::CostSubject::ThisDisguise
-                        ) =>
-                    {
-                        Some(super::cost_modification::CostModifierSource {
-                            object,
-                            controller: permanent.controller,
-                            modifier: std::sync::Arc::clone(modifier),
-                        })
-                    }
-                    _ => None,
-                })
-                .collect();
-            let disguise = face_down_cost
-                .map(|cost| self.price_special_action(cost.clone(), &disguise_modifiers));
-            disguise
+            face_down_cost
                 .into_iter()
                 .chain(manifest.cloned())
                 .map(|cost| ManaCost {

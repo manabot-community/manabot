@@ -4117,7 +4117,7 @@ impl Game {
                 kind,
                 ..
             } => {
-                let payable = self.mana_affordability(*player, None);
+                let payable = std::cell::LazyCell::new(|| self.mana_affordability(*player, None));
                 ActionSpace {
                     player: Some(*player),
                     kind: ActionSpaceKind::Modal,
@@ -4126,7 +4126,7 @@ impl Game {
                             matches!(kind, PaymentXKind::CollectEvidence)
                                 || payment_x_cost(kind.unit(), *x)
                                     .as_ref()
-                                    .is_some_and(&payable)
+                                    .is_some_and(&*payable)
                         })
                         .map(|x| Action::ChooseMode {
                             player: *player,
@@ -5317,38 +5317,6 @@ impl Game {
                     player,
                     min,
                     max,
-                    kind: PaymentXKind::CollectEvidence,
-                    if_paid,
-                    ..
-                },
-                Action::ChooseMode { mode, .. },
-            ) => {
-                let Some(x) = u8::try_from(*mode)
-                    .ok()
-                    .filter(|x| (*min..=max.unwrap_or(u8::MAX)).contains(x))
-                else {
-                    *self.state.suspended_decision_mut() = Some(suspended);
-                    return Err(AgentError("unavailable evidence X".into()));
-                };
-                let mut payment = PaymentProgress::new(
-                    *player,
-                    vec![CostComponent::CollectEvidence {
-                        min_value: u16::from(x),
-                        value: 0,
-                        linked: false,
-                    }],
-                    std::mem::take(if_paid),
-                    Vec::new(),
-                );
-                payment.committed = true;
-                suspended.execution.env_mut().x = i32::from(x);
-                self.continue_resolution(suspended.execution, Some(Decision::Payment(payment)))
-            }
-            (
-                Decision::ChoosePaymentX {
-                    player,
-                    min,
-                    max,
                     kind,
                     if_paid,
                     ..
@@ -5358,20 +5326,33 @@ impl Game {
                 let Some((x, cost)) = u8::try_from(*mode)
                     .ok()
                     .filter(|x| (*min..=max.unwrap_or(u8::MAX)).contains(x))
-                    .and_then(|x| Some((x, payment_x_cost(kind.unit(), x)?)))
-                    .filter(|(_, cost)| self.can_pay_with_mana_abilities(*player, cost, None))
+                    .and_then(|x| {
+                        let cost = match kind {
+                            PaymentXKind::CollectEvidence => CostComponent::CollectEvidence {
+                                min_value: u16::from(x),
+                                value: 0,
+                                linked: false,
+                            },
+                            PaymentXKind::Mana | PaymentXKind::Repeat(_) => {
+                                let mana = payment_x_cost(kind.unit(), x)?;
+                                self.can_pay_with_mana_abilities(*player, &mana, None)
+                                    .then(|| CostComponent::mana(mana))?
+                            }
+                        };
+                        Some((x, cost))
+                    })
                 else {
+                    let message = match kind {
+                        PaymentXKind::CollectEvidence => "unavailable evidence X",
+                        _ => "unpayable X",
+                    };
                     *self.state.suspended_decision_mut() = Some(suspended);
-                    return Err(AgentError("unpayable X".into()));
+                    return Err(AgentError(message.into()));
                 };
-                let mut payment = PaymentProgress::new(
-                    *player,
-                    vec![CostComponent::mana(cost)],
-                    std::mem::take(if_paid),
-                    Vec::new(),
-                );
+                let mut payment =
+                    PaymentProgress::new(*player, vec![cost], std::mem::take(if_paid), Vec::new());
                 payment.committed = true;
-                if kind.unit().is_some() {
+                if matches!(kind, PaymentXKind::Repeat(_)) {
                     payment.times_paid = x;
                 } else {
                     suspended.execution.env_mut().x = i32::from(x);

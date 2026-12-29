@@ -15252,7 +15252,7 @@ fn collect_evidence_x_choice_projects_the_evidence_cost() {
         })
     ));
     let offered = game.action_space().unwrap().actions.len();
-    assert!(offered >= 3, "X = 0..=4 plus decline");
+    assert_eq!(offered, 6, "X = 0..=4 plus decline");
     for frames in [false, true] {
         let input = admitted_input(&game, frames);
         assert_eq!(offers(&input).count(), offered);
