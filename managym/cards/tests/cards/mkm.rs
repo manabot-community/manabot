@@ -8473,6 +8473,51 @@ mod karlov_creatures_disguise_compositions {
         assert_eq!(permanent(&s, giant).controller, PlayerId(1));
         assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
     }
+
+    /// Turns Coveted Falcon up targeting `giant`, leaving the trigger on the stack.
+    fn falcon_trigger_targeting(s: &mut Scenario, giant: PermanentId) {
+        face_down(s, "Coveted Falcon");
+        unmask(s, "1U");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        assert!(s.choose_target(Target::Permanent(giant)));
+        choose(s, |a| matches!(a, Action::Decline { .. }));
+    }
+
+    /// XMage `test_TargetChangesControllerInResponse`: the opponent already
+    /// controls the target when the trigger resolves, so nothing is gained
+    /// and nothing is drawn (CR 701.12 / 608.2b).
+    #[test]
+    fn coveted_falcon_draws_nothing_when_the_target_changes_controller_in_response() {
+        use crate::support::{game::force_new_card_in_hand, play::cast_card};
+        let mut s = board(&["Coveted Falcon", "Hill Giant", "Caught Red-Handed"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let before = s.zone_size(0, ZoneType::Hand);
+        falcon_trigger_targeting(&mut s, giant);
+        s.pass_priority();
+        let theft = force_new_card_in_hand(&mut s, 1, "Caught Red-Handed");
+        s.set_player_mana_pool(1, "4R");
+        cast_card(&mut s, theft);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(permanent(&s, giant).controller, PlayerId(1));
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before);
+    }
+
+    /// XMage `test_TargetLeavesAndReturnsUnderYourControlInResponse`: a
+    /// persisting target is a new object, so the trigger's target is gone.
+    #[test]
+    fn coveted_falcon_loses_a_target_that_persists_back_in_response() {
+        let mut s = board(&["Coveted Falcon", "Kitchen Finks"]);
+        let finks = s.force_permanent_on_battlefield(0, "Kitchen Finks");
+        let before = s.zone_size(0, ZoneType::Hand);
+        falcon_trigger_targeting(&mut s, finks);
+        let card = crate::support::inspect::card_of(&s, finks);
+        crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Kitchen Finks").is_empty());
+        assert_eq!(s.battlefield_permanents_named(0, "Kitchen Finks").len(), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before);
+    }
 }
 
 mod karlov_creatures_paid_sacrifice_lki {
