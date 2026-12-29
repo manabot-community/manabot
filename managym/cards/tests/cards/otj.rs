@@ -5285,3 +5285,883 @@ fn smugglers_surprise_mode_zero_mills_four_and_takes_a_milled_creature() {
         assert_eq!(zone_of(&s, now(&s, milled)), Some(ZoneType::Graveyard));
     }
 }
+
+/// OTJ Deserts: the nine ping lands, Bucolic Ranch, Conduit Pylons, Mirage
+/// Mesa, and Sandstorm Verge.
+mod deserts {
+    use crate::support::{
+        cards::cant_block_sources,
+        game::{five_color_setup, five_color_unfunded_setup, move_to_hand, pin_top, Scenario},
+        inspect::{hand, library, tapped, zone_of},
+        play::{
+            activate, cast_card, castable, choose, choose_entry_value, play_land, select_card,
+            settle, tap_for_mana, tapped_dual_land_pays_either_color,
+        },
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{game_object::PermanentId, mana::Mana, zone::ZoneType},
+    };
+
+    fn is_desert(s: &Scenario, land: PermanentId) -> bool {
+        s.game()
+            .characteristics(land)
+            .subtypes
+            .iter()
+            .any(|t| t == "Desert")
+    }
+
+    /// CR 603.2: each ping Desert enters tapped, deals 1 damage to the
+    /// opponent as it enters, and taps for either of its two colors.
+    #[test]
+    fn ping_deserts_enter_tapped_ping_and_pay_either_color() {
+        for (name, colors) in [
+            ("Bristling Backwoods", "RG"),
+            ("Creosote Heath", "GW"),
+            ("Eroded Canyon", "UR"),
+            ("Festering Gulch", "BG"),
+            ("Forlorn Flats", "WB"),
+            ("Jagged Barrens", "BR"),
+            ("Lonely Arroyo", "WU"),
+            ("Lush Oasis", "GU"),
+            ("Soured Springs", "UB"),
+        ] {
+            tapped_dual_land_pays_either_color(name, colors, |s, land| {
+                settle(s);
+                assert_eq!(s.life(1), 19, "{name} pings the opponent");
+                assert_eq!(s.life(0), 20);
+                assert!(is_desert(s, land), "{name} is a Desert");
+            });
+        }
+    }
+
+    /// WotC ruling: Desert is only a land subtype; it grants no mana ability.
+    #[test]
+    fn desert_subtype_grants_no_mana_ability() {
+        let mut s = five_color_unfunded_setup(&["Sandstorm Verge"]);
+        let verge = play_land(&mut s, "Sandstorm Verge");
+        assert!(is_desert(&s, verge));
+        s.allow_priority_floats();
+        tap_for_mana(&mut s, verge);
+        assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("C"));
+    }
+
+    fn ranch_with_top(top: &str) -> (Scenario, PermanentId) {
+        let mut s = five_color_setup(&["Bucolic Ranch", "Caustic Bronco", "Bear Cub"]);
+        let ranch = s.force_permanent_on_battlefield(0, "Bucolic Ranch");
+        pin_top(&mut s, &[top]);
+        s.set_player_mana_pool(0, "3");
+        (s, ranch)
+    }
+
+    /// The Ranch's colored mana is spendable only on Mount spells.
+    #[test]
+    fn bucolic_ranch_colored_mana_is_for_mount_spells_only() {
+        let mut s = five_color_unfunded_setup(&["Bucolic Ranch", "Caustic Bronco", "Bear Cub"]);
+        s.force_permanent_on_battlefield(0, "Bucolic Ranch");
+        s.set_player_mana_pool(0, "1");
+        let bronco = move_to_hand(&mut s, "Caustic Bronco");
+        let cub = move_to_hand(&mut s, "Bear Cub");
+        assert!(castable(&mut s, bronco), "Ranch pays the {{B}}");
+        assert!(!castable(&mut s, cub));
+        cast_card(&mut s, bronco);
+        settle(&mut s);
+    }
+
+    #[test]
+    fn bucolic_ranch_puts_a_revealed_mount_into_hand() {
+        let (mut s, ranch) = ranch_with_top("Caustic Bronco");
+        activate(&mut s, ranch, 1);
+        settle_choice(&mut s, &[true]);
+        assert!(hand(&s, 0)
+            .iter()
+            .any(|c| s.game().state[*c].name == "Caustic Bronco"));
+    }
+
+    #[test]
+    fn bucolic_ranch_declined_mount_may_go_to_the_bottom() {
+        let (mut s, ranch) = ranch_with_top("Caustic Bronco");
+        let bronco = *library(&s, 0).last().unwrap();
+        activate(&mut s, ranch, 1);
+        settle_choice(&mut s, &[false, true]);
+        assert_eq!(zone_of(&s, bronco), Some(ZoneType::Library));
+        assert_eq!(library(&s, 0)[0], bronco);
+    }
+
+    #[test]
+    fn bucolic_ranch_non_mount_may_go_to_the_bottom_or_stay() {
+        for bottom in [true, false] {
+            let (mut s, ranch) = ranch_with_top("Bear Cub");
+            let cub = *library(&s, 0).last().unwrap();
+            let hand_size = hand(&s, 0).len();
+            activate(&mut s, ranch, 1);
+            settle_choice(&mut s, &[bottom]);
+            assert_eq!(hand(&s, 0).len(), hand_size);
+            if bottom {
+                assert_eq!(library(&s, 0)[0], cub);
+            } else {
+                assert_eq!(*library(&s, 0).last().unwrap(), cub);
+            }
+        }
+    }
+
+    /// Answer each optional card selection in turn: `true` selects the offered
+    /// card, `false` declines it.
+    fn settle_choice(s: &mut Scenario, answers: &[bool]) {
+        for &take in answers {
+            crate::support::play::pass_until(s, ActionSpaceKind::LookAndSelect);
+            if take {
+                choose(s, |a| matches!(a, Action::SelectCard { .. }));
+            } else {
+                choose(s, |a| matches!(a, Action::Decline { .. }));
+            }
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        settle(s);
+    }
+
+    #[test]
+    fn conduit_pylons_surveils_then_filters_one_paid_mana() {
+        let mut s = five_color_setup(&["Conduit Pylons"]);
+        s.allow_priority_floats();
+        let entered = play_land(&mut s, "Conduit Pylons");
+        let top = *library(&s, 0).last().unwrap();
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, top);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top), Some(ZoneType::Graveyard));
+        assert!(!tapped(&s, entered));
+        s.set_player_mana_pool(0, "1");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, entered, 0);
+        crate::support::play::choose_mode(&mut s, 2);
+        assert!(tapped(&s, entered));
+        assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("B"));
+    }
+
+    #[test]
+    fn mirage_mesa_taps_for_the_color_chosen_as_it_enters() {
+        let mut s = five_color_unfunded_setup(&["Mirage Mesa"]);
+        let card = move_to_hand(&mut s, "Mirage Mesa");
+        choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, .. } if *object == card),
+        );
+        choose_entry_value(&mut s, "Blue");
+        settle(&mut s);
+        let mesa = s.battlefield_permanents_named(0, "Mirage Mesa")[0];
+        assert!(tapped(&s, mesa));
+        s.game_mut().state.permanents[mesa].as_mut().unwrap().tapped = false;
+        s.allow_priority_floats();
+        tap_for_mana(&mut s, mesa);
+        assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("U"));
+    }
+
+    #[test]
+    fn sandstorm_verge_stops_a_creature_blocking_at_sorcery_speed() {
+        let mut s = five_color_setup(&["Sandstorm Verge", "Bear Cub"]);
+        let verge = s.force_permanent_on_battlefield(0, "Sandstorm Verge");
+        let cub = s.force_permanent_on_battlefield(1, "Bear Cub");
+        s.set_player_mana_pool(0, "3");
+        activate(&mut s, verge, 0);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(managym::state::game_object::Target::Permanent(cub)));
+        }
+        settle(&mut s);
+        assert!(tapped(&s, verge));
+        assert_eq!(cant_block_sources(&s, cub).len(), 1);
+    }
+}
+
+mod joins_up {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_setup, move_to_hand, planeswalker_with_loyalty,
+            plant_in_graveyard, Scenario,
+        },
+        inspect::{card_of, counters_of, hand, keywords, zone_of},
+        play::{
+            activate, castable, choose, enter_and_settle, enter_until_target, pass_until,
+            select_card, settle,
+        },
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::state::{
+        card::Keyword,
+        game_object::{ObjectId, PlayerId, Target},
+        permanent::CounterKind,
+        zone::ZoneType,
+    };
+
+    const LEGEND: &str = "Kotis, the Fangkeeper";
+
+    #[test]
+    fn annie_joins_up_deals_five_to_an_opponents_creature() {
+        let mut s = five_color_setup(&["Annie Joins Up", "Bear Cub"]);
+        let cub = s.force_permanent_on_battlefield(1, "Bear Cub");
+        let cub_card = card_of(&s, cub);
+        enter_until_target(&mut s, "Annie Joins Up");
+        assert!(s.choose_target(Target::Permanent(cub)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, cub_card), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn kellan_joins_up_pumps_every_creature_when_a_legend_enters() {
+        let mut s = five_color_setup(&["Kellan Joins Up", "Bear Cub", LEGEND]);
+        let ally = s.force_permanent_on_battlefield(0, "Bear Cub");
+        enter_and_settle(&mut s, "Kellan Joins Up");
+        enter_and_settle(&mut s, LEGEND);
+        assert_eq!(counters_of(&s, ally, CounterKind::PlusOnePlusOne), 1);
+        let legend = s.battlefield_permanents_named(0, LEGEND)[0];
+        assert_eq!(counters_of(&s, legend, CounterKind::PlusOnePlusOne), 1);
+    }
+
+    /// Rulings 2024-04-12: X is 0, no mana cost is 0, and a split card's value
+    /// is the sum of both halves, so only the first two are offered at MV <= 3.
+    #[test]
+    fn kellan_joins_up_reads_mana_value_in_hand_with_x_zero_no_cost_and_split_sums() {
+        use crate::support::{game::enter_battlefield, inspect::offered_cards};
+        let mut s = five_color_setup(&[
+            "Kellan Joins Up",
+            "Hydroid Krasis",
+            "Asmoranomardicadaistinaculdacar",
+            "Fire // Ice",
+        ]);
+        let krasis = move_to_hand(&mut s, "Hydroid Krasis");
+        let free = move_to_hand(&mut s, "Asmoranomardicadaistinaculdacar");
+        let split = move_to_hand(&mut s, "Fire // Ice");
+        enter_battlefield(&mut s, "Kellan Joins Up");
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let offered = offered_cards(&s);
+        assert!(offered.contains(&krasis), "X is 0: {{X}}{{U}}{{G}} is 2");
+        assert!(offered.contains(&free), "no mana cost is 0");
+        assert!(!offered.contains(&split), "Fire // Ice is 2 + 2 = 4");
+    }
+
+    /// Ruling 2024-04-12: each legendary creature entering triggers
+    /// Kellan separately, so two legends at once add two counters to each.
+    #[test]
+    fn kellan_joins_up_triggers_once_for_each_legend_entering() {
+        let mut s = five_color_setup(&["Kellan Joins Up", LEGEND]);
+        enter_and_settle(&mut s, "Kellan Joins Up");
+        for _ in 0..2 {
+            let id = crate::support::inspect::library_card(&s, 0, LEGEND);
+            s.game_mut().move_object(id, ZoneType::Battlefield);
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::resolve_everything(&mut s);
+        for legend in s.battlefield_permanents_named(0, LEGEND) {
+            assert_eq!(counters_of(&s, legend, CounterKind::PlusOnePlusOne), 2);
+        }
+    }
+
+    #[test]
+    fn rakdos_joins_up_reanimates_with_two_extra_counters() {
+        let mut s = five_color_setup(&["Rakdos Joins Up", LEGEND]);
+        let dead = plant_in_graveyard(&mut s, 0, LEGEND);
+        enter_until_target(&mut s, "Rakdos Joins Up");
+        assert!(s.choose_target(Target::GraveyardCard(dead)));
+        settle(&mut s);
+        let legend = s.battlefield_permanents_named(0, LEGEND)[0];
+        assert_eq!(counters_of(&s, legend, CounterKind::PlusOnePlusOne), 2);
+    }
+
+    #[test]
+    fn vraska_joins_up_gives_each_creature_deathtouch() {
+        let mut s = five_color_setup(&["Vraska Joins Up", "Bear Cub"]);
+        let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+        assert!(!keywords(&s, cub).has(Keyword::Deathtouch));
+        enter_and_settle(&mut s, "Vraska Joins Up");
+        assert!(keywords(&s, cub).has(Keyword::Deathtouch));
+    }
+
+    #[test]
+    fn tinybones_joins_up_discards_for_the_targeted_player() {
+        let mut s = five_color_setup(&["Tinybones Joins Up", "Bear Cub"]);
+        s.force_card_in_hand(1, "Bear Cub");
+        let theirs = hand(&s, 1).len();
+        enter_until_target(&mut s, "Tinybones Joins Up");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        assert_eq!(hand(&s, 1).len(), theirs - 1);
+    }
+
+    #[test]
+    fn jace_reawakened_cannot_be_cast_on_your_first_turn_and_loots() {
+        let mut s = five_color_setup(&["Jace Reawakened", "Bear Cub"]);
+        let jace_card = move_to_hand(&mut s, "Jace Reawakened");
+        s.set_player_mana_pool(0, "UU");
+        assert!(!castable(&mut s, jace_card));
+        let jace = planeswalker_with_loyalty(&mut s, "Jace Reawakened", 3);
+        s.force_card_in_hand(0, "Bear Cub");
+        activate(&mut s, jace, 0);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, jace, CounterKind::Loyalty), 4);
+    }
+
+    /// Rulings 2024-04-12: the limit counts turns you have taken, not turns
+    /// the game has had, and an effect (Leyline of Anticipation) can enable a
+    /// cast during another player's first three turns.
+    #[test]
+    fn jace_reawakened_counts_your_own_turns_and_allows_an_opponents_turn_cast() {
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_setup(&["Jace Reawakened", "Leyline of Anticipation"]);
+        let jace_card = move_to_hand(&mut s, "Jace Reawakened");
+        s.force_permanent_on_battlefield(0, "Leyline of Anticipation");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.game_mut().state.turn.turn_number = 9;
+        s.set_player_mana_pool(0, "UU");
+        s.pass_priority();
+        assert!(
+            castable(&mut s, jace_card),
+            "an opponent's turn is not one of your first three"
+        );
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().state.turn.turn_number = 9;
+        s.game_mut().state.turn.turns_completed[0] = 2;
+        s.set_player_mana_pool(0, "UU");
+        assert!(
+            !castable(&mut s, jace_card),
+            "turn 9 of the game is only your third turn"
+        );
+        s.game_mut().state.turn.turns_completed[0] = 3;
+        assert!(castable(&mut s, jace_card), "your fourth turn");
+    }
+
+    #[test]
+    fn jace_reawakened_minus_six_copies_each_spell_cast_this_turn() {
+        let mut s = five_color_setup(&["Jace Reawakened", "Divination"]);
+        let jace = planeswalker_with_loyalty(&mut s, "Jace Reawakened", 6);
+        activate(&mut s, jace, 2);
+        settle(&mut s);
+        let hand_before = hand(&s, 0).len();
+        crate::support::play::cast(&mut s, "Divination");
+        crate::support::play::spend_colorless(&mut s);
+        settle(&mut s);
+        // CR 707.10: the copy is created on the stack, not cast, so it does not
+        // trigger Jace again; `cast` conjures the spell and each draws two.
+        assert_eq!(hand(&s, 0).len(), hand_before + 4);
+    }
+
+    /// Ruling 2024-04-12: the copy may choose new legal targets for any number
+    /// of its slots; here it moves from one creature to the other.
+    #[test]
+    fn jace_reawakened_copy_may_choose_a_new_legal_target() {
+        use crate::support::{inspect::top_spell, play::resolve_top};
+        let mut s = five_color_setup(&["Jace Reawakened", "Lightning Bolt", "Bear Cub"]);
+        let first = s.force_permanent_on_battlefield(1, "Bear Cub");
+        let second = s.force_permanent_on_battlefield(1, "Bear Cub");
+        let jace = planeswalker_with_loyalty(&mut s, "Jace Reawakened", 6);
+        activate(&mut s, jace, 2);
+        settle(&mut s);
+        s.set_player_mana_pool(0, "R");
+        crate::support::play::cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(first)));
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(second)));
+        assert_eq!(top_spell(&s).answers.chosen, [Target::Permanent(second)]);
+    }
+
+    fn attack_with_key(names: &[&str]) -> (Scenario, Vec<ObjectId>) {
+        use crate::support::{game::pin_library_top, play::attack_with};
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_setup(&[
+            "The Key to the Vault",
+            "Bear Cub",
+            "Divination",
+            "Lightning Bolt",
+            "Forest",
+        ]);
+        let key = s.force_permanent_on_battlefield(0, "The Key to the Vault");
+        let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+        clear_summoning_sickness(&mut s, cub);
+        s.set_player_mana_pool(0, "2U");
+        activate(&mut s, key, 0);
+        assert!(s.choose_target(Target::Permanent(cub)));
+        settle(&mut s);
+        assert!(crate::support::inspect::permanent(&s, key)
+            .attached_to
+            .is_some());
+        let top = pin_library_top(&mut s, 0, names);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, cub);
+        (s, top)
+    }
+
+    #[test]
+    fn the_key_to_the_vault_casts_a_nonland_card_after_combat_damage() {
+        let (mut s, top) = attack_with_key(&["Forest", "Lightning Bolt"]);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, top[1]);
+        // The exiled card is then offered for a free cast.
+        select_card(&mut s, top[1]);
+        crate::support::play::target_opponent(&mut s);
+        settle(&mut s);
+        s.assert_life(1, 15);
+    }
+
+    /// CR 608.2c: the unselected cards are bottomed before the free cast, and
+    /// the cast ignores sorcery timing (here, during combat damage).
+    #[test]
+    fn the_key_to_the_vault_bottoms_the_rest_then_casts_a_sorcery_in_combat() {
+        use crate::support::inspect::{library, now};
+        let (mut s, top) = attack_with_key(&["Forest", "Divination"]);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let hand_before = hand(&s, 0).len();
+        select_card(&mut s, top[1]);
+        assert_eq!(library(&s, 0).first(), Some(&now(&s, top[0])));
+        select_card(&mut s, top[1]);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), hand_before + 2);
+    }
+
+    /// Declining the free cast leaves the chosen card exiled and the rest bottomed.
+    #[test]
+    fn the_key_to_the_vault_declined_cast_leaves_the_card_exiled() {
+        use crate::support::inspect::{library, now};
+        let (mut s, top) = attack_with_key(&["Forest", "Divination"]);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, top[1]);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Exile));
+        assert_eq!(library(&s, 0).first(), Some(&now(&s, top[0])));
+    }
+
+    /// Looking at only lands exiles nothing and bottoms them all.
+    #[test]
+    fn the_key_to_the_vault_with_only_lands_bottoms_them_without_exiling() {
+        use crate::support::inspect::{library, now};
+        let (mut s, top) = attack_with_key(&["Forest", "Forest"]);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::EndOfCombat);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 0);
+        let lib = library(&s, 0);
+        let bottom: Vec<_> = top.iter().map(|&o| now(&s, o)).collect();
+        assert!(lib[..2].iter().all(|o| bottom.contains(o)));
+    }
+
+    /// Both players may be targeted at once. Ruling 2024-04-12: the active
+    /// player chooses first, then the other, and both discard simultaneously.
+    #[test]
+    fn tinybones_joins_up_discards_for_both_players_when_both_are_targeted() {
+        use crate::support::game::{clear_hand, force_new_card_in_hand};
+        let mut s = five_color_setup(&["Tinybones Joins Up", "Bear Cub", "Gray Ogre"]);
+        clear_hand(&mut s, 0);
+        clear_hand(&mut s, 1);
+        let mine = [
+            force_new_card_in_hand(&mut s, 0, "Bear Cub"),
+            force_new_card_in_hand(&mut s, 0, "Gray Ogre"),
+        ];
+        let theirs = [
+            force_new_card_in_hand(&mut s, 1, "Bear Cub"),
+            force_new_card_in_hand(&mut s, 1, "Gray Ogre"),
+        ];
+        enter_until_target(&mut s, "Tinybones Joins Up");
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        select_card(&mut s, mine[0]);
+        // The second player is asked next; the first discard is not yet made.
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        assert_eq!(hand(&s, 0).len(), 2);
+        select_card(&mut s, theirs[1]);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 1);
+        assert_eq!(hand(&s, 1).len(), 1);
+        assert_eq!(zone_of(&s, mine[0]), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, theirs[1]), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, mine[1]), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, theirs[0]), Some(ZoneType::Hand));
+    }
+
+    /// Whenever a legendary creature you control enters, each targeted player
+    /// mills a card and loses 1 life.
+    #[test]
+    fn tinybones_joins_up_mills_and_drains_when_a_legendary_creature_enters() {
+        let mut s = five_color_setup(&["Tinybones Joins Up", LEGEND]);
+        s.force_permanent_on_battlefield(0, "Tinybones Joins Up");
+        let library = |s: &Scenario, p: usize| crate::support::inspect::library(s, p).len();
+        enter_until_target(&mut s, LEGEND);
+        let (lib0, lib1) = (library(&s, 0), library(&s, 1));
+        let (life0, life1) = (s.life(0), s.life(1));
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        assert_eq!((library(&s, 0), library(&s, 1)), (lib0 - 1, lib1 - 1));
+        assert_eq!((s.life(0), s.life(1)), (life0 - 1, life1 - 1));
+    }
+
+    /// Annie makes a legendary creature's triggered ability trigger an
+    /// additional time: Tinybones's combat-damage trigger asks for two targets.
+    #[test]
+    fn annie_joins_up_doubles_a_legendary_creatures_trigger() {
+        use crate::support::{game::plant_in_graveyard, play::attack_with};
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_setup(&["Annie Joins Up", "Tinybones, the Pickpocket", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Annie Joins Up");
+        let bones = s.force_permanent_on_battlefield(0, "Tinybones, the Pickpocket");
+        clear_summoning_sickness(&mut s, bones);
+        let first = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        let second = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, bones);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::GraveyardCard(first)));
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::GraveyardCard(second)));
+    }
+
+    /// Ruling 2024-04-12: becoming legendary after a trigger is already on the
+    /// stack neither adds nor removes an instance; later entries trigger twice.
+    #[test]
+    fn annie_joins_up_ignores_legendary_status_gained_after_the_trigger() {
+        use crate::support::game::enter_battlefield;
+        let mut s = five_color_setup(&[
+            "Annie Joins Up",
+            "Lifecreed Duo",
+            "Samwise the Stouthearted",
+            "Gray Ogre",
+        ]);
+        s.force_permanent_on_battlefield(0, "Annie Joins Up");
+        let duo = s.force_permanent_on_battlefield(0, "Lifecreed Duo");
+        let duo_card = card_of(&s, duo);
+        let life = s.game().state.players[0].life;
+        enter_battlefield(&mut s, "Samwise the Stouthearted");
+        // Samwise is legendary, so Annie doubles his entry trigger.
+        for _ in 0..2 {
+            pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+            select_card(&mut s, duo_card);
+        }
+        settle(&mut s);
+        assert!(s.game().characteristics(duo).is_legendary);
+        s.assert_life(0, life + 1);
+        enter_and_settle(&mut s, "Gray Ogre");
+        s.assert_life(0, life + 3);
+    }
+
+    /// Vraska Joins Up draws once for a legendary creature's combat damage to
+    /// a player, and not for a nonlegendary one.
+    #[test]
+    fn vraska_joins_up_draws_for_legendary_combat_damage_only() {
+        use crate::support::play::attack_with;
+        use managym::flow::turn::StepKind;
+        for (name, draws) in [(LEGEND, 1), ("Bear Cub", 0)] {
+            let mut s = five_color_setup(&["Vraska Joins Up", LEGEND, "Bear Cub"]);
+            s.force_permanent_on_battlefield(0, "Vraska Joins Up");
+            let attacker = s.force_permanent_on_battlefield(0, name);
+            clear_summoning_sickness(&mut s, attacker);
+            let before = hand(&s, 0).len();
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with(&mut s, attacker);
+            pass_until(&mut s, ActionSpaceKind::Priority);
+            crate::support::play::resolve_everything(&mut s);
+            s.advance_to_active_step(0, StepKind::End);
+            assert_eq!(hand(&s, 0).len(), before + draws, "{name}");
+        }
+    }
+
+    /// Jace Reawakened's second +1 exiles a nonland card with mana value 3 or
+    /// less from hand and plots it (CR 702.170).
+    #[test]
+    fn jace_reawakened_plus_one_plots_a_cheap_nonland_card() {
+        let mut s = five_color_setup(&["Jace Reawakened", "Bear Cub"]);
+        let jace = planeswalker_with_loyalty(&mut s, "Jace Reawakened", 3);
+        let cub_card = move_to_hand(&mut s, "Bear Cub");
+        activate(&mut s, jace, 1);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, cub_card);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, jace, CounterKind::Loyalty), 4);
+        let exiled = crate::support::inspect::now(&s, cub_card);
+        assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+        assert!(!castable(&mut s, exiled), "not castable the turn it plots");
+    }
+
+    /// Rakdos Joins Up deals damage equal to the dying legend's last-known
+    /// power, counters included.
+    #[test]
+    fn rakdos_joins_up_deals_damage_equal_to_the_dead_legends_power() {
+        use crate::support::{
+            game::set_counters,
+            play::{move_and_settle, settle_answering_may},
+        };
+        let mut s = five_color_setup(&["Rakdos Joins Up", LEGEND]);
+        s.force_permanent_on_battlefield(0, "Rakdos Joins Up");
+        let legend = s.force_permanent_on_battlefield(0, LEGEND);
+        set_counters(&mut s, legend, CounterKind::PlusOnePlusOne, 2);
+        let power = s.game().characteristics(legend).power;
+        let object = crate::support::inspect::permanent(&s, legend).object;
+        move_and_settle(&mut s, object, ZoneType::Graveyard);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+        }
+        settle_answering_may(&mut s, true);
+        s.assert_life(1, 20 - power);
+    }
+}
+
+mod oko_the_ringleader {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, planeswalker_with_loyalty, Scenario},
+        inspect::{counters_of, hand, keywords, observed},
+        play::{activate, cast, enter_until_target, resolve_everything, settle},
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::{
+        card::Keyword,
+        game_object::{PermanentId, PlayerId, Target},
+        permanent::CounterKind,
+    };
+
+    fn crimes(s: &Scenario) -> u16 {
+        s.game().state.turn.history[0].crimes_committed
+    }
+
+    /// CR 700.13: Annie's enters trigger targets an opponent's creature.
+    fn commit_a_crime(s: &mut Scenario) {
+        let cub = s.force_permanent_on_battlefield(1, "Bear Cub");
+        enter_until_target(s, "Annie Joins Up");
+        assert!(s.choose_target(Target::Permanent(cub)));
+        settle(s);
+    }
+
+    fn hand_after_plus_one(crime: bool) -> (usize, usize) {
+        let mut s = five_color_setup(&["Oko, the Ringleader", "Annie Joins Up", "Bear Cub"]);
+        let oko = planeswalker_with_loyalty(&mut s, "Oko, the Ringleader", 3);
+        for _ in 0..3 {
+            s.force_card_in_hand(0, "Bear Cub");
+        }
+        if crime {
+            commit_a_crime(&mut s);
+            assert_eq!(crimes(&s), 1);
+        } else {
+            assert_eq!(crimes(&s), 0);
+        }
+        let before = hand(&s, 0).len();
+        activate(&mut s, oko, 0);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, oko, CounterKind::Loyalty), 4);
+        (before, hand(&s, 0).len())
+    }
+
+    #[test]
+    fn plus_one_discards_two_without_a_crime() {
+        let (before, after) = hand_after_plus_one(false);
+        assert_eq!(after, before);
+    }
+
+    #[test]
+    fn plus_one_discards_one_after_a_crime() {
+        let (before, after) = hand_after_plus_one(true);
+        assert_eq!(after, before + 1);
+    }
+
+    #[test]
+    fn targeting_only_yourself_commits_no_crime() {
+        let mut s = five_color_setup(&["Tinybones Joins Up", "Oko, the Ringleader"]);
+        enter_until_target(&mut s, "Tinybones Joins Up");
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(&mut s);
+        assert_eq!(crimes(&s), 0);
+    }
+
+    /// CR 700.13: the per-turn crime count restarts with the next turn.
+    #[test]
+    fn crimes_committed_restart_on_the_next_turn() {
+        let mut s = five_color_setup(&["Oko, the Ringleader", "Annie Joins Up", "Bear Cub"]);
+        commit_a_crime(&mut s);
+        assert_eq!(crimes(&s), 1);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert_eq!(crimes(&s), 0);
+    }
+
+    #[test]
+    fn two_opposing_targets_commit_one_crime() {
+        let mut s = five_color_setup(&["Arc Trail", "Hill Giant", "Oko, the Ringleader"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        s.set_player_mana_pool(0, "1R");
+        cast(&mut s, "Arc Trail");
+        assert!(s.choose_target(Target::Permanent(giant)));
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        assert_eq!(crimes(&s), 1);
+    }
+
+    #[test]
+    fn minus_one_makes_a_three_three_elk() {
+        let mut s = five_color_setup(&["Oko, the Ringleader"]);
+        let oko = planeswalker_with_loyalty(&mut s, "Oko, the Ringleader", 3);
+        activate(&mut s, oko, 1);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Elk Token").len(), 1);
+        assert_eq!(counters_of(&s, oko, CounterKind::Loyalty), 2);
+    }
+
+    #[test]
+    fn minus_five_copies_each_other_nonland_permanent_you_control() {
+        let mut s = five_color_setup(&["Oko, the Ringleader", "Bear Cub", "Forest"]);
+        let oko = planeswalker_with_loyalty(&mut s, "Oko, the Ringleader", 6);
+        let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+        clear_summoning_sickness(&mut s, cub);
+        s.force_permanent_on_battlefield(0, "Forest");
+        s.force_permanent_on_battlefield(1, "Bear Cub");
+        activate(&mut s, oko, 2);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Bear Cub").len(), 2);
+        assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Oko, the Ringleader")
+                .len(),
+            1
+        );
+        assert_eq!(s.battlefield_permanents_named(1, "Bear Cub").len(), 1);
+    }
+
+    fn copy_at_combat(s: &mut Scenario, creature: PermanentId) {
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        assert!(s.choose_target(Target::Permanent(creature)));
+        resolve_everything(s);
+    }
+
+    /// Ruling 2024-04-12: as a copy Oko has no loyalty abilities, and damage
+    /// dealt to him removes no loyalty counters.
+    #[test]
+    fn a_copied_oko_has_no_loyalty_abilities_and_damage_keeps_his_counters() {
+        use managym::agent::action::Action;
+        let mut s = five_color_setup(&["Oko, the Ringleader", "Wall of Omens", "Shock"]);
+        let oko = planeswalker_with_loyalty(&mut s, "Oko, the Ringleader", 3);
+        let wall = s.force_permanent_on_battlefield(0, "Wall of Omens");
+        copy_at_combat(&mut s, wall);
+        assert!(!observed(&s, oko).characteristics.card_types.is_planeswalker);
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Shock");
+        assert!(s.choose_target(Target::Permanent(oko)));
+        settle(&mut s);
+        assert_eq!(s.game().state.permanents[oko].as_ref().unwrap().damage, 2);
+        assert_eq!(counters_of(&s, oko, CounterKind::Loyalty), 3);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        assert!(!s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ActivateAbility { .. })));
+    }
+
+    /// Ruling 2024-04-12: becoming a copy of an enters-trigger creature is not
+    /// entering, so Wall of Omens' draw never happens.
+    #[test]
+    fn becoming_a_copy_of_an_enters_creature_does_not_trigger_it() {
+        let mut s = five_color_setup(&["Oko, the Ringleader", "Wall of Omens"]);
+        let oko = planeswalker_with_loyalty(&mut s, "Oko, the Ringleader", 3);
+        let wall = s.force_permanent_on_battlefield(0, "Wall of Omens");
+        let hand_before = hand(&s, 0).len();
+        copy_at_combat(&mut s, wall);
+        let row = observed(&s, oko);
+        assert!(row.characteristics.card_types.is_creature);
+        assert!(!row.characteristics.card_types.is_planeswalker);
+        assert_eq!(hand(&s, 0).len(), hand_before);
+    }
+
+    /// Rulings 2024-04-12: Oko copies only the printed values, not counters.
+    #[test]
+    fn becoming_a_copy_ignores_counters_on_the_copied_creature() {
+        use crate::support::game::set_counters;
+        let mut s = five_color_setup(&["Oko, the Ringleader", "Bear Cub"]);
+        let oko = planeswalker_with_loyalty(&mut s, "Oko, the Ringleader", 3);
+        let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+        set_counters(&mut s, cub, CounterKind::PlusOnePlusOne, 2);
+        assert_eq!(observed(&s, cub).power, 4);
+        copy_at_combat(&mut s, cub);
+        let row = observed(&s, oko);
+        assert_eq!((row.power, row.toughness), (2, 2));
+        assert_eq!(counters_of(&s, oko, CounterKind::PlusOnePlusOne), 0);
+    }
+
+    /// Ruling 2024-04-12: with an illegal target the ability does nothing and
+    /// Oko gains no hexproof.
+    #[test]
+    fn an_illegal_target_leaves_oko_a_planeswalker_without_hexproof() {
+        use managym::state::zone::ZoneType;
+        let mut s = five_color_setup(&["Oko, the Ringleader", "Bear Cub"]);
+        let oko = planeswalker_with_loyalty(&mut s, "Oko, the Ringleader", 3);
+        let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+        let cub_card = crate::support::inspect::card_of(&s, cub);
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        assert!(s.choose_target(Target::Permanent(cub)));
+        let object = crate::support::inspect::now(&s, cub_card);
+        s.game_mut().move_object(object, ZoneType::Graveyard);
+        resolve_everything(&mut s);
+        assert!(observed(&s, oko).characteristics.card_types.is_planeswalker);
+        assert!(!keywords(&s, oko).has(Keyword::Hexproof));
+    }
+
+    /// Ruling 2024-04-12: each -5 token copies only printed values, not counters.
+    #[test]
+    fn minus_five_copies_printed_values_without_counters() {
+        use crate::support::game::set_counters;
+        let mut s = five_color_setup(&["Oko, the Ringleader", "Bear Cub"]);
+        let oko = planeswalker_with_loyalty(&mut s, "Oko, the Ringleader", 6);
+        let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+        set_counters(&mut s, cub, CounterKind::PlusOnePlusOne, 2);
+        activate(&mut s, oko, 2);
+        settle(&mut s);
+        let cubs = s.battlefield_permanents_named(0, "Bear Cub");
+        assert_eq!(cubs.len(), 2);
+        let copy = *cubs.iter().find(|c| **c != cub).unwrap();
+        assert_eq!(counters_of(&s, copy, CounterKind::PlusOnePlusOne), 0);
+        assert_eq!(observed(&s, copy).power, 2);
+    }
+
+    /// Ruling 2024-04-12: copying a token uses the token's original
+    /// characteristics as stated by the effect that created it.
+    #[test]
+    fn becoming_a_copy_of_a_token_uses_its_original_characteristics() {
+        let mut s = five_color_setup(&["Oko, the Ringleader"]);
+        let oko = planeswalker_with_loyalty(&mut s, "Oko, the Ringleader", 3);
+        activate(&mut s, oko, 1);
+        settle(&mut s);
+        let elk = s.battlefield_permanents_named(0, "Elk Token")[0];
+        copy_at_combat(&mut s, elk);
+        let row = observed(&s, oko);
+        assert_eq!((row.power, row.toughness), (3, 3));
+        assert!(row.characteristics.card_types.is_creature);
+    }
+
+    /// Ruling 2024-04-12: copying a creature that is itself a copy makes Oko a
+    /// copy of whatever that creature copied.
+    #[test]
+    fn becoming_a_copy_of_a_copy_copies_what_it_copied() {
+        let mut s = crate::support::game::five_color_unfunded_setup(&[
+            "Oko, the Ringleader",
+            "Clone",
+            "Wall of Omens",
+        ]);
+        let oko = planeswalker_with_loyalty(&mut s, "Oko, the Ringleader", 3);
+        let wall = s.force_permanent_on_battlefield(0, "Wall of Omens");
+        s.set_player_mana_pool(0, "3U");
+        let clone = crate::support::play::cast(&mut s, "Clone");
+        crate::support::play::resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(wall)));
+        settle(&mut s);
+        let clone = crate::support::inspect::permanent_of(&s, clone).expect("Clone entered");
+        copy_at_combat(&mut s, clone);
+        let row = observed(&s, oko);
+        assert_eq!((row.power, row.toughness), (0, 4));
+        assert_eq!(s.game().characteristics(oko).name, "Wall of Omens");
+    }
+
+    #[test]
+    fn beginning_of_combat_becomes_a_hexproof_copy_of_your_creature() {
+        let mut s = five_color_setup(&["Oko, the Ringleader", "Bear Cub"]);
+        let oko = planeswalker_with_loyalty(&mut s, "Oko, the Ringleader", 3);
+        let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+        copy_at_combat(&mut s, cub);
+        let row = observed(&s, oko);
+        assert_eq!((row.power, row.toughness), (2, 2));
+        assert!(keywords(&s, oko).has(Keyword::Hexproof));
+    }
+}

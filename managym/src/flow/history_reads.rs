@@ -74,6 +74,7 @@ player_history_facts! {
     PermanentsTurnedFaceUp,
     ArtifactsDied,
     CreatureCardsPutIntoGraveyard,
+    CrimesCommitted,
 }
 
 impl PlayerHistoryFact {
@@ -138,6 +139,7 @@ impl PlayerHistoryFact {
             TurnCount::PermanentsTurnedFaceUp => Self::PermanentsTurnedFaceUp,
             TurnCount::ArtifactsDied => Self::ArtifactsDied,
             TurnCount::CreatureCardsPutIntoGraveyard => Self::CreatureCardsPutIntoGraveyard,
+            TurnCount::CrimesCommitted => Self::CrimesCommitted,
             TurnCount::DamageTaken => {
                 return Self::CombatDamageTaken
                     .bit(turn)

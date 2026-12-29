@@ -38,6 +38,48 @@
     "text_box": "This land enters tapped.\nWhen this land enters, it deals 1 damage to target opponent.\n{T}: Add {R} or {W}."
   },
   {
+    "key": "otj.annie_joins_up",
+    "scryfall_id": "1624a5f4-f5bc-47c9-85de-c5520ee234ce",
+    "name": "Annie Joins Up",
+    "mana_cost": "{1}{W}{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_types_any": ["Creature", "Planeswalker"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "DealDamage", "amount": 5, "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "TriggersAdditionalTime",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"supertype": "legendary", "card_type": "Creature"}
+          }
+        }
+      }
+    ],
+    "text_box": "When Annie Joins Up enters, it deals 5 damage to target creature or planeswalker an opponent controls.\nIf a triggered ability of a legendary creature you control triggers, that ability triggers an additional time."
+  },
+  {
     "key": "otj.arid_archway",
     "scryfall_id": "3f8c8fa2-12ab-4f6a-9f7a-2bc69e9ba024",
     "name": "Arid Archway",
@@ -370,6 +412,44 @@
     "text_box": "Whenever you cast your second spell each turn, create a 1/1 red Mercenary creature token with \"{T}: Target creature you control gets +1/+0 until end of turn. Activate only as a sorcery.\"\nPlot {2}{R} (You may pay {2}{R} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)"
   },
   {
+    "key": "otj.bristling_backwoods",
+    "scryfall_id": "d61dfeb7-7f6b-4601-8396-2cbb98165489",
+    "name": "Bristling Backwoods",
+    "types": ["Land"],
+    "subtypes": ["Desert"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [{"effect": "DealDamage", "amount": 1, "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, it deals 1 damage to target opponent.\n{T}: Add {R} or {G}."
+  },
+  {
     "key": "otj.bristly_bill_spine_sower",
     "scryfall_id": "52eef0d6-24b7-40b7-8403-e8e863d0cd55",
     "name": "Bristly Bill, Spine Sower",
@@ -432,6 +512,54 @@
       }
     ],
     "text_box": "Landfall — Whenever a land you control enters, put a +1/+1 counter on target creature.\n{3}{G}{G}: Double the number of +1/+1 counters on each creature you control."
+  },
+  {
+    "key": "otj.bucolic_ranch",
+    "scryfall_id": "6c4f6b81-53d0-49fb-b404-c2ad67de7493",
+    "name": "Bucolic Ranch",
+    "types": ["Land"],
+    "subtypes": ["Desert"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddOneColorManaValue",
+            "amount": 1,
+            "restriction": {"Only": [{"Spell": {"subtype": "Mount"}}]}
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{3}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"LibraryTop": 1},
+            "predicate": {"subtype": "Mount"},
+            "max": 1,
+            "effects": [
+              {"effect": "Reveal", "what": "Selected"},
+              {"effect": "Move", "what": "Selected", "to": "Hand"}
+            ],
+            "if_declined": [
+              {
+                "effect": "SelectCards",
+                "from": "Unselected",
+                "max": 1,
+                "effects": [
+                  {"effect": "Move", "library_end": "Bottom", "what": "Selected", "to": "Library"}
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a Mount spell.\n{3}, {T}: Look at the top card of your library. If it's a Mount card, you may reveal it and put it into your hand. If you don't put it into your hand, you may put it on the bottom of your library."
   },
   {
     "key": "otj.caught_in_the_crossfire",
@@ -536,6 +664,30 @@
     "text_box": "Whenever this creature attacks, reveal the top card of your library and put it into your hand. You lose life equal to that card's mana value if this creature isn't saddled. Otherwise, each opponent loses that much life.\nSaddle 3 (Tap any number of other creatures you control with total power 3 or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery.)"
   },
   {
+    "key": "otj.conduit_pylons",
+    "scryfall_id": "5ffa48cc-b991-4d47-b7ec-cf678915c758",
+    "name": "Conduit Pylons",
+    "types": ["Land"],
+    "subtypes": ["Desert"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Surveil", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "effects": [{"effect": "AddOneColorManaValue", "amount": 1}]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "When this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)\n{T}: Add {C}.\n{1}, {T}: Add one mana of any color."
+  },
+  {
     "key": "otj.consuming_ashes",
     "scryfall_id": "54f96be9-60fc-4e2f-9172-4cc53c9a095a",
     "name": "Consuming Ashes",
@@ -565,6 +717,44 @@
       }
     ],
     "text_box": "Exile target creature. If it had mana value 3 or less, surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)"
+  },
+  {
+    "key": "otj.creosote_heath",
+    "scryfall_id": "c5523dac-7aa0-4486-89c8-3b22a1411f26",
+    "name": "Creosote Heath",
+    "types": ["Land"],
+    "subtypes": ["Desert"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [{"effect": "DealDamage", "amount": 1, "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{W}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, it deals 1 damage to target opponent.\n{T}: Add {G} or {W}."
   },
   {
     "key": "otj.demonic_ruckus",
@@ -806,6 +996,44 @@
     "text_box": "At the beginning of your end step, if you haven't cast a spell from your hand this turn and this enchantment isn't a creature, it becomes a 3/3 Spirit creature with flying in addition to its other types.\n{2}{U}: Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
   },
   {
+    "key": "otj.eroded_canyon",
+    "scryfall_id": "5c9d080f-28d7-41d6-a4e0-5b3e3a5ed770",
+    "name": "Eroded Canyon",
+    "types": ["Land"],
+    "subtypes": ["Desert"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [{"effect": "DealDamage", "amount": 1, "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{R}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, it deals 1 damage to target opponent.\n{T}: Add {U} or {R}."
+  },
+  {
     "key": "otj.explosive_derailment",
     "scryfall_id": "f0e3df9c-0a86-4e6f-a3c7-84a883328a3d",
     "name": "Explosive Derailment",
@@ -945,6 +1173,44 @@
     "text_box": "At the beginning of combat on your turn, choose one —\n• Target creature you control gets +2/+0 until end of turn.\n• Target creature you control gains menace and haste until end of turn."
   },
   {
+    "key": "otj.festering_gulch",
+    "scryfall_id": "4ad841eb-da0d-43d4-8b60-efe30922990b",
+    "name": "Festering Gulch",
+    "types": ["Land"],
+    "subtypes": ["Desert"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [{"effect": "DealDamage", "amount": 1, "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, it deals 1 damage to target opponent.\n{T}: Add {B} or {G}."
+  },
+  {
     "key": "otj.final_showdown",
     "scryfall_id": "358968f9-45bd-4022-b6bc-f1f7e0adf0e7",
     "name": "Final Showdown",
@@ -1038,6 +1304,44 @@
       }
     ],
     "text_box": "Target creature you control gains hexproof until end of turn. Untap that creature. Until end of turn, it becomes a copy of up to one other target creature."
+  },
+  {
+    "key": "otj.forlorn_flats",
+    "scryfall_id": "963c100e-4e12-438f-b5ae-14391406dff6",
+    "name": "Forlorn Flats",
+    "types": ["Land"],
+    "subtypes": ["Desert"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [{"effect": "DealDamage", "amount": 1, "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{B}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, it deals 1 damage to target opponent.\n{T}: Add {W} or {B}."
   },
   {
     "key": "otj.forsaken_miner",
@@ -1484,6 +1788,166 @@
     "text_box": "When this enchantment enters, each opponent loses 1 life, you gain 1 life, and you draw a card.\nWhenever you commit a crime, you may return this enchantment to its owner's hand. (It returns only from the battlefield. Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)"
   },
   {
+    "key": "otj.jace_reawakened",
+    "scryfall_id": "fd17e8d4-499e-4005-ae3c-bc9c44dc5a67",
+    "name": "Jace Reawakened",
+    "mana_cost": "{U}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Jace"],
+    "loyalty": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "DrawCards", "count": 1}, {"effect": "Discard"}]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Hand"},
+            "predicate": {"none_of": [{"card_type": "Land"}]},
+            "max_mana_value": 3,
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Exile"},
+              {"effect": "BecomePlotted", "what": "Moved"}
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -6}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "Casts", "who": "You"}},
+            "frequency": "EachMatch",
+            "expiry": "ThisTurn",
+            "program": ["CopyTriggeringObject"]
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "CastOnlyIf": {
+          "Not": {
+            "AllOf": [
+              "YourTurn",
+              {
+                "if": "Compare",
+                "left": {"value": "Player", "who": "You", "quantity": "TurnsTaken"},
+                "op": "Le",
+                "right": 3
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "text_box": "You can't cast Jace Reawakened during your first, second, or third turns of the game.\n+1: Draw a card, then discard a card.\n+1: You may exile a nonland card with mana value 3 or less from your hand. If you do, it becomes plotted.\n−6: Until end of turn, whenever you cast a spell, copy it. You may choose new targets for the copy."
+  },
+  {
+    "key": "otj.jagged_barrens",
+    "scryfall_id": "5d809f5b-d965-4cb1-a9f8-2048f8534373",
+    "name": "Jagged Barrens",
+    "types": ["Land"],
+    "subtypes": ["Desert"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [{"effect": "DealDamage", "amount": 1, "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, it deals 1 damage to target opponent.\n{T}: Add {B} or {R}."
+  },
+  {
+    "key": "otj.kellan_joins_up",
+    "scryfall_id": "2e7f95d5-b279-4469-9c89-1e02630d61e6",
+    "name": "Kellan Joins Up",
+    "mana_cost": "{W}{U}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Hand"},
+              "predicate": {"none_of": [{"card_type": "Land"}]},
+              "max_mana_value": 3,
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Exile"},
+                {"effect": "BecomePlotted", "what": "Moved"}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"supertype": "legendary", "card_type": "Creature"}
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "kind": "plus_one_plus_one",
+              "amount": 1
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When Kellan Joins Up enters, you may exile a nonland card with mana value 3 or less from your hand. If you do, it becomes plotted. (You may cast it as a sorcery on a later turn without paying its mana cost.)\nWhenever a legendary creature you control enters, put a +1/+1 counter on each creature you control."
+  },
+  {
     "key": "otj.lassoed_by_the_law",
     "scryfall_id": "ea96eeac-c316-4247-a81f-0ddf52675ebf",
     "name": "Lassoed by the Law",
@@ -1598,6 +2062,82 @@
       }
     },
     "text_box": "Spree (Choose one or more additional costs.)\n+ {1} — Search your library for a card, put it into your graveyard, then shuffle.\n+ {2} — Return up to two creature cards with total mana value 4 or less from your graveyard to the battlefield."
+  },
+  {
+    "key": "otj.lonely_arroyo",
+    "scryfall_id": "4b778b63-e5fc-4d63-a93b-4372f32cade2",
+    "name": "Lonely Arroyo",
+    "types": ["Land"],
+    "subtypes": ["Desert"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [{"effect": "DealDamage", "amount": 1, "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, it deals 1 damage to target opponent.\n{T}: Add {W} or {U}."
+  },
+  {
+    "key": "otj.lush_oasis",
+    "scryfall_id": "988e44c5-4632-4ebb-b6ae-c3886e49d637",
+    "name": "Lush Oasis",
+    "types": ["Land"],
+    "subtypes": ["Desert"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [{"effect": "DealDamage", "amount": 1, "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{U}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, it deals 1 damage to target opponent.\n{T}: Add {G} or {U}."
   },
   {
     "key": "otj.luxurious_locomotive",
@@ -1737,6 +2277,25 @@
       }
     },
     "text_box": "Spree (Choose one or more additional costs.)\n+ {1} — Until end of turn, target creature becomes a white Rabbit with base power and toughness 0/1.\n+ {3} — Target player draws two cards."
+  },
+  {
+    "key": "otj.mirage_mesa",
+    "scryfall_id": "c3d2e816-c06d-4c5d-98fe-c350d8cfab27",
+    "name": "Mirage Mesa",
+    "types": ["Land"],
+    "subtypes": ["Desert"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddOneColorManaValue", "amount": 1, "chosen_color": true}]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersTapped", "on": "This"},
+      {"replace": "AsEntersChoose", "kind": "Color"}
+    ],
+    "text_box": "This land enters tapped. As it enters, choose a color.\n{T}: Add one mana of the chosen color."
   },
   {
     "key": "otj.mobile_homestead",
@@ -1933,6 +2492,89 @@
       }
     ],
     "text_box": "Flying\nWhen this creature enters, return up to one target non-Faerie, nonland permanent you control to its owner's hand. If a permanent was returned this way, put a +1/+1 counter on this creature."
+  },
+  {
+    "key": "otj.oko_the_ringleader",
+    "scryfall_id": "0bfbb249-f2cc-4295-b6e3-4fd7e1eac183",
+    "name": "Oko, the Ringleader",
+    "mana_cost": "{2}{U}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Oko"],
+    "loyalty": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "BecomeCopy",
+                  "what": "This",
+                  "of": "Target",
+                  "exceptions": [{"AddKeywords": ["hexproof"]}],
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "DrawCards", "count": 2},
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "TurnHistory", "who": "You", "count": "CrimesCommitted"},
+              "op": "Ge",
+              "right": 1
+            },
+            "then": [{"effect": "Discard"}],
+            "otherwise": [{"effect": "Discard", "count": 2}]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -1}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateToken", "token": "token.elk_3_3_g", "count": 1}]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -5}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "CreateTokenCopy",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "source_relation": "Other",
+                "none_of": [{"card_type": "Land"}]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "At the beginning of combat on your turn, Oko becomes a copy of up to one target creature you control until end of turn, except he has hexproof.\n+1: Draw two cards. If you've committed a crime this turn, discard a card. Otherwise, discard two cards.\n−1: Create a 3/3 green Elk creature token.\n−5: For each other nonland permanent you control, create a token that's a copy of that permanent."
   },
   {
     "key": "otj.outcaster_trailblazer",
@@ -2143,6 +2785,70 @@
       }
     ],
     "text_box": "Target creature you control gets +1/+1 and gains first strike until end of turn. Creatures target opponent controls lose first strike and double strike until end of turn."
+  },
+  {
+    "key": "otj.rakdos_joins_up",
+    "scryfall_id": "c7154dca-7e10-4c34-aa56-9f200c6277d1",
+    "name": "Rakdos Joins Up",
+    "mana_cost": "{3}{B}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": "Targets",
+                  "to": "Battlefield",
+                  "with_counters": [{"kind": "plus_one_plus_one", "count": 2}]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"supertype": "legendary", "card_type": "Creature"}
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "DealDamage",
+                  "amount": {"value": "Property", "of": "Triggering", "property": "Power"},
+                  "what": "Target"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When Rakdos Joins Up enters, return target creature card from your graveyard to the battlefield with two additional +1/+1 counters on it.\nWhenever a legendary creature you control dies, Rakdos Joins Up deals damage equal to that creature's power to target opponent."
   },
   {
     "key": "otj.rakdos_the_muscle",
@@ -2473,6 +3179,40 @@
     "text_box": "Spree (Choose one or more additional costs.)\n+ {1} — Untap all creatures target player controls.\n+ {1} — Target creature gains double strike until end of turn."
   },
   {
+    "key": "otj.sandstorm_verge",
+    "scryfall_id": "3ab4e0a4-2faf-456b-99e3-ee06c008538c",
+    "name": "Sandstorm Verge",
+    "types": ["Land"],
+    "subtypes": ["Desert"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{3}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"Restriction": "CantBlock"},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{3}, {T}: Target creature can't block this turn. Activate only as a sorcery."
+  },
+  {
     "key": "otj.satoru_the_infiltrator",
     "scryfall_id": "acc9a5cc-2b3c-4c2f-8176-4a2d86265cc5",
     "name": "Satoru, the Infiltrator",
@@ -2661,6 +3401,44 @@
     "text_box": "Spree (Choose one or more additional costs.)\n+ {2} — Mill four cards. You may put up to two creature and/or land cards from among the milled cards into your hand.\n+ {4}{G} — You may put up to two creature cards from your hand onto the battlefield.\n+ {1} — Creatures you control with power 4 or greater gain hexproof and indestructible until end of turn."
   },
   {
+    "key": "otj.soured_springs",
+    "scryfall_id": "67daa31c-d9c4-4c22-b29c-1b8a17d577e5",
+    "name": "Soured Springs",
+    "types": ["Land"],
+    "subtypes": ["Desert"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [{"effect": "DealDamage", "amount": 1, "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, it deals 1 damage to target opponent.\n{T}: Add {U} or {B}."
+  },
+  {
     "key": "otj.steer_clear",
     "scryfall_id": "523a4d6e-122b-49b4-bf3d-17d29c0007fb",
     "name": "Steer Clear",
@@ -2811,6 +3589,77 @@
       }
     ],
     "text_box": "Target creature gets -1/-0 until end of turn. It gets -4/-0 until end of turn instead if you control an outlaw. (Assassins, Mercenaries, Pirates, Rogues, and Warlocks are outlaws.)\nDraw a card."
+  },
+  {
+    "key": "otj.the_key_to_the_vault",
+    "scryfall_id": "166814af-a444-4a62-937e-7491673d9387",
+    "name": "The Key to the Vault",
+    "mana_cost": "{1}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "Attached",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": "TriggeringAmount"},
+              "predicate": {"none_of": [{"card_type": "Land"}]},
+              "max": 1,
+              "effects": [
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                },
+                {"effect": "Move", "what": "Selected", "to": "Exile"},
+                {
+                  "effect": "MayCast",
+                  "from": {"Objects": "Moved"},
+                  "cost": "WithoutPayingManaCost"
+                }
+              ],
+              "if_declined": [
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}{U}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever equipped creature deals combat damage to a player, look at that many cards from the top of your library. You may exile a nonland card from among them. Put the rest on the bottom of your library in a random order. You may cast the exiled card without paying its mana cost.\nEquip {2}{U}"
   },
   {
     "key": "otj.this_town_ain_t_big_enough",
@@ -2979,6 +3828,52 @@
       }
     ],
     "text_box": "Thunder Salvo deals X damage to target creature, where X is 2 plus the number of other spells you've cast this turn."
+  },
+  {
+    "key": "otj.tinybones_joins_up",
+    "scryfall_id": "5724a15f-0ba0-421a-9cd4-a2b701e6141f",
+    "name": "Tinybones Joins Up",
+    "mana_cost": "{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "max": 2147483647},
+              "effects": [{"effect": "Discard", "who": {"TargetClause": 0}}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"supertype": "legendary", "card_type": "Creature"}
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "max": 2147483647},
+              "effects": [
+                {"effect": "MillCards", "player": {"TargetClause": 0}, "count": 1},
+                {"effect": "LoseLife", "player": {"TargetClause": 0}, "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When Tinybones Joins Up enters, any number of target players each discard a card.\nWhenever a legendary creature you control enters, any number of target players each mill a card and lose 1 life."
   },
   {
     "key": "otj.tinybones_the_pickpocket",
@@ -3186,5 +4081,52 @@
       }
     },
     "text_box": "Spree (Choose one or more additional costs.)\n+ {2}{B} — Destroy target creature.\n+ {1} — Create a 1/1 red Mercenary creature token with \"{T}: Target creature you control gets +1/+0 until end of turn. Activate only as a sorcery.\""
+  },
+  {
+    "key": "otj.vraska_joins_up",
+    "scryfall_id": "06e546c2-737e-4b17-bf60-3069b1ccdf31",
+    "name": "Vraska Joins Up",
+    "mana_cost": "{B}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "kind": "deathtouch",
+              "amount": 1
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"supertype": "legendary", "card_type": "Creature"}
+              }
+            },
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When Vraska Joins Up enters, put a deathtouch counter on each creature you control.\nWhenever a legendary creature you control deals combat damage to a player, draw a card."
   }
 ]

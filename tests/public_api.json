@@ -3272,6 +3272,9 @@
           "creature_cards_put_into_graveyard": {
             "kind": "attribute"
           },
+          "crimes_committed": {
+            "kind": "attribute"
+          },
           "creatures_died": {
             "kind": "attribute"
           },

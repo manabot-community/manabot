@@ -2791,6 +2791,10 @@ pub enum TurnCount {
     /// excluded (CR 111.7, 400.7), judged by the face the graveyard shows
     /// (CR 712.8a), whoever put them there.
     CreatureCardsPutIntoGraveyard,
+    /// Crimes the player committed (CR 700.13): spells cast and abilities
+    /// activated or put on the stack that target an opponent, something an
+    /// opponent controls, or a card in an opponent's graveyard.
+    CrimesCommitted,
 }
 
 /// A phase or step that can occur more than once in a turn (CR 500.8).

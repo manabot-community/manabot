@@ -3276,6 +3276,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Flamehold Grappler",
             "Gadwick's First Duel",
             "Glimpse of Nature",
+            "Jace Reawakened",
             "Jeong Jeong, the Deserter",
             "Loki Laufeyson",
             "Pigment Wrangler",

@@ -787,6 +787,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         permanents_turned_face_up: _,
         artifacts_died: _,
         creature_cards_put_into_graveyard: _,
+        crimes_committed: _,
         plus_one_counters_put_on_creatures: _,
         counters_put_on_creatures: _,
         searched_library: _,
@@ -852,6 +853,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
             "history.creature_cards_put_into_graveyard",
             Seen::Via("player turn history"),
         ),
+        ("history.crimes_committed", Seen::Via("player turn history")),
         (
             "history.face_down_permanents_entered",
             Seen::Via("player turn history"),
