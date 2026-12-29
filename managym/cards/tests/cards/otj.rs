@@ -5724,6 +5724,15 @@ fn one_last_job_attaches_the_returned_aura_or_equipment() {
     resolve_everything(&mut s);
     assert_eq!(zone_of(&s, aura), Some(ZoneType::Graveyard));
 
+    // An Aura whose Enchant clause names no creature stays put even with
+    // creatures in play (CR 303.4g).
+    let mut s = five_color_setup(&["One Last Job", "Utopia Sprawl", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let aura = plant_in_graveyard(&mut s, 0, "Utopia Sprawl");
+    cast_third(&mut s, &[aura]);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, aura), Some(ZoneType::Graveyard));
+
     // An Equipment with no creature to equip enters unattached (CR 301.5c).
     let mut s = five_color_setup(&["One Last Job", "Bonesplitter"]);
     let gear = plant_in_graveyard(&mut s, 0, "Bonesplitter");
