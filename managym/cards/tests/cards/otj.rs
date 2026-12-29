@@ -3288,6 +3288,20 @@ mod joins_up {
     }
 
     #[test]
+    fn jace_reawakened_minus_six_copies_each_spell_cast_this_turn() {
+        let mut s = five_color_setup(&["Jace Reawakened", "Divination"]);
+        let jace = planeswalker_with_loyalty(&mut s, "Jace Reawakened", 6);
+        activate(&mut s, jace, 2);
+        settle(&mut s);
+        let hand_before = hand(&s, 0).len();
+        crate::support::play::cast(&mut s, "Divination");
+        crate::support::play::spend_colorless(&mut s);
+        settle(&mut s);
+        // `cast` conjures the spell; it and its copy draw two each.
+        assert_eq!(hand(&s, 0).len(), hand_before + 4);
+    }
+
+    #[test]
     fn the_key_to_the_vault_equips_for_two_and_a_blue() {
         let mut s = five_color_setup(&["The Key to the Vault", "Bear Cub"]);
         let key = s.force_permanent_on_battlefield(0, "The Key to the Vault");
