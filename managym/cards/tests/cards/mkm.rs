@@ -3160,10 +3160,7 @@ mod auras_and_lands_part_2 {
         crate::support::play::choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
         settle(&mut s);
         assert!(s.game().state.permanents[land].is_some());
-        assert!(tapped(
-            &s,
-            s.battlefield_permanents_named(0, "Forest")[0]
-        ));
+        assert!(tapped(&s, s.battlefield_permanents_named(0, "Forest")[0]));
         assert!(tapped(&s, land), "enters tapped");
     }
 
