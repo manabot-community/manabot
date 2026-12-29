@@ -10262,7 +10262,10 @@ mod fugitive_codebreaker_disguise_cost {
                 .iter()
                 .any(|a| matches!(a, Action::TurnFaceUp { object: o, .. } if *o == object))
         };
-        assert!(!offered(&mut s, "R"), "three instants do not discount {{1}}{{R}}");
+        assert!(
+            !offered(&mut s, "R"),
+            "three instants do not discount {{1}}{{R}}"
+        );
         assert!(offered(&mut s, "1R"));
 
         s.set_player_mana_pool(0, "1U");

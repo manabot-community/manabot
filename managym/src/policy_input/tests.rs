@@ -15211,7 +15211,15 @@ fn collect_evidence_x_choice_projects_the_evidence_cost() {
         game.move_object(card, ZoneType::Graveyard);
     }
     game.scenario_refresh_priority().unwrap();
-    let attack = |a: &Action| matches!(a, Action::DeclareAttacker { attack: Some(_), .. });
+    let attack = |a: &Action| {
+        matches!(
+            a,
+            Action::DeclareAttacker {
+                attack: Some(_),
+                ..
+            }
+        )
+    };
     let pass = |a: &Action| {
         matches!(
             a,
