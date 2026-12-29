@@ -23,6 +23,13 @@ const PROOF: &str = "Case of the Pilfered Proof";
 const HOTHOUSE: &str = "Case of the Locked Hothouse";
 
 pub(super) const STATES: &[State] = &[
+    State::new("mkm-incinerator-auto", "Incinerator chooses maximum evidence X with 2N interchangeable Gray Ogres"),
+    State::new("mkm-incinerator", "Incinerator of the Guilty chooses evidence X from N Gray Ogres and N Wind Drakes"),
+    State::new("mkm-izoni", "Izoni sacrifices four of N distinguishable Soldiers"),
+    State::new("mkm-glint", "Glint Weaver divides three counters among creatures beside N Ogres"),
+    State::new("mkm-codebreaker-fixed", "As mkm-codebreaker with four graveyard instants at every size"),
+    State::new("mkm-codebreaker", "N disguised Codebreakers, N more in hand, N Maskmaker discounts and N graveyard instants"),
+    State::new("mkm-scapegoat", "Song of Totentanz makes N Rats beside a suspected Frantic Scapegoat"),
     State::new("mkm-unraveler", "Conspiracy Unraveler with N Crimestopper Sprites and N graveyard creatures"),
     State::new("mkm-vindicator", "Disguise X with N+4 Plains and N creatures each in play and in the graveyard"),
     State::new("mkm-falcon", "Coveted Falcon gives away N creatures"),
@@ -109,6 +116,44 @@ pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
     b.add("Mountain", 1);
     b.hand.push("Lightning Bolt".into());
     match name {
+        "mkm-incinerator" | "mkm-incinerator-auto" => {
+            a.add("Incinerator of the Guilty", 1);
+            // Keep the opening hand land-rich so trivial skipping stops in the first main phase.
+            a.library_top = vec!["Plains".into(); 2 * n];
+            let other = if name == "mkm-incinerator" {
+                "Wind Drake"
+            } else {
+                "Gray Ogre"
+            };
+            a.graveyard = ["Gray Ogre", other]
+                .into_iter()
+                .cycle()
+                .take(2 * n)
+                .map(String::from)
+                .collect();
+        }
+        "mkm-izoni" => {
+            a.add("Izoni, Center of the Web", 1);
+            a.cycle(&["token.soldier"], n);
+        }
+        "mkm-glint" => {
+            a.hand.push("Glint Weaver".into());
+            a.add("Gray Ogre", n);
+        }
+        "mkm-codebreaker" | "mkm-codebreaker-fixed" => {
+            a.add("Goblin Maskmaker", 1);
+            a.add("Karlov Watchdog", 1);
+            a.library_top = vec!["Plains".into(); 3 * n];
+            a.hand = vec!["Fugitive Codebreaker".into(); 2 * n];
+            // Keep the same deck and opening hand across both measurements.
+            a.graveyard = vec!["Lightning Bolt".into(); n];
+            if name == "mkm-codebreaker-fixed" && n > 4 {
+                a.library_top.extend(a.graveyard.split_off(4));
+            }
+        }
+        "mkm-scapegoat" => {
+            a.hand = vec!["Frantic Scapegoat".into(), "Song of Totentanz".into()];
+        }
         "mkm-unraveler" => {
             a.add("Conspiracy Unraveler", 1);
             a.hand = vec!["Crimestopper Sprite".into(); n];
@@ -261,6 +306,18 @@ pub(super) fn prepare(r: &Recipe, env: &mut Env) {
     let g = env.fixture_game_mut();
     g.mana_payment[0] = ManaPayment::Auto;
     let pool = match r.state.as_str() {
+        "mkm-glint" => "5GG",
+        "mkm-izoni" => {
+            let state = &mut *g.state;
+            for (i, p) in state.permanents.iter_mut().flatten().enumerate() {
+                if state.objects[p.object.slot()].name == "Soldier Token" {
+                    p.change_counters(CounterKind::PlusOnePlusOne, i as i32 + 1);
+                }
+            }
+            return;
+        }
+        "mkm-codebreaker" | "mkm-codebreaker-fixed" => &"R".repeat(3 * r.size + 6),
+        "mkm-scapegoat" => &format!("{}RR", r.size),
         "mkm-garden" => {
             let state = &mut *g.state;
             let lands: Vec<_> = state
@@ -443,6 +500,73 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
     let mut rows = Vec::new();
     let n = r.size;
     match r.state.as_str() {
+        "mkm-incinerator" | "mkm-incinerator-auto" => {
+            let attack = combat(root, false).unwrap();
+            let trigger = before_resolution(follow(&attack, &[("attack", 0)]), false);
+            rows.push(("resolution".into(), trigger.fork().unwrap()));
+            let mut x = advance_to(trigger, ActionSpaceKind::Modal);
+            let max = (6 * n).min(u8::MAX as usize);
+            assert_eq!(actions(&mut x).len(), max + 2);
+            if r.state == "mkm-incinerator-auto" {
+                rows.push(("x".into(), x));
+                return rows;
+            }
+            rows.push(("x".into(), x.fork().unwrap()));
+            choose(
+                &mut x,
+                |a| matches!(a, Action::ChooseMode {mode,..} if *mode == max),
+            );
+            assert!(actions(&mut x)
+                .iter()
+                .any(|a| matches!(a, Action::SelectCard { .. })));
+            rows.push(("evidence".into(), x));
+        }
+        "mkm-izoni" => {
+            rows.push(("priority".into(), root.fork().unwrap()));
+            if n >= 4 {
+                let mut e = follow(root, &[("activate", 0)]);
+                // At four tokens the final pick is forced.
+                for i in 0..4.min(n - 1) {
+                    assert_eq!(
+                        actions(&mut e)
+                            .iter()
+                            .filter(|a| matches!(a, Action::SelectCard { .. }))
+                            .count(),
+                        n - i
+                    );
+                    rows.push((format!("pick-{i}"), e.fork().unwrap()));
+                    choose(&mut e, |a| matches!(a, Action::SelectCard { .. }));
+                }
+            }
+        }
+        "mkm-glint" => {
+            let cast = before_resolution(follow(root, &[("cast", 0)]), false);
+            rows.push(("resolution".into(), cast.fork().unwrap()));
+            let mut targets = advance_to(cast, ActionSpaceKind::ChooseTarget);
+            for i in 0..3.min(n + 1) {
+                rows.push((format!("target-{i}"), targets.fork().unwrap()));
+                choose(&mut targets, |a| matches!(a, Action::ChooseTarget { .. }));
+            }
+        }
+        "mkm-scapegoat" => {
+            let goat = settle(follow(root, &[("cast", 0)]));
+            let mut song = follow(&goat, &[("cast", 0)]);
+            choose(
+                &mut song,
+                |a| matches!(a, Action::ChooseMode {mode,..} if *mode == n),
+            );
+            let cast = before_resolution(song, false);
+            rows.push(("resolution".into(), cast.fork().unwrap()));
+            let mut pick = advance_to(cast, ActionSpaceKind::LookAndSelect);
+            assert_eq!(
+                actions(&mut pick)
+                    .iter()
+                    .filter(|a| matches!(a, Action::SelectCard { .. }))
+                    .count(),
+                n
+            );
+            rows.push(("suspect".into(), pick));
+        }
         "mkm-unraveler" | "mkm-etrata" => {
             let mut e = root.fork().unwrap();
             let kind = if r.state == "mkm-etrata" {
@@ -700,7 +824,11 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
             }
             rows.push(("after".into(), after));
         }
-        "mkm-branch" | "mkm-disguise" | "mkm-dress-down" => {
+        "mkm-branch"
+        | "mkm-disguise"
+        | "mkm-dress-down"
+        | "mkm-codebreaker"
+        | "mkm-codebreaker-fixed" => {
             let mut e = root.fork().unwrap();
             for _ in 0..n {
                 let i = actions(&mut e)
@@ -724,6 +852,30 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
                     &Mana::parse("RR").with_expiry(managym::state::mana::ManaExpiry::EndOfTurn),
                     None,
                 );
+                e.scenario_refresh().unwrap();
+            }
+            if r.state.starts_with("mkm-codebreaker") {
+                use managym::state::{
+                    cost_modification::{CostModification, CostSubject},
+                    predicate::CardPredicate,
+                };
+                rows.push(("disguise".into(), e.fork().unwrap()));
+                let discount = Modification::SpellCost(
+                    CostModification::reduce(
+                        CostSubject::spells(CardPredicate::default().with(|p| p.face_down = true)),
+                        1,
+                    )
+                    .into(),
+                );
+                for _ in 0..n {
+                    e.fixture_game_mut().apply_continuous(
+                        None,
+                        PlayerId(0),
+                        [Affected::Player(PlayerId(0))],
+                        discount.clone(),
+                        EffectDuration::EndOfTurn,
+                    );
+                }
                 e.scenario_refresh().unwrap();
             }
             assert_eq!(
