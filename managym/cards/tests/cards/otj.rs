@@ -8766,7 +8766,10 @@ fn cactarantula_triggers_once_for_a_spell_targeting_it_twice() {
     s.set_player_mana_pool(1, "WB1");
     cast_card(&mut s, spell);
     choose_modes(&mut s, &[0, 1]);
-    target(&mut s, &[Target::Permanent(spider), Target::Permanent(spider)]);
+    target(
+        &mut s,
+        &[Target::Permanent(spider), Target::Permanent(spider)],
+    );
     settle_answering_may(&mut s, true);
     assert_eq!(crate::support::inspect::hand(&s, 0).len(), before + 1);
 }
@@ -8802,5 +8805,126 @@ fn bounding_felidar_still_gains_life_when_counters_cannot_be_put_on_a_creature()
     attack_with(&mut s, felidar);
     resolve_everything(&mut s);
     assert_eq!(counters(&s, giant), 0);
-    assert_eq!(s.life(0), 21, "one life for the Giant that could not take a counter");
+    assert_eq!(
+        s.life(0),
+        21,
+        "one life for the Giant that could not take a counter"
+    );
+}
+
+/// Archmage's Newt (ce484b57cbbd): a card with its own flashback and Newt's granted flashback may
+/// be cast for either cost.
+#[test]
+fn archmages_newt_flashback_may_pay_either_cost() {
+    let mut s = five_color_unfunded_setup(&["Archmage's Newt", "Mystical Teachings"]);
+    s.force_permanent_on_battlefield(0, "Archmage's Newt");
+    let teachings = crate::support::game::plant_in_graveyard(&mut s, 0, "Mystical Teachings");
+    newt_grants_flashback(&mut s, false, teachings);
+    assert!(crate::support::play::castable_with_pool(
+        &mut s, "3U", teachings
+    ));
+    assert!(crate::support::play::castable_with_pool(
+        &mut s, "5B", teachings
+    ));
+    assert!(!crate::support::play::castable_with_pool(
+        &mut s, "2U", teachings
+    ));
+}
+
+/// Baron Bertram Graywater (0d314ddf8c79): a token copy of the Baron triggers for its own entry,
+/// and the nontoken Baron triggers too, so each makes a Vampire Rogue.
+#[test]
+fn baron_bertram_graywater_token_copy_and_original_each_make_a_vampire() {
+    let mut s = five_color_setup(&["Baron Bertram Graywater", "Rite of Replication"]);
+    let baron = s.force_permanent_on_battlefield(0, "Baron Bertram Graywater");
+    s.set_player_mana_pool(0, "2UU");
+    cast(&mut s, "Rite of Replication");
+    assert!(s.choose_target(Target::Permanent(baron)));
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Vampire Rogue Token")
+            .len(),
+        2
+    );
+}
+
+/// Calamity (81e328681f46): each token copy chooses its own defender as it enters, so one may
+/// attack a planeswalker while another attacks the player.
+#[test]
+fn calamity_tokens_each_choose_a_planeswalker_or_player_to_attack() {
+    use crate::support::play::resolve_everything;
+    use managym::flow::combat::AttackTarget;
+    let mut s = five_color_setup(&[
+        "Calamity, Galloping Inferno",
+        "Hill Giant",
+        "Bear Cub",
+        "Ajani Resolute",
+    ]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let walker = s.force_permanent_on_battlefield(1, "Ajani Resolute");
+    set_counters(&mut s, walker, CounterKind::Loyalty, 4);
+    let walker_object = s.game().permanent_object(walker).unwrap();
+    let giant_card = crate::support::inspect::card_of(&s, giant);
+    let cub_card = crate::support::inspect::card_of(&s, cub);
+    let calamity = s.force_permanent_on_battlefield(0, "Calamity, Galloping Inferno");
+    for p in [calamity, giant, cub] {
+        clear_summoning_sickness(&mut s, p);
+    }
+    saddle_with(&mut s, calamity, &[giant, cub]);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, calamity);
+    resolve_top(&mut s);
+    select_card(&mut s, giant_card);
+    assert!(s.choose_target(Target::Permanent(walker)));
+    select_card(&mut s, cub_card);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    resolve_everything(&mut s);
+    let combat = s.game().state.combat.as_ref().unwrap();
+    let giant_token = s
+        .battlefield_permanents_named(0, "Hill Giant")
+        .into_iter()
+        .find(|&p| p != giant)
+        .unwrap();
+    let cub_token = s
+        .battlefield_permanents_named(0, "Bear Cub")
+        .into_iter()
+        .find(|&p| p != cub)
+        .unwrap();
+    assert_eq!(
+        combat.defender(giant_token),
+        Some(AttackTarget::Permanent(walker_object))
+    );
+    assert_eq!(
+        combat.defender(cub_token),
+        Some(AttackTarget::Player(PlayerId(1)))
+    );
+}
+
+/// Colossal Rattlewurm (c59552214024): flash is checked when the cast begins, so sacrificing the
+/// only Desert for mana mid-cast does not stop the cast.
+#[test]
+fn colossal_rattlewurm_stays_cast_when_the_only_desert_is_sacrificed_for_mana() {
+    let mut s = five_color_unfunded_setup(&[
+        "Colossal Rattlewurm",
+        "Yavimaya, Cradle of Growth",
+        "Abraded Bluffs",
+        "Orcish Lumberjack",
+    ]);
+    s.force_permanent_on_battlefield(0, "Yavimaya, Cradle of Growth");
+    let bluffs = s.force_permanent_on_battlefield(0, "Abraded Bluffs");
+    let lumberjack = s.force_permanent_on_battlefield(0, "Orcish Lumberjack");
+    clear_summoning_sickness(&mut s, lumberjack);
+    let wurm = force_new_card_in_hand(&mut s, 0, "Colossal Rattlewurm");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    s.set_player_mana_pool(0, "");
+    cast_card(&mut s, wurm);
+    activate(&mut s, lumberjack, 0);
+    let bluffs_card = crate::support::inspect::card_of(&s, bluffs);
+    select_card(&mut s, bluffs_card);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Abraded Bluffs")
+        .is_empty());
+    assert_eq!(zone_of(&s, wurm), Some(ZoneType::Battlefield));
 }
