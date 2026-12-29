@@ -11402,6 +11402,36 @@ mod karlov_creatures_part3_core {
         assert_eq!(count(&s, 0, "Detective Token"), 1);
     }
 
+    /// Ruling 891c36371979: the Detective token does not depend on Person of Interest staying.
+    #[test]
+    fn person_of_interest_still_makes_a_detective_after_leaving_the_battlefield() {
+        let mut s = board(&["Person of Interest"]);
+        let card = library_card(&s, 0, "Person of Interest");
+        move_card(&mut s, card, ZoneType::Battlefield);
+        refresh(&mut s);
+        s.pass_priority();
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        let card = crate::support::inspect::now(&s, card);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(count(&s, 0, "Detective Token"), 1);
+    }
+
+    /// Ruling e7d708099dc1: a tapped Red Herring is not forced into combat.
+    #[test]
+    fn a_tapped_red_herring_is_not_forced_to_attack() {
+        let mut s = board(&["Red Herring"]);
+        let herring = on_battlefield(&mut s, "Red Herring");
+        s.game_mut().state.permanents[herring]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        let asked = crate::walk_attack_declaration(&mut s, &[]);
+        assert!(asked.iter().all(|(id, _)| *id != herring));
+        assert!(tapped(&s, herring));
+    }
+
     #[test]
     fn persuasive_interrogators_poison_the_opponent_for_each_clue_sacrificed() {
         let mut s = board(&["Persuasive Interrogators", "Red Herring"]);
