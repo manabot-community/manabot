@@ -266,13 +266,16 @@ pub enum SpendPredicate {
     UnlockDoor,
     /// Turning a permanent face up as a special action (CR 116.2b).
     TurnFaceUp,
+    /// Turning a face-down creature face up as a special action (CR 116.2b,
+    /// 708.2): a permanent without the Creature type does not qualify.
+    TurnCreatureFaceUp,
 }
 
 impl SpendPredicate {
     pub(crate) fn chosen_subtype_predicate(&self) -> Option<&CardPredicate> {
         let source = match self {
             Self::Spell(source) | Self::Activated { source, .. } => source,
-            Self::UnlockDoor | Self::TurnFaceUp => return None,
+            Self::UnlockDoor | Self::TurnFaceUp | Self::TurnCreatureFaceUp => return None,
         };
         (source.source_relation() == Some(SourceRelation::ChosenSubtype)).then_some(source)
     }
@@ -291,7 +294,7 @@ impl SpendPredicate {
                 equip: *equip,
                 permanent: *permanent,
             },
-            Self::UnlockDoor | Self::TurnFaceUp => self.clone(),
+            Self::UnlockDoor | Self::TurnFaceUp | Self::TurnCreatureFaceUp => self.clone(),
         })
     }
 
@@ -327,9 +330,10 @@ impl SpendPredicate {
                     spell,
                     x,
                     added_colors,
+                    face_down,
                     ..
                 },
-            ) => spell.matches(predicate, *x, *added_colors),
+            ) => spell.matches(predicate, *x, *added_colors, *face_down),
             (
                 Self::Activated {
                     source,
@@ -347,7 +351,13 @@ impl SpendPredicate {
                     && object.matches_predicate(source)
             }
             (Self::UnlockDoor, SpendingContext::UnlockDoor)
-            | (Self::TurnFaceUp, SpendingContext::TurnFaceUp) => true,
+            | (Self::TurnFaceUp, SpendingContext::TurnFaceUp { .. })
+            | (
+                Self::TurnCreatureFaceUp,
+                SpendingContext::TurnFaceUp {
+                    is_creature: true, ..
+                },
+            ) => true,
             _ => false,
         }
     }
@@ -587,7 +597,8 @@ impl ManaRestriction {
                 SpendPredicate::Spell(spell) => spell.min_mana_value(),
                 SpendPredicate::Activated { .. }
                 | SpendPredicate::UnlockDoor
-                | SpendPredicate::TurnFaceUp => None,
+                | SpendPredicate::TurnFaceUp
+                | SpendPredicate::TurnCreatureFaceUp => None,
             })
             .max()
     }
@@ -620,6 +631,9 @@ impl ManaRestriction {
             let predicate = predicate.wire();
             let chosen = predicate.source_relation == Some(SourceRelation::ChosenSubtype);
             let mut words = Vec::new();
+            if predicate.face_down {
+                words.push("face-down".to_string());
+            }
             if predicate.none_of == CardPredicate::colorless().none_of() {
                 words.push("colorless".to_string());
             }
@@ -692,6 +706,7 @@ impl ManaRestriction {
                 }
                 SpendPredicate::UnlockDoor => "unlocking a door".into(),
                 SpendPredicate::TurnFaceUp => "turning a permanent face up".into(),
+                SpendPredicate::TurnCreatureFaceUp => "turning a creature face up".into(),
                 _ => continue,
             };
             parts.push(part);
@@ -747,6 +762,7 @@ impl SpendEffect {
             spell,
             x,
             added_colors,
+            face_down,
             ..
         } = context
         else {
@@ -760,7 +776,9 @@ impl SpendEffect {
             Self::SpellGainsKeyword {
                 spell: predicate, ..
             }
-            | Self::CopySpell { spell: predicate } => spell.matches(predicate, *x, *added_colors),
+            | Self::CopySpell { spell: predicate } => {
+                spell.matches(predicate, *x, *added_colors, *face_down)
+            }
         }
     }
 }
@@ -1021,7 +1039,7 @@ impl Eq for SpellSnapshot {}
 impl SpellSnapshot {
     /// Match the spell on the stack, where its announced X counts toward its
     /// mana value (CR 202.3e).
-    fn matches(&self, predicate: &CardPredicate, x: u8, added_colors: u8) -> bool {
+    fn matches(&self, predicate: &CardPredicate, x: u8, added_colors: u8, face_down: bool) -> bool {
         let spell = &*self.0;
         predicate.matches(
             &crate::predicate::PrintedTarget {
@@ -1030,6 +1048,7 @@ impl SpellSnapshot {
                     .as_ref()
                     .map_or(0, |cost| cost.mana_value_at(x)),
                 added_colors,
+                face_down,
                 ..crate::predicate::PrintedTarget::new(spell, ObjectKind::Card)
             },
             None,
@@ -1079,6 +1098,9 @@ pub enum SpendingContext {
         /// The announced spell forbids spending mana (CR 601.2h).
         #[serde(skip)]
         no_mana: bool,
+        /// The spell is cast face down (CR 708.4).
+        #[serde(skip)]
+        face_down: bool,
     },
     Activate {
         zone: ZoneType,
@@ -1090,7 +1112,11 @@ pub enum SpendingContext {
     /// CR 116.2k: pay to unlock a locked Room door.
     UnlockDoor,
     /// CR 116.2b: pay to turn a permanent face up.
-    TurnFaceUp,
+    TurnFaceUp {
+        /// The permanent has the Creature type as it turns up (CR 708.2).
+        #[serde(skip)]
+        is_creature: bool,
+    },
 }
 
 impl SpendingContext {
@@ -1118,6 +1144,7 @@ impl SpendingContext {
             x: 0,
             added_colors: 0,
             no_mana: false,
+            face_down: false,
         }
     }
 
@@ -1142,7 +1169,10 @@ impl SpendingContext {
     /// A special-action payment's completion already names the action in
     /// the retained decision, so the serialized cost need not repeat it.
     fn is_implicit(&self) -> bool {
-        matches!(self, Self::Resolving | Self::UnlockDoor | Self::TurnFaceUp)
+        matches!(
+            self,
+            Self::Resolving | Self::UnlockDoor | Self::TurnFaceUp { .. }
+        )
     }
 }
 
@@ -2875,6 +2905,35 @@ mod tests {
         assert_eq!(choices[0].unit, ordinary);
         assert_eq!(choices[0].remaining.generic_requirement(), 0);
         assert_eq!(choices[0].remaining.any_mana, 1);
+    }
+
+    /// CR 106.6, 708.2: face-down casting and creature turn-up purposes.
+    #[test]
+    fn face_down_spending_purposes_check_the_spell_and_the_turned_up_type() {
+        let restriction = ManaRestriction::only_predicates(
+            [
+                SpendPredicate::Spell(
+                    CardPredicate::default().with(|fields| fields.face_down = true),
+                ),
+                SpendPredicate::TurnCreatureFaceUp,
+            ]
+            .into(),
+        );
+        assert_eq!(
+            restriction.describe(),
+            "face-down spells or turning a creature face up"
+        );
+        let mut cast = SpendingContext::cast(["Elf"], [CardType::Creature]);
+        assert!(!restriction.allows(&cast));
+        let SpendingContext::Cast { face_down, .. } = &mut cast else {
+            unreachable!()
+        };
+        *face_down = true;
+        assert!(restriction.allows(&cast));
+        assert!(restriction.allows(&SpendingContext::TurnFaceUp { is_creature: true }));
+        assert!(!restriction.allows(&SpendingContext::TurnFaceUp { is_creature: false }));
+        let any_permanent = ManaRestriction::only_predicates([SpendPredicate::TurnFaceUp].into());
+        assert!(any_permanent.allows(&SpendingContext::TurnFaceUp { is_creature: false }));
     }
 
     #[test]

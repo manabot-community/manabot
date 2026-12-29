@@ -13909,4 +13909,74 @@ mod creatures_part_four {
             .battlefield_permanents_named(1, "Detective Token")
             .is_empty());
     }
+
+    /// CR 106.6 and ruling bb7ab3076a14: Tin Street Gossip's mana pays for a
+    /// face-down spell, and for nothing else.
+    #[test]
+    fn tin_street_gossip_mana_pays_only_for_face_down_spells() {
+        use crate::support::{
+            game::{clear_summoning_sickness, five_color_unfunded_setup, move_to_hand},
+            inspect::tapped,
+            play::{cast_profile, castable, tap_for_mana},
+        };
+        use managym::{
+            agent::observation::Observation,
+            state::{card::SpellProfile, mana::ManaCost},
+        };
+        let mut s =
+            five_color_unfunded_setup(&["Tin Street Gossip", "Concealed Weapon", "Lightning Bolt"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let gossip = s.force_permanent_on_battlefield(0, "Tin Street Gossip");
+        clear_summoning_sickness(&mut s, gossip);
+        s.allow_priority_floats();
+        let bolt = move_to_hand(&mut s, "Lightning Bolt");
+        let weapon = move_to_hand(&mut s, "Concealed Weapon");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        tap_for_mana(&mut s, gossip);
+        let view = Observation::for_player(s.game(), PlayerId(0));
+        let restriction = view.agent.pooled_mana_classes[0]
+            .restriction
+            .as_deref()
+            .unwrap();
+        for purpose in ["face-down spells", "turning a creature face up"] {
+            assert!(restriction.contains(purpose), "{restriction}");
+        }
+        assert!(!castable(&mut s, bolt));
+        assert!(!s
+            .game()
+            .can_pay_mana_cost(PlayerId(0), &ManaCost::parse("1")));
+        let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+        cast_profile(&mut s, weapon, SpellProfile::FaceDown);
+        settle(&mut s);
+        assert!(tapped(&s, gossip));
+        assert!(tapped(&s, mountain));
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+        let object = crate::support::inspect::now(&s, weapon);
+        assert!(s.game().state[object].is_face_down());
+    }
+
+    /// CR 116.2b, 708.2: the same mana turns a face-down creature face up.
+    #[test]
+    fn tin_street_gossip_mana_turns_a_creature_face_up() {
+        use crate::support::{
+            game::{clear_summoning_sickness, five_color_unfunded_setup},
+            inspect::tapped,
+        };
+        let mut s = five_color_unfunded_setup(&["Tin Street Gossip", "Concealed Weapon"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let object = cast_face_down(&mut s, "Concealed Weapon");
+        let gossip = s.force_permanent_on_battlefield(0, "Tin Street Gossip");
+        clear_summoning_sickness(&mut s, gossip);
+        let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+        s.allow_priority_floats();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::TurnFaceUp { object: o, .. } if *o == object),
+        );
+        pay_rest(&mut s);
+        assert!(tapped(&s, gossip));
+        assert!(tapped(&s, mountain));
+        assert!(!s.game().state[object].is_face_down());
+    }
 }

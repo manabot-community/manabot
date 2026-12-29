@@ -8532,6 +8532,35 @@
     "text_box": "({T}: Add {U} or {R}.)\nThis land enters tapped.\nWhen this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
   },
   {
+    "key": "mkm.tin_street_gossip",
+    "scryfall_id": "4094b13f-28d4-48b6-8cce-3c44656745b7",
+    "name": "Tin Street Gossip",
+    "mana_cost": "{2}{R}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Lizard", "Advisor"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["vigilance"],
+    "mana_abilities": [
+      {
+        "mana": {
+          "mana": "",
+          "classes": [
+            [
+              {
+                "restriction": {
+                  "Only": [{"Spell": {"face_down": true}}, "TurnCreatureFaceUp"]
+                }
+              },
+              "{R}{G}"
+            ]
+          ]
+        }
+      }
+    ],
+    "text_box": "Vigilance\n{T}: Add {R}{G}. Spend this mana only to cast face-down spells or to turn creatures face up."
+  },
+  {
     "key": "mkm.topiary_panther",
     "scryfall_id": "03d0365e-6dee-4236-a997-6761e3cde90d",
     "name": "Topiary Panther",

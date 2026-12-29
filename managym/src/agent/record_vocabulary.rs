@@ -640,7 +640,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, SpendPredicate;
         Spell(CardPredicate::subtype("Lesson")),
         Activated { source: CardPredicate::subtype("Wizard"), equip: false, permanent: false },
-        UnlockDoor, TurnFaceUp,
+        UnlockDoor, TurnFaceUp, TurnCreatureFaceUp,
     );
     register_rules(out, &SpendPredicate::equip());
     let whose = Whose {

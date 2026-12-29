@@ -1801,6 +1801,7 @@ impl Game {
             no_mana: card_ref
                 .statics
                 .contains(&StaticAbility::CantSpendManaToCast),
+            face_down: cast.profile == SpellProfile::FaceDown,
         };
         for component in extra {
             if let CostComponent::Mana { cost: extra, .. } = component {
