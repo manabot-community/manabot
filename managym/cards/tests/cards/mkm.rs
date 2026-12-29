@@ -13508,4 +13508,81 @@ mod creatures_part_four {
         assert_eq!(counters(&s, crocodelf), 1);
         assert_eq!(counters(&s, sentry), 1);
     }
+
+    /// Pays an activated ability's collect-evidence cost with `fuel`, then
+    /// its mana, and resolves it.
+    fn pay_evidence_ability(s: &mut Scenario, fuel: &[ObjectId]) {
+        use crate::support::play::select_card;
+        let mut fuel = fuel.iter();
+        for _ in 0..20 {
+            match s.action_space().kind {
+                ActionSpaceKind::LookAndSelect => match fuel.next() {
+                    Some(card) => select_card(s, *card),
+                    None => choose(s, |a| matches!(a, Action::PayCost { .. })),
+                },
+                ActionSpaceKind::PayOrNot => choose(s, |a| matches!(a, Action::PayCost { .. })),
+                _ => break,
+            }
+        }
+        pay_rest(s);
+        settle(s);
+    }
+
+    /// Tenth District Hero: the second ability does nothing until the first
+    /// has made it a 4/4 vigilant Human Detective; then it becomes Mileva,
+    /// 5/5 and legendary, granting other creatures indestructible, and
+    /// re-activating the first keeps the name (ruling ba36d6263932).
+    #[test]
+    fn tenth_district_hero_becomes_mileva_in_stages() {
+        use crate::support::game::plant_in_graveyard;
+        use managym::state::card::Keyword;
+        let mut s = five_color_setup(&[
+            "Tenth District Hero",
+            "Serra Angel",
+            "Hill Giant",
+            "Gray Ogre",
+            "Hill Giant",
+            "Serra Angel",
+        ]);
+        let hero = s.force_permanent_on_battlefield(0, "Tenth District Hero");
+        let ally = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let angel = plant_in_graveyard(&mut s, 0, "Serra Angel");
+        let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        let second_angel = plant_in_graveyard(&mut s, 0, "Serra Angel");
+        let second_giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+
+        s.set_player_mana_pool(0, "2W");
+        activate(&mut s, hero, 1);
+        pay_evidence_ability(&mut s, &[angel]);
+        assert_eq!(s.game().characteristics(hero).pt(), (2, 3));
+        assert!(!s.game().characteristics(ally).keywords.has(Keyword::Indestructible));
+
+        s.set_player_mana_pool(0, "1W");
+        activate(&mut s, hero, 0);
+        pay_evidence_ability(&mut s, &[giant]);
+        let view = s.game().characteristics(hero);
+        assert_eq!(view.pt(), (4, 4));
+        assert!(view.keywords.has(Keyword::Vigilance));
+
+        s.set_player_mana_pool(0, "2W");
+        activate(&mut s, hero, 1);
+        pay_evidence_ability(&mut s, &[second_angel]);
+        let view = s.game().characteristics(hero);
+        assert_eq!(view.pt(), (5, 5));
+        assert_eq!(view.name, "Mileva, the Stalwart");
+        assert!(view.is_legendary);
+        assert!(s.game().characteristics(ally).keywords.has(Keyword::Indestructible));
+        assert!(!view.keywords.has(Keyword::Indestructible), "other creatures only");
+
+        s.set_player_mana_pool(0, "1W");
+        activate(&mut s, hero, 0);
+        pay_evidence_ability(&mut s, &[second_giant]);
+        let view = s.game().characteristics(hero);
+        assert_eq!(view.pt(), (4, 4), "the later base-stat setter wins");
+        assert_eq!(view.name, "Mileva, the Stalwart");
+        assert!(view.is_legendary);
+        assert!(s.game().characteristics(ally).keywords.has(Keyword::Indestructible));
+    }
 }
