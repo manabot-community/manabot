@@ -2410,6 +2410,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::SpellManaFrom(_) => "Condition::SpellManaFrom",
         Condition::TriggeringSpellManaFrom(_) => "Condition::TriggeringSpellManaFrom",
         Condition::Moved => "Condition::Moved",
+        Condition::Suspected => "Condition::Suspected",
         Condition::WonFlip => "Condition::WonFlip",
         Condition::CountersPut => "Condition::CountersPut",
         Condition::PutCounterOnSourceThisTurn { .. } => "Condition::PutCounterOnSourceThisTurn",
@@ -7633,6 +7634,7 @@ fn every_static_and_cost_variant_covers_the_cost_modification_parts() {
             &["CostChange::Alternative", "TurnCount::EquipActivations"],
         ),
         ("Carth the Lion", &["CostChange::Loyalty"]),
+        ("Fugitive Codebreaker", &["CostSubject::ThisDisguise"]),
     ];
     for (card, expected) in witnesses {
         let tokens = tokens_of(&card_definition(card));
