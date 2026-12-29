@@ -1,0 +1,20 @@
+    Finished `release` profile [optimized] target(s) in 0.09s
+     Running `managym/target/release/examples/bench_states otj-round otj-round-plain otj-carnage otj-job --sizes 4,8,16,32,64 --layers step`
+        0.99 real         0.48 user         0.05 sys
+            60686336  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                7310  page reclaims
+                   7  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                 839  involuntary context switches
+          5824586457  instructions retired
+          1582192735  cycles elapsed
+            44811392  peak memory footprint

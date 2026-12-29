@@ -293,3 +293,25 @@ Run under locks with cargo run --release --features benchmark --example bench_st
 Another Round grows 7.38× in time and 10.49× in bytes for 4× width and 40 / 80 / 160 steps. Gray Ogre control grows 4.74× in time. Difference includes ETB collection and ordering. Carnage time tracks width but bytes rise 6.4×. Job and Grift show no comparable growth.
 
 Scope engine-measure to Another Round repeated picks and moves, separating the five flickers from trigger placement with the plain control. Compare full-batch allocations against Carnage. Preserve every selection and trigger order including the 5N initial offers. Check avoidable copying across repeated moves. Route confirmed global hotspots to engine-performance (brief disallows additional Work). Existing flow/triggers.rs rebuilds remaining offers per pick, inherently quadratic in total visible choices. No general trigger redesign or reduced choice set justified by this comparison.
+
+## Engine measure — a6d38deaf — one slice
+
+Reused the isolated card-perf base above. Only bench_states recipes changed since the paired runs. On mini-heart (16 GiB, both locks, one build job), reran the uninstrumented release examples separately from sample. Scratch compare.py verified all non-timing fields including the work and score digests against isolated and head. check.steps retired 26,327,332,792 instructions (−0.0253%, 2.956 s), check.search 286,271,045,626 (+0.0696%, 38.239 s). No evidence of a branch regression on ordinary boards.
+
+sample at 1 ms on separate executions (steps.sample, search.sample, first six seconds or exit) found 974/2545 main-thread samples under project_full_board in steps, with permanent_data the largest leaf at 189. Search spent 1315/4448 samples under priority_actions, including 790 under priority_play_routes. These are inclusive counts. Neither profile singled out the new attachment or exile logic.
+
+Extended the release benchmark-feature bench_states command above with otj-round otj-round-plain otj-carnage otj-job --sizes 4,8,16,32,64 --layers step (batches.jsonl digest 59d9601823403225f76a6e4aeef028259e536236082dd29d3757a9077ebdfd72). Median resolve-batch time in ms follows.
+
+| Board | 4 | 8 | 16 | 32 | 64 |
+|---|---:|---:|---:|---:|---:|
+| Another Round, Glutton | 0.512 | 1.254 | 3.790 | 12.864 | 48.399 |
+| Another Round, Ogre | 0.286 | 0.573 | 1.370 | 3.711 | 11.826 |
+| Pitiless Carnage | 0.061 | 0.110 | 0.246 | 0.657 | 2.042 |
+
+Both flicker boards computed five boards at every width. At 64 the Glutton run found 320 triggers in 640 steps vs 321 steps without triggers. Job resolved to 63 legal hosts in 45 µs and selected one in 34 µs. Separate initial run width.jsonl stopped at otj-grift 64 with unexpected PlayerId(1) priority offers in msh.rs:189. Grift completed through 32 (six targets), no 64 result claimed. Reproduce separately with otj-grift --sizes 64 --layers step. Diagnose fixture setup before extending it, retaining all modes and six target decisions.
+
+Slice 1 complete in 8ee2732cc. PermanentLkiLog::retained_form skips empty form history. Debug departed_copy 2/2 and another_round 3/3 passed including mixed/released forms, both views, trigger descriptions and ordered actions after forked command replay. Formatting and diff checks passed. Scratch paired.sh on mini-heart under both locks compared a6d38deaf and this change for 16×64 Gluttons per run (before/after/after/before). Median resolve ms 46.25/42.62/42.83/49.02, instructions 40.024/38.383/38.272/40.060 billion, 320 choices and identical work/digests. Profile source_face → PermanentLkiLog::get samples 201/2516 to 0/2213. Four-fixture sweep matched all 121 records excluding time, with a noisy single 64 result of 55.91 vs 48.40 ms. Ordinary release steps/search matched isolated work and digests at −0.053%/+0.021% instructions. No further implementation slices.
+
+### engine-performance follow-up (recorded here per no additional Work)
+
+General permanent projection and search priority costs predate these cards. Reproduce with the two release examples above. Require a paired instruction reduction at equal digests and unchanged observations, legal offers and order before considering broad changes. No global optimization slice in this batch.

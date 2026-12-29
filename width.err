@@ -1,0 +1,24 @@
+    Finished `release` profile [optimized] target(s) in 0.10s
+     Running `managym/target/release/examples/bench_states otj-round otj-round-plain otj-carnage otj-job otj-grift --sizes 4,8,16,32,64 --layers step`
+
+thread 'main' (165076803) panicked at examples/bench_states/msh.rs:189:28:
+unexpected offers [CastSpell { profile: Front, player: PlayerId(1), object: ObjectId { slot: 217, generation: 0 }, route: None, flash_cleanup_sacrifice: false }, ActivateAbility { player: PlayerId(1), permanent: PermanentId(128), ability_index: 0 }, ActivateAbility { player: PlayerId(1), permanent: PermanentId(129), ability_index: 0 }, ActivateAbility { player: PlayerId(1), permanent: PermanentId(130), ability_index: 0 }, ActivateAbility { player: PlayerId(1), permanent: PermanentId(131), ability_index: 0 }, ActivateAbility { player: PlayerId(1), permanent: PermanentId(132), ability_index: 0 }, ActivateAbility { player: PlayerId(1), permanent: PermanentId(133), ability_index: 0 }, ActivateAbility { player: PlayerId(1), permanent: PermanentId(134), ability_index: 0 }, ActivateAbility { player: PlayerId(1), permanent: PermanentId(135), ability_index: 0 }, ActivateAbility { player: PlayerId(1), permanent: PermanentId(136), ability_index: 0 }, ActivateAbility { player: PlayerId(1), permanent: PermanentId(137), ability_index: 0 }, ActivateAbility { player: PlayerId(1), permanent: PermanentId(138), ability_index: 0 }, ActivateAbility { player: PlayerId(1), permanent: PermanentId(139), ability_index: 0 }, ActivateAbility { player: PlayerId(1), permanent: PermanentId(140), ability_index: 0 }, ActivateAbility { player: PlayerId(1), permanent: PermanentId(141), ability_index: 0 }, ActivateAbility { player: PlayerId(1), permanent: PermanentId(142), ability_index: 0 }, ActivateAbility { player: PlayerId(1), permanent: PermanentId(143), ability_index: 0 }, ActivateAbility { player: PlayerId(1), permanent: PermanentId(144), ability_index: 0 }, ActivateAbility { player: PlayerId(1), permanent: PermanentId(145), ability_index: 0 }, ActivateAbility { player: PlayerId(1), permanent: PermanentId(146), ability_index: 0 }, ActivateAbility { player: PlayerId(1), permanent: PermanentId(147), ability_index: 0 }, ActivateAbility { player: PlayerId(1), permanent: PermanentId(148), ability_index: 0 }, ActivateAbility { player: PlayerId(1), permanent: PermanentId(149), ability_index: 0 }, ActivateAbility { player: PlayerId(1), permanent: PermanentId(150), ability_index: 0 }, ActivateAbility { player: PlayerId(1), permanent: PermanentId(151), ability_index: 0 }, ActivateAbility { player: PlayerId(1), permanent: PermanentId(152), ability_index: 0 }, ActivateAbility { player: PlayerId(1), permanent: PermanentId(153), ability_index: 0 }, ActivateAbility { player: PlayerId(1), permanent: PermanentId(154), ability_index: 0 }, ActivateAbility { player: PlayerId(1), permanent: PermanentId(155), ability_index: 0 }, ActivateAbility { player: PlayerId(1), permanent: PermanentId(156), ability_index: 0 }, ActivateAbility { player: PlayerId(1), permanent: PermanentId(157), ability_index: 0 }, ActivateAbility { player: PlayerId(1), permanent: PermanentId(158), ability_index: 0 }, ActivateAbility { player: PlayerId(1), permanent: PermanentId(159), ability_index: 0 }, PassPriority { player: PlayerId(1) }]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+        0.95 real         0.41 user         0.06 sys
+            62046208  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                7224  page reclaims
+                 174  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                 967  involuntary context switches
+          5062123289  instructions retired
+          1391887802  cycles elapsed
+            45483008  peak memory footprint
