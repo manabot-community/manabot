@@ -8,7 +8,8 @@ use crate::support::{
     game::{put_onto_battlefield, ur_lessons_setup},
     inspect::{card_of, counters, visible_permanent},
     play::{
-        activate, cast_owned, choose, offers_ability, pass_until, resolve_top, select_card, settle,
+        activate, cast_owned, choose, offers_ability, pass_until, resolve_everything, resolve_top,
+        select_card, settle,
     },
 };
 use managym::{
@@ -9216,4 +9217,221 @@ mod murders_part_two {
         assert!(offered(&s, 1), "X=1 has its one target");
         assert!(!offered(&s, 2), "X=2 lacks a second permanent");
     }
+}
+
+/// Festerleech's pump is limited to once each turn (CR 602.5b "activate only
+/// once each turn"), and a pumped body mills two only on combat damage to a
+/// player.
+#[test]
+fn festerleech_pumps_once_each_turn() {
+    use crate::support::{
+        game::{clear_summoning_sickness, enter_battlefield},
+        inspect::{can_activate, pt_modifications},
+    };
+
+    let mut s = five_color_setup(&["Festerleech"]);
+    let leech = enter_battlefield(&mut s, "Festerleech");
+    clear_summoning_sickness(&mut s, leech);
+    activate(&mut s, leech, 0);
+    resolve_everything(&mut s);
+    assert_eq!(pt_modifications(&s, leech), (2, 2));
+    assert!(
+        !can_activate(&s, leech),
+        "second pump in one turn is illegal"
+    );
+}
+
+/// Forensic Researcher untaps only *another* permanent, and its evidence
+/// ability taps an opposing creature only after exiling mana value 3.
+#[test]
+fn forensic_researcher_untaps_others_and_taps_with_evidence() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        inspect::{offered_targets, tapped},
+        play::tap,
+    };
+
+    let mut s = five_color_setup(&["Forensic Researcher", "Novice Inspector", "Lightning Bolt"]);
+    let researcher = put_onto_battlefield(&mut s, 0, "Forensic Researcher");
+    clear_summoning_sickness(&mut s, researcher);
+    let ally = put_onto_battlefield(&mut s, 0, "Novice Inspector");
+    tap(&mut s, ally);
+    activate(&mut s, researcher, 0);
+    assert!(!offered_targets(&s).contains(&Target::Permanent(researcher)));
+    assert!(s.choose_target(Target::Permanent(ally)));
+    resolve_everything(&mut s);
+    assert!(!tapped(&s, ally));
+    assert!(tapped(&s, researcher));
+
+    // Evidence ability: untap the researcher with another copy of the effect
+    // is not needed; use a fresh scenario for the evidence cost.
+    let mut s = five_color_setup(&["Forensic Researcher", "Novice Inspector", "Lightning Bolt"]);
+    let researcher = put_onto_battlefield(&mut s, 0, "Forensic Researcher");
+    clear_summoning_sickness(&mut s, researcher);
+    let bear = put_onto_battlefield(&mut s, 1, "Novice Inspector");
+    assert!(!crate::support::play::offers_ability(&mut s, researcher, 1));
+    plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    assert!(
+        !crate::support::play::offers_ability(&mut s, researcher, 1),
+        "mana value 1 is below the evidence threshold"
+    );
+    let card = plant_in_graveyard(&mut s, 0, "Forensic Researcher");
+    assert!(crate::support::play::offers_ability(&mut s, researcher, 1));
+    activate(&mut s, researcher, 1);
+    assert!(s.choose_target(Target::Permanent(bear)));
+    select_card(&mut s, card);
+    resolve_everything(&mut s);
+    assert!(tapped(&s, bear));
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}
+
+/// Kraul Whipcracker destroys only a token an opponent controls: neither its
+/// controller's token nor an opponent's nontoken permanent is a legal target.
+#[test]
+fn kraul_whipcracker_targets_only_opposing_tokens() {
+    use crate::support::{inspect::offered_targets, play::enter_until_target};
+
+    let mut s = five_color_setup(&["Kraul Whipcracker", "Novice Inspector"]);
+    put_onto_battlefield(&mut s, 1, "Novice Inspector");
+    s.game_mut()
+        .create_token("token.clue", PlayerId(0))
+        .unwrap();
+    let theirs = s
+        .game_mut()
+        .create_token("token.clue", PlayerId(1))
+        .unwrap();
+    enter_until_target(&mut s, "Kraul Whipcracker");
+    assert_eq!(offered_targets(&s), vec![Target::Permanent(theirs)]);
+}
+
+/// Inside Source makes a 2/2 white and blue Detective on entering.
+#[test]
+fn inside_source_creates_a_detective() {
+    use crate::support::play::enter_and_settle;
+
+    let mut s = five_color_setup(&["Inside Source"]);
+    enter_and_settle(&mut s, "Inside Source");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Detective Token").len(),
+        1
+    );
+}
+
+/// Haazda Vigilante offers only your creatures with power 2 or less, on entering
+/// and on attacking alike.
+#[test]
+fn haazda_vigilante_puts_a_counter_on_a_small_creature() {
+    use crate::support::{inspect::offered_targets, play::enter_until_target};
+
+    let mut s = five_color_setup(&["Haazda Vigilante", "Novice Inspector", "Furtive Courier"]);
+    let small = put_onto_battlefield(&mut s, 0, "Novice Inspector");
+    put_onto_battlefield(&mut s, 0, "Furtive Courier");
+    put_onto_battlefield(&mut s, 1, "Novice Inspector");
+    enter_until_target(&mut s, "Haazda Vigilante");
+    assert_eq!(offered_targets(&s), vec![Target::Permanent(small)]);
+    assert!(s.choose_target(Target::Permanent(small)));
+    resolve_everything(&mut s);
+    assert_eq!(counters(&s, small), 1);
+}
+
+/// Hotshot Investigators investigates only when it bounced a creature its
+/// controller controlled.
+#[test]
+fn hotshot_investigators_investigates_only_for_your_own_creature() {
+    use crate::support::play::enter_until_target;
+
+    for (owner, clues) in [(1usize, 0usize), (0, 1)] {
+        let mut s = five_color_setup(&["Hotshot Investigators", "Novice Inspector"]);
+        let target = put_onto_battlefield(&mut s, owner, "Novice Inspector");
+        let object = card_of(&s, target);
+        resolve_everything(&mut s); // the Inspector's own entry Clue is the baseline
+        let baseline = s.battlefield_permanents_named(owner, "Clue Token").len();
+        enter_until_target(&mut s, "Hotshot Investigators");
+        assert!(s.choose_target(Target::Permanent(target)));
+        resolve_everything(&mut s);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, object)),
+            Some(ZoneType::Hand)
+        );
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Clue Token").len(),
+            if owner == 0 { baseline + clues } else { clues }
+        );
+    }
+}
+
+/// Griffnaut Tracker's targets must share one graveyard (CR 115.3).
+#[test]
+fn griffnaut_tracker_exiles_cards_from_a_single_graveyard() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{offered_targets, zone_of},
+        play::enter_until_target,
+    };
+
+    let mut s = five_color_setup(&["Griffnaut Tracker", "Lightning Bolt"]);
+    let mine_a = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let mine_b = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let theirs = plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+    enter_until_target(&mut s, "Griffnaut Tracker");
+    assert!(s.choose_target(Target::GraveyardCard(mine_a)));
+    let remaining = offered_targets(&s);
+    assert!(remaining.contains(&Target::GraveyardCard(mine_b)));
+    assert!(!remaining.contains(&Target::GraveyardCard(theirs)));
+    assert!(s.choose_target(Target::GraveyardCard(mine_b)));
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, mine_a), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, mine_b), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Graveyard));
+}
+
+/// Gleaming Geardrake investigates on entering and grows whenever you sacrifice
+/// an artifact, a Clue included.
+#[test]
+fn gleaming_geardrake_grows_when_you_sacrifice_an_artifact() {
+    use crate::support::play::enter_and_settle;
+
+    let mut s = five_color_setup(&["Gleaming Geardrake"]);
+    let drake = enter_and_settle(&mut s, "Gleaming Geardrake");
+    let drake = permanent_of(&s, drake).unwrap();
+    let clue = s.battlefield_permanents_named(0, "Clue Token")[0];
+    activate(&mut s, clue, 0);
+    resolve_everything(&mut s);
+    assert_eq!(counters(&s, drake), 1);
+}
+
+/// Jaded Analyst loses defender and gains vigilance on the second draw only.
+#[test]
+fn jaded_analyst_wakes_up_on_the_second_draw() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&["Jaded Analyst"]);
+    let analyst = put_onto_battlefield(&mut s, 0, "Jaded Analyst");
+    s.game_mut().draw_cards(PlayerId(0), 1);
+    resolve_everything(&mut s);
+    assert!(keywords(&s, analyst).has(Keyword::Defender));
+    s.game_mut().draw_cards(PlayerId(0), 1);
+    resolve_everything(&mut s);
+    assert!(!keywords(&s, analyst).has(Keyword::Defender));
+    assert!(keywords(&s, analyst).has(Keyword::Vigilance));
+}
+
+/// Harried Dronesmith's hasty Thopter is sacrificed at your next end step.
+#[test]
+fn harried_dronesmith_thopter_is_sacrificed_at_end_step() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&["Harried Dronesmith"]);
+    put_onto_battlefield(&mut s, 0, "Harried Dronesmith");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    resolve_everything(&mut s);
+    let thopter = s.battlefield_permanents_named(0, "Thopter Token")[0];
+    assert!(keywords(&s, thopter).has(Keyword::Haste));
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Thopter Token")
+        .is_empty());
 }

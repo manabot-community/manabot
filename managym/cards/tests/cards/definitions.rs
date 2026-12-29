@@ -3321,6 +3321,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Esper Terra",
             "Esper Terra",
             "Foggy Swamp Visions",
+            "Harried Dronesmith",
             "Mardu Siegebreaker",
             "Necropotence",
             "The Eternal Wanderer",

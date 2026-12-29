@@ -2741,6 +2741,44 @@
     "text_box": "Target creature you control gets +2/+0 and gains haste until end of turn. When that creature dies this turn, create a 2/2 white and blue Detective creature token."
   },
   {
+    "key": "mkm.festerleech",
+    "scryfall_id": "83a6fa37-8351-403b-ae05-b67e9bf74bbb",
+    "name": "Festerleech",
+    "mana_cost": "{B}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie", "Leech"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [{"effect": "MillCards", "count": 2}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}{B}",
+        "restrictions": {"once_each_turn": true},
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever this creature deals combat damage to a player, you mill two cards.\n{1}{B}: This creature gets +2/+2 until end of turn. Activate only once each turn."
+  },
+  {
     "key": "mkm.flotsam_jetsam",
     "scryfall_id": "c1500cbf-5619-465e-a97b-75e676ce789b",
     "name": "Flotsam // Jetsam",
@@ -2805,6 +2843,84 @@
       }
     ],
     "text_box": "Whenever you cast an artifact spell, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")\nActivated abilities of artifacts you control cost {1} less to activate. This effect can't reduce the mana in that cost to less than one mana."
+  },
+  {
+    "key": "mkm.forensic_researcher",
+    "scryfall_id": "1384df5d-d705-49cb-a982-1588cbf303d8",
+    "name": "Forensic Researcher",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Detective"],
+    "power": 1,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}},
+              "min": 1,
+              "max": 1,
+              "another": true
+            },
+            "effects": [{"effect": "Untap", "what": "Target"}]
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}, {"CollectEvidence": 3}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Tap",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "Opponent"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Untap another target permanent you control.\n{T}, Collect evidence 3: Tap target creature you don't control. (To collect evidence 3, exile cards with total mana value 3 or greater from your graveyard.)"
+  },
+  {
+    "key": "mkm.furtive_courier",
+    "scryfall_id": "6f359fc2-b9e4-4a01-9d04-442bb160b01e",
+    "name": "Furtive Courier",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Advisor"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [{"effect": "DrawCards", "count": 1}, {"effect": "Discard"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": "This",
+        "kind": "CantBeBlocked",
+        "unless": {
+          "Not": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "You", "count": "ArtifactsSacrificed"},
+            "op": "Ge",
+            "right": 1
+          }
+        }
+      }
+    ],
+    "text_box": "This creature can't be blocked as long as you've sacrificed an artifact this turn.\nWhenever this creature attacks, draw a card, then discard a card."
   },
   {
     "key": "mkm.fuss_bother",
@@ -2880,6 +2996,66 @@
     "text_box": "Galvanize deals 3 damage to target creature. If you've drawn two or more cards this turn, Galvanize deals 5 damage to that creature instead."
   },
   {
+    "key": "mkm.gearbane_orangutan",
+    "scryfall_id": "6900a344-a155-4ee1-a3ac-d6c28e024270",
+    "name": "Gearbane Orangutan",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Ape"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["reach"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {"zones": ["Battlefield"], "card_type": "Artifact"},
+                      "max": 1
+                    },
+                    "effects": [{"effect": "Destroy", "what": "Target"}]
+                  }
+                ],
+                [
+                  {
+                    "effect": "Sacrifice",
+                    "what": {
+                      "select": "Chosen",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Artifact"
+                      }
+                    }
+                  },
+                  {
+                    "effect": "If",
+                    "condition": "Moved",
+                    "then": [
+                      {
+                        "effect": "PutCounters",
+                        "on": "This",
+                        "kind": "plus_one_plus_one",
+                        "amount": 2
+                      }
+                    ]
+                  }
+                ]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Reach\nWhen this creature enters, choose one —\n• Destroy up to one target artifact.\n• Sacrifice an artifact. If you do, put two +1/+1 counters on this creature."
+  },
+  {
     "key": "mkm.get_a_leg_up",
     "scryfall_id": "34e61e0f-d0f3-492a-92f1-36f72a91583a",
     "name": "Get a Leg Up",
@@ -2937,6 +3113,172 @@
     "text_box": "Until end of turn, target creature gets +1/+1 for each creature you control and gains reach."
   },
   {
+    "key": "mkm.gleaming_geardrake",
+    "scryfall_id": "cabb5875-42ff-4e3a-a32e-aab392fccff8",
+    "name": "Gleaming Geardrake",
+    "mana_cost": "{U}{R}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Drake"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Investigate", "token": "token.clue"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Sacrificed",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Artifact"}
+              }
+            }
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")\nWhenever you sacrifice an artifact, put a +1/+1 counter on this creature."
+  },
+  {
+    "key": "mkm.gravestone_strider",
+    "scryfall_id": "1f952d8d-c089-432c-822a-8ef1e605ae38",
+    "name": "Gravestone Strider",
+    "mana_cost": "{2}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Golem"],
+    "power": 1,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}",
+        "restrictions": {"once_each_turn": true},
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {"spec": {"zones": ["Graveyard"]}, "min": 1, "max": 1},
+            "effects": [{"effect": "Move", "what": "Target", "to": "Exile"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "{1}: Add one mana of any color. Activate only once each turn.\n{2}, Exile this card from your graveyard: Exile target card from a graveyard."
+  },
+  {
+    "key": "mkm.griffnaut_tracker",
+    "scryfall_id": "95f5d048-226f-49a4-a2ce-a6fa99aa9e8a",
+    "name": "Griffnaut Tracker",
+    "mana_cost": "{3}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Detective"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "together": "SameGraveyard",
+                "spec": {"zones": ["Graveyard"]},
+                "max": 2
+              },
+              "effects": [{"effect": "Move", "what": "Targets", "to": "Exile"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, exile up to two target cards from a single graveyard."
+  },
+  {
+    "key": "mkm.haazda_vigilante",
+    "scryfall_id": "5277fe72-dc33-4d19-a439-63b5344c6034",
+    "name": "Haazda Vigilante",
+    "mana_cost": "{4}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Giant", "Soldier"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature",
+                  "max_power": 2
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature",
+                  "max_power": 2
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature enters or attacks, put a +1/+1 counter on target creature you control with power 2 or less."
+  },
+  {
     "key": "mkm.hard_hitting_question",
     "scryfall_id": "8ad807c2-14a7-4464-bf57-c323fb3c0bd0",
     "name": "Hard-Hitting Question",
@@ -2975,6 +3317,41 @@
       }
     ],
     "text_box": "Target creature you control deals damage equal to its power to target creature or planeswalker you don't control."
+  },
+  {
+    "key": "mkm.harried_dronesmith",
+    "scryfall_id": "36cb25ee-3c84-40a8-ba45-7e44893deecf",
+    "name": "Harried Dronesmith",
+    "mana_cost": "{3}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Artificer"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {"effect": "CreateToken", "token": "token.thopter_1_1_c_flying", "count": 1},
+            {
+              "effect": "ApplyContinuous",
+              "affected": "CreatedThisWay",
+              "modification": {"AddKeywords": ["haste"]},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {"Whenever": {"when": "BeginningOf", "step": "End", "whose": "You"}},
+              "frequency": "Once",
+              "expiry": "Never",
+              "remember": "CreatedThisWay",
+              "program": [{"effect": "Sacrifice", "what": "Remembered"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of combat on your turn, create a 1/1 colorless Thopter artifact creature token with flying. It gains haste until end of turn. Sacrifice it at the beginning of your next end step."
   },
   {
     "key": "mkm.hedge_maze",
@@ -3027,6 +3404,42 @@
       }
     ],
     "text_box": "Look at the top five cards of your library, cloak two of them, and put the rest on the bottom of your library in a random order. (To cloak a card, put it onto the battlefield face down as a 2/2 creature with ward {2}. Turn it face up any time for its mana cost if it's a creature card.)"
+  },
+  {
+    "key": "mkm.hotshot_investigators",
+    "scryfall_id": "8dc3b23b-04d6-4ac0-b698-596ea90b7781",
+    "name": "Hotshot Investigators",
+    "mana_cost": "{5}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Vedalken", "Detective"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Hand"},
+                {
+                  "effect": "If",
+                  "condition": {"if": "TargetMatches", "whose": {"controlled_by": "You"}},
+                  "then": [{"effect": "Investigate", "token": "token.clue"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, return up to one other target creature to its owner's hand. If you controlled it, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
   },
   {
     "key": "mkm.hustle_bustle",
@@ -3212,6 +3625,60 @@
     "text_box": "Flash\nWhen this enchantment enters, put an impostor counter on each creature you control.\nWhenever a creature you control with an impostor counter on it dies, exile it. Return up to one other target creature card from your graveyard to the battlefield."
   },
   {
+    "key": "mkm.inside_source",
+    "scryfall_id": "1548d181-3f83-457a-b2d3-eb88cfb2afda",
+    "name": "Inside Source",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Citizen"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.detective_2_2_wu", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{3}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "subtype": "Detective"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+                "duration": "EndOfTurn"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"AddKeywords": ["vigilance"]},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "When this creature enters, create a 2/2 white and blue Detective creature token.\n{3}, {T}: Target Detective you control gets +2/+0 and gains vigilance until end of turn. Activate only as a sorcery."
+  },
+  {
     "key": "mkm.insidious_roots",
     "scryfall_id": "0bb91a22-2040-4a37-85f8-5f22de8c5907",
     "name": "Insidious Roots",
@@ -3316,6 +3783,39 @@
       {"effect": "Suspect", "what": "Moved"}
     ],
     "text_box": "Return target creature card from your graveyard to the battlefield. Suspect it. (It has menace and can't block.)"
+  },
+  {
+    "key": "mkm.jaded_analyst",
+    "scryfall_id": "2807dcfb-d99c-483b-835f-2606eae4bd30",
+    "name": "Jaded Analyst",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Detective"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["defender"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Draws", "who": "You", "nth": 2},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"LoseKeywords": ["defender"]},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"AddKeywords": ["vigilance"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Defender\nWhenever you draw your second card each turn, this creature loses defender and gains vigilance until end of turn."
   },
   {
     "key": "mkm.kaya_spirits_justice",
@@ -3475,6 +3975,40 @@
       }
     ],
     "text_box": "During your turn, equipped creature gets +1/+0 and has first strike.\n{2}, Sacrifice this Equipment: Draw a card.\nEquip {2}"
+  },
+  {
+    "key": "mkm.kraul_whipcracker",
+    "scryfall_id": "0c08ed44-2c13-4029-af2e-68585a76bb03",
+    "name": "Kraul Whipcracker",
+    "mana_cost": "{B}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Insect", "Assassin"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["reach"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "token": true
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Reach\nWhen this creature enters, destroy target token an opponent controls."
   },
   {
     "key": "mkm.krenko_baron_of_tin_street",
