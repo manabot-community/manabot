@@ -5159,6 +5159,30 @@ fn metamorphic_blast_layer_7b_keeps_counters_and_pumps() {
     assert_eq!((o.power, o.toughness), (1, 2));
 }
 
+/// Ruling 18facb0c7a55: Metamorphic Blast's base 0/1 overrides an earlier
+/// base-setting effect (CR 613.4b, timestamp order), while pumps still add.
+#[test]
+fn metamorphic_blast_overrides_an_earlier_base_pt_effect() {
+    use managym::state::effect::Modification;
+    let mut s = five_color_unfunded_setup(&["Metamorphic Blast", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::SetBasePt {
+            power: Some(7),
+            toughness: Some(7),
+        },
+    );
+    crate::support::game::until_end_of_turn(&mut s, ogre, Modification::pump(2, 3));
+    assert_eq!(s.game().characteristics(ogre).pt(), (9, 10));
+    cast_spree(&mut s, "Metamorphic Blast", "U1", &[0]);
+    target(&mut s, &[Target::Permanent(ogre)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (2, 4));
+}
+
 /// Cast Fleeting Reflection with `first` and `second` as its targets.
 fn cast_fleeting_reflection(s: &mut Scenario, first: PermanentId, second: PermanentId) {
     cast(s, "Fleeting Reflection");
