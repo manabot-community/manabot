@@ -6544,6 +6544,12 @@ fn congregation_gryff_grows_by_mounts_when_saddled() {
 
 /// Saddle `mount` by tapping `saddlers`: the cost is the only thing that records saddle history.
 fn saddle_with(s: &mut Scenario, mount: PermanentId, saddlers: &[PermanentId]) {
+    pay_saddle(s, mount, saddlers);
+    settle(s);
+}
+
+/// Pay the Saddle cost and leave the activated ability on the stack.
+fn pay_saddle(s: &mut Scenario, mount: PermanentId, saddlers: &[PermanentId]) {
     let ability = s.game().characteristics(mount).activated_abilities.len() - 1;
     activate(s, mount, ability);
     for &saddler in saddlers {
@@ -6558,7 +6564,6 @@ fn saddle_with(s: &mut Scenario, mount: PermanentId, saddlers: &[PermanentId]) {
     if s.action_space().kind == ActionSpaceKind::LookAndSelect {
         choose(s, |a| matches!(a, Action::PayCost { .. }));
     }
-    settle(s);
 }
 
 /// Calamity, Galloping Inferno (CR 702.171c): a nonlegendary saddler is copied twice as a tapped
@@ -6715,6 +6720,103 @@ fn calamity_trigger_still_copies_when_calamity_left_before_resolution() {
             .len(),
         0
     );
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 3);
+}
+
+/// CR 400.7: a saddler flickered after paying the cost is a new object, so Calamity cannot copy it.
+#[test]
+fn calamity_cannot_copy_a_saddler_that_was_flickered() {
+    let mut s = five_color_setup(&[
+        "Calamity, Galloping Inferno",
+        "Hill Giant",
+        "Bear Cub",
+        "Ephemerate",
+    ]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let calamity = s.force_permanent_on_battlefield(0, "Calamity, Galloping Inferno");
+    for p in [giant, cub, calamity] {
+        clear_summoning_sickness(&mut s, p);
+    }
+    saddle_with(&mut s, calamity, &[giant, cub]);
+    s.set_player_mana_pool(0, "W");
+    cast(&mut s, "Ephemerate");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, calamity);
+    crate::support::play::resolve_everything(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Hill Giant").len(),
+        1,
+        "the flickered Giant is not the creature that saddled"
+    );
+    assert_eq!(s.battlefield_permanents_named(0, "Bear Cub").len(), 3);
+}
+
+/// CR 702.171c: saddling happens when the cost is paid, so a countered Saddle ability still
+/// records its saddler; the history clears with the turn.
+#[test]
+fn a_countered_saddle_still_records_its_saddler_until_the_turn_ends() {
+    let mut s = five_color_setup(&["Calamity, Galloping Inferno", "Hill Giant", "Stifle"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let calamity = s.force_permanent_on_battlefield(0, "Calamity, Galloping Inferno");
+    for p in [giant, calamity] {
+        clear_summoning_sickness(&mut s, p);
+    }
+    pay_saddle(&mut s, calamity, &[giant]);
+    let ability = Target::StackAbility(s.game().state.stack_objects.last().unwrap().id());
+    s.set_player_mana_pool(0, "U");
+    cast(&mut s, "Stifle");
+    assert!(s.choose_target(ability));
+    settle(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(s.game().state.turn.saddled_this_turn.len(), 1);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, calamity);
+    crate::support::play::resolve_everything(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Hill Giant").len(),
+        1,
+        "Calamity never became saddled, so its trigger copied nothing"
+    );
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(s.game().state.turn.saddled_this_turn.is_empty());
+}
+
+/// A snapshot restored mid-turn keeps the saddle history: same digest, same projected
+/// `saddled_mounts`, and the restored game still lets Calamity copy the saddler.
+#[test]
+fn saddle_history_survives_snapshot_restore() {
+    use managym::agent::observation::Observation;
+    let mut s = five_color_setup(&["Calamity, Galloping Inferno", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let calamity = s.force_permanent_on_battlefield(0, "Calamity, Galloping Inferno");
+    for p in [giant, calamity] {
+        clear_summoning_sickness(&mut s, p);
+    }
+    saddle_with(&mut s, calamity, &[giant]);
+    let saddled_mounts = |s: &Scenario| {
+        Observation::for_player(s.game(), PlayerId(0))
+            .agent_permanents
+            .iter()
+            .map(|p| p.saddled_mounts.clone())
+            .filter(|m| !m.is_empty())
+            .collect::<Vec<_>>()
+    };
+    let snapshot = s.snapshot();
+    let live = (snapshot.state_digest().to_owned(), saddled_mounts(&s));
+    assert_eq!(live.1.len(), 1);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    s.restore(&snapshot);
+    assert_eq!(
+        (s.snapshot().state_digest().to_owned(), saddled_mounts(&s)),
+        live
+    );
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, calamity);
+    crate::support::play::resolve_everything(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 3);
 }
 
