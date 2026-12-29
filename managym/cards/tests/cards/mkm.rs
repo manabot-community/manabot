@@ -204,7 +204,7 @@ fn warleaders_call_counts_simultaneous_entries_and_ignores_opposing_ones() {
 fn escape_tunnel_fetches_a_tapped_basic_land() {
     let mut s = five_color_setup(&["Escape Tunnel"]);
     let tunnel = s.force_permanent_on_battlefield(0, "Escape Tunnel");
-    let before = s.battlefield_permanents_named(0, "Forest").len();
+    let before = s.battlefield_permanents_named(0, "Hill Giant").len();
     activate(&mut s, tunnel, 0);
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
@@ -219,7 +219,7 @@ fn escape_tunnel_fetches_a_tapped_basic_land() {
         .filter(|p| p.controller == PlayerId(0) && p.tapped)
         .count();
     assert!(lands >= 1, "the fetched land entered tapped");
-    assert!(s.battlefield_permanents_named(0, "Forest").len() >= before);
+    assert!(s.battlefield_permanents_named(0, "Hill Giant").len() >= before);
 }
 
 /// Escape Tunnel's second ability needs power 2 or less on resolution: a
@@ -1320,7 +1320,7 @@ fn aftermath_analyst_returns_only_your_land_cards_tapped() {
     let theirs = plant_in_graveyard(&mut s, 1, "Island");
     activate(&mut s, analyst, 0);
     resolve_everything(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 2);
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 2);
     assert_eq!(s.battlefield_permanents_named(0, "Mountain").len(), 1);
     for land in s
         .battlefield_permanents_named(0, "Forest")
@@ -3159,7 +3159,10 @@ mod auras_and_lands_part_2 {
         crate::support::play::choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
         settle(&mut s);
         assert!(s.game().state.permanents[land].is_some());
-        assert!(tapped(&s, s.battlefield_permanents_named(0, "Forest")[0]));
+        assert!(tapped(
+            &s,
+            s.battlefield_permanents_named(0, "Hill Giant")[0]
+        ));
         assert!(tapped(&s, land), "enters tapped");
     }
 
@@ -3184,7 +3187,7 @@ mod auras_and_lands_part_2 {
         pass_until(&mut s, ActionSpaceKind::ChooseTarget);
         assert!(s.choose_target(Target::GraveyardCard(forest)));
         settle(&mut s);
-        let back = s.battlefield_permanents_named(0, "Forest");
+        let back = s.battlefield_permanents_named(0, "Hill Giant");
         assert!(back.iter().any(|&p| tapped(&s, p)));
     }
 }
@@ -13321,7 +13324,7 @@ mod disguise_creatures {
         put_onto_battlefield(&mut s, 0, "Forest");
         let (_, kin) = face_down(&mut s, "Flourishing Bloom-Kin");
         let pinned = pin_library_top(&mut s, 0, &["Forest", "Forest"]);
-        let forests = s.battlefield_permanents_named(0, "Forest").len();
+        let forests = s.battlefield_permanents_named(0, "Hill Giant").len();
         let cards = hand(&s, 0).len();
         turn_up(&mut s, "4G");
         crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
@@ -13329,7 +13332,7 @@ mod disguise_creatures {
         crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
         crate::support::play::select_card(&mut s, pinned[1]);
         resolve_everything(&mut s);
-        let on_field = s.battlefield_permanents_named(0, "Forest");
+        let on_field = s.battlefield_permanents_named(0, "Hill Giant");
         assert_eq!(on_field.len(), forests + 1);
         assert_eq!(hand(&s, 0).len(), cards + 1);
         assert_eq!(s.game().characteristics(kin).power, on_field.len() as i32);
@@ -13343,14 +13346,14 @@ mod disguise_creatures {
         put_onto_battlefield(&mut s, 0, "Forest");
         let (_, _kin) = face_down(&mut s, "Flourishing Bloom-Kin");
         let pinned = pin_library_top(&mut s, 0, &["Forest", "Gray Ogre"]);
-        let forests = s.battlefield_permanents_named(0, "Forest").len();
+        let forests = s.battlefield_permanents_named(0, "Hill Giant").len();
         let cards = hand(&s, 0).len();
         turn_up(&mut s, "4G");
         crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
         crate::support::play::select_card(&mut s, pinned[0]);
         resolve_everything(&mut s);
         assert_eq!(
-            s.battlefield_permanents_named(0, "Forest").len(),
+            s.battlefield_permanents_named(0, "Hill Giant").len(),
             forests + 1
         );
         assert_eq!(hand(&s, 0).len(), cards);
@@ -14546,7 +14549,12 @@ mod creatures_part_four {
     /// attacker dies in response (ruling 883adba3c49b).
     #[test]
     fn seasoned_consultant_still_pumps_when_an_attacker_dies_in_response() {
-        let mut s = five_color_setup(&["Seasoned Consultant", "Gray Ogre", "Hill Giant", "Lightning Bolt"]);
+        let mut s = five_color_setup(&[
+            "Seasoned Consultant",
+            "Gray Ogre",
+            "Hill Giant",
+            "Lightning Bolt",
+        ]);
         let consultant = s.force_permanent_on_battlefield(0, "Seasoned Consultant");
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
@@ -14971,7 +14979,8 @@ mod creatures_part_four {
     #[test]
     fn snarling_gorehound_counts_counters_an_entrant_enters_with() {
         for angel in [true, false] {
-            let mut s = five_color_setup(&["Snarling Gorehound", "Ascendant Packleader", "Serra Angel"]);
+            let mut s =
+                five_color_setup(&["Snarling Gorehound", "Ascendant Packleader", "Serra Angel"]);
             if angel {
                 s.force_permanent_on_battlefield(0, "Serra Angel");
             }
@@ -15068,7 +15077,11 @@ mod creatures_part_four {
             game::{force_new_card_in_hand, move_card},
             play::cast_card,
         };
-        let mut s = five_color_setup(&["Sharp-Eyed Rookie", "Sample Collector", "Desperate Measures"]);
+        let mut s = five_color_setup(&[
+            "Sharp-Eyed Rookie",
+            "Sample Collector",
+            "Desperate Measures",
+        ]);
         let rookie = s.force_permanent_on_battlefield(0, "Sharp-Eyed Rookie");
         s.advance_to_active_step(0, StepKind::Main);
         let entrant_card = crate::support::inspect::library_card(&mut s, 0, "Sample Collector");
@@ -15320,6 +15333,115 @@ mod creatures_part_four {
             };
             assert_eq!(zone_of(&s, fuel), Some(expected));
         }
+    }
+
+    /// Surveillance Monitor triggers for any evidence collected, here the
+    /// cost of Tenth District Hero's ability (ruling d6bce79b78dd).
+    #[test]
+    fn surveillance_monitor_triggers_on_evidence_collected_for_any_reason() {
+        use crate::support::game::plant_in_graveyard;
+        let mut s =
+            five_color_setup(&["Surveillance Monitor", "Tenth District Hero", "Serra Angel"]);
+        s.force_permanent_on_battlefield(0, "Surveillance Monitor");
+        let hero = s.force_permanent_on_battlefield(0, "Tenth District Hero");
+        let fuel = plant_in_graveyard(&mut s, 0, "Serra Angel");
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "2W");
+        activate(&mut s, hero, 1);
+        pay_evidence_ability(&mut s, &[fuel]);
+        assert_eq!(s.battlefield_permanents_named(0, "Thopter Token").len(), 1);
+    }
+
+    /// A pump from before the second ability resolves is not overwritten:
+    /// only base-setting effects are (ruling 077a17bbe6e9).
+    #[test]
+    fn tenth_district_hero_keeps_a_pump_that_predates_its_base_setting() {
+        use crate::support::{
+            game::{force_new_card_in_hand, plant_in_graveyard},
+            play::cast_card,
+        };
+        let mut s = five_color_setup(&["Tenth District Hero", "Desperate Measures", "Hill Giant"]);
+        let hero = s.force_permanent_on_battlefield(0, "Tenth District Hero");
+        let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "B");
+        let measures = force_new_card_in_hand(&mut s, 0, "Desperate Measures");
+        cast_card(&mut s, measures);
+        assert!(s.choose_target(Target::Permanent(hero)));
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(hero).pt(), (3, 2));
+        s.set_player_mana_pool(0, "1W");
+        activate(&mut s, hero, 0);
+        pay_evidence_ability(&mut s, &[giant]);
+        assert_eq!(
+            s.game().characteristics(hero).pt(),
+            (5, 3),
+            "4/4 base, +1/-1"
+        );
+    }
+
+    /// The cost reduction cannot take the price below {G}, however much
+    /// toughness you control (ruling d0ae351ff2d7).
+    #[test]
+    fn the_pride_of_hull_clade_never_costs_less_than_one_green() {
+        use crate::support::{game::move_to_hand, play::cast_card};
+        let mut s = five_color_setup(&["The Pride of Hull Clade", "Hill Giant"]);
+        for _ in 0..4 {
+            s.force_permanent_on_battlefield(0, "Hill Giant");
+        }
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let card = move_to_hand(&mut s, "The Pride of Hull Clade");
+        s.set_player_mana_pool(0, "G");
+        cast_card(&mut s, card);
+        pay_rest(&mut s);
+        settle(&mut s);
+        let pride = crate::support::inspect::now(&s, card);
+        assert!(
+            s.game().state.permanent_of(pride).is_some(),
+            "{{G}} suffices"
+        );
+    }
+
+    /// Unyielding Gatekeeper returns nothing, and its former controller
+    /// gets the Detective, if you lost control before the ability resolves
+    /// (ruling 0c31608c97d2).
+    #[test]
+    fn unyielding_gatekeeper_pays_the_current_controller_when_control_was_lost() {
+        use crate::support::{game::force_new_card_in_hand, play::cast_card};
+        let mut s = five_color_setup(&[
+            "Unyielding Gatekeeper",
+            "Hill Giant",
+            "Control Magic",
+            "Disenchant",
+        ]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "2UU");
+        let magic = force_new_card_in_hand(&mut s, 0, "Control Magic");
+        cast_card(&mut s, magic);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        let aura = s.battlefield_permanents_named(0, "Control Magic")[0];
+        cast_face_down(&mut s, "Unyielding Gatekeeper");
+        turn_up(&mut s, "1W");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        s.set_player_mana_pool(0, "1W");
+        let disenchant = force_new_card_in_hand(&mut s, 0, "Disenchant");
+        cast_card(&mut s, disenchant);
+        assert!(s.choose_target(Target::Permanent(aura)));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+        assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Detective Token").len(),
+            1
+        );
     }
 
     /// The Pride of Hull Clade costs {X} less, X being the total toughness
@@ -15659,7 +15781,10 @@ mod creatures_part_four {
                 .collect();
             assert_eq!(required.len(), 1, "seat {seat:?}");
             assert!(
-                required[0].description.as_deref().is_some_and(|d| d.contains("block")),
+                required[0]
+                    .description
+                    .as_deref()
+                    .is_some_and(|d| d.contains("block")),
                 "{:?}",
                 required[0].description
             );
@@ -15682,7 +15807,7 @@ mod yarus_and_vannifar {
         flow::turn::StepKind,
         state::{
             card::Keyword,
-            game_object::{ObjectId, PermanentId, PlayerId},
+            game_object::{ObjectId, PermanentId, PlayerId, Target},
             permanent::CounterKind,
             zone::ZoneType,
         },
@@ -15740,6 +15865,47 @@ mod yarus_and_vannifar {
             .is_empty());
         assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
         assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    }
+
+    /// Two face-down creatures dealing combat damage to the same player draw
+    /// once (ruling 893f2097ab3d).
+    #[test]
+    fn yarus_draws_once_per_player_damaged_by_several_face_down_creatures() {
+        let mut s = board(&["Yarus, Roar of the Old Gods", "Hill Giant", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Yarus, Roar of the Old Gods");
+        let (_, first) = cloak(&mut s, "Hill Giant");
+        let (_, second) = cloak(&mut s, "Gray Ogre");
+        for id in [first, second] {
+            crate::support::game::clear_summoning_sickness(&mut s, id);
+        }
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        crate::support::play::attack_with_group(&mut s, &[first, second]);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    }
+
+    /// A dead face-down creature's card that leaves the graveyard before the
+    /// trigger resolves does not return (ruling 96ab15470416).
+    #[test]
+    fn yarus_returns_nothing_if_the_card_leaves_the_graveyard_first() {
+        let mut s = board(&[
+            "Yarus, Roar of the Old Gods",
+            "Hill Giant",
+            "Lightning Bolt",
+            "Tormod's Crypt",
+        ]);
+        s.force_permanent_on_battlefield(0, "Yarus, Roar of the Old Gods");
+        let crypt = s.force_permanent_on_battlefield(0, "Tormod's Crypt");
+        let (_, id) = cloak(&mut s, "Hill Giant");
+        bolt(&mut s, id);
+        assert_eq!(s.game().state.stack_objects.len(), 1, "Yarus trigger waits");
+        crate::support::play::activate(&mut s, crypt, 0);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+        assert!(s.battlefield_permanents_named(0, "").is_empty());
     }
 
     /// A cloaked instant is not a permanent card: it stays in the graveyard.
