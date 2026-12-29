@@ -258,6 +258,29 @@
     "text_box": "Flash\nFlying\nWhen this creature enters, exile target spell. It becomes plotted. (Its owner may cast it as a sorcery on a later turn without paying its mana cost.)\nSpells your opponents cast from graveyards or from exile cost {2} more to cast."
   },
   {
+    "key": "otj.badlands_revival",
+    "scryfall_id": "8d3ef971-cdd4-410c-97c3-df98e4f02ab2",
+    "name": "Badlands Revival",
+    "mana_cost": "{3}{B}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Creature"},
+          "max": 1
+        },
+        "effects": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}, "max": 1},
+        "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+      }
+    ],
+    "text_box": "Return up to one target creature card from your graveyard to the battlefield. Return up to one target permanent card from your graveyard to your hand."
+  },
+  {
     "key": "otj.bandit_s_haul",
     "scryfall_id": "68b2e74b-933b-4285-963b-dda3a986a914",
     "name": "Bandit's Haul",
@@ -797,6 +820,26 @@
     "text_box": "At the beginning of your end step, if you haven't cast a spell from your hand this turn and this enchantment isn't a creature, it becomes a 3/3 Spirit creature with flying in addition to its other types.\n{2}{U}: Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
   },
   {
+    "key": "otj.eriettes_lullaby",
+    "scryfall_id": "184c18b6-40e2-4f7f-a3bb-49bc695b68ec",
+    "name": "Eriette's Lullaby",
+    "mana_cost": "{1}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "tapped": true,
+          "card_type": "Creature"
+        }
+      },
+      {"effect": "GainLife", "amount": 2}
+    ],
+    "text_box": "Destroy target tapped creature. You gain 2 life."
+  },
+  {
     "key": "otj.eroded_canyon",
     "scryfall_id": "5c9d080f-28d7-41d6-a4e0-5b3e3a5ed770",
     "name": "Eroded Canyon",
@@ -1026,6 +1069,15 @@
     ],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
     "text_box": "This land enters tapped.\nWhen this land enters, it deals 1 damage to target opponent.\n{T}: Add {W} or {B}."
+  },
+  {
+    "key": "otj.form_a_posse",
+    "scryfall_id": "39ee1387-c24e-4a66-8ad6-9afa9c0abcbb",
+    "name": "Form a Posse",
+    "mana_cost": "{X}{W}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "CreateToken", "token": "token.mercenary_1_1_r", "count": "X"}],
+    "text_box": "Create X 1/1 red Mercenary creature tokens with \"{T}: Target creature you control gets +1/+0 until end of turn. Activate only as a sorcery.\""
   },
   {
     "key": "otj.forsaken_miner",
@@ -1300,6 +1352,22 @@
       {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": "X"}
     ],
     "text_box": "Vigilance, trample, haste\nThis creature enters with X +1/+1 counters on it.\nWhen this creature dies, create a number of tapped Treasure tokens equal to its power."
+  },
+  {
+    "key": "otj.hell_to_pay",
+    "scryfall_id": "84ad8ed7-1429-432e-8217-a4db3b97675c",
+    "name": "Hell to Pay",
+    "mana_cost": "{X}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": "X",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      },
+      {"effect": "CreateToken", "token": "token.treasure", "count": "ExcessDamage", "tapped": true}
+    ],
+    "text_box": "Hell to Pay deals X damage to target creature. Create a number of tapped Treasure tokens equal to the amount of excess damage dealt to that creature this way."
   },
   {
     "key": "otj.high_noon",
@@ -1806,6 +1874,29 @@
     "text_box": "Whenever you commit a crime, create a tapped Treasure token. This ability triggers only once each turn. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)\nSacrifice three Treasures: Create a 4/4 red Scorpion Dragon creature token with flying and haste. Activate only as a sorcery."
   },
   {
+    "key": "otj.map_the_frontier",
+    "scryfall_id": "165f4428-e1a1-477d-bd90-138189e88163",
+    "name": "Map the Frontier",
+    "mana_cost": "{3}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {
+          "any_of": [{"supertype": "basic", "card_type": "Land"}, {"subtype": "Desert"}]
+        },
+        "max": 2,
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+          "ShuffleLibrary"
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Search your library for up to two basic land cards and/or Desert cards, put them onto the battlefield tapped, then shuffle."
+  },
+  {
     "key": "otj.mirage_mesa",
     "scryfall_id": "c3d2e816-c06d-4c5d-98fe-c350d8cfab27",
     "name": "Mirage Mesa",
@@ -1912,6 +2003,25 @@
       }
     ],
     "text_box": "This Vehicle has haste as long as you control a Mount.\nWhenever this Vehicle attacks, look at the top card of your library. If it's a land card, you may put it onto the battlefield tapped.\nCrew 2 (Tap any number of creatures you control with total power 2 or more: This Vehicle becomes an artifact creature until end of turn.)"
+  },
+  {
+    "key": "otj.mourners_surprise",
+    "scryfall_id": "980b0b68-7218-49c6-b6bf-022218f3abf4",
+    "name": "Mourner's Surprise",
+    "mana_cost": "{1}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Creature"},
+          "max": 1
+        },
+        "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+      },
+      {"effect": "CreateToken", "token": "token.mercenary_1_1_r", "count": 1}
+    ],
+    "text_box": "Return up to one target creature card from your graveyard to your hand. Create a 1/1 red Mercenary creature token with \"{T}: Target creature you control gets +1/+0 until end of turn. Activate only as a sorcery.\""
   },
   {
     "key": "otj.mystical_tether",

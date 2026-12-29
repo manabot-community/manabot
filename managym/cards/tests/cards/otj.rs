@@ -5065,3 +5065,145 @@ mod oko_the_ringleader {
         assert!(keywords(&s, oko).has(Keyword::Hexproof));
     }
 }
+
+/// Eriette's Lullaby destroys a tapped creature and gains 2 life; an untapped
+/// creature is no legal target (ruling 2024-04-12).
+#[test]
+fn eriettes_lullaby_destroys_only_a_tapped_creature_and_gains_two() {
+    use crate::support::{
+        inspect::card_of,
+        play::{resolve_everything, tap},
+    };
+    let mut s = five_color_setup(&["Eriette's Lullaby", "Gray Ogre", "Craw Wurm"]);
+    let tapped_ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let untapped = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    tap(&mut s, tapped_ogre);
+    let ogre_card = card_of(&s, tapped_ogre);
+    let spell = force_new_card_in_hand(&mut s, 0, "Eriette's Lullaby");
+    cast_card(&mut s, spell);
+    assert!(!s.choose_target(Target::Permanent(untapped)));
+    assert!(s.choose_target(Target::Permanent(tapped_ogre)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+    assert_eq!(s.life(0), 22);
+}
+
+/// X Mercenary tokens; X = 0 creates none.
+#[test]
+fn form_a_posse_creates_x_mercenaries() {
+    use crate::support::play::{choose_mode, resolve_everything};
+    for x in [0usize, 3] {
+        let mut s = five_color_setup(&["Form a Posse"]);
+        let spell = force_new_card_in_hand(&mut s, 0, "Form a Posse");
+        s.set_player_mana_pool(0, &format!("{x}RW"));
+        cast_card(&mut s, spell);
+        choose_mode(&mut s, x);
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Mercenary Token").len(),
+            x
+        );
+    }
+}
+
+/// Map the Frontier puts up to two basic lands and/or Deserts onto the
+/// battlefield tapped, and shuffles even when it finds nothing.
+#[test]
+fn map_the_frontier_fetches_basics_and_deserts_tapped() {
+    use crate::support::{
+        inspect::{offered_cards, tapped},
+        play::{cast, pass_until, settle},
+    };
+    let mut s = five_color_setup(&["Map the Frontier", "Gray Ogre", "Mirage Mesa"]);
+    cast(&mut s, "Map the Frontier");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let name = |s: &Scenario, id: ObjectId| s.game().state[id].name.to_string();
+    let offered = offered_cards(&s);
+    assert!(offered.iter().all(|id| name(&s, *id) != "Gray Ogre"));
+    let mesa = *offered
+        .iter()
+        .find(|id| name(&s, **id) == "Mirage Mesa")
+        .unwrap();
+    let forest = *offered
+        .iter()
+        .find(|id| name(&s, **id) == "Forest")
+        .unwrap();
+    select_card(&mut s, mesa);
+    select_card(&mut s, forest);
+    settle(&mut s);
+    for land in ["Mirage Mesa", "Forest"] {
+        let found: Vec<_> = s.battlefield_permanents_named(0, land);
+        assert!(found.iter().any(|&p| tapped(&s, p)), "{land}");
+    }
+}
+
+/// Mourner's Surprise returns a creature card from your graveyard and still
+/// makes a Mercenary with no target.
+#[test]
+fn mourners_surprise_returns_a_creature_and_makes_a_mercenary() {
+    use crate::support::{game::plant_in_graveyard, play::resolve_everything};
+    let mut s = five_color_setup(&["Mourner's Surprise", "Gray Ogre"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let spell = force_new_card_in_hand(&mut s, 0, "Mourner's Surprise");
+    cast_card(&mut s, spell);
+    target(&mut s, &[Target::GraveyardCard(ogre)]);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Mercenary Token").len(),
+        1
+    );
+
+    let mut s = five_color_setup(&["Mourner's Surprise"]);
+    let spell = force_new_card_in_hand(&mut s, 0, "Mourner's Surprise");
+    cast_card(&mut s, spell);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Mercenary Token").len(),
+        1
+    );
+}
+
+/// Badlands Revival's two independent targets: a creature to the battlefield
+/// and a permanent card to hand.
+#[test]
+fn badlands_revival_returns_one_creature_and_one_permanent() {
+    use crate::support::{game::plant_in_graveyard, play::resolve_everything};
+    let mut s = five_color_setup(&["Badlands Revival", "Gray Ogre", "Forest"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let forest = plant_in_graveyard(&mut s, 0, "Forest");
+    let spell = force_new_card_in_hand(&mut s, 0, "Badlands Revival");
+    cast_card(&mut s, spell);
+    target(
+        &mut s,
+        &[Target::GraveyardCard(ogre), Target::GraveyardCard(forest)],
+    );
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Hand));
+}
+
+/// Hell to Pay: excess damage makes that many tapped Treasures.
+#[test]
+fn hell_to_pay_makes_tapped_treasures_for_excess_damage() {
+    use crate::support::play::{choose_mode, resolve_everything};
+    for (x, treasures) in [(5usize, 3usize), (2, 0)] {
+        let mut s = five_color_setup(&["Hell to Pay", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.set_player_mana_pool(0, &format!("{x}R"));
+        let spell = force_new_card_in_hand(&mut s, 0, "Hell to Pay");
+        cast_card(&mut s, spell);
+        choose_mode(&mut s, x);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_everything(&mut s);
+        let made = s.battlefield_permanents_named(0, "Treasure Token");
+        assert_eq!(made.len(), treasures);
+        assert!(made.iter().all(|&t| crate::support::inspect::tapped(&s, t)));
+    }
+}
