@@ -15116,6 +15116,22 @@ mod creatures_part_four {
         }
     }
 
+    /// A face-down entrant that turned face up before the end step still
+    /// makes Tunnel Tipster grow (ruling 495d5d7f7e24).
+    #[test]
+    fn tunnel_tipster_counts_an_entrant_that_has_since_turned_face_up() {
+        let mut s = five_color_setup(&["Tunnel Tipster", "Undercover Crocodelf"]);
+        let tipster = s.force_permanent_on_battlefield(0, "Tunnel Tipster");
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        cast_face_down(&mut s, "Undercover Crocodelf");
+        turn_up(&mut s, "3GG");
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(counters(&s, tipster), 1);
+    }
+
     /// Sumala Sentry puts a counter on the permanent turned face up and on
     /// itself.
     #[test]
@@ -15403,6 +15419,26 @@ mod creatures_part_four {
             s.game().state.permanent_of(pride).is_some(),
             "{{G}} suffices"
         );
+    }
+
+    /// The Pride's mana value is its printed one on the stack and on the
+    /// battlefield, however much toughness you control (ruling
+    /// 646124b6ca61).
+    #[test]
+    fn the_pride_of_hull_clade_keeps_its_mana_value() {
+        use crate::support::game::move_to_hand;
+        let mana_value = |giants: usize| {
+            let mut s = five_color_setup(&["The Pride of Hull Clade", "Hill Giant"]);
+            for _ in 0..giants {
+                s.force_permanent_on_battlefield(0, "Hill Giant");
+            }
+            s.advance_to_active_step(0, StepKind::Main);
+            s.game_mut().mana_payment[0] = ManaPayment::Auto;
+            let card = move_to_hand(&mut s, "The Pride of Hull Clade");
+            let object = crate::support::inspect::now(&s, card);
+            s.game().state[object].mana_value_with_x(0)
+        };
+        assert_eq!(mana_value(0), mana_value(4));
     }
 
     /// Unyielding Gatekeeper returns nothing, and its former controller
