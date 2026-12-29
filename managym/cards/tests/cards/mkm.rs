@@ -13823,4 +13823,90 @@ mod creatures_part_four {
             "5 toughness leaves {{5}}{{G}}"
         );
     }
+
+    /// A defender Pride can attack the turn it is activated on (ruling
+    /// 6), and the granted draw trigger counts the toughness the creature
+    /// last had if it dies before the trigger resolves (ruling cfdeab6e1291).
+    #[test]
+    fn the_pride_of_hull_clade_grants_attack_and_draws_by_last_known_toughness() {
+        use crate::support::play::activate;
+        let mut s = five_color_setup(&["The Pride of Hull Clade", "Hill Giant", "Lightning Bolt"]);
+        let pride = s.force_permanent_on_battlefield(0, "The Pride of Hull Clade");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        clear_summoning_sickness(&mut s, pride);
+        clear_summoning_sickness(&mut s, giant);
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "2UU");
+        activate(&mut s, pride, 0);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[giant]);
+        let before = s.zone_size(0, ZoneType::Hand);
+        for _ in 0..8 {
+            if !s.game().state.stack_objects.is_empty() {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert_eq!(s.game().state.stack_objects.len(), 1, "draw trigger waits");
+        bolt(&mut s, giant);
+        settle(&mut s);
+        assert!(s.game().state.permanents[giant].is_none(), "giant died");
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before + 3);
+    }
+
+    /// A target creature with defender can attack this turn (ruling 6).
+    #[test]
+    fn the_pride_of_hull_clade_lets_a_defender_attack() {
+        use crate::support::{inspect::tapped, play::activate};
+        let mut s = five_color_setup(&["The Pride of Hull Clade"]);
+        let pride = s.force_permanent_on_battlefield(0, "The Pride of Hull Clade");
+        clear_summoning_sickness(&mut s, pride);
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "2UU");
+        activate(&mut s, pride, 0);
+        assert!(s.choose_target(Target::Permanent(pride)));
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[pride]);
+        assert!(tapped(&s, pride), "defender attacked");
+    }
+
+    /// Exiling an opponent's creature you stole returns it tapped under your
+    /// control (ruling ca3d268dfeab).
+    #[test]
+    fn unyielding_gatekeeper_returns_a_stolen_permanent_under_your_control() {
+        use crate::support::{game::force_new_card_in_hand, inspect::tapped, play::cast_card};
+        let mut s = five_color_setup(&["Unyielding Gatekeeper", "Hill Giant", "Control Magic"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "2UU");
+        let magic = force_new_card_in_hand(&mut s, 0, "Control Magic");
+        cast_card(&mut s, magic);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(
+            s.game().state.permanents[giant]
+                .as_ref()
+                .unwrap()
+                .controller,
+            PlayerId(0)
+        );
+        cast_face_down(&mut s, "Unyielding Gatekeeper");
+        turn_up(&mut s, "1W");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        let back = s.battlefield_permanents_named(0, "Hill Giant");
+        assert_eq!(back.len(), 1, "returns under your control");
+        assert!(tapped(&s, back[0]));
+        assert!(s
+            .battlefield_permanents_named(1, "Detective Token")
+            .is_empty());
+    }
 }
