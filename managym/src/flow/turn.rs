@@ -1258,7 +1258,9 @@ impl TurnState {
 
     /// The Mounts `saddler` saddled this turn.
     pub fn saddled_mounts(&self, saddler: ObjectId) -> impl Iterator<Item = ObjectId> + '_ {
-        let start = self.saddled_this_turn.partition_point(|&(s, _)| s < saddler);
+        let start = self
+            .saddled_this_turn
+            .partition_point(|&(s, _)| s < saddler);
         self.saddled_this_turn[start..]
             .iter()
             .take_while(move |&&(s, _)| s == saddler)

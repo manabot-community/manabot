@@ -6250,6 +6250,48 @@ fn input_projects_crewers_this_turn_when_the_roster_reads_it() {
     }
 }
 
+/// CR 702.171c: the Mounts a creature saddled this turn reach the model as
+/// `saddled` answer edges only when a card in the game reads it (Calamity,
+/// Galloping Inferno), under both frame layouts, and a departed Mount drops out.
+#[test]
+fn input_projects_saddled_mounts_when_the_roster_reads_it() {
+    let player = PlayerId(0);
+    for reads in [false, true] {
+        let mut names = vec!["Gray Ogre", "Gray Ogre"];
+        if reads {
+            names.push("Calamity, Galloping Inferno");
+        }
+        let mut game = priority_fixture_with_decklists(&names, DecklistMode::Open);
+        let mount = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let saddler = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let (mount, saddler) = (
+            game.permanent_object(mount).unwrap(),
+            game.permanent_object(saddler).unwrap(),
+        );
+        game.state.turn.record_saddle(saddler, mount);
+        game.scenario_refresh_priority().unwrap();
+        let obs = Observation::for_player(&game, player);
+        let row = obs
+            .agent_permanents
+            .iter()
+            .find(|row| !row.saddled_mounts.is_empty())
+            .expect("saddler row");
+        assert_eq!(row.saddled_mounts.len(), 1);
+        for card_frames in [false, true] {
+            let input = admitted_input(&game, card_frames);
+            assert_eq!(answers(&input, "saddled").count(), usize::from(reads));
+        }
+        game.move_object(mount, ZoneType::Graveyard);
+        game.scenario_refresh_priority().unwrap();
+        let departed = project(&game).unwrap().admit().unwrap();
+        assert_eq!(answers(&departed, "saddled").count(), 0);
+    }
+}
+
 /// CR 120.2: the damage log reaches the model only when a card in the game
 /// reads it (Ojer Axonil's Temple of Power), under both frame layouts, summed
 /// per (seat, combat, colors) on each seat's node, and a search fork keeps it.

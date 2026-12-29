@@ -1579,6 +1579,14 @@
             "$ref": "#/$defs/RestrictionView"
           }
         },
+        "saddled_mounts": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          }
+        },
         "summoning_sick": {
           "type": "boolean"
         },

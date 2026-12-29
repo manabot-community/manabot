@@ -168,6 +168,8 @@ pub struct PermanentData {
     pub damaged_permanents: Vec<i32>,
     /// The live Vehicles this exact permanent crewed this turn (CR 702.122a).
     pub crewed_vehicles: Vec<i32>,
+    /// The live Mounts this exact permanent saddled this turn (CR 702.171c).
+    pub saddled_mounts: Vec<i32>,
     /// The live permanents this one chose, for its linked abilities (CR 607.2).
     pub chosen_permanents: Vec<i32>,
     pub ability_resolutions: Vec<(usize, u32)>,

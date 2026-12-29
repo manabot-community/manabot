@@ -34,6 +34,7 @@ input_words!(AnswerLabel {
     Controller => field("controller"),
     CountersOnDecline => field("counters_on_decline"),
     Crewed => field("crewed"),
+    Saddled => field("saddled"),
     Damage => field("damage"),
     Damaged => field("damaged"),
     DamagedByController => field("damaged_by_controller"),
