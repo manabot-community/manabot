@@ -4043,3 +4043,20 @@ fn mercenary_token_pump_is_sorcery_speed() {
     s.advance_to_active_step(0, StepKind::BeginningOfCombat);
     assert!(!offered(&s), "not offered at instant speed");
 }
+
+/// The enchanted permanent does not untap during its controller's untap step.
+#[test]
+fn stop_cold_keeps_the_permanent_tapped_through_its_controllers_untap() {
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Stop Cold", "Sol Ring"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.set_player_mana_pool(0, "3U");
+    cast(&mut s, "Stop Cold");
+    assert!(s.choose_target(Target::Permanent(ring)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(crate::support::inspect::tapped(&s, ring));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(crate::support::inspect::tapped(&s, ring), "untapped");
+}
