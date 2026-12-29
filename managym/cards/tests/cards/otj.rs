@@ -3541,20 +3541,70 @@ mod joins_up {
         assert!(lib[..2].iter().all(|o| bottom.contains(o)));
     }
 
-    /// Both players may be targeted at once: each discards a card.
+    /// Both players may be targeted at once. Ruling 2024-04-12: the active
+    /// player chooses first, then the other, and both discard simultaneously.
     #[test]
     fn tinybones_joins_up_discards_for_both_players_when_both_are_targeted() {
-        let mut s = five_color_setup(&["Tinybones Joins Up", "Bear Cub"]);
-        s.force_card_in_hand(0, "Bear Cub");
-        s.force_card_in_hand(1, "Bear Cub");
-        let mine = hand(&s, 0).len();
-        let theirs = hand(&s, 1).len();
+        use crate::support::{
+            game::{clear_hand, force_new_card_in_hand},
+            play::select_card,
+        };
+        use managym::agent::action::ActionSpaceKind;
+        let mut s = five_color_setup(&["Tinybones Joins Up", "Bear Cub", "Gray Ogre"]);
+        clear_hand(&mut s, 0);
+        clear_hand(&mut s, 1);
+        let mine = [
+            force_new_card_in_hand(&mut s, 0, "Bear Cub"),
+            force_new_card_in_hand(&mut s, 0, "Gray Ogre"),
+        ];
+        let theirs = [
+            force_new_card_in_hand(&mut s, 1, "Bear Cub"),
+            force_new_card_in_hand(&mut s, 1, "Gray Ogre"),
+        ];
+        let discard_prompt = |s: &mut Scenario| {
+            for _ in 0..20 {
+                if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+                    return;
+                }
+                s.pass_priority();
+            }
+            panic!("no discard prompt");
+        };
         enter_until_target(&mut s, "Tinybones Joins Up");
         assert!(s.choose_target(Target::Player(PlayerId(0))));
         assert!(s.choose_target(Target::Player(PlayerId(1))));
+        discard_prompt(&mut s);
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        select_card(&mut s, mine[0]);
+        // The second player is asked next; the first discard is not yet made.
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        assert_eq!(hand(&s, 0).len(), 2);
+        select_card(&mut s, theirs[1]);
         settle(&mut s);
-        assert_eq!(hand(&s, 0).len(), mine - 1);
-        assert_eq!(hand(&s, 1).len(), theirs - 1);
+        assert_eq!(hand(&s, 0).len(), 1);
+        assert_eq!(hand(&s, 1).len(), 1);
+        assert_eq!(zone_of(&s, mine[0]), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, theirs[1]), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, mine[1]), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, theirs[0]), Some(ZoneType::Hand));
+    }
+
+    /// Whenever a legendary creature you control enters, each targeted player
+    /// mills a card and loses 1 life.
+    #[test]
+    fn tinybones_joins_up_mills_and_drains_when_a_legendary_creature_enters() {
+        let mut s = five_color_setup(&["Tinybones Joins Up", LEGEND]);
+        s.force_permanent_on_battlefield(0, "Tinybones Joins Up");
+        let library = |s: &Scenario, p: usize| crate::support::inspect::library(s, p).len();
+        enter_until_target(&mut s, LEGEND);
+        let (lib0, lib1) = (library(&s, 0), library(&s, 1));
+        let (life0, life1) = (s.life(0), s.life(1));
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        assert_eq!((library(&s, 0), library(&s, 1)), (lib0 - 1, lib1 - 1));
+        assert_eq!((s.life(0), s.life(1)), (life0 - 1, life1 - 1));
     }
 
     /// Annie makes a legendary creature's triggered ability trigger an
@@ -3680,7 +3730,7 @@ mod oko_the_ringleader {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup, planeswalker_with_loyalty},
         inspect::{counters_of, hand},
-        play::{activate, enter_until_target, settle},
+        play::{activate, cast, enter_until_target, settle},
     };
     use managym::state::{
         game_object::{PlayerId, Target},
@@ -3751,9 +3801,11 @@ mod oko_the_ringleader {
 
     #[test]
     fn two_opposing_targets_commit_one_crime() {
-        let mut s = five_color_setup(&["Tinybones Joins Up", "Oko, the Ringleader"]);
-        enter_until_target(&mut s, "Tinybones Joins Up");
-        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        let mut s = five_color_setup(&["Arc Trail", "Hill Giant", "Oko, the Ringleader"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        s.set_player_mana_pool(0, "1R");
+        cast(&mut s, "Arc Trail");
+        assert!(s.choose_target(Target::Permanent(giant)));
         assert!(s.choose_target(Target::Player(PlayerId(1))));
         settle(&mut s);
         assert_eq!(crimes(&s), 1);
@@ -3809,6 +3861,35 @@ mod oko_the_ringleader {
         assert!(types.is_creature);
         assert!(!types.is_planeswalker);
         assert_eq!(hand(&s, 0).len(), hand_before);
+    }
+
+    /// Ruling 2024-04-12: as a copy Oko has no loyalty abilities, and damage
+    /// dealt to him removes no loyalty counters.
+    #[test]
+    fn a_copied_oko_has_no_loyalty_abilities_and_damage_keeps_his_counters() {
+        use crate::support::{inspect::observed, play::resolve_everything};
+        use managym::{agent::action::Action, flow::turn::StepKind};
+        let mut s = five_color_setup(&["Oko, the Ringleader", "Wall of Omens", "Shock"]);
+        let oko = planeswalker_with_loyalty(&mut s, "Oko, the Ringleader", 3);
+        let wall = s.force_permanent_on_battlefield(0, "Wall of Omens");
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
+            assert!(s.choose_target(Target::Permanent(wall)));
+        }
+        resolve_everything(&mut s);
+        assert!(!observed(&s, oko).characteristics.card_types.is_planeswalker);
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Shock");
+        assert!(s.choose_target(Target::Permanent(oko)));
+        settle(&mut s);
+        assert_eq!(s.game().state.permanents[oko].as_ref().unwrap().damage, 2);
+        assert_eq!(counters_of(&s, oko, CounterKind::Loyalty), 3);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        assert!(!s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ActivateAbility { .. })));
     }
 
     /// Ruling 2024-04-12: becoming a copy of an enters-trigger creature is not
