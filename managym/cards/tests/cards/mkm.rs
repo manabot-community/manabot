@@ -13633,6 +13633,27 @@ mod creatures_part_four {
         }
     }
 
+    /// Exiling your own token ends it: nothing returns and no Detective is
+    /// made (ruling ca3d268dfeab).
+    #[test]
+    fn unyielding_gatekeeper_exiling_your_token_makes_no_detective() {
+        let mut s = five_color_setup(&["Unyielding Gatekeeper", "Sharp-Eyed Rookie", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Sharp-Eyed Rookie");
+        enters(&mut s, 0, "Hill Giant");
+        let clue = s.battlefield_permanents_named(0, "Clue Token")[0];
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        cast_face_down(&mut s, "Unyielding Gatekeeper");
+        turn_up(&mut s, "1W");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(clue)));
+        settle(&mut s);
+        assert_eq!(clues(&s), 0);
+        for seat in [0, 1] {
+            assert!(s.battlefield_permanents_named(seat, "Detective Token").is_empty());
+        }
+    }
+
     /// Surveillance Monitor makes a Thopter when its own enter trigger
     /// collects evidence, and not when the payment is declined.
     #[test]
