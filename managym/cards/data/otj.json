@@ -922,6 +922,53 @@
     "text_box": "Spree (Choose one or more additional costs.)\n+ {1} — Search your library for a basic land card or a Desert card, put it onto the battlefield, then shuffle.\n+ {3} — Create an X/X green Elemental creature token, where X is the number of lands you control."
   },
   {
+    "key": "otj.deadeye_duelist",
+    "scryfall_id": "e9a50b7a-8741-4520-8d45-8e6b128c2628",
+    "name": "Deadeye Duelist",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Assassin"],
+    "power": 1,
+    "toughness": 3,
+    "keywords": ["reach"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": 1,
+            "what": {"select": "Target", "players": "Opponent"}
+          }
+        ]
+      }
+    ],
+    "text_box": "Reach\n{1}, {T}: This creature deals 1 damage to target opponent."
+  },
+  {
+    "key": "otj.deepmuck_desperado",
+    "scryfall_id": "f95ee726-7465-40f8-a954-19b19e636c12",
+    "name": "Deepmuck Desperado",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Homarid", "Mercenary"],
+    "power": 2,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "OnceEachTurn",
+            "condition": {"when": "CommitsCrime", "who": "You"}
+          },
+          "program": [{"effect": "MillCards", "player": "EachOpponent", "count": 3}]
+        }
+      }
+    ],
+    "text_box": "Whenever you commit a crime, each opponent mills three cards. This ability triggers only once each turn. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)"
+  },
+  {
     "key": "otj.demonic_ruckus",
     "scryfall_id": "5b491d11-d00a-4541-8389-2785a455eeee",
     "name": "Demonic Ruckus",
@@ -1016,6 +1063,63 @@
       }
     ],
     "text_box": "Target creature gets -2/-2 until end of turn. It gets an additional -1/-1 until end of turn for each Desert you control."
+  },
+  {
+    "key": "otj.desperate_bloodseeker",
+    "scryfall_id": "a59da027-b5dd-4920-b3a1-9da05fcb1977",
+    "name": "Desperate Bloodseeker",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [{"effect": "MillCards", "player": "Target", "count": 2}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Lifelink\nWhen this creature enters, target player mills two cards. (They put the top two cards of their library into their graveyard.)"
+  },
+  {
+    "key": "otj.discerning_peddler",
+    "scryfall_id": "73b359bf-afd8-439d-a4d2-985db1ad368c",
+    "name": "Discerning Peddler",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Rogue"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {"effect": "Discard"},
+                {
+                  "effect": "If",
+                  "condition": {"if": "CardsThisWayMatch"},
+                  "then": [{"effect": "DrawCards", "count": 1}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, you may discard a card. If you do, draw a card."
   },
   {
     "key": "otj.doc_aurlock_grizzled_genius",
@@ -1564,6 +1668,53 @@
     "text_box": "This creature can't block.\nWhenever you commit a crime, you may pay {B}. If you do, return this card from your graveyard to the battlefield. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)"
   },
   {
+    "key": "otj.freestrider_lookout",
+    "scryfall_id": "32370f05-52a2-405f-b2bb-1b8a9b0b69f8",
+    "name": "Freestrider Lookout",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Rogue"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["reach"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "OnceEachTurn",
+            "condition": {"when": "CommitsCrime", "who": "You"}
+          },
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 5},
+              "predicate": {"card_type": "Land"},
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ],
+              "if_declined": [
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Reach\nWhenever you commit a crime, look at the top five cards of your library. You may put a land card from among them onto the battlefield tapped. Put the rest on the bottom of your library in a random order. This ability triggers only once each turn. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)"
+  },
+  {
     "key": "otj.full_steam_ahead",
     "scryfall_id": "084748d8-7169-4e86-a69c-631c6d7d3a1e",
     "name": "Full Steam Ahead",
@@ -1964,6 +2115,72 @@
     "text_box": "Spree (Choose one or more additional costs.)\n+ {2}{R} — Untap all creatures you control. If it's your combat phase, there is an additional combat phase after this phase.\n+ {2} — Creatures you control get +1/+0 and gain first strike until end of turn.\n+ {R} — Choose target opponent. Whenever a creature you control deals combat damage to that player this turn, create a tapped Treasure token."
   },
   {
+    "key": "otj.hardbristle_bandit",
+    "scryfall_id": "cbe544fb-93b7-4640-b886-cb0b3e437357",
+    "name": "Hardbristle Bandit",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Plant", "Rogue"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "OnceEachTurn",
+            "condition": {"when": "CommitsCrime", "who": "You"}
+          },
+          "program": [{"effect": "Untap", "what": "This"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Add one mana of any color.\nWhenever you commit a crime, untap this creature. This ability triggers only once each turn. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)"
+  },
+  {
+    "key": "otj.harrier_strix",
+    "scryfall_id": "70ca61a9-8938-41bf-bd14-5759f4de6521",
+    "name": "Harrier Strix",
+    "mana_cost": "{U}",
+    "types": ["Creature"],
+    "subtypes": ["Bird"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Tap", "what": {"select": "Target", "zones": ["Battlefield"]}}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}{U}",
+        "effects": [{"effect": "DrawCards", "count": 1}, {"effect": "Discard"}]
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, tap target permanent.\n{2}{U}: Draw a card, then discard a card."
+  },
+  {
     "key": "otj.hell_to_pay",
     "scryfall_id": "84ad8ed7-1429-432e-8217-a4db3b97675c",
     "name": "Hell to Pay",
@@ -1978,6 +2195,73 @@
       {"effect": "CreateToken", "token": "token.treasure", "count": "ExcessDamage", "tapped": true}
     ],
     "text_box": "Hell to Pay deals X damage to target creature. Create a number of tapped Treasure tokens equal to the amount of excess damage dealt to that creature this way."
+  },
+  {
+    "key": "otj.hellspur_brute",
+    "scryfall_id": "3b99db5b-cd13-4e69-98b7-753e72c781f8",
+    "name": "Hellspur Brute",
+    "mana_cost": "{4}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Minotaur", "Mercenary"],
+    "power": 5,
+    "toughness": 4,
+    "keywords": ["trample"],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtypes_any": ["Assassin", "Mercenary", "Pirate", "Rogue", "Warlock"]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Affinity for outlaws (This spell costs {1} less to cast for each Assassin, Mercenary, Pirate, Rogue, and/or Warlock you control.)\nTrample"
+  },
+  {
+    "key": "otj.hellspur_posse_boss",
+    "scryfall_id": "259262b9-f74b-4e71-9c4e-cf18ba2dc3c2",
+    "name": "Hellspur Posse Boss",
+    "mana_cost": "{2}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Lizard", "Rogue"],
+    "power": 2,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.mercenary_1_1_r", "count": 2}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"subtypes_any": ["Assassin", "Mercenary", "Pirate", "Rogue", "Warlock"]},
+            "another": true
+          }
+        },
+        "keywords": ["haste"]
+      }
+    ],
+    "text_box": "Other outlaws you control have haste. (Assassins, Mercenaries, Pirates, Rogues, and Warlocks are outlaws.)\nWhen this creature enters, create two 1/1 red Mercenary creature tokens with \"{T}: Target creature you control gets +1/+0 until end of turn. Activate only as a sorcery.\""
   },
   {
     "key": "otj.high_noon",
@@ -2027,6 +2311,67 @@
     ],
     "statics": [{"Plot": "{1}{R}"}],
     "text_box": "You may discard a card or sacrifice a land. If you do, draw two cards.\nPlot {1}{R} (You may pay {1}{R} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)"
+  },
+  {
+    "key": "otj.holy_cow",
+    "scryfall_id": "90de84c9-941b-4056-8501-ce8a948b9643",
+    "name": "Holy Cow",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Ox", "Angel"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying", "flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "GainLife", "amount": 2}, {"effect": "Scry", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Flash\nFlying\nWhen this creature enters, you gain 2 life and scry 1. (Look at the top card of your library. You may put that card on the bottom.)"
+  },
+  {
+    "key": "otj.honest_rutstein",
+    "scryfall_id": "259ddf66-76af-4857-83c3-c812327a6e23",
+    "name": "Honest Rutstein",
+    "mana_cost": "{1}{B}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warlock"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {"subject": "Spells", "predicate": {"card_type": "Creature"}, "origin": "Any"},
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      }
+    ],
+    "text_box": "When Honest Rutstein enters, return target creature card from your graveyard to your hand.\nCreature spells you cast cost {1} less to cast."
   },
   {
     "key": "otj.insatiable_avarice",

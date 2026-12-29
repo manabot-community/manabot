@@ -2,18 +2,19 @@
 
 use crate::support::{
     game::{
-        clear_summoning_sickness, combat_priority_setup, five_color_setup,
-        five_color_unfunded_setup, force_new_card_in_hand, move_to_hand, pin_top, set_counters,
-        until_end_of_turn, Scenario,
+        clear_hand, clear_summoning_sickness, combat_priority_setup, five_color_setup,
+        five_color_unfunded_setup, force_new_card_in_hand, move_to_hand, pin_top,
+        plant_in_graveyard, set_counters, until_end_of_turn, Scenario,
     },
     inspect::{
-        can_play_land, counters, keywords, now, observed, offered_targets, tapped, top_spell,
-        zone_of,
+        can_play_land, counters, hand, keywords, library, now, observed, offered_cards,
+        offered_targets, permanent_of, tapped, top_spell, zone_of,
     },
     play::{
-        activate, attack_with, cast, cast_card, cast_profile, cast_profiles, castable, choose,
-        enter_and_settle, pay_committed, resolve_top, select_card, settle, settle_answering_may,
-        spend_colorless, tap, target_opponent,
+        activate, attack_with, cast, cast_card, cast_profile, cast_profiles, castable,
+        castable_with_pool, choose, enter_and_settle, enter_until_target, pay_committed,
+        resolve_top, select_card, settle, settle_answering_may, spend_colorless, tap,
+        target_opponent,
     },
 };
 use managym::{
@@ -7487,4 +7488,271 @@ fn one_last_job_attaches_a_reconfigure_equipment_as_a_non_creature() {
         Some(AttachmentTarget::Permanent(card_of(&s, ogre)))
     );
     assert!(!s.game().characteristics(id).types.is_creature());
+}
+
+/// Deadeye Duelist: reach, and `{1}, {T}` pings only opponents.
+#[test]
+fn deadeye_duelist_has_reach_and_pings_an_opponent_for_one() {
+    let mut s = five_color_setup(&["Deadeye Duelist"]);
+    let duelist = s.force_permanent_on_battlefield(0, "Deadeye Duelist");
+    clear_summoning_sickness(&mut s, duelist);
+    assert!(keywords(&s, duelist).has(Keyword::Reach));
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, duelist, 0);
+    assert_eq!(offered_targets(&s), vec![Target::Player(PlayerId(1))]);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 19);
+    s.assert_life(0, 20);
+    assert!(tapped(&s, duelist));
+}
+
+/// CR 700.13: Deepmuck Desperado mills each opponent three on the first crime
+/// each turn only; targeting yourself is no crime.
+#[test]
+fn deepmuck_desperado_mills_three_on_the_first_crime_each_turn_only() {
+    let mut s = five_color_setup(&["Deepmuck Desperado", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Deepmuck Desperado");
+    let bolt = |s: &mut Scenario, who: usize| {
+        s.set_player_mana_pool(0, "R");
+        let id = force_new_card_in_hand(s, 0, "Lightning Bolt");
+        cast_card(s, id);
+        target(s, &[Target::Player(PlayerId(who))]);
+        settle(s);
+    };
+    bolt(&mut s, 0);
+    s.assert_zone_size(1, ZoneType::Graveyard, 0);
+    bolt(&mut s, 1);
+    s.assert_zone_size(1, ZoneType::Graveyard, 3);
+    bolt(&mut s, 1);
+    s.assert_zone_size(1, ZoneType::Graveyard, 3);
+}
+
+/// Desperate Bloodseeker: lifelink, and its entry mills any chosen player two.
+#[test]
+fn desperate_bloodseeker_has_lifelink_and_mills_the_chosen_player_two() {
+    let mut s = five_color_setup(&["Desperate Bloodseeker"]);
+    enter_until_target(&mut s, "Desperate Bloodseeker");
+    assert_eq!(
+        offered_targets(&s).len(),
+        2,
+        "either player may be targeted"
+    );
+    target(&mut s, &[Target::Player(PlayerId(0))]);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Graveyard, 2);
+    s.assert_zone_size(1, ZoneType::Graveyard, 0);
+    let bloodseeker = s.battlefield_permanents_named(0, "Desperate Bloodseeker")[0];
+    assert!(keywords(&s, bloodseeker).has(Keyword::Lifelink));
+}
+
+/// Drive the stack to rest, answering each "you may" with `accept` and
+/// discarding the first offered card.
+fn settle_discarding_when_asked(s: &mut Scenario, accept: bool) {
+    for _ in 0..60 {
+        match s.action_space().kind {
+            ActionSpaceKind::Discard => {
+                let card = offered_cards(s)[0];
+                select_card(s, card);
+            }
+            ActionSpaceKind::Modal => crate::support::play::choose_mode(s, usize::from(!accept)),
+            ActionSpaceKind::Priority
+                if s.game().state.stack_objects.is_empty()
+                    && s.game().state.pending_triggers.is_empty() =>
+            {
+                return
+            }
+            _ => s.pass_priority(),
+        }
+    }
+    panic!("stack did not settle");
+}
+
+/// Discerning Peddler: discarding is optional, and only a discard draws.
+#[test]
+fn discerning_peddler_draws_only_after_an_optional_discard() {
+    for accept in [true, false] {
+        let mut s = five_color_setup(&["Discerning Peddler", "Gray Ogre"]);
+        clear_hand(&mut s, 0);
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        s.set_player_mana_pool(0, "1R");
+        cast(&mut s, "Discerning Peddler");
+        spend_colorless(&mut s);
+        let library_before = library(&s, 0).len();
+        settle_discarding_when_asked(&mut s, accept);
+        assert_eq!(
+            hand(&s, 0).len(),
+            1,
+            "accepting swaps a card; declining keeps it"
+        );
+        assert_eq!(library(&s, 0).len(), library_before - usize::from(accept));
+        s.assert_zone_size(0, ZoneType::Graveyard, usize::from(accept));
+    }
+}
+
+/// Discerning Peddler with an empty hand has nothing to discard and draws nothing.
+#[test]
+fn discerning_peddler_with_an_empty_hand_draws_nothing() {
+    let mut s = five_color_setup(&["Discerning Peddler"]);
+    clear_hand(&mut s, 0);
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Discerning Peddler");
+    spend_colorless(&mut s);
+    let library_before = library(&s, 0).len();
+    resolve_top(&mut s);
+    settle_answering_may(&mut s, true);
+    assert_eq!(library(&s, 0).len(), library_before);
+}
+
+/// Freestrider Lookout: reach; the first crime each turn looks at five, may put
+/// a land onto the battlefield tapped, and bottoms the rest.
+#[test]
+fn freestrider_lookout_puts_a_land_from_the_top_five_onto_the_battlefield_tapped() {
+    let mut s = five_color_setup(&[
+        "Freestrider Lookout",
+        "Lightning Bolt",
+        "Forest",
+        "Gray Ogre",
+    ]);
+    s.game_mut().skip_trivial = false;
+    let lookout = s.force_permanent_on_battlefield(0, "Freestrider Lookout");
+    assert!(keywords(&s, lookout).has(Keyword::Reach));
+    pin_top(
+        &mut s,
+        &["Gray Ogre", "Forest", "Gray Ogre", "Gray Ogre", "Gray Ogre"],
+    );
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    let library_before = library(&s, 0).len();
+    cast_card(&mut s, bolt);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    for _ in 0..20 {
+        if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 1, "only the land is selectable");
+    let forest = offered[0];
+    select_card(&mut s, forest);
+    settle(&mut s);
+    let battlefield_forest = permanent_of(&s, forest).expect("forest entered");
+    assert!(tapped(&s, battlefield_forest));
+    assert_eq!(library(&s, 0).len(), library_before - 1);
+}
+
+/// Hardbristle Bandit: mana of any color, and its first crime each turn untaps it.
+#[test]
+fn hardbristle_bandit_untaps_on_the_first_crime_each_turn() {
+    let mut s = five_color_setup(&["Hardbristle Bandit", "Lightning Bolt"]);
+    let bandit = s.force_permanent_on_battlefield(0, "Hardbristle Bandit");
+    clear_summoning_sickness(&mut s, bandit);
+    tap(&mut s, bandit);
+    assert!(tapped(&s, bandit));
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    settle(&mut s);
+    assert!(!tapped(&s, bandit), "the crime untapped it");
+}
+
+/// Harrier Strix: flying; its entry taps any permanent, tapped or not.
+#[test]
+fn harrier_strix_taps_a_target_permanent_and_loots() {
+    let mut s = five_color_setup(&["Harrier Strix", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enter_until_target(&mut s, "Harrier Strix");
+    assert!(offered_targets(&s).contains(&Target::Permanent(ogre)));
+    target(&mut s, &[Target::Permanent(ogre)]);
+    settle(&mut s);
+    assert!(tapped(&s, ogre));
+    let strix = s.battlefield_permanents_named(0, "Harrier Strix")[0];
+    assert!(keywords(&s, strix).has(Keyword::Flying));
+    clear_summoning_sickness(&mut s, strix);
+    s.set_player_mana_pool(0, "2U");
+    let hand_before = crate::support::inspect::hand(&s, 0).len();
+    activate(&mut s, strix, 0);
+    spend_colorless(&mut s);
+    settle_discarding_when_asked(&mut s, true);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand_before);
+    s.assert_zone_size(0, ZoneType::Graveyard, 1);
+}
+
+/// Hellspur Brute: affinity for outlaws reduces generic cost only.
+#[test]
+fn hellspur_brute_costs_one_less_per_outlaw_but_never_less_than_its_colored_pip() {
+    let mut s = five_color_setup(&[
+        "Hellspur Brute",
+        "Deadeye Duelist",
+        "Discerning Peddler",
+        "Gray Ogre",
+    ]);
+    let brute = force_new_card_in_hand(&mut s, 0, "Hellspur Brute");
+    assert!(!castable_with_pool(&mut s, "3R", brute));
+    s.force_permanent_on_battlefield(0, "Deadeye Duelist");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(
+        castable_with_pool(&mut s, "3R", brute),
+        "one outlaw, one ogre"
+    );
+    assert!(!castable_with_pool(&mut s, "2R", brute));
+    s.force_permanent_on_battlefield(0, "Discerning Peddler");
+    assert!(castable_with_pool(&mut s, "2R", brute));
+    assert!(
+        keywords(&s, s.battlefield_permanents_named(0, "Deadeye Duelist")[0]).has(Keyword::Reach)
+    );
+}
+
+/// Hellspur Posse Boss: two Mercenaries; other outlaws have haste, it doesn't.
+#[test]
+fn hellspur_posse_boss_makes_two_mercenaries_and_hastes_other_outlaws() {
+    let mut s = five_color_setup(&["Hellspur Posse Boss", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    enter_and_settle(&mut s, "Hellspur Posse Boss");
+    let boss = s.battlefield_permanents_named(0, "Hellspur Posse Boss")[0];
+    let mercenaries = s.battlefield_permanents_named(0, MERCENARY);
+    assert_eq!(mercenaries.len(), 2);
+    assert!(mercenaries
+        .iter()
+        .all(|&m| keywords(&s, m).has(Keyword::Haste)));
+    assert!(!keywords(&s, boss).has(Keyword::Haste));
+    assert!(!keywords(&s, ogre).has(Keyword::Haste));
+}
+
+/// Holy Cow: flash and flying; entering gains 2 and scries 1.
+#[test]
+fn holy_cow_flashes_in_and_gains_two_life() {
+    let mut s = five_color_setup(&["Holy Cow"]);
+    enter_and_settle(&mut s, "Holy Cow");
+    s.assert_life(0, 22);
+    let cow = s.battlefield_permanents_named(0, "Holy Cow")[0];
+    assert!(keywords(&s, cow).has(Keyword::Flash));
+    assert!(keywords(&s, cow).has(Keyword::Flying));
+}
+
+/// Honest Rutstein returns only your own creature cards and discounts creature spells by {1}.
+#[test]
+fn honest_rutstein_returns_a_creature_card_and_discounts_creature_spells() {
+    let mut s = five_color_setup(&["Honest Rutstein", "Gray Ogre", "Lightning Bolt", "Holy Cow"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let cow = force_new_card_in_hand(&mut s, 0, "Holy Cow");
+    assert!(!castable_with_pool(&mut s, "1W", cow));
+    enter_until_target(&mut s, "Honest Rutstein");
+    assert_eq!(
+        offered_cards(&s).len() + offered_targets(&s).len(),
+        1,
+        "only the Ogre"
+    );
+    target(&mut s, &[Target::GraveyardCard(ogre)]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+    assert!(
+        castable_with_pool(&mut s, "1W", cow),
+        "creature spell costs {{1}} less"
+    );
 }
