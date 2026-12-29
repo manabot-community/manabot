@@ -725,8 +725,9 @@ impl Game {
 
     /// How many more creatures the defending player could still pay to block,
     /// counting those already declared. Blockers don't tap, so a blocking mana
-    /// creature can pay its own tax. `None` when blocking is untaxed.
-    pub(crate) fn block_budget(&self) -> Option<usize> {
+    /// creature can pay its own tax. `None` when blocking is untaxed; the count
+    /// never exceeds `cap`.
+    pub(crate) fn block_budget(&self, cap: usize) -> Option<usize> {
         let per = self.block_tax()?;
         let defender = self.non_active_player();
         let pool = self.pooled_mana(defender);
@@ -734,8 +735,8 @@ impl Game {
             crate::flow::payment::CostPermissionContext::from_help(Default::default());
         let mut owed = per.clone();
         let mut count = 0;
-        // A cap well above any board; each probe is one payability check.
-        while count < 64 && self.payable_with_help(defender, &pool, &owed, permissions.clone()) {
+        // `cap` is the most creatures that could block; each probe is one payability check.
+        while count < cap && self.payable_with_help(defender, &pool, &owed, permissions) {
             count += 1;
             owed = owed.plus(&per);
         }

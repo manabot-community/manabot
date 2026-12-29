@@ -103,7 +103,7 @@ impl Game {
         // tax excuses every blocking requirement; restrictions still bind, and
         // the payable budget keeps a Menace group from starting unfinishable.
         let budget = self
-            .block_budget()
+            .block_budget(self.declared_blocker_count() + 1 + remaining.len())
             .map(|paid| paid.saturating_sub(self.declared_blocker_count()));
         if budget == Some(0) {
             return vec![None];
@@ -229,9 +229,11 @@ impl Game {
                 &options,
                 (&remaining_rewards, reward(blocker)),
                 company.as_ref(),
+                budget,
             )
         };
-        let mut chosen = if required || company.is_some() {
+        let budgeted = budget.is_some() && rules.iter().any(|r| r.min_blockers > 0);
+        let mut chosen = if required || company.is_some() || budgeted {
             general()
         } else if rules.iter().all(|r| r.min_blockers == 0) {
             let fast = no_minimum_best_choices(
@@ -268,28 +270,6 @@ impl Game {
         };
         if blocker_suppressed && chosen.len() > 1 && chosen.contains(&None) {
             chosen.retain(Option::is_none);
-        }
-        if let Some(budget) = budget {
-            // Groups already started must stay completable within the budget,
-            // and a blocker needing a partner can't be the budget's last.
-            let deficit = |counts: &[usize]| -> usize {
-                counts
-                    .iter()
-                    .zip(&rules)
-                    .filter(|(&n, _)| n > 0)
-                    .map(|(&n, r)| r.min_blockers.saturating_sub(n))
-                    .sum()
-            };
-            chosen.retain(|choice| {
-                let Some(i) = *choice else { return true };
-                let mut next = counts.clone();
-                next[i] += 1;
-                let lone = company.as_ref().is_some_and(|c| !c.committed && c.current);
-                deficit(&next) < budget && !(lone && budget == 1)
-            });
-            if chosen.is_empty() {
-                chosen.push(None);
-            }
         }
         chosen
             .into_iter()
@@ -382,6 +362,7 @@ fn general_best_choices(
     options: &[Option<usize>],
     (remaining_rewards, current_reward): (&[usize], usize),
     company: Option<&Company>,
+    budget: Option<usize>,
 ) -> Vec<Option<usize>> {
     let committed = counts.iter().sum::<usize>();
     let mut counts = counts.to_vec();
@@ -402,6 +383,7 @@ fn general_best_choices(
                 &mut blocked,
                 remaining_rewards,
                 minimum,
+                budget.map(|paid| paid.saturating_sub(usize::from(choice.is_some()))),
             )
         };
         // Either at least two creatures block (possibly different attackers),
@@ -597,8 +579,10 @@ fn block_requirement_bound(
     blocked: &mut [Option<bool>],
     rewards: &[usize],
     min_matched: usize,
+    max_matched: Option<usize>,
 ) -> Option<usize> {
-    if rewards.len() < min_matched {
+    let limit = max_matched.map_or(rewards.len(), |max| max.min(rewards.len()));
+    if limit < min_matched {
         return None;
     }
     let rewards_blockers = rewards.iter().any(|&reward| reward > 0);
@@ -677,7 +661,7 @@ fn block_requirement_bound(
                 break 'groups;
             }
             // Required slots sort first, including any left in this group.
-            if matched == rewards.len() {
+            if matched == limit {
                 if required {
                     return None;
                 }
@@ -716,7 +700,15 @@ fn block_requirement_bound(
     {
         debug_assert_eq!(counts[i], 0);
         blocked[i] = Some(true);
-        let mut best = block_requirement_bound(rules, edges, counts, blocked, rewards, min_matched);
+        let mut best = block_requirement_bound(
+            rules,
+            edges,
+            counts,
+            blocked,
+            rewards,
+            min_matched,
+            max_matched,
+        );
         if best != Some(score / scale) {
             blocked[i] = Some(false);
             best = best.max(block_requirement_bound(
@@ -726,6 +718,7 @@ fn block_requirement_bound(
                 blocked,
                 rewards,
                 min_matched,
+                max_matched,
             ));
         }
         blocked[i] = None;
@@ -890,6 +883,7 @@ mod tests {
                                 &options,
                                 (&rewards[..2], rewards[2]),
                                 Some(&company),
+                                None,
                             );
                             assert_eq!(actual, expected,
                                 "mask={mask} flags={flags} counts={counts:?} alone={alone} rewards={rewards:?}");
@@ -898,6 +892,36 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn block_budget_bounds_cant_block_alone_partner_in_menace_group() {
+        let mut rules = [BlockRequirements::default(); 2];
+        rules[0].min_blockers = 2;
+        // The only partner can block just the Menace attacker.
+        let edges = vec![vec![0], vec![]];
+        let company = Company {
+            committed: false,
+            current: true,
+            remaining: vec![true],
+        };
+        let options = [Some(0), Some(1), None];
+        let choices = |budget| {
+            general_best_choices(
+                &rules,
+                &edges,
+                None,
+                &[0; 2],
+                &options,
+                (&[0], 0),
+                Some(&company),
+                Some(budget),
+            )
+        };
+        // Two payable blocks finish the Menace group.
+        assert_eq!(choices(2), [Some(0), None]);
+        // One payable block can neither finish it nor satisfy CantBlockAlone.
+        assert_eq!(choices(1), [None]);
     }
 
     #[test]
@@ -921,7 +945,8 @@ mod tests {
                 &[0; 5],
                 &options,
                 (&[0; 9], 1),
-                Some(&company)
+                Some(&company),
+                None
             ),
             options[..5]
         );
@@ -934,7 +959,8 @@ mod tests {
                 &[0; 5],
                 &options,
                 (&[0; 9], 1),
-                Some(&company)
+                Some(&company),
+                None
             ),
             [None]
         );
@@ -969,7 +995,8 @@ mod tests {
                 &[0, 0],
                 &[Some(0), Some(1), None],
                 (&[0, 0], 1),
-                Some(&company)
+                Some(&company),
+                None
             ),
             [Some(0)]
         );
@@ -1005,6 +1032,7 @@ mod tests {
                                 &mut [None; 2],
                                 &rewards,
                                 0,
+                                None,
                             ),
                             expected,
                             "edges={mask}, rules={flags}, counts={counts:?}, rewards={rewards:?}"
@@ -1032,6 +1060,7 @@ mod tests {
                 &[Some(2), Some(1), None, Some(0)],
                 (&[1], 0),
                 None,
+                None,
             ),
             [Some(2), None, Some(0)]
         );
@@ -1058,6 +1087,7 @@ mod tests {
                 &mut [None; 2],
                 &[0, 1, 0],
                 0,
+                None,
             ),
             Some(3)
         );
@@ -1079,6 +1109,7 @@ mod tests {
                 &mut [None; 3],
                 &[0, 0, 1],
                 0,
+                None,
             ),
             Some(8)
         );
@@ -1106,6 +1137,7 @@ mod tests {
                         &counts,
                         &options,
                         (&rewards, 0),
+                        None,
                         None,
                     );
                     assert_eq!(
@@ -1196,6 +1228,7 @@ mod tests {
                         &options,
                         (&[0; 3], 0),
                         None,
+                        None,
                     );
                     assert_eq!(
                         fast, slow,
@@ -1221,6 +1254,7 @@ mod tests {
                         &counts,
                         &options,
                         (&[0; 3], 0),
+                        None,
                         None,
                     );
                     assert_eq!(
