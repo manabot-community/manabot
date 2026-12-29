@@ -5286,6 +5286,51 @@ fn smugglers_surprise_mode_zero_mills_four_and_takes_a_milled_creature() {
     }
 }
 
+/// Smuggler's Surprise mode 1: put up to two creature cards from hand onto
+/// the battlefield.
+#[test]
+fn smugglers_surprise_mode_one_puts_two_creatures_from_hand_onto_the_battlefield() {
+    use crate::support::{
+        game::move_to_hand,
+        play::{resolve_top, select_card, settle, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Smuggler's Surprise", "Gray Ogre", "Hill Giant"]);
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    let giant = move_to_hand(&mut s, "Hill Giant");
+    cast_spree(&mut s, "Smuggler's Surprise", "GG7", &[1]);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, ogre);
+    select_card(&mut s, giant);
+    settle(&mut s);
+    assert!(!s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert!(!s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+    assert_ne!(
+        crate::support::inspect::zone_of(&s, crate::support::inspect::now(&s, ogre)),
+        Some(ZoneType::Hand)
+    );
+}
+
+/// Smuggler's Surprise mode 2: creatures with power 4 or greater gain hexproof
+/// and indestructible; smaller creatures do not.
+#[test]
+fn smugglers_surprise_mode_two_protects_only_power_four_or_greater() {
+    use crate::support::play::{resolve_top, settle, spend_colorless};
+    use managym::state::card::Keyword;
+    let mut s = five_color_unfunded_setup(&["Smuggler's Surprise", "Gray Ogre", "Autarch Mammoth"]);
+    let small = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let big = s.force_permanent_on_battlefield(0, "Autarch Mammoth");
+    cast_spree(&mut s, "Smuggler's Surprise", "G2", &[2]);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let kw = crate::support::inspect::keywords(&s, big);
+    assert!(kw.has(Keyword::Hexproof) && kw.has(Keyword::Indestructible));
+    let kw = crate::support::inspect::keywords(&s, small);
+    assert!(!kw.has(Keyword::Hexproof) && !kw.has(Keyword::Indestructible));
+}
+
 /// OTJ Deserts: the nine ping lands, Bucolic Ranch, Conduit Pylons, Mirage
 /// Mesa, and Sandstorm Verge.
 mod deserts {
