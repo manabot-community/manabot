@@ -9167,6 +9167,35 @@ mod karlov_creatures_turn_face_up_counters {
         assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), 16);
     }
 
+    /// CR 616.1: Doubling Season and Conclave Mentor both modify the
+    /// as-turned-face-up counters, so the controller orders them: doubling
+    /// first gives 9, the extra counter first gives 10.
+    #[test]
+    fn competing_counter_modifiers_ask_for_an_order_when_turning_up() {
+        let mut s = board(&["Bubble Smuggler", "Doubling Season", "Conclave Mentor"]);
+        s.force_permanent_on_battlefield(0, "Doubling Season");
+        s.force_permanent_on_battlefield(0, "Conclave Mentor");
+        face_down(&mut s, "Bubble Smuggler");
+        unmask(&mut s, "5U");
+        assert!(matches!(
+            s.game()
+                .state
+                .suspended_decision
+                .as_ref()
+                .map(|d| &d.decision),
+            Some(managym::flow::decision::Decision::OrderReplacement { .. })
+        ));
+        let mut totals = Vec::new();
+        for pick in 0..2 {
+            let mut branch = crate::support::play::fork_stepping(&s, pick);
+            settle(&mut branch);
+            let id = branch.battlefield_permanents_named(0, "Bubble Smuggler")[0];
+            totals.push(counters_of(&branch, id, CounterKind::PlusOnePlusOne));
+        }
+        totals.sort();
+        assert_eq!(totals, [9, 10]);
+    }
+
     /// CR 614.12: a cloaked creature that has lost its abilities (Dress Down)
     /// turns face up without its as-turned-face-up counters.
     #[test]
@@ -9267,7 +9296,7 @@ mod karlov_creatures_turn_face_up_counters {
         settle(&mut s);
         assert!(s.game().state.permanent_of(object).is_none());
         assert_eq!(
-            crate::support::inspect::zone_of(&s, object).or_else(|| None),
+            crate::support::inspect::zone_of(&s, object),
             Some(managym::state::zone::ZoneType::Exile)
         );
     }

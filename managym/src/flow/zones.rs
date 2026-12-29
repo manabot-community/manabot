@@ -2525,23 +2525,24 @@ impl Game {
         object: ObjectId,
         by: PlayerId,
         x: u8,
-    ) -> Result<bool, AgentError> {
+        counters: &mut Vec<ProposedEvent>,
+    ) -> bool {
         let Some(id) = self.state.permanent_of(object) else {
-            return Ok(false);
+            return false;
         };
         // CR 101.2: "can't" beats the special action and any effect.
         if self.has_restriction(id, crate::state::card::Restriction::CantTurnFaceUp) {
-            return Ok(false);
+            return false;
         }
         // CR 701.40g: an instant or sorcery can't be turned face up; it is
         // revealed and stays face down.
         let printed = self.state[object].retained_base().1;
         if self.state[object].is_face_down() && printed.types.is_instant_or_sorcery() {
             self.reveal_cards(&[object]);
-            return Ok(false);
+            return false;
         }
         if !self.state[object].turn_face_up() {
-            return Ok(false);
+            return false;
         }
         // CR 709.5g: turned face up, a Room has both doors locked.
         if self.state[object].copiable_face().is_room_card() {
@@ -2549,7 +2550,7 @@ impl Game {
         }
         self.renew_permanent_timestamp(id);
         self.refresh_control();
-        self.put_turned_face_up_counters(id)?;
+        self.turned_face_up_counters(id, counters);
         super::turn::saturating_bump(
             &mut self
                 .state
@@ -2562,15 +2563,17 @@ impl Game {
             by,
             x,
         });
-        Ok(true)
+        true
     }
 
     /// "As this is turned face up, put counters on it" (CR 614.1c, 708.8):
     /// the face now showing, unless the permanent has lost its abilities
-    /// (CR 614.12). Counter modifiers apply to the placement (CR 122.6).
-    fn put_turned_face_up_counters(&mut self, id: PermanentId) -> Result<(), AgentError> {
+    /// (CR 614.12). Counter modifiers apply to the placement (CR 122.6), so
+    /// the caller runs these events as its frame's batch and a choice among
+    /// competing modifiers suspends it (CR 616.1).
+    fn turned_face_up_counters(&self, id: PermanentId, out: &mut Vec<ProposedEvent>) {
         let Some(permanent) = self.state.permanents[id].as_ref() else {
-            return Ok(());
+            return;
         };
         let (object, controller) = (permanent.object, permanent.controller);
         let printed = self.copiable_printed(object);
@@ -2588,18 +2591,12 @@ impl Game {
             || self
                 .with_layer_board(|board| board.view(id).printed_replacements(printed).is_empty())
         {
-            return Ok(());
+            return;
         }
-        let events: Vec<ProposedEvent> = placements
-            .into_iter()
-            .filter_map(|(kind, count)| {
-                let amount = self.bound_value(&count, controller, Some(object), None);
-                ProposedEvent::put_counters(Affected::Object(object), kind, amount, controller)
-            })
-            .collect();
-        let batch = self.event_batch(EventBinding::None, events);
-        self.complete_immediate_batch(batch)?;
-        Ok(())
+        out.extend(placements.into_iter().filter_map(|(kind, count)| {
+            let amount = self.bound_value(&count, controller, Some(object), None);
+            ProposedEvent::put_counters(Affected::Object(object), kind, amount, controller)
+        }));
     }
 
     /// Install the faces chosen from one layer view. Determine control from

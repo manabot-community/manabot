@@ -4715,13 +4715,15 @@ impl Game {
                 // can't" (CR 701.40g).
                 frame.results_mut().moved.clear();
                 frame.results_mut().moved_from = Default::default();
+                let mut counters = Vec::new();
                 for id in self.selected_permanents(what, frame) {
                     let object = self.live_permanent(id).object;
-                    match self.turn_permanent_face_up(object, frame.actor, 0) {
-                        Ok(true) => frame.results_mut().moved.push(object),
-                        Ok(false) => {}
-                        Err(error) => return Some(Err(error)),
+                    if self.turn_permanent_face_up(object, frame.actor, 0, &mut counters) {
+                        frame.results_mut().moved.push(object);
                     }
+                }
+                if !counters.is_empty() {
+                    frame.batch = Some(self.event_batch(EventBinding::None, counters));
                 }
                 None
             }

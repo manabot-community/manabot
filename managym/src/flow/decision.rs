@@ -3409,12 +3409,19 @@ impl Game {
                 return Ok(None);
             }
             RootCompletion::TurnFaceUp { object, x } => {
-                if self.turn_permanent_face_up(object, frame.actor, x)? {
+                let mut counters = Vec::new();
+                if self.turn_permanent_face_up(object, frame.actor, x, &mut counters) {
                     self.process_game_events();
                 }
                 self.complete_announcement(Announcement::TurnFaceUp);
                 self.state.priority_mut().on_non_pass_action();
-                return Ok(None);
+                if counters.is_empty() {
+                    return Ok(None);
+                }
+                // Competing counter modifiers suspend on this frame (CR 616.1).
+                frame.batch = Some(self.event_batch(EventBinding::None, counters));
+                frame.root = RootCompletion::Continue;
+                return Ok(Some(frame));
             }
             RootCompletion::UnlockDoor { object, door } => {
                 if let Ok(permanent) = self.lookup_current_permanent(object) {
