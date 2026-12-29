@@ -3419,4 +3419,24 @@ mod oko_the_ringleader {
         );
         assert_eq!(s.battlefield_permanents_named(1, "Bear Cub").len(), 1);
     }
+
+    #[test]
+    fn beginning_of_combat_becomes_a_hexproof_copy_of_your_creature() {
+        use crate::support::{
+            inspect::{keywords, observed},
+            play::resolve_everything,
+        };
+        use managym::{flow::turn::StepKind, state::card::Keyword};
+        let mut s = five_color_setup(&["Oko, the Ringleader", "Bear Cub"]);
+        let oko = planeswalker_with_loyalty(&mut s, "Oko, the Ringleader", 3);
+        let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
+            assert!(s.choose_target(Target::Permanent(cub)));
+        }
+        resolve_everything(&mut s);
+        let row = observed(&s, oko);
+        assert_eq!((row.power, row.toughness), (2, 2));
+        assert!(keywords(&s, oko).has(Keyword::Hexproof));
+    }
 }
