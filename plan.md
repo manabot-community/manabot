@@ -325,3 +325,7 @@ _(Populated by `card-implement`, `card-review`, and `compress` with tested commi
 ## Pass 7 log
 - Frantic Scapegoat authored with NO engine change (plan was wrong): `SourceMatches {designation: suspected}` intervening_if + batch ETB `SelectCards from Remembered` + existing `Suspect`/`Unsuspect`. 3 tests in `mod suspect_swap_creatures` (mkm.rs, tail). 29/32 authored. Template: `/tmp/mkm6/batch6.py`.
 - Remaining: Goblin Maskmaker (PrintedTarget.face_down + CastChoices::matches_spell), Fugitive Codebreaker (CostSubject::ThisDisguise in turn_up_mana_costs), Incinerator (CollectEvidenceX; largest); then open witnesses + handoff checks.
+
+## Pass 8 log
+- Goblin Maskmaker authored (30/32): `PrintedTarget.face_down` (predicate.rs) fed by `CastChoices::matches_spell` (profile == FaceDown) and by object path in statics.rs; 3 tests in `mod face_down_spell_discount` (end of mkm.rs) pass. Branch is a creature spell: test must reach PostcombatMain after attacking.
+- Remaining: Fugitive Codebreaker (CostSubject::ThisDisguise in turn_up_mana_costs), Incinerator (CollectEvidenceX; largest); then open witnesses + handoff checks. Deferred: fmt/clippy/wider mkm:: run.
