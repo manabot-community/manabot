@@ -6655,3 +6655,30 @@ fn claim_jumper_does_nothing_without_an_opponent_ahead_on_lands() {
     accept_everything(&mut s);
     assert_eq!(zone_of(&s, plains), Some(ZoneType::Library));
 }
+
+/// Bristlepack Sentry: raising its own power to 4 lets it attack (ruling f7e2cb).
+#[test]
+fn bristlepack_sentry_attacks_when_it_pumps_itself_to_power_four() {
+    use crate::support::{game::clear_summoning_sickness, play::offers_attack};
+    let mut s = five_color_setup(&["Bristlepack Sentry"]);
+    let sentry = s.force_permanent_on_battlefield(0, "Bristlepack Sentry");
+    clear_summoning_sickness(&mut s, sentry);
+    until_end_of_turn(&mut s, sentry, Modification::pump(2, 2));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    assert!(offers_attack(&mut s, sentry));
+}
+
+/// Canyon Crab: casting a spell from hand stops the end-step loot (ruling 78f649).
+#[test]
+fn canyon_crab_does_not_loot_after_a_spell_cast_from_hand() {
+    let mut s = five_color_unfunded_setup(&["Canyon Crab", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Canyon Crab");
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    settle(&mut s);
+    let library = crate::support::inspect::library(&s, 0).len();
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::library(&s, 0).len(), library);
+}
