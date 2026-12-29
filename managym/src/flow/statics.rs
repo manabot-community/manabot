@@ -2758,14 +2758,15 @@ impl Game {
         asker: Asker<'a>,
     ) -> (usize, impl Iterator<Item = &'a RecordedCast> + 'a) {
         let casts = &self.state.turn.casts;
-        let unidentified = if predicate.is_default() {
+        let unrestricted = predicate.is_default();
+        let unidentified = if unrestricted {
             casts.unidentified[seat.0] as usize
         } else {
             0
         };
         let recorded = casts.this_turn[seat.0].iter().filter(move |&&cast| {
             Some(cast.object) != excluded
-                && self.recorded_cast_matches_predicate(cast, predicate, asker)
+                && (unrestricted || self.recorded_cast_matches_predicate(cast, predicate, asker))
         });
         (unidentified, recorded)
     }
@@ -2784,7 +2785,12 @@ impl Game {
             .map(|seat| {
                 let (unidentified, recorded) =
                     self.matching_casts_this_turn(seat, predicate, excluded, asker);
-                unidentified + recorded.count()
+                let count = if excluded.is_none() && predicate.is_default() {
+                    self.state.turn.casts.this_turn[seat.0].len()
+                } else {
+                    recorded.count()
+                };
+                unidentified + count
             })
             .sum()
     }
@@ -4804,15 +4810,29 @@ mod cache_tests {
 
     #[test]
     fn unidentified_casts_count_only_for_unrestricted_spell_queries() {
-        let mut game = opening_game();
+        let players = ["a", "b"].map(|name| PlayerConfig::new(name, [("Shock".into(), 40)].into()));
+        let mut game = Game::new(Vec::from(players), 244, true);
+        let seat = PlayerId(0);
+        let object = game.state.zones.top(ZoneType::Library, seat).unwrap();
+        game.state.record_cast(
+            seat,
+            RecordedCast {
+                object,
+                profile: SpellProfile::Front,
+                outside_hand: false,
+                ordinal: 0,
+            },
+        );
         game.state.turn.casts_mut().unidentified = [2, 0];
-        for (seat, predicate, expected) in [
-            (PlayerId(0), CardPredicate::default(), 2),
-            (PlayerId(1), CardPredicate::default(), 0),
-            (PlayerId(0), CardPredicate::instant_or_sorcery(), 0),
+        for (seat, predicate, excluded, expected) in [
+            (seat, CardPredicate::default(), None, 3),
+            (seat, CardPredicate::default(), Some(object), 2),
+            (PlayerId(1), CardPredicate::default(), None, 0),
+            (seat, CardPredicate::instant_or_sorcery(), None, 1),
+            (seat, CardPredicate::instant_or_sorcery(), Some(object), 0),
         ] {
             assert_eq!(
-                game.spells_cast_this_turn(seat, Actor::You, &predicate, None, Asker::Rules),
+                game.spells_cast_this_turn(seat, Actor::You, &predicate, excluded, Asker::Rules),
                 expected
             );
             assert_eq!(
@@ -4820,7 +4840,7 @@ mod cache_tests {
                     &Condition::CastAnotherThisTurn(predicate),
                     seat,
                     None,
-                    None,
+                    excluded,
                     None,
                 ),
                 expected > 0
