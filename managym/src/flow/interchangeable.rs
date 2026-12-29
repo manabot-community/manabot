@@ -84,8 +84,9 @@ struct ReferenceCensus<'a, 'game> {
     /// A missing storage-slot bit rules out every generation in that slot.
     /// Collisions are resolved against the full object identity.
     watched_slots: u64,
-    /// Large watch lists index all occurrences, including duplicates.
-    by_object: Vec<(ObjectId, usize)>,
+    /// Large lists store one bucket head per watch entry followed by one
+    /// next link per occurrence. Bucket collisions still require an exact ID.
+    slot_chains: Vec<usize>,
     has_perm_watch: bool,
     named_mask: u64,
     overflow: Vec<bool>,
@@ -106,23 +107,20 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
         visible: Option<&'a View<'game>>,
     ) -> Self {
         let watched_slots = watch.iter().fold(0, |bits, id| bits | Self::slot_bit(*id));
-        let mut by_object = Vec::new();
+        let mut slot_chains = Vec::new();
         if watch.len() > FOLD_INLINE {
-            by_object.extend(
-                watch
-                    .iter()
-                    .copied()
-                    .enumerate()
-                    .map(|(slot, object)| (object, slot)),
-            );
-            by_object.sort_unstable();
+            slot_chains.resize(2 * watch.len(), usize::MAX);
+            let (heads, next) = slot_chains.split_at_mut(watch.len());
+            for (i, object) in watch.iter().enumerate() {
+                next[i] = std::mem::replace(&mut heads[object.slot() % watch.len()], i);
+            }
         }
         let mut census = Self {
             game,
             watch,
             visible,
             watched_slots,
-            by_object,
+            slot_chains,
             has_perm_watch,
             named_mask: 0,
             overflow: if watch.len() > 64 {
@@ -171,7 +169,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
         if self.watched_slots & Self::slot_bit(object) == 0 {
             return;
         }
-        if self.by_object.is_empty() {
+        if self.slot_chains.is_empty() {
             for (i, &watched) in self.watch.iter().enumerate() {
                 if watched == object {
                     self.named_mask |= 1u64 << i;
@@ -179,18 +177,17 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             }
             return;
         }
-        let start = self
-            .by_object
-            .partition_point(|&(watched, _)| watched < object);
-        for &(watched, i) in &self.by_object[start..] {
-            if watched != object {
-                break;
+        let (heads, next) = self.slot_chains.split_at(self.watch.len());
+        let mut i = heads[object.slot() % heads.len()];
+        while i != usize::MAX {
+            if self.watch[i] == object {
+                if i < 64 {
+                    self.named_mask |= 1u64 << i;
+                } else {
+                    self.overflow[i - 64] = true;
+                }
             }
-            if i < 64 {
-                self.named_mask |= 1u64 << i;
-            } else {
-                self.overflow[i - 64] = true;
-            }
+            i = next[i];
         }
     }
 
@@ -4124,7 +4121,9 @@ impl Game {
 
         let mut membership: SmallVec<[(usize, usize); FOLD_INLINE]> =
             smallvec![(usize::MAX, usize::MAX); len];
-        let mut watch = WatchList::default();
+        // Each candidate joins at most one group. The census marks every
+        // occurrence when several candidates refer to the same object.
+        let mut watch = SmallVec::<[ObjectId; 16]>::new();
         let mut has_perm_dup = false;
         let mut next_group = 0usize;
 
@@ -4151,9 +4150,11 @@ impl Game {
                         group = next_group;
                         next_group += 1;
                         has_perm_dup |= is_perm;
-                        membership[i] = (group, watch.slot(obj_i));
+                        membership[i] = (group, watch.len());
+                        watch.push(obj_i);
                     }
-                    membership[j] = (group, watch.slot(obj_j));
+                    membership[j] = (group, watch.len());
+                    watch.push(obj_j);
                 }
             }
         };
@@ -4176,12 +4177,11 @@ impl Game {
             group_run(&all[..len]);
         }
 
-        if watch.objects.is_empty() {
+        if watch.is_empty() {
             return None;
         }
 
-        let census =
-            ReferenceCensus::run_with_perm_flag(self, &watch.objects, has_perm_dup, visible);
+        let census = ReferenceCensus::run_with_perm_flag(self, &watch, has_perm_dup, visible);
         if census.all_named() {
             return None;
         }
