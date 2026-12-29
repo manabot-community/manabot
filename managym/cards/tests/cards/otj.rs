@@ -5257,3 +5257,31 @@ fn fleeting_reflection_illegal_second_target_still_grants_hexproof_and_untaps() 
     assert!(crate::support::inspect::keywords(&s, ogre).has(Keyword::Hexproof));
     assert_eq!(crate::support::inspect::observed(&s, ogre).power, 2);
 }
+
+/// Smuggler's Surprise mode 0: mill four, then take up to two creature/land
+/// cards from among them; the rest stay in the graveyard.
+#[test]
+fn smugglers_surprise_mode_zero_mills_four_and_takes_a_milled_creature() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{now, zone_of},
+        play::{resolve_top, select_card, settle, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Smuggler's Surprise", "Gray Ogre", "Hill Giant"]);
+    let top = pin_top(
+        &mut s,
+        &["Gray Ogre", "Hill Giant", "Gray Ogre", "Hill Giant"],
+    );
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast_spree(&mut s, "Smuggler's Surprise", "G2", &[0]);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, top[1]);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    assert_eq!(zone_of(&s, now(&s, top[1])), Some(ZoneType::Hand));
+    for milled in [top[0], top[2], top[3]] {
+        assert_eq!(zone_of(&s, now(&s, milled)), Some(ZoneType::Graveyard));
+    }
+}
