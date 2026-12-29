@@ -25,8 +25,8 @@ use crate::{
     },
     state::{
         ability::{
-            CastFrom, CastWindow, DayNight, Effect, EffectValue, InlineTrigger, LibraryEnd,
-            ObjectSelector, PaymentCost, TriggerCarrier,
+            CastFrom, CastWindow, DayNight, Effect, InlineTrigger, LibraryEnd, ObjectSelector,
+            PaymentCost, TriggerCarrier,
         },
         card::{
             CardDefId, Keyword, PrintedCharacteristics, ReplacementEffect, StaticAbility,
@@ -2598,26 +2598,22 @@ impl Game {
         };
         let (object, controller) = (permanent.object, permanent.controller);
         let printed = self.copiable_printed(object);
-        let placements: Vec<(CounterKind, EffectValue)> = printed
-            .replacement_effects
-            .iter()
-            .filter_map(|effect| match effect {
-                ReplacementEffect::TurnedFaceUpWithCounters { kind, count } => {
-                    Some((*kind, count.clone()))
-                }
-                _ => None,
-            })
-            .collect();
-        if placements.is_empty()
-            || self
-                .with_layer_board(|board| board.view(id).printed_replacements(printed).is_empty())
-        {
+        if printed.replacement_effects.is_empty() {
             return;
         }
-        out.extend(placements.into_iter().filter_map(|(kind, count)| {
-            let amount = self.bound_value(&count, controller, Some(object), None);
-            ProposedEvent::put_counters(Affected::Object(object), kind, amount, controller)
-        }));
+        let replacements =
+            self.with_layer_board(|board| board.view(id).printed_replacements(printed));
+        for effect in replacements {
+            if let ReplacementEffect::TurnedFaceUpWithCounters { kind, count } = effect {
+                let amount = self.bound_value(count, controller, Some(object), None);
+                out.extend(ProposedEvent::put_counters(
+                    Affected::Object(object),
+                    *kind,
+                    amount,
+                    controller,
+                ));
+            }
+        }
     }
 
     /// Install the faces chosen from one layer view. Determine control from

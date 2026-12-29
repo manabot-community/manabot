@@ -2810,18 +2810,8 @@ impl Game {
                 Some(object),
                 Some(object),
             )),
-            // CR 701.59a: every collect evidence cost exiles its own cards,
-            // so the graveyard must hold the total of all their thresholds.
             CostComponent::CollectEvidence { .. } => Some(GraveyardExile::evidence(
-                extra
-                    .iter()
-                    .map(|component| match component {
-                        CostComponent::CollectEvidence {
-                            min_value, value, ..
-                        } => min_value.saturating_sub(*value),
-                        _ => 0,
-                    })
-                    .fold(0, u16::saturating_add),
+                CostComponent::evidence_needed(extra)?,
                 Some(object),
                 Some(object),
             )),
@@ -6075,75 +6065,6 @@ impl Game {
     ) -> impl Iterator<Item = i32> + 'a {
         self.legal_activation_announcements(player, source, ability_index, ability, 0..=i32::MAX)
             .map(|(x, _)| x)
-    }
-
-    /// Whether turning `object` face up announces X (CR 107.3, 702.37e).
-    pub(crate) fn turn_up_announces_x(&self, object: ObjectId) -> bool {
-        self.turn_up_mana_costs(object).any(|cost| cost.x > 0)
-    }
-
-    /// The values of X whose turn-up cost the player can pay.
-    pub(super) fn legal_turn_up_x_values(
-        &self,
-        player: PlayerId,
-        object: ObjectId,
-    ) -> impl Iterator<Item = u8> + '_ {
-        (0..=u8::MAX).take_while(move |&x| self.can_pay_turn_up_x(player, object, x))
-    }
-
-    fn can_pay_turn_up_x(&self, player: PlayerId, object: ObjectId, x: u8) -> bool {
-        // Only a cost with {X} takes the announced value; a cloaked card's
-        // plain mana cost (CR 701.58a) is the same payment at every X.
-        self.turn_up_mana_costs(object).any(|cost| {
-            if cost.x == 0 && x > 0 {
-                return false;
-            }
-            let cost = cost.with_x(x);
-            self.can_pay_mana_cost(player, &cost)
-                || self.offers_life_for_mana(player, &cost)
-                    && self.can_pay_with_mana_abilities(player, &cost, None)
-        })
-    }
-
-    pub(crate) fn choose_turn_up_x_action(
-        &mut self,
-        player: PlayerId,
-        x: usize,
-    ) -> Result<(), AgentError> {
-        let Some(PendingChoice::TurnFaceUpX {
-            player: chooser,
-            object,
-        }) = self.pending_choice
-        else {
-            return Err(AgentError("no value of X is pending".into()));
-        };
-        let x = u8::try_from(x).map_err(|_| AgentError("illegal value of X".into()))?;
-        if chooser != player || !self.can_pay_turn_up_x(player, object, x) {
-            return Err(AgentError("illegal value of X".into()));
-        }
-        // A cost without {X} cannot pay an announced X > 0 (CR 107.3).
-        let mut costs: Vec<_> = self
-            .turn_up_mana_costs(object)
-            .filter(|cost| x == 0 || cost.x > 0)
-            .map(|cost| CostComponent::mana(cost.with_x(x)))
-            .collect();
-        let cost = match costs.len() {
-            0 => return Err(AgentError("no turn-up cost".into())),
-            1 => costs.remove(0),
-            _ => CostComponent::AnyOf(costs.into_iter().map(|cost| vec![cost]).collect()),
-        };
-        self.pending_choice = None;
-        self.suspend_special_action_payment(
-            player,
-            object,
-            cost,
-            RootCompletion::TurnFaceUp {
-                object,
-                x,
-                turned: false,
-            },
-        );
-        Ok(())
     }
 
     pub(crate) fn choose_activation_x_action(

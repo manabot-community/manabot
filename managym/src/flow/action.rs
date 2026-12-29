@@ -2258,15 +2258,78 @@ impl Game {
         }
     }
 
-    /// The cost of turning `object` face up, as one payment: a choice when
-    /// two rules each allow it.
-    pub(crate) fn turn_up_cost(&self, object: ObjectId) -> Option<CostComponent> {
-        let mut costs = self.turn_up_mana_costs(object).map(CostComponent::mana);
-        let first = costs.next()?;
-        Some(match costs.next() {
-            None => first,
-            Some(second) => CostComponent::AnyOf(vec![vec![first], vec![second]]),
+    // CR 107.3: a cloaked creature's fixed mana cost cannot pay a positive
+    // X announced for its disguise cost.
+    fn turn_up_costs_at(&self, object: ObjectId, x: u8) -> impl Iterator<Item = ManaCost> + '_ {
+        self.turn_up_mana_costs(object)
+            .filter(move |cost| x == 0 || cost.x > 0)
+            .map(move |mut cost| {
+                cost.announce_x(x);
+                cost
+            })
+    }
+
+    fn can_pay_turn_up_x(&self, player: PlayerId, object: ObjectId, x: u8) -> bool {
+        self.turn_up_costs_at(object, x).any(|cost| {
+            self.can_pay_mana_cost(player, &cost)
+                || self.offers_life_for_mana(player, &cost)
+                    && self.can_pay_with_mana_abilities(player, &cost, None)
         })
+    }
+
+    /// The values of X whose turn-up cost the player can pay.
+    fn legal_turn_up_x_values(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+    ) -> impl Iterator<Item = u8> + '_ {
+        (0..=u8::MAX).take_while(move |&x| self.can_pay_turn_up_x(player, object, x))
+    }
+
+    fn choose_turn_up_x_action(&mut self, player: PlayerId, x: usize) -> Result<(), AgentError> {
+        let Some(PendingChoice::TurnFaceUpX {
+            player: chooser,
+            object,
+        }) = self.pending_choice
+        else {
+            return Err(AgentError("no value of X is pending".into()));
+        };
+        let x = u8::try_from(x).map_err(|_| AgentError("illegal value of X".into()))?;
+        if chooser != player || !self.can_pay_turn_up_x(player, object, x) {
+            return Err(AgentError("illegal value of X".into()));
+        }
+        self.pay_turn_up_cost(player, object, x)?;
+        self.pending_choice = None;
+        Ok(())
+    }
+
+    fn pay_turn_up_cost(
+        &mut self,
+        player: PlayerId,
+        object: ObjectId,
+        x: u8,
+    ) -> Result<(), AgentError> {
+        let cost = {
+            let mut costs = self.turn_up_costs_at(object, x).map(CostComponent::mana);
+            let first = costs
+                .next()
+                .ok_or_else(|| AgentError("no turn-up cost".into()))?;
+            match costs.next() {
+                None => first,
+                Some(second) => CostComponent::AnyOf(vec![vec![first], vec![second]]),
+            }
+        };
+        self.suspend_special_action_payment(
+            player,
+            object,
+            cost,
+            super::decision::RootCompletion::TurnFaceUp {
+                object,
+                x,
+                turned: false,
+            },
+        );
+        Ok(())
     }
 
     fn append_priority_activations(
@@ -2307,12 +2370,7 @@ impl Game {
                     permanent_id,
                     crate::state::card::Restriction::CantTurnFaceUp,
                 )
-                && self.turn_up_mana_costs(permanent.object).any(|cost| {
-                    let cost = cost.with_x(0);
-                    self.can_pay_mana_cost(player, &cost)
-                        || self.offers_life_for_mana(player, &cost)
-                            && self.can_pay_with_mana_abilities(player, &cost, None)
-                })
+                && self.can_pay_turn_up_x(player, permanent.object, 0)
             {
                 actions.push(Action::TurnFaceUp {
                     player,
@@ -3171,7 +3229,6 @@ impl Game {
                 }
             }
             Action::TurnFaceUp { player, object } => {
-                use super::decision::RootCompletion;
                 if self.state.zones.holder_in(*object, ZoneType::Command) == Some(*player) {
                     if self.state.priority.holder != *player
                         || !self.hidden_agenda(*object, *player)
@@ -3204,29 +3261,17 @@ impl Game {
                 {
                     return Err(AgentError("it can't be turned face up".into()));
                 }
-                let cost = self
-                    .turn_up_cost(*object)
-                    .ok_or_else(|| AgentError("no turn-up cost".into()))?;
-                if self.turn_up_announces_x(*object) {
-                    return self.announce(super::knowledge::Announcement::TurnFaceUp, |game| {
+                self.announce(super::knowledge::Announcement::TurnFaceUp, |game| {
+                    if game.turn_up_mana_costs(*object).any(|cost| cost.x > 0) {
                         game.pending_choice = Some(PendingChoice::TurnFaceUpX {
                             player: *player,
                             object: *object,
                         });
                         Ok(())
-                    });
-                }
-                self.begin_special_action_payment(
-                    *player,
-                    *object,
-                    cost,
-                    super::knowledge::Announcement::TurnFaceUp,
-                    RootCompletion::TurnFaceUp {
-                        object: *object,
-                        x: 0,
-                        turned: false,
-                    },
-                )
+                    } else {
+                        game.pay_turn_up_cost(*player, *object, 0)
+                    }
+                })
             }
             Action::UnlockDoor { .. } | Action::LockDoor { .. }
                 if self.state.suspended_decision.is_some() =>
