@@ -10132,6 +10132,16 @@ mod face_down_spell_discount {
         assert!(face_down_castable(&mut s, "1"));
     }
 
+    /// CR 514.2: the discount lasts until end of turn, so it is gone next turn.
+    #[test]
+    fn goblin_maskmaker_discount_ends_at_cleanup() {
+        let mut s = five_color_setup(&[MASKMAKER, BRANCH]);
+        attack_with_maskmakers(&mut s, 1);
+        assert!(face_down_castable(&mut s, "2"));
+        crate::support::play::next_precombat_main_of(&mut s, 0);
+        assert!(!face_down_castable(&mut s, "2"));
+    }
+
     #[test]
     fn goblin_maskmaker_does_not_discount_the_face_up_cast() {
         let mut s = five_color_setup(&[MASKMAKER, "Hill Giant"]);
