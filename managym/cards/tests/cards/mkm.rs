@@ -12340,6 +12340,30 @@ mod lamplight_phoenix {
         assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Graveyard));
     }
 
+    /// Ruling: if Phoenix leaves the graveyard while its trigger is on the stack, the cost
+    /// cannot be paid (CR 118.3), so nothing is offered and it stays exiled.
+    #[test]
+    fn exiled_in_response_it_cannot_return() {
+        let mut s = board(&["Lamplight Phoenix", "Hill Giant"]);
+        let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        let perm = s.force_permanent_on_battlefield(0, "Lamplight Phoenix");
+        let phoenix = s.game().permanent_object(perm).unwrap();
+        move_card(&mut s, phoenix, ZoneType::Graveyard);
+        for _ in 0..4 {
+            if !s.game().state.stack_objects.is_empty() {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert!(!s.game().state.stack_objects.is_empty(), "dies trigger on stack");
+        move_card(&mut s, phoenix, ZoneType::Exile);
+        settle(&mut s);
+        assert!(!offers_payment(&s));
+        assert_eq!(zone_of(&s, phoenix), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+        assert!(s.battlefield_permanents_named(0, "Lamplight Phoenix").is_empty());
+    }
+
     /// Ruling 4c2a8dff1249 / CR 701.59a: Phoenix is exiled as part of the same cost, so it
     /// cannot count toward its own evidence.
     #[test]
