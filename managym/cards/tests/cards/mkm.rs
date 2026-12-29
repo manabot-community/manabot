@@ -10778,6 +10778,30 @@ mod part_two_witnesses {
         );
     }
 
+    /// CR 608.2b: with both targets illegal the ability fizzles; the Weaver's
+    /// controller gains no life and no counters land.
+    #[test]
+    fn glint_weaver_fizzles_when_both_targets_become_illegal() {
+        use crate::support::{game::move_card, inspect::card_of, play::enter_until_target};
+        let mut s = five_color_setup(&[
+            "Glint Weaver",
+            "Izoni, Center of the Web",
+            "Novice Inspector",
+        ]);
+        let big = put_onto_battlefield(&mut s, 0, "Izoni, Center of the Web");
+        let small = put_onto_battlefield(&mut s, 0, "Novice Inspector");
+        let (big_card, small_card) = (card_of(&s, big), card_of(&s, small));
+        let life = s.life(0);
+        enter_until_target(&mut s, "Glint Weaver");
+        assert!(s.choose_target(Target::Permanent(big)));
+        assert!(s.choose_target(Target::Permanent(small)));
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        move_card(&mut s, big_card, ZoneType::Graveyard);
+        move_card(&mut s, small_card, ZoneType::Graveyard);
+        resolve_everything(&mut s);
+        assert_eq!(s.life(0), life, "a fizzled ability gains no life");
+    }
+
     /// Ruling 2050bc65b821: if Hedge Whisperer leaves before its ability
     /// resolves, the land does not become a creature.
     #[test]
