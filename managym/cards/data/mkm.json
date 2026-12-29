@@ -4766,6 +4766,63 @@
     "text_box": "Haste\n{T}, Sacrifice an artifact: Put a +1/+1 counter on each Goblin you control.\nWhenever an artifact is put into a graveyard from the battlefield, you may pay {R}. If you do, create a 1/1 red Goblin creature token. It gains haste until end of turn."
   },
   {
+    "key": "mkm.krenko_s_buzzcrusher",
+    "scryfall_id": "0edcda2a-071b-40c5-9fb3-8a4ff87ca00e",
+    "name": "Krenko's Buzzcrusher",
+    "mana_cost": "{2}{R}{R}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Insect", "Thopter"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying", "trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "EachPlayerChooses",
+              "from": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "none_of": [{"supertype": "basic"}],
+                  "card_type": "Land"
+                }
+              },
+              "own": true,
+              "chooser": "EachPlayer",
+              "by_you": true,
+              "min": 0,
+              "max": 1,
+              "effects": [
+                {"effect": "Destroy", "what": "Selected"},
+                {
+                  "effect": "ForPlayer",
+                  "player": {"ControllerOf": "Moved"},
+                  "effects": [
+                    {
+                      "effect": "SelectCards",
+                      "from": {"Zone": "Library"},
+                      "predicate": {"supertype": "basic", "card_type": "Land"},
+                      "max": 1,
+                      "effects": [
+                        {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                        "ShuffleLibrary"
+                      ],
+                      "if_declined": ["ShuffleLibrary"]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying, trample\nWhen this creature enters, for each player, destroy up to one nonbasic land that player controls. For each land destroyed this way, its controller may search their library for a basic land card, put it onto the battlefield tapped, then shuffle."
+  },
+  {
     "key": "mkm.krovod_haunch",
     "scryfall_id": "f663cd86-39e6-467b-85b7-dd27536251a6",
     "name": "Krovod Haunch",

@@ -3452,6 +3452,17 @@ impl Game {
                 });
                 return Some(seats.into_iter().flatten());
             }
+            PlayerSelector::ControllerOf(what) => {
+                let frame = frame?;
+                let controlled = self.select(what, frame);
+                let seats = both().map(|seat| {
+                    controlled
+                        .iter()
+                        .any(|object| self.object_controller(*object, frame) == Some(seat))
+                        .then_some(seat)
+                });
+                return Some(seats.into_iter().flatten());
+            }
             PlayerSelector::ControlsMost(predicate) => {
                 let frame = frame?;
                 let counts = both().map(|seat| {
@@ -3493,6 +3504,26 @@ impl Game {
                     .objects
                     .provenance(object)
                     .map(|(_, owner, _)| owner)
+            })
+    }
+
+    /// The controller of `object` as it is or last existed (CR 108.4,
+    /// 608.2h): a permanent or spell now, else the battlefield record of a
+    /// departure this frame moved (a moved card keeps its slot).
+    fn object_controller(&self, object: ObjectId, frame: &Frame) -> Option<PlayerId> {
+        if let Ok(permanent) = self.lookup_current_permanent(object) {
+            return Some(self.live_permanent(permanent).controller);
+        }
+        self.spell_info(object)
+            .map(|spell| spell.controller)
+            .or_else(|| self.object_lki(object).map(|lki| lki.controller))
+            .or_else(|| {
+                frame
+                    .results()
+                    .moved_from
+                    .iter()
+                    .filter_map(|departure| self.object_lki(departure.object))
+                    .find_map(|lki| (lki.object.slot() == object.slot()).then_some(lki.controller))
             })
     }
 

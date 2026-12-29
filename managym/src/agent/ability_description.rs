@@ -2932,6 +2932,12 @@ fn player_description(triggering: TriggerText, player: &PlayerSelector) -> Strin
                 possessive(&selector_description(triggering, what))
             )
         }
+        PlayerSelector::ControllerOf(what) => {
+            format!(
+                "{} controller",
+                possessive(&selector_description(triggering, what))
+            )
+        }
     }
 }
 

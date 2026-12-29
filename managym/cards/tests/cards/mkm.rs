@@ -11964,3 +11964,78 @@ mod lumbering_laundry {
         assert!(opponent_row_keys(&s, 0).iter().all(|key| *key == -1));
     }
 }
+
+/// Krenko's Buzzcrusher: "for each player, destroy up to one nonbasic land
+/// that player controls. For each land destroyed this way, its controller may
+/// search their library for a basic land card, put it onto the battlefield
+/// tapped, then shuffle." The choice is the controller's and is not a target
+/// (ruling 0b6c221bea0d).
+mod krenko_s_buzzcrusher {
+    use super::board;
+    use crate::support::{
+        game::pin_library_top,
+        inspect::{tapped, zone_of},
+        play::{cast, choose, resolve_top, select_card, settle},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+
+    fn decline(s: &mut crate::support::game::Scenario) {
+        choose(s, |a| matches!(a, Action::Decline { .. }));
+    }
+
+    #[test]
+    fn only_the_chosen_land_dies_and_only_its_controller_searches() {
+        let mut s = board(&[
+            "Krenko's Buzzcrusher",
+            "Thundering Falls",
+            "Thundering Falls",
+        ]);
+        let mine = s.force_permanent_on_battlefield(0, "Thundering Falls");
+        let theirs = s.force_permanent_on_battlefield(1, "Thundering Falls");
+        let mine_card = s.game().permanent_object(mine).unwrap();
+        let their_card = s.game().permanent_object(theirs).unwrap();
+        let mountain = pin_library_top(&mut s, 1, &["Mountain"])[0];
+        let forest = pin_library_top(&mut s, 0, &["Forest"])[0];
+        cast(&mut s, "Krenko's Buzzcrusher");
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        // Seat 0 chooses for itself first (none), then for the opponent.
+        decline(&mut s);
+        select_card(&mut s, their_card);
+        assert_eq!(s.action_space().player.map(|p| p.0), Some(1));
+        select_card(&mut s, mountain);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, their_card), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, mine_card), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, mountain), Some(ZoneType::Battlefield));
+        assert!(tapped(&s, s.battlefield_permanents_named(1, "Mountain")[0]));
+        assert_eq!(zone_of(&s, forest), Some(ZoneType::Library));
+    }
+
+    #[test]
+    fn each_destroyed_lands_controller_may_decline_to_search() {
+        let mut s = board(&[
+            "Krenko's Buzzcrusher",
+            "Thundering Falls",
+            "Thundering Falls",
+        ]);
+        let mine = s.force_permanent_on_battlefield(0, "Thundering Falls");
+        let theirs = s.force_permanent_on_battlefield(1, "Thundering Falls");
+        let mine_card = s.game().permanent_object(mine).unwrap();
+        let their_card = s.game().permanent_object(theirs).unwrap();
+        let mountain = pin_library_top(&mut s, 1, &["Mountain"])[0];
+        let forest = pin_library_top(&mut s, 0, &["Forest"])[0];
+        cast(&mut s, "Krenko's Buzzcrusher");
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        select_card(&mut s, mine_card);
+        select_card(&mut s, their_card);
+        select_card(&mut s, forest);
+        decline(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, mine_card), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, their_card), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, forest), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, mountain), Some(ZoneType::Library));
+    }
+}
