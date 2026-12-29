@@ -2733,6 +2733,9 @@ pub enum TurnCount {
     PermanentsSacrificed,
     /// Spells cast (CR 601), excluding copies put directly on the stack.
     SpellsCast,
+    /// Spells cast from the player's hand (CR 601.2a), excluding copies put
+    /// directly on the stack and spells cast from any other zone.
+    SpellsCastFromHand,
     /// +1/+1 counters the player put on creatures (CR 122.6), including
     /// counters a creature entered with.
     PlusOneCountersPutOnCreatures,

@@ -1450,7 +1450,7 @@ fn turn_history_at_least_text(
         _ => "that player's",
     };
     let clause = match count {
-        TurnCount::SpellsCast => return None,
+        TurnCount::SpellsCast | TurnCount::SpellsCastFromHand => return None,
         TurnCount::LifeGained => format!("{subject} gained {}", amount("life", "life")),
         TurnCount::LifeLost => format!("{subject} lost {}", amount("life", "life")),
         TurnCount::DamageTaken | TurnCount::CombatDamageTaken | TurnCount::NoncombatDamageTaken => {
@@ -3778,6 +3778,9 @@ fn turn_history_description(
                 format!("the number of distinct spell counts for {player} {when}")
             }
         },
+        TurnCount::SpellsCastFromHand => {
+            format!("the number of spells cast from hand by {player} {when}")
+        }
         TurnCount::CreaturesDied if this_turn_sum && *who == PlayerSelector::EachPlayer => {
             "the number of creatures that died this turn".into()
         }

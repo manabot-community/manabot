@@ -386,7 +386,7 @@ pub struct PlayerTurnHistory {
 impl PlayerTurnHistory {
     fn count(&self, count: TurnCount) -> Option<u32> {
         Some(match count {
-            TurnCount::SpellsCast => return None,
+            TurnCount::SpellsCast | TurnCount::SpellsCastFromHand => return None,
             TurnCount::LifeGained => self.life_gained,
             TurnCount::LifeLost => self.life_lost,
             TurnCount::LoyaltyActivations => u32::from(self.loyalty_abilities_activated),
@@ -1043,6 +1043,13 @@ impl TurnState {
                     .map_or(0, |last| last.unidentified[player.0]),
             };
             return unidentified.saturating_add(self.casts_for(player, turn).len() as u32);
+        }
+        if count == TurnCount::SpellsCastFromHand {
+            return self
+                .casts_for(player, turn)
+                .iter()
+                .filter(|cast| !cast.outside_hand)
+                .count() as u32;
         }
         self.histories(turn)
             .and_then(|histories| histories[player.0].count(count))

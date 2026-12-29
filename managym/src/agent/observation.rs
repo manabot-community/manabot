@@ -207,6 +207,9 @@ pub struct PlayerData {
     /// Spells this player cast this turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub spells_cast: u32,
+    /// Spells this player cast this turn from their hand (CR 601.2a).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub spells_cast_from_hand: u32,
     /// Spells this player cast during the preceding turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub spells_cast_last_turn: u32,
@@ -2213,6 +2216,11 @@ impl Observation {
                 HistoryTurn::ThisTurn,
                 TurnCount::SpellsCast,
             ),
+            spells_cast_from_hand: game.state.turn.count(
+                player,
+                HistoryTurn::ThisTurn,
+                TurnCount::SpellsCastFromHand,
+            ),
             spells_cast_last_turn: game.state.turn.count(
                 player,
                 HistoryTurn::LastTurn,
@@ -2734,6 +2742,14 @@ impl Observation {
             face_down,
             dealt_damage_this_turn: permanent.history.taken_this_turn(),
             damage_received_this_turn: turn.damage_received_by(permanent.object),
+            crewers_this_turn: if game
+                .history_reads()
+                .reads(crate::flow::history_reads::HistoryMask::CREWED)
+            {
+                turn.crewers_of(permanent.object)
+            } else {
+                0
+            },
             has_dealt_damage: permanent.history.dealt_damage(),
             has_dealt_damage_this_turn: permanent.history.dealt_this_turn(),
             tapped_this_turn: permanent.history.tapped_this_turn(),

@@ -407,6 +407,7 @@ fn player_history(
     count!(ArtifactsDied);
     count!(CreatureCardsPutIntoGraveyard);
     count!(SpellsCast);
+    count!(SpellsCastFromHand);
 
     for (fact, enabled, spelling) in [
         (Attacked, history.attacked, "attacked"),
@@ -524,6 +525,15 @@ pub(super) fn permanent_programs(
             programs.push(fact(
                 TextTerm::DamageReceivedThisTurn,
                 number(i32::try_from(received).unwrap_or(i32::MAX)),
+            ));
+        }
+    }
+    if reads.reads(HistoryMask::CREWED) {
+        let crewers = turn.crewers_of(permanent.object);
+        if crewers > 0 {
+            programs.push(fact(
+                TextTerm::CrewersThisTurn,
+                number(i32::try_from(crewers).unwrap_or(i32::MAX)),
             ));
         }
     }

@@ -2491,6 +2491,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "used_abilities": "used-up abilities",
         "dealt_damage_this_turn": "dealt damage this turn",
         "damage_received_this_turn": "was dealt N damage this turn",
+        "crewers_this_turn": "was crewed by N creatures this turn",
         "has_dealt_damage": "has dealt damage",
         "has_dealt_damage_this_turn": "has dealt damage this turn",
         "tapped_this_turn": "tapped this turn",
@@ -2677,6 +2678,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "turn_history": "This turn:",
         "noncombat_damage_taken_last_turn": "Took N noncombat damage last turn.",
         "spells_cast": "cast N spells",
+        "spells_cast_from_hand": "(N from hand)",
         "spells_cast_last_turn": "Last turn: cast N spells",
         "extra_turns": "extra turn",
         "extra_turns_begun": "Has begun N extra turn(s)",
@@ -2906,6 +2908,12 @@ def test_permanent_history_survives_capture_and_reaches_text_and_experience() ->
     board = serialize_observation(_viewer_observation(received))["agent"]["battlefield"]
     assert board[1]["damage_received_this_turn"] == 3
 
+    successor["crewers_this_turn"] = 2
+    crewed = render_decision(_redigest(payload))
+    assert "was crewed by 2 creatures this turn" in crewed.text
+    board = serialize_observation(_viewer_observation(crewed))["agent"]["battlefield"]
+    assert board[1]["crewers_this_turn"] == 2
+
 
 def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
     env = priority_root((), ("Mountain", "Gray Ogre"))
@@ -2938,6 +2946,7 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
         "names_cast": ["Approach of the Second Sun", "Approach of the Second Sun"],
         "cast_in_earlier_turn": True,
         "spells_cast": 2,
+        "spells_cast_from_hand": 1,
         "turn_history": {
             "attacked": True,
             "permanents_sacrificed": 2,
@@ -2954,6 +2963,10 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
         ],
     }
     decision = render_decision(_redigest(payload))
+    assert "cast 2 spells (1 from hand)" in decision.text
+    assert serialize_observation(_viewer_observation(decision))["agent"][
+        "spells_cast_from_hand"
+    ] == 1
     observation = _viewer_observation(decision)
     battlefield = serialize_observation(observation)["agent"]["battlefield"]
     assert battlefield[0]["combat_damage_to_players"] == [1]
@@ -2990,7 +3003,7 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
     assert (
         "This turn: attacked; sacrificed 2 permanents; had a land enter under "
         "their control; drew 1 card; gained life 2 times; gained 5 life; had 1 "
-        "creature they controlled die; lost 3 life; cast 2 spells." in text
+        "creature they controlled die; lost 3 life; cast 2 spells (1 from hand)." in text
     )
     assert "Restricted mana for anything but nonartifact spells: C 2." in text
 
@@ -5825,6 +5838,8 @@ def test_restored_retarget_assignment_binds_viewer_frames(
         projection = serialize_observation(obs)
         for seat in ("agent", "opponent"):
             player = projection[seat]
+            # The retained frame predates the from-hand cast count.
+            player.pop("spells_cast_from_hand", None)
             for field in ("main_counts", "unseen_counts"):
                 player[field] = {
                     str(definition_ids[int(key)]): count

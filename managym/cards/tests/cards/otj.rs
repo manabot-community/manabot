@@ -3446,6 +3446,11 @@ fn emergent_haunting_animates_unless_a_spell_was_cast_from_hand() {
             target(&mut s, &[Target::Player(PlayerId(1))]);
             settle(&mut s);
         }
+        let obs = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+        assert_eq!(
+            (obs.agent.spells_cast, obs.agent.spells_cast_from_hand),
+            (u32::from(casts), u32::from(casts))
+        );
         s.advance_to_step(managym::flow::turn::StepKind::End);
         settle(&mut s);
         let seen = crate::support::inspect::observed(&s, haunting);
@@ -3456,6 +3461,28 @@ fn emergent_haunting_animates_unless_a_spell_was_cast_from_hand() {
         );
         assert_eq!(seen.toughness, if animates { 3 } else { 0 });
     }
+}
+
+/// A spell cast from exile is a spell cast but not one cast from hand
+/// (CR 601.2a), so "cast a spell from your hand" and "cast a spell" differ in
+/// what the viewer sees.
+#[test]
+fn spells_cast_from_hand_excludes_a_cast_from_outside_the_hand() {
+    let mut s = five_color_setup(&["Shock", "Faithless Looting"]);
+    s.set_player_mana_pool(0, "RR");
+    let shock = force_new_card_in_hand(&mut s, 0, "Shock");
+    cast_card(&mut s, shock);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    settle(&mut s);
+    let looting = crate::support::game::plant_in_graveyard(&mut s, 0, "Faithless Looting");
+    s.set_player_mana_pool(0, "2R");
+    cast_card(&mut s, looting);
+    settle(&mut s);
+    let obs = managym::agent::observation::Observation::for_player(s.game(), PlayerId(1));
+    assert_eq!(
+        (obs.opponent.spells_cast, obs.opponent.spells_cast_from_hand),
+        (2, 1)
+    );
 }
 
 /// Luxurious Locomotive makes a Treasure for each creature that crewed it
@@ -3516,6 +3543,11 @@ fn luxurious_locomotive_makes_a_treasure_for_each_creature_that_crewed_it() {
             let card = crate::support::inspect::card_of(&s, ogres[0]);
             crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
         }
+        assert_eq!(
+            crate::support::inspect::observed(&s, train).crewers_this_turn,
+            crewers as u32,
+            "crewers={crewers} lose_one={lose_one}"
+        );
         let before = s.battlefield_permanents_named(0, "Treasure Token").len();
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
         attack_with(&mut s, train);

@@ -665,6 +665,7 @@ class LegacyPermanentView(ProtocolModel):
     damage_received_this_turn: UInt32 = Field(
         default=0, exclude_if=lambda value: not value
     )
+    crewers_this_turn: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     has_dealt_damage: bool = Field(default=False, exclude_if=lambda value: not value)
     has_dealt_damage_this_turn: bool = Field(
         default=False, exclude_if=lambda value: not value
@@ -813,6 +814,7 @@ class LegacyPlayerView(ProtocolModel):
         default=0, exclude_if=lambda value: not value
     )
     spells_cast: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    spells_cast_from_hand: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     spells_cast_last_turn: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     extra_turns: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     extra_turns_begun: UInt32 = Field(default=0, exclude_if=lambda value: not value)

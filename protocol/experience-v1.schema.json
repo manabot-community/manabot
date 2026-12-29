@@ -1323,6 +1323,12 @@
             "minimum": 0
           }
         },
+        "crewers_this_turn": {
+          "description": "Creatures that crewed it this turn (CR 702.122a), departed crewers\nincluded, when a card reads it.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "damage": {
           "type": "integer",
           "format": "int32"
@@ -1999,6 +2005,12 @@
         },
         "spells_cast": {
           "description": "Spells this player cast this turn.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "spells_cast_from_hand": {
+          "description": "Spells this player cast this turn from their hand (CR 601.2a).",
           "type": "integer",
           "format": "uint32",
           "minimum": 0

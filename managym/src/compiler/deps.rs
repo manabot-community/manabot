@@ -367,6 +367,9 @@ impl Visitor for Analysis<'_> {
                     }
                     Player::SpellsCast.bit(ThisTurn)
                 }
+                Condition::CastThisTurn {
+                    from_hand: true, ..
+                } => Player::SpellsCastFromHand.bit(ThisTurn),
                 Condition::CastThisTurn { .. }
                 | Condition::CastAnotherThisTurn(_)
                 | Condition::FirstSpellOfGame => Player::SpellsCast.bit(ThisTurn),

@@ -819,7 +819,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ),
         (
             "casts.this_turn",
-            Seen::Via("PlayerData.spells_cast"),
+            Seen::Via("PlayerData.spells_cast and PlayerData.spells_cast_from_hand"),
         ),
         ("casts.unidentified", Seen::Via("PlayerData.spells_cast")),
         ("history.exhaust_abilities_activated", Seen::Via("player turn state")),
@@ -1009,7 +1009,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ),
         (
             "crewed_this_turn",
-            Seen::Via("crewer and crewed Vehicle relation"),
+            Seen::Via("crewer and crewed Vehicle relation and PermanentData.crewers_this_turn"),
         ),
         (
             "combat_hit_sources",
