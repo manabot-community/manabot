@@ -9243,7 +9243,7 @@ impl Game {
         );
     }
 
-    pub(super) fn attach(&mut self, attachment: PermanentId, host: AttachmentTarget) {
+    fn attach(&mut self, attachment: PermanentId, host: AttachmentTarget) {
         // CR 702.151b: a reconfigure permanent attached to a creature stops
         // being a creature for as long as it stays attached.
         let reconfigured =

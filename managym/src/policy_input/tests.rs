@@ -15676,7 +15676,7 @@ fn binding_negotiation_keeps_a_face_down_exile_private_to_its_owner() {
     step_offer(&mut game, pass_priority);
     step_offer(&mut game, pass_priority);
 
-    let offered = game.action_space().unwrap().actions.clone();
+    let offered = &game.action_space().unwrap().actions;
     assert!(offered
         .iter()
         .any(|a| matches!(a, Action::SelectCard { object, .. } if *object == up)));
@@ -15721,46 +15721,47 @@ fn one_last_job_attach_choice_is_acting_seat_only_and_fork_stable() {
     }
     *game.state.mana_pool_mut(caster) = Mana::parse("3W").into();
     game.scenario_refresh_priority().unwrap();
-    let is_host = |a: &Action| {
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+    step_offer(&mut game, |a| {
+        matches!(a, Action::ChooseMode { mode: 2, .. })
+    });
+    if game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::Decline { .. }))
+    {
+        step_offer(&mut game, |a| matches!(a, Action::Decline { .. }));
+    }
+    step_offer(&mut game, |a| {
         matches!(
             a,
             Action::ChooseTarget {
-                target: Target::Permanent(_),
+                target: Target::GraveyardCard(_),
                 ..
             }
         )
-    };
-    for _ in 0..24 {
-        let actions = game.action_space().unwrap().actions.clone();
-        if actions.iter().any(is_host) {
-            break;
-        }
-        let slot = actions
-            .iter()
-            .position(|a| matches!(a, Action::CastSpell { .. }))
-            .or_else(|| {
-                actions
-                    .iter()
-                    .position(|a| matches!(a, Action::ChooseMode { mode: 2, .. }))
-            })
-            .or_else(|| {
-                actions
-                    .iter()
-                    .position(|a| matches!(a, Action::ChooseTarget { .. }))
-            })
-            .or_else(|| actions.iter().position(pass_priority))
-            .unwrap_or(0);
-        game.step(slot).unwrap();
-    }
+    });
+    step_offer(&mut game, pass_priority);
+    step_offer(&mut game, pass_priority);
+
     let space = game.action_space().unwrap();
     assert_eq!(space.player, Some(caster));
-    assert!(space.actions.iter().filter(|a| is_host(a)).count() >= 2);
+    assert_eq!(space.actions.len(), 2);
+    assert!(space.actions.iter().all(|a| matches!(
+        a,
+        Action::ChooseTarget {
+            target: Target::Permanent(_),
+            ..
+        }
+    )));
 
     check_projections(&game, |_, input| {
         if input.viewer == other {
             assert_eq!(offers(input).count(), 0, "waiting seat is offered nothing");
         } else {
-            assert!(offers(input).count() >= 2);
+            assert_eq!(offers(input).count(), 2);
         }
     });
     let branch = game.fork_unobserved();
