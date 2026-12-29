@@ -3207,14 +3207,15 @@ mod joins_up {
     use crate::support::{
         game::{
             clear_summoning_sickness, five_color_setup, move_to_hand, planeswalker_with_loyalty,
-            plant_in_graveyard,
+            plant_in_graveyard, Scenario,
         },
         inspect::{card_of, counters_of, hand, keywords, zone_of},
-        play::{activate, castable, enter_and_settle, enter_until_target, settle},
+        play::{activate, castable, choose, enter_and_settle, enter_until_target, settle},
     };
+    use managym::agent::action::Action;
     use managym::state::{
         card::Keyword,
-        game_object::{PlayerId, Target},
+        game_object::{ObjectId, PlayerId, Target},
         permanent::CounterKind,
         zone::ZoneType,
     };
@@ -3467,6 +3468,77 @@ mod joins_up {
         crate::support::play::target_opponent(&mut s);
         settle(&mut s);
         s.assert_life(1, 15);
+    }
+
+    /// Equip The Key to the Vault to a Bear Cub, attack with it, and stop at the
+    /// trigger's first prompt with `top` pinned as the top of the library.
+    fn key_trigger_looking_at(names: &[&str]) -> (Scenario, Vec<ObjectId>) {
+        use crate::support::{
+            game::pin_library_top,
+            play::{attack_with, pass_until},
+        };
+        use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+        let mut s = five_color_setup(&["The Key to the Vault", "Bear Cub", "Divination", "Forest"]);
+        let key = s.force_permanent_on_battlefield(0, "The Key to the Vault");
+        let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+        clear_summoning_sickness(&mut s, cub);
+        s.set_player_mana_pool(0, "2U");
+        activate(&mut s, key, 0);
+        assert!(s.choose_target(Target::Permanent(cub)));
+        settle(&mut s);
+        let top = pin_library_top(&mut s, 0, names);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, cub);
+        if names.iter().any(|name| *name != "Forest") {
+            pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        } else {
+            s.advance_to_active_step(0, StepKind::EndOfCombat);
+            settle(&mut s);
+        }
+        (s, top)
+    }
+
+    /// CR 608.2c: the unselected cards are bottomed before the free cast, and
+    /// the cast ignores sorcery timing (here, during combat damage).
+    #[test]
+    fn the_key_to_the_vault_bottoms_the_rest_then_casts_a_sorcery_in_combat() {
+        use crate::support::{
+            inspect::{library, now},
+            play::select_card,
+        };
+        let (mut s, top) = key_trigger_looking_at(&["Forest", "Divination"]);
+        let hand_before = hand(&s, 0).len();
+        select_card(&mut s, top[1]);
+        assert_eq!(library(&s, 0).first(), Some(&now(&s, top[0])));
+        select_card(&mut s, top[1]);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), hand_before + 2);
+    }
+
+    /// Declining the free cast leaves the chosen card exiled and the rest bottomed.
+    #[test]
+    fn the_key_to_the_vault_declined_cast_leaves_the_card_exiled() {
+        use crate::support::{
+            inspect::{library, now},
+            play::select_card,
+        };
+        let (mut s, top) = key_trigger_looking_at(&["Forest", "Divination"]);
+        select_card(&mut s, top[1]);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Exile));
+        assert_eq!(library(&s, 0).first(), Some(&now(&s, top[0])));
+    }
+
+    /// Looking at only lands exiles nothing and bottoms them all.
+    #[test]
+    fn the_key_to_the_vault_with_only_lands_bottoms_them_without_exiling() {
+        use crate::support::inspect::{library, now};
+        let (s, top) = key_trigger_looking_at(&["Forest", "Forest"]);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 0);
+        let lib = library(&s, 0);
+        let bottom: Vec<_> = top.iter().map(|&o| now(&s, o)).collect();
+        assert!(lib[..2].iter().all(|o| bottom.contains(o)));
     }
 
     /// Both players may be targeted at once: each discards a card.
