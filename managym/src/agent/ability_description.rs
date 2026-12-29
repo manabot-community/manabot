@@ -1450,7 +1450,7 @@ fn turn_history_at_least_text(
         _ => "that player's",
     };
     let clause = match count {
-        TurnCount::SpellsCast => return None,
+        TurnCount::SpellsCast | TurnCount::SpellsCastFromHand => return None,
         TurnCount::LifeGained => format!("{subject} gained {}", amount("life", "life")),
         TurnCount::LifeLost => format!("{subject} lost {}", amount("life", "life")),
         TurnCount::DamageTaken | TurnCount::CombatDamageTaken | TurnCount::NoncombatDamageTaken => {
@@ -1635,6 +1635,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             if matches!(
                 inner.as_ref(),
                 Condition::CastFrom { .. }
+                    | Condition::CastThisTurn { .. }
                     | Condition::TargetMatches { .. }
                     | Condition::AttachedTo { .. }
             ) =>
@@ -1713,15 +1714,29 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::UnspentManaAtLeast { count } => {
             format!("you have {count} or more unspent mana")
         }
-        Condition::CastThisTurn { who, spell } => format!(
-            "{} cast {} this turn",
-            match who {
-                Actor::You => "you've",
-                Actor::Opponent => "an opponent has",
-                Actor::AnyPlayer => "a player has",
-            },
-            with_indefinite_article(&predicate_description(spell, "spell"))
-        ),
+        Condition::CastThisTurn {
+            who,
+            spell,
+            from_hand,
+        } => {
+            let subject = match (who, negative) {
+                (Actor::You, false) => "you've",
+                (Actor::You, true) => "you haven't",
+                (Actor::Opponent, false) => "an opponent has",
+                (Actor::Opponent, true) => "no opponent has",
+                (Actor::AnyPlayer, false) => "a player has",
+                (Actor::AnyPlayer, true) => "no player has",
+            };
+            let spell = with_indefinite_article(&predicate_description(spell, "spell"));
+            if *from_hand {
+                format!(
+                    "{subject} cast {spell} from {} hand this turn",
+                    actor_possessive(*who)
+                )
+            } else {
+                format!("{subject} cast {spell} this turn")
+            }
+        }
         Condition::FirstSpellOfGame => "this spell is the first spell you've cast this game".into(),
         Condition::CastAnotherNamedThisGame { named: name } => {
             format!("you've cast another spell named {name} this game")
@@ -1977,15 +1992,6 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
                     with_indefinite_article(&predicate_description(predicate, "permanent"))
                 )
             }
-            Condition::CastThisTurn { who, spell } => format!(
-                "{} cast {} this turn",
-                match who {
-                    Actor::You => "you haven't",
-                    Actor::Opponent => "no opponent has",
-                    Actor::AnyPlayer => "no player has",
-                },
-                with_indefinite_article(&predicate_description(spell, "spell"))
-            ),
             Condition::Compare { .. }
                 if let Some((predicate, 1)) = inner.control_count_threshold() =>
             {
@@ -2086,7 +2092,11 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::TriggeringMatches(predicate) => {
             format!("it was {}", predicate_description(predicate, "permanent"))
         }
-        Condition::MovedMatching { whose, predicate } => {
+        Condition::MovedMatching {
+            whose,
+            another,
+            predicate,
+        } => {
             let whose = if whose.is_any() {
                 ""
             } else if *whose == Whose::controlled_by(Actor::You) {
@@ -2094,10 +2104,13 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             } else {
                 " of that player"
             };
-            format!(
-                "{}{whose} was moved this way",
-                with_indefinite_article(&predicate_description(predicate, "permanent"))
-            )
+            let described = predicate_description(predicate, "permanent");
+            let described = if *another {
+                format!("another {described}")
+            } else {
+                with_indefinite_article(&described)
+            };
+            format!("{described}{whose} was moved this way")
         }
         Condition::CardsThisWayMatch(predicate) => format!(
             "the cards found this way include a {}",
@@ -3531,6 +3544,9 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 ObjectProperty::AnnouncedX => "announced X".into(),
                 ObjectProperty::UnlockedDoors => "number of unlocked doors".into(),
                 ObjectProperty::DamageDealtThisTurn => "damage dealt to it this turn".into(),
+                ObjectProperty::CrewersThisTurn => {
+                    "number of creatures that crewed it this turn".into()
+                }
                 ObjectProperty::ManaSpent => "mana spent to cast".into(),
                 ObjectProperty::ColorsSpent => "colors of mana spent to cast".into(),
                 ObjectProperty::ManaSymbols(color) => {
@@ -3761,6 +3777,9 @@ fn turn_history_description(
                 format!("the number of distinct spell counts for {player} {when}")
             }
         },
+        TurnCount::SpellsCastFromHand => {
+            format!("the number of spells cast from hand by {player} {when}")
+        }
         TurnCount::CreaturesDied if this_turn_sum && *who == PlayerSelector::EachPlayer => {
             "the number of creatures that died this turn".into()
         }
@@ -5815,6 +5834,7 @@ fn target_unit_description(property: ObjectProperty) -> String {
         ObjectProperty::AnnouncedX => "point of X announced for".into(),
         ObjectProperty::UnlockedDoors => "unlocked door of".into(),
         ObjectProperty::DamageDealtThisTurn => "point of damage dealt this turn to".into(),
+        ObjectProperty::CrewersThisTurn => "creature that crewed this turn".into(),
     }
 }
 
@@ -6944,6 +6964,23 @@ pub(crate) mod value_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cast_origin_agrees_with_the_caster() {
+        let cast = |who| Condition::CastThisTurn {
+            who,
+            spell: CardPredicate::default(),
+            from_hand: true,
+        };
+        assert_eq!(
+            condition_text("this", &Condition::not(cast(Actor::You))),
+            "you haven't cast a spell from your hand this turn"
+        );
+        assert_eq!(
+            condition_text("this", &cast(Actor::Opponent)),
+            "an opponent has cast a spell from their hand this turn"
+        );
+    }
 
     #[test]
     fn mana_symbols_combine_restricted_and_ordinary_pips_in_color_order() {

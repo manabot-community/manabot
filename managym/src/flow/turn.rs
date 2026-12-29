@@ -391,7 +391,7 @@ pub struct PlayerTurnHistory {
 impl PlayerTurnHistory {
     fn count(&self, count: TurnCount) -> Option<u32> {
         Some(match count {
-            TurnCount::SpellsCast => return None,
+            TurnCount::SpellsCast | TurnCount::SpellsCastFromHand => return None,
             TurnCount::LifeGained => self.life_gained,
             TurnCount::LifeLost => self.life_lost,
             TurnCount::LoyaltyActivations => u32::from(self.loyalty_abilities_activated),
@@ -1050,6 +1050,13 @@ impl TurnState {
             };
             return unidentified.saturating_add(self.casts_for(player, turn).len() as u32);
         }
+        if count == TurnCount::SpellsCastFromHand {
+            return self
+                .casts_for(player, turn)
+                .iter()
+                .filter(|cast| !cast.outside_hand)
+                .count() as u32;
+        }
         self.histories(turn)
             .and_then(|histories| histories[player.0].count(count))
             .unwrap_or_default()
@@ -1225,6 +1232,30 @@ impl TurnState {
         self.crewed_this_turn
             .binary_search(&(crewer, vehicle))
             .is_ok()
+    }
+
+    /// How many creatures crewed `vehicle` this turn, as exact appearances (CR 702.122d).
+    pub fn crewers_of(&self, vehicle: ObjectId) -> u32 {
+        self.crewed_this_turn
+            .iter()
+            .filter(|&&(_, v)| v == vehicle)
+            .count() as u32
+    }
+
+    /// Reverse the unique (crewer, vehicle) pairs once for a whole battlefield.
+    /// Keep departed crewers and distinguish a returned Vehicle from its old appearance.
+    pub(crate) fn crewer_counts(
+        &self,
+        reads: super::history_reads::HistoryMask,
+    ) -> impl Fn(ObjectId) -> u32 {
+        let mut counts = crate::fast_hash::FastHashMap::default();
+        if reads.reads(super::history_reads::HistoryMask::CREWED) {
+            counts.reserve(self.crewed_this_turn.len());
+            for &(_, vehicle) in &self.crewed_this_turn {
+                *counts.entry(vehicle).or_insert(0) += 1;
+            }
+        }
+        move |vehicle| counts.get(&vehicle).copied().unwrap_or_default()
     }
 
     /// The Vehicles `crewer` crewed this turn.

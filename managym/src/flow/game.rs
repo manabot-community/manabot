@@ -2655,6 +2655,12 @@ impl TrackedState {
             PlayerHistoryFact::SpellsCast,
             HistoryTurn::ThisTurn,
         ));
+        if !cast.outside_hand {
+            self.log_history(HistoryWrite::player(
+                PlayerHistoryFact::SpellsCastFromHand,
+                HistoryTurn::ThisTurn,
+            ));
+        }
         if cast.profile != SpellProfile::FaceDown {
             let name = &self
                 .state

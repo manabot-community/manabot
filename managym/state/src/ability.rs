@@ -1437,13 +1437,17 @@ pub enum Condition {
         who: Actor,
     },
     /// "if you've cast a [predicate] spell this turn", read from the
-    /// turn's recorded casts as each spell was cast.
+    /// turn's recorded casts as each spell was cast. `from_hand` narrows it
+    /// to casts from the caster's hand (CR 601.2a): "if you haven't cast a
+    /// spell from your hand this turn".
     #[serde(serialize_with = "serialize_cast_this_turn")]
     CastThisTurn {
         #[author(default = Actor::You)]
         who: Actor,
         #[author(flatten)]
         spell: CardPredicate,
+        #[author(default)]
+        from_hand: bool,
     },
     /// "If this spell is the first spell you've cast this game" (CR 601.2i):
     /// this spell's own cast was its controller's first, asked of the spell
@@ -1544,6 +1548,9 @@ pub enum Condition {
     MovedMatching {
         #[serde(default, skip_serializing_if = "Whose::is_any")]
         whose: Whose,
+        /// "Another" excludes the source's exact object (CR 400.7).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        another: bool,
         #[serde(default, skip_serializing_if = "CardPredicate::is_default")]
         predicate: CardPredicate,
     },
@@ -1672,11 +1679,11 @@ pub enum Condition {
     },
 }
 
-/// "You've cast" serializes as its predicate alone, so definitions keep their
-/// identity; only another caster is named beside it.
+/// Keep the predicate-only encoding for unqualified casts by you.
 fn serialize_cast_this_turn<S: serde::Serializer>(
     who: &Actor,
     spell: &CardPredicate,
+    from_hand: &bool,
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
     use serde::Serialize;
@@ -1685,12 +1692,19 @@ fn serialize_cast_this_turn<S: serde::Serializer>(
     struct CastBy<'a> {
         who: &'a Actor,
         spell: &'a CardPredicate,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        from_hand: bool,
     }
 
-    if who.is_you() {
+    if who.is_you() && !from_hand {
         spell.serialize(serializer)
     } else {
-        CastBy { who, spell }.serialize(serializer)
+        CastBy {
+            who,
+            spell,
+            from_hand: *from_hand,
+        }
+        .serialize(serializer)
     }
 }
 
@@ -2352,9 +2366,19 @@ impl Condition {
                     needs
                 }
             }
-            Self::MovedMatching { predicate, .. }
-            | Self::TargetCardExiled(predicate)
-            | Self::CardsThisWayMatch(predicate) => Needs::FRAME.union(Needs::predicate(predicate)),
+            Self::MovedMatching {
+                another, predicate, ..
+            } => {
+                let needs = Needs::FRAME.union(Needs::predicate(predicate));
+                if *another {
+                    needs.union(Needs::SOURCE)
+                } else {
+                    needs
+                }
+            }
+            Self::TargetCardExiled(predicate) | Self::CardsThisWayMatch(predicate) => {
+                Needs::FRAME.union(Needs::predicate(predicate))
+            }
             Self::AllTargetsLegal
             | Self::Moved
             | Self::WonFlip
@@ -2704,6 +2728,9 @@ pub enum TurnCount {
     PermanentsSacrificed,
     /// Spells cast (CR 601), excluding copies put directly on the stack.
     SpellsCast,
+    /// Spells cast from the player's hand (CR 601.2a), excluding copies put
+    /// directly on the stack and spells cast from any other zone.
+    SpellsCastFromHand,
     /// +1/+1 counters the player put on creatures (CR 122.6), including
     /// counters a creature entered with.
     PlusOneCountersPutOnCreatures,
@@ -3306,6 +3333,9 @@ pub enum ObjectProperty {
     /// Its exact set of colors as one value (CR 105.2): `Distinct` counts
     /// the different color combinations among several objects.
     ColorCombination,
+    /// How many creatures were tapped to crew this Vehicle this turn, each
+    /// counted once even if it has since left (CR 702.122d, 608.2h).
+    CrewersThisTurn,
 }
 
 #[derive(

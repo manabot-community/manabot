@@ -5,14 +5,14 @@ use crate::support::{
     inspect::{counters, now, offered_targets, top_spell, zone_of},
     play::{
         activate, cast, cast_card, cast_profile, cast_profiles, castable, choose, enter_and_settle,
-        resolve_top, select_card, settle, spend_colorless,
+        resolve_top, select_card, settle, settle_answering_may, spend_colorless,
     },
 };
 use managym::{
     agent::action::{Action, ActionSpaceKind},
     state::{
         card::{SpellProfile, TextSwap},
-        game_object::{ObjectId, PlayerId, Target},
+        game_object::{ObjectId, PermanentId, PlayerId, Target},
         zone::ZoneType,
     },
 };
@@ -2999,6 +2999,1191 @@ fn lively_dirge_counts_x_as_zero_for_cards_in_the_graveyard() {
     settle(&mut s);
     assert_eq!(zone_of(&s, mockingbird), Some(ZoneType::Battlefield));
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
+}
+
+/// Reach for the Sky: flash Aura gives +3/+2 and reach.
+#[test]
+fn reach_for_the_sky_grants_power_toughness_and_reach() {
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Reach for the Sky", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    s.set_player_mana_pool(0, "3G");
+    cast(&mut s, "Reach for the Sky");
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let view = s.game().characteristics(wurm);
+    assert_eq!(view.pt(), (9, 6));
+    assert!(view.keywords.has(Keyword::Reach));
+}
+
+/// Demonic Ruckus: +1/+1, menace and trample; the Aura draws when it goes to
+/// the graveyard from the battlefield because the enchanted creature died.
+#[test]
+fn demonic_ruckus_buffs_and_draws_when_the_enchanted_creature_dies() {
+    use crate::support::game::move_from_library;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Demonic Ruckus", "Bear Cub", "Lightning Bolt"]);
+    let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Demonic Ruckus");
+    assert!(s.choose_target(Target::Permanent(cub)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let view = s.game().characteristics(cub);
+    assert_eq!(view.pt(), (3, 3));
+    assert!(view.keywords.has(Keyword::Menace) && view.keywords.has(Keyword::Trample));
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.set_player_mana_pool(0, "R");
+    let bolt = move_from_library(&mut s, 0, "Lightning Bolt", ZoneType::Hand);
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(cub)));
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
+
+/// Gold Pan creates a Treasure when it enters and equips for {1} (+1/+1).
+#[test]
+fn gold_pan_makes_a_treasure_and_equips_for_one() {
+    use crate::support::play::pay_rest;
+    let mut s = five_color_unfunded_setup(&["Gold Pan", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let pan = enter_and_settle(&mut s, "Gold Pan");
+    let pan = crate::support::inspect::permanent_of(&s, pan).unwrap();
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, pan, 0);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(wurm).pt(), (7, 5));
+}
+
+/// Abraded Bluffs enters tapped, pings the opponent, and taps for {R} or {W}.
+#[test]
+fn abraded_bluffs_enters_tapped_pings_and_taps_for_red_or_white() {
+    let mut s = five_color_unfunded_setup(&["Abraded Bluffs"]);
+    let bluffs = enter_and_settle(&mut s, "Abraded Bluffs");
+    let bluffs = crate::support::inspect::permanent_of(&s, bluffs).unwrap();
+    assert!(crate::support::inspect::tapped(&s, bluffs));
+    s.assert_life(1, 19);
+}
+
+/// Ferocification offers both modes at the beginning of combat on your turn.
+#[test]
+fn ferocification_gives_a_creature_plus_two_power_at_beginning_of_combat() {
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Ferocification", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(0, "Ferocification");
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    let _ = s.choose_target(Target::Permanent(wurm));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(wurm).pt(), (8, 4));
+}
+
+/// Mystical Tether exiles an opposing artifact or creature until it leaves.
+#[test]
+fn mystical_tether_exiles_an_opposing_creature() {
+    let mut s = five_color_setup(&["Mystical Tether", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let card = crate::support::inspect::card_of(&s, wurm);
+    s.set_player_mana_pool(0, "2W");
+    cast(&mut s, "Mystical Tether");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    if s.action_space().kind == ActionSpaceKind::OrderTriggers {
+        s.step_action(0);
+    }
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}
+
+const MERCENARY: &str = "Mercenary Token";
+
+/// High Noon: each player can't cast more than one spell each turn; its
+/// sacrifice ability deals 5 damage.
+#[test]
+fn high_noon_limits_each_player_to_one_spell_and_can_be_sacrificed_for_five() {
+    let mut s = five_color_setup(&["High Noon", "Lightning Bolt", "Shock"]);
+    let noon = s.force_permanent_on_battlefield(0, "High Noon");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    let shock = force_new_card_in_hand(&mut s, 0, "Shock");
+    s.set_player_mana_pool(0, "RR");
+    assert!(castable(&mut s, bolt));
+    cast_card(&mut s, bolt);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "RR");
+    assert!(!castable(&mut s, shock), "second spell this turn");
+    s.set_player_mana_pool(0, "4R");
+    activate(&mut s, noon, 0);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 20 - 3 - 5);
+    s.set_player_mana_pool(0, "R");
+    assert!(castable(&mut s, shock), "High Noon is gone");
+}
+
+/// Brimstone Roundup makes a Mercenary on exactly the second spell each turn.
+#[test]
+fn brimstone_roundup_makes_a_mercenary_on_the_second_spell_only() {
+    let mut s = five_color_setup(&["Brimstone Roundup", "Lightning Bolt", "Shock", "Opt"]);
+    s.force_permanent_on_battlefield(0, "Brimstone Roundup");
+    for (i, name) in ["Lightning Bolt", "Shock", "Opt"].into_iter().enumerate() {
+        s.set_player_mana_pool(0, "RU");
+        let id = force_new_card_in_hand(&mut s, 0, name);
+        cast_card(&mut s, id);
+        if name != "Opt" {
+            target(&mut s, &[Target::Player(PlayerId(1))]);
+        }
+        settle(&mut s);
+        let expected = usize::from(i >= 1);
+        assert_eq!(s.battlefield_permanents_named(0, MERCENARY).len(), expected);
+    }
+}
+
+/// Rakish Crew makes a Mercenary and drains when an outlaw you control dies.
+#[test]
+fn rakish_crew_makes_a_mercenary_and_drains_when_an_outlaw_dies() {
+    let mut s = five_color_setup(&["Rakish Crew", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Rakish Crew");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
+    crate::support::play::move_and_settle(&mut s, ogre_card, ZoneType::Graveyard);
+    s.assert_life(1, 20);
+    enter_and_settle(&mut s, "Rakish Crew");
+    let mercs = s.battlefield_permanents_named(0, MERCENARY);
+    assert_eq!(mercs.len(), 1);
+    let merc = crate::support::inspect::card_of(&s, mercs[0]);
+    crate::support::play::move_and_settle(&mut s, merc, ZoneType::Graveyard);
+    s.assert_life(1, 18);
+    s.assert_life(0, 22);
+}
+
+/// Lassoed by the Law exiles an opposing nonland permanent and makes a
+/// Mercenary; the exiled card returns when it leaves.
+#[test]
+fn lassoed_by_the_law_exiles_until_it_leaves_and_makes_a_mercenary() {
+    let mut s = five_color_setup(&["Lassoed by the Law", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let card = crate::support::inspect::card_of(&s, wurm);
+    s.set_player_mana_pool(0, "3W");
+    cast(&mut s, "Lassoed by the Law");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    if s.action_space().kind == ActionSpaceKind::OrderTriggers {
+        s.step_action(0);
+    }
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert_eq!(s.battlefield_permanents_named(0, MERCENARY).len(), 1);
+    let lasso = s.battlefield_permanents_named(0, "Lassoed by the Law")[0];
+    let lasso_card = crate::support::inspect::card_of(&s, lasso);
+    crate::support::play::move_and_settle(&mut s, lasso_card, ZoneType::Graveyard);
+    assert_eq!(s.battlefield_permanents_named(1, "Craw Wurm").len(), 1);
+}
+
+/// Boom Box destroys one artifact, one creature and one land at once.
+#[test]
+fn boom_box_destroys_an_artifact_a_creature_and_a_land() {
+    let mut s = five_color_unfunded_setup(&["Boom Box", "Sol Ring", "Craw Wurm", "Forest"]);
+    let bx = s.force_permanent_on_battlefield(0, "Boom Box");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let land = s.force_permanent_on_battlefield(1, "Forest");
+    s.set_player_mana_pool(0, "6");
+    activate(&mut s, bx, 0);
+    target(
+        &mut s,
+        &[
+            Target::Permanent(ring),
+            Target::Permanent(wurm),
+            Target::Permanent(land),
+        ],
+    );
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Craw Wurm").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Forest").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Boom Box").is_empty());
+}
+
+/// Stop Cold taps the enchanted permanent, strips its abilities and keeps it
+/// from untapping.
+#[test]
+fn stop_cold_taps_and_strips_abilities() {
+    let mut s = five_color_setup(&["Stop Cold", "Sol Ring"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.set_player_mana_pool(0, "3U");
+    cast(&mut s, "Stop Cold");
+    assert!(s.choose_target(Target::Permanent(ring)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(crate::support::inspect::tapped(&s, ring));
+    assert!(s
+        .game()
+        .characteristics(ring)
+        .activated_abilities
+        .is_empty());
+}
+
+/// Thunder Lasso attaches on entering and gives +1/+1.
+#[test]
+fn thunder_lasso_attaches_when_it_enters() {
+    let mut s = five_color_setup(&["Thunder Lasso", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    s.set_player_mana_pool(0, "2W");
+    cast(&mut s, "Thunder Lasso");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(wurm).pt(), (7, 5));
+}
+
+/// Intimidation Campaign drains and draws, then may return to hand on a crime.
+#[test]
+fn intimidation_campaign_drains_draws_and_returns_on_a_crime() {
+    let mut s = five_color_setup(&["Intimidation Campaign", "Lightning Bolt"]);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    let id = enter_and_settle(&mut s, "Intimidation Campaign");
+    s.assert_life(1, 19);
+    s.assert_life(0, 21);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Lightning Bolt");
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    settle_answering_may(&mut s, true);
+    assert_eq!(zone_of(&s, now(&s, id)), Some(ZoneType::Hand));
+}
+
+/// At Knifepoint: outlaws have first strike on your turn; a crime makes a
+/// Mercenary once each turn.
+#[test]
+fn at_knifepoint_gives_outlaws_first_strike_and_makes_one_mercenary_a_turn() {
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["At Knifepoint", "Forsaken Miner", "Gray Ogre", "Shock"]);
+    s.force_permanent_on_battlefield(0, "At Knifepoint");
+    let miner = s.force_permanent_on_battlefield(0, "Forsaken Miner");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(s
+        .game()
+        .characteristics(miner)
+        .keywords
+        .has(Keyword::FirstStrike));
+    assert!(!s
+        .game()
+        .characteristics(ogre)
+        .keywords
+        .has(Keyword::FirstStrike));
+    for _ in 0..2 {
+        s.set_player_mana_pool(0, "R");
+        let id = force_new_card_in_hand(&mut s, 0, "Shock");
+        cast_card(&mut s, id);
+        target(&mut s, &[Target::Player(PlayerId(1))]);
+        settle(&mut s);
+    }
+    assert_eq!(s.battlefield_permanents_named(0, MERCENARY).len(), 1);
+}
+
+/// Double Down copies an outlaw spell; the copy of a permanent spell is a token.
+#[test]
+fn double_down_copies_an_outlaw_spell_but_not_others() {
+    let mut s = five_color_setup(&["Double Down", "Forsaken Miner", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Double Down");
+    s.set_player_mana_pool(0, "B");
+    cast(&mut s, "Forsaken Miner");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Forsaken Miner").len(), 2);
+    s.set_player_mana_pool(0, "2R");
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+}
+
+fn crew(s: &mut Scenario, vehicle: PermanentId, creatures: &[PermanentId]) {
+    activate(s, vehicle, 0);
+    for &creature in creatures {
+        select_card(s, crate::support::inspect::card_of(s, creature));
+    }
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        choose(s, |a| matches!(a, Action::PayCost { .. }));
+    }
+    settle(s);
+}
+
+fn attack_with_homestead(s: &mut Scenario, home: PermanentId, top: &str) {
+    use managym::flow::turn::StepKind;
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::game::pin_library_top(s, 0, &[top]);
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    crew(s, home, &[ogre]);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    crate::support::play::attack_with(s, home);
+}
+
+/// Mobile Homestead: Crew 2, 3/3, and a land on top enters tapped when it attacks.
+#[test]
+fn mobile_homestead_puts_a_top_land_onto_the_battlefield_when_it_attacks() {
+    let mut s = five_color_setup(&["Mobile Homestead", "Gray Ogre", "Forest"]);
+    let home = s.force_permanent_on_battlefield(0, "Mobile Homestead");
+    crate::support::game::clear_summoning_sickness(&mut s, home);
+    let lands = s.battlefield_permanents_named(0, "Forest").len();
+    attack_with_homestead(&mut s, home, "Forest");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), lands + 1);
+    assert_eq!(
+        s.game().state.turn.lands_played,
+        0,
+        "putting a land onto the battlefield is not a land play (CR 305.1)"
+    );
+}
+
+/// Arid Archway returns a land you control; returning another Desert
+/// surveils 1 (CR 608.2h), returning a non-Desert land or itself does not.
+#[test]
+fn arid_archway_surveils_only_when_another_desert_returns() {
+    for (returned, surveils) in [
+        ("Abraded Bluffs", true),
+        ("Arid Archway", false),
+        ("Forest", false),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Arid Archway", "Abraded Bluffs", "Forest"]);
+        let other = s.force_permanent_on_battlefield(
+            0,
+            if returned == "Forest" {
+                "Forest"
+            } else {
+                "Abraded Bluffs"
+            },
+        );
+        let archway = crate::support::inspect::library_card(&s, 0, "Arid Archway");
+        crate::support::game::move_card(&mut s, archway, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        while s.action_space().kind == ActionSpaceKind::Priority
+            && !s.game().state.stack_objects.is_empty()
+        {
+            s.pass_priority();
+        }
+        let chosen = if returned == "Arid Archway" {
+            now(&s, archway)
+        } else {
+            crate::support::inspect::card_of(&s, other)
+        };
+        select_card(&mut s, chosen);
+        if surveils {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, now(&s, chosen)),
+            Some(ZoneType::Hand),
+            "{returned}"
+        );
+    }
+}
+
+/// Bandit's Haul gains a loot counter on the first crime each turn only, and
+/// pays two counters plus {2} to draw.
+#[test]
+fn bandit_s_haul_collects_loot_and_draws_for_two() {
+    use crate::support::{game::set_counters, inspect::counters_of, play::pay_rest};
+    use managym::state::permanent::CounterKind::Loot;
+    let mut s = five_color_setup(&["Bandit's Haul", "Shock"]);
+    let haul = s.force_permanent_on_battlefield(0, "Bandit's Haul");
+    for _ in 0..2 {
+        s.set_player_mana_pool(0, "R");
+        let id = force_new_card_in_hand(&mut s, 0, "Shock");
+        cast_card(&mut s, id);
+        target(&mut s, &[Target::Player(PlayerId(1))]);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, haul, Loot), 1, "once each turn");
+    }
+    set_counters(&mut s, haul, Loot, 2);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, haul, 1);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    assert_eq!(counters_of(&s, haul, Loot), 0);
+}
+
+/// Emergent Haunting animates at your end step unless you cast a spell from
+/// your hand this turn; the animation has no duration (CR 611.2a).
+#[test]
+fn emergent_haunting_animates_unless_a_spell_was_cast_from_hand() {
+    for (casts, animates) in [(false, true), (true, false)] {
+        let mut s = five_color_setup(&["Emergent Haunting", "Shock"]);
+        let haunting = s.force_permanent_on_battlefield(0, "Emergent Haunting");
+        if casts {
+            s.set_player_mana_pool(0, "R");
+            let id = force_new_card_in_hand(&mut s, 0, "Shock");
+            cast_card(&mut s, id);
+            target(&mut s, &[Target::Player(PlayerId(1))]);
+            settle(&mut s);
+        }
+        let obs = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+        assert_eq!(
+            (obs.agent.spells_cast, obs.agent.spells_cast_from_hand),
+            (u32::from(casts), u32::from(casts))
+        );
+        s.advance_to_step(managym::flow::turn::StepKind::End);
+        settle(&mut s);
+        let seen = crate::support::inspect::observed(&s, haunting);
+        assert_eq!(
+            seen.power,
+            if animates { 3 } else { 0 },
+            "cast from hand: {casts}"
+        );
+        assert_eq!(seen.toughness, if animates { 3 } else { 0 });
+    }
+}
+
+/// A spell cast from exile is a spell cast but not one cast from hand
+/// (CR 601.2a), so "cast a spell from your hand" and "cast a spell" differ in
+/// what the viewer sees.
+#[test]
+fn spells_cast_from_hand_excludes_a_cast_from_outside_the_hand() {
+    let mut s = five_color_setup(&["Shock", "Faithless Looting", "Emergent Haunting"]);
+    s.set_player_mana_pool(0, "RR");
+    let shock = force_new_card_in_hand(&mut s, 0, "Shock");
+    cast_card(&mut s, shock);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    settle(&mut s);
+    let looting = crate::support::game::plant_in_graveyard(&mut s, 0, "Faithless Looting");
+    s.set_player_mana_pool(0, "2R");
+    cast_card(&mut s, looting);
+    settle(&mut s);
+    let obs = managym::agent::observation::Observation::for_player(s.game(), PlayerId(1));
+    assert_eq!(
+        (obs.opponent.spells_cast, obs.opponent.spells_cast_from_hand),
+        (2, 1)
+    );
+}
+
+/// Without a card that reads it, the from-hand count stays out of the observation.
+#[test]
+fn spells_cast_from_hand_is_hidden_without_a_reader() {
+    let mut s = five_color_setup(&["Shock"]);
+    s.set_player_mana_pool(0, "R");
+    let shock = force_new_card_in_hand(&mut s, 0, "Shock");
+    cast_card(&mut s, shock);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    settle(&mut s);
+    let obs = managym::agent::observation::Observation::for_player(s.game(), PlayerId(1));
+    assert_eq!(
+        (obs.opponent.spells_cast, obs.opponent.spells_cast_from_hand),
+        (1, 0)
+    );
+}
+
+/// Luxurious Locomotive makes a Treasure for each creature that crewed it
+/// this turn (CR 702.122d), counting a crewer that has since left (CR 608.2h)
+/// and none when it was animated without crewing.
+#[test]
+fn luxurious_locomotive_makes_a_treasure_for_each_creature_that_crewed_it() {
+    use crate::support::{
+        game::{clear_summoning_sickness, until_end_of_turn},
+        play::attack_with,
+    };
+    use managym::flow::turn::StepKind;
+    for (crewers, lose_one) in [(2, false), (2, true), (3, false), (0, false)] {
+        let mut s = five_color_unfunded_setup(&["Luxurious Locomotive", "Gray Ogre"]);
+        let train = s.force_permanent_on_battlefield(0, "Luxurious Locomotive");
+        clear_summoning_sickness(&mut s, train);
+        let ogres: Vec<_> = (0..crewers)
+            .map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"))
+            .collect();
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        if !ogres.is_empty() {
+            crew(&mut s, train, &ogres);
+            assert_eq!(
+                s.game()
+                    .state
+                    .turn
+                    .crewers_of(crate::support::inspect::card_of(&s, train)),
+                crewers as u32
+            );
+        } else {
+            until_end_of_turn(
+                &mut s,
+                train,
+                managym::state::effect::Modification::BecomeCreature,
+            );
+        }
+        if lose_one {
+            let card = crate::support::inspect::card_of(&s, ogres[0]);
+            crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+        }
+        assert_eq!(
+            crate::support::inspect::observed(&s, train).crewers_this_turn,
+            crewers as u32,
+            "crewers={crewers} lose_one={lose_one}"
+        );
+        let before = s.battlefield_permanents_named(0, "Treasure Token").len();
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, train);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Treasure Token").len() - before,
+            crewers,
+            "crewers={crewers} lose_one={lose_one}"
+        );
+    }
+}
+
+/// Mystical Tether leaving before its entry trigger resolves exiles nothing
+/// (CR 610.3).
+#[test]
+fn mystical_tether_leaving_before_its_trigger_resolves_exiles_nothing() {
+    use crate::support::{
+        game::move_card,
+        play::{enter_until_target, resolve_top},
+    };
+    let mut s = five_color_setup(&["Mystical Tether", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(1, "Craw Wurm");
+    enter_until_target(&mut s, "Mystical Tether");
+    s.choose_target_named("Craw Wurm");
+    let tether = s.battlefield_permanents_named(0, "Mystical Tether")[0];
+    let object = s.game().permanent_object(tether).expect("tether object");
+    move_card(&mut s, object, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Craw Wurm").len(), 1);
+}
+
+/// Lassoed by the Law leaving before its exile trigger resolves exiles
+/// nothing, while the Mercenary trigger still resolves (CR 610.3).
+#[test]
+fn lassoed_by_the_law_leaving_before_its_exile_trigger_resolves_exiles_nothing() {
+    use crate::support::{
+        game::move_card,
+        play::{enter_until_target, resolve_top},
+    };
+    let mut s = five_color_setup(&["Lassoed by the Law", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(1, "Craw Wurm");
+    enter_until_target(&mut s, "Lassoed by the Law");
+    s.choose_target_named("Craw Wurm");
+    let lasso = s.battlefield_permanents_named(0, "Lassoed by the Law")[0];
+    let object = s.game().permanent_object(lasso).expect("lasso object");
+    move_card(&mut s, object, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Craw Wurm").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, MERCENARY).len(), 1);
+}
+
+/// An Aura whose target disappears goes to the graveyard from the stack,
+/// so its leaves-the-battlefield draw ability never triggers (CR 608.2b).
+fn assert_aura_fizzles_without_drawing(aura: &str, mana: &str) {
+    let mut s = five_color_setup(&[aura, "Bear Cub"]);
+    let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+    s.set_player_mana_pool(0, mana);
+    cast(&mut s, aura);
+    assert!(s.choose_target(Target::Permanent(cub)));
+    spend_colorless(&mut s);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    let object = crate::support::inspect::card_of(&s, cub);
+    crate::support::game::move_card(&mut s, object, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+    assert!(s.battlefield_permanents_named(0, aura).is_empty());
+}
+
+#[test]
+fn demonic_ruckus_fizzles_without_drawing_when_its_target_is_gone() {
+    assert_aura_fizzles_without_drawing("Demonic Ruckus", "1R");
+}
+
+#[test]
+fn reach_for_the_sky_fizzles_without_drawing_when_its_target_is_gone() {
+    assert_aura_fizzles_without_drawing("Reach for the Sky", "3G");
+}
+
+/// Casting High Noon counts as your one spell that turn, so a second spell
+/// cast the same turn is refused.
+#[test]
+fn high_noon_counts_itself_as_the_spell_cast_this_turn() {
+    let mut s = five_color_setup(&["High Noon", "Shock"]);
+    let noon = force_new_card_in_hand(&mut s, 0, "High Noon");
+    let shock = force_new_card_in_hand(&mut s, 0, "Shock");
+    s.set_player_mana_pool(0, "3WW");
+    cast_card(&mut s, noon);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "High Noon").len(), 1);
+    s.set_player_mana_pool(0, "RR");
+    assert!(!castable(&mut s, shock), "High Noon was this turn's spell");
+}
+
+/// Double Down triggers only for an outlaw spell that was cast (CR 603.2): an
+/// outlaw put onto the battlefield without being cast is not copied.
+#[test]
+fn double_down_ignores_an_outlaw_that_enters_without_being_cast() {
+    let mut s = five_color_setup(&["Double Down", "Forsaken Miner"]);
+    s.force_permanent_on_battlefield(0, "Double Down");
+    enter_and_settle(&mut s, "Forsaken Miner");
+    assert_eq!(s.battlefield_permanents_named(0, "Forsaken Miner").len(), 1);
+}
+
+/// The copy of a permanent spell becomes a token as it resolves (CR 707.10a),
+/// and it resolves even though the spell that triggered it is countered.
+#[test]
+fn double_down_copy_is_a_token_and_survives_a_countered_spell() {
+    use crate::support::play::{cast_only, pay_rest};
+    for counter in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Double Down", "Forsaken Miner", "Counterspell"]);
+        s.force_permanent_on_battlefield(0, "Double Down");
+        s.set_player_mana_pool(0, "B");
+        s.set_player_mana_pool(1, "UU");
+        let spell = cast(&mut s, "Forsaken Miner");
+        spend_colorless(&mut s);
+        if counter {
+            s.force_card_in_hand(1, "Counterspell");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            s.pass_priority();
+            cast_only(&mut s);
+            assert!(s.choose_target(Target::StackSpell(spell)));
+            pay_rest(&mut s);
+        }
+        settle(&mut s);
+        let miners = s.battlefield_permanents_named(0, "Forsaken Miner");
+        let tokens: Vec<_> = miners
+            .iter()
+            .filter(|&&m| crate::support::inspect::observed(&s, m).is_token)
+            .collect();
+        assert_eq!(tokens.len(), 1, "counter: {counter}");
+        assert_eq!(
+            miners.len(),
+            if counter { 1 } else { 2 },
+            "counter: {counter}"
+        );
+    }
+}
+
+/// Brimstone Roundup counts a spell cast before it entered (CR 603.4): the
+/// next spell is the second one this turn.
+#[test]
+fn brimstone_roundup_counts_a_spell_cast_before_it_entered() {
+    let mut s = five_color_setup(&["Brimstone Roundup", "Shock"]);
+    s.set_player_mana_pool(0, "RR");
+    for entered in [false, true] {
+        if entered {
+            s.force_permanent_on_battlefield(0, "Brimstone Roundup");
+        }
+        let id = force_new_card_in_hand(&mut s, 0, "Shock");
+        cast_card(&mut s, id);
+        target(&mut s, &[Target::Player(PlayerId(1))]);
+        settle(&mut s);
+    }
+    assert_eq!(s.battlefield_permanents_named(0, MERCENARY).len(), 1);
+}
+
+/// Boom Box may be activated with zero targets (CR 601.2c).
+#[test]
+fn boom_box_with_no_targets_still_sacrifices_itself() {
+    let mut s = five_color_unfunded_setup(&["Boom Box", "Craw Wurm"]);
+    let bx = s.force_permanent_on_battlefield(0, "Boom Box");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    s.set_player_mana_pool(0, "6");
+    activate(&mut s, bx, 0);
+    while s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Boom Box").is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Craw Wurm"), vec![wurm]);
+}
+
+/// Emergent Haunting's animation has no duration (CR 611.2a).
+#[test]
+fn emergent_haunting_stays_a_creature_into_later_turns() {
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Emergent Haunting"]);
+    let haunting = s.force_permanent_on_battlefield(0, "Emergent Haunting");
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::observed(&s, haunting).power, 3);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(crate::support::inspect::observed(&s, haunting).power, 3);
+}
+
+/// An ability gained after Stop Cold attached is kept: its timestamp is later
+/// (CR 613.7), so the loss does not remove it.
+#[test]
+fn stop_cold_keeps_an_ability_gained_afterwards() {
+    let mut s = five_color_setup(&["Stop Cold", "Gray Ogre", "Lavaspur Boots"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "3U");
+    cast(&mut s, "Stop Cold");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let boots = s.force_permanent_on_battlefield(0, "Lavaspur Boots");
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, boots, 0);
+    target(&mut s, &[Target::Permanent(ogre)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(crate::support::inspect::keywords(&s, ogre).has(managym::state::card::Keyword::Haste));
+}
+
+/// Thunder Lasso's attack trigger may target a creature that is already tapped.
+#[test]
+fn thunder_lasso_attack_trigger_may_target_a_tapped_creature() {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with};
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Thunder Lasso", "Gray Ogre", "Craw Wurm"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let lasso = s.force_permanent_on_battlefield(0, "Thunder Lasso");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, lasso, 0);
+    target(&mut s, &[Target::Permanent(ogre)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    crate::support::play::tap(&mut s, wurm);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    assert!(offered_targets(&s).contains(&Target::Permanent(wurm)));
+}
+
+/// Rakish Crew triggers once for each outlaw that dies as it leaves the
+/// battlefield (CR 603.10a): a Pernicious Deed destroys both Crews and both
+/// Mercenaries simultaneously.
+#[test]
+fn rakish_crew_triggers_for_each_outlaw_dying_simultaneously() {
+    use crate::support::play::{choose_mode, pay_rest};
+    let mut s = five_color_setup(&["Rakish Crew", "Pernicious Deed"]);
+    let deed = s.force_permanent_on_battlefield(0, "Pernicious Deed");
+    enter_and_settle(&mut s, "Rakish Crew");
+    enter_and_settle(&mut s, "Rakish Crew");
+    assert_eq!(s.battlefield_permanents_named(0, MERCENARY).len(), 2);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, deed, 0);
+    choose_mode(&mut s, 3);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Rakish Crew").is_empty());
+    assert!(s.battlefield_permanents_named(0, MERCENARY).is_empty());
+    // Each of the two Crews sees both Mercenaries die.
+    s.assert_life(1, 16);
+    s.assert_life(0, 24);
+}
+
+/// Double Down copies a kindred spell with an outlaw creature type: Crib Swap's
+/// changeling makes it every creature type.
+#[test]
+fn double_down_copies_a_kindred_outlaw_spell() {
+    let mut s = five_color_setup(&["Double Down", "Crib Swap", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Double Down");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "2W");
+    cast(&mut s, "Crib Swap");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2,
+        "the copy joins the cast spell"
+    );
+}
+
+/// The token a copy of a permanent spell becomes is not "created" (ruling):
+/// Doubling Season does not double it and Staff of the Storyteller ignores it.
+#[test]
+fn double_down_copy_becoming_a_token_is_not_created() {
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&[
+        "Double Down",
+        "Forsaken Miner",
+        "Doubling Season",
+        "Staff of the Storyteller",
+    ]);
+    s.force_permanent_on_battlefield(0, "Double Down");
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    let staff = s.force_permanent_on_battlefield(0, "Staff of the Storyteller");
+    s.set_player_mana_pool(0, "B");
+    cast(&mut s, "Forsaken Miner");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let miners = s.battlefield_permanents_named(0, "Forsaken Miner");
+    let tokens = miners
+        .iter()
+        .filter(|&&m| crate::support::inspect::observed(&s, m).is_token)
+        .count();
+    assert_eq!((miners.len(), tokens), (2, 1));
+    assert_eq!(
+        crate::support::inspect::counters_of(&s, staff, CounterKind::Story),
+        0
+    );
+}
+
+/// Creatures that dealt first-strike damage and then lose first strike deal no
+/// regular combat damage (CR 510.4).
+#[test]
+fn at_knifepoint_leaving_after_first_strike_damage_deals_no_second_damage() {
+    use crate::support::play::attack_with;
+    use managym::flow::turn::StepKind;
+    let mut s = crate::support::game::combat_priority_setup(&[
+        "At Knifepoint",
+        "Forsaken Miner",
+        "Disenchant",
+    ]);
+    let knife = s.force_permanent_on_battlefield(0, "At Knifepoint");
+    let miner = s.force_permanent_on_battlefield(0, "Forsaken Miner");
+    crate::support::game::clear_summoning_sickness(&mut s, miner);
+    let disenchant = force_new_card_in_hand(&mut s, 0, "Disenchant");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, miner);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    s.assert_life(1, 18);
+    s.set_player_mana_pool(0, "1W");
+    cast_card(&mut s, disenchant);
+    target(&mut s, &[Target::Permanent(knife)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "At Knifepoint")
+        .is_empty());
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 18);
+}
+
+/// A Vehicle that has attacked stays attacking after losing haste (CR 506.4).
+#[test]
+fn mobile_homestead_keeps_attacking_after_the_mount_leaves() {
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Mobile Homestead", "Gray Ogre", "Caustic Bronco", "Shock"]);
+    let home = s.force_permanent_on_battlefield(0, "Mobile Homestead");
+    let bronco = s.force_permanent_on_battlefield(0, "Caustic Bronco");
+    attack_with_homestead(&mut s, home, "Forest");
+    settle(&mut s);
+    s.set_player_mana_pool(0, "R");
+    let shock = force_new_card_in_hand(&mut s, 0, "Shock");
+    cast_card(&mut s, shock);
+    target(&mut s, &[Target::Permanent(bronco)]);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 17);
+}
+
+/// A spell that was countered was still cast, so High Noon forbids another.
+#[test]
+fn high_noon_counts_a_countered_spell() {
+    use crate::support::play::{cast_only, pay_rest};
+    let mut s = five_color_unfunded_setup(&["High Noon", "Shock", "Counterspell"]);
+    s.force_permanent_on_battlefield(0, "High Noon");
+    s.set_player_mana_pool(0, "R");
+    s.set_player_mana_pool(1, "UU");
+    let spell = cast(&mut s, "Shock");
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    s.force_card_in_hand(1, "Counterspell");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    cast_only(&mut s);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    let second = force_new_card_in_hand(&mut s, 0, "Shock");
+    s.set_player_mana_pool(0, "R");
+    assert!(!castable(&mut s, second), "the countered spell was cast");
+}
+
+/// A spell cast from the graveyard is not cast from hand, so Emergent Haunting
+/// still animates (CR 601.2a).
+#[test]
+fn emergent_haunting_still_animates_after_a_flashback_cast() {
+    let mut s = five_color_setup(&["Emergent Haunting", "Faithless Looting"]);
+    let haunting = s.force_permanent_on_battlefield(0, "Emergent Haunting");
+    let looting = crate::support::game::plant_in_graveyard(&mut s, 0, "Faithless Looting");
+    s.set_player_mana_pool(0, "2R");
+    cast_card(&mut s, looting);
+    settle(&mut s);
+    s.advance_to_step(managym::flow::turn::StepKind::End);
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::observed(&s, haunting).power, 3);
+}
+
+/// Crew 1 may be activated only once each turn: another creature remains untapped.
+#[test]
+fn luxurious_locomotive_crews_once_each_turn() {
+    use crate::support::game::clear_summoning_sickness;
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Luxurious Locomotive", "Gray Ogre"]);
+    let train = s.force_permanent_on_battlefield(0, "Luxurious Locomotive");
+    clear_summoning_sickness(&mut s, train);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let offered = |s: &Scenario| {
+        crate::support::inspect::has_action(
+            s,
+            |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == train),
+        )
+    };
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert!(offered(&s));
+    crew(&mut s, train, &[ogre]);
+    assert!(!offered(&s), "Crew is once each turn");
+}
+
+/// The Mercenary token's {T}: +1/+0 ability is sorcery-speed only.
+#[test]
+fn mercenary_token_pump_is_sorcery_speed() {
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Rakish Crew"]);
+    enter_and_settle(&mut s, "Rakish Crew");
+    let merc = s.battlefield_permanents_named(0, MERCENARY)[0];
+    crate::support::game::ready(&mut s, MERCENARY);
+    let offered = |s: &Scenario| {
+        crate::support::inspect::has_action(
+            s,
+            |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == merc),
+        )
+    };
+    settle(&mut s);
+    assert!(offered(&s), "offered in own main phase with empty stack");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert!(!offered(&s), "not offered at instant speed");
+}
+
+/// The enchanted permanent does not untap during its controller's untap step.
+#[test]
+fn stop_cold_keeps_the_permanent_tapped_through_its_controllers_untap() {
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Stop Cold", "Sol Ring"]);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.set_player_mana_pool(0, "3U");
+    cast(&mut s, "Stop Cold");
+    assert!(s.choose_target(Target::Permanent(ring)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(crate::support::inspect::tapped(&s, ring));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(crate::support::inspect::tapped(&s, ring), "untapped");
+}
+
+/// Mystical Tether's flash permission costs {2} more, and only at instant
+/// speed; the spell's mana value stays 3.
+#[test]
+fn mystical_tether_needs_its_surcharge_only_when_cast_at_instant_speed() {
+    use crate::support::{game::move_from_library, inspect::can_cast};
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Mystical Tether"]);
+    let card = move_from_library(&mut s, 0, "Mystical Tether", ZoneType::Hand);
+    s.set_player_mana_pool(0, "2W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.set_player_mana_pool(0, "2W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, card), "{{2}}{{W}} cannot pay the surcharge");
+    s.set_player_mana_pool(0, "4W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, card));
+    cast_card(&mut s, card);
+    assert_eq!(top_spell(&s).spent.total(), 5);
+    let mut sorcery = five_color_unfunded_setup(&["Mystical Tether"]);
+    let card = move_from_library(&mut sorcery, 0, "Mystical Tether", ZoneType::Hand);
+    sorcery.set_player_mana_pool(0, "2W");
+    sorcery.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&sorcery, card), "sorcery speed pays no surcharge");
+}
+
+/// Abraded Bluffs pays a real {R} cost and a real {W} cost.
+#[test]
+fn abraded_bluffs_pays_real_red_and_white_costs() {
+    for (cost, spell) in [("R", "Shock"), ("W", "Savannah Lions")] {
+        let mut s = five_color_unfunded_setup(&["Abraded Bluffs", spell]);
+        s.force_permanent_on_battlefield(0, "Abraded Bluffs");
+        let id = force_new_card_in_hand(&mut s, 0, spell);
+        s.set_player_mana_pool(0, "");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(castable(&mut s, id), "{cost}: Bluffs taps for it");
+    }
+}
+
+/// Arid Archway with no other land returns itself (CR 603.4: it is the only
+/// legal choice) and does not surveil, since it is not "another" Desert.
+#[test]
+fn arid_archway_as_the_sole_land_returns_itself_without_surveilling() {
+    let mut s = five_color_unfunded_setup(&["Arid Archway"]);
+    let archway = crate::support::inspect::library_card(&s, 0, "Arid Archway");
+    crate::support::game::move_card(&mut s, archway, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    while s.action_space().kind == ActionSpaceKind::Priority
+        && !s.game().state.stack_objects.is_empty()
+    {
+        s.pass_priority();
+    }
+    if s.action_space().kind != ActionSpaceKind::Priority {
+        let me = now(&s, archway);
+        select_card(&mut s, me);
+    }
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, archway)), Some(ZoneType::Hand));
+    assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+}
+
+/// Bandit's Haul taps for any color to pay a real cost, and refuses its draw
+/// ability with fewer than two loot counters.
+#[test]
+fn bandit_s_haul_pays_real_costs_and_refuses_draw_with_one_counter() {
+    use crate::support::{game::set_counters, inspect::can_activate};
+    use managym::state::permanent::CounterKind::Loot;
+    let mut s = five_color_unfunded_setup(&["Bandit's Haul", "Shock"]);
+    let haul = s.force_permanent_on_battlefield(0, "Bandit's Haul");
+    let id = force_new_card_in_hand(&mut s, 0, "Shock");
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(castable(&mut s, id), "Haul taps for {{R}}");
+    for n in [0, 1] {
+        set_counters(&mut s, haul, Loot, n);
+        s.set_player_mana_pool(0, "2");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_activate(&s, haul), "{n} loot counters cannot draw");
+    }
+    set_counters(&mut s, haul, Loot, 2);
+    s.set_player_mana_pool(0, "2");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        can_activate(&s, haul),
+        "two loot counters and {{2}} can draw"
+    );
+}
+
+/// A land temporarily granted the Desert subtype still counts as "another
+/// Desert" when Arid Archway returns it (CR 608.2h: the returned object's last
+/// characteristics on the battlefield).
+#[test]
+fn arid_archway_surveils_when_a_land_temporarily_gained_desert_returns() {
+    use managym::state::effect::Modification;
+    let mut s = five_color_unfunded_setup(&["Arid Archway", "Forest"]);
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        forest,
+        Modification::AddSubtypes(vec!["Desert".into()]),
+    );
+    let archway = crate::support::inspect::library_card(&s, 0, "Arid Archway");
+    crate::support::game::move_card(&mut s, archway, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    while s.action_space().kind == ActionSpaceKind::Priority
+        && !s.game().state.stack_objects.is_empty()
+    {
+        s.pass_priority();
+    }
+    let chosen = crate::support::inspect::card_of(&s, forest);
+    select_card(&mut s, chosen);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, chosen)), Some(ZoneType::Hand));
+}
+
+/// Luxurious Locomotive leaving the battlefield with its attack trigger on the
+/// stack still makes a Treasure for each creature that crewed it (CR 608.2h).
+#[test]
+fn luxurious_locomotive_departed_before_its_trigger_resolves_still_counts_crewers() {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with};
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Luxurious Locomotive", "Gray Ogre"]);
+    let train = s.force_permanent_on_battlefield(0, "Luxurious Locomotive");
+    clear_summoning_sickness(&mut s, train);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    crew(&mut s, train, &[ogre]);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, train);
+    let card = crate::support::inspect::card_of(&s, train);
+    crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+    let before = s.battlefield_permanents_named(0, "Treasure Token").len();
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Treasure Token").len() - before,
+        1
+    );
+}
+
+/// Emergent Haunting's end-step trigger checks its condition again on
+/// resolution (CR 603.4): casting a spell from hand in response stops it.
+#[test]
+fn emergent_haunting_rechecks_its_condition_on_resolution() {
+    let mut s = five_color_setup(&["Emergent Haunting", "Shock"]);
+    let haunting = s.force_permanent_on_battlefield(0, "Emergent Haunting");
+    let shock = force_new_card_in_hand(&mut s, 0, "Shock");
+    s.advance_to_step(managym::flow::turn::StepKind::End);
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, shock);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::observed(&s, haunting).power, 0);
+}
+
+/// An opponent never sees the top card Mobile Homestead looks at, whether it
+/// is a declined land or a nonland left on top.
+#[test]
+fn mobile_homestead_top_card_stays_private_from_the_opponent() {
+    for top in ["Forest", "Gray Ogre"] {
+        let mut s = five_color_setup(&["Mobile Homestead", "Gray Ogre", "Forest"]);
+        let home = s.force_permanent_on_battlefield(0, "Mobile Homestead");
+        crate::support::game::clear_summoning_sickness(&mut s, home);
+        attack_with_homestead(&mut s, home, top);
+        let mut looked = false;
+        for _ in 0..20 {
+            let obs = managym::agent::observation::Observation::for_player(s.game(), PlayerId(1));
+            assert!(obs.opponent.known_library.is_empty(), "top {top}");
+            match s.action_space().kind {
+                ActionSpaceKind::LookAndSelect => {
+                    looked = true;
+                    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }))
+                }
+                ActionSpaceKind::Modal => {
+                    looked = true;
+                    let decline = if top == "Forest" { 1 } else { 0 };
+                    choose(
+                        &mut s,
+                        |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == decline),
+                    )
+                }
+                _ if s.game().state.stack_objects.is_empty()
+                    && s.game().state.pending_triggers.is_empty() =>
+                {
+                    break
+                }
+                _ => s.pass_priority(),
+            }
+        }
+        assert!(
+            looked,
+            "Homestead's attack trigger never offered a choice for {top}"
+        );
+        settle(&mut s);
+        let obs = managym::agent::observation::Observation::for_player(s.game(), PlayerId(1));
+        assert!(obs.opponent.known_library.is_empty(), "top {top}");
+    }
 }
 
 /// OTJ Deserts: the nine ping lands, Bucolic Ranch, Conduit Pylons, Mirage

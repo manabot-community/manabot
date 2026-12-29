@@ -288,6 +288,8 @@ export interface PermanentState {
   dealt_damage_this_turn?: boolean;
   /** Total damage dealt to it this turn, when a card reads it. */
   damage_received_this_turn?: number;
+  /** Creatures that crewed it this turn, departed ones included. */
+  crewers_this_turn?: number;
   entered_this_turn?: boolean;
   /** Continuous effects on it, in timestamp order. */
   effects?: ContinuousEffect[];
@@ -423,6 +425,8 @@ export interface PlayerState {
   noncombat_damage_taken_last_turn?: number;
   /** Spells this player cast this turn. */
   spells_cast?: number;
+  /** Spells this player cast this turn from their hand; zero unless a card in the game reads it. */
+  spells_cast_from_hand?: number;
   /** Spells this player cast during the preceding turn. */
   spells_cast_last_turn?: number;
   /** Extra turns this player will take after this one. */

@@ -146,6 +146,7 @@ input_words!(TextTerm {
     DamageSourcesThisTurn => field("damage_sources_this_turn"),
     DealtDamageThisTurn => field("dealt_damage_this_turn"),
     DamageReceivedThisTurn => field("damage_received_this_turn"),
+    CrewersThisTurn => field("crewers_this_turn"),
     CreaturesDiedThisTurn => variant("EffectValue::CreaturesDiedThisTurn"),
     HasDealtDamage => field("has_dealt_damage"),
     DiscardedThisTurn => field("discarded_this_turn"),

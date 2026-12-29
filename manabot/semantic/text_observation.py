@@ -564,6 +564,8 @@ def _turn_history(player: managym.Player) -> str:
         parts.append(f"spent {amount} mana casting spells")
     if count := player.spells_cast:
         parts.append(f"cast {count} spell{'' if count == 1 else 's'}")
+        if from_hand := player.spells_cast_from_hand:
+            parts[-1] += f" ({from_hand} from hand)"
     return "; ".join(parts)
 
 
@@ -1810,6 +1812,10 @@ class _Renderer:
             parts.append("dealt damage this turn")
         if permanent.damage_received_this_turn:
             parts.append(f"was dealt {permanent.damage_received_this_turn} damage this turn")
+        if count := permanent.crewers_this_turn:
+            parts.append(
+                f"was crewed by {count} creature{'' if count == 1 else 's'} this turn"
+            )
         if permanent.has_dealt_damage:
             parts.append("has dealt damage")
         if permanent.has_dealt_damage_this_turn:

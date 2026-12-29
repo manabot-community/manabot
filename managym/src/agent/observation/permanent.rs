@@ -180,6 +180,9 @@ pub struct PermanentData {
     /// "damage dealt to it this turn" values; zero when no card in the match
     /// reads it.
     pub damage_received_this_turn: u32,
+    /// Creatures that crewed it this turn (CR 702.122a), departed crewers
+    /// included, when a card reads it.
+    pub crewers_this_turn: u32,
     /// It has dealt damage since entering, when tracked by the match.
     pub has_dealt_damage: bool,
     /// It dealt damage as a source this turn.

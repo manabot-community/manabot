@@ -1759,6 +1759,11 @@ impl Game {
                     .map_or(0, |p| self.state.turn.damage_received_by(p.object))
                     as i32,
             ),
+            ObjectProperty::CrewersThisTurn => PropertyValue::Number(
+                self.state.permanents[id]
+                    .as_ref()
+                    .map_or(0, |p| self.state.turn.crewers_of(p.object)) as i32,
+            ),
             ObjectProperty::AnnouncedX => PropertyValue::Number(0),
             ObjectProperty::UnlockedDoors => {
                 PropertyValue::Number(Self::unlocked_doors(&self.live_permanent(id).designations))
@@ -1833,6 +1838,9 @@ impl Game {
         match property {
             ObjectProperty::DamageDealtThisTurn => {
                 PropertyValue::Number(self.state.turn.damage_received_by(lki.object) as i32)
+            }
+            ObjectProperty::CrewersThisTurn => {
+                PropertyValue::Number(self.state.turn.crewers_of(lki.object) as i32)
             }
             ObjectProperty::Power => PropertyValue::Number(lki.power),
             ObjectProperty::Toughness => PropertyValue::Number(lki.toughness),
@@ -1973,7 +1981,8 @@ impl Game {
             ObjectProperty::Toughness => PropertyValue::Number(pt().1),
             ObjectProperty::Counters(_)
             | ObjectProperty::TotalCounters
-            | ObjectProperty::DamageDealtThisTurn => PropertyValue::Number(0),
+            | ObjectProperty::DamageDealtThisTurn
+            | ObjectProperty::CrewersThisTurn => PropertyValue::Number(0),
             ObjectProperty::CounterKinds => PropertyValue::counter_kinds(&Default::default()),
         }
     }

@@ -943,6 +943,7 @@ class Player:
     noncombat_damage_taken_last_turn: int
     # Spells this player cast this turn.
     spells_cast: int
+    spells_cast_from_hand: int
     spells_cast_last_turn: int
     # Extra turns this player will take after this one (CR 500.7).
     extra_turns: int
@@ -1296,6 +1297,7 @@ class Permanent:
     kicked: bool
     dealt_damage_this_turn: bool
     damage_received_this_turn: int
+    crewers_this_turn: int
     has_dealt_damage: bool
     has_dealt_damage_this_turn: bool
     tapped_this_turn: bool

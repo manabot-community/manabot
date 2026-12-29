@@ -2865,6 +2865,9 @@
           "crewed_vehicles": {
             "kind": "attribute"
           },
+          "crewers_this_turn": {
+            "kind": "attribute"
+          },
           "damage": {
             "kind": "attribute"
           },
@@ -3178,6 +3181,9 @@
             "kind": "attribute"
           },
           "spells_cast": {
+            "kind": "attribute"
+          },
+          "spells_cast_from_hand": {
             "kind": "attribute"
           },
           "spells_cast_last_turn": {
