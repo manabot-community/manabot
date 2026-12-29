@@ -4145,7 +4145,10 @@ fn bandit_s_haul_pays_real_costs_and_refuses_draw_with_one_counter() {
     set_counters(&mut s, haul, Loot, 2);
     s.set_player_mana_pool(0, "2");
     s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(can_activate(&s, haul), "two loot counters and {{2}} can draw");
+    assert!(
+        can_activate(&s, haul),
+        "two loot counters and {{2}} can draw"
+    );
 }
 
 /// A land temporarily granted the Desert subtype still counts as "another
