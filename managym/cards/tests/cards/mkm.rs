@@ -10801,4 +10801,52 @@ mod part_two_witnesses {
         settle(&mut s);
         assert_eq!(hand(&s, 0).len(), 3);
     }
+
+    /// Hedge Whisperer's land stays a creature only while Whisperer is tapped:
+    /// once Whisperer untaps it is a plain land again.
+    #[test]
+    fn hedge_whisperer_land_reverts_when_whisperer_untaps() {
+        use crate::support::inspect::tapped;
+        let mut s = five_color_setup(&["Hedge Whisperer", "Forest", "Glint Weaver"]);
+        let whisperer = put_onto_battlefield(&mut s, 0, "Hedge Whisperer");
+        clear_summoning_sickness(&mut s, whisperer);
+        let forest = put_onto_battlefield(&mut s, 0, "Forest");
+        let fuel = plant_in_graveyard(&mut s, 0, "Glint Weaver");
+        s.set_player_mana_pool(0, "3G");
+        activate(&mut s, whisperer, 0);
+        assert!(s.choose_target(Target::Permanent(forest)));
+        select_card(&mut s, fuel);
+        crate::support::play::pay_rest(&mut s);
+        resolve_everything(&mut s);
+        assert!(s.game().characteristics(forest).types.is_creature());
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert!(s.game().characteristics(forest).types.is_creature());
+        // MayNotUntap: staying tapped keeps the land a creature; untapping ends it.
+        s.advance_until(
+            |s| {
+                s.active_player() == 0
+                    && s.current_step() == StepKind::Untap
+                    && s.action_space().kind == ActionSpaceKind::Modal
+            },
+            "Whisperer's untap question".into(),
+        );
+        choose_mode(&mut s, 0);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(tapped(&s, whisperer));
+        assert!(s.game().characteristics(forest).types.is_creature());
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_until(
+            |s| {
+                s.active_player() == 0
+                    && s.current_step() == StepKind::Untap
+                    && s.action_space().kind == ActionSpaceKind::Modal
+            },
+            "Whisperer's untap question".into(),
+        );
+        choose_mode(&mut s, 1);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(!tapped(&s, whisperer));
+        let c = s.game().characteristics(forest);
+        assert!(!c.types.is_creature() && c.types.is_land());
+    }
 }
