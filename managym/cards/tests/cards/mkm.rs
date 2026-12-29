@@ -11846,6 +11846,36 @@ mod karlov_creatures_part3_choices {
         }
     }
 
+    /// Lands are not nonland permanents: an opponent with one Ogre and two lands cannot pay.
+    #[test]
+    fn rakdos_patron_of_chaos_does_not_count_lands_toward_the_sacrifice() {
+        let mut s = board(&["Rakdos, Patron of Chaos", "Gray Ogre", "Mountain"]);
+        on_battlefield(&mut s, "Rakdos, Patron of Chaos");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Mountain");
+        s.force_permanent_on_battlefield(1, "Mountain");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.advance_to_active_step(0, StepKind::End);
+        crate::support::play::target_opponent(&mut s);
+        settle_paying(&mut s, false);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+        assert_eq!(count(&s, 1, "Gray Ogre"), 1);
+    }
+
+    /// Sacrificing zero creatures exiles zero cards and casts nothing.
+    #[test]
+    fn kylox_sacrificing_nothing_exiles_nothing() {
+        let mut s = board(&["Kylox, Visionary Inventor", "Gray Ogre"]);
+        let kylox = on_battlefield(&mut s, "Kylox, Visionary Inventor");
+        on_battlefield(&mut s, "Gray Ogre");
+        let library = s.zone_size(0, ZoneType::Library);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[kylox]);
+        settle_paying(&mut s, false);
+        assert_eq!(count(&s, 0, "Gray Ogre"), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Library), library);
+    }
+
     /// Ruling: power of the sacrificed creatures sets how many cards are exiled.
     #[test]
     fn kylox_exiles_cards_equal_to_the_sacrificed_power_and_casts_spells_free() {
