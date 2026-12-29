@@ -435,11 +435,18 @@ fn pair_best_choices(
     let mut fixings: Vec<Vec<(usize, usize, usize)>> = vec![Vec::new()];
     for (blocker, list) in pairs.remaining.iter().enumerate() {
         let base = fixings.len();
-        if list.is_empty() || base * (1 + list.len()) > PAIR_FIXING_LIMIT {
+        // A pair the blocker cannot realize never scores; fixing it only
+        // multiplies the combos.
+        let feasible: Vec<_> = list
+            .iter()
+            .copied()
+            .filter(|&(attacker, _)| edges[attacker].contains(&blocker))
+            .collect();
+        if feasible.is_empty() || base * (1 + feasible.len()) > PAIR_FIXING_LIMIT {
             continue;
         }
         for k in 0..base {
-            for &(attacker, gain) in list {
+            for &(attacker, gain) in &feasible {
                 let mut fixed = fixings[k].clone();
                 fixed.push((blocker, attacker, gain));
                 fixings.push(fixed);
