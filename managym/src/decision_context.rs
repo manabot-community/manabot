@@ -1065,6 +1065,10 @@ impl Game {
                 "announcement",
                 "Choose the Equipment to unattach as the cost. Its mana value is the amount to divide among the targets.",
             ),
+            Some(PendingChoice::TurnFaceUpX { .. }) => (
+                "announcement",
+                "Choose the value of X for the turn-up cost. Each choice is a value you can pay.",
+            ),
             Some(PendingChoice::ActivationX { .. }) => (
                 "announcement",
                 "Choose the value of X. Each choice is a value the announced total cost can pay.",

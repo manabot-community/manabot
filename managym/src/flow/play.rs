@@ -2812,10 +2812,8 @@ impl Game {
                 Some(object),
                 Some(object),
             )),
-            CostComponent::CollectEvidence {
-                min_value, value, ..
-            } => Some(GraveyardExile::evidence(
-                min_value.saturating_sub(*value),
+            CostComponent::CollectEvidence { .. } => Some(GraveyardExile::evidence(
+                CostComponent::evidence_needed(extra)?,
                 Some(object),
                 Some(object),
             )),
@@ -5344,6 +5342,7 @@ impl Game {
             | PendingChoice::ActivationMode(_)
             | PendingChoice::ActivatedTarget(_)
             | PendingChoice::ActivationX { .. }
+            | PendingChoice::TurnFaceUpX { .. }
             | PendingChoice::ActivationHybrid { .. }
             | PendingChoice::ActivationUnattach { .. } => None,
         }

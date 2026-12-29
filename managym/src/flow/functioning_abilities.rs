@@ -382,6 +382,7 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         | ReplacementEffect::UnspentManaBecomesRed
         | ReplacementEffect::MultiplyTappedMana { .. }
         | ReplacementEffect::AsTransforms(_)
+        | ReplacementEffect::TurnedFaceUpWithCounters { .. }
         | ReplacementEffect::ModifyCounters { .. }
         | ReplacementEffect::AddTokens { .. }
         | ReplacementEffect::ReplaceTokenCreation { .. }

@@ -663,6 +663,7 @@ fn keyword_action_event(action: KeywordAction) -> EventKind {
         KeywordAction::Investigate => EventKind::Investigated,
         KeywordAction::Forage => EventKind::Foraged,
         KeywordAction::CollectEvidence => EventKind::CollectedEvidence,
+        KeywordAction::SolveCase => EventKind::SolvedCase,
         KeywordAction::GiveGift => EventKind::GaveGift,
         KeywordAction::Proliferate => EventKind::Proliferated,
         KeywordAction::FaceDilemma => EventKind::FacedDilemma,
@@ -685,6 +686,7 @@ fn performed_action(event: &GameEvent) -> Option<(PlayerId, KeywordAction)> {
         GameEvent::Investigated { player } => Some((*player, KeywordAction::Investigate)),
         GameEvent::Foraged { player } => Some((*player, KeywordAction::Forage)),
         GameEvent::CollectedEvidence { player } => Some((*player, KeywordAction::CollectEvidence)),
+        GameEvent::SolvedCase { player, .. } => Some((*player, KeywordAction::SolveCase)),
         GameEvent::GaveGift { player } => Some((*player, KeywordAction::GiveGift)),
         GameEvent::Proliferated { player } => Some((*player, KeywordAction::Proliferate)),
         GameEvent::FacedDilemma { player } => Some((*player, KeywordAction::FaceDilemma)),
@@ -2199,6 +2201,10 @@ impl Game {
             });
             // CR 702.29: cycling {X}'s trigger knows the X it was paid with.
             if let GameEvent::CardCycled { x, .. } = event {
+                trigger.x = i32::from(*x);
+            }
+            // CR 702.37e, 107.3: a turned-face-up trigger knows the X it was paid with.
+            if let GameEvent::PermanentTurnedFaceUp { x, .. } = event {
                 trigger.x = i32::from(*x);
             }
             // CR 701.37c: "monstrosity X" abilities read the X it became monstrous with.
@@ -5113,6 +5119,7 @@ impl Game {
                 GameEvent::PermanentTurnedFaceUp {
                     permanent,
                     by: player,
+                    ..
                 },
             ) => {
                 by.includes(source_controller, *player)

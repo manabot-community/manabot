@@ -3325,7 +3325,10 @@ fn run(
                 | ("journey-lands", "pick")
                 | ("vessel-grants", "granted")
                 | ("kastral-birds", "pick")
-                | ("mkm-disguise" | "mkm-tokens" | "mkm-branch" | "mkm-hide", _)
+                | (
+                    "mkm-etrata" | "mkm-disguise" | "mkm-tokens" | "mkm-branch" | "mkm-hide",
+                    _
+                )
         );
         let split = recipe.state == "relic-charges" && matches!(checkpoint, "colors" | "last");
         let both_layouts = split
@@ -3405,7 +3408,10 @@ fn run(
             | ("journey-lands", "pick", "step:choice") => actions(&mut probe)
                 .iter()
                 .position(|a| matches!(a, Action::SelectCard { .. })),
-            ("mkm-doppelgang", "x", "step:choice") => actions(&mut probe)
+            (_, "turn-up", "step:choice") => actions(&mut probe)
+                .iter()
+                .position(|a| matches!(a, Action::TurnFaceUp { .. })),
+            ("mkm-doppelgang" | "mkm-vindicator", "x", "step:choice") => actions(&mut probe)
                 .iter()
                 .position(|a| matches!(a, Action::ChooseMode { mode, .. } if *mode == recipe.size)),
             ("mkm-necropsy", "evidence", "step:choice") => actions(&mut probe)

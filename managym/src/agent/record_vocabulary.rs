@@ -625,7 +625,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, DamageKind; Any, Combat, Noncombat);
     witnesses!(out, KeywordAction;
         Search, Scry, Surveil, Connive, Waterbend, Earthbend, Firebend, Airbend, Discard,
-        Proliferate, FaceDilemma, Investigate, Forage, CollectEvidence, GiveGift, ManifestDread,
+        Proliferate, FaceDilemma, Investigate, Forage, CollectEvidence, GiveGift, ManifestDread, SolveCase,
     );
     for kind in Restriction::ALL {
         register_rules(out, &kind);
@@ -1086,6 +1086,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         UnspentManaBecomesRed,
         MultiplyTappedMana { who: Actor::You, predicate: creature(), multiplier: 3 },
         AsTransforms(TransformAction::CreateEmblem { emblem: "emblem.sephiroth".into() }),
+        TurnedFaceUpWithCounters { kind: counter, count: EffectValue::Fixed(4) },
         ModifyCounters {
             controlled_by: managym_state::ability::Actor::You,
             effects_only: true, kind: Some(counter), predicate: creature(), multiplier: 2, additional: 1, divisor: 1, who: Actor::AnyPlayer, players: false
@@ -1281,6 +1282,13 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &GameEvent::Investigated { player });
     register_rules(out, &GameEvent::Foraged { player });
     register_rules(out, &GameEvent::CollectedEvidence { player });
+    register_rules(
+        out,
+        &GameEvent::SolvedCase {
+            player,
+            permanent: crate::state::game_object::PermanentId(0),
+        },
+    );
     register_rules(out, &GameEvent::GaveGift { player });
     register_rules(out, &GameEvent::LibrarySearched { player });
     register_rules(out, &Condition::Always);

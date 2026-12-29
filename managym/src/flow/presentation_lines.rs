@@ -596,6 +596,7 @@ impl Game {
             | Investigated { .. }
             | Foraged { .. }
             | CollectedEvidence { .. }
+            | SolvedCase { .. }
             | GaveGift { .. } => return vec![],
             Surveilled { player } => Kind::Looked {
                 player: seat(*player),

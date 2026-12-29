@@ -1181,8 +1181,17 @@ impl Game {
 
     /// CR 720.3b: solving an already solved Case does nothing.
     pub(crate) fn solve(&mut self, id: PermanentId) {
+        let permanent = self.live_permanent(id);
+        if permanent.has_designation(Designation::Solved) {
+            return;
+        }
+        let player = permanent.controller;
         self.state
             .edit_permanent(id, |p| p.set_designation(Designation::Solved, true));
+        self.emit(GameEvent::SolvedCase {
+            player,
+            permanent: id,
+        });
     }
 
     /// CR 701.60a, 701.60c: a suspected permanent has menace and can't block,
@@ -2511,9 +2520,29 @@ impl Game {
         }
     }
 
-    /// CR 708.8, 603.2. Check triggers on the revealed face, with the
-    /// permanent's identity and continuous effects intact.
-    pub(super) fn turn_permanent_face_up(&mut self, object: ObjectId, by: PlayerId) -> bool {
+    /// CR 708.8, 603.2: turn face up and collect its "as this is turned face
+    /// up" counters; triggers wait for `finish_turn_face_up` once they commit.
+    pub(super) fn turn_permanent_face_up(
+        &mut self,
+        object: ObjectId,
+        by: PlayerId,
+        x: u8,
+        counters: &mut Vec<ProposedEvent>,
+    ) -> bool {
+        let turned = self.begin_turn_face_up(object, counters);
+        if turned {
+            self.finish_turn_face_up(object, by, x);
+        }
+        turned
+    }
+
+    /// CR 708.8: the face-up half. Identity and continuous effects stay
+    /// intact; counter placements go to the caller's batch (CR 614.1c).
+    pub(super) fn begin_turn_face_up(
+        &mut self,
+        object: ObjectId,
+        counters: &mut Vec<ProposedEvent>,
+    ) -> bool {
         let Some(id) = self.state.permanent_of(object) else {
             return false;
         };
@@ -2537,6 +2566,15 @@ impl Game {
         }
         self.renew_permanent_timestamp(id);
         self.refresh_control();
+        self.turned_face_up_counters(id, counters);
+        true
+    }
+
+    /// CR 603.2: check triggers on the revealed face once its counters are on.
+    pub(super) fn finish_turn_face_up(&mut self, object: ObjectId, by: PlayerId, x: u8) {
+        let Some(id) = self.state.permanent_of(object) else {
+            return;
+        };
         super::turn::saturating_bump(
             &mut self
                 .state
@@ -2544,8 +2582,40 @@ impl Game {
                 .permanents_turned_face_up,
             1,
         );
-        self.emit_trigger_event(GameEvent::PermanentTurnedFaceUp { permanent: id, by });
-        true
+        self.emit_trigger_event(GameEvent::PermanentTurnedFaceUp {
+            permanent: id,
+            by,
+            x,
+        });
+    }
+
+    /// "As this is turned face up, put counters on it" (CR 614.1c, 708.8):
+    /// the face now showing, unless the permanent has lost its abilities
+    /// (CR 614.12). Counter modifiers apply to the placement (CR 122.6), so
+    /// the caller runs these events as its frame's batch and a choice among
+    /// competing modifiers suspends it (CR 616.1).
+    fn turned_face_up_counters(&self, id: PermanentId, out: &mut Vec<ProposedEvent>) {
+        let Some(permanent) = self.state.permanents[id].as_ref() else {
+            return;
+        };
+        let (object, controller) = (permanent.object, permanent.controller);
+        let printed = self.copiable_printed(object);
+        if printed.replacement_effects.is_empty() {
+            return;
+        }
+        let replacements =
+            self.with_layer_board(|board| board.view(id).printed_replacements(printed));
+        for effect in replacements {
+            if let ReplacementEffect::TurnedFaceUpWithCounters { kind, count } = effect {
+                let amount = self.bound_value(count, controller, Some(object), None);
+                out.extend(ProposedEvent::put_counters(
+                    Affected::Object(object),
+                    *kind,
+                    amount,
+                    controller,
+                ));
+            }
+        }
     }
 
     /// Install the faces chosen from one layer view. Determine control from
@@ -3038,6 +3108,7 @@ mod tests {
                 owed: vec![CostComponent::mana(ManaCost::default())],
                 receipt: Default::default(),
                 stage: Default::default(),
+                evidence_batches: Vec::new(),
             }),
         });
         let obs_err = Observation::try_new(&game, &[]).unwrap_err();

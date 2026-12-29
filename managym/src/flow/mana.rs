@@ -7455,6 +7455,7 @@ impl Game {
             owed,
             operation: operation.clone(),
             receipt: Default::default(),
+            evidence_batches: Vec::new(),
         };
         self.activation_payment_possible(player, &payment, None)
     }

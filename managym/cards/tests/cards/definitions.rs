@@ -261,7 +261,8 @@ fn walk_values(
                     (_, "EntersWithCounters" | "EntersTappedUnless" | "AsEntersMove") => {
                         Needs::RESOLUTION
                     }
-                    (_, "ModifyDamage") | ("CreatureRule", "condition") => Needs::SOURCE,
+                    (_, "ModifyDamage" | "TurnedFaceUpWithCounters")
+                    | ("CreatureRule", "condition") => Needs::SOURCE,
                     // A static hand size is read while its source functions (CR 604.2).
                     (_, "SetTo") => Needs::SOURCE,
                     (_, "Continuous" | "KeywordGrant") => {

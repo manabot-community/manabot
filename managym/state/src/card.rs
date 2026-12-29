@@ -2292,6 +2292,13 @@ pub enum ReplacementEffect {
         cost: super::ability::PaymentCost,
         otherwise: ZoneType,
     },
+    /// "As this permanent is turned face up, put `count` `kind` counters on
+    /// it" (CR 614.1c, 708.8, 122.6): part of the turn-up, so nothing uses the
+    /// stack. `count` reads the board with this permanent as the source.
+    TurnedFaceUpWithCounters {
+        kind: CounterKind,
+        count: EffectValue,
+    },
 }
 
 /// An instruction a mana ability may carry beyond its output without
