@@ -13221,10 +13221,7 @@ mod creatures_part_four {
     /// collected; the counter goes on a creature its controller controls.
     #[test]
     fn sample_collector_collects_evidence_then_puts_a_counter() {
-        use crate::support::{
-            game::plant_in_graveyard,
-            play::pass_until,
-        };
+        use crate::support::{game::plant_in_graveyard, play::pass_until};
         let mut s = five_color_setup(&["Sample Collector", "Serra Angel"]);
         let fuel = plant_in_graveyard(&mut s, 0, "Serra Angel");
         let collector = s.force_permanent_on_battlefield(0, "Sample Collector");
@@ -13297,9 +13294,54 @@ mod creatures_part_four {
                     _ => s.pass_priority(),
                 }
             }
-            assert_eq!(s.game().state.permanents[giant].is_none(), sacrifice, "{seen:?}");
-            assert_eq!(s.game().state.permanents[fodder].is_none(), sacrifice, "{seen:?}");
+            assert_eq!(
+                s.game().state.permanents[giant].is_none(),
+                sacrifice,
+                "{seen:?}"
+            );
+            assert_eq!(
+                s.game().state.permanents[fodder].is_none(),
+                sacrifice,
+                "{seen:?}"
+            );
         }
     }
 
+    /// Vitu-Ghazi Inspector's trigger fizzles when its target dies in
+    /// response (ruling 42274ed987bc): no counter, no life gained.
+    #[test]
+    fn vitu_ghazi_inspector_fizzles_when_its_target_dies_in_response() {
+        use crate::support::{
+            game::{force_new_card_in_hand, plant_in_graveyard},
+            play::{cast_card, choose, pass_until, pay_rest, select_card},
+        };
+        let mut s = five_color_setup(&[
+            "Vitu-Ghazi Inspector",
+            "Gray Ogre",
+            "Hill Giant",
+            "Lightning Bolt",
+        ]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let fuel = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        s.advance_to_active_step(0, StepKind::Main);
+        s.set_player_mana_pool(0, "1GR");
+        let spell = force_new_card_in_hand(&mut s, 0, "Vitu-Ghazi Inspector");
+        cast_card(&mut s, spell);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+        select_card(&mut s, ogre);
+        select_card(&mut s, fuel);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        pay_rest(&mut s);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        s.set_player_mana_pool(0, "R");
+        let bolt_card = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, bolt_card);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert!(s.game().state.permanents[giant].is_none());
+        assert_eq!(s.life(0), 20);
+    }
 }
