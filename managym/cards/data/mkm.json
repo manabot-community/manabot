@@ -4802,15 +4802,20 @@
                   "player": {"ControllerOf": "Moved"},
                   "effects": [
                     {
-                      "effect": "SelectCards",
-                      "from": {"Zone": "Library"},
-                      "predicate": {"supertype": "basic", "card_type": "Land"},
-                      "max": 1,
+                      "effect": "May",
                       "effects": [
-                        {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
-                        "ShuffleLibrary"
-                      ],
-                      "if_declined": ["ShuffleLibrary"]
+                        {
+                          "effect": "SelectCards",
+                          "from": {"Zone": "Library"},
+                          "predicate": {"supertype": "basic", "card_type": "Land"},
+                          "max": 1,
+                          "effects": [
+                            {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                            "ShuffleLibrary"
+                          ],
+                          "if_declined": ["ShuffleLibrary"]
+                        }
+                      ]
                     }
                   ]
                 }
@@ -4951,7 +4956,7 @@
               "effect": "EachPlayerChooses",
               "from": {
                 "select": "Each",
-                "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}},
+                "clause": {"zones": ["Battlefield"], "card_type": "Creature", "whose": {"controlled_by": "You"}},
                 "except": "This"
               },
               "own": true,

@@ -11548,7 +11548,7 @@ mod karlov_creatures_part3_choices {
         inspect::{keywords, library_card, permanent_of, zone_of},
         play::{
             attack_with_group, choose, choose_mode, enter_and_settle, enter_until_target,
-            select_card, settle,
+            resolve_top, select_card, settle,
         },
     };
     use managym::{
@@ -11832,6 +11832,33 @@ mod karlov_creatures_part3_choices {
         assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Exile));
         s.assert_life(1, 17);
     }
+
+    /// "Sacrifice any number of other creatures": noncreature permanents are not offered.
+    #[test]
+    fn kylox_offers_only_other_creatures_for_sacrifice() {
+        let mut s = board(&["Kylox, Visionary Inventor", "Gray Ogre", "Bonesplitter"]);
+        let kylox = on_battlefield(&mut s, "Kylox, Visionary Inventor");
+        let ogre = on_battlefield(&mut s, "Gray Ogre");
+        let sword = on_battlefield(&mut s, "Bonesplitter");
+        let ogre = s.game().permanent_object(ogre).unwrap();
+        let sword = s.game().permanent_object(sword).unwrap();
+        let kylox_object = s.game().permanent_object(kylox).unwrap();
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[kylox]);
+        resolve_top(&mut s);
+        let offered: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::SelectCard { object, .. } => Some(*object),
+                _ => None,
+            })
+            .collect();
+        assert!(offered.contains(&ogre), "{offered:?}");
+        assert!(!offered.contains(&sword), "{offered:?}");
+        assert!(!offered.contains(&kylox_object), "{offered:?}");
+    }
 }
 
 /// Pompous Gadabout: "This creature can't be blocked by creatures that don't
@@ -12013,6 +12040,12 @@ mod krenko_s_buzzcrusher {
         choose(s, |a| matches!(a, Action::Decline { .. }));
     }
 
+    /// `May`: mode 0 takes the optional search, mode 1 skips it.
+    fn may(s: &mut crate::support::game::Scenario, search: bool) {
+        let mode = if search { 0 } else { 1 };
+        choose(s, |a| matches!(a, Action::ChooseMode { mode: m, .. } if *m == mode));
+    }
+
     #[test]
     fn only_the_chosen_land_dies_and_only_its_controller_searches() {
         let mut s = board(&[
@@ -12033,6 +12066,7 @@ mod krenko_s_buzzcrusher {
         decline(&mut s);
         select_card(&mut s, their_card);
         assert_eq!(s.action_space().player.map(|p| p.0), Some(1));
+        may(&mut s, true);
         select_card(&mut s, mountain);
         settle(&mut s);
         assert_eq!(zone_of(&s, their_card), Some(ZoneType::Graveyard));
@@ -12060,8 +12094,9 @@ mod krenko_s_buzzcrusher {
         resolve_top(&mut s);
         select_card(&mut s, mine_card);
         select_card(&mut s, their_card);
+        may(&mut s, true);
         select_card(&mut s, forest);
-        decline(&mut s);
+        may(&mut s, false);
         settle(&mut s);
         assert_eq!(zone_of(&s, mine_card), Some(ZoneType::Graveyard));
         assert_eq!(zone_of(&s, their_card), Some(ZoneType::Graveyard));
