@@ -384,6 +384,10 @@ impl StateReads {
                 self.history.include(HistoryMask::DAMAGE_RECEIVED_AMOUNT);
                 0
             }
+            ObjectProperty::CrewersThisTurn => {
+                self.history.include(HistoryMask::CREWED);
+                0
+            }
         };
         self.facts.include_if(
             FactMask::COUNTERS,

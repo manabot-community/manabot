@@ -3444,7 +3444,81 @@ fn emergent_haunting_animates_unless_a_spell_was_cast_from_hand() {
         s.advance_to_step(managym::flow::turn::StepKind::End);
         settle(&mut s);
         let seen = crate::support::inspect::observed(&s, haunting);
-        assert_eq!(seen.power, if animates { 3 } else { 0 }, "cast from hand: {casts}");
+        assert_eq!(
+            seen.power,
+            if animates { 3 } else { 0 },
+            "cast from hand: {casts}"
+        );
         assert_eq!(seen.toughness, if animates { 3 } else { 0 });
+    }
+}
+
+/// Luxurious Locomotive makes a Treasure for each creature that crewed it
+/// this turn (CR 702.122d), counting a crewer that has since left (CR 608.2h)
+/// and none when it was animated without crewing.
+#[test]
+fn luxurious_locomotive_makes_a_treasure_for_each_creature_that_crewed_it() {
+    use crate::support::{
+        game::{clear_summoning_sickness, until_end_of_turn},
+        play::attack_with,
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::game_object::PermanentId;
+    for (crewers, crewed, lose_one, treasures) in [
+        (2, true, false, 2),
+        (2, true, true, 2),
+        (3, true, false, 3),
+        (0, false, false, 0),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Luxurious Locomotive", "Gray Ogre"]);
+        let train = s.force_permanent_on_battlefield(0, "Luxurious Locomotive");
+        clear_summoning_sickness(&mut s, train);
+        let ogres: Vec<PermanentId> = (0..crewers)
+            .map(|_| {
+                let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+                clear_summoning_sickness(&mut s, ogre);
+                ogre
+            })
+            .collect();
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        if crewed {
+            let ability = s.game().characteristics(train).activated_abilities.len() - 1;
+            activate(&mut s, train, ability);
+            for _ in 0..8 {
+                if s.action_space().kind != ActionSpaceKind::LookAndSelect {
+                    break;
+                }
+                choose(&mut s, |a| {
+                    matches!(a, Action::SelectCard { .. } | Action::PayCost { .. })
+                });
+            }
+            settle(&mut s);
+            assert_eq!(
+                s.game()
+                    .state
+                    .turn
+                    .crewers_of(crate::support::inspect::card_of(&s, train)),
+                crewers as u32
+            );
+        } else {
+            until_end_of_turn(
+                &mut s,
+                train,
+                managym::state::effect::Modification::BecomeCreature,
+            );
+        }
+        if lose_one {
+            let card = crate::support::inspect::card_of(&s, ogres[0]);
+            crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+        }
+        let before = s.battlefield_permanents_named(0, "Treasure Token").len();
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, train);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Treasure Token").len() - before,
+            treasures,
+            "crewers={crewers} lose_one={lose_one}"
+        );
     }
 }

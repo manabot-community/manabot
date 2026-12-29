@@ -3545,6 +3545,9 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 ObjectProperty::AnnouncedX => "announced X".into(),
                 ObjectProperty::UnlockedDoors => "number of unlocked doors".into(),
                 ObjectProperty::DamageDealtThisTurn => "damage dealt to it this turn".into(),
+                ObjectProperty::CrewersThisTurn => {
+                    "number of creatures that crewed it this turn".into()
+                }
                 ObjectProperty::ManaSpent => "mana spent to cast".into(),
                 ObjectProperty::ColorsSpent => "colors of mana spent to cast".into(),
                 ObjectProperty::ManaSymbols(color) => {
@@ -5828,6 +5831,7 @@ fn target_unit_description(property: ObjectProperty) -> String {
         ObjectProperty::AnnouncedX => "point of X announced for".into(),
         ObjectProperty::UnlockedDoors => "unlocked door of".into(),
         ObjectProperty::DamageDealtThisTurn => "point of damage dealt this turn to".into(),
+        ObjectProperty::CrewersThisTurn => "creature that crewed this turn".into(),
     }
 }
 

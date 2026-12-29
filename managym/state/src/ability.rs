@@ -3331,6 +3331,9 @@ pub enum ObjectProperty {
     /// Its exact set of colors as one value (CR 105.2): `Distinct` counts
     /// the different color combinations among several objects.
     ColorCombination,
+    /// How many creatures were tapped to crew this Vehicle this turn, each
+    /// counted once even if it has since left (CR 702.122d, 608.2h).
+    CrewersThisTurn,
 }
 
 #[derive(

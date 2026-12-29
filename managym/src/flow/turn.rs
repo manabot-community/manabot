@@ -1221,6 +1221,14 @@ impl TurnState {
             .is_ok()
     }
 
+    /// How many creatures crewed `vehicle` this turn, as exact appearances (CR 702.122d).
+    pub fn crewers_of(&self, vehicle: ObjectId) -> u32 {
+        self.crewed_this_turn
+            .iter()
+            .filter(|&&(_, v)| v == vehicle)
+            .count() as u32
+    }
+
     /// The Vehicles `crewer` crewed this turn.
     pub fn crewed_vehicles(&self, crewer: ObjectId) -> impl Iterator<Item = ObjectId> + '_ {
         let start = self.crewed_this_turn.partition_point(|&(c, _)| c < crewer);
