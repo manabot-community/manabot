@@ -1,0 +1,2 @@
+    Finished `release` profile [optimized] target(s) in 0.10s
+     Running `managym/target/release/examples/bench_states mkm-codebreaker --sizes 4,8,16,32,64 --layers actions`

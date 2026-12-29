@@ -1,0 +1,2 @@
+    Finished `release` profile [optimized] target(s) in 0.05s
+     Running `managym/target/release/examples/bench_states mkm-incinerator mkm-izoni mkm-glint mkm-codebreaker mkm-scapegoat mkm-codebreaker-fixed mkm-incinerator-auto --sizes 4,8,16,32,64 --layers 'actions,step:activate,step:resolve,step:choice'`

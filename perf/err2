@@ -1,0 +1,9 @@
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/847c09-mkm-6-murders/managym)
+    Finished `release` profile [optimized] target(s) in 51.09s
+     Running `managym/target/release/examples/bench_states mkm-izoni mkm-glint mkm-codebreaker mkm-scapegoat mkm-codebreaker-fixed --sizes 4,8,16,32,64 --layers 'actions,step:activate,step:resolve,step:choice'`
+
+thread 'main' (161604818) panicked at examples/bench_states/mkm.rs:865:13:
+assertion `left == right` failed
+  left: 0
+ right: 4
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

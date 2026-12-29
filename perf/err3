@@ -1,0 +1,2 @@
+    Finished `release` profile [optimized] target(s) in 0.16s
+     Running `managym/target/release/examples/bench_states mkm-incinerator mkm-scapegoat --sizes 4,8,16,32,64 --layers 'actions,step:resolve,step:choice'`

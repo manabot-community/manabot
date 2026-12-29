@@ -436,3 +436,56 @@ Updated by `card-review` (pass 3, commit `cf17b93af`). Verdict: `advance`. All p
 - Target 2: `PaymentXKind {Mana, Repeat, CollectEvidence}` replaces `unit`/`evidence` (flat serde, 0.4.x bytes); policy_input witness asserts exact evidence ask tokens + waiting-seat privacy under both frames — PASS.
 - Target 3: Homicide Investigator ruling text (CR 603.2c) and Judith counter-while-trigger-on-stack witness — PASS.
 - `mkm::` 519/519, conformance_tests 6/6, rules_tests ledgers 7/7, rulings_census/coverage/judge_qa clean, fmt applied. Clippy `--workspace --all-targets --all-features` not re-run (CI).
+
+## Card-perf — optimize
+
+Compared dc872190f with synced merge base 582a7fb (archived source) on mini-heart. Used sccache, both standing locks in order, one build job and separate bounded invocations. Release examples used the same managym manifest, no benchmark feature. Local elapsed times varied with contention. Use CI Engine Budget for paired Linux timing.
+
+| Workload | Base instructions | Branch instructions | Change | Base → branch benchmark seconds |
+|---|---:|---:|---:|---:|
+| bench_steps | 26,296,950,361 | 26,286,778,430 | −0.039% | 3.025 → 3.064 |
+| bench_search | 288,343,762,766 | 287,352,762,107 | −0.344% | 48.322 → 43.664 |
+
+512 games, 119452 steps, no caps, digest 143573614047661880 on both. Search seeds 1–3 matched on action counts, simulations, caps, full score hashes and digests 315857608085864485, 4742163620004439216, 17561986124750677614. No evidence of a general regression or a cost from PaymentXKind. No CR type compression proposed.
+
+Run under the standing locks and alarm:
+
+```sh
+cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- mkm-incinerator mkm-incinerator-auto mkm-izoni mkm-glint mkm-codebreaker mkm-codebreaker-fixed mkm-scapegoat --sizes 4,8,16,32,64 --layers actions,step:activate,step:resolve,step:choice
+```
+
+Seven timed runs and one --allocations pass shared digest 20d132f9bd7fad6dcd75e355cc9e84914b9724f1d1376f464bf7a431283ecb29. Microseconds below use the lowest of seven three-sample medians for each cell to reduce scheduling noise. Full medians in .lf/scratch/perf/medians. For example Glint resolution at 32 had median 96.17 µs vs 56.29 at 64. Allocation bytes across sizes were 24504/32332/47700/79492/142052. Izoni skips the last forced pick at four.
+
+| Recipe, checkpoint and layer | 4 | 8 | 16 | 32 | 64 |
+|---|---:|---:|---:|---:|---:|
+| incinerator-auto resolution step:resolve | 20.58 | 21.58 | 28.42 | 42.5 | 65.21 |
+| incinerator-auto x step:choice | 34.75 | 51.67 | 132.63 | 435.04 | 1270.08 |
+| incinerator resolution step:resolve | 17.37 | 20.54 | 28.04 | 43.29 | 63.71 |
+| incinerator x step:choice | 15.42 | 17.46 | 23.17 | 32.79 | 53.79 |
+| incinerator evidence step:choice | 15.79 | 17.67 | 23.0 | 33.58 | 54.0 |
+| izoni priority actions | 2.12 | 2.17 | 2.83 | 4.12 | 6.79 |
+| izoni priority step:activate | 11.75 | 12.88 | 16.46 | 23.21 | 38.29 |
+| izoni pick-0 step:choice | 10.08 | 11.5 | 15.12 | 21.71 | 35.54 |
+| izoni pick-1 step:choice | 9.96 | 11.62 | 15.17 | 22.12 | 35.71 |
+| izoni pick-2 step:choice | 26.62 | 11.46 | 15.17 | 21.83 | 35.5 |
+| izoni pick-3 step:choice | — | 25.67 | 28.88 | 36.75 | 52.79 |
+| glint resolution step:resolve | 18.21 | 18.79 | 21.67 | 29.33 | 43.21 |
+| glint target-0 step:choice | 10.0 | 11.12 | 14.12 | 20.92 | 33.75 |
+| glint target-1 step:choice | 9.79 | 10.83 | 14.0 | 20.75 | 32.92 |
+| glint target-2 step:choice | 15.42 | 15.12 | 16.83 | 19.79 | 26.33 |
+| codebreaker-fixed disguise actions | 6.17 | 11.04 | 21.96 | 47.38 | 108.25 |
+| codebreaker-fixed disguise step:choice | 27.42 | 32.83 | 47.08 | 78.67 | 149.83 |
+| codebreaker-fixed priority actions | 8.5 | 17.62 | 42.12 | 114.54 | 352.88 |
+| codebreaker-fixed priority step:choice | 35.42 | 48.29 | 79.21 | 144.83 | 314.96 |
+| codebreaker disguise actions | 5.96 | 12.04 | 28.42 | 77.04 | 241.21 |
+| codebreaker disguise step:choice | 25.29 | 33.96 | 60.25 | 140.83 | 421.83 |
+| codebreaker priority actions | 8.46 | 18.83 | 48.04 | 145.17 | 482.12 |
+| codebreaker priority step:choice | 35.08 | 52.75 | 92.38 | 210.62 | 561.46 |
+| scapegoat resolution step:resolve | 44.58 | 48.54 | 63.83 | 94.83 | 157.92 |
+| scapegoat suspect step:choice | 20.0 | 21.54 | 27.54 | 41.54 | 72.29 |
+
+### Scope for engine-measure
+
+- Prioritize Codebreaker. At N=16/32/64 both variants give 49/97/193 actions. Before discounts, increasing the graveyard from four to N instants adds 6.46/29.66/132.96 µs. Trace turn_up_mana_costs → price_turn_up_cost → special_action_price and the graveyard selector evaluated for each disguised copy. Measure reuse of identical source-independent counts within one priority enumeration, retaining controller and predicate semantics. With the graveyard fixed, adding N resolved Maskmaker SpellCost records adds 20.16/67.16/244.63 µs. Attribute repeated matching across N cards in hand in price_spell_cost and CastChoices::matches_spell. Preserve stacking, face-up vs face-down profiles, timing and individual legal choices. This is repeated computation, with identical 6240/12640/25440 allocation bytes for all four combinations.
+- Incinerator has 2N cards of MV 3. Two distinct printings leave explicit evidence choices and each step scales roughly linearly. With identical Ogres, one maximum-X action drives repeated automatic selections. Median 134.46/447.12/1297.67 µs at N=16/32/64, allocating 262389/926157/3175941 bytes. Isolate repeated rebuilding of eligible objects and reservations during this new variable-X payment from the existing general payment loop. Keep explicit picks, order and payment semantics intact. Avoid unrelated global payment or layer work. At 128 cards, MV 384, the engine offers 257 actions (0–255 plus decline), below 512. The existing u8 clamp still omits X=256–384. This is a separate correctness limit, not an action buffer overflow.
+- Izoni, Glint and Scapegoat show no comparable sustained growth. Early fixture attempts lost priority through trivial skipping, spent red mana, or skipped identical evidence picks. Final fixtures supply opening lands, retain red mana and separate interchangeable from mixed evidence. Only benchmark recipes changed. No engine edits or additional Work.
