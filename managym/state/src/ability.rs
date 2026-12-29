@@ -3075,6 +3075,10 @@ pub enum PlayerSelector {
     /// The owners of the objects `what` names ("the exiled card's owner",
     /// CR 108.3), in APNAP order; nobody when it names nothing.
     OwnerOf(Box<ObjectSelector>),
+    /// The controllers of the objects `what` names ("that land's
+    /// controller", CR 108.4), as they are or last existed (CR 608.2h), in
+    /// APNAP order; nobody when it names nothing.
+    ControllerOf(Box<ObjectSelector>),
     /// Players who accepted the enclosing each-player choice.
     Accepting,
     /// Players who declined the enclosing each-player choice.
@@ -3170,14 +3174,14 @@ impl PlayerSelector {
             | Self::ChosenPlayer
             | Self::ResolvingController
             | Self::DamagedThisWay => Needs::FRAME,
-            Self::OwnerOf(what) => Needs::FRAME.union(what.needs()),
+            Self::OwnerOf(what) | Self::ControllerOf(what) => Needs::FRAME.union(what.needs()),
             Self::ControlsMost(predicate) => Needs::FRAME.union(Needs::predicate(predicate)),
         }
     }
 
     fn context_reads(&self) -> ContextMask {
         match self {
-            Self::OwnerOf(what) => what.context_reads(),
+            Self::OwnerOf(what) | Self::ControllerOf(what) => what.context_reads(),
             Self::ControlsMost(_) => ContextMask::SOURCE_OBJECT,
             Self::TriggeringController => ContextMask::TRIGGERING_OBJECT,
             Self::TriggeringPlayer | Self::TriggeringPlayersOpponents => {
@@ -3234,6 +3238,7 @@ impl PlayerSelector {
             | Self::SourceOwner
             | Self::ChosenPlayer
             | Self::OwnerOf(_)
+            | Self::ControllerOf(_)
             | Self::ControlsMost(_)
             | Self::ResolvingController
             | Self::DamagedThisWay => None,
@@ -3294,6 +3299,9 @@ pub enum ObjectProperty {
     /// as -1/-1 counters, or to a noncreature permanent. Regeneration does
     /// not erase it (CR 120.3, 701.19a).
     DamageDealtThisTurn,
+    /// Its exact set of colors as one value (CR 105.2): `Distinct` counts
+    /// the different color combinations among several objects.
+    ColorCombination,
 }
 
 #[derive(
@@ -3350,6 +3358,11 @@ pub enum PropertyValue {
 impl PropertyValue {
     pub fn colors(colors: &crate::mana::Colors) -> Self {
         Self::from_bits(u32::from(crate::mana::Color::bits(colors)))
+    }
+
+    /// The exact color set as one number, so `Distinct` counts combinations.
+    pub fn color_combination(colors: &crate::mana::Colors) -> Self {
+        Self::Number(i32::from(crate::mana::Color::bits(colors)))
     }
 
     pub fn card_types(types: &crate::card::CardTypes) -> Self {

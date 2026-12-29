@@ -8164,7 +8164,7 @@ mod karlov_creatures_disguise_compositions {
     };
 
     /// Casts `name` face down for {3} (CR 702.168a) and returns its permanent.
-    fn face_down(s: &mut Scenario, name: &str) -> PermanentId {
+    pub(super) fn face_down(s: &mut Scenario, name: &str) -> PermanentId {
         let card = move_to_hand(s, name);
         s.set_player_mana_pool(0, "3");
         cast_profile(s, card, SpellProfile::FaceDown);
@@ -8179,7 +8179,7 @@ mod karlov_creatures_disguise_compositions {
     }
 
     /// Turns it up for `cost` (CR 702.168b): a special action, then the trigger.
-    fn unmask(s: &mut Scenario, cost: &str) {
+    pub(super) fn unmask(s: &mut Scenario, cost: &str) {
         s.set_player_mana_pool(0, cost);
         s.game_mut().scenario_refresh_priority().unwrap();
         choose(s, |a| matches!(a, Action::TurnFaceUp { .. }));
@@ -11192,6 +11192,1432 @@ mod murders_part_two {
         assert!(offered(&s, 0), "X=0 needs no targets");
         assert!(offered(&s, 1), "X=1 has its one target");
         assert!(!offered(&s, 2), "X=2 lacks a second permanent");
+    }
+}
+
+fn count(s: &Scenario, player: usize, name: &str) -> usize {
+    s.battlefield_permanents_named(player, name).len()
+}
+
+fn on_battlefield(s: &mut Scenario, name: &str) -> PermanentId {
+    let id = s.force_permanent_on_battlefield(0, name);
+    crate::support::game::clear_summoning_sickness(s, id);
+    id
+}
+
+/// Murders at Karlov Manor creatures part 3: abilities composed from existing parts.
+mod karlov_creatures_part3_core {
+    use super::karlov_creatures_disguise_compositions::{face_down, unmask};
+    use super::{board, count, on_battlefield, pt};
+    use crate::support::{
+        game::{move_card, until_end_of_turn, Scenario},
+        inspect::{
+            counters_of, keywords, library_card, offered_targets, permanent, permanent_of, tapped,
+            zone_of,
+        },
+        play::{
+            activate, activate_card, attack_with_group, bolt, enter_and_settle, enter_until_target,
+            resolve_top, settle, settle_answering_may, spend_colorless, target_opponent,
+        },
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            card::Keyword,
+            effect::Modification,
+            game_object::{PlayerId, Target},
+            permanent::{CounterKind, Designation},
+            zone::ZoneType,
+        },
+    };
+
+    /// Draws one card by cracking a Clue, so draw triggers see a real resolution.
+    fn crack_clue(s: &mut Scenario) {
+        let clue = s
+            .game_mut()
+            .create_token("token.clue", PlayerId(0))
+            .expect("Clue");
+        s.set_player_mana_pool(0, "2");
+        activate(s, clue, 0);
+    }
+
+    /// Direct fixture writes leave triggers and state-based actions pending until priority refreshes.
+    fn refresh(s: &mut Scenario) {
+        s.game_mut().scenario_refresh_priority().unwrap();
+    }
+
+    fn poison(s: &Scenario, player: usize) -> i32 {
+        s.game().state.players[player]
+            .counters
+            .get(CounterKind::Poison)
+    }
+
+    #[test]
+    fn leering_onlooker_returns_two_tapped_bats_from_the_graveyard() {
+        let mut s = board(&["Leering Onlooker"]);
+        let card = library_card(&s, 0, "Leering Onlooker");
+        let card = move_card(&mut s, card, ZoneType::Graveyard);
+        s.set_player_mana_pool(0, "2BB");
+        activate_card(&mut s, card, 0);
+        settle(&mut s);
+        let bats = s.battlefield_permanents_named(0, "Bat Token");
+        assert_eq!(bats.len(), 2);
+        assert!(bats.iter().all(|&b| tapped(&s, b)));
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+
+    /// CR 121.2: the trigger counts cards drawn this turn, so only the second one pumps.
+    #[test]
+    fn loxodon_eavesdropper_investigates_then_pumps_on_the_second_draw() {
+        let mut s = board(&["Loxodon Eavesdropper"]);
+        s.game_mut().state.turn.history[0].cards_drawn = 0;
+        let id = enter_and_settle(&mut s, "Loxodon Eavesdropper");
+        assert_eq!(count(&s, 0, "Clue Token"), 1);
+        let id = permanent_of(&s, id).unwrap();
+        crack_clue(&mut s);
+        settle(&mut s);
+        assert_eq!(pt(&s, id), (3, 3));
+        crack_clue(&mut s);
+        settle(&mut s);
+        assert_eq!(pt(&s, id), (4, 4));
+        assert!(keywords(&s, id).has(Keyword::Vigilance));
+    }
+
+    /// Ruling 145de032c17c: power is read as the creature enters.
+    #[test]
+    fn marketwatch_phantom_flies_for_small_entrants_only() {
+        let mut s = board(&["Marketwatch Phantom", "Gray Ogre", "Hill Giant"]);
+        let phantom = on_battlefield(&mut s, "Marketwatch Phantom");
+        enter_and_settle(&mut s, "Hill Giant");
+        assert!(!keywords(&s, phantom).has(Keyword::Flying));
+        enter_and_settle(&mut s, "Gray Ogre");
+        assert!(keywords(&s, phantom).has(Keyword::Flying));
+    }
+
+    #[test]
+    fn neighborhood_guardian_pumps_a_creature_when_a_small_one_enters() {
+        let mut s = board(&["Neighborhood Guardian", "Gray Ogre"]);
+        let guardian = on_battlefield(&mut s, "Neighborhood Guardian");
+        enter_until_target(&mut s, "Gray Ogre");
+        assert!(s.choose_target(Target::Permanent(guardian)));
+        settle(&mut s);
+        assert_eq!(pt(&s, guardian), (3, 3));
+    }
+
+    /// Ruling f0f93b7bf146: your creatures have wither.
+    #[test]
+    fn massacre_girl_gives_your_creatures_wither() {
+        let mut s = board(&["Massacre Girl, Known Killer", "Gray Ogre"]);
+        on_battlefield(&mut s, "Massacre Girl, Known Killer");
+        let ogre = on_battlefield(&mut s, "Gray Ogre");
+        assert!(keywords(&s, ogre).has(Keyword::Wither));
+    }
+
+    /// CR 702.80a, ruling f0f93b7bf146: damage a creature you control deals to a creature is
+    /// dealt as -1/-1 counters, and damage to a player stays ordinary life loss.
+    #[test]
+    fn massacre_girl_gives_wither_damage_to_blocked_and_unblocked_attackers() {
+        use crate::support::play::{attack_with, pass_until};
+        use managym::agent::action::ActionSpaceKind;
+        for blocked in [true, false] {
+            let mut s = board(&["Massacre Girl, Known Killer", "Gray Ogre", "Gigantosaurus"]);
+            on_battlefield(&mut s, "Massacre Girl, Known Killer");
+            let attacker = on_battlefield(&mut s, "Gray Ogre");
+            let blocker = blocked.then(|| s.force_permanent_on_battlefield(1, "Gigantosaurus"));
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with(&mut s, attacker);
+            if blocked {
+                pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+                s.declare_block();
+            }
+            s.advance_to_active_step(0, StepKind::PostcombatMain);
+            match blocker {
+                Some(blocker) => {
+                    let permanent = s.game().state.permanents[blocker].as_ref().unwrap();
+                    assert_eq!(permanent.damage, 0, "wither marks no damage");
+                    assert_eq!(counters_of(&s, blocker, CounterKind::MinusOneMinusOne), 2);
+                }
+                None => s.assert_life(1, 18),
+            }
+        }
+    }
+
+    /// Ruling c7f3a2d80866: only an opponent's creature with toughness below 1 draws.
+    #[test]
+    fn massacre_girl_draws_when_an_opposing_creature_dies_with_no_toughness() {
+        for (shrink, draws) in [(-2, 1), (0, 0)] {
+            let mut s = board(&["Massacre Girl, Known Killer", "Gray Ogre", "Lightning Bolt"]);
+            on_battlefield(&mut s, "Massacre Girl, Known Killer");
+            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            let hand = s.zone_size(0, ZoneType::Hand);
+            if shrink != 0 {
+                until_end_of_turn(
+                    &mut s,
+                    ogre,
+                    Modification::ModifyPt {
+                        power: shrink,
+                        toughness: shrink,
+                    },
+                );
+                refresh(&mut s);
+                s.pass_priority();
+                s.pass_priority();
+            } else {
+                bolt(&mut s, ogre);
+            }
+            settle(&mut s);
+            assert_eq!(count(&s, 1, "Gray Ogre"), 0, "shrink {shrink}");
+            assert_eq!(
+                s.zone_size(0, ZoneType::Hand),
+                hand + draws,
+                "shrink {shrink}"
+            );
+        }
+    }
+
+    /// Ruling c3cc12dabc1d: the trigger is not tied to the attackers staying around.
+    #[test]
+    fn meddling_youths_investigates_even_if_the_attackers_leave_in_response() {
+        let mut s = board(&["Meddling Youths", "Gray Ogre"]);
+        let youths = on_battlefield(&mut s, "Meddling Youths");
+        let a = on_battlefield(&mut s, "Gray Ogre");
+        let b = on_battlefield(&mut s, "Gray Ogre");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[youths, a, b]);
+        for id in [youths, a, b] {
+            let object = s.game().permanent_object(id).unwrap();
+            move_card(&mut s, object, ZoneType::Graveyard);
+        }
+        settle(&mut s);
+        assert_eq!(count(&s, 0, "Clue Token"), 1);
+    }
+
+    #[test]
+    fn meddling_youths_investigates_when_you_attack_with_three_creatures() {
+        for (ogres, clues) in [(1, 0), (2, 1)] {
+            let mut s = board(&["Meddling Youths", "Gray Ogre"]);
+            let mut group = vec![on_battlefield(&mut s, "Meddling Youths")];
+            for _ in 0..ogres {
+                group.push(on_battlefield(&mut s, "Gray Ogre"));
+            }
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with_group(&mut s, &group);
+            settle(&mut s);
+            assert_eq!(
+                count(&s, 0, "Clue Token"),
+                clues,
+                "{} attackers",
+                group.len()
+            );
+        }
+    }
+
+    /// Face down, the printed dies ability is not there.
+    #[test]
+    fn museum_nightwatch_leaves_a_detective_only_when_face_up() {
+        let mut s = board(&["Museum Nightwatch", "Lightning Bolt"]);
+        let up = on_battlefield(&mut s, "Museum Nightwatch");
+        bolt(&mut s, up);
+        settle(&mut s);
+        assert_eq!(count(&s, 0, "Detective Token"), 1);
+        let mut s = board(&["Museum Nightwatch", "Lightning Bolt"]);
+        let down = face_down(&mut s, "Museum Nightwatch");
+        bolt(&mut s, down);
+        settle(&mut s);
+        assert_eq!(count(&s, 0, "Detective Token"), 0);
+    }
+
+    #[test]
+    fn nightdrinker_moroii_costs_three_life_only_when_it_enters_face_up() {
+        let mut s = board(&["Nightdrinker Moroii"]);
+        enter_and_settle(&mut s, "Nightdrinker Moroii");
+        s.assert_life(0, 17);
+        let mut s = board(&["Nightdrinker Moroii"]);
+        face_down(&mut s, "Nightdrinker Moroii");
+        unmask(&mut s, "BB");
+        settle(&mut s);
+        s.assert_life(0, 20);
+    }
+
+    /// Ruling 891c36371979: the suspect and the token are independent.
+    #[test]
+    fn person_of_interest_suspects_itself_and_makes_a_detective() {
+        let mut s = board(&["Person of Interest"]);
+        let id = enter_and_settle(&mut s, "Person of Interest");
+        let id = permanent_of(&s, id).unwrap();
+        assert!(permanent(&s, id).has_designation(Designation::Suspected));
+        assert_eq!(count(&s, 0, "Detective Token"), 1);
+    }
+
+    /// Ruling 891c36371979: the Detective token does not depend on Person of Interest staying.
+    #[test]
+    fn person_of_interest_still_makes_a_detective_after_leaving_the_battlefield() {
+        let mut s = board(&["Person of Interest"]);
+        let card = library_card(&s, 0, "Person of Interest");
+        move_card(&mut s, card, ZoneType::Battlefield);
+        refresh(&mut s);
+        s.pass_priority();
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        let card = crate::support::inspect::now(&s, card);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(count(&s, 0, "Detective Token"), 1);
+    }
+
+    /// Ruling e7d708099dc1: a tapped Red Herring is not forced into combat.
+    #[test]
+    fn a_tapped_red_herring_is_not_forced_to_attack() {
+        let mut s = board(&["Red Herring"]);
+        let herring = on_battlefield(&mut s, "Red Herring");
+        s.game_mut().state.permanents[herring]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        let asked = crate::walk_attack_declaration(&mut s, &[]);
+        assert!(asked.iter().all(|(id, _)| *id != herring));
+        assert!(tapped(&s, herring));
+    }
+
+    #[test]
+    fn persuasive_interrogators_poison_the_opponent_for_each_clue_sacrificed() {
+        let mut s = board(&["Persuasive Interrogators", "Red Herring"]);
+        on_battlefield(&mut s, "Persuasive Interrogators");
+        let clue = s
+            .game_mut()
+            .create_token("token.clue", PlayerId(0))
+            .expect("Clue");
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, clue, 0);
+        target_opponent(&mut s);
+        settle(&mut s);
+        assert_eq!(poison(&s, 1), 2);
+        let herring = on_battlefield(&mut s, "Red Herring");
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, herring, 0);
+        target_opponent(&mut s);
+        settle(&mut s);
+        assert_eq!(poison(&s, 1), 4, "a nontoken Clue counts too");
+    }
+
+    #[test]
+    fn private_eye_buffs_other_detectives_and_targets_any_detective_on_the_second_draw() {
+        let mut s = board(&["Private Eye", "Marketwatch Phantom"]);
+        s.game_mut().state.turn.history[0].cards_drawn = 0;
+        let eye = on_battlefield(&mut s, "Private Eye");
+        let spy = s.force_permanent_on_battlefield(1, "Marketwatch Phantom");
+        let ally = on_battlefield(&mut s, "Marketwatch Phantom");
+        assert_eq!(pt(&s, eye), (3, 3));
+        assert_eq!(pt(&s, ally), (3, 3));
+        assert_eq!(pt(&s, spy), (2, 2));
+        crack_clue(&mut s);
+        settle(&mut s);
+        crack_clue(&mut s);
+        resolve_top(&mut s);
+        assert!(offered_targets(&s).contains(&Target::Permanent(spy)));
+    }
+
+    #[test]
+    fn red_herring_cashes_in_for_a_card() {
+        let mut s = board(&["Red Herring"]);
+        let herring = on_battlefield(&mut s, "Red Herring");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, herring, 0);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+        assert_eq!(count(&s, 0, "Red Herring"), 0);
+    }
+
+    #[test]
+    fn repeat_offender_suspects_then_grows() {
+        let mut s = board(&["Repeat Offender"]);
+        let id = on_battlefield(&mut s, "Repeat Offender");
+        s.set_player_mana_pool(0, "2B");
+        activate(&mut s, id, 0);
+        settle(&mut s);
+        assert!(permanent(&s, id).has_designation(Designation::Suspected));
+        s.set_player_mana_pool(0, "2B");
+        activate(&mut s, id, 0);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), 1);
+    }
+
+    /// Ruling 7caabe4a5a10: a creature card and a land leaving together trigger once;
+    /// a land card alone does not.
+    #[test]
+    fn rot_farm_mortipede_triggers_once_for_a_batch_with_a_creature_card() {
+        for (cards, bonus) in [
+            (&["Island"][..], 0),
+            (&["Gray Ogre", "Island", "Gray Ogre"][..], 1),
+        ] {
+            let mut s = board(&[
+                "Rot Farm Mortipede",
+                "Gray Ogre",
+                "Island",
+                "Lantern of the Lost",
+            ]);
+            let id = on_battlefield(&mut s, "Rot Farm Mortipede");
+            for name in cards {
+                let card = library_card(&s, 0, name);
+                move_card(&mut s, card, ZoneType::Graveyard);
+            }
+            let lantern = on_battlefield(&mut s, "Lantern of the Lost");
+            activate(&mut s, lantern, 0);
+            spend_colorless(&mut s);
+            settle(&mut s);
+            assert_eq!(pt(&s, id), (3 + bonus, 4), "{cards:?}");
+            let kw = keywords(&s, id);
+            assert_eq!(
+                kw.has(Keyword::Menace) && kw.has(Keyword::Lifelink),
+                bonus == 1
+            );
+        }
+    }
+
+    #[test]
+    fn rubblebelt_braggart_may_suspect_itself_when_it_attacks_unsuspected() {
+        let mut s = board(&["Rubblebelt Braggart"]);
+        let id = on_battlefield(&mut s, "Rubblebelt Braggart");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[id]);
+        settle_answering_may(&mut s, true);
+        assert!(permanent(&s, id).has_designation(Designation::Suspected));
+    }
+}
+
+/// Murders at Karlov Manor creatures part 3: face-up triggers and optional choices.
+mod karlov_creatures_part3_choices {
+    use super::karlov_creatures_disguise_compositions::{face_down, unmask};
+    use super::{board, count, on_battlefield, pt};
+    use crate::support::{
+        game::{move_card, pin_top, Scenario},
+        inspect::{keywords, library_card, permanent_of, zone_of},
+        play::{
+            attack_with_group, choose, choose_mode, enter_and_settle, enter_until_target,
+            pass_until, resolve_top, select_card, settle, target_opponent,
+        },
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{
+            card::Keyword,
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    /// Drives the stack to rest, paying or declining each cost and taking the first card offered.
+    fn settle_paying(s: &mut Scenario, pay: bool) {
+        for _ in 0..60 {
+            let space = s.action_space();
+            match space.kind {
+                ActionSpaceKind::Priority
+                    if s.game().state.stack_objects.is_empty()
+                        && s.game().state.pending_triggers.is_empty() =>
+                {
+                    return
+                }
+                ActionSpaceKind::ChooseTarget => target_opponent(s),
+                ActionSpaceKind::OrderTriggers => s.step_action(0),
+                ActionSpaceKind::Priority => s.pass_priority(),
+                _ => {
+                    // Optional costs can offer modes or cards alongside Decline.
+                    let only_decline = space
+                        .actions
+                        .iter()
+                        .all(|a| matches!(a, Action::Decline { .. }));
+                    choose(s, |a| match a {
+                        Action::PayCost { .. }
+                        | Action::ChooseMode { .. }
+                        | Action::SelectCard { .. } => pay,
+                        Action::Decline { .. } => !pay || only_decline,
+                        _ => false,
+                    });
+                }
+            }
+        }
+        panic!("did not settle");
+    }
+
+    #[test]
+    fn riftburst_hellion_turns_up_for_either_hybrid_color() {
+        let mut s = board(&["Riftburst Hellion"]);
+        let id = face_down(&mut s, "Riftburst Hellion");
+        unmask(&mut s, "4RG");
+        settle(&mut s);
+        assert_eq!(pt(&s, id), (6, 7));
+        assert!(keywords(&s, id).has(Keyword::Reach));
+    }
+
+    #[test]
+    fn offender_at_large_pumps_when_it_enters_and_when_turned_up() {
+        let mut s = board(&["Offender at Large", "Gray Ogre"]);
+        let ogre = on_battlefield(&mut s, "Gray Ogre");
+        enter_until_target(&mut s, "Offender at Large");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(pt(&s, ogre), (4, 2));
+        let mut s = board(&["Offender at Large", "Gray Ogre"]);
+        let ogre = on_battlefield(&mut s, "Gray Ogre");
+        face_down(&mut s, "Offender at Large");
+        unmask(&mut s, "4R");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(pt(&s, ogre), (4, 2));
+    }
+
+    #[test]
+    fn rakish_scoundrel_grants_indestructible_on_entry() {
+        let mut s = board(&["Rakish Scoundrel", "Gray Ogre"]);
+        let ogre = on_battlefield(&mut s, "Gray Ogre");
+        enter_until_target(&mut s, "Rakish Scoundrel");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+    }
+
+    /// Ruling: no trigger for its own face-up entry, but it does when another Detective arrives
+    /// or when a face-down Detective turns up.
+    #[test]
+    fn perimeter_enforcer_grows_for_other_detectives_not_itself() {
+        let mut s = board(&["Perimeter Enforcer", "Exit Specialist"]);
+        let id = enter_and_settle(&mut s, "Perimeter Enforcer");
+        let id = permanent_of(&s, id).unwrap();
+        assert_eq!(pt(&s, id), (1, 1));
+        enter_and_settle(&mut s, "Exit Specialist");
+        assert_eq!(pt(&s, id), (2, 2));
+        let mut s = board(&["Perimeter Enforcer", "Exit Specialist", "Gray Ogre"]);
+        let id = on_battlefield(&mut s, "Perimeter Enforcer");
+        let ogre = on_battlefield(&mut s, "Gray Ogre");
+        face_down(&mut s, "Exit Specialist");
+        assert_eq!(
+            pt(&s, id),
+            (1, 1),
+            "a face-down creature has no Detective type"
+        );
+        unmask(&mut s, "1U");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(pt(&s, id), (2, 2));
+    }
+
+    #[test]
+    fn projektor_inspector_loots_on_its_own_entry_and_may_decline() {
+        for accept in [true, false] {
+            let mut s = board(&["Projektor Inspector"]);
+            let hand = s.zone_size(0, ZoneType::Hand);
+            let card = library_card(&s, 0, "Projektor Inspector");
+            move_card(&mut s, card, ZoneType::Battlefield);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            pass_until(&mut s, ActionSpaceKind::Modal);
+            if accept {
+                choose_mode(&mut s, 0);
+                crate::support::play::select_cost_cards(&mut s);
+            } else {
+                choose_mode(&mut s, 1);
+            }
+            settle(&mut s);
+            assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+            assert_eq!(
+                s.zone_size(0, ZoneType::Graveyard),
+                usize::from(accept),
+                "accept={accept}"
+            );
+        }
+    }
+
+    /// XMage `ProjektorInspectorTest.test_Trigger_FaceUp`: a Detective turned face up loots.
+    #[test]
+    fn projektor_inspector_loots_when_a_face_down_detective_turns_up() {
+        let mut s = board(&["Projektor Inspector", "Exit Specialist", "Gray Ogre"]);
+        on_battlefield(&mut s, "Projektor Inspector");
+        let ogre = on_battlefield(&mut s, "Gray Ogre");
+        face_down(&mut s, "Exit Specialist");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let graveyard = s.zone_size(0, ZoneType::Graveyard);
+        unmask(&mut s, "1U");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle_paying(&mut s, true);
+        // Exit Specialist bounces the Ogre (+1 hand); the loot draws one and discards one.
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 1);
+    }
+
+    /// Ruling 5e7ff7b1de3b: the turned-up creature is the damage source and its power counts.
+    #[test]
+    fn pyrotechnic_performer_deals_the_turned_up_creatures_power() {
+        let mut s = board(&["Pyrotechnic Performer", "Riftburst Hellion"]);
+        on_battlefield(&mut s, "Pyrotechnic Performer");
+        face_down(&mut s, "Riftburst Hellion");
+        unmask(&mut s, "4RG");
+        settle(&mut s);
+        s.assert_life(1, 14);
+        let mut s = board(&["Pyrotechnic Performer"]);
+        face_down(&mut s, "Pyrotechnic Performer");
+        unmask(&mut s, "R");
+        settle(&mut s);
+        s.assert_life(1, 17);
+    }
+
+    /// Ruling 5e7ff7b1de3b: a turned-up creature that dies in response still deals its last-known power.
+    #[test]
+    fn pyrotechnic_performer_uses_the_last_known_power_of_a_creature_killed_in_response() {
+        let mut s = board(&["Pyrotechnic Performer", "Riftburst Hellion"]);
+        on_battlefield(&mut s, "Pyrotechnic Performer");
+        face_down(&mut s, "Riftburst Hellion");
+        unmask(&mut s, "4RG");
+        let hellion = s.battlefield_permanents_named(0, "Riftburst Hellion")[0];
+        let object = s.game().permanent_object(hellion).unwrap();
+        move_card(&mut s, object, ZoneType::Graveyard);
+        settle(&mut s);
+        s.assert_life(1, 14);
+    }
+
+    /// Ruling: investigates once for each creature that deals combat damage this turn.
+    #[test]
+    fn mistway_spy_investigates_for_each_creature_dealing_combat_damage() {
+        let mut s = board(&["Mistway Spy", "Gray Ogre"]);
+        face_down(&mut s, "Mistway Spy");
+        unmask(&mut s, "1U");
+        settle(&mut s);
+        let a = on_battlefield(&mut s, "Gray Ogre");
+        let b = on_battlefield(&mut s, "Gray Ogre");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[a, b]);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(count(&s, 0, "Clue Token"), 2);
+    }
+
+    #[test]
+    fn nervous_gardener_finds_only_lands_with_a_basic_land_type() {
+        let mut s = board(&["Nervous Gardener", "Mana Confluence", "Watery Grave"]);
+        face_down(&mut s, "Nervous Gardener");
+        unmask(&mut s, "G");
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let offered: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::SelectCard { object, .. } => Some(s.game().state[*object].name.clone()),
+                _ => None,
+            })
+            .collect();
+        assert!(!offered.is_empty());
+        assert!(
+            offered.iter().all(|n| n != "Mana Confluence"),
+            "{offered:?}"
+        );
+        assert!(offered.iter().any(|n| n == "Watery Grave"));
+        let grave = library_card(&s, 0, "Watery Grave");
+        select_card(&mut s, grave);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, grave), Some(ZoneType::Hand));
+    }
+
+    #[test]
+    fn reckless_detective_pays_with_an_artifact_or_a_discard() {
+        for (clue, pays) in [(true, true), (false, true), (true, false)] {
+            let mut s = board(&["Reckless Detective", "Gray Ogre"]);
+            let id = on_battlefield(&mut s, "Reckless Detective");
+            if clue {
+                s.game_mut()
+                    .create_token("token.clue", PlayerId(0))
+                    .unwrap();
+            } else {
+                s.force_card_in_hand(0, "Gray Ogre");
+            }
+            let hand = s.zone_size(0, ZoneType::Hand);
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with_group(&mut s, &[id]);
+            settle_paying(&mut s, pays);
+            assert_eq!(pt(&s, id), if pays { (2, 3) } else { (0, 3) });
+            let drawn = usize::from(pays);
+            let spent = usize::from(pays && !clue);
+            assert_eq!(s.zone_size(0, ZoneType::Hand), hand + drawn - spent);
+        }
+    }
+
+    /// Opponent with two nonland, nontoken permanents may sacrifice both to stop the draw.
+    #[test]
+    fn rakdos_patron_of_chaos_draws_unless_the_opponent_sacrifices_two() {
+        for (ogres, sacrifice) in [(2, true), (2, false), (1, false)] {
+            let mut s = board(&["Rakdos, Patron of Chaos", "Gray Ogre"]);
+            on_battlefield(&mut s, "Rakdos, Patron of Chaos");
+            for _ in 0..ogres {
+                s.force_permanent_on_battlefield(1, "Gray Ogre");
+            }
+            let hand = s.zone_size(0, ZoneType::Hand);
+            s.advance_to_active_step(0, StepKind::End);
+            target_opponent(&mut s);
+            settle_paying(&mut s, sacrifice);
+            let drew = if sacrifice { 0 } else { 2 };
+            assert_eq!(
+                s.zone_size(0, ZoneType::Hand),
+                hand + drew,
+                "{ogres} {sacrifice}"
+            );
+            assert_eq!(count(&s, 1, "Gray Ogre"), if sacrifice { 0 } else { ogres });
+        }
+    }
+
+    /// Lands are not nonland permanents: an opponent with one Ogre and two lands cannot pay.
+    #[test]
+    fn rakdos_patron_of_chaos_does_not_count_lands_toward_the_sacrifice() {
+        let mut s = board(&["Rakdos, Patron of Chaos", "Gray Ogre", "Mountain"]);
+        on_battlefield(&mut s, "Rakdos, Patron of Chaos");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Mountain");
+        s.force_permanent_on_battlefield(1, "Mountain");
+        s.game_mut()
+            .create_token("token.clue", PlayerId(1))
+            .unwrap();
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.advance_to_active_step(0, StepKind::End);
+        target_opponent(&mut s);
+        settle_paying(&mut s, true);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+        assert_eq!(count(&s, 1, "Gray Ogre"), 1);
+    }
+
+    /// Sacrificing zero creatures exiles zero cards and casts nothing.
+    #[test]
+    fn kylox_sacrificing_nothing_exiles_nothing() {
+        let mut s = board(&["Kylox, Visionary Inventor", "Gray Ogre"]);
+        let kylox = on_battlefield(&mut s, "Kylox, Visionary Inventor");
+        on_battlefield(&mut s, "Gray Ogre");
+        let library = s.zone_size(0, ZoneType::Library);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[kylox]);
+        settle_paying(&mut s, false);
+        assert_eq!(count(&s, 0, "Gray Ogre"), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Library), library);
+    }
+
+    /// Ruling: power of the sacrificed creatures sets how many cards are exiled.
+    #[test]
+    fn kylox_exiles_cards_equal_to_the_sacrificed_power_and_casts_spells_free() {
+        let mut s = board(&["Kylox, Visionary Inventor", "Gray Ogre", "Lightning Bolt"]);
+        let kylox = on_battlefield(&mut s, "Kylox, Visionary Inventor");
+        on_battlefield(&mut s, "Gray Ogre");
+        let top = pin_top(&mut s, &["Lightning Bolt", "Gray Ogre"]);
+        let library = s.zone_size(0, ZoneType::Library);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[kylox]);
+        settle_paying(&mut s, true);
+        assert_eq!(count(&s, 0, "Gray Ogre"), 0);
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - 2);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Exile));
+        s.assert_life(1, 17);
+    }
+
+    /// Ruling 921fb3dcecae: the sacrificed creature's last-known power, buffs included, sets the
+    /// count; ruling dce50049d946: a Sorcery cast from the exiled cards ignores timing.
+    #[test]
+    fn kylox_uses_buffed_last_known_power_and_casts_a_sorcery_at_declare_attackers() {
+        let mut s = board(&["Kylox, Visionary Inventor", "Gray Ogre", "Divination"]);
+        let kylox = on_battlefield(&mut s, "Kylox, Visionary Inventor");
+        let ogre = on_battlefield(&mut s, "Gray Ogre");
+        crate::support::game::until_end_of_turn(
+            &mut s,
+            ogre,
+            managym::state::effect::Modification::ModifyPt {
+                power: 2,
+                toughness: 0,
+            },
+        );
+        let top = pin_top(
+            &mut s,
+            &["Divination", "Gray Ogre", "Gray Ogre", "Gray Ogre"],
+        );
+        let library = s.zone_size(0, ZoneType::Library);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[kylox]);
+        settle_paying(&mut s, true);
+        assert_eq!(count(&s, 0, "Gray Ogre"), 0);
+        // Four exiled (buffed power 4), then Divination draws two more.
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - 4 - 2);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, top[3]), Some(ZoneType::Exile));
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+    }
+
+    /// "Sacrifice any number of other creatures": noncreature permanents are not offered.
+    #[test]
+    fn kylox_offers_only_other_creatures_for_sacrifice() {
+        let mut s = board(&["Kylox, Visionary Inventor", "Gray Ogre", "Bonesplitter"]);
+        let kylox = on_battlefield(&mut s, "Kylox, Visionary Inventor");
+        let ogre = on_battlefield(&mut s, "Gray Ogre");
+        let sword = on_battlefield(&mut s, "Bonesplitter");
+        let ogre = s.game().permanent_object(ogre).unwrap();
+        let sword = s.game().permanent_object(sword).unwrap();
+        let kylox_object = s.game().permanent_object(kylox).unwrap();
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[kylox]);
+        resolve_top(&mut s);
+        let offered: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::SelectCard { object, .. } => Some(*object),
+                _ => None,
+            })
+            .collect();
+        assert!(offered.contains(&ogre), "{offered:?}");
+        assert!(!offered.contains(&sword), "{offered:?}");
+        assert!(!offered.contains(&kylox_object), "{offered:?}");
+    }
+}
+
+/// Pompous Gadabout: "This creature can't be blocked by creatures that don't
+/// have a name" (CR 201.2a, 708.2a); rulings 98107a40936b, 157ffc32ba05.
+mod pompous_gadabout {
+    use super::board;
+    use crate::support::{
+        game::clear_summoning_sickness, inspect::library_card, play::attack_with,
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::{card::Keyword, game_object::PlayerId};
+
+    #[test]
+    fn a_face_down_creature_cannot_block_it_but_a_named_one_can() {
+        let mut s = board(&["Pompous Gadabout", "Gray Ogre", "Gray Ogre"]);
+        let gadabout = s.force_permanent_on_battlefield(0, "Pompous Gadabout");
+        let named = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let hidden_card = library_card(&s, 1, "Gray Ogre");
+        let hidden = s.game_mut().manifest(hidden_card, PlayerId(1));
+        let hidden = s.game().lookup_current_permanent(hidden).unwrap();
+        clear_summoning_sickness(&mut s, gadabout);
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, gadabout);
+        let blocks = crate::walk_block_declaration(&mut s);
+        assert!(blocks
+            .iter()
+            .any(|(id, targets)| *id == named && targets.contains(&gadabout)));
+        assert!(blocks
+            .iter()
+            .all(|(id, targets)| *id != hidden || !targets.contains(&gadabout)));
+    }
+
+    #[test]
+    fn it_has_hexproof_only_during_its_controllers_turn() {
+        let mut s = board(&["Pompous Gadabout"]);
+        let gadabout = s.force_permanent_on_battlefield(0, "Pompous Gadabout");
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        assert!(s
+            .game()
+            .characteristics(gadabout)
+            .keywords
+            .has(Keyword::Hexproof));
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert!(!s
+            .game()
+            .characteristics(gadabout)
+            .keywords
+            .has(Keyword::Hexproof));
+    }
+}
+
+/// Niv-Mizzet, Guildpact: X is the number of different color pairs among
+/// permanents you control that are exactly two colors (CR 105.2, 608.2h);
+/// rulings f8c806029642, 2ef65dbd192d.
+mod niv_mizzet_guildpact {
+    use super::board;
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{attack_with, settle},
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    #[test]
+    fn combat_damage_deals_draws_and_gains_the_number_of_exact_two_color_pairs() {
+        let mut s = board(&[
+            "Niv-Mizzet, Guildpact",
+            "Swiftblade Vindicator",
+            "Swiftblade Vindicator",
+            "Likeness Looter",
+            "Gray Ogre",
+        ]);
+        let niv = s.force_permanent_on_battlefield(0, "Niv-Mizzet, Guildpact");
+        for name in [
+            "Swiftblade Vindicator",
+            "Swiftblade Vindicator",
+            "Likeness Looter",
+            "Gray Ogre",
+        ] {
+            s.force_permanent_on_battlefield(0, name);
+        }
+        clear_summoning_sickness(&mut s, niv);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, niv);
+        s.advance_to_active_step(0, StepKind::CombatDamage);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(&mut s);
+        // Two {W}{R} creatures count once, {U}{B} once; the five-color and
+        // mono-colored permanents count none: X = 2.
+        s.assert_life(1, 20 - 6 - 2);
+        s.assert_life(0, 22);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+    }
+
+    /// Niv-Mizzet itself is five colors and the three-color Ogre is excluded, so X is 0; recolored
+    /// to exactly two colors (layer 5) the Ogre makes X = 1.
+    #[test]
+    fn x_ignores_three_colors_and_follows_a_layer_five_color_change() {
+        use managym::state::{
+            effect::Modification,
+            mana::Color::{Blue, Green, Red},
+        };
+        for (colors, x) in [(vec![Blue, Red, Green], 0), (vec![Blue, Red], 1)] {
+            let mut s = board(&["Niv-Mizzet, Guildpact", "Gray Ogre"]);
+            let niv = s.force_permanent_on_battlefield(0, "Niv-Mizzet, Guildpact");
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            crate::support::game::until_end_of_turn(
+                &mut s,
+                ogre,
+                Modification::SetColors(colors.iter().copied().collect()),
+            );
+            let hand = s.zone_size(0, ZoneType::Hand);
+            clear_summoning_sickness(&mut s, niv);
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with(&mut s, niv);
+            s.advance_to_active_step(0, StepKind::CombatDamage);
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+            assert!(s.choose_target(Target::Player(PlayerId(0))));
+            settle(&mut s);
+            s.assert_life(1, 20 - 6 - x);
+            s.assert_life(0, 20 + x);
+            assert_eq!(s.zone_size(0, ZoneType::Hand), hand + x as usize);
+        }
+    }
+
+    /// Hexproof from multicolored: a mono-colored spell may target it, a multicolored one may not.
+    #[test]
+    fn hexproof_from_multicolored_stops_only_multicolored_sources() {
+        use crate::support::{inspect::offered_targets, play::cast};
+        for (spell, targetable) in [("Lightning Bolt", true), ("Lightning Helix", false)] {
+            let mut s = board(&["Niv-Mizzet, Guildpact", spell]);
+            let niv = s.force_permanent_on_battlefield(1, "Niv-Mizzet, Guildpact");
+            s.set_player_mana_pool(0, "RW");
+            cast(&mut s, spell);
+            assert_eq!(
+                offered_targets(&s).contains(&Target::Permanent(niv)),
+                targetable,
+                "{spell}"
+            );
+        }
+    }
+}
+
+/// Lumbering Laundry: "{2}: Until end of turn, you may look at face-down
+/// creatures you don't control any time" (CR 708.5, 611.2c).
+mod lumbering_laundry {
+    use super::board;
+    use crate::support::{game::pin_top, play::activate, play::settle};
+    use managym::{
+        agent::observation::Observation,
+        flow::turn::StepKind,
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+
+    fn opponent_row_keys(s: &crate::support::game::Scenario, seat: usize) -> Vec<i32> {
+        Observation::for_player(s.game(), PlayerId(seat))
+            .opponent_permanents
+            .iter()
+            .filter(|row| row.characteristics.name.is_empty())
+            .map(|row| row.registry_key)
+            .collect()
+    }
+
+    /// Ruling 163e30873272: a face-down spell on the stack is not a permanent, so it stays hidden.
+    #[test]
+    fn it_does_not_reveal_a_face_down_spell_on_the_stack() {
+        use crate::support::{
+            game::move_to_hand,
+            play::{cast_profile, spend_colorless},
+        };
+        use managym::state::card::SpellProfile;
+        let mut s = board(&["Lumbering Laundry", "Grim Haruspex"]);
+        let laundry = s.force_permanent_on_battlefield(1, "Lumbering Laundry");
+        let card = move_to_hand(&mut s, "Grim Haruspex");
+        s.set_player_mana_pool(0, "3");
+        cast_profile(&mut s, card, SpellProfile::FaceDown);
+        spend_colorless(&mut s);
+        s.pass_priority();
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        s.set_player_mana_pool(1, "2");
+        activate(&mut s, laundry, 0);
+        let looker = Observation::for_player(s.game(), PlayerId(1));
+        let row = looker.stack_objects.last().unwrap().spell.as_ref();
+        assert!(row.is_none_or(|row| row.registry_key == -1));
+        assert!(!looker.to_json().contains("Grim Haruspex"));
+    }
+
+    #[test]
+    fn activation_reveals_opponent_face_down_creatures_until_end_of_turn_only_to_the_activator() {
+        let mut s = board(&["Lumbering Laundry", "Gray Ogre"]);
+        let laundry = s.force_permanent_on_battlefield(0, "Lumbering Laundry");
+        let theirs = pin_top(&mut s, &["Gray Ogre"]);
+        let printing = s.game().state[theirs[0]].definition_id;
+        let mine = pin_top(&mut s, &["Gray Ogre"]);
+        s.game_mut().manifest(theirs[0], PlayerId(1));
+        s.game_mut().manifest(mine[0], PlayerId(0));
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(
+            opponent_row_keys(&s, 0),
+            vec![-1],
+            "hidden before activating"
+        );
+
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, laundry, 0);
+        settle(&mut s);
+        assert_eq!(opponent_row_keys(&s, 0), vec![printing.0 as i32]);
+        assert_eq!(
+            opponent_row_keys(&s, 1),
+            vec![-1],
+            "the look is not symmetric"
+        );
+
+        // CR 611.2c: the effect covers a face-down creature entering later this turn.
+        let later = pin_top(&mut s, &["Gray Ogre"]);
+        s.game_mut().manifest(later[0], PlayerId(1));
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(opponent_row_keys(&s, 0).iter().all(|key| *key >= 0));
+
+        // The effect outlives its source, then ends with the turn (ruling 2023-02-04).
+        let object = s.game().state.permanents[laundry].as_ref().unwrap().object;
+        s.game_mut().move_object(object, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(opponent_row_keys(&s, 0).iter().all(|key| *key >= 0));
+
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert!(opponent_row_keys(&s, 0).iter().all(|key| *key == -1));
+    }
+}
+
+/// Krenko's Buzzcrusher: "for each player, destroy up to one nonbasic land
+/// that player controls. For each land destroyed this way, its controller may
+/// search their library for a basic land card, put it onto the battlefield
+/// tapped, then shuffle." The choice is the controller's and is not a target
+/// (ruling 0b6c221bea0d).
+mod krenko_s_buzzcrusher {
+    use super::board;
+    use crate::support::{
+        game::{pin_library_top, until_end_of_turn},
+        inspect::{tapped, zone_of},
+        play::{cast, choose, choose_mode, resolve_top, select_card, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            card::{Keyword, Keywords},
+            effect::Modification,
+            zone::ZoneType,
+        },
+    };
+
+    #[test]
+    fn only_the_chosen_land_dies_and_only_its_controller_searches() {
+        let mut s = board(&[
+            "Krenko's Buzzcrusher",
+            "Thundering Falls",
+            "Thundering Falls",
+        ]);
+        let mine = s.force_permanent_on_battlefield(0, "Thundering Falls");
+        let theirs = s.force_permanent_on_battlefield(1, "Thundering Falls");
+        let mine_card = s.game().permanent_object(mine).unwrap();
+        let their_card = s.game().permanent_object(theirs).unwrap();
+        let mountain = pin_library_top(&mut s, 1, &["Mountain"])[0];
+        let forest = pin_library_top(&mut s, 0, &["Forest"])[0];
+        buzzcrusher_trigger(&mut s);
+        // Seat 0 chooses for itself first (none), then for the opponent.
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        select_card(&mut s, their_card);
+        assert_eq!(s.action_space().player.map(|p| p.0), Some(1));
+        choose_mode(&mut s, 0);
+        select_card(&mut s, mountain);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, their_card), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, mine_card), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, mountain), Some(ZoneType::Battlefield));
+        assert!(tapped(&s, s.battlefield_permanents_named(1, "Mountain")[0]));
+        assert_eq!(zone_of(&s, forest), Some(ZoneType::Library));
+    }
+
+    /// Casts the Buzzcrusher and resolves its trigger down to the first choice.
+    fn buzzcrusher_trigger(s: &mut crate::support::game::Scenario) {
+        cast(s, "Krenko's Buzzcrusher");
+        resolve_top(s);
+        resolve_top(s);
+    }
+
+    /// Ruling 0b6c221bea0d: the land is chosen, not targeted, so hexproof does not save it.
+    #[test]
+    fn a_hexproof_nonbasic_land_is_still_destroyed() {
+        let mut s = board(&["Krenko's Buzzcrusher", "Thundering Falls"]);
+        let theirs = s.force_permanent_on_battlefield(1, "Thundering Falls");
+        until_end_of_turn(
+            &mut s,
+            theirs,
+            Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
+        );
+        let their_card = s.game().permanent_object(theirs).unwrap();
+        let mountain = pin_library_top(&mut s, 1, &["Mountain"])[0];
+        buzzcrusher_trigger(&mut s);
+        select_card(&mut s, their_card);
+        choose_mode(&mut s, 0);
+        select_card(&mut s, mountain);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, their_card), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, mountain), Some(ZoneType::Battlefield));
+    }
+
+    /// An indestructible land survives, so no land was destroyed and nobody searches.
+    #[test]
+    fn an_indestructible_nonbasic_land_grants_no_search() {
+        let mut s = board(&["Krenko's Buzzcrusher", "Thundering Falls"]);
+        let theirs = s.force_permanent_on_battlefield(1, "Thundering Falls");
+        until_end_of_turn(
+            &mut s,
+            theirs,
+            Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+        );
+        let their_card = s.game().permanent_object(theirs).unwrap();
+        let mountain = pin_library_top(&mut s, 1, &["Mountain"])[0];
+        buzzcrusher_trigger(&mut s);
+        select_card(&mut s, their_card);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, their_card), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, mountain), Some(ZoneType::Library));
+    }
+
+    /// "Its controller" searches: the thief of a stolen land, not its owner.
+    #[test]
+    fn a_stolen_lands_controller_searches_not_its_owner() {
+        let mut s = board(&["Krenko's Buzzcrusher", "Thundering Falls"]);
+        let stolen = s.force_permanent_on_battlefield(1, "Thundering Falls");
+        until_end_of_turn(&mut s, stolen, Modification::Control);
+        let stolen_card = s.game().permanent_object(stolen).unwrap();
+        let mine = pin_library_top(&mut s, 0, &["Forest"])[0];
+        let owners = pin_library_top(&mut s, 1, &["Mountain"])[0];
+        buzzcrusher_trigger(&mut s);
+        select_card(&mut s, stolen_card);
+        choose_mode(&mut s, 0);
+        select_card(&mut s, mine);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, stolen_card), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, mine), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, owners), Some(ZoneType::Library));
+    }
+
+    /// Rest in Peace exiles the destroyed land instead; it was still destroyed, so its
+    /// controller still searches.
+    #[test]
+    fn a_destroyed_land_replaced_into_exile_still_grants_a_search() {
+        let mut s = board(&["Krenko's Buzzcrusher", "Thundering Falls", "Rest in Peace"]);
+        s.force_permanent_on_battlefield(1, "Rest in Peace");
+        let theirs = s.force_permanent_on_battlefield(1, "Thundering Falls");
+        let their_card = s.game().permanent_object(theirs).unwrap();
+        let mountain = pin_library_top(&mut s, 1, &["Mountain"])[0];
+        buzzcrusher_trigger(&mut s);
+        select_card(&mut s, their_card);
+        choose_mode(&mut s, 0);
+        select_card(&mut s, mountain);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, their_card), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, mountain), Some(ZoneType::Battlefield));
+    }
+
+    #[test]
+    fn each_destroyed_lands_controller_may_decline_to_search() {
+        let mut s = board(&[
+            "Krenko's Buzzcrusher",
+            "Thundering Falls",
+            "Thundering Falls",
+        ]);
+        let mine = s.force_permanent_on_battlefield(0, "Thundering Falls");
+        let theirs = s.force_permanent_on_battlefield(1, "Thundering Falls");
+        let mine_card = s.game().permanent_object(mine).unwrap();
+        let their_card = s.game().permanent_object(theirs).unwrap();
+        let mountain = pin_library_top(&mut s, 1, &["Mountain"])[0];
+        let forest = pin_library_top(&mut s, 0, &["Forest"])[0];
+        buzzcrusher_trigger(&mut s);
+        select_card(&mut s, mine_card);
+        select_card(&mut s, their_card);
+        choose_mode(&mut s, 0);
+        select_card(&mut s, forest);
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, mine_card), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, their_card), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, forest), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, mountain), Some(ZoneType::Library));
+    }
+}
+
+mod magnetic_snuffler {
+    use super::{board, pt};
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::zone_of,
+        play::{activate, cast, resolve_top, settle},
+    };
+    use managym::state::{
+        card::{CardType, SourceQuality, StaticAbility},
+        effect::Modification,
+        game_object::{AttachmentTarget, PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    fn snuffler_with_trigger(
+        s: &mut crate::support::game::Scenario,
+        equipment: managym::state::game_object::ObjectId,
+    ) -> managym::state::game_object::ObjectId {
+        let snuffler = cast(s, "Magnetic Snuffler");
+        resolve_top(s);
+        assert!(s.choose_target(Target::GraveyardCard(equipment)));
+        snuffler
+    }
+
+    #[test]
+    fn the_equipment_returns_attached_and_its_bonus_applies() {
+        let mut s = board(&["Magnetic Snuffler", "Bonesplitter"]);
+        let sword = plant_in_graveyard(&mut s, 0, "Bonesplitter");
+        snuffler_with_trigger(&mut s, sword);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, sword), Some(ZoneType::Battlefield));
+        let host = s.battlefield_permanents_named(0, "Magnetic Snuffler")[0];
+        let sword_perm = s.battlefield_permanents_named(0, "Bonesplitter")[0];
+        assert_eq!(
+            s.game().state.permanents[sword_perm]
+                .as_ref()
+                .unwrap()
+                .attached_to,
+            Some(AttachmentTarget::Permanent(
+                s.game().permanent_object(host).unwrap()
+            ))
+        );
+        assert_eq!(pt(&s, host), (6, 4));
+    }
+
+    /// CR 301.5c: with the host gone the Equipment still returns, unattached.
+    #[test]
+    fn the_equipment_enters_unattached_when_the_snuffler_has_left() {
+        let mut s = board(&["Magnetic Snuffler", "Bonesplitter"]);
+        let sword = plant_in_graveyard(&mut s, 0, "Bonesplitter");
+        let snuffler = snuffler_with_trigger(&mut s, sword);
+        crate::support::game::move_card(&mut s, snuffler, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, sword), Some(ZoneType::Battlefield));
+        let sword_perm = s.battlefield_permanents_named(0, "Bonesplitter")[0];
+        assert_eq!(
+            s.game().state.permanents[sword_perm]
+                .as_ref()
+                .unwrap()
+                .attached_to,
+            None
+        );
+    }
+
+    /// CR 303.4g: the same return aimed at an Aura whose host is gone leaves
+    /// the Aura in the graveyard, where an Equipment would enter unattached.
+    #[test]
+    fn an_aura_with_no_host_stays_in_the_graveyard() {
+        use managym::state::{
+            ability::{Effect, Program, TargetSpec},
+            predicate::CardPredicate,
+        };
+        let mut s = board(&["Magnetic Snuffler", "Pacifism"]);
+        let aura = plant_in_graveyard(&mut s, 0, "Pacifism");
+        let snuffler = cast(&mut s, "Magnetic Snuffler");
+        for ability in &mut s.game_mut().state[snuffler].abilities {
+            let Program::Effects(effects) = &mut ability.program else {
+                continue;
+            };
+            for effect in effects {
+                if let Effect::TargetClause { requirement, .. } = effect {
+                    requirement.spec =
+                        TargetSpec::graveyard_card_you_own(CardPredicate::subtype("Aura"));
+                }
+            }
+        }
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::GraveyardCard(aura)));
+        crate::support::game::move_card(&mut s, snuffler, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, aura), Some(ZoneType::Graveyard));
+    }
+
+    /// Ruling 81428825cfa9, CR 702.16d: protection from artifacts keeps the
+    /// returning Equipment off the Snuffler, but it still enters.
+    #[test]
+    fn protection_from_artifacts_keeps_the_returning_equipment_unattached() {
+        let mut s = board(&["Magnetic Snuffler", "Bonesplitter"]);
+        let sword = plant_in_graveyard(&mut s, 0, "Bonesplitter");
+        snuffler_with_trigger(&mut s, sword);
+        let host = s.battlefield_permanents_named(0, "Magnetic Snuffler")[0];
+        crate::support::game::until_end_of_turn(
+            &mut s,
+            host,
+            Modification::GrantStatic(Box::new(StaticAbility::Protection(
+                SourceQuality::CardType(CardType::Artifact),
+            ))),
+        );
+        settle(&mut s);
+        assert_eq!(zone_of(&s, sword), Some(ZoneType::Battlefield));
+        let sword_perm = s.battlefield_permanents_named(0, "Bonesplitter")[0];
+        assert_eq!(
+            s.game().state.permanents[sword_perm]
+                .as_ref()
+                .unwrap()
+                .attached_to,
+            None
+        );
+        assert_eq!(pt(&s, host), (4, 4));
+    }
+
+    /// Sacrificing an artifact (a cracked Clue) puts a +1/+1 counter on it.
+    #[test]
+    fn sacrificing_an_artifact_grows_it() {
+        let mut s = board(&["Magnetic Snuffler"]);
+        let snuffler = s.force_permanent_on_battlefield(0, "Magnetic Snuffler");
+        let before = pt(&s, snuffler);
+        let clue = s
+            .game_mut()
+            .create_token("token.clue", PlayerId(0))
+            .expect("Clue");
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, clue, 0);
+        settle(&mut s);
+        assert_eq!(pt(&s, snuffler), (before.0 + 1, before.1 + 1));
+    }
+}
+
+mod lamplight_phoenix {
+    use super::board;
+    use crate::support::{
+        game::{move_card, plant_in_graveyard, Scenario},
+        inspect::zone_of,
+        play::{choose, select_card, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{game_object::ObjectId, zone::ZoneType},
+    };
+
+    /// Lamplight Phoenix dies with `others` already in the graveyard.
+    fn phoenix_dies(others: &[&str]) -> (Scenario, ObjectId, Vec<ObjectId>) {
+        let mut deck = vec!["Lamplight Phoenix"];
+        deck.extend_from_slice(others);
+        let mut s = board(&deck);
+        let cards = others
+            .iter()
+            .map(|name| plant_in_graveyard(&mut s, 0, name))
+            .collect();
+        let perm = s.force_permanent_on_battlefield(0, "Lamplight Phoenix");
+        let phoenix = s.game().permanent_object(perm).unwrap();
+        move_card(&mut s, phoenix, ZoneType::Graveyard);
+        // Both seats pass to resolve the dies trigger, which stops at its payment.
+        let mut seen = false;
+        for _ in 0..6 {
+            seen |= !s.game().state.stack_objects.is_empty();
+            if s.action_space().kind != ActionSpaceKind::Priority
+                || (seen && s.game().state.stack_objects.is_empty())
+            {
+                break;
+            }
+            s.pass_priority();
+        }
+        (s, phoenix, cards)
+    }
+
+    fn offers_payment(s: &Scenario) -> bool {
+        s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::Decline { .. }))
+    }
+
+    #[test]
+    fn evidence_returns_it_tapped_and_exiles_both_costs() {
+        let (mut s, phoenix, cards) = phoenix_dies(&["Hill Giant", "Mountain"]);
+        assert!(offers_payment(&s));
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        select_card(&mut s, cards[0]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, cards[1]), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, phoenix), Some(ZoneType::Battlefield));
+        let perm = s.battlefield_permanents_named(0, "Lamplight Phoenix")[0];
+        assert!(s.game().state.permanents[perm].as_ref().unwrap().tapped);
+    }
+
+    #[test]
+    fn declining_leaves_everything_in_the_graveyard() {
+        let (mut s, phoenix, cards) = phoenix_dies(&["Hill Giant"]);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, phoenix), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Graveyard));
+    }
+
+    /// Ruling: if Phoenix leaves the graveyard while its trigger is on the stack, the cost
+    /// cannot be paid (CR 118.3), so nothing is offered and it stays exiled.
+    #[test]
+    fn exiled_in_response_it_cannot_return() {
+        let mut s = board(&["Lamplight Phoenix", "Hill Giant"]);
+        let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        let perm = s.force_permanent_on_battlefield(0, "Lamplight Phoenix");
+        let phoenix = s.game().permanent_object(perm).unwrap();
+        move_card(&mut s, phoenix, ZoneType::Graveyard);
+        for _ in 0..4 {
+            if !s.game().state.stack_objects.is_empty() {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert!(
+            !s.game().state.stack_objects.is_empty(),
+            "dies trigger on stack"
+        );
+        move_card(&mut s, phoenix, ZoneType::Exile);
+        settle(&mut s);
+        assert!(!offers_payment(&s));
+        assert_eq!(zone_of(&s, phoenix), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+        assert!(s
+            .battlefield_permanents_named(0, "Lamplight Phoenix")
+            .is_empty());
+    }
+
+    /// Ruling 4c2a8dff1249 / CR 701.59a: Phoenix is exiled as part of the same cost, so it
+    /// cannot count toward its own evidence.
+    #[test]
+    fn it_cannot_exile_itself_as_evidence() {
+        let (mut s, phoenix, cards) = phoenix_dies(&["Bear Cub"]);
+        assert!(s
+            .action_space()
+            .actions
+            .iter()
+            .all(|a| matches!(a, Action::Decline { .. })));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, phoenix), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Graveyard));
     }
 }
 

@@ -555,9 +555,6 @@ pub(super) struct AlternativeGrant {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct PlayerPlayRules {
     pub library_top: LibraryTopAccess,
-    /// CR 708.5: this player may look at face-down creatures their
-    /// opponents control.
-    pub look_at_opponent_face_down_creatures: bool,
     pub cast_prohibitions: Vec<CastProhibition>,
     /// Creatures that pay {T} costs as though they had haste, per source.
     activation_haste: Vec<(CardPredicate, ObjectId)>,
@@ -1083,7 +1080,9 @@ impl Game {
             for effect in self.state.effects.as_slice() {
                 has_hand_reveal_effect |= matches!(
                     effect.modification,
-                    Modification::HandRevealed | Modification::SeesOpponentsHands
+                    Modification::HandRevealed
+                        | Modification::SeesOpponentsHands
+                        | Modification::LookAtOpponentFaceDownCreatures
                 );
                 arithmetic.add_effect(&effect.modification);
                 if let (
@@ -1190,9 +1189,6 @@ impl Game {
                     }
                     StaticAbility::RevealLibraryTop => {
                         permissions.library_top = LibraryTopAccess::Public;
-                    }
-                    StaticAbility::LookAtOpponentFaceDownCreatures => {
-                        permissions.look_at_opponent_face_down_creatures = true;
                     }
                     StaticAbility::CostModification(modifier) => {
                         for (seat, rules) in play_rules.iter_mut().enumerate() {
@@ -5128,7 +5124,7 @@ mod cache_tests {
         let object = game.permanent_object(holder).unwrap();
         let blocked_life_gain = |game: &Game, player| !game.can_gain_life(player);
         type PlayerCheck = fn(&Game, PlayerId) -> bool;
-        let rules: [(Modification, PlayerCheck); 9] = [
+        let rules: [(Modification, PlayerCheck); 10] = [
             (Modification::CantGainLife, blocked_life_gain),
             (Modification::CantPlayFromHand, Game::cant_play_from_hand),
             (Modification::CastOnlyFromHand, Game::casts_only_from_hand),
@@ -5158,6 +5154,12 @@ mod cache_tests {
                 game.view_for_seat(game.next_player(player))
                     .reveals_opponent_hand()
             }),
+            (
+                Modification::LookAtOpponentFaceDownCreatures,
+                |game, player| {
+                    game.player_has(player, &Modification::LookAtOpponentFaceDownCreatures)
+                },
+            ),
         ];
         for (modification, restricted) in rules {
             assert!(!restricted(&game, opponent), "{modification:?} absent");

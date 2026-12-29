@@ -414,6 +414,9 @@ pub enum Modification<N = i32> {
     /// CR 305.2: no limit on the number of lands played on your turn.
     UnlimitedLandPlays,
     AttackRequirement(Box<RequiredDefender>),
+    /// The affected player may look at face-down creatures their opponents
+    /// control (CR 708.5).
+    LookAtOpponentFaceDownCreatures,
 }
 
 impl Modification<EffectValue> {
@@ -534,6 +537,7 @@ impl<N> Modification<N> {
             | Self::ExtraLoyaltyActivations(_)
             | Self::ExtraBoastActivation
             | Self::SeesOpponentsHands
+            | Self::LookAtOpponentFaceDownCreatures
             | Self::ControlledWhileSearchingLibrary
             | Self::SearchedCardsExiled
             | Self::PayLifeForMana(_)
@@ -646,6 +650,7 @@ impl<N> Modification<N> {
             | Self::ExtraLoyaltyActivations(_)
             | Self::ExtraBoastActivation
             | Self::SeesOpponentsHands
+            | Self::LookAtOpponentFaceDownCreatures
             | Self::ControlledWhileSearchingLibrary
             | Self::SearchedCardsExiled
             | Self::PayLifeForMana(_)
@@ -805,6 +810,7 @@ impl<N> Modification<N> {
             Self::ExtraLoyaltyActivations(n) => Modification::ExtraLoyaltyActivations(*n),
             Self::ExtraBoastActivation => Modification::ExtraBoastActivation,
             Self::SeesOpponentsHands => Modification::SeesOpponentsHands,
+            Self::LookAtOpponentFaceDownCreatures => Modification::LookAtOpponentFaceDownCreatures,
             Self::ControlledWhileSearchingLibrary => Modification::ControlledWhileSearchingLibrary,
             Self::SearchedCardsExiled => Modification::SearchedCardsExiled,
             Self::PayLifeForMana(color) => Modification::PayLifeForMana(*color),

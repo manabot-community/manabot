@@ -2611,6 +2611,25 @@ impl Game {
         })
     }
 
+    /// CR 701.59a: a card this payment exiles as its source cannot also be
+    /// chosen as evidence or another exiled card, wherever the source
+    /// component sits among the owed ones.
+    fn receipt_reserving_source<'a>(
+        &self,
+        payment: &'a PaymentProgress,
+        resolving: &Frame,
+    ) -> std::borrow::Cow<'a, PaymentReceipt> {
+        let mut receipt = std::borrow::Cow::Borrowed(&payment.receipt);
+        if payment.owed.contains(&CostComponent::Source(How::Exiled)) {
+            if let Some(card) = self.resolving_exile_source(payment, resolving) {
+                receipt
+                    .to_mut()
+                    .contribute(card, How::Exiled, Toward::Printed);
+            }
+        }
+        receipt
+    }
+
     /// Whether `payment.player` can pay every remaining component after the
     /// front one (e.g. a composite ward's life component after its mana).
     pub(crate) fn can_pay_remaining_tail(
@@ -2624,6 +2643,7 @@ impl Game {
             return false;
         }
         let source = payment.entry.or_else(|| resolving.source_ref());
+        let receipt = self.receipt_reserving_source(payment, resolving);
         // CR 118.3: the front discard draws on the same hand as the tail's.
         let mut discard_slots = Vec::new();
         for (index, component) in payment.owed.iter().enumerate() {
@@ -2647,7 +2667,7 @@ impl Game {
                         source,
                         resolving,
                         component,
-                        &payment.receipt,
+                        &receipt,
                     ) {
                         return false;
                     }
@@ -2658,6 +2678,23 @@ impl Game {
         (matches!(payment.current(), Some(CostComponent::Mana { .. }))
             || self.can_pay_life(payment.player, payment.tail_life()))
             && every_slot_fills(&discard_slots, |_| true)
+    }
+
+    /// The graveyard card a resolving "exile this" payment exiles: the card
+    /// the source became when it died (CR 400.7e), while it is still there.
+    pub(crate) fn resolving_exile_source(
+        &self,
+        payment: &PaymentProgress,
+        resolving: &Frame,
+    ) -> Option<ObjectId> {
+        let source = payment.entry.or_else(|| resolving.source_ref())?;
+        [Some(source), self.state.zones.successor(source)]
+            .into_iter()
+            .flatten()
+            .find(|&object| {
+                self.state.zones.is_latest(object)
+                    && self.state.zones.zone_of(object) == Some(ZoneType::Graveyard)
+            })
     }
 
     /// The untapped permanent a resolving "tap this" payment taps. It is not
@@ -2710,19 +2747,14 @@ impl Game {
             }
         };
         // Reserved cards stay in their owner's graveyard until the whole cost commits.
+        let receipt = self.receipt_reserving_source(payment, resolving);
         self.state.zones.zone_of(object) == Some(ZoneType::Graveyard)
             && self.state.objects.card_id(object).is_some()
             && self.state[object].owner == payment.player
             && predicate.is_none_or(|p| self.graveyard_exile_filter(source, None, p)(&object))
-            && !reserved_graveyard_exiles(&payment.receipt).any(|paid| paid == object)
+            && !reserved_graveyard_exiles(&receipt).any(|paid| paid == object)
             && self.can_pay_remaining_tail(payment, resolving)
-            && self.can_pay_component(
-                payment.player,
-                source,
-                resolving,
-                component,
-                &payment.receipt,
-            )
+            && self.can_pay_component(payment.player, source, resolving, component, &receipt)
     }
 
     /// The objects that can pay `payment`'s front object cost (sacrifice,
@@ -2743,13 +2775,14 @@ impl Game {
             return self.sacrifice_power_choices(payment.player, *power, &payment.receipt);
         }
         let (source, frame) = self.resolution_payment_frame(payment, resolving);
+        let receipt = self.receipt_reserving_source(payment, resolving);
         let objects = || {
             self.cost_objects(
                 payment.player,
                 source,
                 &frame,
                 component,
-                &payment.receipt,
+                &receipt,
                 &payment.owed,
             )
         };
@@ -2763,7 +2796,7 @@ impl Game {
             }
             return Vec::new();
         }
-        if !self.can_pay_component(payment.player, source, &frame, component, &payment.receipt) {
+        if !self.can_pay_component(payment.player, source, &frame, component, &receipt) {
             return Vec::new();
         }
         objects()
@@ -5338,6 +5371,17 @@ impl Game {
     ) -> Result<Vec<ProposedEvent>, AgentError> {
         reserved_graveyard_exiles(receipt)
             .filter(|object| !evidence.iter().any(|batch| batch.contains(object)))
+            // A named exile already off the battlefield or out of a zone
+            // was exiled by its own cost; only graveyard cards wait here.
+            .filter(|&object| {
+                self.state.zones.is_latest(object)
+                    && self.state.zones.zone_of(object) == Some(ZoneType::Graveyard)
+                    || !receipt.contributions().iter().any(|paid| {
+                        paid.object == object
+                            && paid.how == How::Exiled
+                            && paid.toward == Toward::Printed
+                    })
+            })
             .map(|object| self.graveyard_exile_proposal(object))
             .collect()
     }
@@ -5924,6 +5968,13 @@ fn reserved_graveyard_exiles(receipt: &PaymentReceipt) -> impl Iterator<Item = O
                 )
         })
         .map(|paid| paid.object)
+        .chain(
+            receipt
+                .contributions()
+                .iter()
+                .filter(|paid| paid.how == How::Exiled && paid.toward == Toward::Printed)
+                .map(|paid| paid.object),
+        )
 }
 
 pub(super) fn forage_food_cost() -> SacrificeCost {

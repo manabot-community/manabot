@@ -181,6 +181,7 @@ fn every_object_property_reaches_tokens_and_description() {
         ColorsSpent => ColorsSpent, "number of colors of mana spent to cast";
         ManaSymbols(..) => ManaSymbols(Color::Blue), "number of blue mana symbols in the mana cost";
         Colors => Colors, "number of colors";
+        ColorCombination => ColorCombination, "color combinations";
         BasicLandTypes => BasicLandTypes, "number of basic land types";
         CardTypes => CardTypes, "number of card types";
         Subtypes(..) => Subtypes(SubtypeCategory::Creature), "number of creature types";

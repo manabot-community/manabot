@@ -36,6 +36,12 @@ mkm.break_out
 mkm.call_a_surprise_witness
 mkm.cerebral_confiscation
 mkm.macabre_reconstruction
+mkm.leering_onlooker
+mkm.perimeter_enforcer
+mkm.private_eye
+mkm.projektor_inspector
+mkm.rakdos_patron_of_chaos
+mkm.reckless_detective
 mkm.festerleech
 mkm.gearbane_orangutan
 mkm.goblin_maskmaker
