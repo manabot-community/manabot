@@ -124,6 +124,8 @@ Card test roots: **`--test n_r`** mounts both `managym/cards/tests/cards/otj.rs`
 
 ### `slice-2-composing-complex` — 10 complex composing OTJ creatures + `token.beau`
 
+> **DONE pass 2** (see git log "Add 10 Outlaws of Thunder Junction creatures"): 10 cards + `token.beau` (name fixture entry added) + one witness each. Notes: mana costs use WUBRG order; `MovedMatching` is battlefield-only, use `Compare Objects(Matching of Moved)` for exile; Claim Jumper uses ChooseOne+May with one trailing ShuffleLibrary; Breeches/Claim Jumper tests use `accept_everything`. Per-ruling witnesses deferred to slice-5 handoff.
+
 - **Cards (`managym/cards/data/otj.json`):** `otj.akul_the_unrepentant`, `otj.annie_flash_the_veteran`, `otj.archmages_newt`, `otj.bonny_pall_clearcutter`, `otj.bounding_felidar`, `otj.breeches_the_blastmaker`, `otj.bruse_tarl_roving_rancher`, `otj.claim_jumper`, `otj.colossal_rattlewurm`, `otj.congregation_gryff`.
 - **Tokens (`managym/cards/data/tokens.json`):** `token.beau` (`f1751016-9461-4250-ac07-afe4f5b41095`, Legendary blue Ox `*/*` with `characteristic_defining` `SetBasePt` = lands you control).
 - **Non-trivial scenarios & rulings (46 WotC rulings + 1 zero-ruling card):**
