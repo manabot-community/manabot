@@ -625,7 +625,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, DamageKind; Any, Combat, Noncombat);
     witnesses!(out, KeywordAction;
         Search, Scry, Surveil, Connive, Waterbend, Earthbend, Firebend, Airbend, Discard,
-        Proliferate, FaceDilemma, Investigate, Forage, GiveGift, ManifestDread, CollectEvidence, SolveCase,
+        Proliferate, FaceDilemma, Investigate, Forage, CollectEvidence, GiveGift, ManifestDread, SolveCase,
     );
     for kind in Restriction::ALL {
         register_rules(out, &kind);
@@ -938,6 +938,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         CollectEvidence(6),
         CollectEvidenceLinked(6),
         CollectEvidenceValue(Box::new(EffectValue::Fixed(1))),
+        CollectEvidenceX,
         ExileFromGraveyardCardTypes { predicate: creature(), min_types: 4 },
         GenericMana(Box::new(EffectValue::Fixed(1))),
     );

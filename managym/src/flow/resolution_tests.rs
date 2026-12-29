@@ -3627,7 +3627,7 @@ fn a_library_reveal_names_every_watched_occurrence_of_only_that_object() {
         .expect("two library slots sharing their low six bits");
 
     game.reveal_cards(&[shown]);
-    for count in [3, 19, 66] {
+    for count in [3, 19, 64, 66] {
         let mut watch = vec![hidden; count];
         watch[0] = shown;
         watch[count - 1] = shown;

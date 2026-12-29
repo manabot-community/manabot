@@ -31,7 +31,10 @@ use crate::{
             BlockRestriction, CardDefId, GraveyardMover, Keyword, Keywords, ReplacementEffect,
             ReplacementZone, Restriction, Skipped, StaticAbility,
         },
-        effect::{Affected, ContinuousEffect, EffectDuration, MaxHandSize, Modification},
+        effect::{
+            Affected, ContinuousEffect, EffectDuration, MaxHandSize, Modification,
+            PlayerEffectRecord,
+        },
         game_object::{AttachmentTarget, ObjectId, PermanentId, PermanentVec, PlayerId, Timestamp},
         mana::Color,
         permanent::Permanent,
@@ -681,8 +684,9 @@ impl Game {
 
     /// Whether `player` may play their next creature card with flash timing.
     pub(crate) fn has_next_creature_cast_flash(&self, player: PlayerId, is_land: bool) -> bool {
-        self.player_effects(player)
-            .any(|effect| effect.modification == Modification::NextCreatureCastFlash)
+        self.state
+            .effects
+            .has_player_effect(player, PlayerEffectRecord::NextCreatureCastFlash)
             || (!is_land
                 && self
                     .state
@@ -781,8 +785,9 @@ impl Game {
 
     /// Whether `player`'s life total can't change (CR 119.7).
     pub fn life_total_cant_change(&self, player: PlayerId) -> bool {
-        self.player_effects(player)
-            .any(|effect| effect.modification == Modification::LifeTotalCantChange)
+        self.state
+            .effects
+            .has_player_effect(player, PlayerEffectRecord::LifeTotalCantChange)
     }
 
     /// Whether `player` has protection from `source` (CR 702.16b, 702.16j-k).
@@ -980,7 +985,11 @@ impl Game {
     }
 
     fn library_for_life(&self, player: PlayerId) -> Option<u32> {
-        self.player_has(player, &Modification::ExileLibraryInsteadOfPayLife)
+        (self
+            .state
+            .effects
+            .has_player_effect(player, PlayerEffectRecord::ExileLibraryInsteadOfPayLife)
+            || self.static_player_rules(player, &Modification::ExileLibraryInsteadOfPayLife) > 0)
             .then(|| self.state.zones.size(ZoneType::Library, player) as u32)
     }
 

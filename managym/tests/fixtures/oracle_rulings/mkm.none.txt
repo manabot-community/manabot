@@ -42,3 +42,13 @@ mkm.private_eye
 mkm.projektor_inspector
 mkm.rakdos_patron_of_chaos
 mkm.reckless_detective
+mkm.festerleech
+mkm.gearbane_orangutan
+mkm.goblin_maskmaker
+mkm.gravestone_strider
+mkm.griffnaut_tracker
+mkm.haazda_vigilante
+mkm.harried_dronesmith
+mkm.inside_source
+mkm.jaded_analyst
+mkm.kraul_whipcracker

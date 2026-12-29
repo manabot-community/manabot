@@ -4897,10 +4897,20 @@ impl Game {
                     )
             }
             (
-                TriggerCondition::IsDealtDamage { subject, kind },
-                GameEvent::PermanentDealtDamage { object, combat, .. },
+                TriggerCondition::IsDealtDamage {
+                    subject,
+                    kind,
+                    min_amount,
+                },
+                GameEvent::PermanentDealtDamage {
+                    object,
+                    combat,
+                    amount,
+                },
             ) => {
                 kind.includes(*combat)
+                    && min_amount
+                        .is_none_or(|min| u32::try_from(*amount).is_ok_and(|amount| amount >= min))
                     && self.subject_matches_damage_source(subject, owner, *object)
             }
             (

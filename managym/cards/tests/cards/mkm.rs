@@ -8,7 +8,8 @@ use crate::support::{
     game::{put_onto_battlefield, ur_lessons_setup},
     inspect::{card_of, counters, visible_permanent},
     play::{
-        activate, cast_owned, choose, offers_ability, pass_until, resolve_top, select_card, settle,
+        activate, cast_owned, choose, offers_ability, pass_until, resolve_everything, resolve_top,
+        select_card, settle,
     },
 };
 use managym::{
@@ -16,8 +17,8 @@ use managym::{
     flow::turn::StepKind,
     state::{
         ability::{
-            Effect, Modes, ObjectSelector, Program, TriggerCondition, TriggerSubject,
-            TriggeredAbility,
+            Actor, Effect, KeywordAction, Modes, ObjectSelector, Program, TriggerCondition,
+            TriggerSubject, TriggeredAbility,
         },
         effect::Modification,
         game_object::{ObjectId, PermanentId, PlayerId, Target},
@@ -12617,5 +12618,1849 @@ mod lamplight_phoenix {
         settle(&mut s);
         assert_eq!(zone_of(&s, phoenix), Some(ZoneType::Graveyard));
         assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Graveyard));
+    }
+}
+
+/// Festerleech's pump is limited to once each turn (CR 602.5b "activate only
+/// once each turn"), and a pumped body mills two only on combat damage to a
+/// player.
+#[test]
+fn festerleech_pumps_once_each_turn() {
+    use crate::support::{
+        game::{clear_summoning_sickness, enter_battlefield},
+        inspect::{can_activate, pt_modifications},
+    };
+
+    let mut s = five_color_setup(&["Festerleech"]);
+    let leech = enter_battlefield(&mut s, "Festerleech");
+    clear_summoning_sickness(&mut s, leech);
+    activate(&mut s, leech, 0);
+    resolve_everything(&mut s);
+    assert_eq!(pt_modifications(&s, leech), (2, 2));
+    assert!(
+        !can_activate(&s, leech),
+        "second pump in one turn is illegal"
+    );
+}
+
+/// Forensic Researcher untaps only *another* permanent, and its evidence
+/// ability taps an opposing creature only after exiling mana value 3.
+#[test]
+fn forensic_researcher_untaps_others_and_taps_with_evidence() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        inspect::{offered_targets, tapped},
+        play::tap,
+    };
+
+    let mut s = five_color_setup(&["Forensic Researcher", "Novice Inspector", "Lightning Bolt"]);
+    let researcher = put_onto_battlefield(&mut s, 0, "Forensic Researcher");
+    clear_summoning_sickness(&mut s, researcher);
+    let ally = put_onto_battlefield(&mut s, 0, "Novice Inspector");
+    tap(&mut s, ally);
+    activate(&mut s, researcher, 0);
+    assert!(!offered_targets(&s).contains(&Target::Permanent(researcher)));
+    assert!(s.choose_target(Target::Permanent(ally)));
+    resolve_everything(&mut s);
+    assert!(!tapped(&s, ally));
+    assert!(tapped(&s, researcher));
+
+    // Evidence ability: untap the researcher with another copy of the effect
+    // is not needed; use a fresh scenario for the evidence cost.
+    let mut s = five_color_setup(&["Forensic Researcher", "Novice Inspector", "Lightning Bolt"]);
+    let researcher = put_onto_battlefield(&mut s, 0, "Forensic Researcher");
+    clear_summoning_sickness(&mut s, researcher);
+    let bear = put_onto_battlefield(&mut s, 1, "Novice Inspector");
+    assert!(!crate::support::play::offers_ability(&mut s, researcher, 1));
+    plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    assert!(
+        !crate::support::play::offers_ability(&mut s, researcher, 1),
+        "mana value 1 is below the evidence threshold"
+    );
+    let card = plant_in_graveyard(&mut s, 0, "Forensic Researcher");
+    assert!(crate::support::play::offers_ability(&mut s, researcher, 1));
+    activate(&mut s, researcher, 1);
+    assert!(s.choose_target(Target::Permanent(bear)));
+    select_card(&mut s, card);
+    resolve_everything(&mut s);
+    assert!(tapped(&s, bear));
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}
+
+/// CR 701.59a: paying an announced activation's collect evidence cost is
+/// collecting evidence, so "whenever you collect evidence" triggers on it.
+#[test]
+fn announced_collect_evidence_cost_fires_collect_evidence_triggers() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        inspect::card_of,
+    };
+
+    let mut s = five_color_setup(&["Forensic Researcher", "Novice Inspector", "Gray Ogre"]);
+    let researcher = put_onto_battlefield(&mut s, 0, "Forensic Researcher");
+    clear_summoning_sickness(&mut s, researcher);
+    let watcher = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    let source = card_of(&s, watcher);
+    inject_ability(
+        &mut s,
+        source,
+        TriggeredAbility {
+            condition: TriggerCondition::Performs {
+                who: Actor::You,
+                any_of: vec![KeywordAction::CollectEvidence],
+            },
+            intervening_if: None,
+            program: vec![Effect::gain_life(1)].into(),
+        },
+    );
+    let bear = put_onto_battlefield(&mut s, 1, "Novice Inspector");
+    let card = plant_in_graveyard(&mut s, 0, "Forensic Researcher");
+    let life = s.life(0);
+    activate(&mut s, researcher, 1);
+    assert!(s.choose_target(Target::Permanent(bear)));
+    select_card(&mut s, card);
+    resolve_everything(&mut s);
+    assert_eq!(s.life(0), life + 1);
+}
+
+/// Kraul Whipcracker destroys only a token an opponent controls: neither its
+/// controller's token nor an opponent's nontoken permanent is a legal target.
+#[test]
+fn kraul_whipcracker_targets_only_opposing_tokens() {
+    use crate::support::{inspect::offered_targets, play::enter_until_target};
+
+    let mut s = five_color_setup(&["Kraul Whipcracker", "Novice Inspector"]);
+    put_onto_battlefield(&mut s, 1, "Novice Inspector");
+    s.game_mut()
+        .create_token("token.clue", PlayerId(0))
+        .unwrap();
+    let theirs = s
+        .game_mut()
+        .create_token("token.clue", PlayerId(1))
+        .unwrap();
+    enter_until_target(&mut s, "Kraul Whipcracker");
+    assert_eq!(offered_targets(&s), vec![Target::Permanent(theirs)]);
+}
+
+/// Inside Source makes a 2/2 white and blue Detective on entering.
+#[test]
+fn inside_source_creates_a_detective() {
+    use crate::support::play::enter_and_settle;
+
+    let mut s = five_color_setup(&["Inside Source"]);
+    enter_and_settle(&mut s, "Inside Source");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Detective Token").len(),
+        1
+    );
+}
+
+/// Haazda Vigilante offers only your creatures with power 2 or less, on entering
+/// and on attacking alike.
+#[test]
+fn haazda_vigilante_puts_a_counter_on_a_small_creature() {
+    use crate::support::{inspect::offered_targets, play::enter_until_target};
+
+    let mut s = five_color_setup(&["Haazda Vigilante", "Novice Inspector", "Furtive Courier"]);
+    let small = put_onto_battlefield(&mut s, 0, "Novice Inspector");
+    put_onto_battlefield(&mut s, 0, "Furtive Courier");
+    put_onto_battlefield(&mut s, 1, "Novice Inspector");
+    enter_until_target(&mut s, "Haazda Vigilante");
+    assert_eq!(offered_targets(&s), vec![Target::Permanent(small)]);
+    assert!(s.choose_target(Target::Permanent(small)));
+    resolve_everything(&mut s);
+    assert_eq!(counters(&s, small), 1);
+}
+
+/// Hotshot Investigators investigates only when it bounced a creature its
+/// controller controlled.
+#[test]
+fn hotshot_investigators_investigates_only_for_your_own_creature() {
+    use crate::support::play::enter_until_target;
+
+    for (owner, clues) in [(1usize, 0usize), (0, 1)] {
+        let mut s = five_color_setup(&["Hotshot Investigators", "Novice Inspector"]);
+        let target = put_onto_battlefield(&mut s, owner, "Novice Inspector");
+        let object = card_of(&s, target);
+        resolve_everything(&mut s); // the Inspector's own entry Clue is the baseline
+        let baseline = s.battlefield_permanents_named(owner, "Clue Token").len();
+        enter_until_target(&mut s, "Hotshot Investigators");
+        assert!(s.choose_target(Target::Permanent(target)));
+        resolve_everything(&mut s);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, object)),
+            Some(ZoneType::Hand)
+        );
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Clue Token").len(),
+            if owner == 0 { baseline + clues } else { clues }
+        );
+    }
+}
+
+/// Griffnaut Tracker's targets must share one graveyard (CR 115.3).
+#[test]
+fn griffnaut_tracker_exiles_cards_from_a_single_graveyard() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{offered_targets, zone_of},
+        play::enter_until_target,
+    };
+
+    let mut s = five_color_setup(&["Griffnaut Tracker", "Lightning Bolt"]);
+    let mine_a = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let mine_b = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let theirs = plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+    enter_until_target(&mut s, "Griffnaut Tracker");
+    assert!(s.choose_target(Target::GraveyardCard(mine_a)));
+    let remaining = offered_targets(&s);
+    assert!(remaining.contains(&Target::GraveyardCard(mine_b)));
+    assert!(!remaining.contains(&Target::GraveyardCard(theirs)));
+    assert!(s.choose_target(Target::GraveyardCard(mine_b)));
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, mine_a), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, mine_b), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Graveyard));
+}
+
+/// Gleaming Geardrake investigates on entering and grows whenever you sacrifice
+/// an artifact, a Clue included.
+#[test]
+fn gleaming_geardrake_grows_when_you_sacrifice_an_artifact() {
+    use crate::support::play::enter_and_settle;
+
+    let mut s = five_color_setup(&["Gleaming Geardrake"]);
+    let drake = enter_and_settle(&mut s, "Gleaming Geardrake");
+    let drake = permanent_of(&s, drake).unwrap();
+    let clue = s.battlefield_permanents_named(0, "Clue Token")[0];
+    activate(&mut s, clue, 0);
+    resolve_everything(&mut s);
+    assert_eq!(counters(&s, drake), 1);
+}
+
+/// Jaded Analyst loses defender and gains vigilance on the second draw only.
+#[test]
+fn jaded_analyst_wakes_up_on_the_second_draw() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&["Jaded Analyst"]);
+    let analyst = put_onto_battlefield(&mut s, 0, "Jaded Analyst");
+    s.game_mut().draw_cards(PlayerId(0), 1);
+    resolve_everything(&mut s);
+    assert!(keywords(&s, analyst).has(Keyword::Defender));
+    s.game_mut().draw_cards(PlayerId(0), 1);
+    resolve_everything(&mut s);
+    assert!(!keywords(&s, analyst).has(Keyword::Defender));
+    assert!(keywords(&s, analyst).has(Keyword::Vigilance));
+}
+
+/// Harried Dronesmith's hasty Thopter is sacrificed at your next end step.
+#[test]
+fn harried_dronesmith_thopter_is_sacrificed_at_end_step() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&["Harried Dronesmith"]);
+    put_onto_battlefield(&mut s, 0, "Harried Dronesmith");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    resolve_everything(&mut s);
+    let thopter = s.battlefield_permanents_named(0, "Thopter Token")[0];
+    assert!(keywords(&s, thopter).has(Keyword::Haste));
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Thopter Token")
+        .is_empty());
+}
+
+/// Furtive Courier loots when it attacks and is unblockable only after an
+/// artifact was sacrificed this turn.
+#[test]
+fn furtive_courier_loots_on_attack() {
+    use crate::support::{game::clear_summoning_sickness, inspect::hand, play::attack_with};
+
+    let mut s = five_color_setup(&["Furtive Courier", "Gray Ogre"]);
+    let courier = put_onto_battlefield(&mut s, 0, "Furtive Courier");
+    clear_summoning_sickness(&mut s, courier);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    let cards = hand(&s, 0).len();
+    let graveyard = s.zone_size(0, ZoneType::Graveyard);
+    attack_with(&mut s, courier);
+    resolve_everything(&mut s);
+    assert_eq!(hand(&s, 0).len(), cards);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 1);
+}
+
+/// Gearbane Orangutan's modes: destroy an artifact, or sacrifice one for two
+/// counters.
+#[test]
+fn gearbane_orangutan_destroys_or_sacrifices_an_artifact() {
+    use crate::support::play::choose_mode;
+
+    let mut s = five_color_setup(&["Gearbane Orangutan", "Gravestone Strider"]);
+    let theirs = put_onto_battlefield(&mut s, 1, "Gravestone Strider");
+    let ape = put_onto_battlefield(&mut s, 0, "Gearbane Orangutan");
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    resolve_everything(&mut s);
+    assert!(s
+        .battlefield_permanents_named(1, "Gravestone Strider")
+        .is_empty());
+    assert_eq!(counters(&s, ape), 0);
+
+    let mut s = five_color_setup(&["Gearbane Orangutan", "Gravestone Strider"]);
+    put_onto_battlefield(&mut s, 0, "Gravestone Strider");
+    let ape = put_onto_battlefield(&mut s, 0, "Gearbane Orangutan");
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 1);
+    resolve_everything(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Gravestone Strider")
+        .is_empty());
+    assert_eq!(counters(&s, ape), 2);
+}
+
+/// Gravestone Strider's mana ability is once each turn; from the graveyard it
+/// exiles a card from a graveyard.
+#[test]
+fn gravestone_strider_mana_once_and_graveyard_exile() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{can_cast, owned_card},
+        play::{activate_card, choose_mode},
+    };
+
+    let mut s = five_color_setup(&["Gravestone Strider", "Lightning Bolt"]);
+    let strider = put_onto_battlefield(&mut s, 0, "Gravestone Strider");
+    s.set_player_mana_pool(0, "1");
+    cast_owned(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    crate::support::play::choose(&mut s, |a| {
+        matches!(a, Action::ActivateAbility { permanent, .. } | Action::TapForMana { permanent, .. }
+            if *permanent == strider)
+    });
+    choose_mode(&mut s, 3);
+    settle(&mut s);
+    s.assert_life(1, 17);
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, owned_card(&s, 0, "Lightning Bolt")));
+
+    let mut s = five_color_setup(&["Gravestone Strider", "Lightning Bolt"]);
+    let dead = plant_in_graveyard(&mut s, 0, "Gravestone Strider");
+    let bolt = plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+    s.set_player_mana_pool(0, "2");
+    activate_card(&mut s, dead, 1);
+    assert!(s.choose_target(Target::GraveyardCard(bolt)));
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, dead), Some(ZoneType::Exile));
+}
+
+/// Homicide Investigator investigates once per turn, and only for nontoken
+/// creatures.
+#[test]
+fn homicide_investigator_investigates_once_each_turn_for_nontoken_deaths() {
+    use crate::support::play::{bolt, settle_targeting_opponent};
+
+    let mut s = five_color_setup(&[
+        "Homicide Investigator",
+        "Gray Ogre",
+        "Lightning Bolt",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Homicide Investigator");
+    let token = s
+        .game_mut()
+        .create_token("token.spirit_1_1_wb_flying", PlayerId(0));
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre2 = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    bolt(&mut s, token.expect("token"));
+    settle_targeting_opponent(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Clue Token").is_empty());
+    bolt(&mut s, ogre);
+    settle_targeting_opponent(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    bolt(&mut s, ogre2);
+    settle_targeting_opponent(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+}
+
+/// Kellan attacks: destroys an artifact and draws only if its controller
+/// controlled it.
+#[test]
+fn kellan_destroys_an_artifact_and_draws_only_for_its_own() {
+    use crate::support::{game::clear_summoning_sickness, inspect::hand, play::attack_with};
+
+    for (owner, draws) in [(1usize, 0usize), (0, 1)] {
+        let mut s = five_color_setup(&["Kellan, Inquisitive Prodigy", "Novice Inspector"]);
+        let kellan = put_onto_battlefield(&mut s, 0, "Kellan, Inquisitive Prodigy");
+        clear_summoning_sickness(&mut s, kellan);
+        let clue = {
+            let c = put_onto_battlefield(&mut s, owner, "Novice Inspector");
+            resolve_everything(&mut s);
+            let _ = c;
+            s.battlefield_permanents_named(owner, "Clue Token")[0]
+        };
+        s.advance_to_step(StepKind::DeclareAttackers);
+        let cards = hand(&s, 0).len();
+        attack_with(&mut s, kellan);
+        assert!(s.choose_target(Target::Permanent(clue)));
+        resolve_everything(&mut s);
+        assert!(s
+            .battlefield_permanents_named(owner, "Clue Token")
+            .is_empty());
+        assert_eq!(hand(&s, 0).len(), cards + draws);
+    }
+}
+
+/// Hedge Whisperer's evidence ability turns a land into a 5/5 green Plant Boar
+/// haste creature that is still a land.
+#[test]
+fn hedge_whisperer_animates_a_land_while_tapped() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        inspect::{keywords, tapped},
+    };
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&["Hedge Whisperer", "Forest", "Glint Weaver"]);
+    let whisperer = put_onto_battlefield(&mut s, 0, "Hedge Whisperer");
+    clear_summoning_sickness(&mut s, whisperer);
+    let forest = put_onto_battlefield(&mut s, 0, "Forest");
+    let fuel = plant_in_graveyard(&mut s, 0, "Glint Weaver");
+    s.set_player_mana_pool(0, "3G");
+    activate(&mut s, whisperer, 0);
+    assert!(s.choose_target(Target::Permanent(forest)));
+    select_card(&mut s, fuel);
+    crate::support::play::pay_rest(&mut s);
+    resolve_everything(&mut s);
+    let c = s.game().characteristics(forest);
+    assert!(c.types.is_creature() && c.types.is_land());
+    assert_eq!((c.power, c.toughness), (5, 5));
+    assert!(keywords(&s, forest).has(Keyword::Haste));
+    assert!(tapped(&s, whisperer));
+    assert_eq!(zone_of(&s, fuel), Some(ZoneType::Exile));
+}
+
+/// Judith gives the spell deathtouch and lifelink, or makes an Imp whose death
+/// costs each opponent 2.
+#[test]
+fn judith_grants_the_spell_keywords_or_makes_an_imp() {
+    use crate::support::play::choose_mode;
+
+    let mut s = five_color_setup(&[
+        "Judith, Carnage Connoisseur",
+        "Izoni, Center of the Web",
+        "Lightning Bolt",
+    ]);
+    put_onto_battlefield(&mut s, 0, "Judith, Carnage Connoisseur");
+    let big = put_onto_battlefield(&mut s, 1, "Izoni, Center of the Web");
+    s.set_player_mana_pool(0, "R");
+    let life = s.life(0);
+    cast_owned(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(big)));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(1, "Izoni, Center of the Web")
+        .is_empty());
+    assert_eq!(s.life(0), life + 3);
+
+    let mut s = five_color_setup(&["Judith, Carnage Connoisseur", "Lightning Bolt"]);
+    put_onto_battlefield(&mut s, 0, "Judith, Carnage Connoisseur");
+    s.set_player_mana_pool(0, "R");
+    cast_owned(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    let imp = s.battlefield_permanents_named(0, "Imp Token")[0];
+    let opp = s.life(1);
+    s.set_player_mana_pool(0, "R");
+    cast_owned(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(imp)));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Imp Token").is_empty());
+    assert_eq!(s.life(1), opp - 2);
+}
+
+/// Glint Weaver splits three counters across its targets, then gains life
+/// equal to the greatest toughness among creatures its controller controls.
+#[test]
+fn glint_weaver_distributes_counters_then_gains_life() {
+    use crate::support::play::enter_until_target;
+
+    let mut s = five_color_setup(&[
+        "Glint Weaver",
+        "Izoni, Center of the Web",
+        "Novice Inspector",
+    ]);
+    let big = put_onto_battlefield(&mut s, 0, "Izoni, Center of the Web");
+    let small = put_onto_battlefield(&mut s, 0, "Novice Inspector");
+    let life = s.life(0);
+    enter_until_target(&mut s, "Glint Weaver");
+    assert!(s.choose_target(Target::Permanent(big)));
+    assert!(s.choose_target(Target::Permanent(small)));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    resolve_everything(&mut s);
+    assert_eq!(counters(&s, big) + counters(&s, small), 3);
+    assert!(counters(&s, big) >= 1 && counters(&s, small) >= 1);
+    assert_eq!(s.life(0), life + 4 + counters(&s, big));
+}
+
+/// Izoni makes two Spiders for evidence 4 and turns four tokens into cards.
+#[test]
+fn izoni_collects_evidence_for_spiders_and_sacrifices_four_tokens() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        inspect::hand,
+    };
+
+    let mut s = five_color_setup(&[
+        "Izoni, Center of the Web",
+        "Glint Weaver",
+        "Novice Inspector",
+    ]);
+    let fuel = plant_in_graveyard(&mut s, 0, "Glint Weaver");
+    let izoni = put_onto_battlefield(&mut s, 0, "Izoni, Center of the Web");
+    clear_summoning_sickness(&mut s, izoni);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, fuel);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, fuel), Some(ZoneType::Exile));
+    assert_eq!(s.battlefield_permanents_named(0, "Spider Token").len(), 2);
+
+    // Four tokens: two Spiders and two Clues.
+    s.game_mut().create_token("token.clue", PlayerId(0));
+    s.game_mut().create_token("token.clue", PlayerId(0));
+    let (cards, life) = (hand(&s, 0).len(), s.life(0));
+    activate(&mut s, izoni, 0);
+    crate::support::play::select_cost_cards(&mut s);
+    resolve_everything(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Spider Token").is_empty());
+    assert_eq!(hand(&s, 0).len(), cards + 2);
+    assert_eq!(s.life(0), life + 2);
+}
+
+/// Murders at Karlov Manor Disguise creatures: each is cast face down for {3}
+/// (CR 702.168a) and its "turned face up" ability fires when the special
+/// action turns it up (CR 708.8).
+mod disguise_creatures {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, pin_library_top, put_onto_battlefield, Scenario},
+        inspect::{counters, hand, now},
+        play::{cast_profile, choose, resolve_everything, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{
+            card::SpellProfile,
+            game_object::{ObjectId, PermanentId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    fn face_down(s: &mut Scenario, name: &str) -> (ObjectId, PermanentId) {
+        let card = move_to_hand(s, name);
+        s.set_player_mana_pool(0, "3");
+        cast_profile(s, card, SpellProfile::FaceDown);
+        spend_colorless(s);
+        settle(s);
+        let object = now(s, card);
+        let permanent = s.game().state.permanent_of(object).expect("entered");
+        (object, permanent)
+    }
+
+    fn turn_up(s: &mut Scenario, pool: &str) {
+        s.set_player_mana_pool(0, pool);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(s, |a| matches!(a, Action::TurnFaceUp { .. }));
+        while s.action_space().kind == ActionSpaceKind::PayOrNot {
+            choose(s, |a| matches!(a, Action::PayCost { .. }));
+        }
+    }
+
+    #[test]
+    fn codebreaker_copies_reprice_at_each_priority_and_charge_the_selected_copy() {
+        use crate::support::game::plant_in_graveyard;
+        let name = "Fugitive Codebreaker";
+        let mut s = five_color_setup(&[name, "Lightning Bolt", "Hill Giant", "Forest"]);
+        let (first, _) = face_down(&mut s, name);
+        let (second, _) = face_down(&mut s, name);
+        plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+        plant_in_graveyard(&mut s, 0, "Hill Giant");
+        s.set_player_mana_pool(0, "4R");
+        let offers = |s: &mut Scenario| {
+            s.game_mut().scenario_refresh_priority().unwrap();
+            s.game_mut()
+                .action_space()
+                .unwrap()
+                .actions
+                .iter()
+                .filter_map(|a| match a {
+                    Action::TurnFaceUp { object, .. } => Some(*object),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        assert!(offers(&mut s).is_empty());
+        plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        assert_eq!(offers(&mut s), [first, second]);
+        s.game_mut().mana_payment[0] = super::ManaPayment::Auto;
+        choose(
+            &mut s,
+            |a| matches!(a, Action::TurnFaceUp { object, .. } if *object == second),
+        );
+        assert!(s.game().state[first].is_face_down());
+        assert!(!s.game().state[second].is_face_down());
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    }
+
+    #[test]
+    fn codebreaker_with_an_empty_hand_still_draws_three() {
+        let mut s = five_color_setup(&["Fugitive Codebreaker", "Forest", "Forest", "Forest"]);
+        let (object, _) = face_down(&mut s, "Fugitive Codebreaker");
+        assert!(s.game().state[object].is_face_down());
+        for card in hand(&s, 0) {
+            crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+        }
+        turn_up(&mut s, "5R");
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 3);
+    }
+
+    #[test]
+    fn forum_familiar_bounces_another_permanent_and_grows() {
+        let mut s = five_color_setup(&["Forum Familiar", "Gray Ogre"]);
+        let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        let (_, familiar) = face_down(&mut s, "Forum Familiar");
+        turn_up(&mut s, "1W");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_everything(&mut s);
+        assert_eq!(counters(&s, familiar), 1);
+        assert_eq!(s.game().characteristics(familiar).power, 2);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    }
+
+    #[test]
+    fn gadget_technician_makes_a_thopter_entering_and_turning_up() {
+        let mut s = five_color_setup(&["Gadget Technician"]);
+        let _ = face_down(&mut s, "Gadget Technician");
+        assert!(s
+            .battlefield_permanents_named(0, "Thopter Token")
+            .is_empty());
+        turn_up(&mut s, "UU");
+        resolve_everything(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Thopter Token").len(), 1);
+
+        let mut s = five_color_setup(&["Gadget Technician"]);
+        let card = move_to_hand(&mut s, "Gadget Technician");
+        s.set_player_mana_pool(0, "2UR");
+        cast_profile(&mut s, card, SpellProfile::Front);
+        settle(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Thopter Token").len(), 1);
+    }
+
+    #[test]
+    fn granite_witness_taps_or_untaps_a_creature_when_turned_up() {
+        let mut s = five_color_setup(&["Granite Witness", "Gray Ogre"]);
+        let ogre = put_onto_battlefield(&mut s, 1, "Gray Ogre");
+        let (_, _) = face_down(&mut s, "Granite Witness");
+        turn_up(&mut s, "WW");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::Modal);
+        crate::support::play::choose_mode(&mut s, 0);
+        resolve_everything(&mut s);
+        assert!(s.game().state.permanents[ogre].as_ref().unwrap().tapped);
+    }
+
+    #[test]
+    fn greenbelt_radical_counters_every_creature_and_grants_trample() {
+        let mut s = five_color_setup(&["Greenbelt Radical", "Gray Ogre"]);
+        let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        let (_, radical) = face_down(&mut s, "Greenbelt Radical");
+        turn_up(&mut s, "5GG");
+        resolve_everything(&mut s);
+        assert_eq!(counters(&s, ogre), 1);
+        assert_eq!(counters(&s, radical), 1);
+        assert!(
+            crate::support::inspect::keywords(&s, ogre).has(managym::state::card::Keyword::Trample)
+        );
+    }
+
+    #[test]
+    fn faerie_snoop_keeps_one_of_the_top_two_and_bins_the_other() {
+        let mut s = five_color_setup(&["Faerie Snoop", "Forest", "Island"]);
+        let (_, _) = face_down(&mut s, "Faerie Snoop");
+        let pinned = pin_library_top(&mut s, 0, &["Forest", "Island"]);
+        let cards = hand(&s, 0).len();
+        let yard = s.zone_size(0, ZoneType::Graveyard);
+        turn_up(&mut s, "1UU");
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        crate::support::play::select_card(&mut s, pinned[0]);
+        resolve_everything(&mut s);
+        assert_eq!(hand(&s, 0).len(), cards + 1);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), yard + 1);
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, pinned[1]),
+            Some(ZoneType::Graveyard)
+        );
+    }
+
+    #[test]
+    fn flourishing_bloom_kin_fetches_two_forests_one_tapped_one_to_hand() {
+        let mut s = five_color_setup(&["Flourishing Bloom-Kin", "Forest"]);
+        // A 0/0 face up, it needs a Forest already in play to survive turning up.
+        put_onto_battlefield(&mut s, 0, "Forest");
+        let (_, kin) = face_down(&mut s, "Flourishing Bloom-Kin");
+        let pinned = pin_library_top(&mut s, 0, &["Forest", "Forest"]);
+        let forests = s.battlefield_permanents_named(0, "Forest").len();
+        let cards = hand(&s, 0).len();
+        turn_up(&mut s, "4G");
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        crate::support::play::select_card(&mut s, pinned[0]);
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        crate::support::play::select_card(&mut s, pinned[1]);
+        resolve_everything(&mut s);
+        let on_field = s.battlefield_permanents_named(0, "Forest");
+        assert_eq!(on_field.len(), forests + 1);
+        assert_eq!(hand(&s, 0).len(), cards + 1);
+        assert_eq!(s.game().characteristics(kin).power, on_field.len() as i32);
+    }
+
+    /// Bloom-Kin finding only one Forest puts it onto the battlefield tapped
+    /// and leaves nothing for the hand.
+    #[test]
+    fn flourishing_bloom_kin_with_a_single_forest_taps_it_and_adds_no_hand_card() {
+        let mut s = five_color_setup(&["Flourishing Bloom-Kin", "Forest", "Gray Ogre"]);
+        put_onto_battlefield(&mut s, 0, "Forest");
+        let (_, _kin) = face_down(&mut s, "Flourishing Bloom-Kin");
+        let pinned = pin_library_top(&mut s, 0, &["Forest", "Gray Ogre"]);
+        let forests = s.battlefield_permanents_named(0, "Forest").len();
+        let cards = hand(&s, 0).len();
+        turn_up(&mut s, "4G");
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        crate::support::play::select_card(&mut s, pinned[0]);
+        resolve_everything(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Forest").len(),
+            forests + 1
+        );
+        assert_eq!(hand(&s, 0).len(), cards);
+    }
+
+    /// Forum Familiar's ability does nothing when its target is illegal on resolution.
+    #[test]
+    fn forum_familiar_does_nothing_when_its_target_is_gone_on_resolution() {
+        let mut s = five_color_setup(&["Forum Familiar", "Gray Ogre", "Unauthorized Exit"]);
+        let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        let (_, familiar) = face_down(&mut s, "Forum Familiar");
+        turn_up(&mut s, "1W");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        let exit = crate::support::game::force_new_card_in_hand(&mut s, 0, "Unauthorized Exit");
+        s.set_player_mana_pool(0, "1U");
+        crate::support::play::cast_card(&mut s, exit);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        crate::support::play::resolve_top(&mut s);
+        crate::assert_surveil_one(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(counters(&s, familiar), 0);
+    }
+
+    #[test]
+    fn hunted_bonebrute_gives_dogs_and_drains_three_on_death() {
+        let mut s = five_color_setup(&["Hunted Bonebrute", "Lightning Bolt"]);
+        crate::support::play::enter_until_target(&mut s, "Hunted Bonebrute");
+        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+        resolve_everything(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Dog Token").len(), 2);
+        let brute = s.battlefield_permanents_named(0, "Hunted Bonebrute")[0];
+        let life = s.life(1);
+        s.set_player_mana_pool(0, "R");
+        crate::support::play::cast_owned(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(brute)));
+        resolve_everything(&mut s);
+        assert_eq!(s.life(1), life - 3);
+    }
+
+    #[test]
+    fn karlov_watchdog_pumps_a_three_creature_attack() {
+        use crate::support::{game::clear_summoning_sickness, play::attack_with_group};
+        let mut s = five_color_setup(&["Karlov Watchdog", "Gray Ogre"]);
+        let dog = put_onto_battlefield(&mut s, 0, "Karlov Watchdog");
+        let a = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        let b = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        for p in [dog, a, b] {
+            clear_summoning_sickness(&mut s, p);
+        }
+        s.advance_to_step(managym::flow::turn::StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[dog, a, b]);
+        resolve_everything(&mut s);
+        assert_eq!(s.game().characteristics(dog).power, 4);
+        assert_eq!(s.game().characteristics(a).power, 3);
+    }
+
+    #[test]
+    fn karlov_watchdog_stops_opponents_turning_up_on_its_controllers_turn() {
+        let mut t = five_color_setup(&["Karlov Watchdog", "Forum Familiar"]);
+        let _ = put_onto_battlefield(&mut t, 1, "Karlov Watchdog");
+        let (_, _) = face_down(&mut t, "Forum Familiar");
+        t.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+        t.set_player_mana_pool(0, "1W");
+        t.game_mut().scenario_refresh_priority().unwrap();
+        // Watchdog's controller holds priority on their own turn; pass to seat 0.
+        t.pass_priority();
+        assert!(!t
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::TurnFaceUp { .. })));
+        // On seat 0's own turn the restriction is gone.
+        t.advance_to_active_step(0, managym::flow::turn::StepKind::Upkeep);
+        t.set_player_mana_pool(0, "1W");
+        t.game_mut().scenario_refresh_priority().unwrap();
+        assert!(t
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::TurnFaceUp { .. })));
+    }
+}
+
+mod damage_threshold_creatures {
+    use super::*;
+
+    fn clues(s: &Scenario) -> usize {
+        s.battlefield_permanents_named(0, "Clue Token").len()
+    }
+
+    fn burn(s: &mut Scenario, spell: &str, target: PermanentId) {
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        cast_owned(s, spell);
+        assert!(s.choose_target(Target::Permanent(target)));
+        resolve_everything(s);
+    }
+
+    #[test]
+    fn innocent_bystander_investigates_when_dealt_three_at_once() {
+        let mut s = five_color_setup(&["Innocent Bystander", "Lightning Bolt"]);
+        let bystander = put_onto_battlefield(&mut s, 0, "Innocent Bystander");
+        burn(&mut s, "Lightning Bolt", bystander);
+        assert_eq!(clues(&s), 1);
+    }
+
+    #[test]
+    fn innocent_bystander_ignores_damage_split_across_events() {
+        let mut s = five_color_setup(&["Innocent Bystander", "Shock", "Shock"]);
+        let bystander = put_onto_battlefield(&mut s, 0, "Innocent Bystander");
+        set_counters(&mut s, bystander, CounterKind::PlusOnePlusOne, 4);
+        burn(&mut s, "Shock", bystander);
+        burn(&mut s, "Shock", bystander);
+        assert_eq!(clues(&s), 0, "2 + 2 in separate events is not 3 at once");
+    }
+}
+
+mod suspect_swap_creatures {
+    use super::*;
+    use crate::support::inspect::permanent;
+    use managym::state::permanent::Designation;
+
+    fn suspected(s: &Scenario, id: PermanentId) -> bool {
+        permanent(s, id).has_designation(Designation::Suspected)
+    }
+
+    #[test]
+    fn frantic_scapegoat_suspects_itself_when_it_enters() {
+        let mut s = five_color_setup(&["Frantic Scapegoat"]);
+        let goat = put_onto_battlefield(&mut s, 0, "Frantic Scapegoat");
+        resolve_everything(&mut s);
+        assert!(suspected(&s, goat));
+    }
+
+    #[test]
+    fn frantic_scapegoat_passes_suspicion_to_a_creature_that_enters() {
+        let mut s = five_color_setup(&["Frantic Scapegoat", "Hill Giant"]);
+        let goat = put_onto_battlefield(&mut s, 0, "Frantic Scapegoat");
+        resolve_everything(&mut s);
+        let giant = put_onto_battlefield(&mut s, 0, "Hill Giant");
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        {
+            let o = permanent(&s, giant).object;
+            crate::support::play::select_card(&mut s, o);
+        }
+        resolve_everything(&mut s);
+        assert!(suspected(&s, giant));
+        assert!(!suspected(&s, goat), "the Scapegoat is no longer suspected");
+    }
+
+    #[test]
+    fn frantic_scapegoat_does_nothing_once_it_is_no_longer_suspected() {
+        let mut s = five_color_setup(&["Frantic Scapegoat", "Hill Giant", "Hill Giant"]);
+        let goat = put_onto_battlefield(&mut s, 0, "Frantic Scapegoat");
+        resolve_everything(&mut s);
+        let first = put_onto_battlefield(&mut s, 0, "Hill Giant");
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        {
+            let o = permanent(&s, first).object;
+            crate::support::play::select_card(&mut s, o);
+        }
+        resolve_everything(&mut s);
+        let second = put_onto_battlefield(&mut s, 0, "Hill Giant");
+        resolve_everything(&mut s);
+        assert!(!suspected(&s, goat) && !suspected(&s, second));
+    }
+
+    /// CR 701.60b, 608.2c: suspecting a creature already suspected does
+    /// nothing, so "if you do" is false and the Scapegoat stays suspected.
+    #[test]
+    fn frantic_scapegoat_stays_suspected_when_the_entrant_already_was() {
+        let mut s = five_color_setup(&["Frantic Scapegoat", "Hill Giant"]);
+        let goat = put_onto_battlefield(&mut s, 0, "Frantic Scapegoat");
+        resolve_everything(&mut s);
+        let giant = put_onto_battlefield(&mut s, 0, "Hill Giant");
+        s.game_mut().state.permanents[giant]
+            .as_mut()
+            .unwrap()
+            .set_designation(Designation::Suspected, true);
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        {
+            let o = permanent(&s, giant).object;
+            crate::support::play::select_card(&mut s, o);
+        }
+        resolve_everything(&mut s);
+        assert!(suspected(&s, giant));
+        assert!(suspected(&s, goat), "nothing became suspected this way");
+    }
+
+    /// Two creatures entering together are one batch (CR 603.2c): the Scapegoat
+    /// triggers once, suspects only the one chosen, and stops being suspected.
+    #[test]
+    fn frantic_scapegoat_suspects_only_one_of_two_simultaneous_entrants() {
+        use crate::support::play::cast;
+        let mut s = five_color_setup(&["Frantic Scapegoat", "Lingering Souls"]);
+        let goat = put_onto_battlefield(&mut s, 0, "Frantic Scapegoat");
+        resolve_everything(&mut s);
+        s.set_player_mana_pool(0, "2W");
+        cast(&mut s, "Lingering Souls");
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let spirits = s.battlefield_permanents_named(0, "Spirit Token");
+        assert_eq!(spirits.len(), 2, "both Spirit tokens entered together");
+        let chosen = permanent(&s, spirits[0]).object;
+        crate::support::play::select_card(&mut s, chosen);
+        resolve_everything(&mut s);
+        assert!(suspected(&s, spirits[0]));
+        assert!(!suspected(&s, spirits[1]));
+        assert!(!suspected(&s, goat));
+    }
+
+    /// CR 608.2b: an entrant gone before resolution leaves nothing to
+    /// suspect, so the Scapegoat stays suspected.
+    #[test]
+    fn frantic_scapegoat_stays_suspected_when_the_entrant_left_first() {
+        let mut s = five_color_setup(&["Frantic Scapegoat", "Hill Giant"]);
+        let goat = put_onto_battlefield(&mut s, 0, "Frantic Scapegoat");
+        resolve_everything(&mut s);
+        let giant = put_onto_battlefield(&mut s, 0, "Hill Giant");
+        let object = permanent(&s, giant).object;
+        crate::support::game::move_card(&mut s, object, managym::state::zone::ZoneType::Graveyard);
+        resolve_everything(&mut s);
+        assert!(suspected(&s, goat));
+    }
+}
+
+mod face_down_spell_discount {
+    use super::*;
+    use crate::support::{
+        game::{clear_summoning_sickness, move_to_hand},
+        play::{attack_with_group, cast_profiles},
+    };
+    use managym::state::card::SpellProfile;
+
+    const MASKMAKER: &str = "Goblin Maskmaker";
+    const BRANCH: &str = "Branch of Vitu-Ghazi";
+
+    fn attack_with_maskmakers(s: &mut Scenario, count: usize) {
+        let makers: Vec<_> = (0..count)
+            .map(|_| {
+                let id = s.force_permanent_on_battlefield(0, MASKMAKER);
+                clear_summoning_sickness(s, id);
+                id
+            })
+            .collect();
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(s, &makers);
+        settle(s);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+    }
+
+    fn face_down_castable(s: &mut Scenario, pool: &str) -> bool {
+        let card = move_to_hand(s, BRANCH);
+        s.set_player_mana_pool(0, pool);
+        cast_profiles(s, card).contains(&SpellProfile::FaceDown)
+    }
+
+    /// CR 708.2, 601.2f: the face-down cast costs {3}; one Maskmaker makes it {2}.
+    #[test]
+    fn goblin_maskmaker_attack_discounts_a_face_down_cast_by_one() {
+        let mut s = five_color_setup(&[MASKMAKER, BRANCH]);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(
+            !face_down_castable(&mut s, "2"),
+            "no discount before attacking"
+        );
+        let mut s = five_color_setup(&[MASKMAKER, BRANCH]);
+        attack_with_maskmakers(&mut s, 1);
+        assert!(face_down_castable(&mut s, "2"));
+        assert!(!face_down_castable(&mut s, "1"));
+    }
+
+    #[test]
+    fn goblin_maskmaker_discounts_stack_per_attacking_maskmaker() {
+        let mut s = five_color_setup(&[MASKMAKER, BRANCH]);
+        attack_with_maskmakers(&mut s, 2);
+        assert!(face_down_castable(&mut s, "1"));
+    }
+
+    /// CR 514.2: the discount lasts until end of turn, so it is gone next turn.
+    #[test]
+    fn goblin_maskmaker_discount_ends_at_cleanup() {
+        let mut s = five_color_setup(&[MASKMAKER, BRANCH]);
+        attack_with_maskmakers(&mut s, 1);
+        assert!(face_down_castable(&mut s, "2"));
+        crate::support::play::next_precombat_main_of(&mut s, 0);
+        assert!(!face_down_castable(&mut s, "2"));
+    }
+
+    #[test]
+    fn goblin_maskmaker_does_not_discount_the_face_up_cast() {
+        let mut s = five_color_setup(&[MASKMAKER, "Hill Giant"]);
+        attack_with_maskmakers(&mut s, 1);
+        let giant = move_to_hand(&mut s, "Hill Giant");
+        s.set_player_mana_pool(0, "2R");
+        assert!(!cast_profiles(&mut s, giant).contains(&SpellProfile::Front));
+        s.set_player_mana_pool(0, "3R");
+        assert!(cast_profiles(&mut s, giant).contains(&SpellProfile::Front));
+    }
+
+    #[test]
+    fn maskmakers_stack_with_a_one_shot_spent_only_on_the_face_down_cast() {
+        use crate::support::play::cast_profile;
+        use managym::state::{
+            cost_modification::{CostModification, CostSubject},
+            effect::{Affected, EffectDuration},
+            predicate::CardPredicate,
+        };
+
+        let mut s = five_color_setup(&[MASKMAKER, BRANCH, "Hill Giant"]);
+        attack_with_maskmakers(&mut s, 2);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let spells = CostSubject::spells(CardPredicate::default().with(|p| p.face_down = true));
+        s.game_mut().apply_continuous(
+            None,
+            PlayerId(0),
+            [Affected::Player(PlayerId(0))],
+            Modification::NextSpellCost(CostModification::reduce(spells, 1).into()),
+            EffectDuration::EndOfTurn,
+        );
+
+        let giant = move_to_hand(&mut s, "Hill Giant");
+        s.set_player_mana_pool(0, "3R");
+        cast_profile(&mut s, giant, SpellProfile::Front);
+        settle(&mut s);
+        let branch = move_to_hand(&mut s, BRANCH);
+        cast_profile(&mut s, branch, SpellProfile::FaceDown);
+        settle(&mut s);
+        let second = move_to_hand(&mut s, BRANCH);
+        assert!(!cast_profiles(&mut s, second).contains(&SpellProfile::FaceDown));
+        s.set_player_mana_pool(0, "1");
+        assert!(cast_profiles(&mut s, second).contains(&SpellProfile::FaceDown));
+    }
+}
+
+// Fugitive Codebreaker: its disguise cost is reduced per instant and sorcery
+// in its controller's graveyard (CR 702.168e, 601.2f).
+mod fugitive_codebreaker_disguise_cost {
+    use super::*;
+    use crate::support::{
+        game::{move_to_hand, plant_in_graveyard},
+        inspect::now,
+        play::{cast_profile, settle, spend_colorless},
+    };
+    use managym::state::card::SpellProfile;
+
+    const CODEBREAKER: &str = "Fugitive Codebreaker";
+
+    /// Cast Codebreaker face down, bury `own` instants/sorceries for seat 0 and
+    /// `theirs` for seat 1, then report whether turning up is offered for `pool`.
+    fn turn_up_offered(own: usize, theirs: usize, creatures: usize, pool: &str) -> bool {
+        let mut s = five_color_setup(&[CODEBREAKER, "Lightning Bolt", "Shock", "Hill Giant"]);
+        let card = move_to_hand(&mut s, CODEBREAKER);
+        s.set_player_mana_pool(0, "3");
+        cast_profile(&mut s, card, SpellProfile::FaceDown);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(s.game().state[now(&s, card)].is_face_down());
+        for n in 0..own {
+            plant_in_graveyard(&mut s, 0, ["Lightning Bolt", "Shock"][n % 2]);
+        }
+        for n in 0..theirs {
+            plant_in_graveyard(&mut s, 1, ["Lightning Bolt", "Shock"][n % 2]);
+        }
+        for _ in 0..creatures {
+            plant_in_graveyard(&mut s, 0, "Hill Giant");
+        }
+        s.set_player_mana_pool(0, pool);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.game_mut()
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::TurnFaceUp { .. }))
+    }
+
+    /// XMage DisguiseTest::testCostAdjuster: three instants make {5}{R} cost {2}{R}.
+    #[test]
+    fn three_instants_reduce_the_disguise_cost_by_three() {
+        assert!(turn_up_offered(3, 0, 0, "2R"));
+        assert!(!turn_up_offered(3, 0, 0, "1R"));
+    }
+
+    #[test]
+    fn the_reduction_cannot_remove_the_colored_mana() {
+        assert!(turn_up_offered(8, 0, 0, "R"));
+    }
+
+    /// Cloaked Codebreaker turns up for its {1}{R} mana cost (CR 701.58b), not
+    /// the disguise cost, so graveyard instants never reduce it; Dress Down
+    /// strips the face-down ward without taking the turn-up away.
+    #[test]
+    fn a_cloaked_codebreaker_turns_up_for_its_unreduced_mana_cost_even_after_dress_down() {
+        use crate::support::{
+            game::pin_top,
+            play::{cast, resolve_top},
+        };
+        let mut s = five_color_setup(&[
+            CODEBREAKER,
+            "Cryptic Coat",
+            "Dress Down",
+            "Lightning Bolt",
+            "Shock",
+        ]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let card = pin_top(&mut s, &[CODEBREAKER])[0];
+        cast(&mut s, "Cryptic Coat");
+        settle(&mut s);
+        let object = now(&s, card);
+        assert!(s.game().state[object].is_cloaked());
+        for name in ["Lightning Bolt", "Shock", "Lightning Bolt"] {
+            plant_in_graveyard(&mut s, 0, name);
+        }
+        let offered = |s: &mut Scenario, pool: &str| {
+            s.set_player_mana_pool(0, pool);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            s.game_mut()
+                .action_space()
+                .unwrap()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::TurnFaceUp { object: o, .. } if *o == object))
+        };
+        assert!(
+            !offered(&mut s, "R"),
+            "three instants do not discount {{1}}{{R}}"
+        );
+        assert!(offered(&mut s, "1R"));
+
+        s.set_player_mana_pool(0, "1U");
+        cast(&mut s, "Dress Down");
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert!(!offered(&mut s, "R"));
+        assert!(offered(&mut s, "1R"), "cloak turn-up is not an ability");
+    }
+
+    #[test]
+    fn only_own_instants_and_sorceries_count() {
+        assert!(!turn_up_offered(0, 3, 0, "2R"));
+        assert!(!turn_up_offered(0, 0, 3, "2R"));
+        assert!(!turn_up_offered(0, 0, 0, "4R"));
+        assert!(turn_up_offered(0, 0, 0, "5R"));
+    }
+}
+
+/// Incinerator of the Guilty: collect evidence X at resolution (CR 701.59a),
+/// then a reflexive trigger deals X damage (CR 603.12, 107.3d).
+mod incinerator_of_the_guilty {
+    use super::*;
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        inspect::zone_of,
+        play::{attack_with, choose, choose_mode, resolve_everything, select_card, settle},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+    const INCINERATOR: &str = "Incinerator of the Guilty";
+
+    struct Board {
+        s: Scenario,
+        graveyard: Vec<ObjectId>,
+    }
+
+    /// Incinerator connects against `Hill Giant` and `Savannah Lions`, with
+    /// `graveyard` already in its controller's graveyard, stopping at the
+    /// "collect evidence X" offer.
+    fn connect(graveyard: &[&str]) -> Board {
+        connect_with(graveyard, |_, _| {})
+    }
+
+    fn connect_with(graveyard: &[&str], setup: impl FnOnce(&mut Scenario, ObjectId)) -> Board {
+        let mut s = five_color_setup(&[
+            INCINERATOR,
+            "Hill Giant",
+            "Savannah Lions",
+            "Gray Ogre",
+            "Lightning Bolt",
+            "Kaya, Spirits' Justice",
+        ]);
+        let dragon = put_onto_battlefield(&mut s, 0, INCINERATOR);
+        clear_summoning_sickness(&mut s, dragon);
+        put_onto_battlefield(&mut s, 1, "Hill Giant");
+        put_onto_battlefield(&mut s, 1, "Savannah Lions");
+        put_onto_battlefield(&mut s, 0, "Hill Giant");
+        let graveyard = graveyard
+            .iter()
+            .map(|name| plant_in_graveyard(&mut s, 0, name))
+            .collect();
+        let dragon_object = card_of(&s, dragon);
+        setup(&mut s, dragon_object);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, dragon);
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::Modal,
+            "no evidence offer".into(),
+        );
+        Board { s, graveyard }
+    }
+
+    fn offered_x(s: &Scenario) -> Vec<usize> {
+        s.action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::ChooseMode { mode, .. } => Some(*mode),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn on_battlefield(b: &Board, seat: usize, name: &str) -> bool {
+        !b.s.battlefield_permanents_named(seat, name).is_empty()
+    }
+
+    /// X ranges over 0..=the graveyard's total mana value, and the opponent's
+    /// board takes X damage only after the exile.
+    #[test]
+    fn evidence_x_deals_x_to_the_damaged_players_creatures_only() {
+        let mut b = connect(&["Gray Ogre", "Lightning Bolt"]);
+        assert_eq!(offered_x(&b.s), vec![0, 1, 2, 3, 4]);
+        choose_mode(&mut b.s, 2);
+        // X = 2 may be paid with the Ogre alone (overpaying) or the Bolt and more.
+        select_card(&mut b.s, b.graveyard[0]);
+        choose(&mut b.s, |a| matches!(a, Action::PayCost { .. }));
+        assert_eq!(zone_of(&b.s, b.graveyard[0]), Some(ZoneType::Exile));
+        settle(&mut b.s);
+        assert!(
+            on_battlefield(&b, 1, "Hill Giant"),
+            "2 damage doesn't kill a 3/3"
+        );
+        assert!(
+            !on_battlefield(&b, 1, "Savannah Lions"),
+            "2 damage kills the 2/1"
+        );
+        assert!(
+            on_battlefield(&b, 0, "Hill Giant"),
+            "your own creatures are untouched"
+        );
+        assert_eq!(zone_of(&b.s, b.graveyard[1]), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn evidence_x_kills_the_three_toughness_creature_at_three() {
+        let mut b = connect(&["Gray Ogre"]);
+        choose_mode(&mut b.s, 3);
+        select_card(&mut b.s, b.graveyard[0]);
+        choose(&mut b.s, |a| matches!(a, Action::PayCost { .. }));
+        settle(&mut b.s);
+        assert!(!on_battlefield(&b, 1, "Hill Giant"));
+        assert!(!on_battlefield(&b, 1, "Savannah Lions"));
+        assert!(on_battlefield(&b, 0, "Hill Giant"));
+    }
+
+    /// Ruling: X may be 0; evidence is collected from nothing and the
+    /// reflexive trigger still happens, dealing 0 damage.
+    #[test]
+    fn evidence_x_of_zero_exiles_nothing_and_deals_no_damage() {
+        let mut b = connect(&[]);
+        assert_eq!(offered_x(&b.s), vec![0]);
+        choose_mode(&mut b.s, 0);
+        resolve_everything(&mut b.s);
+        assert!(on_battlefield(&b, 1, "Hill Giant") && on_battlefield(&b, 1, "Savannah Lions"));
+    }
+
+    /// "Whenever you collect evidence" probe on the Dragon.
+    fn watch_evidence(s: &mut Scenario, dragon: ObjectId) {
+        inject_ability(
+            s,
+            dragon,
+            TriggeredAbility {
+                condition: TriggerCondition::Performs {
+                    who: Actor::You,
+                    any_of: vec![KeywordAction::CollectEvidence],
+                },
+                intervening_if: None,
+                program: vec![Effect::gain_life(1)].into(),
+            },
+        );
+    }
+
+    /// CR 701.59a, ruling 73c7c8350f95: collecting evidence 0 still counts,
+    /// whether or not the graveyard has cards; declining does not.
+    #[test]
+    fn collecting_zero_evidence_fires_collect_evidence_triggers() {
+        for graveyard in [&[][..], &["Gray Ogre"][..]] {
+            let mut b = connect_with(graveyard, watch_evidence);
+            let life = b.s.life(0);
+            choose_mode(&mut b.s, 0);
+            resolve_everything(&mut b.s);
+            assert_eq!(b.s.life(0), life + 1, "graveyard {graveyard:?}");
+            assert!(graveyard
+                .iter()
+                .all(|_| zone_of(&b.s, b.graveyard[0]) == Some(ZoneType::Graveyard)));
+        }
+    }
+
+    #[test]
+    fn declining_evidence_fires_no_collect_evidence_trigger() {
+        let mut b = connect_with(&["Gray Ogre"], watch_evidence);
+        let life = b.s.life(0);
+        choose(&mut b.s, |a| matches!(a, Action::Decline { .. }));
+        resolve_everything(&mut b.s);
+        assert_eq!(b.s.life(0), life);
+    }
+
+    /// The reflexive damage goes to each creature and planeswalker the
+    /// damaged player controls.
+    #[test]
+    fn evidence_x_damages_the_damaged_players_planeswalkers() {
+        let mut walker = None;
+        let mut b = connect_with(&["Gray Ogre"], |s, _| {
+            let kaya = s.force_permanent_on_battlefield(1, "Kaya, Spirits' Justice");
+            crate::support::game::set_counters(s, kaya, CounterKind::Loyalty, 5);
+            walker = Some(kaya);
+        });
+        let walker = walker.unwrap();
+        choose_mode(&mut b.s, 3);
+        select_card(&mut b.s, b.graveyard[0]);
+        choose(&mut b.s, |a| matches!(a, Action::PayCost { .. }));
+        settle(&mut b.s);
+        assert_eq!(
+            crate::support::inspect::counters_of(&b.s, walker, CounterKind::Loyalty),
+            2
+        );
+    }
+
+    #[test]
+    fn declining_collects_no_evidence() {
+        let mut b = connect(&["Gray Ogre"]);
+        choose(&mut b.s, |a| matches!(a, Action::Decline { .. }));
+        resolve_everything(&mut b.s);
+        assert_eq!(zone_of(&b.s, b.graveyard[0]), Some(ZoneType::Graveyard));
+        assert!(on_battlefield(&b, 1, "Hill Giant") && on_battlefield(&b, 1, "Savannah Lions"));
+    }
+}
+
+/// Open witnesses for the part-two creatures: Courier evasion, Tail the
+/// Suspect's extra land and Incinerator's last-known-information damage.
+mod part_two_witnesses {
+    use super::*;
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, force_new_card_in_hand, move_to_hand, plant_in_graveyard,
+        },
+        inspect::{can_play_land, zone_of},
+        play::{
+            attack_with, cast_card, cast_profile, choose, choose_mode, play_land,
+            resolve_everything, select_card, settle,
+        },
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::SpellProfile, zone::ZoneType},
+    };
+
+    /// Courier attacks into an untapped Hill Giant; report whether the
+    /// defender is offered a block, optionally after sacrificing an artifact.
+    fn courier_is_blockable(sacrificed_artifact: bool) -> bool {
+        let mut s = five_color_setup(&[
+            "Furtive Courier",
+            "Hill Giant",
+            "Gearbane Orangutan",
+            "Gravestone Strider",
+        ]);
+        let courier = put_onto_battlefield(&mut s, 0, "Furtive Courier");
+        clear_summoning_sickness(&mut s, courier);
+        put_onto_battlefield(&mut s, 1, "Hill Giant");
+        if sacrificed_artifact {
+            put_onto_battlefield(&mut s, 0, "Gravestone Strider");
+            put_onto_battlefield(&mut s, 0, "Gearbane Orangutan");
+            pass_until(&mut s, ActionSpaceKind::Modal);
+            choose_mode(&mut s, 1);
+            resolve_everything(&mut s);
+            assert!(s
+                .battlefield_permanents_named(0, "Gravestone Strider")
+                .is_empty());
+        }
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, courier);
+        s.advance_until(
+            |s| {
+                s.action_space().kind == ActionSpaceKind::DeclareBlocker
+                    || s.action_space().kind == ActionSpaceKind::LookAndSelect
+                    || s.life(1) < 20
+            },
+            "no block offer or damage".into(),
+        );
+        if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            choose(&mut s, |_| true);
+            s.advance_until(
+                |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker || s.life(1) < 20,
+                "no block offer or damage".into(),
+            );
+        }
+        s.action_space().kind == ActionSpaceKind::DeclareBlocker
+            && s.action_space().actions.iter().any(|a| {
+                matches!(
+                    a,
+                    Action::DeclareBlocker {
+                        attacker: Some(_),
+                        ..
+                    }
+                )
+            })
+    }
+
+    /// CR 509.1b: with an artifact sacrificed this turn Courier can't be
+    /// blocked; without one it can.
+    #[test]
+    fn furtive_courier_is_unblockable_only_after_an_artifact_sacrifice() {
+        assert!(courier_is_blockable(false));
+        assert!(!courier_is_blockable(true));
+    }
+
+    /// Sacrificing an artifact after Courier is blocked does not unblock it.
+    #[test]
+    fn furtive_courier_stays_blocked_after_a_later_artifact_sacrifice() {
+        let mut s = five_color_setup(&[
+            "Furtive Courier",
+            "Hill Giant",
+            "Gearbane Orangutan",
+            "Gravestone Strider",
+        ]);
+        let courier = put_onto_battlefield(&mut s, 0, "Furtive Courier");
+        clear_summoning_sickness(&mut s, courier);
+        put_onto_battlefield(&mut s, 1, "Hill Giant");
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, courier);
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
+            "no block offer".into(),
+        );
+        choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::DeclareBlocker {
+                    attacker: Some(_),
+                    ..
+                }
+            )
+        });
+        s.advance_until(
+            |s| s.action_space().kind != ActionSpaceKind::DeclareBlocker,
+            "blocks not finished".into(),
+        );
+        put_onto_battlefield(&mut s, 0, "Gravestone Strider");
+        put_onto_battlefield(&mut s, 0, "Gearbane Orangutan");
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 1);
+        resolve_everything(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Gravestone Strider")
+            .is_empty());
+        s.advance_to_step(StepKind::EndOfCombat);
+        assert_eq!(
+            s.life(1),
+            20,
+            "the blocked Courier deals no damage to the player"
+        );
+    }
+
+    /// Tail the Suspect investigates and allows a second land play this turn;
+    /// the third is still refused, and Kellan can be cast from exile later.
+    #[test]
+    fn tail_the_suspect_investigates_and_adds_one_land_play() {
+        let mut s = five_color_setup(&["Kellan, Inquisitive Prodigy", "Forest"]);
+        let kellan = move_to_hand(&mut s, "Kellan, Inquisitive Prodigy");
+        s.set_player_mana_pool(0, "UG");
+        cast_profile(&mut s, kellan, SpellProfile::Adventure);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+        assert_eq!(zone_of(&s, kellan), Some(ZoneType::Exile));
+        play_land(&mut s, "Forest");
+        play_land(&mut s, "Forest");
+        let third = force_new_card_in_hand(&mut s, 0, "Forest");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_play_land(&s, third));
+    }
+
+    /// Homicide Investigator's own nontoken death investigates for its controller.
+    #[test]
+    fn homicide_investigator_triggers_on_its_own_death() {
+        use crate::support::play::{bolt, settle_targeting_opponent};
+        let mut s = five_color_setup(&["Homicide Investigator", "Lightning Bolt"]);
+        let me = s.force_permanent_on_battlefield(0, "Homicide Investigator");
+        bolt(&mut s, me);
+        settle_targeting_opponent(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Homicide Investigator")
+            .is_empty());
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    }
+
+    /// CR 608.2h: the reflexive damage uses X from the resolution even when
+    /// Incinerator has already left the battlefield.
+    #[test]
+    fn evidence_x_damage_survives_incinerator_leaving_the_battlefield() {
+        let mut s = five_color_setup(&[
+            "Incinerator of the Guilty",
+            "Savannah Lions",
+            "Gray Ogre",
+            "Unauthorized Exit",
+        ]);
+        let dragon = put_onto_battlefield(&mut s, 0, "Incinerator of the Guilty");
+        clear_summoning_sickness(&mut s, dragon);
+        put_onto_battlefield(&mut s, 1, "Savannah Lions");
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, dragon);
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::Modal,
+            "no evidence offer".into(),
+        );
+        choose_mode(&mut s, 2);
+        select_card(&mut s, ogre);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        // Bounce the Incinerator with the reflexive trigger on the stack.
+        let exit = force_new_card_in_hand(&mut s, 0, "Unauthorized Exit");
+        s.set_player_mana_pool(0, "1U");
+        cast_card(&mut s, exit);
+        assert!(s.choose_target(Target::Permanent(dragon)));
+        crate::support::play::resolve_top(&mut s);
+        crate::assert_surveil_one(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Incinerator of the Guilty")
+            .is_empty());
+        settle(&mut s);
+        assert!(
+            s.battlefield_permanents_named(1, "Savannah Lions")
+                .is_empty(),
+            "the reflexive trigger still deals 2"
+        );
+    }
+
+    /// CR 603.2c: "one or more" nontoken creatures dying at once is a single
+    /// event, so Investigator triggers once for the simultaneous deaths (the
+    /// 2024-04-12 ruling's "for each of them" is superseded by the CR); one
+    /// Clue is made.
+    #[test]
+    fn homicide_investigator_simultaneous_deaths_make_one_clue() {
+        let mut s = five_color_setup(&["Homicide Investigator", "Gray Ogre", "Day of Judgment"]);
+        s.force_permanent_on_battlefield(0, "Homicide Investigator");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.set_player_mana_pool(0, "2WW");
+        crate::support::play::cast_owned(&mut s, "Day of Judgment");
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Homicide Investigator")
+            .is_empty());
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    }
+
+    /// Kellan's draw depends on who controlled the artifact, not on whether
+    /// destruction happened: an indestructible artifact still draws.
+    #[test]
+    fn kellan_draws_when_the_artifact_is_indestructible() {
+        use crate::support::inspect::hand;
+        let mut s = five_color_setup(&["Kellan, Inquisitive Prodigy", "Darksteel Colossus"]);
+        let kellan = put_onto_battlefield(&mut s, 0, "Kellan, Inquisitive Prodigy");
+        clear_summoning_sickness(&mut s, kellan);
+        let colossus = put_onto_battlefield(&mut s, 0, "Darksteel Colossus");
+        s.advance_to_step(StepKind::DeclareAttackers);
+        let cards = hand(&s, 0).len();
+        attack_with(&mut s, kellan);
+        assert!(s.choose_target(Target::Permanent(colossus)));
+        resolve_everything(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Darksteel Colossus")
+                .len(),
+            1
+        );
+        assert_eq!(hand(&s, 0).len(), cards + 1);
+    }
+
+    /// Two Tail the Suspects stack: three land plays in the turn in total.
+    #[test]
+    fn stacked_tail_the_suspects_add_land_plays_cumulatively() {
+        let mut s = five_color_setup(&["Kellan, Inquisitive Prodigy", "Forest"]);
+        for _ in 0..2 {
+            let k = force_new_card_in_hand(&mut s, 0, "Kellan, Inquisitive Prodigy");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            s.set_player_mana_pool(0, "UG");
+            cast_profile(&mut s, k, SpellProfile::Adventure);
+            settle(&mut s);
+        }
+        play_land(&mut s, "Forest");
+        play_land(&mut s, "Forest");
+        play_land(&mut s, "Forest");
+        let fourth = force_new_card_in_hand(&mut s, 0, "Forest");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_play_land(&s, fourth));
+    }
+
+    /// CR 120.3: a bite spell makes the creature, not the spell, deal damage,
+    /// so Judith's deathtouch and lifelink (granted to the spell) do not apply.
+    #[test]
+    fn judith_keywords_need_the_spell_to_deal_damage() {
+        let mut s = five_color_setup(&[
+            "Judith, Carnage Connoisseur",
+            "Hard-Hitting Question",
+            "Novice Inspector",
+            "Izoni, Center of the Web",
+        ]);
+        put_onto_battlefield(&mut s, 0, "Judith, Carnage Connoisseur");
+        let small = put_onto_battlefield(&mut s, 0, "Novice Inspector");
+        let big = put_onto_battlefield(&mut s, 1, "Izoni, Center of the Web");
+        s.set_player_mana_pool(0, "G");
+        let life = s.life(0);
+        crate::support::play::cast_owned(&mut s, "Hard-Hitting Question");
+        assert!(s.choose_target(Target::Permanent(small)));
+        assert!(s.choose_target(Target::Permanent(big)));
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(s.life(0), life, "no lifelink from a creature's damage");
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Izoni, Center of the Web")
+                .len(),
+            1,
+            "no deathtouch from a creature's damage"
+        );
+    }
+
+    /// CR 120.4a/702.2b: with Judith's deathtouch, 1 damage is lethal, so
+    /// Torch the Witness at X = 1 deals 2 and 1 of it is excess.
+    #[test]
+    fn torch_the_witness_counts_deathtouch_damage_as_lethal() {
+        let mut s = five_color_setup(&[
+            "Judith, Carnage Connoisseur",
+            "Torch the Witness",
+            "Gray Ogre",
+        ]);
+        put_onto_battlefield(&mut s, 0, "Judith, Carnage Connoisseur");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.set_player_mana_pool(0, "1R");
+        let spell = force_new_card_in_hand(&mut s, 0, "Torch the Witness");
+        cast_card(&mut s, spell);
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    }
+
+    /// Judith's trigger goes above the spell: the Imp exists while the
+    /// spell is still on the stack.
+    #[test]
+    fn judith_trigger_resolves_before_the_spell() {
+        let mut s = five_color_setup(&["Judith, Carnage Connoisseur", "Lightning Bolt"]);
+        put_onto_battlefield(&mut s, 0, "Judith, Carnage Connoisseur");
+        s.set_player_mana_pool(0, "R");
+        let opp = s.life(1);
+        crate::support::play::cast_owned(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 1);
+        crate::support::play::resolve_top(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Imp Token").len(), 1);
+        assert_eq!(s.life(1), opp, "the spell has not resolved yet");
+    }
+
+    /// Judith's trigger is independent of the spell: countering Lightning
+    /// Bolt while the trigger is still on the stack leaves the Imp created.
+    #[test]
+    fn judith_imp_survives_the_spell_being_countered() {
+        use crate::support::{
+            inspect::top_spell,
+            play::{cast_card, spend_colorless},
+        };
+        let mut s = five_color_setup(&[
+            "Judith, Carnage Connoisseur",
+            "Lightning Bolt",
+            "Counterspell",
+        ]);
+        put_onto_battlefield(&mut s, 0, "Judith, Carnage Connoisseur");
+        s.set_player_mana_pool(0, "R");
+        let opp = s.life(1);
+        crate::support::play::cast_owned(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 1);
+        let spell = top_spell(&s).object;
+        s.set_player_mana_pool(0, "UU");
+        let counter = force_new_card_in_hand(&mut s, 0, "Counterspell");
+        cast_card(&mut s, counter);
+        assert!(s.choose_target(Target::StackSpell(spell)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Imp Token").len(), 1);
+        assert_eq!(s.life(1), opp, "the countered Bolt dealt no damage");
+    }
+
+    /// CR 608.2b: a target that became illegal gets none of the counters;
+    /// the other target keeps only the share assigned to it.
+    #[test]
+    fn glint_weaver_loses_counters_assigned_to_an_illegal_target() {
+        use crate::support::{game::move_card, inspect::card_of, play::enter_until_target};
+        let mut s = five_color_setup(&[
+            "Glint Weaver",
+            "Izoni, Center of the Web",
+            "Novice Inspector",
+        ]);
+        let big = put_onto_battlefield(&mut s, 0, "Izoni, Center of the Web");
+        let small = put_onto_battlefield(&mut s, 0, "Novice Inspector");
+        let small_card = card_of(&s, small);
+        enter_until_target(&mut s, "Glint Weaver");
+        assert!(s.choose_target(Target::Permanent(big)));
+        assert!(s.choose_target(Target::Permanent(small)));
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        move_card(&mut s, small_card, ZoneType::Graveyard);
+        resolve_everything(&mut s);
+        let kept = counters(&s, big);
+        assert!(
+            (1..=2).contains(&kept),
+            "only the Izoni share lands: {kept}"
+        );
+    }
+
+    /// CR 608.2b: with both targets illegal the ability fizzles; the Weaver's
+    /// controller gains no life and no counters land.
+    #[test]
+    fn glint_weaver_fizzles_when_both_targets_become_illegal() {
+        use crate::support::{game::move_card, inspect::card_of, play::enter_until_target};
+        let mut s = five_color_setup(&[
+            "Glint Weaver",
+            "Izoni, Center of the Web",
+            "Novice Inspector",
+        ]);
+        let big = put_onto_battlefield(&mut s, 0, "Izoni, Center of the Web");
+        let small = put_onto_battlefield(&mut s, 0, "Novice Inspector");
+        let (big_card, small_card) = (card_of(&s, big), card_of(&s, small));
+        let life = s.life(0);
+        enter_until_target(&mut s, "Glint Weaver");
+        assert!(s.choose_target(Target::Permanent(big)));
+        assert!(s.choose_target(Target::Permanent(small)));
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        move_card(&mut s, big_card, ZoneType::Graveyard);
+        move_card(&mut s, small_card, ZoneType::Graveyard);
+        resolve_everything(&mut s);
+        assert_eq!(s.life(0), life, "a fizzled ability gains no life");
+    }
+
+    /// Ruling 2050bc65b821: if Hedge Whisperer leaves before its ability
+    /// resolves, the land does not become a creature.
+    #[test]
+    fn hedge_whisperer_leaving_before_resolution_animates_nothing() {
+        use crate::support::game::move_card;
+        let mut s = five_color_setup(&["Hedge Whisperer", "Forest", "Glint Weaver"]);
+        let whisperer = put_onto_battlefield(&mut s, 0, "Hedge Whisperer");
+        clear_summoning_sickness(&mut s, whisperer);
+        let whisperer_card = crate::support::inspect::card_of(&s, whisperer);
+        let forest = put_onto_battlefield(&mut s, 0, "Forest");
+        let fuel = plant_in_graveyard(&mut s, 0, "Glint Weaver");
+        s.set_player_mana_pool(0, "3G");
+        activate(&mut s, whisperer, 0);
+        assert!(s.choose_target(Target::Permanent(forest)));
+        select_card(&mut s, fuel);
+        crate::support::play::pay_rest(&mut s);
+        move_card(&mut s, whisperer_card, ZoneType::Graveyard);
+        resolve_everything(&mut s);
+        let c = s.game().characteristics(forest);
+        assert!(!c.types.is_creature(), "the land stays a plain land");
+    }
+
+    /// Hedge Whisperer's land stays a creature only while Whisperer is tapped:
+    /// once Whisperer untaps it is a plain land again.
+    #[test]
+    fn hedge_whisperer_land_reverts_when_whisperer_untaps() {
+        use crate::support::inspect::tapped;
+        let mut s = five_color_setup(&["Hedge Whisperer", "Forest", "Glint Weaver"]);
+        let whisperer = put_onto_battlefield(&mut s, 0, "Hedge Whisperer");
+        clear_summoning_sickness(&mut s, whisperer);
+        let forest = put_onto_battlefield(&mut s, 0, "Forest");
+        let fuel = plant_in_graveyard(&mut s, 0, "Glint Weaver");
+        s.set_player_mana_pool(0, "3G");
+        activate(&mut s, whisperer, 0);
+        assert!(s.choose_target(Target::Permanent(forest)));
+        select_card(&mut s, fuel);
+        crate::support::play::pay_rest(&mut s);
+        resolve_everything(&mut s);
+        assert!(s.game().characteristics(forest).types.is_creature());
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert!(s.game().characteristics(forest).types.is_creature());
+        // MayNotUntap: staying tapped keeps the land a creature; untapping ends it.
+        s.advance_until(
+            |s| {
+                s.active_player() == 0
+                    && s.current_step() == StepKind::Untap
+                    && s.action_space().kind == ActionSpaceKind::Modal
+            },
+            "Whisperer's untap question".into(),
+        );
+        choose_mode(&mut s, 0);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(tapped(&s, whisperer));
+        assert!(s.game().characteristics(forest).types.is_creature());
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_until(
+            |s| {
+                s.active_player() == 0
+                    && s.current_step() == StepKind::Untap
+                    && s.action_space().kind == ActionSpaceKind::Modal
+            },
+            "Whisperer's untap question".into(),
+        );
+        choose_mode(&mut s, 1);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(!tapped(&s, whisperer));
+        let c = s.game().characteristics(forest);
+        assert!(!c.types.is_creature() && c.types.is_land());
     }
 }

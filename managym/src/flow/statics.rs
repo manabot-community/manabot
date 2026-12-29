@@ -1212,7 +1212,7 @@ impl Game {
                                     }
                                     CostSubject::Plot => &mut rules.plot_cost_modifiers,
                                     CostSubject::Unlock => &mut unlock_modifiers[seat],
-                                    CostSubject::This => continue,
+                                    CostSubject::This | CostSubject::ThisDisguise => continue,
                                 };
                                 modifiers.push(CostModifierSource {
                                     object: object_id,
@@ -2479,6 +2479,7 @@ impl Game {
                     pt: if reads_pt { pt(id) } else { (0, 0) },
                     arrival: self.graveyard_arrival(id, reads_arrival),
                     warped: reads_warped && self.is_warped(id),
+                    face_down: object.is_face_down(),
                     added_colors,
                     added_subtypes: self.added_creature_types(id, creature_types),
                 },
@@ -4060,6 +4061,7 @@ impl Game {
                     })
             }),
             Condition::WonFlip => frame.is_some_and(|frame| frame.results().heads > 0),
+            Condition::Suspected => frame.is_some_and(|frame| frame.results().suspected),
             Condition::CountersPut => frame.is_some_and(|frame| frame.results().counters_put),
             Condition::CardsThisWayMatch(predicate) => frame.is_some_and(|frame| {
                 frame

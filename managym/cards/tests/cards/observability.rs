@@ -2185,10 +2185,12 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::IsDealtDamage {
             subject: TriggerSubject::This,
             kind: DamageKind::Any,
+            min_amount: None,
         },
         TriggerCondition::IsDealtDamage {
             subject: TriggerSubject::you_control(CardPredicate::permanent()),
             kind: DamageKind::Combat,
+            min_amount: Some(3),
         },
         TriggerCondition::Sacrificed {
             subject: TriggerSubject::another_you_control(CardPredicate::creature()),
@@ -2411,6 +2413,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::SpellManaFrom(_) => "Condition::SpellManaFrom",
         Condition::TriggeringSpellManaFrom(_) => "Condition::TriggeringSpellManaFrom",
         Condition::Moved => "Condition::Moved",
+        Condition::Suspected => "Condition::Suspected",
         Condition::WonFlip => "Condition::WonFlip",
         Condition::CountersPut => "Condition::CountersPut",
         Condition::PutCounterOnSourceThisTurn { .. } => "Condition::PutCounterOnSourceThisTurn",
@@ -7626,6 +7629,7 @@ fn every_static_and_cost_variant_covers_the_cost_modification_parts() {
             &["CostChange::Alternative", "TurnCount::EquipActivations"],
         ),
         ("Carth the Lion", &["CostChange::Loyalty"]),
+        ("Fugitive Codebreaker", &["CostSubject::ThisDisguise"]),
     ];
     for (card, expected) in witnesses {
         let tokens = tokens_of(&card_definition(card));

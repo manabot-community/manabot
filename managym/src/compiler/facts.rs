@@ -546,6 +546,7 @@ impl StateReads {
             | Condition::TargetCardExiled { .. }
             | Condition::Moved { .. }
             | Condition::WonFlip { .. }
+            | Condition::Suspected
             | Condition::CountersPut { .. } => {}
         }
     }

@@ -1256,6 +1256,10 @@ pub enum TriggerCondition {
     IsDealtDamage {
         subject: TriggerSubject,
         kind: DamageKind,
+        /// "is dealt 3 or more damage": the one simultaneous damage event's
+        /// total must reach this (CR 510.2).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        min_amount: Option<u32>,
     },
     /// "When [who] play[s] a card exiled with this" (CR 607.2a): a land
     /// played or a spell cast (on its cast, CR 601.2i) from exile while it
@@ -1642,6 +1646,10 @@ pub enum Condition {
     /// Resolution only: the scope's latest `PutCounters` placed at least one
     /// counter ("When you do" after putting counters, CR 603.12).
     CountersPut,
+    /// Resolution only: the scope's latest `Suspect` made a permanent
+    /// suspected ("If you do", CR 701.60a-b; not when already suspected or
+    /// prevented by CR 101.2).
+    Suspected,
     /// You put a counter (of `kind`, or any kind when `None`) on this
     /// permanent's current battlefield appearance this turn (CR 122.6, 400.7).
     /// A Saga's lore counter counts as it enters (CR 715.3a), and the exact
@@ -2266,6 +2274,7 @@ impl Condition {
             | Self::TargetCardExiled(_)
             | Self::Moved
             | Self::WonFlip
+            | Self::Suspected
             | Self::CountersPut => ContextMask::NONE,
         }
     }
@@ -2346,7 +2355,11 @@ impl Condition {
             Self::MovedMatching { predicate, .. }
             | Self::TargetCardExiled(predicate)
             | Self::CardsThisWayMatch(predicate) => Needs::FRAME.union(Needs::predicate(predicate)),
-            Self::AllTargetsLegal | Self::Moved | Self::WonFlip | Self::CountersPut => Needs::FRAME,
+            Self::AllTargetsLegal
+            | Self::Moved
+            | Self::WonFlip
+            | Self::CountersPut
+            | Self::Suspected => Needs::FRAME,
             Self::ControlsDistinctNamesAtLeast { predicate, .. }
             | Self::CastThisTurn {
                 spell: predicate, ..
@@ -2851,12 +2864,11 @@ pub enum KeywordAction {
     Investigate,
     /// A completed forage: a Food sacrificed or three graveyard cards exiled (CR 701.61a).
     Forage,
+    /// Once per completed collect evidence cost, including X = 0 (CR 701.59a, 107.3d).
+    CollectEvidence,
     /// "Whenever you give a gift" (CR 702.174d): once the promised opponent
     /// receives the gift as the spell or its enters trigger resolves.
     GiveGift,
-    /// A completed collect evidence (CR 701.59a): once for each cost or
-    /// instruction that exiled the cards.
-    CollectEvidence,
     /// A Case became solved (CR 720.3b); "whenever you solve a Case".
     SolveCase,
 }
@@ -4030,6 +4042,10 @@ pub enum PaymentCost {
     /// "Collect evidence X, where X is [value]" (CR 701.59a): the value is
     /// read from the chosen targets and fixed with them (CR 601.2c, f).
     CollectEvidenceValue(Box<EffectValue>),
+    /// "Collect evidence X" (CR 701.59a, 107.3d): the resolving effect's
+    /// controller announces X, then exiles cards with total mana value X or
+    /// greater; X is 0 or more and is read by the effects that follow.
+    CollectEvidenceX,
     /// Generic mana evaluated when a resolution payment is offered (CR 608.2h).
     GenericMana(Box<EffectValue>),
     /// "Remove [value] [kind] counters from [from]", read when the resolving
@@ -4106,6 +4122,7 @@ impl PaymentCost {
             | Self::ExileFromGraveyardCardTypes { .. }
             | Self::CollectEvidence(_)
             | Self::CollectEvidenceValue(_)
+            | Self::CollectEvidenceX
             | Self::CollectEvidenceLinked(_) => false,
         }
     }
@@ -4284,6 +4301,7 @@ impl PaymentCost {
             | Self::ExileFromGraveyardCardTypes { .. }
             | Self::CollectEvidence(_)
             | Self::CollectEvidenceValue(_)
+            | Self::CollectEvidenceX
             | Self::CollectEvidenceLinked(_)
             | Self::ExileFromGraveyardX { .. }
             | Self::DiscardX
@@ -8021,6 +8039,7 @@ impl PaymentCost {
             | Self::ExileFromGraveyardSymbols { .. }
             | Self::ExileFromGraveyardCardTypes { .. }
             | Self::CollectEvidence(_)
+            | Self::CollectEvidenceX
             | Self::CollectEvidenceLinked(_) => ContextMask::NONE,
         }
     }
@@ -8073,6 +8092,7 @@ impl PaymentCost {
             | Self::ExileFromGraveyardCardTypes { .. }
             | Self::CollectEvidence(_)
             | Self::CollectEvidenceValue(_)
+            | Self::CollectEvidenceX
             | Self::CollectEvidenceLinked(_) => false,
         }
     }

@@ -3412,10 +3412,13 @@ fn run(
             (_, "turn-up", "step:choice") => actions(&mut probe)
                 .iter()
                 .position(|a| matches!(a, Action::TurnFaceUp { .. })),
+            ("mkm-incinerator" | "mkm-incinerator-auto", "x", "step:choice") => actions(&mut probe)
+                .iter()
+                .rposition(|a| matches!(a, Action::ChooseMode { .. })),
             ("mkm-doppelgang" | "mkm-vindicator", "x", "step:choice") => actions(&mut probe)
                 .iter()
                 .position(|a| matches!(a, Action::ChooseMode { mode, .. } if *mode == recipe.size)),
-            ("mkm-necropsy", "evidence", "step:choice") => actions(&mut probe)
+            ("mkm-necropsy" | "mkm-incinerator", "evidence", "step:choice") => actions(&mut probe)
                 .iter()
                 .position(|a| matches!(a, Action::SelectCard { .. })),
             ("mkm-necropsy", _, "step:choice") => actions(&mut probe)
