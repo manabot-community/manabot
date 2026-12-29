@@ -154,6 +154,9 @@ Card test roots: **`--test n_r`** mounts both `managym/cards/tests/cards/otj.rs`
 
 ### `slice-4-saddle-history` — Saddle turn history + Calamity, Galloping Inferno
 
+- **Pass 4a DONE (7aec57988):** engine core (`TurnState.saddled_this_turn`, `record_saddle`, `saddled_by`, `saddled_mounts`, `HistoryMask::SADDLED`=25, `PredicateDomain::SADDLED`, `FastLeaf::Saddled`/`saddled_source_this_turn`, layers, interchangeable, hash omit-default, ability_description) + `otj.calamity_galloping_inferno` + 2 witness tests (`otj::calamity`, pass). Catalog `migrated_delayed_triggers` list updated.
+- **Pass 4b TODO (projections, mirror `crewed_vehicles`):** `agent/observation{,/permanent}.rs` + `observation_json.rs` (`saddled_mounts: Vec<i32>`, omit-empty), `experience.rs`/`experience.py`/`experience_projection.py`/`protocol/experience-v1.schema.json`, `python/bindings.rs` + `__init__.pyi` + `tests/public_api.json` (`scripts/public_api.py record`), `policy_input/{mod.rs:1294,coverage.rs:625,words.rs:36,tests.rs}` (`AnswerLabel::Saddled`, gated on `HistoryMask::SADDLED`; both `card_frames` layouts), `manabot/semantic/text_observation.py` + tests, `academy/ui/src/lib/types.ts`(+`badges.ts`). Also `agent/heuristic/impact.rs:1191` match arm, `conformance/coverage*` if the compiler complains. Then run the focused filters below; `cargo test -p managym-cards --test catalog --test observability` not yet rerun after 4a. Calamity ruling witnesses (legendary/flicker/countered-saddle/LKI after Calamity leaves) still to add in slice 5 ledger.
+
 - **Engine & consumer edits:**
   - `managym/state/src/{predicate.rs,predicate/wire.rs}` (`saddled_source_this_turn`, `FastLeaf::Saddled`, `PredicateDomain::SADDLED`)
   - `managym/src/flow/{turn,game,decision,history_reads,layers,interchangeable}.rs`, `managym/src/compiler/{deps,facts}.rs`, `managym/src/state/hash.rs`
