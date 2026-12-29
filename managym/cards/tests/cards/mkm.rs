@@ -11194,12 +11194,22 @@ mod murders_part_two {
     }
 }
 
+fn count(s: &Scenario, player: usize, name: &str) -> usize {
+    s.battlefield_permanents_named(player, name).len()
+}
+
+fn on_battlefield(s: &mut Scenario, name: &str) -> PermanentId {
+    let id = s.force_permanent_on_battlefield(0, name);
+    crate::support::game::clear_summoning_sickness(s, id);
+    id
+}
+
 /// Murders at Karlov Manor creatures part 3: abilities composed from existing parts.
 mod karlov_creatures_part3_core {
     use super::karlov_creatures_disguise_compositions::{face_down, unmask};
-    use super::{board, pt};
+    use super::{board, count, on_battlefield, pt};
     use crate::support::{
-        game::{clear_summoning_sickness, move_card, until_end_of_turn, Scenario},
+        game::{move_card, until_end_of_turn, Scenario},
         inspect::{
             counters_of, keywords, library_card, offered_targets, permanent, permanent_of, tapped,
             zone_of,
@@ -11214,21 +11224,11 @@ mod karlov_creatures_part3_core {
         state::{
             card::Keyword,
             effect::Modification,
-            game_object::{PermanentId, PlayerId, Target},
+            game_object::{PlayerId, Target},
             permanent::{CounterKind, Designation},
             zone::ZoneType,
         },
     };
-
-    fn count(s: &Scenario, player: usize, name: &str) -> usize {
-        s.battlefield_permanents_named(player, name).len()
-    }
-
-    fn on_battlefield(s: &mut Scenario, name: &str) -> PermanentId {
-        let id = s.force_permanent_on_battlefield(0, name);
-        clear_summoning_sickness(s, id);
-        id
-    }
 
     /// Draws one card by cracking a Clue, so draw triggers see a real resolution.
     fn crack_clue(s: &mut Scenario) {
@@ -11588,13 +11588,13 @@ mod karlov_creatures_part3_core {
 /// Murders at Karlov Manor creatures part 3: face-up triggers and optional choices.
 mod karlov_creatures_part3_choices {
     use super::karlov_creatures_disguise_compositions::{face_down, unmask};
-    use super::{board, pt};
+    use super::{board, count, on_battlefield, pt};
     use crate::support::{
-        game::{clear_summoning_sickness, move_card, pin_top},
+        game::{move_card, pin_top, Scenario},
         inspect::{keywords, library_card, permanent_of, zone_of},
         play::{
             attack_with_group, choose, choose_mode, enter_and_settle, enter_until_target,
-            resolve_top, select_card, settle,
+            pass_until, resolve_top, select_card, settle, target_opponent,
         },
     };
     use managym::{
@@ -11602,73 +11602,42 @@ mod karlov_creatures_part3_choices {
         flow::turn::StepKind,
         state::{
             card::Keyword,
-            game_object::{PermanentId, PlayerId, Target},
+            game_object::{PlayerId, Target},
             zone::ZoneType,
         },
     };
 
     /// Drives the stack to rest, paying or declining each cost and taking the first card offered.
-    fn settle_paying(s: &mut crate::support::game::Scenario, pay: bool) {
+    fn settle_paying(s: &mut Scenario, pay: bool) {
         for _ in 0..60 {
-            match s.action_space().kind {
+            let space = s.action_space();
+            match space.kind {
                 ActionSpaceKind::Priority
                     if s.game().state.stack_objects.is_empty()
                         && s.game().state.pending_triggers.is_empty() =>
                 {
                     return
                 }
-                ActionSpaceKind::PayOrNot | ActionSpaceKind::Modal => {
-                    if pay {
-                        choose(s, |a| {
-                            matches!(a, Action::PayCost { .. } | Action::ChooseMode { .. })
-                        })
-                    } else {
-                        choose(s, |a| matches!(a, Action::Decline { .. }))
-                    }
-                }
-                _ if {
-                    let actions = &s.action_space().actions;
-                    let declines = |a: &Action| matches!(a, Action::Decline { .. });
-                    if pay {
-                        !actions.is_empty() && actions.iter().all(declines)
-                    } else {
-                        actions.iter().any(declines)
-                    }
-                } =>
-                {
-                    choose(s, |a| matches!(a, Action::Decline { .. }))
-                }
-                _ if matches!(
-                    s.action_space().actions.first(),
-                    Some(Action::SelectCard { .. })
-                ) =>
-                {
-                    s.step_action(0)
-                }
-                ActionSpaceKind::ChooseTarget => choose(s, |a| {
-                    matches!(
-                        a,
-                        Action::ChooseTarget {
-                            target: Target::Player(PlayerId(1)),
-                            ..
-                        }
-                    )
-                }),
+                ActionSpaceKind::ChooseTarget => target_opponent(s),
                 ActionSpaceKind::OrderTriggers => s.step_action(0),
-                _ => s.pass_priority(),
+                ActionSpaceKind::Priority => s.pass_priority(),
+                _ => {
+                    // Optional costs can offer modes or cards alongside Decline.
+                    let only_decline = space
+                        .actions
+                        .iter()
+                        .all(|a| matches!(a, Action::Decline { .. }));
+                    choose(s, |a| match a {
+                        Action::PayCost { .. }
+                        | Action::ChooseMode { .. }
+                        | Action::SelectCard { .. } => pay,
+                        Action::Decline { .. } => !pay || only_decline,
+                        _ => false,
+                    });
+                }
             }
         }
         panic!("did not settle");
-    }
-
-    fn count(s: &crate::support::game::Scenario, player: usize, name: &str) -> usize {
-        s.battlefield_permanents_named(player, name).len()
-    }
-
-    fn on_battlefield(s: &mut crate::support::game::Scenario, name: &str) -> PermanentId {
-        let id = s.force_permanent_on_battlefield(0, name);
-        clear_summoning_sickness(s, id);
-        id
     }
 
     #[test]
@@ -11728,8 +11697,8 @@ mod karlov_creatures_part3_choices {
             "a face-down creature has no Detective type"
         );
         unmask(&mut s, "1U");
-        crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-        s.choose_target(Target::Permanent(ogre));
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
         settle(&mut s);
         assert_eq!(pt(&s, id), (2, 2));
     }
@@ -11740,9 +11709,9 @@ mod karlov_creatures_part3_choices {
             let mut s = board(&["Projektor Inspector"]);
             let hand = s.zone_size(0, ZoneType::Hand);
             let card = library_card(&s, 0, "Projektor Inspector");
-            crate::support::game::move_card(&mut s, card, ZoneType::Battlefield);
+            move_card(&mut s, card, ZoneType::Battlefield);
             s.game_mut().scenario_refresh_priority().unwrap();
-            crate::support::play::pass_until(&mut s, ActionSpaceKind::Modal);
+            pass_until(&mut s, ActionSpaceKind::Modal);
             if accept {
                 choose_mode(&mut s, 0);
                 crate::support::play::select_cost_cards(&mut s);
@@ -11769,29 +11738,9 @@ mod karlov_creatures_part3_choices {
         let hand = s.zone_size(0, ZoneType::Hand);
         let graveyard = s.zone_size(0, ZoneType::Graveyard);
         unmask(&mut s, "1U");
-        for _ in 0..30 {
-            match s.action_space().kind {
-                ActionSpaceKind::ChooseTarget => {
-                    assert!(s.choose_target(Target::Permanent(ogre)));
-                }
-                ActionSpaceKind::Modal => choose_mode(&mut s, 0),
-                ActionSpaceKind::OrderTriggers => s.step_action(0),
-                _ if matches!(
-                    s.action_space().actions.first(),
-                    Some(Action::SelectCard { .. })
-                ) =>
-                {
-                    s.step_action(0)
-                }
-                ActionSpaceKind::Priority
-                    if s.game().state.stack_objects.is_empty()
-                        && s.game().state.pending_triggers.is_empty() =>
-                {
-                    break
-                }
-                _ => s.pass_priority(),
-            }
-        }
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle_paying(&mut s, true);
         // Exit Specialist bounces the Ogre (+1 hand); the loot draws one and discards one.
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
         assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 1);
@@ -11848,7 +11797,7 @@ mod karlov_creatures_part3_choices {
         let mut s = board(&["Nervous Gardener", "Mana Confluence", "Watery Grave"]);
         face_down(&mut s, "Nervous Gardener");
         unmask(&mut s, "G");
-        crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
         let offered: Vec<_> = s
             .action_space()
             .actions
@@ -11879,8 +11828,7 @@ mod karlov_creatures_part3_choices {
                 s.game_mut()
                     .create_token("token.clue", PlayerId(0))
                     .unwrap();
-            }
-            if !clue {
+            } else {
                 s.force_card_in_hand(0, "Gray Ogre");
             }
             let hand = s.zone_size(0, ZoneType::Hand);
@@ -11905,7 +11853,7 @@ mod karlov_creatures_part3_choices {
             }
             let hand = s.zone_size(0, ZoneType::Hand);
             s.advance_to_active_step(0, StepKind::End);
-            crate::support::play::target_opponent(&mut s);
+            target_opponent(&mut s);
             settle_paying(&mut s, sacrifice);
             let drew = if sacrifice { 0 } else { 2 };
             assert_eq!(
@@ -11930,7 +11878,7 @@ mod karlov_creatures_part3_choices {
             .unwrap();
         let hand = s.zone_size(0, ZoneType::Hand);
         s.advance_to_active_step(0, StepKind::End);
-        crate::support::play::target_opponent(&mut s);
+        target_opponent(&mut s);
         settle_paying(&mut s, true);
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
         assert_eq!(count(&s, 1, "Gray Ogre"), 1);
@@ -12271,7 +12219,7 @@ mod krenko_s_buzzcrusher {
     use crate::support::{
         game::{pin_library_top, until_end_of_turn},
         inspect::{tapped, zone_of},
-        play::{cast, choose, resolve_top, select_card, settle},
+        play::{cast, choose, choose_mode, resolve_top, select_card, settle},
     };
     use managym::{
         agent::action::Action,
@@ -12281,19 +12229,6 @@ mod krenko_s_buzzcrusher {
             zone::ZoneType,
         },
     };
-
-    fn decline(s: &mut crate::support::game::Scenario) {
-        choose(s, |a| matches!(a, Action::Decline { .. }));
-    }
-
-    /// `May`: mode 0 takes the optional search, mode 1 skips it.
-    fn may(s: &mut crate::support::game::Scenario, search: bool) {
-        let mode = if search { 0 } else { 1 };
-        choose(
-            s,
-            |a| matches!(a, Action::ChooseMode { mode: m, .. } if *m == mode),
-        );
-    }
 
     #[test]
     fn only_the_chosen_land_dies_and_only_its_controller_searches() {
@@ -12308,14 +12243,12 @@ mod krenko_s_buzzcrusher {
         let their_card = s.game().permanent_object(theirs).unwrap();
         let mountain = pin_library_top(&mut s, 1, &["Mountain"])[0];
         let forest = pin_library_top(&mut s, 0, &["Forest"])[0];
-        cast(&mut s, "Krenko's Buzzcrusher");
-        resolve_top(&mut s);
-        resolve_top(&mut s);
+        buzzcrusher_trigger(&mut s);
         // Seat 0 chooses for itself first (none), then for the opponent.
-        decline(&mut s);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
         select_card(&mut s, their_card);
         assert_eq!(s.action_space().player.map(|p| p.0), Some(1));
-        may(&mut s, true);
+        choose_mode(&mut s, 0);
         select_card(&mut s, mountain);
         settle(&mut s);
         assert_eq!(zone_of(&s, their_card), Some(ZoneType::Graveyard));
@@ -12346,7 +12279,7 @@ mod krenko_s_buzzcrusher {
         let mountain = pin_library_top(&mut s, 1, &["Mountain"])[0];
         buzzcrusher_trigger(&mut s);
         select_card(&mut s, their_card);
-        may(&mut s, true);
+        choose_mode(&mut s, 0);
         select_card(&mut s, mountain);
         settle(&mut s);
         assert_eq!(zone_of(&s, their_card), Some(ZoneType::Graveyard));
@@ -12383,7 +12316,7 @@ mod krenko_s_buzzcrusher {
         let owners = pin_library_top(&mut s, 1, &["Mountain"])[0];
         buzzcrusher_trigger(&mut s);
         select_card(&mut s, stolen_card);
-        may(&mut s, true);
+        choose_mode(&mut s, 0);
         select_card(&mut s, mine);
         settle(&mut s);
         assert_eq!(zone_of(&s, stolen_card), Some(ZoneType::Graveyard));
@@ -12402,7 +12335,7 @@ mod krenko_s_buzzcrusher {
         let mountain = pin_library_top(&mut s, 1, &["Mountain"])[0];
         buzzcrusher_trigger(&mut s);
         select_card(&mut s, their_card);
-        may(&mut s, true);
+        choose_mode(&mut s, 0);
         select_card(&mut s, mountain);
         settle(&mut s);
         assert_eq!(zone_of(&s, their_card), Some(ZoneType::Exile));
@@ -12422,14 +12355,12 @@ mod krenko_s_buzzcrusher {
         let their_card = s.game().permanent_object(theirs).unwrap();
         let mountain = pin_library_top(&mut s, 1, &["Mountain"])[0];
         let forest = pin_library_top(&mut s, 0, &["Forest"])[0];
-        cast(&mut s, "Krenko's Buzzcrusher");
-        resolve_top(&mut s);
-        resolve_top(&mut s);
+        buzzcrusher_trigger(&mut s);
         select_card(&mut s, mine_card);
         select_card(&mut s, their_card);
-        may(&mut s, true);
+        choose_mode(&mut s, 0);
         select_card(&mut s, forest);
-        may(&mut s, false);
+        choose_mode(&mut s, 1);
         settle(&mut s);
         assert_eq!(zone_of(&s, mine_card), Some(ZoneType::Graveyard));
         assert_eq!(zone_of(&s, their_card), Some(ZoneType::Graveyard));
