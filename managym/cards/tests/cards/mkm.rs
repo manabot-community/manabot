@@ -8224,6 +8224,15 @@ mod karlov_creatures_disguise_compositions {
         );
     }
 
+    /// CR 603.3d: the trigger's target is mandatory, so a lone Sprite taps itself.
+    #[test]
+    fn crimestopper_sprite_alone_must_tap_itself() {
+        let mut s = board(&["Crimestopper Sprite"]);
+        enter_and_settle(&mut s, "Crimestopper Sprite");
+        let id = s.battlefield_permanents_named(0, "Crimestopper Sprite")[0];
+        assert!(tapped(&s, id));
+    }
+
     /// Ruling 44c138f2a402: a tapped target does not block, and nothing forces it to.
     #[test]
     fn culvert_ambusher_does_not_force_a_tapped_creature_to_block() {
