@@ -2029,10 +2029,15 @@ impl Game {
                 .graveyard_exile_matches(player, source, None, predicate)
                 .filter(unreserved_graveyard_cards(receipt))
                 .collect(),
-            CostComponent::CollectEvidence { .. } => self
-                .graveyard_objects(player)
-                .filter(unreserved_graveyard_cards(receipt))
-                .collect(),
+            CostComponent::CollectEvidence { .. } => {
+                let mut cards =
+                    Vec::with_capacity(self.state.zones.size(ZoneType::Graveyard, player));
+                cards.extend(
+                    self.graveyard_objects(player)
+                        .filter(unreserved_graveyard_cards(receipt)),
+                );
+                cards
+            }
             // CR 701.61a: a Food to sacrifice, or graveyard cards to exile
             // while three can be.
             CostComponent::Forage { exiled } => {
@@ -5834,12 +5839,43 @@ impl Game {
 
 /// Index the receipt once, preserving the graveyard's iteration order.
 fn unreserved_graveyard_cards(receipt: &PaymentReceipt) -> impl Fn(&ObjectId) -> bool {
-    let mut reserved = SmallVec::<[ObjectId; 64]>::new();
-    if !receipt.contributions().is_empty() {
-        reserved.extend(reserved_graveyard_exiles(receipt));
-        reserved.sort_unstable();
+    enum Reserved {
+        Few(SmallVec<[ObjectId; 8]>),
+        Table(Vec<Option<ObjectId>>),
     }
-    move |object| reserved.is_empty() || reserved.binary_search(object).is_err()
+
+    let mut exiles = reserved_graveyard_exiles(receipt);
+    let few: SmallVec<[_; 8]> = exiles.by_ref().take(8).collect();
+    let reserved = if let Some(ninth) = exiles.next() {
+        // At most half full, even if every contribution is a graveyard exile.
+        // Slots choose the starting bucket. Only the exact appearance matches.
+        let size = (2 * receipt.contributions().len()).next_power_of_two();
+        let mut table = vec![None; size];
+        for object in few.into_iter().chain([ninth]).chain(exiles) {
+            let mut index = object.slot() & (size - 1);
+            while table[index].is_some() {
+                index = (index + 1) & (size - 1);
+            }
+            table[index] = Some(object);
+        }
+        Reserved::Table(table)
+    } else {
+        Reserved::Few(few)
+    };
+    move |object| match &reserved {
+        Reserved::Few(cards) => cards.is_empty() || !cards.contains(object),
+        Reserved::Table(table) => {
+            let mask = table.len() - 1;
+            let mut index = object.slot() & mask;
+            while let Some(card) = table[index] {
+                if card == *object {
+                    return false;
+                }
+                index = (index + 1) & mask;
+            }
+            true
+        }
+    }
 }
 
 /// The cards forage exiles from a graveyard (CR 701.61a).
@@ -5952,6 +5988,31 @@ pub(super) fn every_slot_fills<T: Copy + PartialEq>(
 mod tests {
     use super::{every_slot_fills, CostComponent};
     use crate::state::predicate::{CardPredicate, SourceRelation};
+
+    #[test]
+    fn graveyard_reservations_distinguish_collisions_and_new_appearances() {
+        use super::{unreserved_graveyard_cards, How, PaymentReceipt, Toward};
+        use crate::state::zone::ZoneManager;
+
+        let mut zones = ZoneManager::default();
+        // Nine reservations all start in the final bucket and wrap around.
+        let cards: Vec<_> = (0..320)
+            .map(|_| zones.allocate())
+            .skip(31)
+            .step_by(32)
+            .collect();
+        let successor = ZoneManager::successor_id(cards[0]).unwrap();
+        let mut receipt = PaymentReceipt::default();
+        for (i, &card) in cards.iter().enumerate() {
+            let available = unreserved_graveyard_cards(&receipt);
+            assert!(available(&successor));
+            assert_eq!(
+                cards.iter().copied().filter(available).collect::<Vec<_>>(),
+                cards[i..]
+            );
+            receipt.contribute(card, How::Exiled, Toward::GraveyardExile);
+        }
+    }
 
     #[test]
     fn remaining_costs_need_distinct_unreserved_objects() {
