@@ -10570,6 +10570,28 @@ mod part_two_witnesses {
             .is_empty());
     }
 
+    /// CR 120.4a/702.2b: with Judith's deathtouch, 1 damage is lethal, so
+    /// Torch the Witness at X = 1 deals 2 and 1 of it is excess.
+    #[test]
+    fn torch_the_witness_counts_deathtouch_damage_as_lethal() {
+        let mut s = five_color_setup(&[
+            "Judith, Carnage Connoisseur",
+            "Torch the Witness",
+            "Gray Ogre",
+        ]);
+        put_onto_battlefield(&mut s, 0, "Judith, Carnage Connoisseur");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.set_player_mana_pool(0, "1R");
+        let spell = force_new_card_in_hand(&mut s, 0, "Torch the Witness");
+        cast_card(&mut s, spell);
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    }
+
     /// Judith's trigger goes above the spell: the Imp exists while the
     /// spell is still on the stack.
     #[test]
