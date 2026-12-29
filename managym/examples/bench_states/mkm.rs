@@ -23,6 +23,13 @@ const PROOF: &str = "Case of the Pilfered Proof";
 const HOTHOUSE: &str = "Case of the Locked Hothouse";
 
 pub(super) const STATES: &[State] = &[
+    State::new("mkm-kylox", "Kylox sacrifices N Elves to exile N Bolts"),
+    State::new("mkm-buzzcrusher", "Buzzcrusher chooses among N nonbasics per player"),
+    State::new("mkm-laundry", "Lumbering Laundry sees N opposing disguised Detectives"),
+    State::new("mkm-niv-guildpact", "Niv attacks alongside a board of N one-, two- and three-color creatures"),
+    State::new("mkm-massacre-girl", "Poison the Waters kills N Elves facing N Ogres with wither"),
+    State::new("mkm-turnup-triggers", "Turn up one of N Detectives under three watchers"),
+    State::new("mkm-rakdos", "Rakdos offers a sacrifice from N opposing Ogres"),
     State::new("mkm-unraveler", "Conspiracy Unraveler with N Crimestopper Sprites and N graveyard creatures"),
     State::new("mkm-vindicator", "Disguise X with N+4 Plains and N creatures each in play and in the graveyard"),
     State::new("mkm-falcon", "Coveted Falcon gives away N creatures"),
@@ -109,6 +116,56 @@ pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
     b.add("Mountain", 1);
     b.hand.push("Lightning Bolt".into());
     match name {
+        "mkm-kylox" => {
+            a.add("Kylox, Visionary Inventor", 1);
+            a.add("Llanowar Elves", n);
+            a.library_top = vec!["Lightning Bolt".into(); n];
+        }
+        "mkm-buzzcrusher" => {
+            a.hand.push("Krenko's Buzzcrusher".into());
+            for seat in [a, b] {
+                seat.add("Hallowed Fountain", n);
+                seat.library_top.push("Forest".into());
+            }
+        }
+        "mkm-laundry" => {
+            a.add("Lumbering Laundry", 1);
+            a.add("Mountain", 1);
+            a.hand.push("Lightning Bolt".into());
+            b.add("Exit Specialist", n);
+        }
+        "mkm-niv-guildpact" => {
+            a.add("Niv-Mizzet, Guildpact", 1);
+            a.cycle(
+                &[
+                    "Gray Ogre",
+                    "Swiftblade Vindicator",
+                    "Mantis Rider",
+                    "Likeness Looter",
+                ],
+                n,
+            );
+        }
+        "mkm-massacre-girl" => {
+            a.add("Massacre Girl, Known Killer", 1);
+            a.add("Gray Ogre", n);
+            b.add("Llanowar Elves", n);
+            a.hand.push("Poison the Waters".into());
+        }
+        "mkm-turnup-triggers" => {
+            for watcher in [
+                "Pyrotechnic Performer",
+                "Perimeter Enforcer",
+                "Projektor Inspector",
+            ] {
+                a.add(watcher, 1);
+            }
+            a.add("Exit Specialist", n);
+        }
+        "mkm-rakdos" => {
+            a.add("Rakdos, Patron of Chaos", 1);
+            b.add("Gray Ogre", n);
+        }
         "mkm-unraveler" => {
             a.add("Conspiracy Unraveler", 1);
             a.hand = vec!["Crimestopper Sprite".into(); n];
@@ -261,6 +318,35 @@ pub(super) fn prepare(r: &Recipe, env: &mut Env) {
     let g = env.fixture_game_mut();
     g.mana_payment[0] = ManaPayment::Auto;
     let pool = match r.state.as_str() {
+        "mkm-rakdos" => {
+            // Keep both sacrifices visible under trivial choice skipping.
+            let state = &mut *g.state;
+            for (i, p) in state.permanents.iter_mut().flatten().enumerate() {
+                if state.objects[p.object.slot()].name == "Gray Ogre" {
+                    p.change_counters(CounterKind::PlusOnePlusOne, i as i32);
+                }
+            }
+            return;
+        }
+        "mkm-buzzcrusher" => "2RR",
+        "mkm-massacre-girl" => "1B",
+        "mkm-laundry" | "mkm-turnup-triggers" => {
+            let state = &mut *g.state;
+            for p in state.permanents.iter_mut().flatten() {
+                let obj = &mut state.objects[p.object.slot()];
+                if obj.name == "Exit Specialist" {
+                    p.entered_face_down = true;
+                    obj.turn_face_down(
+                        managym::state::card::PrintedCharacteristics::cloaked().clone(),
+                    );
+                }
+            }
+            if r.state == "mkm-laundry" {
+                "2"
+            } else {
+                "1U"
+            }
+        }
         "mkm-garden" => {
             let state = &mut *g.state;
             let lands: Vec<_> = state
@@ -443,6 +529,133 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
     let mut rows = Vec::new();
     let n = r.size;
     match r.state.as_str() {
+        "mkm-kylox" | "mkm-niv-guildpact" => {
+            let kylox = r.state == "mkm-kylox";
+            let mut e = combat(root, false).unwrap();
+            let attacker = super::msh::permanent(
+                &mut e,
+                if kylox {
+                    "Kylox, Visionary Inventor"
+                } else {
+                    "Niv-Mizzet, Guildpact"
+                },
+            );
+            let attacks = |a: &Action| matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == attacker);
+            e = until(e, "attacker", |e| actions(e).iter().any(attacks));
+            rows.push(("attack".into(), e.fork().unwrap()));
+            choose(&mut e, attacks);
+            while e.action_space_kind() == Some(ActionSpaceKind::DeclareAttacker) {
+                choose(&mut e, |a| {
+                    matches!(a, Action::DeclareAttacker { attack: None, .. })
+                });
+            }
+            if kylox {
+                let resolution = before_resolution(e, false);
+                e = follow(&resolution, &[("resolve", 0)]);
+                rows.push(("resolve-batch".into(), resolution));
+                for i in 0..n {
+                    let label = match i {
+                        0 => Some("first"),
+                        _ if i + 1 == n => Some("last"),
+                        _ if i == n / 2 => Some("middle"),
+                        _ => None,
+                    };
+                    if let Some(label) = label {
+                        rows.push((label.into(), e.fork().unwrap()));
+                    }
+                    choose(&mut e, |a| matches!(a, Action::SelectCard { .. }));
+                }
+                assert_eq!(
+                    e.fixture_game_mut()
+                        .state
+                        .zones
+                        .zone_objects(ZoneType::Exile, PlayerId(0))
+                        .len(),
+                    n
+                );
+                rows.push(("cast-offer".into(), e));
+            } else {
+                e = advance_to(e, ActionSpaceKind::ChooseTarget);
+                for player in [1, 0] {
+                    rows.push((format!("target-{player}"), e.fork().unwrap()));
+                    choose(
+                        &mut e,
+                        |a| matches!(a, Action::ChooseTarget { target: super::Target::Player(p), .. } if *p == PlayerId(player)),
+                    );
+                }
+                rows.push(("resolution".into(), before_resolution(e, false)));
+            }
+        }
+        "mkm-massacre-girl" | "mkm-buzzcrusher" => {
+            let entry = before_resolution(follow(root, &[("cast", 0)]), false);
+            let mut e = follow(&entry, &[("resolve", 0)]);
+            rows.push(("resolution".into(), entry));
+            if r.state == "mkm-buzzcrusher" {
+                let trigger = before_resolution(e, false);
+                e = follow(&trigger, &[("resolve", 0)]);
+                rows.push(("resolve-batch".into(), trigger));
+                for i in 0..2 {
+                    rows.push((format!("land-{i}"), e.fork().unwrap()));
+                    choose(&mut e, |a| matches!(a, Action::SelectCard { .. }));
+                }
+                for player in 0..2 {
+                    assert_eq!(e.current_agent_index().unwrap(), player);
+                    choose(&mut e, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+                    rows.push((format!("search-{player}"), e.fork().unwrap()));
+                    choose(&mut e, |a| matches!(a, Action::SelectCard { .. }));
+                }
+            } else {
+                assert_eq!(
+                    e.fixture_game_mut()
+                        .state
+                        .zones
+                        .zone_objects(ZoneType::Graveyard, PlayerId(1))
+                        .len(),
+                    n
+                );
+                rows.push(("deaths".into(), e));
+            }
+        }
+        "mkm-laundry" => {
+            rows.push(("priority".into(), root.fork().unwrap()));
+            let visible = settle(follow(root, &[("activate", 0)]));
+            assert_eq!(visible.current_agent_index().unwrap(), 0);
+            let obs = visible.observation_for_player(0).unwrap();
+            assert_eq!(
+                obs.opponent_permanents
+                    .iter()
+                    .filter(|p| p.characteristics.name.is_empty() && p.registry_key >= 0)
+                    .count(),
+                n
+            );
+            rows.push(("visible".into(), visible));
+        }
+        "mkm-turnup-triggers" => {
+            let mut e = root.fork().unwrap();
+            rows.push(("turn-up".into(), e.fork().unwrap()));
+            choose(&mut e, |a| matches!(a, Action::TurnFaceUp { .. }));
+            rows.push(("triggers".into(), e));
+        }
+        "mkm-rakdos" => {
+            let trigger = until(root.fork().unwrap(), "end step", |e| {
+                let g = e.fixture_game_mut();
+                g.state.stack_objects.len() == 1 && g.state.priority.consecutive_passes == 1
+            });
+            let mut e = follow(&trigger, &[("resolve", 0)]);
+            rows.push(("resolution".into(), trigger));
+            for i in 0..2 {
+                rows.push((format!("payment-{i}"), e.fork().unwrap()));
+                choose(&mut e, |a| matches!(a, Action::SelectCard { .. }));
+            }
+            assert_eq!(
+                e.fixture_game_mut()
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Graveyard, PlayerId(1))
+                    .len(),
+                2
+            );
+        }
         "mkm-unraveler" | "mkm-etrata" => {
             let mut e = root.fork().unwrap();
             let kind = if r.state == "mkm-etrata" {

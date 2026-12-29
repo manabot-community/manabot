@@ -3339,6 +3339,7 @@ fn run(
                 "trawler-triggers"
                     | "valiant-history"
                     | "footage-manifests"
+                    | "mkm-laundry"
                     | "doomsday-exile"
                     | "transformation-zones"
             );
@@ -3556,6 +3557,28 @@ fn run(
                 woe_creatures::hylda_path(&mut root.fork().unwrap(), recipe.size)
             } else if matches!(recipe.state.as_str(), "miasma-discard" | "role-model-wipe") {
                 dsk_creatures::target_path(root, recipe.size)
+            } else if matches!(recipe.state.as_str(), "mkm-kylox" | "mkm-buzzcrusher") {
+                // Stop at the free cast offer or finish both basic land searches.
+                let picks = if recipe.state == "mkm-kylox" {
+                    recipe.size
+                } else {
+                    6
+                };
+                let mut path = vec![index.unwrap() as i64];
+                for _ in 0..picks {
+                    probe.step(*path.last().unwrap()).unwrap();
+                    let next = actions(&mut probe)
+                        .iter()
+                        .position(|a| {
+                            matches!(
+                                a,
+                                Action::SelectCard { .. } | Action::ChooseMode { mode: 0, .. }
+                            )
+                        })
+                        .unwrap();
+                    path.push(next as i64);
+                }
+                path
             } else if recipe.state == "mindskinner-order" {
                 // Choose the first replacement for each attacking source.
                 let mut path = vec![index.unwrap() as i64];
