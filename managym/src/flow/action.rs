@@ -2155,12 +2155,34 @@ impl Game {
                 .mana_cost
                 .as_ref()
                 .filter(|_| permanent.spell_entry.is_none() && printing.types.is_creature());
-            face_down_cost
+            // CR 702.168e: only the disguise cost is modified, not a manifest's mana cost.
+            let disguise_modifiers: Vec<_> = printing
+                .statics
+                .iter()
+                .filter_map(|ability| match ability {
+                    StaticAbility::CostModification(modifier)
+                        if matches!(
+                            modifier.subject,
+                            crate::state::cost_modification::CostSubject::ThisDisguise
+                        ) =>
+                    {
+                        Some(super::cost_modification::CostModifierSource {
+                            object,
+                            controller: permanent.controller,
+                            modifier: std::sync::Arc::clone(modifier),
+                        })
+                    }
+                    _ => None,
+                })
+                .collect();
+            let disguise = face_down_cost
+                .map(|cost| self.price_special_action(cost.clone(), &disguise_modifiers));
+            disguise
                 .into_iter()
-                .chain(manifest)
+                .chain(manifest.cloned())
                 .map(|cost| ManaCost {
                     purpose: SpendingContext::TurnFaceUp,
-                    ..cost.clone()
+                    ..cost
                 })
         })
     }

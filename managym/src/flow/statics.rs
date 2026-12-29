@@ -1216,7 +1216,7 @@ impl Game {
                                     }
                                     CostSubject::Plot => &mut rules.plot_cost_modifiers,
                                     CostSubject::Unlock => &mut unlock_modifiers[seat],
-                                    CostSubject::This => continue,
+                                    CostSubject::This | CostSubject::ThisDisguise => continue,
                                 };
                                 modifiers.push(CostModifierSource {
                                     object: object_id,

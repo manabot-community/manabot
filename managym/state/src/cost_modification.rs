@@ -277,6 +277,8 @@ pub enum CostSubject {
     Plot,
     /// Unlocking a locked door of a Room, a special action (CR 709.5e, 116.2m).
     Unlock,
+    /// Turning this face-down permanent up for its disguise cost (CR 702.168e, 116.2b).
+    ThisDisguise,
 }
 
 /// A keyword activated ability that cost effects name.

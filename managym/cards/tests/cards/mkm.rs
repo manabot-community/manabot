@@ -9977,7 +9977,10 @@ mod suspect_swap_creatures {
         resolve_everything(&mut s);
         let giant = put_onto_battlefield(&mut s, 0, "Hill Giant");
         crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-        { let o = permanent(&s, giant).object; crate::support::play::select_card(&mut s, o); }
+        {
+            let o = permanent(&s, giant).object;
+            crate::support::play::select_card(&mut s, o);
+        }
         resolve_everything(&mut s);
         assert!(suspected(&s, giant));
         assert!(!suspected(&s, goat), "the Scapegoat is no longer suspected");
@@ -9990,7 +9993,10 @@ mod suspect_swap_creatures {
         resolve_everything(&mut s);
         let first = put_onto_battlefield(&mut s, 0, "Hill Giant");
         crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-        { let o = permanent(&s, first).object; crate::support::play::select_card(&mut s, o); }
+        {
+            let o = permanent(&s, first).object;
+            crate::support::play::select_card(&mut s, o);
+        }
         resolve_everything(&mut s);
         let second = put_onto_battlefield(&mut s, 0, "Hill Giant");
         resolve_everything(&mut s);
@@ -10034,7 +10040,10 @@ mod face_down_spell_discount {
     fn goblin_maskmaker_attack_discounts_a_face_down_cast_by_one() {
         let mut s = five_color_setup(&[MASKMAKER, BRANCH]);
         s.advance_to_active_step(0, StepKind::Main);
-        assert!(!face_down_castable(&mut s, "2"), "no discount before attacking");
+        assert!(
+            !face_down_castable(&mut s, "2"),
+            "no discount before attacking"
+        );
         let mut s = five_color_setup(&[MASKMAKER, BRANCH]);
         attack_with_maskmakers(&mut s, 1);
         assert!(face_down_castable(&mut s, "2"));
@@ -10055,5 +10064,68 @@ mod face_down_spell_discount {
         let giant = move_to_hand(&mut s, "Hill Giant");
         s.set_player_mana_pool(0, "3");
         assert!(!cast_profiles(&mut s, giant).contains(&SpellProfile::Front));
+    }
+}
+
+// Fugitive Codebreaker: its disguise cost is reduced per instant and sorcery
+// in its controller's graveyard (CR 702.168e, 601.2f).
+mod fugitive_codebreaker_disguise_cost {
+    use super::*;
+    use crate::support::{
+        game::{move_to_hand, plant_in_graveyard},
+        inspect::now,
+        play::{cast_profile, settle, spend_colorless},
+    };
+    use managym::state::card::SpellProfile;
+
+    const CODEBREAKER: &str = "Fugitive Codebreaker";
+
+    /// Cast Codebreaker face down, bury `own` instants/sorceries for seat 0 and
+    /// `theirs` for seat 1, then report whether turning up is offered for `pool`.
+    fn turn_up_offered(own: usize, theirs: usize, creatures: usize, pool: &str) -> bool {
+        let mut s = five_color_setup(&[CODEBREAKER, "Lightning Bolt", "Shock", "Hill Giant"]);
+        let card = move_to_hand(&mut s, CODEBREAKER);
+        s.set_player_mana_pool(0, "3");
+        cast_profile(&mut s, card, SpellProfile::FaceDown);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(s.game().state[now(&s, card)].is_face_down());
+        for n in 0..own {
+            plant_in_graveyard(&mut s, 0, ["Lightning Bolt", "Shock"][n % 2]);
+        }
+        for n in 0..theirs {
+            plant_in_graveyard(&mut s, 1, ["Lightning Bolt", "Shock"][n % 2]);
+        }
+        for _ in 0..creatures {
+            plant_in_graveyard(&mut s, 0, "Hill Giant");
+        }
+        s.set_player_mana_pool(0, pool);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.game_mut()
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::TurnFaceUp { .. }))
+    }
+
+    /// XMage DisguiseTest::testCostAdjuster: three instants make {5}{R} cost {2}{R}.
+    #[test]
+    fn three_instants_reduce_the_disguise_cost_by_three() {
+        assert!(turn_up_offered(3, 0, 0, "2R"));
+        assert!(!turn_up_offered(3, 0, 0, "1R"));
+    }
+
+    #[test]
+    fn the_reduction_cannot_remove_the_colored_mana() {
+        assert!(turn_up_offered(8, 0, 0, "R"));
+    }
+
+    #[test]
+    fn only_own_instants_and_sorceries_count() {
+        assert!(!turn_up_offered(0, 3, 0, "2R"));
+        assert!(!turn_up_offered(0, 0, 3, "2R"));
+        assert!(!turn_up_offered(0, 0, 0, "4R"));
+        assert!(turn_up_offered(0, 0, 0, "5R"));
     }
 }

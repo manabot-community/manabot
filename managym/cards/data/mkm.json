@@ -3082,6 +3082,63 @@
     "text_box": "Haste\nWhen this creature enters, suspect it. (It has menace and can't block.)\nWhenever one or more other creatures you control enter, if this creature is suspected, you may suspect one of the other creatures. If you do, this creature is no longer suspected."
   },
   {
+    "key": "mkm.fugitive_codebreaker",
+    "scryfall_id": "b682bf8a-06dc-4828-bc46-9e1427bf981f",
+    "name": "Fugitive Codebreaker",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Rogue"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["haste"],
+    "statics": [
+      {"Disguise": "{5}{R}"},
+      {
+        "static": "CostModification",
+        "subject": "ThisDisguise",
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Graveyard"],
+                    "whose": {"owned_by": "You"},
+                    "card_types_any": ["Instant", "Sorcery"]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "predicate": {"none_of": [{"card_type": "Creature"}]}},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "TurnedFaceUp", "subject": "This"},
+          "program": [{"effect": "DiscardHand", "who": "You"}, {"effect": "DrawCards", "count": 3}]
+        }
+      }
+    ],
+    "text_box": "Prowess, haste\nDisguise {5}{R}. This cost is reduced by {1} for each instant and sorcery card in your graveyard. (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)\nWhen this creature is turned face up, discard your hand, then draw three cards."
+  },
+  {
     "key": "mkm.furtive_courier",
     "scryfall_id": "6f359fc2-b9e4-4a01-9d04-442bb160b01e",
     "name": "Furtive Courier",

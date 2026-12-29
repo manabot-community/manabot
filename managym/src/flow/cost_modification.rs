@@ -905,7 +905,11 @@ impl Game {
 
     /// Plotting and unlocking apply increases before generic reductions
     /// (CR 601.2f, 118.7b, 702.170a, 709.5e).
-    fn price_special_action(&self, cost: ManaCost, modifiers: &[CostModifierSource]) -> ManaCost {
+    pub(super) fn price_special_action(
+        &self,
+        cost: ManaCost,
+        modifiers: &[CostModifierSource],
+    ) -> ManaCost {
         let prices = modifiers
             .iter()
             .filter(|source| {
@@ -1004,7 +1008,8 @@ impl Game {
                     CostSubject::This
                     | CostSubject::Spells { .. }
                     | CostSubject::Plot
-                    | CostSubject::Unlock => false,
+                    | CostSubject::Unlock
+                    | CostSubject::ThisDisguise => false,
                 };
                 if !subject
                     || !self.modifier_condition(
@@ -1098,7 +1103,8 @@ impl Game {
             CostSubject::This
             | CostSubject::Spells { .. }
             | CostSubject::Plot
-            | CostSubject::Unlock => false,
+            | CostSubject::Unlock
+            | CostSubject::ThisDisguise => false,
         };
         subject
             && source

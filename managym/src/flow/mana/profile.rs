@@ -297,7 +297,8 @@ impl PaymentProfileBuilder {
                     CostSubject::This
                     | CostSubject::Spells { .. }
                     | CostSubject::Plot
-                    | CostSubject::Unlock => return None,
+                    | CostSubject::Unlock
+                    | CostSubject::ThisDisguise => return None,
                 };
                 if matches!(modifier.change, CostChange::Loyalty(_)) {
                     return None;

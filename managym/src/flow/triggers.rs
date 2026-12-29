@@ -4901,7 +4901,8 @@ impl Game {
                 },
             ) => {
                 kind.includes(*combat)
-                    && min_amount.is_none_or(|min| u32::try_from(*amount).is_ok_and(|amount| amount >= min))
+                    && min_amount
+                        .is_none_or(|min| u32::try_from(*amount).is_ok_and(|amount| amount >= min))
                     && self.subject_matches_damage_source(subject, owner, *object)
             }
             (
