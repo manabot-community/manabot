@@ -1,0 +1,923 @@
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/b5d8d1-otj-4-outlaws/managym/src)
+    Finished `test` profile [optimized + debuginfo] target(s) in 3m 14s
+  Executable unittests lib.rs (target/debug/deps/managym_engine-fa2d63fd2ad22a2f)
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.06s
+     Running unittests lib.rs (target/debug/deps/managym_engine-fa2d63fd2ad22a2f)
+
+running 46 tests
+test agent::effect_execution::tests::entry_attachment_uses_a_visible_reference ... ok
+test agent::env::state_edit_tests::game_state_edits_keep_the_focal_blocker_and_only_prompt_new_declarers ... ok
+test agent::env::state_edit_tests::game_state_edits_clear_pre_edit_decline_suppression_without_reprompting ... ok
+test agent::env::state_edit_tests::game_state_edits_refresh_priority_without_running_sbas ... ok
+test agent::env::state_edit_tests::game_state_edits_replay_a_cold_branch_and_its_next_command ... ok
+test agent::observation::characteristics_tests::viewers_link_attachments_damage_and_history_to_the_same_host ... ok
+test flow::ability_coverage::tests::copied_attached_activation_keeps_the_grantors_printed_slot ... ok
+test flow::ability_coverage::tests::transforming_aura_only_has_a_spell_on_the_front ... ok
+test flow::card_capture::tests::prevented_aura_copy_stays_out_of_capture_beside_a_ceased_token ... ok
+test flow::effects::tests::cr_702_26a_g_only_a_phased_out_host_delays_an_attachment ... ok
+test flow::effects::tests::cr_702_26g_attachment_cycle_has_no_direct_phase_in_root ... ok
+test flow::external_position::tests::targeted_stack_spell_and_attachment_use_exact_appearances ... ok
+test flow::proposed_event::tests::redirection_checks_each_attachment_and_damage_source ... ok
+test flow::resolution::resolution_tests::attached_death_trigger_follows_departure_for_auras_not_equipment ... ok
+test flow::resolution::resolution_tests::effect_value_reads_an_attachment_in_static_amounts ... ok
+test flow::resolution::resolution_tests::preparation_resolution_coursework_unprepares_only_the_attached_creature ... ok
+test flow::sba::tests::quiet_board_rechecks_an_aura_subtype_gained_in_layer_four ... ok
+test flow::state_edit::tests::automatic_source_replaces_a_hand_card_quietly_without_using_marked_library_cards ... ok
+test flow::state_edit::tests::automatic_source_still_moves_the_card_with_an_empty_library ... ok
+test flow::state_edit::tests::automatic_source_uses_all_six_tiers_and_preserves_the_known_hand_minimum ... ok
+test flow::state_edit::tests::battlefield_edit_accepts_fixture_fronts_only ... ok
+test flow::state_edit::tests::bottoming_a_melded_permanent_places_both_physical_cards ... ok
+test flow::state_edit::tests::card_edits_move_a_known_library_card_to_hand_or_graveyard ... ok
+test flow::state_edit::tests::clear_hand_and_move_card_preserve_library_and_hand_invariants ... ok
+test flow::state_edit::tests::hand_refill_leaves_the_last_library_card_available_to_later_edits ... ok
+test flow::state_edit::tests::library_bottom_keeps_existing_knowledge_and_pins_the_card ... ok
+test flow::state_edit::tests::monarch_duration_preserves_existing_link_encoding ... ok
+test flow::state_edit::tests::monarch_link_survives_quiet_source_removal_and_ignores_a_new_exile_appearance ... ok
+test flow::state_edit::tests::quiet_entry_installs_static_abilities_and_intrinsic_counters ... ok
+test flow::state_edit::tests::quiet_entry_preserves_hand_and_library_knowledge_and_retires_history_links ... ok
+test flow::state_edit::tests::quiet_entry_refuses_invalid_batches_without_publishing_changes ... ok
+test flow::state_edit::tests::quiet_exile_departure_ignores_a_grant_whose_source_left ... ok
+test flow::state_edit::tests::quiet_exile_departure_prefers_a_copy_without_grants_or_counters ... ok
+test flow::state_edit::tests::quiet_exile_departure_prefers_unlinked_cards_and_clears_consumed_links ... ok
+test flow::state_edit::tests::quiet_exile_departure_skips_a_card_a_waiting_trigger_will_return ... ok
+test flow::state_edit::tests::quiet_graveyard_move_keeps_a_full_history_without_firing_death_triggers ... ok
+test flow::state_edit::tests::quiet_move_preserves_exile_cards_and_defers_an_unattached_aura ... ok
+test flow::state_edit::tests::quiet_move_retires_combatants_and_defenders ... ok
+test flow::state_edit::tests::quiet_removal_keeps_a_token_copys_mana_value ... ok
+test flow::state_edit::tests::quiet_token_records_its_later_sacrifice_resolution ... ok
+test flow::state_edit::tests::scalar_edits_preserve_turn_facts_and_validate_the_entire_batch ... ok
+test flow::triggers::target_authority_tests::noncast_aura_can_choose_and_stay_on_a_shrouded_creature ... ok
+test policy_input::tests::binding_negotiation_keeps_a_face_down_exile_private_to_its_owner ... ok
+test policy_input::tests::input_keeps_announced_unattach_attached_until_payment ... ok
+test policy_input::tests::one_last_job_attach_choice_is_acting_seat_only_and_fork_stable ... ok
+test agent::env::state_edit_tests::splice_policy_cold_replay_preserves_each_cast_decision ... ok
+
+test result: ok. 46 passed; 0 failed; 0 ignored; 0 measured; 1762 filtered out; finished in 0.52s
+
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/b5d8d1-otj-4-outlaws/managym/src)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/b5d8d1-otj-4-outlaws/managym)
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/b5d8d1-otj-4-outlaws/managym/tests/support)
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/b5d8d1-otj-4-outlaws/managym/cards)
+    Finished `test` profile [optimized + debuginfo] target(s) in 2m 05s
+  Executable tests/n_r.rs (target/debug/deps/n_r-7fa198bc75228665)
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.08s
+     Running tests/n_r.rs (target/debug/deps/n_r-7fa198bc75228665)
+
+running 307 tests
+test otj::a_free_cast_is_never_overloaded ... ok
+test otj::abraded_bluffs_enters_tapped_pings_and_taps_for_red_or_white ... ok
+test otj::abraded_bluffs_pays_real_red_and_white_costs ... ok
+test otj::activation_cost_reducers_do_not_reduce_plot_costs ... ok
+test otj::another_round_flickers_creatures_and_tokens_do_not_return ... ok
+test otj::another_round_offers_tokens_and_stolen_creatures ... ok
+test otj::another_round_repeats_with_fresh_choices_and_batches_triggers ... ok
+test otj::arid_archway_as_the_sole_land_returns_itself_without_surveilling ... ok
+test otj::arid_archway_surveils_when_a_land_temporarily_gained_desert_returns ... ok
+test otj::arid_archway_surveils_only_when_another_desert_returns ... ok
+test otj::assimilation_aegis_chooses_among_exiled_creature_cards ... ok
+test otj::assimilation_aegis_copies_exiled_creature_while_attached ... ok
+test otj::assimilation_aegis_copy_keeps_counters_and_the_same_permanent ... ok
+test otj::assimilation_aegis_leaving_before_its_trigger_resolves_exiles_nothing ... ok
+test otj::assimilation_aegis_without_an_exiled_creature_copies_nothing ... ok
+test otj::at_knifepoint_gives_outlaws_first_strike_and_makes_one_mercenary_a_turn ... ok
+test otj::at_knifepoint_leaving_after_first_strike_damage_deals_no_second_damage ... ok
+test otj::aven_interrupter_exiles_spell_copy_without_plotting_it ... ok
+test otj::aven_interrupter_taxes_graveyard_but_not_hand ... ok
+test otj::aven_interrupter_plots_uncounterable_spell_and_taxes_its_recast ... ok
+test otj::badlands_revival_casts_with_no_targets ... ok
+test otj::aven_interrupter_taxes_snapcaster_grant ... ok
+test otj::badlands_revival_returns_one_creature_and_one_permanent ... ok
+test otj::badlands_revival_second_target_is_a_permanent_card_and_may_repeat_the_first ... ok
+test otj::bandit_s_haul_pays_real_costs_and_refuses_draw_with_one_counter ... ok
+test otj::bandit_s_haul_collects_loot_and_draws_for_two ... ok
+test otj::betrayal_at_the_vault_damages_two_other_creatures ... ok
+test otj::betrayal_at_the_vault_one_recipient_leaving_still_damages_other ... ok
+test otj::betrayal_at_the_vault_source_leaving_deals_no_damage ... ok
+test otj::boom_box_destroys_an_artifact_a_creature_and_a_land ... ok
+test otj::boom_box_with_no_targets_still_sacrifices_itself ... ok
+test otj::bovine_intervention_indestructible_still_makes_ox_and_fizzle_makes_none ... ok
+test otj::brimstone_roundup_counts_a_spell_cast_before_it_entered ... ok
+test otj::brimstone_roundup_makes_a_mercenary_on_the_second_spell_only ... ok
+test otj::bristly_bill_doubles_only_plus_one_counters_and_landfall_adds_one ... ok
+test otj::caught_in_the_crossfire_hits_outlaws_and_non_outlaws_by_mode ... ok
+test otj::caustic_bronco_loses_life_for_its_controller_or_each_opponent_by_last_known_saddle ... ok
+test otj::caustic_bronco_reads_x_as_zero_and_split_cards_as_both_halves ... ok
+test otj::consuming_ashes_counts_x_as_zero ... ok
+test otj::consuming_ashes_illegal_target_does_not_surveil ... ok
+test otj::consuming_ashes_surveils_for_cheap_creatures_only ... ok
+test otj::consuming_ashes_uses_last_known_mana_value ... ok
+test otj::dance_of_the_tumbleweeds_counts_the_fetched_land ... ok
+test otj::demonic_ruckus_buffs_and_draws_when_the_enchanted_creature_dies ... ok
+test otj::demonic_ruckus_fizzles_without_drawing_when_its_target_is_gone ... ok
+test otj::deserts::bucolic_ranch_colored_mana_is_for_mount_spells_only ... ok
+test otj::deserts::bucolic_ranch_declined_mount_may_go_to_the_bottom ... ok
+test otj::deserts::bucolic_ranch_non_mount_may_go_to_the_bottom_or_stay ... ok
+test otj::deserts::bucolic_ranch_puts_a_revealed_mount_into_hand ... ok
+test otj::deserts::conduit_pylons_surveils_then_filters_one_paid_mana ... ok
+test otj::deserts::desert_subtype_grants_no_mana_ability ... ok
+test otj::deserts::mirage_mesa_taps_for_the_color_chosen_as_it_enters ... ok
+test otj::deserts::ping_deserts_enter_tapped_ping_and_pay_either_color ... ok
+test otj::deserts::sandstorm_verge_stops_a_creature_blocking_at_sorcery_speed ... ok
+test otj::deserts_due_counts_deserts_once_on_resolution ... ok
+test otj::doc_aurlock_reduces_graveyard_casts_but_not_hand_casts ... ok
+test otj::doc_aurlock_reduces_spells_cast_from_exile ... ok
+test otj::doc_aurlock_reduces_the_generic_part_of_a_plot_cost ... ok
+test otj::double_down_copies_a_kindred_outlaw_spell ... ok
+test otj::double_down_copies_an_outlaw_spell_but_not_others ... ok
+test otj::double_down_copy_becoming_a_token_is_not_created ... ok
+test otj::double_down_copy_is_a_token_and_survives_a_countered_spell ... ok
+test otj::double_down_ignores_an_outlaw_that_enters_without_being_cast ... ok
+test otj::duelist_of_the_mind_declining_the_loot_still_spends_the_once_each_turn_trigger ... ok
+test otj::duelist_of_the_mind_loots_once_per_turn_on_a_crime_and_grows_with_draws ... ok
+test otj::duelist_of_the_mind_losing_abilities_keeps_its_printed_toughness ... ok
+test otj::duelist_of_the_mind_power_counts_draws_in_hand_and_graveyard ... ok
+test otj::binding_negotiation_discards_or_takes_face_up_exile ... ok
+test otj::emergent_haunting_animates_unless_a_spell_was_cast_from_hand ... ok
+test otj::emergent_haunting_rechecks_its_condition_on_resolution ... ok
+test otj::emergent_haunting_still_animates_after_a_flashback_cast ... ok
+test otj::emergent_haunting_stays_a_creature_into_later_turns ... ok
+test otj::eriettes_lullaby_destroys_only_a_tapped_creature_and_gains_two ... ok
+test otj::eriettes_lullaby_and_mourners_surprise_fizzle_on_an_illegal_target ... ok
+test otj::failed_fording_illegal_target_does_not_surveil ... ok
+test otj::failed_fording_surveils_with_a_desert ... ok
+test otj::explosive_derailment_damages_a_creature_and_destroys_an_artifact ... ok
+test otj::ferocification_gives_a_creature_plus_two_power_at_beginning_of_combat ... ok
+test otj::final_showdown_chooses_the_creature_on_resolution_and_keeps_the_later_ability ... ok
+test otj::final_showdown_destroy_mode_wipes_every_creature ... ok
+test otj::fleeting_reflection_copies_only_copiable_values ... ok
+test otj::fleeting_reflection_copies_layered_copy ... ok
+test otj::fleeting_reflection_copies_token_characteristics ... ok
+test otj::fleeting_reflection_hexproofs_untaps_and_copies_until_end_of_turn ... ok
+test otj::fleeting_reflection_illegal_second_target_still_grants_hexproof_and_untaps ... ok
+test otj::fleeting_reflection_keeps_existing_buffs_counters_and_hexproof ... ok
+test otj::fleeting_reflection_triggers_no_etb_or_ltb ... ok
+test otj::fleeting_reflection_targets_already_untapped_creature ... ok
+test otj::fleeting_reflection_without_a_copy_target_still_untaps ... ok
+test otj::foretell_precedes_payable_plots_even_when_plot_is_first_in_hand ... ok
+test otj::forsaken_miner_cannot_block_and_its_trigger_ignores_the_battlefield ... ok
+test otj::form_a_posse_creates_x_mercenaries ... ok
+test otj::forsaken_miner_returns_from_the_graveyard_for_b_when_you_commit_a_crime ... ok
+test otj::full_steam_ahead_boosts_only_creatures_present_at_resolution ... ok
+test otj::getaway_glamer_destroy_mode_reads_greatest_power_after_the_exile_mode ... ok
+test otj::full_steam_ahead_limits_blockers_to_one ... ok
+test otj::getaway_glamer_returns_a_stolen_creature_under_its_owners_control ... ok
+test otj::gisa_the_hellraiser_has_ward_and_gives_zombies_menace ... ok
+test otj::getaway_glamer_exile_mode_returns_the_creature_at_end_step_and_skips_tokens ... ok
+test otj::gold_pan_makes_a_treasure_and_equips_for_one ... ok
+test otj::gisa_the_hellraiser_makes_two_pumped_zombies_once_per_turn ... ok
+test otj::gold_rush_counts_the_treasure_it_creates ... ok
+test otj::goldvein_hydra_counts_its_buffed_last_known_power ... ok
+test otj::gold_rush_without_a_creature_still_creates_a_treasure ... ok
+test otj::goldvein_hydra_dies_into_tapped_treasures_equal_to_its_power ... ok
+test otj::great_train_heist_extra_combat_has_no_extra_main_phase ... ok
+test otj::great_train_heist_makes_a_tapped_treasure_on_combat_damage ... ok
+test otj::great_train_heist_pump_locks_creatures_at_resolution ... ok
+test otj::great_train_heist_untaps_and_pumps_your_creatures ... ok
+test otj::hell_to_pay_makes_tapped_treasures_for_excess_damage ... ok
+test otj::hell_to_pay_with_deathtouch_counts_one_damage_as_lethal ... ok
+test otj::high_noon_counts_a_countered_spell ... ok
+test otj::high_noon_counts_itself_as_the_spell_cast_this_turn ... ok
+test otj::highway_robbery::declining_the_payment_draws_nothing ... ok
+test otj::high_noon_limits_each_player_to_one_spell_and_can_be_sacrificed_for_five ... ok
+test otj::highway_robbery::offers_no_payment_without_a_card_or_land_to_give_up ... ok
+test otj::highway_robbery::discarding_a_card_draws_two ... ok
+test otj::highway_robbery::sacrificing_a_land_draws_two ... ok
+test otj::insatiable_avarice_tutors_then_draws_three_and_loses_life ... ok
+test otj::highway_robbery::plotted_copy_casts_free_later_and_still_draws_two ... ok
+test otj::intimidation_campaign_drains_draws_and_returns_on_a_crime ... ok
+test otj::jailbreak_scheme_modes_are_independent ... ok
+test otj::jailbreak_scheme_lets_the_owner_choose_top_or_bottom ... ok
+test otj::joins_up::annie_joins_up_deals_five_to_an_opponents_creature ... ok
+test otj::joins_up::annie_joins_up_doubles_a_legendary_creatures_trigger ... ok
+test otj::joins_up::annie_joins_up_ignores_legendary_status_gained_after_the_trigger ... ok
+test otj::joins_up::jace_reawakened_cannot_be_cast_on_your_first_turn_and_loots ... ok
+test otj::joins_up::jace_reawakened_copy_may_choose_a_new_legal_target ... ok
+test otj::joins_up::jace_reawakened_counts_your_own_turns_and_allows_an_opponents_turn_cast ... ok
+test otj::joins_up::jace_reawakened_minus_six_copies_each_spell_cast_this_turn ... ok
+test otj::joins_up::jace_reawakened_plus_one_plots_a_cheap_nonland_card ... ok
+test otj::joins_up::kellan_joins_up_reads_mana_value_in_hand_with_x_zero_no_cost_and_split_sums ... ok
+test otj::joins_up::kellan_joins_up_pumps_every_creature_when_a_legend_enters ... ok
+test otj::joins_up::rakdos_joins_up_deals_damage_equal_to_the_dead_legends_power ... ok
+test otj::joins_up::rakdos_joins_up_reanimates_with_two_extra_counters ... ok
+test otj::joins_up::kellan_joins_up_triggers_once_for_each_legend_entering ... ok
+test otj::joins_up::the_key_to_the_vault_casts_a_nonland_card_after_combat_damage ... ok
+test otj::joins_up::the_key_to_the_vault_bottoms_the_rest_then_casts_a_sorcery_in_combat ... ok
+test otj::joins_up::the_key_to_the_vault_with_only_lands_bottoms_them_without_exiling ... ok
+test otj::joins_up::the_key_to_the_vault_declined_cast_leaves_the_card_exiled ... ok
+test otj::joins_up::tinybones_joins_up_discards_for_both_players_when_both_are_targeted ... ok
+test otj::joins_up::tinybones_joins_up_discards_for_the_targeted_player ... ok
+test otj::joins_up::tinybones_joins_up_mills_and_drains_when_a_legendary_creature_enters ... ok
+test otj::joins_up::vraska_joins_up_gives_each_creature_deathtouch ... ok
+test otj::lassoed_by_the_law_exiles_until_it_leaves_and_makes_a_mercenary ... ok
+test otj::lassoed_by_the_law_leaving_before_its_exile_trigger_resolves_exiles_nothing ... ok
+test otj::joins_up::vraska_joins_up_draws_for_legendary_combat_damage_only ... ok
+test otj::lively_dirge_both_modes_tutor_then_reanimate_in_one_resolution ... ok
+test otj::lively_dirge_counts_x_as_zero_for_cards_in_the_graveyard ... ok
+test otj::lively_dirge_return_mode_respects_the_total_mana_value_budget ... ok
+test otj::lively_dirge_search_mode_puts_the_card_into_the_graveyard ... ok
+test otj::luxurious_locomotive_crews_once_each_turn ... ok
+test otj::lavaspur_boots_grant_power_haste_and_ward ... ok
+test otj::luxurious_locomotive_departed_before_its_trigger_resolves_still_counts_crewers ... ok
+test otj::luxurious_locomotive_makes_a_treasure_for_each_creature_that_crewed_it ... ok
+test otj::magda_crime_trigger_and_a_cast_trigger_are_ordered_together ... ok
+test otj::magda_crime_is_fixed_when_the_spell_is_cast_not_by_later_retargeting ... ok
+test otj::magda_ignores_targeting_your_own_permanent ... ok
+test otj::magda_makes_a_treasure_when_you_counter_an_opponents_spell ... ok
+test otj::magda_makes_one_treasure_for_a_spell_with_two_opposing_targets ... ok
+test otj::magda_reads_the_controller_of_a_stolen_permanent_not_its_owner ... ok
+test otj::magda_makes_one_tapped_treasure_per_turn_for_crimes ... ok
+test otj::magda_sacrifices_three_treasures_for_a_dragon ... ok
+test otj::magda_treats_an_activated_ability_targeting_an_opponents_graveyard_card_as_a_crime ... ok
+test otj::make_your_own_luck_plots_one_and_hands_the_rest ... ok
+test otj::map_the_frontier_fetches_basics_and_deserts_tapped ... ok
+test otj::make_your_own_luck_with_a_short_library_looks_at_what_is_left ... ok
+test otj::mercenary_token_pump_is_sorcery_speed ... ok
+test otj::metamorphic_blast_layer_7b_keeps_counters_and_pumps ... ok
+test otj::metamorphic_blast_makes_a_rabbit_and_draws_two ... ok
+test otj::metamorphic_blast_overwrites_color_and_creature_types_keeping_abilities ... ok
+test otj::mobile_homestead_keeps_attacking_after_the_mount_leaves ... ok
+test otj::mobile_homestead_puts_a_top_land_onto_the_battlefield_when_it_attacks ... ok
+test otj::mobile_homestead_top_card_stays_private_from_the_opponent ... ok
+test otj::mourners_surprise_returns_a_creature_and_makes_a_mercenary ... ok
+test otj::mystical_tether_exiles_an_opposing_creature ... ok
+test otj::mystical_tether_leaving_before_its_trigger_resolves_exiles_nothing ... ok
+test otj::mystical_tether_needs_its_surcharge_only_when_cast_at_instant_speed ... ok
+test otj::neutralize_the_guards_shrinks_their_creatures_and_surveils ... ok
+test otj::nurturing_pixie_grows_for_a_returned_token_and_not_with_no_target ... ok
+test otj::nurturing_pixie_grows_only_when_a_permanent_was_returned ... ok
+test otj::nurturing_pixie_may_decline_a_legal_target ... ok
+test otj::oko_the_ringleader::an_illegal_target_leaves_oko_a_planeswalker_without_hexproof ... ok
+test otj::oko_the_ringleader::becoming_a_copy_ignores_counters_on_the_copied_creature ... ok
+test otj::oko_the_ringleader::a_copied_oko_has_no_loyalty_abilities_and_damage_keeps_his_counters ... ok
+test otj::oko_the_ringleader::becoming_a_copy_of_a_copy_copies_what_it_copied ... ok
+test otj::oko_the_ringleader::becoming_a_copy_of_a_token_uses_its_original_characteristics ... ok
+test otj::oko_the_ringleader::beginning_of_combat_becomes_a_hexproof_copy_of_your_creature ... ok
+test otj::oko_the_ringleader::becoming_a_copy_of_an_enters_creature_does_not_trigger_it ... ok
+test otj::oko_the_ringleader::minus_five_copies_each_other_nonland_permanent_you_control ... ok
+test otj::oko_the_ringleader::crimes_committed_restart_on_the_next_turn ... ok
+test otj::oko_the_ringleader::minus_five_copies_printed_values_without_counters ... ok
+test otj::oko_the_ringleader::minus_one_makes_a_three_three_elk ... ok
+test otj::oko_the_ringleader::plus_one_discards_one_after_a_crime ... ok
+test otj::oko_the_ringleader::plus_one_discards_two_without_a_crime ... ok
+test otj::oko_the_ringleader::targeting_only_yourself_commits_no_crime ... ok
+test otj::oko_the_ringleader::two_opposing_targets_commit_one_crime ... ok
+test otj::one_last_job_attaches_a_reconfigure_equipment_as_a_non_creature ... ok
+test otj::one_last_job_does_not_attach_an_aura_to_a_protected_creature ... ok
+test otj::one_last_job_attaches_the_returned_aura_or_equipment ... ok
+test otj::one_last_job_does_not_attach_an_aura_to_an_uncrewed_vehicle ... ok
+test otj::outcaster_trailblazer_adds_mana_and_draws_for_big_creatures ... ok
+test otj::outcaster_trailblazer_counts_static_power_changes_on_entering_creatures ... ok
+test otj::outcaster_trailblazer_draws_even_if_the_big_creature_leaves_in_response ... ok
+test otj::outcaster_trailblazer_mana_uses_the_stack ... ok
+test otj::outlaw_is_no_creature_type ... ok
+test otj::outcaster_trailblazer_plots_then_casts_free_on_a_later_turn ... ok
+test otj::outlaws_fury_exiled_card_follows_normal_timing ... ok
+test otj::outlaws_fury_exiles_the_top_card_only_with_an_outlaw ... ok
+test otj::outlaws_fury_locks_creatures_at_resolution ... ok
+test otj::overload_cost_takes_taxes_without_changing_mana_value ... ok
+test otj::phantom_interference::needs_one_affordable_mode ... ok
+test otj::phantom_interference::counter_mode_counters_unless_two_paid_and_pairs_with_the_spirit ... ok
+test otj::phantom_interference::token_mode_costs_three_more_and_creates_a_flying_spirit ... ok
+test otj::pillage_the_bog_looks_at_twice_the_lands_and_bottoms_the_rest ... ok
+test otj::pitiless_carnage_draws_before_sacrifice_triggers_go_on_the_stack ... ok
+test otj::pitiless_carnage_draws_for_each_sacrificed_permanent ... ok
+test otj::pitiless_carnage_offers_tokens_and_stolen_permanents ... ok
+test otj::pitiless_carnage_sacrifices_only_on_resolution_and_may_choose_none ... ok
+test otj::plan_the_heist_surveils_only_with_an_empty_hand ... ok
+test otj::plotted_spell_can_pay_optional_kicker ... ok
+test otj::plotted_spree_pays_additional_costs_and_chooses_modes_again ... ok
+test otj::plotted_x_spell_announces_zero ... ok
+test otj::quick_draw_requires_a_legal_creature_you_control ... ok
+test otj::quick_draw_strips_first_and_double_strike_from_the_opponents_creatures ... ok
+test otj::rakdos_the_muscle::a_sacrificed_x_creature_has_mana_value_zero ... ok
+test otj::plotted_cards_offer_only_legal_spell_faces ... ok
+test otj::rakdos_the_muscle::an_exiled_land_follows_normal_timing ... ok
+test otj::rakdos_the_muscle::sacrifice_shields_rakdos_and_exiles_cards_equal_to_mana_value ... ok
+test otj::rakish_crew_makes_a_mercenary_and_drains_when_an_outlaw_dies ... ok
+test otj::reach_for_the_sky_fizzles_without_drawing_when_its_target_is_gone ... ok
+test otj::rakish_crew_triggers_for_each_outlaw_dying_simultaneously ... ok
+test otj::reach_for_the_sky_grants_power_toughness_and_reach ... ok
+test otj::requisition_raid_spree_free_cast_pays_mode_costs ... ok
+test otj::requisition_raid_spree_needs_one_affordable_mode ... ok
+test otj::requisition_raid_spree_pays_for_each_chosen_mode ... ok
+test otj::requisition_raid_spree_resolves_its_remaining_legal_targets ... ok
+test otj::return_the_favor_cannot_redirect_a_spell_with_two_targets ... ok
+test otj::return_the_favor_copies_an_ability_without_paying_its_costs ... ok
+test otj::return_the_favor_spree_copies_a_sorcery ... ok
+test otj::return_the_favor_spree_copies_and_redirects_a_bolt ... ok
+test otj::return_the_favor_spree_copy_of_a_spree_spell_keeps_its_modes ... ok
+test otj::riku_of_many_paths_counts_repeated_modes_and_never_repeats_its_own ... ok
+test otj::riku_of_many_paths_chooses_up_to_the_modes_chosen_for_the_spell ... ok
+test otj::riku_of_many_paths_ignores_a_kicked_instead_spell ... ok
+test otj::riku_of_many_paths_exiled_land_follows_normal_timing ... ok
+test otj::riku_of_many_paths_ignores_a_spell_without_modes ... ok
+test otj::riku_of_many_paths_with_one_spell_mode_chooses_at_most_one ... ok
+test otj::riku_of_many_paths_keeps_its_count_when_the_spell_is_countered ... ok
+test otj::rise_of_the_varmints_counts_graveyard_creatures ... ok
+test otj::rush_of_dread_halves_round_up ... ok
+test otj::rustler_rampage_untaps_a_players_creatures_and_grants_double_strike ... ok
+test otj::rush_of_dread_offers_tokens_to_the_sacrifice ... ok
+test otj::satoru_cast_with_mana_does_not_draw ... ok
+test otj::satoru_draws_when_creatures_enter_without_being_cast ... ok
+test otj::satoru_does_not_draw_for_a_free_cast_that_paid_a_cost_increase ... ok
+test otj::satoru_ignores_token_creatures_entering ... ok
+test otj::satoru_other_creature_cast_with_mana_does_not_draw ... ok
+test otj::scorching_shot_deals_five_to_a_creature_only ... ok
+test otj::seize_the_secrets_costs_one_less_after_a_crime ... ok
+test otj::shifting_grift_exchanges_two_creatures ... ok
+test otj::shoot_the_sheriff_spares_outlaws_and_destroys_everyone_else ... ok
+test otj::shifting_grift_isolates_each_exchange_and_lasts ... ok
+test otj::slick_sequence_draws_only_after_another_spell ... ok
+test otj::slick_sequence_checks_other_spells_at_resolution_including_countered_and_stacked ... ok
+test otj::smugglers_surprise_mode_one_puts_two_creatures_from_hand_onto_the_battlefield ... ok
+test otj::smugglers_surprise_mode_three_protects_mode_two_creatures_only ... ok
+test otj::smugglers_surprise_mode_two_protects_only_power_four_or_greater ... ok
+test otj::smugglers_surprise_mode_zero_mills_four_and_takes_a_milled_creature ... ok
+test otj::spells_cast_from_hand_excludes_a_cast_from_outside_the_hand ... ok
+test otj::spells_cast_from_hand_is_hidden_without_a_reader ... ok
+test otj::slickshot_show_off_plot_is_public_and_uses_no_stack ... ok
+test otj::spree_modes_are_chosen_once_and_resolve_together ... ok
+test otj::spree_spell_with_no_legal_target_left_does_not_resolve ... ok
+test otj::step_between_worlds_acts_on_the_accepting_player_only ... ok
+test otj::step_between_worlds_lets_an_empty_handed_player_accept ... ok
+test otj::steer_clear_checks_mount_as_cast_not_at_resolution ... ok
+test otj::step_between_worlds_lets_each_player_reset_their_hand ... ok
+test otj::stoic_sphinx_loses_hexproof_after_its_controller_casts_a_spell ... ok
+test otj::stop_cold_keeps_an_ability_gained_afterwards ... ok
+test otj::stop_cold_taps_and_strips_abilities ... ok
+test otj::stop_cold_keeps_the_permanent_tapped_through_its_controllers_untap ... ok
+test otj::take_for_a_ride_gains_control_untaps_and_hastes ... ok
+test otj::take_for_a_ride_has_flash_only_after_a_crime ... ok
+test otj::take_for_a_ride_targets_any_creature_and_throw_needs_both ... ok
+test otj::this_town_ain_t_big_enough::cannot_finish_without_a_target_when_only_the_discount_is_funded ... ok
+test otj::this_town_ain_t_big_enough::costs_full_price_when_targeting_only_their_permanent ... ok
+test otj::take_the_fall_shrinks_power_by_more_with_an_outlaw ... ok
+test otj::this_town_ain_t_big_enough::costs_three_less_when_targeting_your_own_permanent ... ok
+test otj::three_steps_ahead_copies_what_the_target_copies_and_its_entry_trigger_fires ... ok
+test otj::three_steps_ahead_draw_mode_loots_two ... ok
+test otj::throw_from_the_saddle_boosts_then_bites ... ok
+test otj::three_steps_ahead_with_every_target_illegal_does_nothing_even_for_the_untargeted_mode ... ok
+test otj::throw_from_the_saddle_puts_a_counter_on_a_mount ... ok
+test otj::throw_from_the_saddle_with_one_target_illegal_still_boosts_the_other ... ok
+test otj::thunder_lasso_attaches_when_it_enters ... ok
+test otj::thunder_lasso_attack_trigger_may_target_a_tapped_creature ... ok
+test otj::thunder_salvo_counts_countered_and_stacked_spells_and_copy_counts_original ... ok
+test otj::thunder_salvo_counts_other_spells_cast_this_turn ... ok
+test otj::thunder_salvo_locks_x_at_resolution_and_excludes_self ... ok
+test otj::trash_the_town_counters_trample_and_draw_trigger_on_one_creature ... ok
+test otj::treasure_dredger_pays_life_mana_and_taps_to_create_treasure ... ok
+test otj::trick_shot_deals_six_to_a_creature_and_two_to_another_token ... ok
+test otj::tinybones_the_pickpocket::combat_damage_casts_a_permanent_from_the_opponents_graveyard ... ok
+test otj::tumbleweed_rising_uses_greatest_power_and_dies_at_zero ... ok
+test otj::unfortunate_accident_destroys_and_makes_a_mercenary ... ok
+test otj::winds_of_abandon_overload_counts_every_creature_it_exiled ... ok
+
+test result: ok. 307 passed; 0 failed; 0 ignored; 0 measured; 784 filtered out; finished in 0.41s
+
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/b5d8d1-otj-4-outlaws/managym/src)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/b5d8d1-otj-4-outlaws/managym)
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/b5d8d1-otj-4-outlaws/managym/tests/support)
+    Finished `test` profile [optimized + debuginfo] target(s) in 2m 05s
+  Executable tests/conformance_tests.rs (target/debug/deps/conformance_tests-c298a71bf509cda8)
+  Executable tests/rules_tests.rs (target/debug/deps/rules_tests-f6cbbb8ccf60f83b)
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.08s
+     Running tests/conformance_tests.rs (target/debug/deps/conformance_tests-c298a71bf509cda8)
+
+running 6 tests
+test naming_catalog_matches_printed_names_and_fixture_back_faces ... ok
+test not_real_cards_match_registered_fixtures ... ok
+test prototype_conformance_rejects_wrong_alternative_values ... ok
+test token_text_accepts_only_the_matching_self_reference ... ok
+test whole_printing_keywords_belong_only_to_the_face_that_prints_them ... ok
+test every_registered_printed_face_matches_scryfall_text_and_keywords ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.04s
+     Running tests/rules_tests.rs (target/debug/deps/rules_tests-f6cbbb8ccf60f83b)
+
+running 6 tests
+test rules::cr_citations::cr_citations_read_lists_ranges_and_wrapped_comments ... ok
+test rules::cr_citations::cr_citations_reject_a_rule_that_moved ... ok
+test rules::cr_citations::cr_citations_are_valid ... ok
+test rules::mechanic_rulings_ledger::mechanic_rulings_reject_unknown_fields ... ok
+set  mechanic                  total  tested  ignored  needs out-of-scope
+dft  cycling                       3       3        0      0            0
+dft  energy                        8       0        0      0            8
+dft  exhaust                       3       3        0      0            0
+dft  saddle                        6       6        0      0            0
+dft  speed                         6       6        0      0            0
+ecl  behold                        4       4        0      0            0
+ecl  blight                        6       6        0      0            0
+ecl  changeling                    4       4        0      0            0
+ecl  convoke                       4       4        0      0            0
+ecl  evoke                         2       2        0      0            0
+ecl  kindred                       4       3        0      0            1
+ecl  transforming-dfc              8       7        0      0            1
+ecl  vivid                         2       2        0      0            0
+eoe  lander                        2       2        0      0            0
+eoe  landfall                      3       3        0      0            0
+eoe  shock-land                    2       2        0      0            0
+eoe  spacecraft-commander          1       0        0      0            1
+eoe  station                      14      14        0      0            0
+eoe  void                          2       2        0      0            0
+eoe  warp                          2       2        0      0            0
+fdn  damage-assignment-order       2       2        0      0            0
+fdn  flashback                     6       6        0      0            0
+fdn  food                          4       3        0      0            1
+fdn  gates                         2       2        0      0            0
+fdn  kicker                        6       6        0      0            0
+fdn  landfall                      3       3        0      0            0
+fdn  raid                          3       3        0      0            0
+fin  adventure                    12      12        0      0            0
+fin  flashback                     6       6        0      0            0
+fin  job-select                    4       4        0      0            0
+fin  kicker                        6       6        0      0            0
+fin  landfall                      3       3        0      0            0
+fin  meld                         11      10        0      0            1
+fin  saga-creatures                9       9        0      0            0
+fin  sagas-update                  1       1        0      0            0
+fin  tiered                        6       6        0      0            0
+fin  town                          1       1        0      0            0
+fin  transforming-dfc              9       8        0      0            1
+fra  empower-jace                  4       4        0      0            0
+fra  flashback                     6       6        0      0            0
+fra  heartwood                     1       1        0      0            0
+fra  prepare                      15      15        0      0            0
+hob  adventure                    12      12        0      0            0
+hob  amass                         6       5        0      1            0
+hob  hone                          3       3        0      0            0
+hob  landfall                      3       3        0      0            0
+hob  recruit                       1       1        0      0            0
+hob  storied                       6       6        0      0            0
+msh  connive                       3       3        0      0            0
+msh  infinity-symbol               3       3        0      0            0
+msh  modal-double-faced-cards     11       8        0      0            3
+msh  plan                          1       1        0      0            0
+msh  power-up                      3       3        0      0            0
+msh  teamwork                      7       6        0      0            1
+msh  vibranium                     2       0        0      0            2
+sos  converge                      5       5        0      0            0
+sos  flashback                     6       6        0      0            0
+sos  increment                     5       5        0      0            0
+sos  opus                          1       1        0      0            0
+sos  paradigm                      3       2        0      0            1
+sos  prepare                      15      15        0      0            0
+sos  repartee                      2       2        0      0            0
+spm  connive                       3       3        0      0            0
+spm  harness                       3       3        0      0            0
+spm  mayhem                        2       2        0      0            0
+spm  modal-double-faced-cards     11       8        0      0            3
+spm  modified                      3       3        0      0            0
+spm  web-slinging                  4       4        0      0            0
+tdm  behold                        4       4        0      0            0
+tdm  endure                        3       3        0      0            0
+tdm  flurry                        1       1        0      0            0
+tdm  harmonize                     7       7        0      0            0
+tdm  mobilize                      2       2        0      0            0
+tdm  omen                         10      10        0      0            0
+tdm  renew                         1       1        0      0            0
+tla  airbend                       5       5        0      0            0
+tla  clue                          2       2        0      0            0
+tla  earthbend                     6       6        0      0            0
+tla  exhaust                       3       3        0      0            0
+tla  firebending                   5       5        0      0            0
+tla  flashback                     6       6        0      0            0
+tla  food                          4       3        0      0            1
+tla  waterbend                     5       5        0      0            0
+tmt  class                         6       6        0      0            0
+tmt  disappear                     1       1        0      0            0
+tmt  food                          3       3        0      0            0
+tmt  mutagen                       2       2        0      0            0
+tmt  partner-character-select      7       0        0      0            7
+tmt  sneak                         3       3        0      0            0
+vow  blood                         4       4        0      0            0
+vow  cleave                        4       4        0      0            0
+vow  daybound-nightbound          12      10        0      0            2
+vow  disturb                       7       7        0      0            0
+vow  dual-land-cycle               1       1        0      0            0
+vow  exploit                       5       5        0      0            0
+vow  soulbond                      8       0        0      0            8
+vow  training                      2       2        0      0            0
+vow  transforming-dfc             11      11        0      0            0
+test rules::mechanic_rulings_ledger::mechanic_rulings_ledger_is_valid ... ok
+test rules::oracle_rulings_ledger::oracle_rulings_ledger_is_valid ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 549 filtered out; finished in 2.14s
+
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/b5d8d1-otj-4-outlaws/managym)
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/b5d8d1-otj-4-outlaws/managym/cards)
+    Finished `test` profile [optimized + debuginfo] target(s) in 14.17s
+  Executable unittests src/lib.rs (target/debug/deps/managym_cards-3e7a719cb0a7f5f0)
+  Executable tests/catalog.rs (target/debug/deps/catalog-d6d4c3c5f2ca802b)
+  Executable tests/observability.rs (target/debug/deps/observability-0d9ef6dc5b8d5568)
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.09s
+     Running tests/catalog.rs (target/debug/deps/catalog-d6d4c3c5f2ca802b)
+
+running 68 tests
+test data_format::copied_faces_match_their_cards ... ok
+test data_format::dungeon_validation_rejects_broken_paths_and_empty_programs ... ok
+test data_format::engine_doc_json_snippets_parse ... ok
+test data_format::prototype_profiles_share_the_printed_rules ... ok
+test definitions::a_target_spec_is_declared_once_on_its_first_reader ... ok
+test definitions::additional_cost_queries_match_the_printed_face ... ok
+test definitions::additional_life_payments_read_only_announced_x_but_ward_reads_at_resolution ... ok
+test definitions::announced_x_is_bound_only_for_cast_and_self_entry_checks ... ok
+test definitions::any_number_costs_have_one_supported_payment_per_face ... ok
+test definitions::any_zone_restrictions_target_activations_of_matching_sources ... ok
+test definitions::as_cast_conditions_are_only_in_spell_effects ... ok
+test definitions::authored_object_clauses_use_supported_zones ... ok
+test definitions::authored_predicates_only_read_source_where_available ... ok
+test definitions::authored_programs_set_only_fields_the_engine_reads ... ok
+test definitions::authored_target_reads_have_a_placement_authority ... ok
+test definitions::cast_window_accepts_only_costs_available_during_resolution ... ok
+test definitions::conditional_replacements_wrap_only_ambient_ones ... ok
+test definitions::cost_modification_builder_preserves_serialized_defaults_and_restrictions ... ok
+test definitions::cost_reduction_and_resolution_both_bind_the_source ... ok
+test definitions::cost_reduction_can_read_its_source_but_retained_cda_cannot ... ok
+test definitions::counter_prices_require_a_window_and_player_costs_name_your_counters ... ok
+test definitions::damage_from_the_resolving_source_omits_the_source_selector ... ok
+test definitions::every_authored_cost_modification_is_priced ... ok
+test definitions::every_authored_mana_ability_pays_inline ... ok
+test definitions::every_authored_subtype_has_a_category ... ok
+test definitions::every_block_restriction_has_a_nonempty_predicate ... ok
+test definitions::every_land_with_a_basic_land_type_has_a_mana_ability ... ok
+test data_format::data_files_are_canonical ... ok
+test definitions::exile_until_and_extra_turn_programs_get_the_effect_audit ... ok
+test definitions::generic_mana_requires_a_dynamic_resolution_value ... ok
+test definitions::every_multi_target_instruction_reads_all_its_targets ... ok
+test definitions::life_and_counter_triggers_read_no_x ... ok
+test definitions::modal_bullet_clause_index_must_fit_its_own_bullet ... ok
+test definitions::modal_trigger_cannot_read_targets_from_its_caller_or_another_mode ... ok
+test definitions::object_clause_zone_audit_checks_alternatives_and_entry_copies ... ok
+test definitions::only_zone_selections_store_the_predicate_without_its_source ... ok
+test definitions::own_player_zone_selectors_must_use_the_frame_free_variants ... ok
+test definitions::migrated_delayed_triggers_keep_their_v11_codes ... ok
+test definitions::rejects_a_move_under_the_default_controller ... ok
+test definitions::rejects_cost_modification_at_the_wrong_pricing_stage ... ok
+test definitions::rejects_hand_to_graveyard_move_discards ... ok
+test definitions::rejects_invalid_target_provenance ... ok
+test definitions::rejects_modes_headers_their_position_ignores ... ok
+test definitions::rejects_modification_without_a_layer_and_a_conditional_cda ... ok
+test definitions::rejects_nested_source_relation_in_sourceless_choice ... ok
+test definitions::rejects_source_relation_in_stored_loyalty_permission ... ok
+test definitions::target_conditions_and_trigger_bindings_require_their_placement_context ... ok
+test definitions::targeted_players_in_object_slots_use_the_object_target ... ok
+test definitions::the_check_rejects_a_resolution_only_intervening_if_and_while ... ok
+test definitions::player_has_modifications_carry_only_fixed_amounts ... ok
+test definitions::untargeted_exile_linked_owner_passes_the_target_audit ... ok
+test definitions::value_slots_report_unavailable_bindings_and_unknown_slots_at_their_json_pointers ... ok
+test definitions::tla_allocation_has_every_face_and_fixed_token_in_the_catalog ... ok
+test definitions::variable_counter_cost_preserves_source_json ... ok
+test scryfall::collations_are_well_formed ... ok
+test definitions::values_and_conditions_read_only_the_context_available_to_them ... ok
+test scryfall::every_card_key_names_its_set_and_is_unique ... ok
+test scryfall::every_printed_definition_has_a_well_formed_unique_scryfall_id ... ok
+test scryfall::every_token_key_is_a_unique_token_key ... ok
+test scryfall::every_vow_definition_is_in_the_vow_booster_pool ... ok
+test scryfall::fdn_booster_pool_combines_its_set_with_exactly_the_special_guests_sheet ... ok
+test scryfall::fra_booster_pool_combines_its_set_with_exactly_the_special_guests_sheet ... ok
+test scryfall::non_limited_products_and_unflagged_sets_have_no_booster_index ... ok
+test scryfall::rust_strings_matches_python_audit_corpus ... ok
+test scryfall::tla_booster_pool_combines_its_set_with_exactly_the_source_material_sheet ... ok
+test scryfall::unnamed_tokens_are_named_for_their_subtypes ... ok
+test scryfall::whole_bonus_sheets_are_indexed_under_their_host_sets ... ok
+test scryfall::every_admitted_card_is_named_in_its_definition_set_tests ... ok
+
+test result: ok. 68 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.57s
+
+     Running tests/observability.rs (target/debug/deps/observability-0d9ef6dc5b8d5568)
+
+running 123 tests
+test observability::a_color_sharing_alternative_cost_reaches_the_learning_tokens ... ok
+test observability::a_counter_put_this_turn_records_which_player_put_it ... ok
+test observability::a_creature_that_lost_its_abilities_differs ... ok
+test observability::a_later_record_has_a_later_order_than_an_earlier_one ... ok
+test observability::a_curse_on_the_viewer_differs_from_a_curse_on_the_opponent ... ok
+test observability::a_nonlegendary_record_clears_the_legend_rule_and_legendary_flag_together ... ok
+test observability::a_return_to_hand_kicker_reaches_the_learning_tokens_and_the_offer ... ok
+test observability::a_spent_exhaust_ability_differs_from_an_unused_one ... ok
+test observability::a_possible_world_keeps_a_pending_combat_damage_assignment ... ok
+test observability::a_station_tap_reaches_the_stack_frame_and_the_definition_tokens ... ok
+test observability::a_token_copy_reaches_copy_and_exceptions_for_both_viewers ... ok
+test observability::a_toph_granted_land_sets_the_permanents_land_and_granted_flags ... ok
+test observability::a_waiting_high_tide_is_observed_by_both_viewers_until_cleanup ... ok
+test observability::a_ward_paid_in_life_is_a_program_on_its_permanent ... ok
+test observability::a_waiting_delayed_trigger_is_observed_until_it_fires_or_expires ... ok
+test observability::activation_timing_reaches_the_activated_ability_tokens ... ok
+test observability::adventure_learning_tokens_encode_damage_without_printed_identity ... ok
+test observability::an_intervening_if_reaches_the_learning_tokens ... ok
+test observability::an_uncopiable_ability_reaches_the_activated_ability_tokens ... ok
+test observability::airbend_permission_reaches_both_viewers ... ok
+test observability::announced_x_offers_carry_their_value ... ok
+test observability::announced_x_reaches_the_stack_row ... ok
+test observability::attacking_creatures_differ_from_idle_ones ... ok
+test observability::blocking_one_attacker_differs_from_blocking_another ... ok
+test observability::bargain_and_forage_sacrifices_reach_the_stack_frame ... ok
+test observability::cant_be_blocked_if_removes_blocks_from_the_action_space ... ok
+test observability::card_rows_off_the_battlefield_read_the_printed_card ... ok
+test observability::changeling_is_a_keyword_fact_for_both_viewers ... ok
+test observability::cast_receipt_reaches_the_stack_frame_only_when_a_rule_reads_it ... ok
+test observability::counted_bonuses_read_counters_on_the_source ... ok
+test observability::combat_damage_amounts_carry_their_value_and_focus_attacker_and_blocker ... ok
+test observability::counter_and_creation_replacements_reach_learning_tokens ... ok
+test observability::creature_death_counts_for_the_departing_controller_in_either_view ... ok
+test observability::counter_costs_state_and_untap_triggers_and_counter_counts_reach_the_tokens ... ok
+test observability::daybound_and_nightbound_are_keyword_facts_for_both_viewers ... ok
+test observability::delayed_lifetime_reaches_tokens_independently ... ok
+test observability::drake_hatcher_catalog_tokens_bind_damage_and_price_the_drake ... ok
+test observability::each_added_subtype_reaches_the_permanent ... ok
+test observability::dromokas_command_shield_names_the_targeted_spell_for_both_viewers ... ok
+test observability::entry_choice_is_public_in_permanent_facts_and_printed_rules ... ok
+test observability::entry_scopes_encode_whose_permanents_enter_tapped ... ok
+test observability::equipment_on_one_creature_differs_from_equipment_on_another ... ok
+test observability::every_condition_reaches_the_learning_tokens ... ok
+test observability::every_continuous_effect_variant_reaches_the_learning_tokens ... ok
+test observability::each_modification_reaches_a_shared_effect_row_with_its_duration_and_order ... ok
+test observability::every_delayed_trigger_event_has_its_own_viewer_code ... ok
+test observability::every_counter_kind_is_visible_on_the_affected_permanent ... ok
+test observability::every_object_and_player_selector_reaches_the_learning_tokens ... ok
+test observability::every_effect_variant_reaches_the_learning_tokens ... ok
+test observability::every_permanent_and_player_field_names_where_it_is_seen ... ok
+test observability::every_static_and_cost_variant_covers_the_cost_modification_parts ... ok
+test observability::every_static_and_cost_variant_reaches_the_learning_tokens ... ok
+test observability::every_target_relation_reaches_the_learning_tokens ... ok
+test observability::every_static_and_cost_variant_names_a_real_card_and_its_behavior_test ... ok
+test observability::every_trigger_condition_and_ability_reaches_the_learning_tokens ... ok
+test observability::every_trigger_event_parameter_reaches_the_learning_tokens ... ok
+test observability::every_triggered_mana_output_and_actor_reaches_the_learning_tokens ... ok
+test observability::felling_blow_catalog_tokens_describe_both_instructions ... ok
+test observability::foretold_and_hand_cards_never_reach_the_opponent ... ok
+test observability::foretold_card_and_permission_reach_only_the_owner ... ok
+test observability::foundations_piles_and_target_divisions_are_in_the_card_programs ... ok
+test observability::foundations_replacement_programs_identify_their_subject_and_amount ... ok
+test observability::granted_firebending_reaches_the_permanent_and_shared_effect ... ok
+test observability::graveyard_replacements_encode_the_mover_destination_and_reveal_instruction ... ok
+test observability::hand_only_lock_reaches_both_viewers ... ok
+test observability::help_paying_a_mana_cost_reaches_the_stack_frame_by_keyword ... ok
+test observability::honest_work_marks_set_characteristics_and_joins_the_aura_to_its_host ... ok
+test observability::kept_red_mana_and_no_hand_size_apply_only_to_the_affected_player ... ok
+test observability::layered_card_fields_read_characteristics_on_the_battlefield ... ok
+test observability::every_token_is_referenced_by_its_creator_and_observed_with_its_characteristics ... ok
+test observability::library_knowledge_positions_reach_their_named_rows ... ok
+test observability::library_order_and_any_target_are_distinct_learning_rules ... ok
+test observability::learning_tokens_never_carry_names_or_printed_text ... ok
+test observability::life_mana_turn_schedule_and_history_stay_with_their_player ... ok
+test observability::lo_and_li_grant_lifelink_to_a_lesson_on_the_stack ... ok
+test observability::lunar_insight_catalog_tokens_describe_its_draw_amount ... ok
+test observability::maximum_hand_size_effect_program_distinguishes_setting_and_adjustment ... ok
+test observability::mazes_end_exposes_its_distinct_name_threshold_and_win_instruction ... ok
+test observability::merchant_counted_tap_cost_reaches_learning_tokens ... ok
+test observability::moment_of_reckoning_reoffers_the_same_mode_under_trivial_skipping ... ok
+test observability::no_maximum_hand_size_keeps_the_hand_through_cleanup ... ok
+test observability::object_clause_tokens_match_across_targets_choices_batches_and_copies ... ok
+test observability::object_replacements_project_whose_in_printed_programs ... ok
+test observability::off_battlefield_cda_power_reaches_the_card_and_learning_tokens ... ok
+test observability::opponent_hidden_cards_do_not_reach_the_viewer ... ok
+test observability::paranormal_analyst_catalog_tokens_move_the_remembered_card ... ok
+test observability::party_thrasher_exposes_the_origin_of_its_convoke_grant ... ok
+test observability::pawprint_choice_in_progress_shows_chosen_modes_and_remaining_budget ... ok
+test observability::payment_contributions_reach_the_stack_frame_as_references ... ok
+test observability::permanent_status_reaches_both_viewers ... ok
+test observability::phased_out_prepared_designation_reaches_observation ... ok
+test observability::player_control_card_costs_and_trigger_threshold_reach_learning_tokens ... ok
+test observability::player_protection_records_share_the_permanent_grants_program ... ok
+test observability::poison_counters_join_the_affected_player_for_both_viewers ... ok
+test observability::pooled_mana_classes_are_programs_on_their_player ... ok
+test observability::pooled_mana_expiry_preserves_totals_beyond_one_class_capacity ... ok
+test observability::power_batch_catalog_tokens_distinguish_source_target_and_total ... ok
+test observability::printed_and_granted_keywords_reach_the_viewer_and_learning_tokens ... ok
+test observability::qualified_abilities_and_player_hexproof_reach_both_viewers ... ok
+test observability::random_selection_and_random_bottom_order_are_distinct_learning_rules ... ok
+test observability::release_and_lita_tokens_preserve_identity_and_expose_their_rules ... ok
+test observability::restricted_mana_is_encoded_by_spending_subtype ... ok
+test observability::season_of_the_bold_waiting_trigger_frame_moves_from_next_turn_to_this_turn ... ok
+test observability::secret_of_bloodbending_control_reaches_tokens_and_continuation_frames ... ok
+test observability::self_entry_adds_to_the_learning_tokens_for_another_nontoken_cat ... ok
+test observability::life_lost_this_way_survives_a_private_choice_and_its_child_scope ... ok
+test observability::set_name_and_set_creature_types_reach_the_viewer_independently ... ok
+test observability::shroud_is_a_keyword_fact_and_learning_token_for_both_viewers ... ok
+test observability::stack_x_one_and_three_differ ... ok
+test observability::target_clause_fields_reach_the_learning_vocabulary ... ok
+test observability::thrun_cant_be_targeted_by_reaches_both_viewers ... ok
+test observability::tiered_prices_reach_the_learning_tokens ... ok
+test observability::spend_riders_reach_the_pool_program_and_the_cast_receipt ... ok
+test observability::trigger_program_projects_legacy_effect_lists_and_named_modal_rules ... ok
+test observability::transforms_and_scheduled_combat_restrictions_reach_the_viewer ... ok
+test observability::turn_number_and_seat_reach_the_player_rows ... ok
+test observability::true_name_nemesis_names_the_chosen_seat_for_both_viewers ... ok
+test observability::urzas_saga_catalog_tokens_include_both_printed_search_costs ... ok
+test observability::turn_state_records_life_spells_graveyard_entries_and_restricted_mana ... ok
+test observability::vines_of_vastwood_names_the_casters_opponents_for_both_viewers ... ok
+test observability::wedding_ring_event_player_conditions_reach_learning_tokens ... ok
+test observability::woe_selector_target_and_attack_shapes_reach_the_learning_tokens ... ok
+test observability::visible_statics_and_costs_change_the_ogres_characteristics ... ok
+
+test result: ok. 123 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.52s
+
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.03s
+     Running unittests src/lib.rs (target/debug/deps/managym_cards-3e7a719cb0a7f5f0)
+
+running 4 tests
+test printings::tests::printing_records_accept_union_merge_order ... ok
+test printings::tests::printing_records_reject_duplicate_definition_keys - should panic ... ok
+test printings::tests::printing_records_reject_duplicate_oracle_ids_across_sets - should panic ... ok
+test printings::tests::printing_records_cover_the_catalog_and_all_shards ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+🍹 Building a mixed python/rust project
+🐍 Found CPython 3.13 at /Users/jack/.lf/workspaces/manabot-02381722/b5d8d1-otj-4-outlaws/.venv/bin/python3
+🔗 Found pyo3 bindings
+📡 Using build options features, bindings from pyproject.toml
+💻 Using `MACOSX_DEPLOYMENT_TARGET=11.0` for aarch64-apple-darwin by default
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/b5d8d1-otj-4-outlaws/managym/src)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/b5d8d1-otj-4-outlaws/managym)
+    Finished `release` profile [optimized] target(s) in 2m 42s
+📦 Including files matching "managym/arena_ids.json"
+📦 Including files matching "managym/academy/site/**/*"
+📦 Built wheel for CPython 3.13 to /Users/jack/.lf/workspaces/manabot-02381722/b5d8d1-otj-4-outlaws/.cache/managym-extension-dknmfdo4/managym-0.4.1-cp313-cp313-macosx_11_0_arm64.whl
+........................................................................ [ 81%]
+................                                                         [100%]
+88 passed in 4.50s
+
+## vow — Innistrad: Crimson Vow
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Paper | vow | 267 | requires --bulk | requires --bulk | 267 | 267 | 267 | 0 |
+| Limited (collation) | vow-boosters | 267 | requires --bulk | requires --bulk | 267 | 267 | 267 | 0 |
+
+## fdn — Foundations
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Standard | fdn | 512 | requires --bulk | requires --bulk | 512 | 512 | 512 | 0 |
+| Limited (collation) | fdn-boosters | 281 | requires --bulk | requires --bulk | 281 | 281 | 281 | 0 |
+
+## tla — Avatar: The Last Airbender
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Standard | tla | 279 | requires --bulk | requires --bulk | 279 | 279 | 279 | 0 |
+| Limited (collation) | tla-boosters | 342 | requires --bulk | requires --bulk | 342 | 342 | 342 | 0 |
+
+## fra — Reality Fracture
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Standard | fra | 280 | requires --bulk | requires --bulk | 280 | 280 | 280 | 0 |
+| Limited (collation) | fra-boosters | 290 | requires --bulk | requires --bulk | 290 | 290 | 290 | 0 |
+
+## hob — The Hobbit
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Standard | hob | 188 | requires --bulk | requires --bulk | 188 | 188 | 188 | 0 |
+| Limited (collation) | hob-boosters | 188 | requires --bulk | requires --bulk | 188 | 188 | 188 | 0 |
+
+## msh — Marvel Super Heroes
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Standard | msh | 276 | requires --bulk | requires --bulk | 276 | 276 | 276 | 0 |
+| Limited (collation) | msh-boosters | 334 | requires --bulk | requires --bulk | 334 | 334 | 334 | 0 |
+
+## sos — Secrets of Strixhaven
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Standard | sos | 266 | requires --bulk | requires --bulk | 266 | 266 | 266 | 0 |
+| Limited (collation) | sos-boosters | 342 | requires --bulk | requires --bulk | 342 | 342 | 342 | 0 |
+
+## spm — Marvel's Spider-Man
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Standard | spm | 188 | requires --bulk | requires --bulk | 188 | 188 | 188 | 0 |
+| Limited (collation) | spm-boosters | 227 | requires --bulk | requires --bulk | 227 | 227 | 227 | 0 |
+
+## tmt — Teenage Mutant Ninja Turtles
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Standard | tmt | 190 | requires --bulk | requires --bulk | 190 | 190 | 190 | 0 |
+| Limited (collation) | tmt-boosters | 210 | requires --bulk | requires --bulk | 210 | 210 | 210 | 0 |
+
+## ecl — Lorwyn Eclipsed
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Standard | ecl | 268 | requires --bulk | requires --bulk | 268 | 268 | 268 | 0 |
+| Limited (collation) | ecl-boosters | 288 | requires --bulk | requires --bulk | 288 | 288 | 288 | 0 |
+
+## trk — Star Trek
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Standard | trk | 306 | requires --bulk | requires --bulk | 306 | 306 | 306 | 0 |
+| Limited (collation) | trk-boosters | 336 | requires --bulk | requires --bulk | 336 | 336 | 336 | 0 |
+
+## eoe — Edge of Eternities
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Standard | eoe | 261 | requires --bulk | requires --bulk | 261 | 261 | 261 | 0 |
+| Limited (collation) | eoe-boosters | 316 | requires --bulk | requires --bulk | 316 | 316 | 316 | 0 |
+
+## dft — Aetherdrift
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Standard | dft | 271 | requires --bulk | requires --bulk | 271 | 271 | 271 | 0 |
+| Limited (collation) | dft-boosters | 281 | requires --bulk | requires --bulk | 281 | 281 | 281 | 0 |
+
+## fin — Final Fantasy
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Standard | fin | 305 | requires --bulk | requires --bulk | 304 | 304 | 304 | 1 |
+| Limited (collation) | fin-boosters | 357 | requires --bulk | requires --bulk | 357 | 357 | 357 | 0 |
+
+## tdm — Tarkir: Dragonstorm
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Standard | tdm | 270 | requires --bulk | requires --bulk | 270 | 270 | 270 | 0 |
+| Limited (collation) | tdm-boosters | 281 | requires --bulk | requires --bulk | 281 | 281 | 281 | 0 |
+
+## Ownership
+
+| Stage | First owner | Identities | Net additions |
+|---|---|---|---|
+| Admitted | main | requires --bulk | — |
+| VOW | vow | 267 | 0 |
+| VOW | vow-boosters | 267 | 0 |
+| Stage 1 | fdn | 512 | 0 |
+| Stage 1 | fdn-boosters | 281 | 0 |
+| Stage 1 | tla | 279 | 0 |
+| Stage 1 | tla-boosters | 342 | 0 |
+| Stage 1 | fra | 280 | 0 |
+| Stage 1 | fra-boosters | 290 | 0 |
+| Stage 1 | hob | 188 | 0 |
+| Stage 1 | hob-boosters | 188 | 0 |
+| Stage 1 | msh | 276 | 0 |
+| Stage 1 | msh-boosters | 334 | 0 |
+| Stage 1 | sos | 266 | 0 |
+| Stage 1 | sos-boosters | 342 | 0 |
+| Stage 1 | spm | 188 | 0 |
+| Stage 1 | spm-boosters | 227 | 0 |
+| Stage 1 | tmt | 190 | 0 |
+| Stage 1 | tmt-boosters | 210 | 0 |
+| Stage 1 | ecl | 268 | 0 |
+| Stage 1 | ecl-boosters | 288 | 0 |
+| Stage 1 | trk | 306 | 0 |
+| Stage 1 | trk-boosters | 336 | 0 |
+| Stage 1 | eoe | 261 | 0 |
+| Stage 1 | eoe-boosters | 316 | 0 |
+| Stage 1 | dft | 271 | 0 |
+| Stage 1 | dft-boosters | 281 | 0 |
+| Stage 1 | fin | 305 | 1 |
+| Stage 1 | fin-boosters | 357 | 0 |
+| Stage 1 | tdm | 270 | 0 |
+| Stage 1 | tdm-boosters | 281 | 0 |
+| Stage 2 | elemental | 401 | 0 |
+| Stage 2 | crucible | 250 | 0 |
+| Stage 2 | cube-staples | 1711 | 2 |
+| Stage 2 | gaelaria | 511 | 0 |
+
+## Arena buckets
+
+requires --bulk
+
+## Trophy corpus status (informational)
+
+- missing_trophy_corpus: trk — missing experiments/data/trk/corpus-v1/source.json, experiments/data/trk/corpus-v1/games.csv.gz, experiments/data/trk/corpus-v1/corpus.json, experiments/data/trk/pools-v1/corpus.json
+
+## Batch (.lf/scratch/batch.tsv)
+
+| Slice | Assigned | Printed | Eligible | Ready | Blocked |
+|---|---|---|---|---|---|
+| slice-1-composing-sorceries | 11 | 11 | 11 | 11 | 0 |
+| slice-2-plot-and-spree-composing | 11 | 11 | 11 | 11 | 0 |
+| slice-3-entry-attach-and-exile-face-down | 2 | 2 | 2 | 2 | 0 |
+
+## Problems
+
+None
+rulings snapshot: 2026-12-29T10:00:32.606+00:00
+scope: otj (137 cards: 113 with 628 rulings, 24 with none)
+ledger rows: 580 tested, 0 ignored, 1 needs, 47 out-of-scope
+missing rulings: 0
+missing zero-ruling cards: 0
+stale rows: 0
+index: 236 columns (4307 questions) since 2021-01-01
+in-scope mined: 70 (tested 66, blocked 1, out-of-scope 3)
+overlays: superseded 1, disagreement 0, ignored divergences 0
+superseded: tested 1, blocked 0, out-of-scope 0
+missing ledger rows: 0
+stale ledger rows: 0
+....................                                                     [100%]
+20 passed, 234 deselected in 2.39s
+.....                                                                    [100%]
+5 passed in 0.05s

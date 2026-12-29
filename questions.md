@@ -1,0 +1,1 @@
+For compress, the task-specific mini-heart single-job lock sequence takes precedence over the generic two-job default. Printing and Scryfall source records were unchanged, so the previous refresh stands.

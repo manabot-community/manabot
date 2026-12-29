@@ -230,21 +230,15 @@ Deleted symbols: none.
 
 ## Review targets
 
-Built review pass 2 on `f2074abd6`. All six pass-1 review targets landed and all Rust checks + coverage/rulings/judge-QA/public-API checks pass, but two fixes introduced since pass 1 left two concrete blocking regressions:
+None open — built review pass 3 on `3946625b8` (merged with `origin/main` `6424518b9` at `e99d4b0a7`): all three pass-2 targets are **met**, no new concepts or rules types were added since pass 2 (concept-review page skipped per skill rule), and all cross-consumer checks pass:
 
-1. **Fix `test_every_native_continuation_stage_is_admitted` failure (`managym/src/decision_context.rs:1157-1164`):**
-   - Full `uv run --extra dev python -m pytest tests/semantic/test_text_observation.py` fails 1/352 because `("attach_on_entry", if ...)` does not match the static stage check regex in `tests/semantic/test_text_observation.py:240`.
-   - Split `Decision::AttachOnEntry` into two guarded literal match arms matching `Decision::ChooseEntryValue` directly above it:
-     - `Decision::AttachOnEntry { aura, .. } if self.state.entry_object(*aura).has_subtype("Aura") => ("attach_on_entry", "Choose what the Aura enters attached to.")`
-     - `Decision::AttachOnEntry { .. } => ("attach_on_entry", "Choose what the Equipment enters attached to.")`
-2. **Fix double `PermanentAttached` event and spurious timestamp renewal when a Reconfigure Equipment enters attached (`managym/src/flow/zones.rs:1858-1895`):**
-   - Calling `self.attach(id, AttachmentTarget::Permanent(host_object))` on entry emits `PermanentAttached` at `resolution.rs:9251` (and renews timestamp / detaches), and then `zones.rs:1892` calls `self.emit_permanent_attached(id, host)` a second time because `entered_attached_to` is still `Some(...)`.
-   - Set `permanent.attached_to = entered_attached_to;` and apply CR 702.151b's `WhileAttached` `Modification::RemoveTypes(vec![CardType::Creature])` via a shared helper (shared with `resolution.rs::attach`) instead of calling `self.attach` on entry, so `zones.rs:1892` emits `PermanentAttached` exactly once and keeps the entry timestamp.
-   - Extend `one_last_job_attaches_a_reconfigure_equipment_as_a_non_creature` (or add a focused engine test) to assert `PermanentAttached` is emitted once (not twice) when `Lion Sash` enters attached.
-3. **Final polish & rebuild on the resulting commit:**
-   - Update `otj.shifting_grift` `b6645fda9972`'s `summary` in `managym/tests/fixtures/oracle_rulings/otj.jsonl` from the old out-of-scope note (`"Exchanging control without controlling a target needs a third player."`) to `"You don't have to control any of the target permanents."`
-   - Strengthen `jailbreak_scheme_top_choice_puts_the_card_on_top` (`managym/cards/tests/cards/otj.rs:6286`) to assert the card is actually at the top of the owner's library (not merely `ZoneType::Library`).
-   - Rebuild the native Python extension (`uv run python scripts/build_managym_extension.py` under the ordered locks + `CARGO_BUILD_JOBS=1`), verify `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`, re-run affected Rust tests (`n_r otj::`, `managym-engine --lib -- one_last_job`, `rules_tests -- oracle_rulings`), and re-run the **unfiltered** Python handoff suite (`uv run --extra dev python -m pytest tests/infra/test_check_scryfall.py tests/infra/test_card_coverage_audit.py tests/semantic/test_text_observation.py tests/model/test_input_readings.py tests/model/test_admission.py tests/model/test_pinned_pilot.py -q`).
+1. **`test_every_native_continuation_stage_is_admitted` (`managym/src/decision_context.rs:1157-1164`) — Met:** split `Decision::AttachOnEntry` into two guarded literal match arms (`Aura` / `Equipment`); unfiltered `pytest tests/infra/test_check_scryfall.py tests/infra/test_card_coverage_audit.py tests/semantic/test_text_observation.py tests/model/test_input_readings.py tests/model/test_admission.py tests/model/test_pinned_pilot.py -q` passes **352/352**.
+2. **Single `PermanentAttached` event on Reconfigure Equipment entry (`managym/src/flow/zones.rs:1858-1864`, `managym/src/flow/resolution.rs:9232-9262`) — Met:** extracted shared `apply_reconfigured_noncreature` helper; entry sets `permanent.attached_to` and emits `PermanentAttached` once without renewing the entry timestamp; `one_last_job_attaches_a_reconfigure_equipment_as_a_non_creature` verifies a single `BecomesAttached` trigger (`s.assert_life(0, 21)`).
+3. **Final polish, rebuild & cross-consumer handoff checks on `3946625b8` — Met:**
+   - `otj.shifting_grift` `b6645fda9972` summary updated in `managym/tests/fixtures/oracle_rulings/otj.jsonl`; `jailbreak_scheme_top_choice_puts_the_card_on_top` asserts `library_top(&s, 1)` is `"Craw Wurm"`.
+   - `coverage.py report --batch .lf/scratch/batch.tsv` (24/24 Ready, 0 Blocked, Problems: None), `rulings_census.py --set otj` (137 cards, 580 tested / 0 ignored / 1 pre-existing needs / 47 out-of-scope / 0 missing / 0 stale), `judge_qa_census.py check` (0 missing / 0 stale), `public_api.py check` (matches `tests/public_api.json`), `cargo fmt --check`, and `cargo clippy --workspace --all-targets` all exit 0.
+   - Rust tests pass: `n_r otj::` (309/309), `catalog` (68/68), `observability` (123/123), `printings::` (4/4), `conformance_tests` (6/6), `rules_tests` (`oracle_rulings` 1/1, `mechanic_rulings` 2/2, `cr_citations` 3/3), `managym-engine --lib` (`binding_negotiation` 1/1, `one_last_job` 1/1, `state_edit` 29/29).
+   - Deferred to CI: `scripts/card_tests.py` (requires `cargo-nextest`, unavailable locally); `tests/model/test_effect_vocabulary.py` (not present in repo).
 
 ## Deferred findings
 
@@ -265,3 +259,9 @@ Built review pass 2 on `f2074abd6`. All six pass-1 review targets landed and all
 - Pass 15: One Last Job protection-from-white witness committed (one_last_job 3/3). Still owed: Reconfigure creature-Equipment + AttachOnEntry-suspended visibility witnesses; (4) ledger rows (Shifting Grift b6645fda9972) + card witnesses (Take for a Ride FlashIf, Throw Mount, Full Steam Ahead block limit, Plan the Heist, Tumbleweed P/T stability) — some exist at otj.rs ~5284-5440, strengthen/verify; (5) handoff checks.
 - Pass 16: Shifting Grift ledger row flipped to tested; Tumbleweed/Dance P/T stability strengthened (pass). Still owed: Reconfigure + suspended AttachOnEntry visibility witnesses; handoff checks.
 - Pass 17: Reconfigure/Full Steam/Take for a Ride/Throw witnesses + AttachOnEntry visibility witness committed; fixed Reconfigure Equipment entering attached (zones.rs). Handoff checks all pass; deferred: scripts/card_tests.py (no nextest), tests/model/test_effect_vocabulary.py (file absent). Annie Joins Up 'needs' ledger row is pre-existing, not in batch.
+
+## Compress handoff
+
+Shared entry host selection and suppression in enter_attached_choice. Combined the Jailbreak Scheme and Insatiable Avarice tests with their existing scenarios. The tests verify both library ends by identity, mandatory search and token size after a real increase in maximum power. Preserved ruling witness names.
+
+Current source checks recorded in compress.log and compress.sh under both ordered locks and one build job. Passed 46 engine tests including state_edit, aura, attach and both policy cases, 307 OTJ, 6 conformance, 6 rules (Oracle, mechanic and CR), 68 catalog, 123 observability and 4 printing tests. Rebuilt the extension. Passed 88 Scryfall and coverage checks, 20 text checks and 5 input readings. Batch 24/24 printed, eligible and ready. OTJ snapshot 2026-12-29T10:00:32.606+00:00 has 580 tested, 0 ignored, 47 out of scope and 1 pre-existing needs (Annie Joins Up). No missing or stale rulings or judge rows. git diff --check passed.
