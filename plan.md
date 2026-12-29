@@ -333,3 +333,8 @@ _(Populated by `card-implement`, `card-review`, and `compress` with tested commi
 ## Pass 9 log
 - Fugitive Codebreaker authored (31/32). `CostSubject::ThisDisguise` priced in `Game::turn_up_mana_costs` via `price_special_action` (now `pub(super)`); manifest/cloak mana-cost turn-up is unmodified. 3/3 in `mod fugitive_codebreaker_disguise_cost` (own instants/sorceries only; {R} floor holds). Not yet tested: cloaked Codebreaker, Dress Down ability loss. `cargo fmt` also reformatted triggers.rs/mkm.rs.
 - Remaining: Incinerator of the Guilty (CollectEvidenceX; largest), open witnesses, handoff checks.
+
+## Pass 10 log
+- Incinerator of the Guilty authored (32/32 authored): `PaymentCost::CollectEvidenceX`, `Decision::ChoosePaymentX.evidence` (u8 bounds kept; X capped at 255 — assumption), resolution opens evidence X offer 0..=graveyard MV, choosing X pays `CostComponent::CollectEvidence{min_value:X}` then runs `WhenYouDo`. Policy ask_text + decision_context hint wired. 4 tests pass (`mkm::incinerator_of_the_guilty`).
+- Deliberately NOT built: `KeywordAction::CollectEvidence`/`GameEvent::CollectedEvidence` (no card in batch triggers on it; plan item dropped).
+- Remaining: open witnesses (Courier unblockable, Strider 2nd activation, Dronesmith V11, Hedge untap, Glint fizzle, Tail extra land, Watchdog, Codebreaker cloak/Dress Down/empty-hand draw, Maskmaker face_down regression, Incinerator LKI), ruling witnesses, handoff checks (coverage report, rulings census, refresh_card_fixture, judge_qa_census, fmt/clippy, wider mkm:: run, policy_input tests for ChoosePaymentX evidence).
