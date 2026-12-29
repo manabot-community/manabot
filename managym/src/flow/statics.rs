@@ -4050,10 +4050,15 @@ impl Game {
                 ).unwrap_or(false))
             }
             Condition::Moved => frame.is_some_and(|frame| !frame.results().moved.is_empty()),
-            Condition::MovedMatching { whose, predicate } => frame.is_some_and(|frame| {
+            Condition::MovedMatching {
+                whose,
+                another,
+                predicate,
+            } => frame.is_some_and(|frame| {
                 frame
                     .results().moved_from
                     .iter()
+                    .filter(|departure| !(*another && Some(departure.object) == source))
                     .filter_map(|departure| self.object_lki(departure.object))
                     .any(|lki| {
                         whose.matches(controller, lki.controller, || Some(lki.owner))

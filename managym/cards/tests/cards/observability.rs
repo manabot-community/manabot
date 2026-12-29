@@ -2532,6 +2532,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::CardsThisWayMatch(CardPredicate::creature()),
         Condition::MovedMatching {
             whose: Default::default(),
+            another: true,
             predicate: CardPredicate::creature(),
         },
         Condition::ObjectsShareColor {

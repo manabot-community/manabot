@@ -1544,6 +1544,9 @@ pub enum Condition {
     MovedMatching {
         #[serde(default, skip_serializing_if = "Whose::is_any")]
         whose: Whose,
+        /// "Another" excludes the source's exact object (CR 400.7).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        another: bool,
         #[serde(default, skip_serializing_if = "CardPredicate::is_default")]
         predicate: CardPredicate,
     },
@@ -2352,9 +2355,19 @@ impl Condition {
                     needs
                 }
             }
-            Self::MovedMatching { predicate, .. }
-            | Self::TargetCardExiled(predicate)
-            | Self::CardsThisWayMatch(predicate) => Needs::FRAME.union(Needs::predicate(predicate)),
+            Self::MovedMatching {
+                another, predicate, ..
+            } => {
+                let needs = Needs::FRAME.union(Needs::predicate(predicate));
+                if *another {
+                    needs.union(Needs::SOURCE)
+                } else {
+                    needs
+                }
+            }
+            Self::TargetCardExiled(predicate) | Self::CardsThisWayMatch(predicate) => {
+                Needs::FRAME.union(Needs::predicate(predicate))
+            }
             Self::AllTargetsLegal
             | Self::Moved
             | Self::WonFlip

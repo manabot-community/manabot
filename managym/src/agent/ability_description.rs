@@ -2083,7 +2083,11 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::TriggeringMatches(predicate) => {
             format!("it was {}", predicate_description(predicate, "permanent"))
         }
-        Condition::MovedMatching { whose, predicate } => {
+        Condition::MovedMatching {
+            whose,
+            another,
+            predicate,
+        } => {
             let whose = if whose.is_any() {
                 ""
             } else if *whose == Whose::controlled_by(Actor::You) {
@@ -2091,10 +2095,13 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             } else {
                 " of that player"
             };
-            format!(
-                "{}{whose} was moved this way",
-                with_indefinite_article(&predicate_description(predicate, "permanent"))
-            )
+            let described = predicate_description(predicate, "permanent");
+            let described = if *another {
+                format!("another {described}")
+            } else {
+                with_indefinite_article(&described)
+            };
+            format!("{described}{whose} was moved this way")
         }
         Condition::CardsThisWayMatch(predicate) => format!(
             "the cards found this way include a {}",

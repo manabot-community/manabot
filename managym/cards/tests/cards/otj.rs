@@ -3354,3 +3354,75 @@ fn mobile_homestead_puts_a_top_land_onto_the_battlefield_when_it_attacks() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), lands + 1);
 }
+
+/// Arid Archway returns a land you control; returning another Desert
+/// surveils 1 (CR 608.2h), returning a non-Desert land or itself does not.
+#[test]
+fn arid_archway_surveils_only_when_another_desert_returns() {
+    for (returned, surveils) in [
+        ("Abraded Bluffs", true),
+        ("Arid Archway", false),
+        ("Forest", false),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Arid Archway", "Abraded Bluffs", "Forest"]);
+        let other = s.force_permanent_on_battlefield(
+            0,
+            if returned == "Forest" {
+                "Forest"
+            } else {
+                "Abraded Bluffs"
+            },
+        );
+        let archway = crate::support::inspect::library_card(&s, 0, "Arid Archway");
+        crate::support::game::move_card(&mut s, archway, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        while s.action_space().kind == ActionSpaceKind::Priority
+            && !s.game().state.stack_objects.is_empty()
+        {
+            s.pass_priority();
+        }
+        let chosen = if returned == "Arid Archway" {
+            now(&s, archway)
+        } else {
+            crate::support::inspect::card_of(&s, other)
+        };
+        select_card(&mut s, chosen);
+        if surveils {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, now(&s, chosen)),
+            Some(ZoneType::Hand),
+            "{returned}"
+        );
+    }
+}
+
+/// Bandit's Haul gains a loot counter on the first crime each turn only, and
+/// pays two counters plus {2} to draw.
+#[test]
+fn bandit_s_haul_collects_loot_and_draws_for_two() {
+    use crate::support::{game::set_counters, inspect::counters_of, play::pay_rest};
+    use managym::state::permanent::CounterKind::Loot;
+    let mut s = five_color_setup(&["Bandit's Haul", "Shock"]);
+    let haul = s.force_permanent_on_battlefield(0, "Bandit's Haul");
+    for _ in 0..2 {
+        s.set_player_mana_pool(0, "R");
+        let id = force_new_card_in_hand(&mut s, 0, "Shock");
+        cast_card(&mut s, id);
+        target(&mut s, &[Target::Player(PlayerId(1))]);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, haul, Loot), 1, "once each turn");
+    }
+    set_counters(&mut s, haul, Loot, 2);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, haul, 1);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    assert_eq!(counters_of(&s, haul, Loot), 0);
+}
