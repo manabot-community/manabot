@@ -3355,6 +3355,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Lyra, Tolarian Archangel",
             "Mana Drain",
             "Mana Sculpt",
+            "Mistway Spy",
             "Mysterio, Master of Illusion",
             "Necromancy",
             "Okoye, Mighty and Adored",

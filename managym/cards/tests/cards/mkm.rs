@@ -11508,3 +11508,298 @@ mod karlov_creatures_part3_core {
         assert!(permanent(&s, id).has_designation(Designation::Suspected));
     }
 }
+
+/// Murders at Karlov Manor creatures part 3: face-up triggers and optional choices.
+mod karlov_creatures_part3_choices {
+    use super::karlov_creatures_disguise_compositions::{face_down, unmask};
+    use super::{board, pt};
+    use crate::support::{
+        game::{clear_summoning_sickness, pin_top},
+        inspect::{keywords, library_card, permanent_of, zone_of},
+        play::{
+            attack_with_group, choose, choose_mode, enter_and_settle, enter_until_target,
+            select_card, settle,
+        },
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{
+            card::Keyword,
+            game_object::{PermanentId, PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    /// Drives the stack to rest, paying or declining each cost and taking the first card offered.
+    fn settle_paying(s: &mut crate::support::game::Scenario, pay: bool) {
+        for _ in 0..60 {
+            match s.action_space().kind {
+                ActionSpaceKind::Priority
+                    if s.game().state.stack_objects.is_empty()
+                        && s.game().state.pending_triggers.is_empty() =>
+                {
+                    return
+                }
+                ActionSpaceKind::PayOrNot | ActionSpaceKind::Modal => {
+                    if pay {
+                        choose(s, |a| {
+                            matches!(a, Action::PayCost { .. } | Action::ChooseMode { .. })
+                        })
+                    } else {
+                        choose(s, |a| matches!(a, Action::Decline { .. }))
+                    }
+                }
+                _ if !pay
+                    && s.action_space()
+                        .actions
+                        .iter()
+                        .any(|a| matches!(a, Action::Decline { .. })) =>
+                {
+                    choose(s, |a| matches!(a, Action::Decline { .. }))
+                }
+                _ if matches!(
+                    s.action_space().actions.first(),
+                    Some(Action::SelectCard { .. })
+                ) =>
+                {
+                    s.step_action(0)
+                }
+                ActionSpaceKind::ChooseTarget => choose(s, |a| {
+                    matches!(
+                        a,
+                        Action::ChooseTarget {
+                            target: Target::Player(PlayerId(1)),
+                            ..
+                        }
+                    )
+                }),
+                ActionSpaceKind::OrderTriggers => s.step_action(0),
+                _ => s.pass_priority(),
+            }
+        }
+        panic!("did not settle");
+    }
+
+    fn count(s: &crate::support::game::Scenario, player: usize, name: &str) -> usize {
+        s.battlefield_permanents_named(player, name).len()
+    }
+
+    fn on_battlefield(s: &mut crate::support::game::Scenario, name: &str) -> PermanentId {
+        let id = s.force_permanent_on_battlefield(0, name);
+        clear_summoning_sickness(s, id);
+        id
+    }
+
+    #[test]
+    fn riftburst_hellion_turns_up_for_either_hybrid_color() {
+        let mut s = board(&["Riftburst Hellion"]);
+        let id = face_down(&mut s, "Riftburst Hellion");
+        unmask(&mut s, "4RG");
+        settle(&mut s);
+        assert_eq!(pt(&s, id), (6, 7));
+        assert!(keywords(&s, id).has(Keyword::Reach));
+    }
+
+    #[test]
+    fn offender_at_large_pumps_when_it_enters_and_when_turned_up() {
+        let mut s = board(&["Offender at Large", "Gray Ogre"]);
+        let ogre = on_battlefield(&mut s, "Gray Ogre");
+        enter_until_target(&mut s, "Offender at Large");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(pt(&s, ogre), (4, 2));
+        let mut s = board(&["Offender at Large", "Gray Ogre"]);
+        let ogre = on_battlefield(&mut s, "Gray Ogre");
+        face_down(&mut s, "Offender at Large");
+        unmask(&mut s, "4R");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(pt(&s, ogre), (4, 2));
+    }
+
+    #[test]
+    fn rakish_scoundrel_grants_indestructible_on_entry() {
+        let mut s = board(&["Rakish Scoundrel", "Gray Ogre"]);
+        let ogre = on_battlefield(&mut s, "Gray Ogre");
+        enter_until_target(&mut s, "Rakish Scoundrel");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+    }
+
+    /// Ruling: no trigger for its own face-up entry, but it does when another Detective arrives
+    /// or when a face-down Detective turns up.
+    #[test]
+    fn perimeter_enforcer_grows_for_other_detectives_not_itself() {
+        let mut s = board(&["Perimeter Enforcer", "Exit Specialist"]);
+        let id = enter_and_settle(&mut s, "Perimeter Enforcer");
+        let id = permanent_of(&s, id).unwrap();
+        assert_eq!(pt(&s, id), (1, 1));
+        enter_and_settle(&mut s, "Exit Specialist");
+        assert_eq!(pt(&s, id), (2, 2));
+        let mut s = board(&["Perimeter Enforcer", "Exit Specialist", "Gray Ogre"]);
+        let id = on_battlefield(&mut s, "Perimeter Enforcer");
+        let ogre = on_battlefield(&mut s, "Gray Ogre");
+        face_down(&mut s, "Exit Specialist");
+        assert_eq!(
+            pt(&s, id),
+            (1, 1),
+            "a face-down creature has no Detective type"
+        );
+        unmask(&mut s, "1U");
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        s.choose_target(Target::Permanent(ogre));
+        settle(&mut s);
+        assert_eq!(pt(&s, id), (2, 2));
+    }
+
+    #[test]
+    fn projektor_inspector_loots_on_its_own_entry_and_may_decline() {
+        for accept in [true, false] {
+            let mut s = board(&["Projektor Inspector"]);
+            let hand = s.zone_size(0, ZoneType::Hand);
+            let card = library_card(&s, 0, "Projektor Inspector");
+            crate::support::game::move_card(&mut s, card, ZoneType::Battlefield);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            crate::support::play::pass_until(&mut s, ActionSpaceKind::Modal);
+            if accept {
+                choose_mode(&mut s, 0);
+                crate::support::play::select_cost_cards(&mut s);
+            } else {
+                choose_mode(&mut s, 1);
+            }
+            settle(&mut s);
+            assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+            assert_eq!(
+                s.zone_size(0, ZoneType::Graveyard),
+                usize::from(accept),
+                "accept={accept}"
+            );
+        }
+    }
+
+    /// Ruling 5e7ff7b1de3b: the turned-up creature is the damage source and its power counts.
+    #[test]
+    fn pyrotechnic_performer_deals_the_turned_up_creatures_power() {
+        let mut s = board(&["Pyrotechnic Performer", "Riftburst Hellion"]);
+        on_battlefield(&mut s, "Pyrotechnic Performer");
+        face_down(&mut s, "Riftburst Hellion");
+        unmask(&mut s, "4RG");
+        settle(&mut s);
+        s.assert_life(1, 14);
+        let mut s = board(&["Pyrotechnic Performer"]);
+        face_down(&mut s, "Pyrotechnic Performer");
+        unmask(&mut s, "R");
+        settle(&mut s);
+        s.assert_life(1, 17);
+    }
+
+    /// Ruling: investigates once for each creature that deals combat damage this turn.
+    #[test]
+    fn mistway_spy_investigates_for_each_creature_dealing_combat_damage() {
+        let mut s = board(&["Mistway Spy", "Gray Ogre"]);
+        face_down(&mut s, "Mistway Spy");
+        unmask(&mut s, "1U");
+        settle(&mut s);
+        let a = on_battlefield(&mut s, "Gray Ogre");
+        let b = on_battlefield(&mut s, "Gray Ogre");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[a, b]);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(count(&s, 0, "Clue Token"), 2);
+    }
+
+    #[test]
+    fn nervous_gardener_finds_only_lands_with_a_basic_land_type() {
+        let mut s = board(&["Nervous Gardener", "Mana Confluence", "Watery Grave"]);
+        face_down(&mut s, "Nervous Gardener");
+        unmask(&mut s, "G");
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let offered: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::SelectCard { object, .. } => Some(s.game().state[*object].name.clone()),
+                _ => None,
+            })
+            .collect();
+        assert!(!offered.is_empty());
+        assert!(
+            offered.iter().all(|n| n != "Mana Confluence"),
+            "{offered:?}"
+        );
+        assert!(offered.iter().any(|n| n == "Watery Grave"));
+        let grave = library_card(&s, 0, "Watery Grave");
+        select_card(&mut s, grave);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, grave), Some(ZoneType::Hand));
+    }
+
+    #[test]
+    fn reckless_detective_pays_with_an_artifact_or_a_discard() {
+        for (clue, pays) in [(true, true), (false, true), (true, false)] {
+            let mut s = board(&["Reckless Detective", "Gray Ogre"]);
+            let id = on_battlefield(&mut s, "Reckless Detective");
+            if clue {
+                s.game_mut()
+                    .create_token("token.clue", PlayerId(0))
+                    .unwrap();
+            }
+            if !clue {
+                s.force_card_in_hand(0, "Gray Ogre");
+            }
+            let hand = s.zone_size(0, ZoneType::Hand);
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with_group(&mut s, &[id]);
+            settle_paying(&mut s, pays);
+            assert_eq!(pt(&s, id), if pays { (2, 3) } else { (0, 3) });
+            let drawn = usize::from(pays);
+            let spent = usize::from(pays && !clue);
+            assert_eq!(s.zone_size(0, ZoneType::Hand), hand + drawn - spent);
+        }
+    }
+
+    /// Opponent with two nonland, nontoken permanents may sacrifice both to stop the draw.
+    #[test]
+    fn rakdos_patron_of_chaos_draws_unless_the_opponent_sacrifices_two() {
+        for (ogres, sacrifice) in [(2, true), (2, false), (1, false)] {
+            let mut s = board(&["Rakdos, Patron of Chaos", "Gray Ogre"]);
+            on_battlefield(&mut s, "Rakdos, Patron of Chaos");
+            for _ in 0..ogres {
+                s.force_permanent_on_battlefield(1, "Gray Ogre");
+            }
+            let hand = s.zone_size(0, ZoneType::Hand);
+            s.advance_to_active_step(0, StepKind::End);
+            crate::support::play::target_opponent(&mut s);
+            settle_paying(&mut s, sacrifice);
+            let drew = if sacrifice { 0 } else { 2 };
+            assert_eq!(
+                s.zone_size(0, ZoneType::Hand),
+                hand + drew,
+                "{ogres} {sacrifice}"
+            );
+            assert_eq!(count(&s, 1, "Gray Ogre"), if sacrifice { 0 } else { ogres });
+        }
+    }
+
+    /// Ruling: power of the sacrificed creatures sets how many cards are exiled.
+    #[test]
+    fn kylox_exiles_cards_equal_to_the_sacrificed_power_and_casts_spells_free() {
+        let mut s = board(&["Kylox, Visionary Inventor", "Gray Ogre", "Lightning Bolt"]);
+        let kylox = on_battlefield(&mut s, "Kylox, Visionary Inventor");
+        on_battlefield(&mut s, "Gray Ogre");
+        let top = pin_top(&mut s, &["Lightning Bolt", "Gray Ogre"]);
+        let library = s.zone_size(0, ZoneType::Library);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[kylox]);
+        settle_paying(&mut s, true);
+        assert_eq!(count(&s, 0, "Gray Ogre"), 0);
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - 2);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Exile));
+        s.assert_life(1, 17);
+    }
+}

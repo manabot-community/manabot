@@ -4875,6 +4875,55 @@
     "text_box": "Collect evidence 6: This Vehicle becomes an artifact creature until end of turn.\nWhenever this Vehicle attacks, you may cast an instant or sorcery spell from among cards exiled with it. If that spell would be put into a graveyard, put it on the bottom of its owner's library instead.\nCrew 2"
   },
   {
+    "key": "mkm.kylox_visionary_inventor",
+    "scryfall_id": "00faa272-91ad-407b-9175-8fa1d02585b8",
+    "name": "Kylox, Visionary Inventor",
+    "mana_cost": "{5}{U}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Lizard", "Artificer"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["haste", "menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "EachPlayerChooses",
+              "from": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}},
+                "except": "This"
+              },
+              "own": true,
+              "chooser": "You",
+              "min": 0,
+              "effects": [
+                {"effect": "Sacrifice", "what": "Selected"},
+                {
+                  "effect": "Move",
+                  "what": {"LibraryTop": {"value": "Property", "of": "Moved", "property": "Power"}},
+                  "to": "Exile"
+                },
+                {
+                  "effect": "MayCast",
+                  "from": {"Objects": "Moved"},
+                  "predicate": {"card_types_any": ["Instant", "Sorcery"]},
+                  "any_number": true,
+                  "cost": "WithoutPayingManaCost"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Ward": {"Mana": "{2}"}}],
+    "text_box": "Menace, ward {2}, haste\nWhenever Kylox attacks, sacrifice any number of other creatures, then exile the top X cards of your library, where X is their total power. You may cast any number of instant and/or sorcery spells from among the exiled cards without paying their mana costs."
+  },
+  {
     "key": "mkm.lazav_wearer_of_faces",
     "scryfall_id": "32a701da-47d6-4c85-a428-adeb4a20678d",
     "name": "Lazav, Wearer of Faces",
@@ -5437,6 +5486,47 @@
     "text_box": "({T}: Add {W} or {U}.)\nThis land enters tapped.\nWhen this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
   },
   {
+    "key": "mkm.mistway_spy",
+    "scryfall_id": "e8578839-046f-4afd-a0e7-4737ded9e6eb",
+    "name": "Mistway Spy",
+    "mana_cost": "{U}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Detective"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "TurnedFaceUp", "subject": "This"},
+          "program": [
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {
+                "Whenever": {
+                  "when": "DealsCombatDamage",
+                  "subject": {
+                    "Matching": {
+                      "whose": {"controlled_by": "You"},
+                      "predicate": {"card_type": "Creature"}
+                    }
+                  },
+                  "to": "AnyPlayer",
+                  "per": "Object"
+                }
+              },
+              "frequency": "EachMatch",
+              "expiry": "ThisTurn",
+              "program": [{"effect": "Investigate", "token": "token.clue"}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Disguise": "{1}{U}"}],
+    "text_box": "Flying\nDisguise {1}{U} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)\nWhen this creature is turned face up, until end of turn, whenever a creature you control deals combat damage to a player, investigate."
+  },
+  {
     "key": "mkm.museum_nightwatch",
     "scryfall_id": "37860682-4973-4a0f-a43a-3056037bd2dc",
     "name": "Museum Nightwatch",
@@ -5504,6 +5594,42 @@
       }
     ],
     "text_box": "Whenever another creature you control with power 2 or less enters, target creature you control gets +1/+1 until end of turn."
+  },
+  {
+    "key": "mkm.nervous_gardener",
+    "scryfall_id": "93b747c7-b342-47f8-a190-16c393b20607",
+    "name": "Nervous Gardener",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Dryad"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "TurnedFaceUp", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {
+                "subtypes_any": ["Plains", "Island", "Swamp", "Mountain", "Forest"],
+                "card_type": "Land"
+              },
+              "max": 1,
+              "effects": [
+                {"effect": "Reveal", "what": "Selected"},
+                {"effect": "Move", "what": "Selected", "to": "Hand"},
+                "ShuffleLibrary"
+              ],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Disguise": "{G}"}],
+    "text_box": "Disguise {G} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)\nWhen this creature is turned face up, search your library for a land card with a basic land type, reveal it, put it into your hand, then shuffle."
   },
   {
     "key": "mkm.nightdrinker_moroii",
@@ -5599,6 +5725,47 @@
       }
     ],
     "text_box": "When this creature enters, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
+  },
+  {
+    "key": "mkm.offender_at_large",
+    "scryfall_id": "f096ff4a-85f4-46f1-9478-e8921f21309d",
+    "name": "Offender at Large",
+    "mana_cost": "{4}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Giant", "Rogue"],
+    "power": 5,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "TurnedFaceUp", "subject": "This"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Disguise": "{4}{R}"}],
+    "text_box": "Disguise {4}{R} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)\nWhen this creature enters or is turned face up, up to one target creature gets +2/+0 until end of turn."
   },
   {
     "key": "mkm.officious_interrogation",
@@ -5708,6 +5875,55 @@
       }
     ],
     "text_box": "Target opponent exiles the top X cards of their library face down. You may look at and play those cards for as long as they remain exiled. If you cast a spell this way, you may spend mana as though it were mana of any type to cast it."
+  },
+  {
+    "key": "mkm.perimeter_enforcer",
+    "scryfall_id": "1f88d077-5082-4a67-91e4-97aafb9a5e91",
+    "name": "Perimeter Enforcer",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Detective"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["flying", "lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {
+                "when": "EntersTheBattlefield",
+                "subject": {
+                  "Matching": {
+                    "whose": {"controlled_by": "You"},
+                    "predicate": {"subtype": "Detective"},
+                    "another": true
+                  }
+                }
+              },
+              {
+                "when": "TurnedFaceUp",
+                "subject": {
+                  "Matching": {
+                    "whose": {"controlled_by": "You"},
+                    "predicate": {"subtype": "Detective"}
+                  }
+                }
+              }
+            ]
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying, lifelink\nWhenever another Detective you control enters and whenever a Detective you control is turned face up, this creature gets +1/+1 until end of turn."
   },
   {
     "key": "mkm.person_of_interest",
@@ -6019,6 +6235,66 @@
     "text_box": "When Proft's Eidetic Memory enters, draw a card.\nYou have no maximum hand size.\nAt the beginning of combat on your turn, if you've drawn more than one card this turn, put X +1/+1 counters on target creature you control, where X is the number of cards you've drawn this turn minus one."
   },
   {
+    "key": "mkm.projektor_inspector",
+    "scryfall_id": "ad378843-e2b0-48d6-90dc-b584e857473d",
+    "name": "Projektor Inspector",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Detective"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {
+                "when": "EntersTheBattlefield",
+                "subject": {
+                  "ThisOr": {
+                    "Matching": {
+                      "whose": {"controlled_by": "You"},
+                      "predicate": {"subtype": "Detective"},
+                      "another": true
+                    }
+                  }
+                }
+              },
+              {
+                "when": "TurnedFaceUp",
+                "subject": {
+                  "Matching": {
+                    "whose": {"controlled_by": "You"},
+                    "predicate": {"subtype": "Detective"}
+                  }
+                }
+              }
+            ]
+          },
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {"effect": "DrawCards", "count": 1},
+                {
+                  "effect": "If",
+                  "condition": {
+                    "if": "Compare",
+                    "left": "CardsDrawnThisWay",
+                    "op": "Ge",
+                    "right": 1
+                  },
+                  "then": [{"effect": "Discard"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature or another Detective you control enters and whenever a Detective you control is turned face up, you may draw a card. If you do, discard a card."
+  },
+  {
     "key": "mkm.public_thoroughfare",
     "scryfall_id": "1f8b915f-3e82-4b05-b963-01ebff7a8f7b",
     "name": "Public Thoroughfare",
@@ -6119,6 +6395,133 @@
     }
   },
   {
+    "key": "mkm.pyrotechnic_performer",
+    "scryfall_id": "0fa5671b-2651-4944-a50a-c768ec70229e",
+    "name": "Pyrotechnic Performer",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Lizard", "Assassin"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "TurnedFaceUp",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": {"value": "Property", "of": "Triggering", "property": "Power"},
+              "what": {"Players": "EachOpponent"},
+              "by": "Triggering"
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Disguise": "{R}"}],
+    "text_box": "Disguise {R} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)\nWhenever this creature or another creature you control is turned face up, that creature deals damage equal to its power to each opponent."
+  },
+  {
+    "key": "mkm.rakdos_patron_of_chaos",
+    "scryfall_id": "cc6fd2d5-8eb2-4265-a1bf-d4ae635285af",
+    "name": "Rakdos, Patron of Chaos",
+    "mana_cost": "{4}{B}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Demon"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["flying", "trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "ForPlayer",
+                  "player": "Target",
+                  "effects": [
+                    {
+                      "effect": "OptionalPayment",
+                      "cost": {
+                        "cost": "Sacrifice",
+                        "count": 2,
+                        "predicate": {"none_of": [{"card_type": "Land"}, {"token": true}]}
+                      },
+                      "if_declined": [
+                        {
+                          "effect": "ForPlayer",
+                          "player": "ResolvingController",
+                          "effects": [{"effect": "DrawCards", "count": 2}]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying, trample\nAt the beginning of your end step, target opponent may sacrifice two nonland, nontoken permanents of their choice. If they don't, you draw two cards."
+  },
+  {
+    "key": "mkm.rakish_scoundrel",
+    "scryfall_id": "6aaa8c6b-7ef7-45db-99c9-4a6e7f177b94",
+    "name": "Rakish Scoundrel",
+    "mana_cost": "{2}{B}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Rogue"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "TurnedFaceUp", "subject": "This"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddKeywords": ["indestructible"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Disguise": "{4}{B/G}{B/G}"}],
+    "text_box": "Deathtouch\nWhen this creature enters or is turned face up, target creature gains indestructible until end of turn.\nDisguise {4}{B/G}{B/G} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)"
+  },
+  {
     "key": "mkm.raucous_theater",
     "scryfall_id": "b598c93e-dae1-4d71-a9e4-917abf76d2d0",
     "name": "Raucous Theater",
@@ -6166,6 +6569,41 @@
       {"effect": "Suspect", "what": {"ClauseTarget": 1}}
     ],
     "text_box": "Counter target spell unless its controller pays {2}.\nSuspect up to one target creature. (A suspected creature has menace and can't block.)"
+  },
+  {
+    "key": "mkm.reckless_detective",
+    "scryfall_id": "18da1a1d-e6ba-47e5-a545-0bacd427b782",
+    "name": "Reckless Detective",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Devil", "Detective"],
+    "power": 0,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {
+                "AnyOf": [{"cost": "Sacrifice", "predicate": {"card_type": "Artifact"}}, "Discard"]
+              },
+              "if_paid": [
+                {"effect": "DrawCards", "count": 1},
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature attacks, you may sacrifice an artifact or discard a card. If you do, draw a card and this creature gets +2/+0 until end of turn."
   },
   {
     "key": "mkm.red_herring",
@@ -6346,6 +6784,19 @@
       }
     ],
     "text_box": "Put X +1/+1 counters on target creature you control. Then counter up to one target spell unless its controller pays mana equal to the greatest power among creatures you control."
+  },
+  {
+    "key": "mkm.riftburst_hellion",
+    "scryfall_id": "9fae9044-a859-434d-8dc6-4f9d455ca5e1",
+    "name": "Riftburst Hellion",
+    "mana_cost": "{5}{R}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Hellion"],
+    "power": 6,
+    "toughness": 7,
+    "keywords": ["reach"],
+    "statics": [{"Disguise": "{4}{R/G}{R/G}"}],
+    "text_box": "Reach\nDisguise {4}{R/G}{R/G} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)"
   },
   {
     "key": "mkm.rope",
