@@ -6488,6 +6488,45 @@ fn bounding_felidar_counters_others_and_gains_life_when_saddled() {
     assert_eq!(s.life(0), 22);
 }
 
+/// Bounding Felidar: if it leaves before its trigger resolves, the life gain still counts every
+/// creature its controller has (no creature is excluded by the departed source).
+#[test]
+fn bounding_felidar_gains_life_for_each_creature_after_it_departs() {
+    use crate::support::play::resolve_everything;
+    let mut s = five_color_unfunded_setup(&[
+        "Bounding Felidar",
+        "Hill Giant",
+        "Bear Cub",
+        "Doom Blade",
+        "Swamp",
+    ]);
+    let felidar = s.force_permanent_on_battlefield(0, "Bounding Felidar");
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(0, "Bear Cub");
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(0, "Swamp");
+    }
+    clear_summoning_sickness(&mut s, felidar);
+    until_end_of_turn(&mut s, felidar, Modification::Saddled);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, felidar);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "attack trigger is stacked"
+    );
+    cast(&mut s, "Doom Blade");
+    target(&mut s, &[Target::Permanent(felidar)]);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[felidar].is_none());
+    assert_eq!(
+        s.life(0),
+        22,
+        "one life for each of the two remaining creatures"
+    );
+}
+
 /// Congregation Gryff: attacking saddled grows it by the Mounts its controller has.
 #[test]
 fn congregation_gryff_grows_by_mounts_when_saddled() {
@@ -6920,7 +6959,6 @@ fn calamity_token_copies_of_an_x_creature_have_x_zero() {
 
 /// Calamity (2908afed9e3c, 509fb3f009c7): copying a token copies that token's own characteristics.
 #[test]
-#[ignore = "2908af: a token saddler is not copied, so Calamity makes no token copies of an Ox token"]
 fn calamity_copies_a_token_saddler_as_that_token() {
     let mut s = five_color_unfunded_setup(&[
         "Calamity, Galloping Inferno",

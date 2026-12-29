@@ -1051,20 +1051,16 @@
             {
               "effect": "GainLife",
               "amount": {
-                "value": "Arithmetic",
-                "op": "Sub",
-                "left": {
-                  "value": "Objects",
-                  "of": {
-                    "select": "Each",
-                    "clause": {
-                      "zones": ["Battlefield"],
-                      "whose": {"controlled_by": "You"},
-                      "card_type": "Creature"
-                    }
-                  }
-                },
-                "right": 1
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  },
+                  "except": "This"
+                }
               }
             }
           ]
@@ -1597,12 +1593,16 @@
               "count": 2,
               "then": {
                 "effect": "SelectCards",
-                "from": {"Zone": "Battlefield"},
-                "predicate": {
-                  "none_of": [{"supertype": "Legendary"}],
-                  "card_type": "Creature",
-                  "saddled_source_this_turn": true
+                "from": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "card_type": "Creature",
+                    "none_of": [{"supertype": "Legendary"}],
+                    "saddled_source_this_turn": true
+                  }
                 },
+                "predicate": {"card_type": "Creature"},
                 "min": 1,
                 "max": 1,
                 "effects": [
