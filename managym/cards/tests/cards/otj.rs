@@ -4961,7 +4961,9 @@ fn thunder_salvo_counts_countered_and_stacked_spells_and_copy_counts_original() 
     resolve_top(&mut s);
     assert_eq!(damage_on(&s, mammoth), 4);
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(1, "Autarch Mammoth").is_empty());
+    assert!(s
+        .battlefield_permanents_named(1, "Autarch Mammoth")
+        .is_empty());
 }
 
 /// CR 601.2i, 608.2: Steer Clear reads whether a Mount was controlled as the
@@ -5021,7 +5023,8 @@ fn great_train_heist_pump_locks_creatures_at_resolution() {
     let later = s.force_permanent_on_battlefield(0, "Gray Ogre");
     assert_eq!(crate::support::inspect::observed(&s, first).power, 3);
     assert_eq!(crate::support::inspect::observed(&s, later).power, 2);
-    assert!(!crate::support::inspect::keywords(&s, later).has(managym::state::card::Keyword::FirstStrike));
+    assert!(!crate::support::inspect::keywords(&s, later)
+        .has(managym::state::card::Keyword::FirstStrike));
 }
 
 /// CR 611.2c: Outlaws' Fury pumps only creatures controlled as it resolves.
@@ -5056,7 +5059,10 @@ fn outlaws_fury_exiled_card_follows_normal_timing() {
     assert!(!can_play_land(&s, now(&s, top)), "not during combat");
     s.advance_to_active_step(1, StepKind::Main);
     s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(!can_play_land(&s, now(&s, top)), "not on an opponent's turn");
+    assert!(
+        !can_play_land(&s, now(&s, top)),
+        "not on an opponent's turn"
+    );
     s.advance_to_active_step(0, StepKind::Main);
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_play_land(&s, now(&s, top)), "on your next main phase");
@@ -5125,4 +5131,129 @@ fn metamorphic_blast_layer_7b_keeps_counters_and_pumps() {
     let o = crate::support::inspect::observed(&s, mine);
     // Base 0/1, two counters, and Skulduggery's -1/-1.
     assert_eq!((o.power, o.toughness), (1, 2));
+}
+
+/// Cast Fleeting Reflection with `first` and `second` as its targets.
+fn cast_fleeting_reflection(s: &mut Scenario, first: PermanentId, second: PermanentId) {
+    cast(s, "Fleeting Reflection");
+    assert!(s.choose_target(Target::Permanent(first)));
+    assert!(s.choose_target(Target::Permanent(second)));
+}
+
+/// An already untapped first target still gains hexproof and copies.
+#[test]
+fn fleeting_reflection_targets_already_untapped_creature() {
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Fleeting Reflection", "Gray Ogre", "Autarch Mammoth"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let mammoth = s.force_permanent_on_battlefield(1, "Autarch Mammoth");
+    cast_fleeting_reflection(&mut s, ogre, mammoth);
+    settle(&mut s);
+    assert!(crate::support::inspect::keywords(&s, ogre).has(Keyword::Hexproof));
+    assert_eq!(crate::support::inspect::observed(&s, ogre).power, 5);
+}
+
+/// CR 707.2: only copiable values are copied, not tapped status or counters
+/// on the other creature.
+#[test]
+fn fleeting_reflection_copies_only_copiable_values() {
+    let mut s = five_color_setup(&["Fleeting Reflection", "Gray Ogre", "Autarch Mammoth"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let mammoth = s.force_permanent_on_battlefield(1, "Autarch Mammoth");
+    crate::support::game::set_counters(
+        &mut s,
+        mammoth,
+        managym::state::permanent::CounterKind::PlusOnePlusOne,
+        3,
+    );
+    crate::support::play::tap(&mut s, mammoth);
+    cast_fleeting_reflection(&mut s, ogre, mammoth);
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::observed(&s, ogre).power, 5);
+    assert_eq!(counters(&s, ogre), 0);
+    assert!(!crate::support::inspect::tapped(&s, ogre));
+}
+
+/// CR 707.2, 111.3: copying a token copies the characteristics its creating
+/// effect gave it.
+#[test]
+fn fleeting_reflection_copies_token_characteristics() {
+    let mut s = five_color_setup(&["Fleeting Reflection", "Gray Ogre", "Rakish Crew"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    enter_and_settle(&mut s, "Rakish Crew");
+    let token = s.battlefield_permanents_named(0, "Mercenary Token")[0];
+    cast_fleeting_reflection(&mut s, ogre, token);
+    settle(&mut s);
+    let o = crate::support::inspect::observed(&s, ogre);
+    assert_eq!((o.power, o.toughness), (1, 1));
+}
+
+/// CR 707.2: copying a creature that is itself a copy copies what it copies.
+#[test]
+fn fleeting_reflection_copies_layered_copy() {
+    let mut s = five_color_setup(&[
+        "Fleeting Reflection",
+        "Clone",
+        "Gray Ogre",
+        "Autarch Mammoth",
+    ]);
+    let mammoth = s.force_permanent_on_battlefield(1, "Autarch Mammoth");
+    crate::support::play::cast_clone_as(&mut s, mammoth);
+    let clone = s.battlefield_permanents_named(0, "Autarch Mammoth")[0];
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast_fleeting_reflection(&mut s, ogre, clone);
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::observed(&s, ogre).power, 5);
+}
+
+/// CR 613.1: counters and non-copy effects on the first target persist
+/// across the copy.
+#[test]
+fn fleeting_reflection_keeps_existing_buffs_counters_and_hexproof() {
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Fleeting Reflection", "Gray Ogre", "Autarch Mammoth"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let mammoth = s.force_permanent_on_battlefield(1, "Autarch Mammoth");
+    crate::support::game::set_counters(
+        &mut s,
+        ogre,
+        managym::state::permanent::CounterKind::PlusOnePlusOne,
+        2,
+    );
+    cast_fleeting_reflection(&mut s, ogre, mammoth);
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::observed(&s, ogre).power, 7);
+    assert_eq!(counters(&s, ogre), 2);
+    assert!(crate::support::inspect::keywords(&s, ogre).has(Keyword::Hexproof));
+}
+
+/// CR 400.7, 707.2: becoming a copy is not entering or leaving, so a copied
+/// enters-the-battlefield trigger does not fire.
+#[test]
+fn fleeting_reflection_triggers_no_etb_or_ltb() {
+    let mut s = five_color_setup(&["Fleeting Reflection", "Gray Ogre", "Wall of Omens"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let wall = s.force_permanent_on_battlefield(1, "Wall of Omens");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast_fleeting_reflection(&mut s, ogre, wall);
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::observed(&s, ogre).toughness, 4);
+    // Fleeting Reflection left the hand; nothing drew.
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+}
+
+/// CR 608.2b: with the second target gone, hexproof and untap still happen.
+#[test]
+fn fleeting_reflection_illegal_second_target_still_grants_hexproof_and_untaps() {
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Fleeting Reflection", "Gray Ogre", "Autarch Mammoth"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let mammoth = s.force_permanent_on_battlefield(1, "Autarch Mammoth");
+    crate::support::play::tap(&mut s, ogre);
+    cast_fleeting_reflection(&mut s, ogre, mammoth);
+    remove_in_response(&mut s, mammoth);
+    settle(&mut s);
+    assert!(!crate::support::inspect::tapped(&s, ogre));
+    assert!(crate::support::inspect::keywords(&s, ogre).has(Keyword::Hexproof));
+    assert_eq!(crate::support::inspect::observed(&s, ogre).power, 2);
 }
