@@ -5406,6 +5406,14 @@ fn tumbleweed_rising_uses_greatest_power_and_dies_at_zero() {
     let token = s.battlefield_permanents_named(0, "Elemental Token")[0];
     let stats = s.game().characteristics(token);
     assert_eq!((stats.power, stats.toughness), (6, 6));
+    s.force_permanent_on_battlefield(0, "Craw Wurm");
+    s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let later = s.game().characteristics(token);
+    assert_eq!(
+        (later.power, later.toughness),
+        (6, 6),
+        "a later power change doesn't resize the token"
+    );
 
     let mut s = five_color_setup(&["Tumbleweed Rising"]);
     let spell = force_new_card_in_hand(&mut s, 0, "Tumbleweed Rising");
@@ -5534,6 +5542,13 @@ fn dance_of_the_tumbleweeds_counts_the_fetched_land() {
     let stats = s.game().characteristics(token);
     assert_eq!(stats.power, stats.toughness);
     assert!(stats.power >= before + 1);
+    s.force_permanent_on_battlefield(0, "Forest");
+    let later = s.game().characteristics(token);
+    assert_eq!(
+        (later.power, later.toughness),
+        (stats.power, stats.toughness),
+        "a land entering later doesn't resize the token"
+    );
 }
 
 /// Insatiable Avarice: both modes tutor to the top, then draw it and two
