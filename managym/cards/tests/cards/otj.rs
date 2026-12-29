@@ -6197,6 +6197,24 @@ fn make_your_own_luck_with_a_short_library_looks_at_what_is_left() {
     assert_eq!(hand(&s, 0).len(), before + 1, "the Forest goes to hand");
 }
 
+/// Protection from white makes a creature an illegal host for a white Aura
+/// (CR 702.16c, 303.4g): One Last Job's returned Pacifism skips it.
+#[test]
+fn one_last_job_does_not_attach_an_aura_to_a_protected_creature() {
+    use crate::support::{game::plant_in_graveyard, play::resolve_everything};
+    let mut s = five_color_setup(&["One Last Job", "Pacifism", "Tourach, Dread Cantor"]);
+    s.force_permanent_on_battlefield(0, "Tourach, Dread Cantor");
+    let aura = plant_in_graveyard(&mut s, 0, "Pacifism");
+    let spell = force_new_card_in_hand(&mut s, 0, "One Last Job");
+    s.set_player_mana_pool(0, "2W1");
+    cast_card(&mut s, spell);
+    choose_modes(&mut s, &[2]);
+    target(&mut s, &[Target::GraveyardCard(aura)]);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, aura), Some(ZoneType::Graveyard));
+}
+
 /// An uncrewed Vehicle is not a creature, so it is no host for One Last Job's
 /// returned Aura.
 #[test]
