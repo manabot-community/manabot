@@ -17,6 +17,7 @@ Task `5e1af6` · Base commit `6424518b9a26d62d500c2fd7fce9332d8f2740e0` · 28 as
 
 ## Review targets
 
+**Pass 19 (partial): target 5 — Bristlepack Sentry row `23c659043ed6` now `tested` with real witness (commit below). 9 `witness-test-fixture` rows remain (Newt: existing flashback tests fit but need a multi-flashback witness; Baron, Blood Hustler, Bonny, Felidar (needs counter-prevention Aura from ecl), Cactarantula, Calamity, Claim Jumper, Rattlewurm, Boneyard reuse `take_the_fall_...`), plus the 4 tautological-test rewrites and target 6. Target 7 still pending. Pass 20 should NOT start target 7 until 5/6 land.**
 **Pass 18 done: target 3 fixed (`max_matched` threaded through `block_requirement_bound`/`general_best_choices`, post-filter and `push(None)` fallback deleted, `block_budget(cap)` bounded, new Menace+CantBlockAlone budget test; engine `block` lib tests and cards archangel/menace/block_tax filters pass). Remaining: 5, 6, 7.** 
 **Pass 17 done (commit below): targets 1, 2, 4 fixed and tested (Calamity battlefield selector + un-ignored witness, Felidar `Objects(Each, except This)` + departed-Felidar witness, Archangel/Beau text_box; `every_registered_printed_face…` passes). Remaining: 3, 5, 6, 7.** Note for 3: `block_requirement_bound`/`general_best_choices` have ~12 test call sites in block_requirements.rs; add `max_matched` and update them all.
 
