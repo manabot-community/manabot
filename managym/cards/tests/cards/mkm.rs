@@ -10651,28 +10651,34 @@ mod part_two_witnesses {
         assert!(!can_play_land(&s, fourth));
     }
 
-    /// Judith's deathtouch and lifelink only matter for damage the spell
-    /// itself deals: a bounce spell gains no life and destroys nothing.
+    /// CR 120.3: a bite spell makes the creature, not the spell, deal damage,
+    /// so Judith's deathtouch and lifelink (granted to the spell) do not apply.
     #[test]
     fn judith_keywords_need_the_spell_to_deal_damage() {
         let mut s = five_color_setup(&[
             "Judith, Carnage Connoisseur",
+            "Hard-Hitting Question",
+            "Novice Inspector",
             "Izoni, Center of the Web",
-            "Unauthorized Exit",
         ]);
         put_onto_battlefield(&mut s, 0, "Judith, Carnage Connoisseur");
+        let small = put_onto_battlefield(&mut s, 0, "Novice Inspector");
         let big = put_onto_battlefield(&mut s, 1, "Izoni, Center of the Web");
-        s.set_player_mana_pool(0, "1U");
+        s.set_player_mana_pool(0, "G");
         let life = s.life(0);
-        crate::support::play::cast_owned(&mut s, "Unauthorized Exit");
+        crate::support::play::cast_owned(&mut s, "Hard-Hitting Question");
+        assert!(s.choose_target(Target::Permanent(small)));
         assert!(s.choose_target(Target::Permanent(big)));
         pass_until(&mut s, ActionSpaceKind::Modal);
         choose_mode(&mut s, 0);
         settle(&mut s);
-        assert_eq!(s.life(0), life);
-        assert!(s
-            .battlefield_permanents_named(1, "Izoni, Center of the Web")
-            .is_empty());
+        assert_eq!(s.life(0), life, "no lifelink from a creature's damage");
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Izoni, Center of the Web")
+                .len(),
+            1,
+            "no deathtouch from a creature's damage"
+        );
     }
 
     /// CR 120.4a/702.2b: with Judith's deathtouch, 1 damage is lethal, so
