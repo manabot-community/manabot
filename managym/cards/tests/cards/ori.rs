@@ -2572,6 +2572,81 @@ mod archangel_of_tithes {
         assert!(offered.contains(&None), "the tax excuses the must-block");
     }
 
+    /// The grouped DeclareBlockers decision enforces the block tax the same
+    /// way (CR 509.1c): a group costing more than the budget is refused
+    /// without touching the game, and a legal group parks on the payment.
+    #[test]
+    fn archangel_of_tithes_taxes_a_grouped_block_declaration() {
+        use managym::{
+            experience::ObjectRenderId,
+            flow::decision_group::{DecisionChoice, PlannedBlock},
+        };
+        let render = |s: &Scenario, id: PermanentId| {
+            let permanent = s.game().state.permanents[id].as_ref().unwrap();
+            ObjectRenderId {
+                entity: permanent.id.0,
+                incarnation: permanent.object.generation(),
+            }
+        };
+        let mut s = board();
+        s.force_permanent_on_battlefield(1, "Plains");
+        let drakes = [
+            s.force_permanent_on_battlefield(1, "Wind Drake"),
+            s.force_permanent_on_battlefield(1, "Wind Drake"),
+        ];
+        let archangel = attacking_archangel(&mut s);
+        let active = s.game().decision(Some(PlayerId(1))).unwrap();
+        let group = |s: &Scenario, blockers: &[PermanentId]| DecisionChoice::DeclareBlockers {
+            blocks: blockers
+                .iter()
+                .map(|blocker| PlannedBlock {
+                    blocker: render(s, *blocker),
+                    attacker: render(s, archangel),
+                })
+                .collect(),
+        };
+
+        let over_budget = group(&s, &drakes);
+        let before = s.game().state.deterministic_hash();
+        assert!(s
+            .game()
+            .preview(Some(&active.address), &over_budget)
+            .unwrap()
+            .refused
+            .is_some());
+        assert!(s
+            .game_mut()
+            .submit(Some(&active.address), &over_budget)
+            .is_err());
+        assert_eq!(
+            s.game().state.deterministic_hash(),
+            before,
+            "refusal is read-only"
+        );
+        assert!(!s.game().state.combat.as_ref().unwrap().block_tax_charged);
+
+        let one = group(&s, &drakes[..1]);
+        s.game_mut().submit(Some(&active.address), &one).unwrap();
+        assert!(s.game().state.combat.as_ref().unwrap().block_tax_charged);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+
+        let parked = s.snapshot();
+        s.step_action(0);
+        spend_colorless(&mut s);
+        let live = s.game().state.deterministic_hash();
+        // Identical Drakes are interchangeable, so either may be the one that blocks.
+        let blockers = blocked_by(&s, archangel);
+        assert!(blockers.len() == 1 && drakes.contains(&blockers[0]));
+        s.restore(&parked);
+        s.step_action(0);
+        spend_colorless(&mut s);
+        assert_eq!(
+            s.game().state.deterministic_hash(),
+            live,
+            "a fork mid-payment matches"
+        );
+    }
+
     /// A Archangel that isn't attacking taxes no block.
     #[test]
     fn archangel_of_tithes_taxes_no_block_while_not_attacking() {
