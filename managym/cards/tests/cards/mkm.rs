@@ -15546,6 +15546,31 @@ mod creatures_part_four {
             expected
         });
     }
+
+    /// The pending block requirement is public: both seats see the blocker's
+    /// `BlockRequirement` effect and its description (CR 509.1c).
+    #[test]
+    fn tolsimir_block_requirement_is_projected_to_both_seats() {
+        use managym::agent::observation::Observation;
+        let (mut s, tolsimir, voja, _, giant) = tolsimir_board(false);
+        attack_and_reach_blocks(&mut s, &[tolsimir, voja], giant);
+        for seat in [PlayerId(0), PlayerId(1)] {
+            let view = Observation::for_player(s.game(), seat);
+            let required: Vec<_> = view
+                .agent_permanents
+                .iter()
+                .chain(&view.opponent_permanents)
+                .flat_map(|row| &row.effects)
+                .filter(|effect| effect.modification == "BlockRequirement")
+                .collect();
+            assert_eq!(required.len(), 1, "seat {seat:?}");
+            assert!(
+                required[0].description.as_deref().is_some_and(|d| d.contains("block")),
+                "{:?}",
+                required[0].description
+            );
+        }
+    }
 }
 
 mod yarus_and_vannifar {
