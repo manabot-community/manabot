@@ -727,6 +727,7 @@ fn coarse_filter_admits_trigger_occurrences() {
         C::IsDealtDamage {
             subject: This,
             kind: DamageKind::Any,
+            min_amount: None,
         },
         E::PermanentDealtDamage {
             object,

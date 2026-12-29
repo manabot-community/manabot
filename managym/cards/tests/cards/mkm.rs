@@ -9919,3 +9919,36 @@ mod disguise_creatures {
             .any(|a| matches!(a, Action::TurnFaceUp { .. })));
     }
 }
+
+mod damage_threshold_creatures {
+    use super::*;
+
+    fn clues(s: &Scenario) -> usize {
+        s.battlefield_permanents_named(0, "Clue Token").len()
+    }
+
+    fn burn(s: &mut Scenario, spell: &str, target: PermanentId) {
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        cast_owned(s, spell);
+        assert!(s.choose_target(Target::Permanent(target)));
+        resolve_everything(s);
+    }
+
+    #[test]
+    fn innocent_bystander_investigates_when_dealt_three_at_once() {
+        let mut s = five_color_setup(&["Innocent Bystander", "Lightning Bolt"]);
+        let bystander = put_onto_battlefield(&mut s, 0, "Innocent Bystander");
+        burn(&mut s, "Lightning Bolt", bystander);
+        assert_eq!(clues(&s), 1);
+    }
+
+    #[test]
+    fn innocent_bystander_ignores_damage_split_across_events() {
+        let mut s = five_color_setup(&["Innocent Bystander", "Shock", "Shock"]);
+        let bystander = put_onto_battlefield(&mut s, 0, "Innocent Bystander");
+        set_counters(&mut s, bystander, CounterKind::PlusOnePlusOne, 4);
+        burn(&mut s, "Shock", bystander);
+        burn(&mut s, "Shock", bystander);
+        assert_eq!(clues(&s), 0, "2 + 2 in separate events is not 3 at once");
+    }
+}

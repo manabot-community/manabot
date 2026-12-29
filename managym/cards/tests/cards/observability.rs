@@ -2182,10 +2182,12 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::IsDealtDamage {
             subject: TriggerSubject::This,
             kind: DamageKind::Any,
+            min_amount: None,
         },
         TriggerCondition::IsDealtDamage {
             subject: TriggerSubject::you_control(CardPredicate::permanent()),
             kind: DamageKind::Combat,
+            min_amount: Some(3),
         },
         TriggerCondition::Sacrificed {
             subject: TriggerSubject::another_you_control(CardPredicate::creature()),

@@ -1256,6 +1256,10 @@ pub enum TriggerCondition {
     IsDealtDamage {
         subject: TriggerSubject,
         kind: DamageKind,
+        /// "is dealt 3 or more damage": the one simultaneous damage event's
+        /// total must reach this (CR 510.2).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        min_amount: Option<u32>,
     },
     /// "When [who] play[s] a card exiled with this" (CR 607.2a): a land
     /// played or a spell cast (on its cast, CR 601.2i) from exile while it

@@ -1141,14 +1141,17 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 ),
             }
         }
-        TriggerCondition::IsDealtDamage { subject, kind } => {
+        TriggerCondition::IsDealtDamage { subject, kind, min_amount } => {
             let kind = match kind {
                 DamageKind::Any => "",
                 DamageKind::Combat => "combat ",
                 DamageKind::Noncombat => "noncombat ",
             };
+            let threshold = min_amount
+                .map(|min| format!("{min} or more "))
+                .unwrap_or_default();
             format!(
-                "Whenever {} is dealt {kind}damage",
+                "Whenever {} is dealt {threshold}{kind}damage",
                 subject_phrase(subject, ["a", "another"], "permanent", attached)
             )
         }
