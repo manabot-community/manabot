@@ -350,3 +350,4 @@ _(Populated by `card-implement`, `card-review`, and `compress` with tested commi
 
 - Pass 14: Courier blocked-then-sacrifice witnessed (cf6f4eb2b9b5 tested). Remaining batch: Glint Weaver, Hedge Whisperer leaves, Homicide simultaneous, Kellan land plays/indestructible, Codebreaker empty hand, Judith x3.
 - Pass 15: witnessed Homicide simultaneous, Kellan indestructible + stacked Tail, Judith x3 (6 rows tested). Remaining: Glint illegal-target counters, Hedge leaves, Codebreaker empty hand; collect-evidence-event, Hedge untap, Dress Down, cloak, Incinerator ChoosePaymentX fixture.
+- Pass 16: witnessed Glint illegal-target counters, Hedge leaves before resolution, Codebreaker empty-hand draw (3 rows tested). Remaining: collect-evidence-event (KeywordAction), Hedge untap, Dress Down, cloak Codebreaker, Incinerator ChoosePaymentX policy_input fixture; then final handoff (coverage, census, clippy).
