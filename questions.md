@@ -7,3 +7,4 @@ Engine-measure kept the Work brief's one native job on mini-heart and reused the
 Slice 3 uses watch-length buckets and exact ObjectId comparison to bound scratch storage by candidate count even for sparse storage slots. The separate anchor/candidate loop retains WatchList.
 
 Pass 5 sizes the table from the receipt contribution count as a one-pass upper bound. At most half full, with linear probing for collisions.
+QA at 72f75fd84: rebuilt extension under both locks; 36 seeded random games (3 seeds x 6 decks of 6 new cards x auto/manual) all terminal, 0 exceptions. Rust MKM witnesses not rerun (verified in prior passes).
