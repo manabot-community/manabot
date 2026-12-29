@@ -12113,10 +12113,12 @@ mod magnetic_snuffler {
     use crate::support::{
         game::plant_in_graveyard,
         inspect::zone_of,
-        play::{cast, resolve_top, settle},
+        play::{activate, cast, resolve_top, settle},
     };
     use managym::state::{
-        game_object::{AttachmentTarget, Target},
+        card::{CardType, SourceQuality, StaticAbility},
+        effect::Modification,
+        game_object::{AttachmentTarget, PlayerId, Target},
         zone::ZoneType,
     };
 
@@ -12168,6 +12170,50 @@ mod magnetic_snuffler {
                 .attached_to,
             None
         );
+    }
+
+    /// Ruling 81428825cfa9, CR 702.16d: protection from artifacts keeps the
+    /// returning Equipment off the Snuffler, but it still enters.
+    #[test]
+    fn protection_from_artifacts_keeps_the_returning_equipment_unattached() {
+        let mut s = board(&["Magnetic Snuffler", "Bonesplitter"]);
+        let sword = plant_in_graveyard(&mut s, 0, "Bonesplitter");
+        snuffler_with_trigger(&mut s, sword);
+        let host = s.battlefield_permanents_named(0, "Magnetic Snuffler")[0];
+        crate::support::game::until_end_of_turn(
+            &mut s,
+            host,
+            Modification::GrantStatic(Box::new(StaticAbility::Protection(
+                SourceQuality::CardType(CardType::Artifact),
+            ))),
+        );
+        settle(&mut s);
+        assert_eq!(zone_of(&s, sword), Some(ZoneType::Battlefield));
+        let sword_perm = s.battlefield_permanents_named(0, "Bonesplitter")[0];
+        assert_eq!(
+            s.game().state.permanents[sword_perm]
+                .as_ref()
+                .unwrap()
+                .attached_to,
+            None
+        );
+        assert_eq!(pt(&s, host), (4, 4));
+    }
+
+    /// Sacrificing an artifact (a cracked Clue) puts a +1/+1 counter on it.
+    #[test]
+    fn sacrificing_an_artifact_grows_it() {
+        let mut s = board(&["Magnetic Snuffler"]);
+        let snuffler = s.force_permanent_on_battlefield(0, "Magnetic Snuffler");
+        let before = pt(&s, snuffler);
+        let clue = s
+            .game_mut()
+            .create_token("token.clue", PlayerId(0))
+            .expect("Clue");
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, clue, 0);
+        settle(&mut s);
+        assert_eq!(pt(&s, snuffler), (before.0 + 1, before.1 + 1));
     }
 }
 

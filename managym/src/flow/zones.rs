@@ -1841,14 +1841,21 @@ impl Game {
         if let Some(crate::state::game_object::AttachmentTarget::Permanent(host_object)) =
             entered_attached_to
         {
-            if !self.state[object].has_subtype("Aura")
-                && !self
-                    .lookup_current_permanent(host_object)
-                    .is_ok_and(|host| self.can_attach_to(id, host))
-            {
-                entered_attached_to = None;
+            // Judged unattached, so layers do not see the Equipment already
+            // attached to a host it may not be legal for.
+            if !self.layer_view(id).has_subtype("Aura") {
                 if let Some(permanent) = self.state.permanents[id].as_mut() {
                     permanent.attached_to = None;
+                }
+                let legal = self
+                    .lookup_current_permanent(host_object)
+                    .is_ok_and(|host| self.can_attach_to(id, host));
+                if legal {
+                    if let Some(permanent) = self.state.permanents[id].as_mut() {
+                        permanent.attached_to = entered_attached_to;
+                    }
+                } else {
+                    entered_attached_to = None;
                 }
             }
         }
