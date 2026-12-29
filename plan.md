@@ -1,0 +1,222 @@
+# Plan: OTJ 4 — Outlaws of Thunder Junction instants and sorceries part 2 of 2 (24 cards)
+
+Base commit: `ddb05199d9911b17d533b4a0cdfd92b712af0ec7` (75 OTJ cards already in `managym/cards/data/otj.json`; 0 of the 24 assigned Oracle IDs are admitted yet).
+Batch manifest: `.lf/scratch/batch.tsv` (24 assigned Oracle IDs across 3 slices, 0 blocked, 0 cross-engine refactors).
+Limited closure: does not apply (OTJ still has remaining unbuilt cards in other Tasks).
+`review.jsonl`: untouched (cards are being admitted in this Task; per `docs/development.md#card-batch-handoff-checks`, card PRs leave `.lf/wave/coverage/review.jsonl` untouched).
+
+## Host & build rules (carry in every pass)
+
+- Run on `mini-heart` with `sccache` and **one shared native build slot**.
+- Prefix every native build, measurement, test, and extension rebuild with the two locks in this exact order (reversing deadlocks concurrent checkouts; release between commands):
+  ```sh
+  /usr/bin/lockf -k /tmp/manabot-cube-native.lock \
+    /usr/bin/lockf -k /tmp/manabot-native-build.lock \
+    env CARGO_BUILD_JOBS=1 ...
+  ```
+- Bound native test binaries and seeded QA (macOS lacks GNU `timeout`) by placing `perl -e 'alarm 290; exec @ARGV' --` immediately before the test binary / runner, **after** acquiring both locks and `env CARGO_BUILD_JOBS=1`. If compilation needs a separate call, run `cargo test --no-run` under the same locks first.
+- When one test binary serves multiple focused filters, run them together in one bounded command and record matched checks.
+- Run all Python commands via `uv run` (or `uv run --no-project` for standalone scripts).
+- Local Scryfall snapshot (quote the path): `"/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"`. Rebuild the checkout extension before refreshing printings.
+- Preserve 0.4.x compatibility, both `card_frames` settings of the single graph policy input, exact legal offers, hidden information, replay, and unaffected digests.
+- Run `cargo fmt --manifest-path managym/Cargo.toml --all -- --check` after the last Rust edit before each push, and `cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets` whenever a cross-crate struct/enum changes.
+
+## Shared mechanisms
+
+### 1. Constrained Entry Attachment for Aura & Equipment (`EventBinding::Moved` + `enter_attached_choice`)
+
+- **CR rule & noun:** CR 303.4f–g (Aura entering the battlefield without being cast / remaining in its prior zone if it can't legally enchant anything), CR 301.5c & CR 701.3b (Equipment attaching to a creature / entering unattached if no legal creature exists), CR 614.1c (entry choice evaluated inside replacement/entry processing), CR 702.16c (protection prevents attachment), CR 702.151a (Reconfigure creature-Equipment may attach to a creature).
+- **Precedents across engines:**
+  - **Phase:** `crates/engine/src/game/effects/change_zone.rs` (`forward_result_search_attach_host`, `ReturnAttachHost`, `resolving_continuation_attach_host`) and `crates/engine/src/game/effects/attach.rs` (`prompt_resolution_attachment_choice`, `resolve_bound_attachment_operation`) separate announced attachment targets from resolution-time attachment hosts and check legality per attachment kind.
+  - **Forge:** `forge-gui/res/cardsfolder/o/one_last_job.txt` (`AttachedTo$ Creature.YouCtrl`) + `forge-game/src/main/java/forge/game/ability/effects/ChangeZoneEffect.java` L661–683 filters valid battlefield permanents with `CardPredicates.canBeAttached(gameCard, sa)`, prompts `chooseSingleEntityForEffect` when non-empty, skips the move (`continue`) when empty for an Aura, and lets Equipment fall through unattached.
+  - **XMage:** `Mage.Sets/src/mage/cards/o/OneLastJob.java` (`OneLastJobEffect`) filters controlled creatures with `CanBeEnchantedByPredicate`, sets `target.withNotTarget(true)`, returns without moving for Aura when no legal creature exists, and returns unattached for Equipment. (Note: XMage reuses `CanBeEnchantedByPredicate` for Equipment and picks before zone-move replacements; managym should check Equipment legality directly and run inside `EventBatch`.)
+- **Single owner & managym choice:** Keep attachment-on-entry owned in one place: `Game::enter_attached_choice` in `managym/src/flow/proposed_event.rs`, reusing `Decision::AttachOnEntry` and existing authoring `Effect::Move { to: Battlefield, attach_to: Some(AttachHost::Permanent(ObjectSelector::Chosen { clause, except })) }` (zero new `Effect` or `Decision` variants, zero catalog/policy schema churn).
+  - Exclude `Effect::Move.attach_to`'s `Chosen` selector from pre-batch `Effect::chosen()` interception in `managym/state/src/ability.rs` (only `what` is a pre-batch `ChooseObject`; `attach_to: Chosen` is an entry-time choice).
+  - Carry `attach_clause: Option<Box<AttachEntryClause>>` (boxed to keep `EventBinding` compact on the hot path; stores `clause: ObjectClause`, `excluded: Vec<PermanentId>`, `controller: PlayerId`) on `EventBinding::Moved`.
+  - In `enter_attached_choice` (`proposed_event.rs`), when `attach_clause` is `None`, preserve exact existing Aura-only behavior. When `Some(constraint)` and `entry.attached_to.is_none()`:
+    - Filter battlefield permanents matching `constraint.clause` (excluding `constraint.excluded`).
+    - If `face.has_subtype("Aura")`: intersect with `enchant.is_some_and(|spec| can_enchant(id, spec))` (checks `Enchant` clause, non-creature Aura, protection; ignores shroud/hexproof). Empty -> `pending.suppressed = true` (CR 303.4g, stays in graveyard); non-empty -> `Decision::AttachOnEntry`.
+    - Else if `face.has_subtype("Equipment")`: require `!face.types.is_creature() || face.has_reconfigure()` (CR 301.5c / 702.151a), `self.layer_view(id).is_creature()`, and `!self.protected_from(id, &equip_source)` (CR 702.16c; ignores shroud/hexproof). Empty -> return `None` without suppressing (Equipment enters unattached, CR 301.5c); non-empty -> `Decision::AttachOnEntry`.
+  - `zones.rs:L1852–1888` already attaches both Auras and Equipment on entry and emits `PermanentAttached`.
+- **Consumer projection:** `Decision::AttachOnEntry` already projects cleanly to `Observation`, `Experience` (`effect_execution.rs` — keep `field::ENTERING_AURA` and `field::LEGAL_ATTACHMENT` unchanged for 0.4.x vocabulary/checkpoint stability), `PolicyInput` (`policy_input/choices.rs` via `replacement_object` + `AskTerm::AttachedTo`), `action.rs` (`"Attach {} to {}"`), and `Academy`. Update `decision_context.rs:L1157` prompt text only to reflect Equipment as well as Aura (e.g., check `self.state.entry_object(*aura)` or use `"Choose what the Aura enters attached to."` for Aura and `"Choose what the Equipment enters attached to."` for Equipment so existing Aura text snapshots stay identical).
+- **Rust test scenarios:**
+  1. One Last Job Mode 3 returning an Aura with two controlled creatures (offers both; shroud/hexproof creature is legal because not targeted; creature with protection from white is excluded).
+  2. One Last Job Mode 3 returning an Aura when you control no creatures or only an illegal host (e.g. "Enchant land" with only nonland creatures, or protection from white): Aura remains in graveyard (CR 303.4g).
+  3. One Last Job Mode 3 returning an Equipment with 0 creatures controlled (or only a creature with protection from artifacts): Equipment returns to battlefield unattached (CR 301.5c).
+  4. One Last Job Mode 3 returning an Equipment with 2 controlled creatures: must choose one, enters attached and emits `PermanentAttached`; cannot decline.
+  5. One Last Job Mode 1 + Mode 2 + Mode 3 together: creature from Mode 1 IS legal for Mode 3, uncrewed Vehicle from Mode 2 is NOT legal for Mode 3 (no priority between modes to crew it).
+  6. One Last Job Mode 3 with a Reconfigure creature-Equipment (CR 702.151a) and with a replacement effect preventing graveyard-to-battlefield entry (Grafdigger's Cage / Rest in Peace).
+  7. Both `PolicyInput` (`card_frames` layouts), `Observation`, `text_observation`, fork/replay identity, and waiting-seat visibility while `AttachOnEntry` is suspended.
+
+### 2. Unified Off-Battlefield Face-Down Predicate (`statics.rs::off_battlefield_matcher`)
+
+- **CR rule & noun:** CR 406.3 (exiled cards are face up by default; face-down exiled cards have no characteristics and cannot be matched as face-up exiled cards) and CR 708.2 (face-down objects).
+- **Precedents across engines:**
+  - **Phase:** `crates/engine/src/game/filter.rs` (`is_exiled_face_down` L10733, `FilterProp::FaceDown => obj.face_down` L14696, tests `face_down_exile_has_no_characteristics_for_type_filters` L19358 and `face_down_exile_has_no_keywords_for_keyword_filters` L19421).
+  - **Forge:** `forge-gui/res/cardsfolder/b/binding_negotiation.txt` (`ChangeType$ Card.faceUp+TargetedPlayerOwn`) + `forge-game/src/main/java/forge/game/card/CardProperty.java` L1039–1044 (`faceDown`/`faceUp` checks `card.isFaceDown()` across zones).
+  - **XMage:** `Mage.Sets/src/mage/cards/b/BindingNegotiation.java` (`Predicates.not(FaceDownPredicate.instance)` + `OwnerIdPredicate` on `TargetCardInExile`).
+- **Single owner & managym choice:** `Game::off_battlefield_matcher` in `managym/src/flow/statics.rs:L2482` is the single predicate-matching site for off-battlefield objects. Currently it sets `face_down: object.is_face_down()`, which checks only `object.form.mask` (battlefield Morph/Disguise/Cloak/Manifest) and misses `self.is_face_down_in_exile(id)` (Foretell, Bomat Courier, Hideaway, `Effect::Move { to: Exile, face_down: true }`). Change L2482 to:
+  `face_down: object.is_face_down() || self.is_face_down_in_exile(id)`
+  (matching `identity.rs:L294` and `pitfight/slots.rs:L107`). Zero schema/AST/state-size changes; fast path already inline.
+- **Consumer projection & viewer privacy:** When `Binding Negotiation`'s `otherwise` branch runs `SelectCards` over `ZoneOf { player: Target, zone: Exile }` with `predicate: { none_of: [{ face_down: true }] }`, face-down exiled cards are excluded from `candidates`, never offered in `ActionSpace`, and never leaked to `Observation`, `PolicyInput`, `text_observation`, `known_decklist`, or `Academy` (test both viewers + sampled worlds!). Verify `SelectObjects` does not leak excluded `pool` members into viewer-visible `Observation` or `PolicyInput`!
+- **Rust test scenarios:**
+  1. Binding Negotiation: opponent has nonland cards in hand -> reveals hand, controller picks nonland -> opponent discards it (exile branch does NOT run).
+  2. Binding Negotiation: opponent has nonland card in hand, controller declines to choose it -> `otherwise` branch runs and may put a face-up exiled card (e.g., plotted card or exiled creature) into opponent's graveyard (or decline).
+  3. Binding Negotiation: opponent has only lands / empty hand -> hand revealed, `otherwise` branch runs; face-down exiled card (Foretell / `Move { face_down: true }`) is NOT selectable and remains hidden from the caster's viewer observation, `PolicyInput`, and sampled worlds; face-up exiled card IS selectable.
+  4. Unit test in `managym/src/flow/` confirming `object_matches_predicate` distinguishes `face_down: true` vs `none_of: [{ face_down: true }]` for both face-up and face-down exiled cards.
+
+---
+
+## Slices
+
+All 24 cards are authored in `managym/cards/data/otj.json` (sorted by `key`).
+Card test root: **`--test n_r`** (`managym/cards/tests/n_r.rs` mounts `managym/cards/tests/cards/otj.rs`).
+Focused filter: `otj::`.
+Deleted symbols: none.
+
+### Slice 1: `slice-1-composing-sorceries` (11 cards + 2 new tokens)
+
+**New tokens (`managym/cards/data/tokens.json`):**
+- `token.elemental_x_g` (`scryfall_id: 008695e6-6d6f-4c16-bf05-377e8cc5f5ff`, `totj #12`, Green, `0/0` with creator-set `*/*` entry in `managym/tests/fixtures/scryfall_exceptions.json`, `Elemental`).
+- `token.varmint_2_1_g` (`scryfall_id: dcefb329-b93d-41a1-88d3-8058afebeca8`, `totj #14`, Green, `2/1`, `Varmint`).
+
+**Cards (11):**
+1. **Another Round** (`otj.another_round`, `8095ca78-db19-4724-a6ff-eacc85fa2274`): `{X}{X}{2}{W}`. `Effect::Repeat { count: X + 1, then: SelectCards(from: Each(Battlefield, You, Creature), min: 0, max: i32::MAX, effects: [Move(Selected, Exile), Move(Moved, Battlefield, under: Owner)]) }`.
+   - *External scenarios (Forge/XMage) & WotC rulings (6, 5 new):* X=0 performs once; choosing different subsets across passes; exiled creatures return as new objects (counters lost, Auras go to GY via SBA after resolution, Equipment detaches and stays); tokens exiled cease to exist and don't return (CR 111.7); opponent-owned creature returns under owner's control and cannot be chosen on subsequent passes; ETB/LTB triggers accumulate during all passes and go on stack in APNAP order chosen by each player only after Another Round finishes resolving (targets chosen then).
+2. **Badlands Revival** (`otj.badlands_revival`, `a61267d2-2cc7-4208-a365-581d56b92e1c`): `{3}{B}{G}`. Two separate `TargetClause`s (`min: 0, max: 1` creature in your GY -> BF; `min: 0, max: 1` permanent in your GY -> Hand).
+   - *Scenarios (0 WotC rulings):* Both targets distinct; either or both omitted (0 targets still resolves); targeting the **same** creature card with both clauses (CR 115.3) — first clause returns it to BF, second clause does nothing because it's a new object; one target exiled in response leaves the other resolving.
+3. **Eriette's Lullaby** (`otj.eriettes_lullaby`, `b134a9e6-b004-4833-b298-10529f5a85b8`): `{1}{W}`. Destroy target tapped creature, gain 2 life.
+   - *WotC ruling (1 new):* Untapped creature cannot be targeted; target untapped/removed before resolution fizzles the spell and you gain 0 life.
+4. **Form a Posse** (`otj.form_a_posse`, `8923462f-0540-41e8-931e-97b5f1dadd51`): `{X}{R}{W}`. Create X `token.mercenary_1_1_r`.
+   - *Scenarios (0 WotC rulings):* X=0 creates 0; X=3 creates 3 Mercenaries whose sorcery-only `{T}: +1/+0` activated abilities work.
+5. **Full Steam Ahead** (`otj.full_steam_ahead`, `65e64c50-4757-4e8e-8043-bc61a5f21750`): `{3}{G}{G}`. `ApplyContinuous` (EndOfTurn) on each creature you control: `ModifyPt(+2/+2)`, `AddKeywords([trample])`, `GrantStatic(Restriction(This, CantBeBlockedByMoreThanOne))`.
+   - *WotC rulings (2, 1 new):* Affects only creatures controlled at resolution (creatures entering or becoming creatures later in turn unaffected); creature with menace + "can't be blocked by more than one creature" cannot be blocked at all; `LoseAllAbilities` with later timestamp strips the granted block restriction (Layer 6).
+6. **Hell to Pay** (`otj.hell_to_pay`, `7dc7d90d-5979-4c4a-9183-392e0e0b878a`): `{X}{R}`. `DealDamage(X, target creature)`, `CreateToken("token.treasure", count: ExcessDamage, tapped: true)`.
+   - *WotC rulings (2, 1 new):* Excess damage accounts for prior marked damage and toughness (creates tapped Treasures); deathtouch source (`mkm.judith_carnage_connoisseur` granting deathtouch to `Hell to Pay`) treats 1 damage as lethal so X=4 on a 5/5 creates 3 tapped Treasures; X <= remaining toughness without deathtouch creates 0 Treasures; illegal target fizzles.
+7. **Map the Frontier** (`otj.map_the_frontier`, `11a46cb6-ab01-4630-9541-782db2ef3b91`): `{3}{G}`. Search library for up to two basic land and/or Desert cards, BF tapped, shuffle.
+   - *Scenarios (0 WotC rulings):* Find 1 basic + 1 nonbasic Desert, 2 Deserts, or fail to find (still shuffles); enters tapped.
+8. **Mourner's Surprise** (`otj.mourners_surprise`, `567fa6e0-fc7b-4502-9c51-f2538c411003`): `{1}{B}`. `TargetClause(min: 0, max: 1, creature in your GY)` -> `Move(Target, Hand)`, then `CreateToken("token.mercenary_1_1_r", 1)`.
+   - *WotC ruling (1 new):* Casting with 0 targets still creates the Mercenary; choosing a target that becomes illegal before resolution fizzles the spell and creates no Mercenary.
+9. **Seize the Secrets** (`otj.seize_the_secrets`, `db070312-9a27-435f-8b23-e538441103ec`): `{2}{U}`. `CostModification` reducing generic cost by 1 when `TurnHistory::CrimesCommitted >= 1`, `DrawCards(2)`.
+   - *WotC rulings (5 shared crime rulings):* Costs `{2}{U}` before crime, `{1}{U}` after committing a crime (even if the crime spell is still on stack or countered); multiple crimes still reduce by only `{1}`.
+10. **Take for a Ride** (`otj.take_for_a_ride`, `4f815ca4-0197-48c7-bfa2-5eb937c615e6`): `{2}{R}`. `StaticAbility::FlashIf(TurnHistory::CrimesCommitted >= 1)`, `GainControl(You, Target, EndOfTurn)`, `Untap(Target)`, `ApplyContinuous(Target, AddKeywords([haste]), EndOfTurn)`.
+    - *WotC rulings (7, 1 new):* Sorcery timing before crime, instant timing after committing a crime (even with crime spell on stack or countered); can target own or untapped creature; gaining control does not transfer control of attached Auras/Equipment.
+11. **Throw from the Saddle** (`otj.throw_from_the_saddle`, `d6780d29-0dd7-4f04-95b8-4ca6a55308f2`): `{1}{G}`. Two mandatory `TargetClause`s (clause 0: creature you control; clause 1: creature you don't control). `If(ClauseTarget(0) has subtype Mount, PutCounters(+1/+1, 1), ApplyContinuous(+1/+1, EndOfTurn))`, then `DealDamage(by: ClauseTarget(0), amount: Property(ClauseTarget(0), Power), what: ClauseTarget(1))`.
+    - *WotC ruling (1 new):* Cannot cast without both targets; Mount gets permanent +1/+1 counter and deals boosted power; non-Mount gets +1/+1 until EOT and deals boosted power; if opponent's creature becomes illegal, your creature still gets the buff/counter; if your creature becomes illegal, opponent's creature takes 0 damage.
+
+**Slice 1 test command (under ordered locks):**
+```sh
+/usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock \
+  env CARGO_BUILD_JOBS=1 cargo test --manifest-path managym/Cargo.toml --no-run -p managym-cards --test n_r --test catalog
+/usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock \
+  env CARGO_BUILD_JOBS=1 perl -e 'alarm 290; exec @ARGV' -- \
+  cargo test --manifest-path managym/Cargo.toml -p managym-cards --test n_r otj:: -- --test-threads 2
+```
+
+---
+
+### Slice 2: `slice-2-plot-and-spree-composing` (11 cards)
+
+**Plot sorceries (6):**
+12. **Make Your Own Luck** (`otj.make_your_own_luck`, `41246140-4b44-40c4-b92b-501e49c50bf7`): `{3}{G}{U}`. `SelectCards(from: LibraryTop(3), predicate: nonland, max: 1, effects: [Move(Selected, Exile), BecomePlotted(Moved), Move(Unselected, Hand, unrevealed: true)], if_declined: [Move(Unselected, Hand, unrevealed: true)])`.
+    - *WotC rulings (7, 1 new):* Fewer than 3 cards in library (e.g., 2 cards -> exile/plot 1 nonland, put rest in hand); instant or flash card plotted this way still can only be cast as a sorcery on a later turn; declining puts all 3 into hand unrevealed; library privacy preserved for opponent.
+13. **Pitiless Carnage** (`otj.pitiless_carnage`, `186bfdac-ce9c-476f-89b6-ef467487fca5`): `{3}{B}`, `Plot {1}{B}{B}`. `SelectCards(from: Each(Battlefield, You), max: i32::MAX, effects: [Sacrifice(Selected), DrawCards(Objects(Moved))])`.
+    - *WotC rulings (8, 3 new):* Sacrifice happens at resolution (countering sacrifices nothing); sacrificing 0 permanents is legal (draws 0); dies/sacrifice triggers wait until after all cards are drawn; Plot casts free as sorcery on a later turn.
+14. **Plan the Heist** (`otj.plan_the_heist`, `a9471b33-b5b0-408a-9900-6964e5fe42da`): `{2}{U}{U}`, `Plot {3}{U}`. `If(CardsInHand == 0, then: [Surveil(3)])`, `DrawCards(3)`.
+    - *WotC rulings (6, 1 new):* Surveils 3 only when hand is empty at resolution (e.g. cast as last card in hand or from Plot with empty hand), still draws 3 when hand is non-empty; Plot timing & cost rules.
+15. **Rise of the Varmints** (`otj.rise_of_the_varmints`, `d981977d-acfa-432a-b1d7-1808a89a5998`): `{3}{G}`, `Plot {2}{G}`. `CreateToken("token.varmint_2_1_g", count: Objects(Each(Graveyard, OwnedBy(You), Creature)))`.
+    - *WotC rulings (6, 1 new):* X determined once at resolution (graveyard changes before resolution affect count; noncreature cards don't count); Plot timing.
+16. **Step Between Worlds** (`otj.step_between_worlds`, `48b43d53-9a8a-47a2-8610-a54d276d7be7`): `{3}{U}{U}`, `Plot {4}{U}{U}`. `EachPlayerMay([ForPlayer(Accepting, [ShuffleIntoLibrary(You, Union(Zone(Hand), Each(Graveyard, OwnedBy(You))))]), DrawCards(Accepting, 7)])`, `Move(This, Exile)`.
+    - *WotC rulings (7, 2 new):* AP decides first, NAP decides knowing AP's choice, then accepting players shuffle hand+GY into library and draw 7; player with empty hand and/or empty GY can still accept and draw 7; self-exiles on resolution (instead of going to graveyard); Plot timing.
+17. **Tumbleweed Rising** (`otj.tumbleweed_rising`, `ef574346-1d98-447d-acb6-4d8d53c5f651`): `{1}{G}`, `Plot {2}{G}`. `CreateToken("token.elemental_x_g", count: 1, base_pt: [MaxPower, MaxPower])`.
+    - *WotC rulings (6, 1 new):* X determined once at resolution (later power changes don't update token); controlling no creatures creates a 0/0 Elemental that dies to SBA unless a static toughness boost keeps it alive (e.g., anthem); Plot timing.
+
+**Spree sorceries (5):**
+18. **Dance of the Tumbleweeds** (`otj.dance_of_the_tumbleweeds`, `7c57d4aa-d221-4b36-a544-9fa89d63ffbe`): `{1}{G}`, `Program::Modes(min: 1, up_to: 2, costs: ["{1}", "{3}"])`. Mode 1: search basic land or Desert to BF, shuffle. Mode 2: create X/X `token.elemental_x_g` where X = lands you control.
+    - *WotC rulings (13, 1 new):* Choosing both modes puts the searched land onto the battlefield BEFORE counting lands for the Elemental; token's P/T is fixed at resolution and does not change if lands later leave/enter; Spree casting rules (at least 1 mode, mana value remains 2, Plot/free cast still pays mode costs).
+19. **Insatiable Avarice** (`otj.insatiable_avarice`, `ad3e705f-da57-4eff-84d7-2072522de988`): `{B}`, `Program::Modes(min: 1, up_to: 2, costs: ["{2}", "{B}{B}"])`. Mode 1: `SelectCards(Library, max: 1, effects: [ShuffleAndPlace(Selected, Top)], if_declined: [ShuffleLibrary])`. Mode 2: target player draws 3 and loses 3 life.
+    - *WotC rulings (12 shared Spree rulings):* Choosing both modes targeting yourself puts the tutored card on top and immediately draws it + 2 more and loses 3 life; Mode 2 alone can target opponent; mana value stays 1.
+20. **Jailbreak Scheme** (`otj.jailbreak_scheme`, `bc7f39e1-97bf-4725-a84a-2a04121530c6`): `{U}`, `Program::Modes(min: 1, up_to: 2, costs: ["{3}", "{2}"])`. Mode 1: +1/+1 counter on target creature + `ApplyContinuous(Target, Restriction(CantBeBlocked), EndOfTurn)`. Mode 2: `OwnerPutsIntoLibrary(artifact or creature, top: true)`.
+    - *WotC rulings (14, 1 new + melded permanent ruling):* Mode 1 makes creature unblockable this turn; Mode 2 lets the permanent's **owner** (not controller/caster) choose top or bottom of their library; melded permanent places both cards on top or bottom in owner's chosen order; choosing both modes executes Mode 1 then Mode 2 in order.
+21. **Rush of Dread** (`otj.rush_of_dread`, `0dfe6ec6-a0df-41c8-90dd-1ddf0417700a`): `{1}{B}{B}`, `Program::Modes(min: 1, up_to: 3, costs: ["{1}", "{2}", "{2}"])`. Mode 1: `TargetClause(Opponent)` -> `ForPlayer(Target, [SelectCards(Each(Battlefield, You, Creature), min: 99, max: DivUp(count, 2), effects: [Sacrifice(Selected)])])`. Mode 2: `TargetClause(Opponent)` -> `Discard(who: Target, count: DivUp(CardsInHand(Target), 2))`. Mode 3: `TargetClause(Opponent)` -> `LoseLife(player: Target, amount: DivUp(LifeTotal(Target), 2))`.
+    - *WotC rulings (13, 1 new):* Odd counts round up (3 creatures -> 2, 5 cards -> 3, 19 life -> 10); modes resolve in printed order (sacrifice completes before discard choice); negative life loses 0 (CR 107.1b); `OpponentEffectsCantCauseSacrifice` / un-sacrificeable permanents respected.
+22. **Shifting Grift** (`otj.shifting_grift`, `763d60ea-a0ad-4f13-b8a7-aa1515283266`): `{U}{U}`, `Program::Modes(min: 1, up_to: 3, costs: ["{2}", "{1}", "{1}"])`. Each mode uses its own `TargetClause(min: 2, max: 2, Creature / Artifact / Enchantment)` + `ExchangeControl { what: "Targets" }`.
+    - *WotC rulings (17, 4 new):* Multi-mode exchanges stay isolated per mode; don't need to control either target; same controller controlling both targets does nothing; one target becoming illegal cancels only that mode's exchange; control change lasts indefinitely (survives cleanup and loss of permanent type); attached Auras/Equipment stay controlled by their previous controller.
+
+**Slice 2 test command (under ordered locks):**
+```sh
+/usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock \
+  env CARGO_BUILD_JOBS=1 cargo test --manifest-path managym/Cargo.toml --no-run -p managym-cards --test n_r --test catalog
+/usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock \
+  env CARGO_BUILD_JOBS=1 perl -e 'alarm 290; exec @ARGV' -- \
+  cargo test --manifest-path managym/Cargo.toml -p managym-cards --test n_r otj:: -- --test-threads 2
+```
+
+---
+
+### Slice 3: `slice-3-entry-attach-and-exile-face-down` (2 local primitives + 2 cards + handoff checks)
+
+**Engine changes:**
+1. `managym/state/src/ability.rs`: keep `Effect::Move.attach_to` `Chosen` out of `Effect::chosen()` pre-batch interception.
+2. `managym/src/flow/proposed_event.rs`, `managym/src/flow/resolution.rs`, `managym/src/decision_context.rs`: add boxed `Option<Box<AttachEntryClause>>` to `EventBinding::Moved` and extend `enter_attached_choice` for constrained Aura & Equipment entry attachment (CR 303.4f–g, CR 301.5c, CR 701.3b, CR 702.16c, CR 702.151a).
+3. `managym/src/flow/statics.rs:L2482`: `face_down: object.is_face_down() || self.is_face_down_in_exile(id)` (CR 406.3).
+
+**Cards (2):**
+23. **Binding Negotiation** (`otj.binding_negotiation`, `86dc3a41-4fb9-4b1f-8279-2b5edbc7e170`): `{1}{B}`. `TargetClause(Opponent)` -> `RevealHandDiscardChosen(Target, nonland, optional: true)` -> `If(Not(Moved), then: [SelectCards(from: ZoneOf(Target, Exile), predicate: { none_of: [{ face_down: true }] }, max: 1, effects: [Move(Selected, Graveyard)])])`.
+    - *Scenarios (0 WotC rulings):* Nonland discarded (skips exile branch); nonland declined or no nonland in hand -> moves face-up exiled card (Plot / Swords) to GY or declines; face-down exiled card (Foretell / `face_down: true`) excluded and hidden from caster's `Observation`, `PolicyInput`, and sampled worlds.
+24. **One Last Job** (`otj.one_last_job`, `55cba59c-932c-4295-87dc-9179fbdfbd53`): `{2}{W}`, `Program::Modes(min: 1, up_to: 3, costs: ["{2}", "{1}", "{1}"])`. Mode 1: return target creature from your GY to BF. Mode 2: return target Mount or Vehicle from your GY to BF. Mode 3: return target Aura or Equipment from your GY to BF with `attach_to: { Permanent: Chosen(creature you control) }`.
+    - *WotC rulings (14, 2 new):* Mode 3 host is chosen at resolution (not targeted -> ignores shroud/hexproof, respects protection); Mode 1 creature IS legal host, Mode 2 uncrewed Vehicle is NOT; Aura with no legal controlled creature stays in GY (CR 303.4g); Equipment with no legal controlled creature enters BF unattached (CR 301.5c); Aura with incompatible Enchant clause stays in GY; Reconfigure Equipment attaches legally.
+
+**Oracle rulings ledger (`managym/tests/fixtures/oracle_rulings/otj.jsonl` & `otj.none.txt`):**
+- Add the 4 zero-ruling cards (`otj.badlands_revival`, `otj.binding_negotiation`, `otj.form_a_posse`, `otj.map_the_frontier`) to `otj.none.txt`.
+- Add ledger entries in `otj.jsonl` for all 168 rulings across the remaining 20 cards (139 shared Spree/Plot/Crime/excess/meld hashes reusing verified witnesses where behavior matches + 29 new card-specific rulings, each backed by a directed Rust witness in `managym/cards/tests/cards/otj.rs`!).
+- Note on Rush of Dread `[afd2f93f7031]`: witness mode 1 completing before mode 2's discard choice (first sentence is in-scope in 2-player).
+
+**Final Slice Handoff Checks (all native steps under the two ordered locks + `CARGO_BUILD_JOBS=1`):**
+1. `MANAGYM_CARDS_FORMAT=write cargo test --manifest-path managym/Cargo.toml -p managym-cards --test catalog`
+2. Rebuild native extension: `uv run python scripts/build_managym_extension.py`
+3. Refresh printings & Scryfall fixture (quoted local bulk path):
+   - `uv run python scripts/cards/refresh_printings.py "/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"`
+   - `uv run python scripts/refresh_card_fixture.py --bulk "/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"`
+4. Format & cross-crate clippy:
+   - `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`
+   - `cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets`
+5. Rust handoff tests (pre-build `--no-run`, then run bounded with `perl -e 'alarm 290; exec @ARGV' --`):
+   - `cargo test --manifest-path managym/Cargo.toml -p managym-cards --test n_r otj:: -- --test-threads 2`
+   - `cargo test --manifest-path managym/Cargo.toml -p managym --test conformance_tests -- --test-threads 2`
+   - `cargo test --manifest-path managym/Cargo.toml -p managym-cards --lib printings:: -- --test-threads 2`
+   - `cargo test --manifest-path managym/Cargo.toml -p managym-cards --test catalog --test observability -- --test-threads 2`
+   - `cargo test --manifest-path managym/Cargo.toml -p managym --test rules_tests oracle_rulings -- --test-threads 2`
+   - `cargo test --manifest-path managym/Cargo.toml -p managym --test rules_tests mechanic_rulings -- --nocapture --test-threads 2`
+   - `cargo test --manifest-path managym/Cargo.toml -p managym --test rules_tests cr_citations -- --test-threads 2`
+   - `cargo test --manifest-path managym/Cargo.toml -p managym-engine --lib state_edit -- --test-threads 2`
+   - Engine unit tests covering `enter_attached_choice` (Aura/Equipment), `off_battlefield_matcher` (`face_down_in_exile`), `AttachOnEntry` policy input / visibility / replay.
+6. Python handoff checks (from repo root):
+   - `uv run --extra dev python -m pytest tests/infra/test_check_scryfall.py tests/infra/test_card_coverage_audit.py -q`
+   - `uv run python scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv`
+   - `uv run --no-project python scripts/rulings_census.py --set otj`
+   - `uv run --no-project python scripts/judge_qa_census.py check`
+   - `uv run --extra dev python -m pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q`
+   - `uv run --extra dev python -m pytest tests/model/test_input_readings.py tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py -q`
+   - `uv run --no-project python scripts/card_tests.py` (or record if nextest unavailable)
+
+---
+
+## Stress shapes (for `card-perf`)
+
+1. **Another Round repeated subset-flicker explosion:**
+   - *Cards:* `Another Round` (high `X`, e.g., `X = 4` with `{X}{X}{2}{W}`) + wide board of creatures with ETB/LTB triggers (`Elvish Visionary`, token makers like `Form a Posse` / `Rise of the Varmints`).
+   - *Step:* Spell resolution (`Effect::Repeat` + `SelectObjects` subset choice over all controlled creatures on each of `X + 1` iterations, followed by trigger ordering at resolution end).
+   - *Growth axis:* Number of controlled creatures `N` × repetitions `X + 1` (each pass offers up to `N` incremental picks and re-runs `EventBatch` exile/return + layer recomputation + trigger accumulation; post-resolution trigger queue grows as `O(N * (X + 1))`).
+2. **Pitiless Carnage / Rush of Dread wide-board selection:**
+   - *Cards:* `Pitiless Carnage` (wide token board from `Rise of the Varmints` / `Form a Posse`) or `Rush of Dread` Mode 1 against a wide creature board.
+   - *Step:* Resolution `Decision::SelectObjects` (`selection_refused` + `can_be_sacrificed` scan per pick).
+   - *Growth axis:* Number of controlled permanents/creatures `N` (up to `N` sequential picks, each re-checking offer candidates and `interchangeable` pruning).
+3. **One Last Job Mode 3 constrained attachment scan on crowded boards:**
+   - *Cards:* `One Last Job` Mode 3 returning an Aura or Equipment onto a board with many controlled creatures (some with protection / varied subtypes / static abilities).
+   - *Step:* `EventBatch` entry choice (`enter_attached_choice` evaluating `clause_permanents` + `can_enchant` / `protected_from` across all controlled creatures).
+   - *Growth axis:* Number of controlled creatures `N` (linear layer/protection check per creature during `EventBatch` preflight; confirm zero overhead on ordinary non-constrained moves when `attach_clause` is `None`).
+4. **Spree multi-mode announcement (`Rush of Dread`, `Shifting Grift`, `One Last Job`):**
+   - *Cards:* 3-mode Spree spells on crowded boards (e.g., `Shifting Grift` with many creatures, artifacts, and enchantments).
+   - *Step:* Cast announcement (`Program::Modes` legal-mode check + multi-clause target enumeration, 2 targets per chosen mode).
+   - *Growth axis:* Number of legal targets `N` per permanent type (up to 6 target picks across 3 modes, checking `ModeSelection` legality before paying mana).
