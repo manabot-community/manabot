@@ -381,6 +381,11 @@ pub struct PlayerTurnHistory {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub creature_cards_put_into_graveyard: u16,
+    /// Crimes this player committed (CR 700.13), one per qualifying spell or
+    /// ability however many targets qualify.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub crimes_committed: u16,
 }
 
 impl PlayerTurnHistory {
@@ -421,6 +426,7 @@ impl PlayerTurnHistory {
             TurnCount::CreatureCardsPutIntoGraveyard => {
                 u32::from(self.creature_cards_put_into_graveyard)
             }
+            TurnCount::CrimesCommitted => u32::from(self.crimes_committed),
         })
     }
 

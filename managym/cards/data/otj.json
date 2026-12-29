@@ -1380,6 +1380,89 @@
     "text_box": "Flying\nWhen this creature enters, return up to one target non-Faerie, nonland permanent you control to its owner's hand. If a permanent was returned this way, put a +1/+1 counter on this creature."
   },
   {
+    "key": "otj.oko_the_ringleader",
+    "scryfall_id": "0bfbb249-f2cc-4295-b6e3-4fd7e1eac183",
+    "name": "Oko, the Ringleader",
+    "mana_cost": "{2}{U}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Oko"],
+    "loyalty": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "BecomeCopy",
+                  "what": "This",
+                  "of": "Target",
+                  "exceptions": [{"AddKeywords": ["hexproof"]}],
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "DrawCards", "count": 2},
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "TurnHistory", "who": "You", "count": "CrimesCommitted"},
+              "op": "Ge",
+              "right": 1
+            },
+            "then": [{"effect": "Discard"}],
+            "otherwise": [{"effect": "Discard", "count": 2}]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -1}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateToken", "token": "token.elk_3_3_g", "count": 1}]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -5}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "CreateTokenCopy",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "source_relation": "Other",
+                "none_of": [{"card_type": "Land"}]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "At the beginning of combat on your turn, Oko becomes a copy of up to one target creature you control until end of turn, except he has hexproof.\n+1: Draw two cards. If you've committed a crime this turn, discard a card. Otherwise, discard two cards.\n−1: Create a 3/3 green Elk creature token.\n−5: For each other nonland permanent you control, create a token that's a copy of that permanent."
+  },
+  {
     "key": "otj.outcaster_trailblazer",
     "scryfall_id": "33b9cd6c-d75c-4905-aa38-ff03a9c4b398",
     "name": "Outcaster Trailblazer",

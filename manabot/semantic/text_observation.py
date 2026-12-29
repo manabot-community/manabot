@@ -544,6 +544,8 @@ def _turn_history(player: managym.Player) -> str:
         parts.append(
             f"had {count} creature card{'' if count == 1 else 's'} put into their graveyard"
         )
+    if count := history.crimes_committed:
+        parts.append(f"committed {count} crime{'' if count == 1 else 's'}")
     if count := history.plus_one_counters_put_on_creatures:
         parts.append(
             f"put {count} +1/+1 counter{'' if count == 1 else 's'} on creatures"

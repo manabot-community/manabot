@@ -3302,3 +3302,107 @@ mod joins_up {
             .is_some());
     }
 }
+
+mod oko_the_ringleader {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, planeswalker_with_loyalty},
+        inspect::{counters_of, hand},
+        play::{activate, enter_until_target, settle},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        permanent::CounterKind,
+    };
+
+    fn crimes(s: &crate::support::game::Scenario) -> u16 {
+        s.game().state.turn.history[0].crimes_committed
+    }
+
+    /// CR 700.13: Annie's enters trigger targets an opponent's creature.
+    fn commit_a_crime(s: &mut crate::support::game::Scenario) {
+        let cub = s.force_permanent_on_battlefield(1, "Bear Cub");
+        enter_until_target(s, "Annie Joins Up");
+        assert!(s.choose_target(Target::Permanent(cub)));
+        settle(s);
+    }
+
+    fn hand_after_plus_one(crime: bool) -> (usize, usize) {
+        let mut s = five_color_setup(&["Oko, the Ringleader", "Annie Joins Up", "Bear Cub"]);
+        let oko = planeswalker_with_loyalty(&mut s, "Oko, the Ringleader", 3);
+        for _ in 0..3 {
+            s.force_card_in_hand(0, "Bear Cub");
+        }
+        if crime {
+            commit_a_crime(&mut s);
+            assert_eq!(crimes(&s), 1);
+        } else {
+            assert_eq!(crimes(&s), 0);
+        }
+        let before = hand(&s, 0).len();
+        activate(&mut s, oko, 0);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, oko, CounterKind::Loyalty), 4);
+        (before, hand(&s, 0).len())
+    }
+
+    #[test]
+    fn plus_one_discards_two_without_a_crime() {
+        let (before, after) = hand_after_plus_one(false);
+        assert_eq!(after, before);
+    }
+
+    #[test]
+    fn plus_one_discards_one_after_a_crime() {
+        let (before, after) = hand_after_plus_one(true);
+        assert_eq!(after, before + 1);
+    }
+
+    #[test]
+    fn targeting_only_yourself_commits_no_crime() {
+        let mut s = five_color_setup(&["Tinybones Joins Up", "Oko, the Ringleader"]);
+        enter_until_target(&mut s, "Tinybones Joins Up");
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(&mut s);
+        assert_eq!(crimes(&s), 0);
+    }
+
+    #[test]
+    fn two_opposing_targets_commit_one_crime() {
+        let mut s = five_color_setup(&["Tinybones Joins Up", "Oko, the Ringleader"]);
+        enter_until_target(&mut s, "Tinybones Joins Up");
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        assert_eq!(crimes(&s), 1);
+    }
+
+    #[test]
+    fn minus_one_makes_a_three_three_elk() {
+        let mut s = five_color_setup(&["Oko, the Ringleader"]);
+        let oko = planeswalker_with_loyalty(&mut s, "Oko, the Ringleader", 3);
+        activate(&mut s, oko, 1);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Elk Token").len(), 1);
+        assert_eq!(counters_of(&s, oko, CounterKind::Loyalty), 2);
+    }
+
+    #[test]
+    fn minus_five_copies_each_other_nonland_permanent_you_control() {
+        let mut s = five_color_setup(&["Oko, the Ringleader", "Bear Cub", "Forest"]);
+        let oko = planeswalker_with_loyalty(&mut s, "Oko, the Ringleader", 6);
+        let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+        clear_summoning_sickness(&mut s, cub);
+        s.force_permanent_on_battlefield(0, "Forest");
+        s.force_permanent_on_battlefield(1, "Bear Cub");
+        activate(&mut s, oko, 2);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Bear Cub").len(), 2);
+        assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Oko, the Ringleader")
+                .len(),
+            1
+        );
+        assert_eq!(s.battlefield_permanents_named(1, "Bear Cub").len(), 1);
+    }
+}

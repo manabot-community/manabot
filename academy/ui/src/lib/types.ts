@@ -330,6 +330,7 @@ export interface PlayerTurnHistory {
   artifacts_died?: number;
   /** Creature cards put into a graveyard this turn (CR 108.2b). */
   creature_cards_put_into_graveyard?: number;
+  crimes_committed?: number;
   creatures_exiled?: number;
   nontoken_creatures_died?: number;
   permanents_left?: number;
