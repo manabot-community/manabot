@@ -8564,9 +8564,9 @@ fn breeches_declining_the_sacrifice_skips_the_flip_and_counts_earlier_spells() {
     assert_eq!(cast, 2);
 }
 
-/// Cactarantula (ruling 6ec76c): an opponent's spell targeting it draws its controller a card.
+/// Cactarantula (ruling 6ec76c): an opposing spell targeting it draws a card; ordering before the spell is not asserted.
 #[test]
-fn cactarantula_draws_before_the_opposing_spell_resolves() {
+fn cactarantula_draws_when_an_opposing_spell_targets_it() {
     use crate::support::play::settle_answering_may;
     let mut s = five_color_unfunded_setup(&["Cactarantula", "Lightning Bolt"]);
     let spider = s.force_permanent_on_battlefield(0, "Cactarantula");
