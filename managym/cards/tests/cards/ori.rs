@@ -2246,7 +2246,7 @@ mod archangel_of_tithes {
             clear_summoning_sickness, five_color_unfunded_setup, set_counters, until_end_of_turn,
             Scenario,
         },
-        play::{attack_with, pass_until, spend_colorless},
+        play::{attack_with, attack_with_group, pass_until, spend_colorless},
     };
     use managym::{
         agent::action::{Action, ActionSpaceKind},
@@ -2271,6 +2271,7 @@ mod archangel_of_tithes {
             "Bear Cub",
             "Llanowar Elves",
             "Wind Drake",
+            "Boggart Brute",
         ])
     }
 
@@ -2429,6 +2430,31 @@ mod archangel_of_tithes {
                 blocked_by(&s, archangel).len(),
                 blockers,
                 "{plains} mana pays for {blockers} blockers"
+            );
+        }
+    }
+
+    /// Menace needs two blockers (CR 509.1b) and each costs {1}: one {1}
+    /// leaves a Menace attacker unblockable, two let a pair block it.
+    #[test]
+    fn archangel_of_tithes_budget_decides_whether_menace_can_be_blocked() {
+        for (plains, offered) in [(1, false), (2, true)] {
+            let mut s = board();
+            for _ in 0..plains {
+                s.force_permanent_on_battlefield(1, "Plains");
+            }
+            s.force_permanent_on_battlefield(1, "Wind Drake");
+            s.force_permanent_on_battlefield(1, "Wind Drake");
+            let archangel = creature(&mut s, 0, ARCHANGEL);
+            let brute = creature(&mut s, 0, "Boggart Brute");
+            s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+            attack_with_group(&mut s, &[archangel, brute]);
+            pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+            assert!(block_offers(&s).contains(&Some(archangel)));
+            assert_eq!(
+                block_offers(&s).contains(&Some(brute)),
+                offered,
+                "{plains} mana: menace attacker blockable = {offered}"
             );
         }
     }

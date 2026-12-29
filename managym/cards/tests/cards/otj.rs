@@ -8483,7 +8483,10 @@ fn breeches_second_spell(
             }
             ActionSpaceKind::Modal => {
                 let wanted = usize::from(!accept);
-                choose(&mut s, |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == wanted));
+                choose(
+                    &mut s,
+                    |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == wanted),
+                );
             }
             ActionSpaceKind::ChooseTarget => {
                 let keep = !retarget
@@ -8558,9 +8561,15 @@ fn breeches_copy_may_choose_a_new_target() {
 /// triggers, and spells cast before Breeches entered still count toward "second spell".
 #[test]
 fn breeches_declining_the_sacrifice_skips_the_flip_and_counts_earlier_spells() {
-    assert_eq!(breeches_second_spell(0, false, false, false), (None, 2, 0, 14));
+    assert_eq!(
+        breeches_second_spell(0, false, false, false),
+        (None, 2, 0, 14)
+    );
     let (flip, cast, ..) = breeches_second_spell(0, true, true, false);
-    assert!(flip.is_some(), "the spell cast before Breeches entered counts");
+    assert!(
+        flip.is_some(),
+        "the spell cast before Breeches entered counts"
+    );
     assert_eq!(cast, 2);
 }
 
