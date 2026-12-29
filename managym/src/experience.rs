@@ -815,7 +815,8 @@ pub struct LegacyPlayerView {
     /// Spells this player cast this turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub spells_cast: u32,
-    /// Spells this player cast this turn from their hand (CR 601.2a).
+    /// Spells this player cast this turn from their hand (CR 601.2a); zero unless a
+    /// card in the game reads it.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub spells_cast_from_hand: u32,
     /// Spells this player cast during the preceding turn.

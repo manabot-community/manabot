@@ -4274,19 +4274,35 @@ fn mobile_homestead_top_card_stays_private_from_the_opponent() {
         settle(&mut s);
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
         attack_with(&mut s, home);
-        for _ in 0..8 {
+        let mut looked = false;
+        for _ in 0..20 {
             let obs = managym::agent::observation::Observation::for_player(s.game(), PlayerId(1));
             assert!(obs.opponent.known_library.is_empty(), "top {top}");
             match s.action_space().kind {
                 ActionSpaceKind::LookAndSelect => {
+                    looked = true;
                     choose(&mut s, |a| matches!(a, Action::SelectCard { .. }))
                 }
                 ActionSpaceKind::Modal => {
-                    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }))
+                    looked = true;
+                    let decline = if top == "Forest" { 1 } else { 0 };
+                    choose(
+                        &mut s,
+                        |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == decline),
+                    )
                 }
-                _ => break,
+                _ if s.game().state.stack_objects.is_empty()
+                    && s.game().state.pending_triggers.is_empty() =>
+                {
+                    break
+                }
+                _ => s.pass_priority(),
             }
         }
+        assert!(
+            looked,
+            "Homestead's attack trigger never offered a choice for {top}"
+        );
         settle(&mut s);
         let obs = managym::agent::observation::Observation::for_player(s.game(), PlayerId(1));
         assert!(obs.opponent.known_library.is_empty(), "top {top}");

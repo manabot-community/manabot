@@ -424,7 +424,7 @@ export interface PlayerState {
   noncombat_damage_taken_last_turn?: number;
   /** Spells this player cast this turn. */
   spells_cast?: number;
-  /** Spells this player cast this turn from their hand. */
+  /** Spells this player cast this turn from their hand; zero unless a card in the game reads it. */
   spells_cast_from_hand?: number;
   /** Spells this player cast during the preceding turn. */
   spells_cast_last_turn?: number;
