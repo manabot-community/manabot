@@ -4142,4 +4142,38 @@ fn bandit_s_haul_pays_real_costs_and_refuses_draw_with_one_counter() {
         s.game_mut().scenario_refresh_priority().unwrap();
         assert!(!can_activate(&s, haul), "{n} loot counters cannot draw");
     }
+    set_counters(&mut s, haul, Loot, 2);
+    s.set_player_mana_pool(0, "2");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate(&s, haul), "two loot counters and {{2}} can draw");
+}
+
+/// A land temporarily granted the Desert subtype still counts as "another
+/// Desert" when Arid Archway returns it (CR 608.2h: the returned object's last
+/// characteristics on the battlefield).
+#[test]
+fn arid_archway_surveils_when_a_land_temporarily_gained_desert_returns() {
+    use managym::state::effect::Modification;
+    let mut s = five_color_unfunded_setup(&["Arid Archway", "Forest"]);
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        forest,
+        Modification::AddSubtypes(vec!["Desert".into()]),
+    );
+    let archway = crate::support::inspect::library_card(&s, 0, "Arid Archway");
+    crate::support::game::move_card(&mut s, archway, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    while s.action_space().kind == ActionSpaceKind::Priority
+        && !s.game().state.stack_objects.is_empty()
+    {
+        s.pass_priority();
+    }
+    let chosen = crate::support::inspect::card_of(&s, forest);
+    select_card(&mut s, chosen);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, chosen)), Some(ZoneType::Hand));
 }
