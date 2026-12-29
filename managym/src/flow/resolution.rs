@@ -20,8 +20,9 @@ use crate::{
         cast_permission::{FaceDownViewer, PlayGrant},
         decision::{
             reads_power_or_toughness, CastOffer, Decision, DepartedPt, Execution, Frame, FrameEnv,
-            FrameProgram, Leftover, OfferedCards, PileOutcome, ResolutionTarget, ReturnAction,
-            RootCompletion, SelectionDomain, SelectionOrigin, SelectionWalk, TargetIteration,
+            FrameProgram, Leftover, OfferedCards, PaymentXKind, PileOutcome, ResolutionTarget,
+            ReturnAction, RootCompletion, SelectionDomain, SelectionOrigin, SelectionWalk,
+            TargetIteration,
         },
         event::GameEvent,
         game::Game,
@@ -4609,9 +4610,11 @@ impl Game {
                 None
             }
             Effect::Suspect { what } => {
+                let mut suspected = false;
                 for id in self.selected_permanents(what, frame) {
-                    self.suspect(id);
+                    suspected |= self.suspect(id);
                 }
+                frame.results_mut().suspected = suspected;
                 None
             }
             Effect::Unsuspect { what } => {
@@ -6649,11 +6652,25 @@ impl Game {
                             player: frame.actor,
                             min: 1,
                             max: *max_times,
-                            unit: Some(unit.clone()),
+                            kind: PaymentXKind::Repeat(unit.clone()),
                             if_paid: if_paid.clone(),
                             if_declined: if_declined.clone(),
                         }));
                     }
+                }
+                // CR 701.59a, 107.3d: announce X before exiling any card.
+                if let PaymentCost::CollectEvidenceX = cost.as_ref() {
+                    let graveyard = self
+                        .graveyard_mana_value(frame.actor)
+                        .min(u32::from(u8::MAX));
+                    return Some(Ok(Decision::ChoosePaymentX {
+                        player: frame.actor,
+                        min: 0,
+                        max: Some(graveyard as u8),
+                        kind: PaymentXKind::CollectEvidence,
+                        if_paid: if_paid.clone(),
+                        if_declined: if_declined.clone(),
+                    }));
                 }
                 let owed = CostComponent::resolving(&self.bind_resolution_cost(cost, frame));
                 if !*repeat {
@@ -7375,7 +7392,7 @@ impl Game {
                 player: frame.actor,
                 min: *min,
                 max: *max,
-                unit: None,
+                kind: PaymentXKind::Mana,
                 if_declined: Vec::new(),
                 if_paid: if_paid.clone(),
             }),

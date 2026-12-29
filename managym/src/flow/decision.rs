@@ -693,6 +693,9 @@ pub struct FrameResults {
     /// Whether the scope's latest `PutCounters` placed a counter on any
     /// permanent or player (`Condition::CountersPut`).
     pub counters_put: bool,
+    /// Whether the scope's latest `Suspect` made a permanent suspected
+    /// (`Condition::Suspected`, CR 701.60b).
+    pub suspected: bool,
     /// The permanents among those recipients (CR 122.6). Both accumulate
     /// across the instructions of a running `ForEachColor`.
     pub counters_put_on: Vec<ObjectId>,
@@ -966,6 +969,7 @@ impl Execution {
         if let Some(results) = &self.results {
             let inherited = child.results_mut();
             inherited.counters_put = results.counters_put;
+            inherited.suspected = results.suspected;
             inherited.counters_put_on = results.counters_put_on.clone();
         }
         self.push(
@@ -1591,6 +1595,48 @@ pub struct ObjectVote {
     pub object: ObjectId,
 }
 
+/// What the number an optional resolution payment announces means.
+/// Serialized flat into `Decision::ChoosePaymentX`: `Mana` omits both keys,
+/// `Repeat` writes `unit`, `CollectEvidence` writes `evidence: true`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PaymentXKind {
+    /// Pay generic X and set X.
+    Mana,
+    /// A repeated cost sets TimesPaid (CR 118.12); the unit is one repetition.
+    Repeat(ManaCost),
+    /// "Collect evidence X" (CR 701.59a): X is the mana value to exile from
+    /// the graveyard, not mana to pay; `max` is the graveyard's total.
+    CollectEvidence,
+}
+
+impl PaymentXKind {
+    pub(crate) fn unit(&self) -> Option<&ManaCost> {
+        match self {
+            Self::Repeat(unit) => Some(unit),
+            _ => None,
+        }
+    }
+}
+
+impl serde::Serialize for PaymentXKind {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        match self {
+            Self::Mana => serializer.serialize_map(Some(0))?.end(),
+            Self::Repeat(unit) => {
+                let mut map = serializer.serialize_map(Some(1))?;
+                map.serialize_entry("unit", unit)?;
+                map.end()
+            }
+            Self::CollectEvidence => {
+                let mut map = serializer.serialize_map(Some(1))?;
+                map.serialize_entry("evidence", &true)?;
+                map.end()
+            }
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, strum::EnumDiscriminants)]
 #[strum_discriminants(name(DecisionKind))]
 pub enum Decision {
@@ -1683,9 +1729,8 @@ pub enum Decision {
         min: u8,
         /// The largest X offered.
         max: Option<u8>,
-        /// A repeated cost sets TimesPaid. Otherwise pay generic X and set X.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        unit: Option<ManaCost>,
+        #[serde(flatten)]
+        kind: PaymentXKind,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         if_declined: Vec<Effect>,
         if_paid: Vec<Effect>,
@@ -4069,18 +4114,19 @@ impl Game {
                 player,
                 min,
                 max,
-                unit,
+                kind,
                 ..
             } => {
-                let payable = self.mana_affordability(*player, None);
+                let payable = std::cell::LazyCell::new(|| self.mana_affordability(*player, None));
                 ActionSpace {
                     player: Some(*player),
                     kind: ActionSpaceKind::Modal,
                     actions: (*min..=max.unwrap_or(u8::MAX))
                         .take_while(|x| {
-                            payment_x_cost(unit.as_ref(), *x)
-                                .as_ref()
-                                .is_some_and(&payable)
+                            matches!(kind, PaymentXKind::CollectEvidence)
+                                || payment_x_cost(kind.unit(), *x)
+                                    .as_ref()
+                                    .is_some_and(&*payable)
                         })
                         .map(|x| Action::ChooseMode {
                             player: *player,
@@ -5271,7 +5317,7 @@ impl Game {
                     player,
                     min,
                     max,
-                    unit,
+                    kind,
                     if_paid,
                     ..
                 },
@@ -5280,20 +5326,33 @@ impl Game {
                 let Some((x, cost)) = u8::try_from(*mode)
                     .ok()
                     .filter(|x| (*min..=max.unwrap_or(u8::MAX)).contains(x))
-                    .and_then(|x| Some((x, payment_x_cost(unit.as_ref(), x)?)))
-                    .filter(|(_, cost)| self.can_pay_with_mana_abilities(*player, cost, None))
+                    .and_then(|x| {
+                        let cost = match kind {
+                            PaymentXKind::CollectEvidence => CostComponent::CollectEvidence {
+                                min_value: u16::from(x),
+                                value: 0,
+                                linked: false,
+                            },
+                            PaymentXKind::Mana | PaymentXKind::Repeat(_) => {
+                                let mana = payment_x_cost(kind.unit(), x)?;
+                                self.can_pay_with_mana_abilities(*player, &mana, None)
+                                    .then(|| CostComponent::mana(mana))?
+                            }
+                        };
+                        Some((x, cost))
+                    })
                 else {
+                    let message = match kind {
+                        PaymentXKind::CollectEvidence => "unavailable evidence X",
+                        _ => "unpayable X",
+                    };
                     *self.state.suspended_decision_mut() = Some(suspended);
-                    return Err(AgentError("unpayable X".into()));
+                    return Err(AgentError(message.into()));
                 };
-                let mut payment = PaymentProgress::new(
-                    *player,
-                    vec![CostComponent::mana(cost)],
-                    std::mem::take(if_paid),
-                    Vec::new(),
-                );
+                let mut payment =
+                    PaymentProgress::new(*player, vec![cost], std::mem::take(if_paid), Vec::new());
                 payment.committed = true;
-                if unit.is_some() {
+                if matches!(kind, PaymentXKind::Repeat(_)) {
                     payment.times_paid = x;
                 } else {
                     suspended.execution.env_mut().x = i32::from(x);

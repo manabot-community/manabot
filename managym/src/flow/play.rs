@@ -56,7 +56,7 @@ use crate::{
             ActivatedAbilityDefinition, ActivationZone, AdditionalCost, AlternativeCost, CardType,
             EffectiveActivation, Keyword, PrintedCharacteristics, SpellProfile, StaticAbility,
         },
-        effect::{CopyException, Modification},
+        effect::{CopyException, Modification, PlayerEffectRecord, SpellCostRecord},
         game_object::{
             AbilitySource, CardId, Object, ObjectId, PermanentId, PlayerId, Target, Timestamp,
         },
@@ -361,13 +361,15 @@ impl CastChoices {
         let card = &game.state[object];
         let spell = self.spell(card);
         game.with_predicate_source(asker, predicate, |source| {
-            predicate.matches_printed_spell(
-                Some(object),
-                spell,
-                card.kind(),
+            predicate.matches(
+                &crate::state::predicate::PrintedTarget {
+                    candidate: Some(object),
+                    added_colors: game.global_added_colors(),
+                    added_subtypes: &game.spell_creature_types(object, None),
+                    face_down: self.profile == SpellProfile::FaceDown,
+                    ..crate::state::predicate::PrintedTarget::new(spell, card.kind())
+                },
                 source.as_ref(),
-                game.global_added_colors(),
-                &game.spell_creature_types(object, None),
             )
         })
     }
@@ -828,8 +830,9 @@ impl Game {
         board: &super::statics::LayerBoard,
         player: PlayerId,
     ) -> bool {
-        self.player_effects(player)
-            .any(|effect| effect.modification == Modification::CantPlayFromHand)
+        self.state
+            .effects
+            .has_player_effect(player, PlayerEffectRecord::CantPlayFromHand)
             || board.player_modifications[player.0].iter().any(|rule| {
                 rule.modification == Modification::CantPlayFromHand && rule.applies(self)
             })
@@ -2602,7 +2605,8 @@ impl Game {
             .zones
             .zone_of(object)
             .filter(|zone| *zone != ZoneType::Stack)?;
-        let mut modified = false;
+        let effects = &self.state.effects;
+        let mut modified = effects.has_spell_costs(player);
         let mut reads = |modifier: &crate::state::cost_modification::CostModification| {
             modified = true;
             modifier.reads_cast_move(from)
@@ -2615,7 +2619,8 @@ impl Game {
                 .any(|source| reads(&source.modifier))
         }) || self.functioning_object_statics(object).any(|ability| {
             matches!(ability, StaticAbility::CostModification(modifier) if reads(modifier))
-        }) || self.state.effects.has_spell_costs(player)
+        }) || effects.has_spell_costs(player)
+            && effects.has_spell_cost(player, SpellCostRecord::ReadsCastMove)
             && self.player_spell_modifiers(player).any(|(_, modifier)| reads(modifier));
         modified.then_some(reads)
     }
@@ -3884,7 +3889,12 @@ impl Game {
         object: ObjectId,
         cast: &'a CastChoices,
     ) -> impl Iterator<Item = Timestamp> + 'a {
-        self.player_effects(player)
+        self.state
+            .effects
+            .has_player_effect(player, PlayerEffectRecord::NextSpellFree)
+            .then(|| self.player_effects(player))
+            .into_iter()
+            .flatten()
             .filter_map(move |effect| match &effect.modification {
                 Modification::NextSpellFree(predicate)
                     if cast.matches_spell(self, object, predicate, Asker::Rules) =>

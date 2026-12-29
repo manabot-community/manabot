@@ -591,8 +591,8 @@ pub enum GameEvent {
     Foraged {
         player: PlayerId,
     },
-    /// A player collected evidence (CR 701.59a); once for each cost that
-    /// exiled the cards, so two such costs on one spell report twice.
+    /// A player collected evidence (CR 701.59a), once per paid cost,
+    /// including X = 0 with no cards exiled.
     CollectedEvidence {
         player: PlayerId,
     },

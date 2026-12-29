@@ -1141,14 +1141,17 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 ),
             }
         }
-        TriggerCondition::IsDealtDamage { subject, kind } => {
+        TriggerCondition::IsDealtDamage { subject, kind, min_amount } => {
             let kind = match kind {
                 DamageKind::Any => "",
                 DamageKind::Combat => "combat ",
                 DamageKind::Noncombat => "noncombat ",
             };
+            let threshold = min_amount
+                .map(|min| format!("{min} or more "))
+                .unwrap_or_default();
             format!(
-                "Whenever {} is dealt {kind}damage",
+                "Whenever {} is dealt {threshold}{kind}damage",
                 subject_phrase(subject, ["a", "another"], "permanent", attached)
             )
         }
@@ -2147,6 +2150,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::Moved => "you do".into(),
         Condition::WonFlip => "you win the flip".into(),
         Condition::CountersPut => "you put counters this way".into(),
+        Condition::Suspected => "you do".into(),
     }
 }
 
@@ -4005,6 +4009,7 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
         PaymentCost::CollectEvidenceValue(value) => {
             format!("collect evidence equal to {}", describe_value(value))
         }
+        PaymentCost::CollectEvidenceX => "collect evidence X".into(),
         PaymentCost::ExileFromGraveyardCardTypes {
             predicate,
             min_types,
@@ -4290,6 +4295,7 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
         PaymentCost::CollectEvidenceValue(value) => {
             format!("collect evidence equal to {}", describe_value(value))
         }
+        PaymentCost::CollectEvidenceX => "collect evidence X".into(),
         PaymentCost::ExileFromGraveyardCardTypes {
             predicate,
             min_types,

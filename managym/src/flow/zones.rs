@@ -1197,15 +1197,16 @@ impl Game {
     /// CR 701.60a, 701.60c: a suspected permanent has menace and can't block,
     /// both as Layer 6 effects from when it became suspected. Suspecting one
     /// already suspected does nothing (CR 701.60b).
-    pub(super) fn suspect(&mut self, id: PermanentId) {
+    /// Returns whether it became suspected.
+    pub(super) fn suspect(&mut self, id: PermanentId) -> bool {
         let permanent = self.live_permanent(id);
         if permanent.has_designation(Designation::Suspected) {
-            return;
+            return false;
         }
         let (source, controller) = (permanent.object, permanent.controller);
         // CR 101.2: "can't become suspected" beats the instruction.
         if self.has_restriction(id, crate::state::card::Restriction::CantBecomeSuspected) {
-            return;
+            return false;
         }
         self.state
             .edit_permanent(id, |p| p.set_designation(Designation::Suspected, true));
@@ -1230,6 +1231,7 @@ impl Game {
                 ),
             ))),
         ]);
+        true
     }
 
     /// CR 701.60c, 611.2b: end only the grants tied to lost designations.

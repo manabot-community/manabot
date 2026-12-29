@@ -3107,6 +3107,7 @@ impl ActivatedAbilityDefinition {
                         | PaymentCost::CollectEvidence(_)
                         | PaymentCost::CollectEvidenceLinked(_)
                         | PaymentCost::CollectEvidenceValue(_)
+                        | PaymentCost::CollectEvidenceX
                 )
             })
             && *predicate == CardPredicate::default())

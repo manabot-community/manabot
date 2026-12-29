@@ -5210,6 +5210,12 @@ impl Game {
             .iter()
             .filter(|rule| rule.applies(self))
             .fold(0, |colors, rule| colors | color(&rule.modification));
+        if !self.state.effects.has_player_effect(
+            player,
+            crate::state::effect::PlayerEffectRecord::PayLifeForMana,
+        ) {
+            return from_rules;
+        }
         self.player_effects(player)
             .fold(from_rules, |colors, effect| {
                 colors | color(&effect.modification)
@@ -5579,6 +5585,12 @@ impl Game {
     }
 
     pub(super) fn life_to_mana_permission(&self, player: PlayerId) -> Option<&ContinuousEffect> {
+        if !self.state.effects.has_player_effect(
+            player,
+            crate::state::effect::PlayerEffectRecord::PayLifeToAddMana,
+        ) {
+            return None;
+        }
         self.player_effects(player)
             .find(|effect| effect.modification == Modification::PayLifeToAddMana)
     }

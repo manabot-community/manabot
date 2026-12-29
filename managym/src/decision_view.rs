@@ -743,8 +743,8 @@ impl View<'_> {
             mana_outputs: Vec::new(),
         };
         match decision {
-            Decision::ChoosePaymentX { unit, .. } => {
-                suspended.cost = unit.clone();
+            Decision::ChoosePaymentX { kind, .. } => {
+                suspended.cost = kind.unit().cloned();
                 suspended.can_decline = true;
             }
             Decision::Proliferate { .. } | Decision::EachPlayerMay { .. } => {

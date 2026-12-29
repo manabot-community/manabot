@@ -703,6 +703,11 @@ fn static_cost_description(modifier: &CostModification) -> String {
             "costs",
             "unlocked",
         ),
+        CostSubject::ThisDisguise => (
+            "turning this permanent face up for its disguise cost".into(),
+            "costs",
+            "turned up",
+        ),
         CostSubject::ThisActivated { ability } => (
             format!("this permanent's {}abilities", activated(ability)),
             "cost",
