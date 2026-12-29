@@ -684,6 +684,9 @@ pub struct FrameResults {
     /// Whether the scope's latest `PutCounters` placed a counter on any
     /// permanent or player (`Condition::CountersPut`).
     pub counters_put: bool,
+    /// Whether the scope's latest `Suspect` made a permanent suspected
+    /// (`Condition::Suspected`, CR 701.60b).
+    pub suspected: bool,
     /// The permanents among those recipients (CR 122.6). Both accumulate
     /// across the instructions of a running `ForEachColor`.
     pub counters_put_on: Vec<ObjectId>,
@@ -957,6 +960,7 @@ impl Execution {
         if let Some(results) = &self.results {
             let inherited = child.results_mut();
             inherited.counters_put = results.counters_put;
+            inherited.suspected = results.suspected;
             inherited.counters_put_on = results.counters_put_on.clone();
         }
         self.push(

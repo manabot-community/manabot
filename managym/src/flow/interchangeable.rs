@@ -1722,6 +1722,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             heads: _,
             die_result: _,
             counters_put: _,
+            suspected: _,
             counters_put_on: _,
             chosen,
             amassed,

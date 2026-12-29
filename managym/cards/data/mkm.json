@@ -3073,7 +3073,11 @@
               "may": true,
               "effects": [
                 {"effect": "Suspect", "what": "Selected"},
-                {"effect": "Unsuspect", "what": "This"}
+                {
+                  "effect": "If",
+                  "condition": "Suspected",
+                  "then": [{"effect": "Unsuspect", "what": "This"}]
+                }
               ]
             }
           ]

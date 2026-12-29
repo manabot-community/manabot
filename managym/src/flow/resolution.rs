@@ -4609,9 +4609,11 @@ impl Game {
                 None
             }
             Effect::Suspect { what } => {
+                let mut suspected = false;
                 for id in self.selected_permanents(what, frame) {
-                    self.suspect(id);
+                    suspected |= self.suspect(id);
                 }
+                frame.results_mut().suspected = suspected;
                 None
             }
             Effect::Unsuspect { what } => {

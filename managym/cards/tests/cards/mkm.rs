@@ -10041,6 +10041,42 @@ mod suspect_swap_creatures {
         resolve_everything(&mut s);
         assert!(!suspected(&s, goat) && !suspected(&s, second));
     }
+
+    /// CR 701.60b, 608.2c: suspecting a creature already suspected does
+    /// nothing, so "if you do" is false and the Scapegoat stays suspected.
+    #[test]
+    fn frantic_scapegoat_stays_suspected_when_the_entrant_already_was() {
+        let mut s = five_color_setup(&["Frantic Scapegoat", "Hill Giant"]);
+        let goat = put_onto_battlefield(&mut s, 0, "Frantic Scapegoat");
+        resolve_everything(&mut s);
+        let giant = put_onto_battlefield(&mut s, 0, "Hill Giant");
+        s.game_mut().state.permanents[giant]
+            .as_mut()
+            .unwrap()
+            .set_designation(Designation::Suspected, true);
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        {
+            let o = permanent(&s, giant).object;
+            crate::support::play::select_card(&mut s, o);
+        }
+        resolve_everything(&mut s);
+        assert!(suspected(&s, giant));
+        assert!(suspected(&s, goat), "nothing became suspected this way");
+    }
+
+    /// CR 608.2b: an entrant gone before resolution leaves nothing to
+    /// suspect, so the Scapegoat stays suspected.
+    #[test]
+    fn frantic_scapegoat_stays_suspected_when_the_entrant_left_first() {
+        let mut s = five_color_setup(&["Frantic Scapegoat", "Hill Giant"]);
+        let goat = put_onto_battlefield(&mut s, 0, "Frantic Scapegoat");
+        resolve_everything(&mut s);
+        let giant = put_onto_battlefield(&mut s, 0, "Hill Giant");
+        let object = permanent(&s, giant).object;
+        crate::support::game::move_card(&mut s, object, managym::state::zone::ZoneType::Graveyard);
+        resolve_everything(&mut s);
+        assert!(suspected(&s, goat));
+    }
 }
 
 mod face_down_spell_discount {

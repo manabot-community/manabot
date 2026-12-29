@@ -1646,6 +1646,10 @@ pub enum Condition {
     /// Resolution only: the scope's latest `PutCounters` placed at least one
     /// counter ("When you do" after putting counters, CR 603.12).
     CountersPut,
+    /// Resolution only: the scope's latest `Suspect` made a permanent
+    /// suspected ("If you do", CR 701.60a-b; not when already suspected or
+    /// prevented by CR 101.2).
+    Suspected,
     /// You put a counter (of `kind`, or any kind when `None`) on this
     /// permanent's current battlefield appearance this turn (CR 122.6, 400.7).
     /// A Saga's lore counter counts as it enters (CR 715.3a), and the exact
@@ -2270,6 +2274,7 @@ impl Condition {
             | Self::TargetCardExiled(_)
             | Self::Moved
             | Self::WonFlip
+            | Self::Suspected
             | Self::CountersPut => ContextMask::NONE,
         }
     }
@@ -2350,7 +2355,11 @@ impl Condition {
             Self::MovedMatching { predicate, .. }
             | Self::TargetCardExiled(predicate)
             | Self::CardsThisWayMatch(predicate) => Needs::FRAME.union(Needs::predicate(predicate)),
-            Self::AllTargetsLegal | Self::Moved | Self::WonFlip | Self::CountersPut => Needs::FRAME,
+            Self::AllTargetsLegal
+            | Self::Moved
+            | Self::WonFlip
+            | Self::CountersPut
+            | Self::Suspected => Needs::FRAME,
             Self::ControlsDistinctNamesAtLeast { predicate, .. }
             | Self::CastThisTurn {
                 spell: predicate, ..

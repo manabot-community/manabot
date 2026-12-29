@@ -4065,6 +4065,7 @@ impl Game {
                     })
             }),
             Condition::WonFlip => frame.is_some_and(|frame| frame.results().heads > 0),
+            Condition::Suspected => frame.is_some_and(|frame| frame.results().suspected),
             Condition::CountersPut => frame.is_some_and(|frame| frame.results().counters_put),
             Condition::CardsThisWayMatch(predicate) => frame.is_some_and(|frame| {
                 frame
