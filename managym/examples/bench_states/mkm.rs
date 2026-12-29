@@ -1,3 +1,4 @@
+use super::msh::choose;
 use super::{
     actions, advance_to, before_resolution, combat, follow, hob, reach, settle, until, Action,
     ActionSpaceKind, AttachmentTarget, CounterKind, Env, PlayerId, Recipe, Seat, State, ZoneType,
@@ -22,6 +23,12 @@ const PROOF: &str = "Case of the Pilfered Proof";
 const HOTHOUSE: &str = "Case of the Locked Hothouse";
 
 pub(super) const STATES: &[State] = &[
+    State::new("mkm-unraveler", "Conspiracy Unraveler with N Crimestopper Sprites and N graveyard creatures"),
+    State::new("mkm-vindicator", "Disguise X with N+4 Plains and N creatures each in play and in the graveyard"),
+    State::new("mkm-falcon", "Coveted Falcon gives away N creatures"),
+    State::new("mkm-etrata", "Etrata grants abilities to N creatures cloaked from the opposing library"),
+    State::new("mkm-anzrag", "Anzrag must be blocked in successive combats with N Walls per side"),
+    State::new("mkm-warden", "Crowd-Control Warden turns up beside N creatures and Doubling Season"),
     State::new(
         "mkm-delve",
         "Treasure Cruise beside Scene of the Crime and Polygraph Orb with 3N graveyard cards",
@@ -102,6 +109,37 @@ pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
     b.add("Mountain", 1);
     b.hand.push("Lightning Bolt".into());
     match name {
+        "mkm-unraveler" => {
+            a.add("Conspiracy Unraveler", 1);
+            a.hand = vec!["Crimestopper Sprite".into(); n];
+            a.graveyard = vec!["Gray Ogre".into(); n];
+            b.add("Gray Ogre", 1);
+        }
+        "mkm-vindicator" => {
+            a.hand.push("Aurelia's Vindicator".into());
+            a.add("Plains", n + 4);
+            a.add("Gray Ogre", n);
+            a.graveyard = hob::distinct_cards(n, |c| c.types.is_creature() && c.inset.is_none());
+        }
+        "mkm-falcon" => {
+            a.hand.push("Coveted Falcon".into());
+            a.add("Gray Ogre", n);
+            a.library_top = vec!["Forest".into(); n];
+        }
+        "mkm-etrata" => {
+            a.add("Etrata, Deadly Fugitive", 1);
+            b.library_top = hob::distinct_cards(n, |c| c.types.is_creature() && c.inset.is_none());
+        }
+        "mkm-anzrag" => {
+            a.add("Anzrag, the Quake-Mole", 1);
+            a.add("Wall of Omens", n);
+            b.add("Wall of Omens", n);
+        }
+        "mkm-warden" => {
+            a.hand.push("Crowd-Control Warden".into());
+            a.add("Gray Ogre", n);
+            a.add("Doubling Season", 1);
+        }
         "mkm-garden" => {
             a.add("Hallowed Fountain", n.div_ceil(4));
             a.add(GARDEN, n);
@@ -243,17 +281,30 @@ pub(super) fn prepare(r: &Recipe, env: &mut Env) {
             }
             return;
         }
-        "mkm-branch" => {
+        "mkm-anzrag" => "3RRGG",
+        "mkm-vindicator" => "3",
+        "mkm-falcon" => "UUUUU",
+        "mkm-warden" => "GGGGWWWW",
+        "mkm-branch" | "mkm-etrata" => {
+            let owner = if r.state == "mkm-etrata" {
+                PlayerId(1)
+            } else {
+                PlayerId(0)
+            };
             for _ in 0..r.size {
                 let top = *g
                     .state
                     .zones
-                    .zone_objects(ZoneType::Library, PlayerId(0))
+                    .zone_objects(ZoneType::Library, owner)
                     .last()
                     .unwrap();
                 g.cloak(top, PlayerId(0));
             }
-            "60"
+            if r.state == "mkm-etrata" {
+                "2UB"
+            } else {
+                "60"
+            }
         }
         "mkm-cases" => {
             let state = &mut *g.state;
@@ -392,6 +443,103 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
     let mut rows = Vec::new();
     let n = r.size;
     match r.state.as_str() {
+        "mkm-unraveler" | "mkm-etrata" => {
+            let mut e = root.fork().unwrap();
+            let kind = if r.state == "mkm-etrata" {
+                "activate"
+            } else {
+                "cast"
+            };
+            assert_eq!(e.current_agent_index().unwrap(), 0);
+            assert!(super::first_action(&mut e, kind).is_some());
+            rows.push(("priority".into(), e));
+        }
+        "mkm-anzrag" => {
+            let forced = settle(follow(root, &[("activate", 0)]));
+            let mut block = combat(&forced, true).unwrap();
+            rows.push(("block".into(), block.fork().unwrap()));
+            choose(&mut block, |a| {
+                matches!(
+                    a,
+                    Action::DeclareBlocker {
+                        attacker: Some(_),
+                        ..
+                    }
+                )
+            });
+            while block.action_space_kind() == Some(ActionSpaceKind::DeclareBlocker) {
+                choose(&mut block, |a| {
+                    matches!(a, Action::DeclareBlocker { attacker: None, .. })
+                });
+            }
+            let trigger = before_resolution(block, false);
+            let attack = advance_to(trigger.fork().unwrap(), ActionSpaceKind::DeclareAttacker);
+            let extra = combat(&attack, true).unwrap();
+            rows.push(("resolution".into(), trigger));
+            rows.push(("extra-block".into(), extra));
+        }
+        "mkm-vindicator" | "mkm-falcon" | "mkm-warden" => {
+            let mut e = root.fork().unwrap();
+            choose(&mut e, |a| {
+                matches!(
+                    a,
+                    Action::CastSpell {
+                        profile: SpellProfile::FaceDown,
+                        ..
+                    }
+                )
+            });
+            e = settle(e);
+            rows.push(("turn-up".into(), e.fork().unwrap()));
+            choose(&mut e, |a| matches!(a, Action::TurnFaceUp { .. }));
+            if r.state == "mkm-warden" {
+                rows.push(("after".into(), e));
+                return rows;
+            }
+            if r.state == "mkm-vindicator" {
+                assert_eq!(actions(&mut e).len(), n + 1);
+                rows.push(("x".into(), e.fork().unwrap()));
+                choose(
+                    &mut e,
+                    |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == n),
+                );
+            }
+            for i in 0..n {
+                if i == 0 || i == n / 2 {
+                    rows.push((
+                        if i == 0 { "first" } else { "middle" }.into(),
+                        e.fork().unwrap(),
+                    ));
+                }
+                choose(&mut e, |a| {
+                    matches!(
+                        a,
+                        Action::ChooseTarget {
+                            target: super::Target::Permanent(_),
+                            ..
+                        }
+                    )
+                });
+            }
+            if r.state == "mkm-falcon" {
+                choose(&mut e, |a| matches!(a, Action::Decline { .. }));
+            }
+            let resolution = before_resolution(e, false);
+            let mut after = settle(resolution.fork().unwrap());
+            if r.state == "mkm-falcon" {
+                assert_eq!(
+                    after
+                        .fixture_game_mut()
+                        .state
+                        .zones
+                        .zone_objects(ZoneType::Hand, PlayerId(0))
+                        .len(),
+                    n
+                );
+            }
+            rows.push(("resolution".into(), resolution));
+            rows.push(("after".into(), after));
+        }
         "mkm-garden" => {
             let mut e = root.fork().unwrap();
             assert!(super::first_action(&mut e, "cast").is_some());
