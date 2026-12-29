@@ -5607,11 +5607,8 @@ impl Game {
                         let Decision::Payment(mut payment) = suspended.decision else {
                             unreachable!()
                         };
-                        // Reserved like a graveyard exile so no later card of this
-                        // cost can pick it; named so "if you do" finds it.
-                        payment
-                            .receipt
-                            .contribute(card, How::Exiled, Toward::GraveyardExile);
+                        // Named so "if you do" finds it; reserved so no later card
+                        // of this cost can pick it.
                         payment
                             .receipt
                             .contribute(card, How::Exiled, Toward::Printed);

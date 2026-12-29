@@ -5152,9 +5152,12 @@ mod cache_tests {
                 game.view_for_seat(game.next_player(player))
                     .reveals_opponent_hand()
             }),
-            (Modification::LookAtOpponentFaceDownCreatures, |game, player| {
-                game.player_has(player, &Modification::LookAtOpponentFaceDownCreatures)
-            }),
+            (
+                Modification::LookAtOpponentFaceDownCreatures,
+                |game, player| {
+                    game.player_has(player, &Modification::LookAtOpponentFaceDownCreatures)
+                },
+            ),
         ];
         for (modification, restricted) in rules {
             assert!(!restricted(&game, opponent), "{modification:?} absent");

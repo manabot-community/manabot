@@ -12043,7 +12043,10 @@ mod krenko_s_buzzcrusher {
     /// `May`: mode 0 takes the optional search, mode 1 skips it.
     fn may(s: &mut crate::support::game::Scenario, search: bool) {
         let mode = if search { 0 } else { 1 };
-        choose(s, |a| matches!(a, Action::ChooseMode { mode: m, .. } if *m == mode));
+        choose(
+            s,
+            |a| matches!(a, Action::ChooseMode { mode: m, .. } if *m == mode),
+        );
     }
 
     #[test]
