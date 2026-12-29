@@ -7827,7 +7827,10 @@ mod karlov_creatures_combat_suspect_clues {
         crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::Modal);
         crate::support::play::choose_mode(&mut s, 1); // lifelink
         settle(&mut s);
-        assert!(s.game().state.permanents[token].is_none(), "the Clue was sacrificed");
+        assert!(
+            s.game().state.permanents[token].is_none(),
+            "the Clue was sacrificed"
+        );
         assert!(keywords(&s, ezrim).has(Keyword::Lifelink));
         assert!(!keywords(&s, ezrim).has(Keyword::Hexproof));
     }
@@ -8001,6 +8004,33 @@ mod karlov_creatures_combat_suspect_clues {
         assert!(s.choose_target(Target::Permanent(giant)));
         settle(&mut s);
         assert!(permanent(&s, giant).has_designation(Designation::Suspected));
+    }
+
+    #[test]
+    fn clandestine_meddler_surveils_when_a_suspected_creature_attacks() {
+        let mut s = board(&["Clandestine Meddler", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Clandestine Meddler");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        clear_summoning_sickness(&mut s, giant);
+        suspect(&mut s, giant);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[giant]);
+        crate::assert_surveil_one(&mut s);
+    }
+
+    #[test]
+    fn clandestine_meddler_ignores_an_unsuspected_attacker() {
+        let mut s = board(&["Clandestine Meddler", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Clandestine Meddler");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        clear_summoning_sickness(&mut s, giant);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[giant]);
+        settle(&mut s);
+        assert_ne!(
+            s.action_space().kind,
+            managym::agent::action::ActionSpaceKind::LookAndSelect
+        );
     }
 
     #[test]
