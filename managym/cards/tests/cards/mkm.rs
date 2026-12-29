@@ -9406,9 +9406,11 @@ mod karlov_creatures_turn_face_up_counters {
         crate::support::play::enchant_with(&mut s, "Unable to Scream", "U", etrata);
         s.set_player_mana_pool(0, "2UB");
         s.game_mut().scenario_refresh_priority().unwrap();
-        assert!(!s.action_space().actions.iter().any(
-            |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == id)
-        ));
+        assert!(!s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == id)));
     }
 
     /// CR 616.1 through the resolving-effect path: Etrata's granted ability turns
@@ -9427,10 +9429,7 @@ mod karlov_creatures_turn_face_up_counters {
         s.force_permanent_on_battlefield(0, "Conclave Mentor");
         let (_, id) = cloak(&mut s, "Bubble Smuggler");
         turn_up_with_etrata(&mut s, id);
-        crate::support::play::pass_until(
-            &mut s,
-            managym::agent::action::ActionSpaceKind::Modal,
-        );
+        crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::Modal);
         assert!(matches!(
             s.game()
                 .state
