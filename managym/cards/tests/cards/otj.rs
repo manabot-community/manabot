@@ -3760,6 +3760,27 @@ mod oko_the_ringleader {
         assert_eq!(hand(&s, 0).len(), hand_before);
     }
 
+    /// Ruling 2024-04-12: becoming a copy of an enters-trigger creature is not
+    /// entering, so Wall of Omens' draw never happens, and Oko keeps no loyalty.
+    #[test]
+    fn becoming_a_copy_of_an_enters_creature_does_not_trigger_it() {
+        use crate::support::{inspect::observed, play::resolve_everything};
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_setup(&["Oko, the Ringleader", "Wall of Omens"]);
+        let oko = planeswalker_with_loyalty(&mut s, "Oko, the Ringleader", 3);
+        let wall = s.force_permanent_on_battlefield(0, "Wall of Omens");
+        let hand_before = hand(&s, 0).len();
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
+            assert!(s.choose_target(Target::Permanent(wall)));
+        }
+        resolve_everything(&mut s);
+        let row = observed(&s, oko);
+        assert!(row.characteristics.card_types.is_creature);
+        assert!(!row.characteristics.card_types.is_planeswalker);
+        assert_eq!(hand(&s, 0).len(), hand_before);
+    }
+
     /// Rulings 2024-04-12: Oko copies only the printed values, not counters.
     #[test]
     fn becoming_a_copy_ignores_counters_on_the_copied_creature() {
