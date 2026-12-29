@@ -3698,6 +3698,16 @@ mod oko_the_ringleader {
         assert_eq!(crimes(&s), 0);
     }
 
+    /// CR 700.13: the per-turn crime count restarts with the next turn.
+    #[test]
+    fn crimes_committed_restart_on_the_next_turn() {
+        let mut s = five_color_setup(&["Oko, the Ringleader", "Annie Joins Up", "Bear Cub"]);
+        commit_a_crime(&mut s);
+        assert_eq!(crimes(&s), 1);
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+        assert_eq!(crimes(&s), 0);
+    }
+
     #[test]
     fn two_opposing_targets_commit_one_crime() {
         let mut s = five_color_setup(&["Tinybones Joins Up", "Oko, the Ringleader"]);
