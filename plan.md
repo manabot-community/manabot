@@ -1,0 +1,223 @@
+# Plan — OTJ 5: Outlaws of Thunder Junction creatures part 1 of 5 (28 cards)
+
+Task `5e1af6` · Base commit `6424518b9a26d62d500c2fd7fce9332d8f2740e0` · 28 assigned Oracle IDs (27 first-printed in `otj`, 1 first-printed in `ori`: **Archangel of Tithes**). Zero cards already in `managym/cards/src/printings/*.tsv`; all 28 are unblocked and scoped into 5 slices below.
+
+## Host & build protocol (carry on every pass)
+
+- **Host:** `mini-heart` (macOS, `sccache`, single native build slot).
+- **Mandatory native lock prefix (exact order, release between commands):**
+  ```sh
+  /usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock env CARGO_BUILD_JOBS=1 <cmd>
+  ```
+  Never reverse the lock order. For bounded native tests (macOS lacks GNU `timeout`), place `perl -e 'alarm 290; exec @ARGV' --` immediately after `env CARGO_BUILD_JOBS=1` and before the test binary. When compilation needs a separate step, pre-build with `cargo test --no-run` under the same locks first. Group filters targeting the same test binary into one bounded command.
+- **Python:** run via `uv run` (or `uv run --no-project` for standalone scripts). Rebuild this checkout's extension via `scripts/build_managym_extension.py` under the locks before refreshing printings, running `coverage.py`, or running `judge_qa_census.py check`.
+- **Local Scryfall snapshot:** `"/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"` (quote path for `refresh_printings.py` / `refresh_card_fixture.py`).
+- **Before every push:** run `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`. After adding a variant or field to a Rust enum/struct used outside its crate (Slices 3–5), run the CI clippy command (`cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets --all-features`) under locks before the first push.
+- **0.4.x compatibility:** preserve `MATCH_STATE_HASH_VERSION` (61), unaffected digests/receipts/Academy fixtures, both `card_frames` settings of the single graph policy input, exact legal offers, hidden-information privacy, replay, and non-breaking `0.4.x` public API (`tests/public_api.json`). Leave `.lf/wave/coverage/review.jsonl` untouched.
+
+## Shared mechanisms
+
+Three local engine mechanisms are needed for this cohort (zero cross-engine refactors; no existing flag/enum is overloaded for a second CR rule).
+
+### 1. `TriggerCondition::BecomesPlotted` (Aloe Alchemist; unlocks Longhorn Sharpshooter later)
+
+- **CR rule & noun:** CR 702.170a, 702.170c, 702.170e, 113.6m, 603.6a — *"becomes plotted"* (a card becoming plotted triggers its exile-zone triggered ability whether plotted via its own special action or via an effect such as `Effect::BecomePlotted`).
+- **External precedent:**
+  - **Phase:** `crates/engine/src/game/triggers.rs` (`GameEvent::BecomesPlotted { object_id, player_id }`, `TriggerMode::BecomesPlotted` with `trigger_zones(vec![Zone::Exile])`, test `becomes_plotted_trigger_fires_from_exile`).
+  - **Forge:** `forge-game/src/main/java/forge/game/trigger/TriggerBecomesPlotted.java` (`T:Mode$ BecomesPlotted | ValidCard$ Card.Self | TriggerZones$ Exile`), `forge-gui/res/cardsfolder/a/aloe_alchemist.txt`.
+  - **XMage:** `Mage.Sets/src/mage/cards/a/AloeAlchemist.java` (`BecomesPlottedTriggeredAbility`), tested in `Mage.Tests/src/test/java/org/mage/test/cards/abilities/keywords/PlotTest.java::TestSharpshooterTrigger`.
+- **Single owner & managym choice:**
+  - Add unit variant `TriggerCondition::BecomesPlotted` in `managym/state/src/ability.rs` (matching `YouCycleThis`/`YouCastThis`; all paper cards with this trigger are self-referential "When this card becomes plotted").
+  - Classify `TriggerCondition::BecomesPlotted` as `FunctionZones::InZone(ZoneType::Exile)` in `managym/src/flow/functioning_abilities.rs`.
+  - Add `GameEvent::CardPlotted { object: ObjectId, owner: PlayerId }` + `EventKind::CardPlotted` in `managym/src/flow/event.rs` and emit it in `Game::become_plotted` (`managym/src/flow/cast_permission.rs`), the single rules site called by both `complete_plot` (special action) and `Effect::BecomePlotted` (Aven Interrupter / Jace Reawakened / Kellan Joins Up). Controller of the trigger is the exiled card's `owner` (CR 603.3a / 702.170e), even when an opponent's Aven Interrupter plots your card.
+  - Dispatch in `managym/src/flow/triggers.rs` by inspecting only the plotted card's exile-zone triggers (zero overhead when no card becomes plotted).
+- **Consumer projection:** Flows through `ability_description.rs` ("When this card becomes plotted, ..."), `cards::tokens`, `record_vocabulary.rs`, `observability.rs`, `text_observation.py`, and `PolicyInput` program tokens automatically. No new `Observation` column or persisted state; zero hash/replay impact.
+- **Rust test scenarios:**
+  1. Plotting Aloe Alchemist from hand via its Plot special action triggers from exile, targets a creature for +3/+2 and trample until EOT; special action cannot be responded to before exile, while the trigger uses the stack and can be responded to.
+  2. Becoming plotted via another card's effect (`Effect::BecomePlotted`, e.g., opponent's Aven Interrupter exiling Aloe Alchemist on the stack, or Jace Reawakened's +1) triggers Aloe Alchemist's ability under Aloe Alchemist's owner's control.
+  3. Exiling Aloe Alchemist without plotting does not trigger.
+  4. Casting Aloe Alchemist from exile on a later turn works as a sorcery without paying its mana cost (cannot cast on the turn it became plotted).
+
+### 2. Saddle Turn History (`saddled_this_turn` / `saddled_source_this_turn`; Calamity, Galloping Inferno; unlocks Fortune, Giant Beaver, Rambling Possum, The Gitrog later)
+
+- **CR rule & noun:** CR 702.171c, CR 400.7 — *"a creature that saddled [this Mount] this turn"*. Distinct from Crew (CR 702.122d): a creature that crewed a Vehicle-Mount did not saddle it and vice versa, so we do NOT overload `crewed_this_turn` or `crewed_source_this_turn`.
+- **External precedent:**
+  - **Phase:** `saddled_by: Vec<ObjectIncarnationRef>` on Mount objects (`crates/engine/src/types/game_state.rs:1497`) + `TriggerSourceContext.saddled_by` latch for departed sources + `FilterProp::SaddledSource` (`crates/engine/src/game/filter.rs:13798`).
+  - **Forge:** `SaddledThisTurn` filter checked against per-turn saddle history on `Card`, used by `forge-gui/res/cardsfolder/c/calamity_galloping_inferno.txt`.
+  - **XMage:** `Mage/src/main/java/mage/watchers/common/SaddledMountWatcher.java` + `SaddledSourceThisTurnPredicate` (`Mage.Sets/src/mage/cards/c/CalamityGallopingInferno.java`). Note XMage divergence: XMage requires `MOUNT_SADDLED` resolution, whereas CR 702.171c defines saddling at cost payment even if a subsequent saddle activation is countered — managym follows CR 702.171c.
+- **Single owner & managym choice:**
+  - `TurnState.saddled_this_turn: EcoVec<(ObjectId, ObjectId)>` in `managym/src/flow/turn.rs` (sorted exact `(saddler, mount)` appearance pairs, cleared at turn end; exact mirror of `crewed_this_turn`, compact empty `EcoVec` on non-saddle turns).
+  - Record via `self.state.record_saddle(object, ability.source_object)` in `managym/src/flow/decision.rs` when `toward == Toward::Saddle`, emitting `HistoryWrite::object(HistoryMask::SADDLED)` — zero cost unless a card in the game reads `HistoryMask::SADDLED`.
+  - Add `HistoryMask::SADDLED` (`history_reads.rs`), `PredicateDomain::SADDLED` + `FastLeaf::Saddled` (`predicate.rs`), and omit-default `saddled_source_this_turn: bool` on `WirePredicate` (`predicate/wire.rs`).
+  - Include `saddled_this_turn` in `CanonicalTurn` (`managym/src/state/hash.rs`) with `#[serde(skip_serializing_if = "<[_]>::is_empty", serialize_with = "crate::state::game_object::exact")]` (zero hash drift on turns with no saddle!) and in `interchangeable.rs` gated by `reads.reads(HistoryMask::SADDLED)`.
+- **Consumer projection (exact parallel to `crewed_vehicles` from commit `15db8d5eb`):**
+  - `Observation` (`PermanentData.saddled_mounts: Vec<i32>`, omitted when empty in JSON).
+  - `Experience` (`managym/src/experience.rs`, `protocol/experience-v1.schema.json`, `managym/experience.py`, `managym/experience_projection.py`, omitted when empty).
+  - `PolicyInput` (`AnswerLabel::Saddled` edge from saddler to Mount, gated by `reads.reads(HistoryMask::SADDLED)` — zero overhead on boards without saddle-history readers; verified under both `card_frames` layouts).
+  - `text_observation.py` (`saddled_mounts` sentence + `tests/semantic/test_text_observation.py`).
+  - `Academy` (`academy/ui/src/lib/types.ts` `saddled_mounts?: number[]`).
+  - Python bindings (`managym/src/python/bindings.rs`, `managym/__init__.pyi`, `tests/public_api.json` non-breaking `0.4.x` addition via `scripts/public_api.py record`).
+- **Rust test scenarios:**
+  1. Calamity saddled by one nonlegendary creature attacks -> chooses it twice, creating two tapped-and-attacking token copies, each sacrificed at the next end step; with two distinct nonlegendary saddlers, can choose two different creatures or the same one twice (ruling `d72a44f7ead6`).
+  2. Tokens enter attacking without triggering "whenever a creature attacks" or paying attack taxes (`2fa795290881`), can attack independent defenders (`81e328681f46`), fire ETBs (`8acf63c962d0`), copy copiable values only (not counters/pump/tapped, `509fb3f009c7`), copy copy-effects (`1df3b1e1a07a`) and tokens (`2908afed9e3c`), and set `{X}` to 0 (`fdbf9213c769`).
+  3. Legendary saddler cannot be chosen; creature that saddled a different Mount, crewed a Vehicle, flickered after saddling (CR 400.7), or died before trigger resolution cannot be chosen.
+  4. Calamity leaving the battlefield before trigger resolution still finds live nonlegendary saddlers of that exact appearance (CR 400.7, 608.2h).
+  5. Second Saddle activation countered on stack still records its saddler at cost payment (CR 702.171c); history clears next turn.
+  6. `PolicyInput` (both `card_frames` modes), `Observation`, `Experience`, `text_observation`, fork & replay parity with `saddled_mounts`.
+
+### 3. `AttackTax.include_planeswalkers` + `StaticAbility::BlockTax` (Archangel of Tithes)
+
+- **CR rule & noun:**
+  - CR 508.1d, 508.1h, 506.2: Attack cost extending to controlled planeswalkers ("creatures can't attack you or planeswalkers you control unless their controller pays `{cost}` for each of those creatures").
+  - CR 509.1c, 509.1d, 509.1f: Block cost ("creatures can't block unless their controller pays `{cost}` for each of those creatures"); a player is never required to pay a cost to block (CR 509.1c), and one creature blocking multiple attackers pays its per-creature cost once (CR 509.1d).
+- **External precedent:**
+  - **Phase:** `crates/engine/src/game/combat.rs:8157-8251` (`compute_attack_tax`, `compute_block_tax`, `compute_combat_tax` with `CombatTaxContext::{Attacking, Blocking}`, deduplicating multi-blockers per CR 509.1a+509.1d); tests `compute_attack_tax_archangel_of_tithes_gated_by_untapped` and `complete_blocker_proposal_{refuses,accepts,rejects}_*taxed_block`.
+  - **Forge:** `forge-game/src/main/java/forge/game/combat/CombatUtil.java` (`getAttackCost`, `getBlockCost`), `forge-gui/res/cardsfolder/a/archangel_of_tithes.txt` (`CantAttackUnless` with `Target$ You,Planeswalker.YouCtrl` + `CantBlockUnless` with `IsPresent$ Card.Self+attacking`).
+  - **XMage:** `Mage/src/main/java/mage/abilities/effects/common/combat/{CantAttackYouUnlessPayAllEffect,CantBlockUnlessPayManaAllEffect}.java` (`Scope.YOU_AND_CONTROLLED_PLANESWALKERS`), `Mage.Sets/src/mage/cards/a/ArchangelOfTithes.java`.
+- **Single owner & managym choice:**
+  - **Attack tax planeswalker scope:** Add omit-default `#[author(default)] #[serde(default, skip_serializing_if = "std::ops::Not::not")] pub include_planeswalkers: bool` to `StaticAbility::AttackTax` (`managym/state/src/card.rs`). Update `Game::attack_tax` (`combat_actions.rs`) to also tax `AttackTarget::Permanent(obj)` when `obj` is a planeswalker controlled by the static's controller and `include_planeswalkers` is true (leaving battles untaxed per CR 506.2). Generalize `attack_needs_completion` (`combat_actions.rs`) to check any taxed `AttackTarget`, not just `AttackTarget::Player`. Zero wire/digest drift for existing `AttackTax` cards.
+  - **Block tax:** Add `StaticAbility::BlockTax { cost: ManaCost, #[serde(skip_serializing_if = "Option::is_none")] condition: Option<Condition> }` alongside `StaticAbility::AttackTax` in `managym/state/src/card.rs`, `BoardFeature::BlockTax` in `board_features.rs` (zero-cost fast path on boards without block taxes), and omit-default `CombatState.block_tax_charged: bool` in `combat.rs` + `CanonicalCombat` (`state/hash.rs` — omitted when false so zero hash drift!).
+  - **Blocker legality, requirements, and solver (`combat_actions.rs`, `block_requirements.rs`, `tick.rs`, `decision_group/combat.rs`):**
+    - `block_tax(&self) -> Option<ManaCost>` sums functioning `StaticAbility::BlockTax` whose `condition` holds.
+    - `declared_block_tax(&self) -> Option<ManaCost>` counts distinct currently declared blockers (deduplicated for multi-block per CR 509.1d) times `block_tax()`.
+    - When `block_tax().is_some()`:
+      1. **CR 509.1c exemption:** zero out block requirements (`first`, `each`, `required`) because no requirement can compel paying a cost to block. Restrictions (`Menace` / `min_blockers`, `CantBeBlockedByMoreThanOne`, `CantBlockAlone`) remain enforced.
+      2. **Bounded affordability budget:** compute `max_extra_blockers` (largest `k <= 1 + active_remaining.len()` such that `declared_block_tax + k * per_blocker_tax` is payable with defending player's mana — noting blockers do NOT tap to block so a blocking mana dork can pay its own tax!). Enforce `max_extra_blockers` in `block_requirements.rs` so Menace / `CantBlockAlone` never offer an uncompletable dead-end prefix (e.g., 1 mana vs Menace attacker -> cannot start blocking it; 2 mana -> can block with 2 blockers).
+    - In `tick.rs` (`StepKind::DeclareBlockers`), once `blockers_to_declare.is_empty() && !combat.block_tax_charged`, call `charge_block_tax(defending)` (exact mirror of `charge_attack_tax(active)`): marks `block_tax_charged = true` and suspends a committed mandatory `PaymentProgress` before emitting `BlocksAssigned` / `BlockersDeclared`.
+    - In `decision_group/combat.rs`: mirror `attack_tax_charged` for `DeclarationKind::Blockers` (`combat.block_tax_charged`) and validate grouped blocker plans against `max_extra_blockers` so unaffordable grouped block submissions are cleanly refused.
+- **Consumer projection:** `StaticAbility::BlockTax` projects via `ability_description/static_ability.rs`, `cards::tokens`, `record_vocabulary.rs`, `observability.rs`, `functioning_abilities.rs`, `layers.rs`, and `mana/profile.rs`. Pending block-tax payment uses the existing `PaymentProgress` / `SpendMana` decision surface across `Observation`, `PolicyInput`, `text_observation`, and `Academy`.
+- **Rust test scenarios:**
+  1. Untapped Archangel of Tithes taxes attacks on player AND planeswalkers you control (`{1}` each); attacking a battle is untaxed (CR 506.2); tapped Archangel imposes no attack tax.
+  2. Ruling `ee51f5021031` (attack): creature that "must attack if able" may decline to attack when untapped Archangel taxes all legal defenders.
+  3. Attacking Archangel of Tithes taxes ALL blocking creatures (`{1}` each, including creatures blocking other attackers); non-attacking Archangel imposes no block tax; two attacking Archangels stack to `{2}` per blocker.
+  4. Ruling `ee51f5021031` (block): creature that "must block if able" / Lured attacker may be declined when Archangel is attacking.
+  5. Affordability: 0 mana -> blocking not offered; `{1}` mana with 2 blockers -> at most 1 may block; mana dork that blocks can tap for mana to pay its own `{1}` block tax.
+  6. Menace / `CantBlockAlone` + Block Tax: attacking Menace creature + attacking Archangel with `{1}` mana -> Menace attacker cannot be blocked (no dead-end prefix); with `{2}` mana -> 2 blockers can legally block it and pay `{2}`.
+  7. Grouped `DeclareBlockers` decision hands off cleanly to mandatory block-tax payment and refuses unaffordable grouped plans; fork & replay parity.
+
+## Slices
+
+Card test roots: **`--test n_r`** mounts both `managym/cards/tests/cards/otj.rs` (`otj::`) and `managym/cards/tests/cards/ori.rs` (`ori::`). Shared catalog/rules roots: `--test catalog`, `--test observability`, `--test rules_tests`. Deleted symbols: none.
+
+### `slice-1-composing-core` — 15 composing OTJ creatures + 2 tokens
+
+- **Cards (`managym/cards/data/otj.json`):** `otj.ambush_gigapede`, `otj.ankle_biter`, `otj.armored_armadillo`, `otj.baron_bertram_graywater`, `otj.beastbond_outcaster`, `otj.blacksnag_buzzard`, `otj.blood_hustler`, `otj.boneyard_desecrator`, `otj.bridled_bighorn`, `otj.bristlepack_sentry`, `otj.cactarantula`, `otj.cactusfolk_sureshot`, `otj.canyon_crab`, `otj.cunning_coyote`, `otj.daring_thunder_thief`.
+- **Tokens (`managym/cards/data/tokens.json`):** `token.sheep_1_1_w` (`dccb30d0-b491-43be-8aa0-2ee7da86343e`), `token.vampire_rogue_1_1_b_lifelink` (`55a35e07-9d80-4f2b-a000-5638b72a9808`).
+- **Non-trivial scenarios & rulings (46 WotC rulings + 3 zero-ruling cards):**
+  - `Armored Armadillo` (`4b9122e8a9e2`): X locked to toughness at resolution, unaffected by later toughness changes; Ward `{1}` interaction.
+  - `Baron Bertram Graywater` (`0d314ddf8c79`): batch "one or more tokens you control enter" + `OnceEachTurn` (two simultaneous tokens fire once; token copy of Baron triggers itself and nontoken Baron before legend rule); sacrifice another creature or artifact activation.
+  - `Beastbond Outcaster` (`c74f8ed3243e` + 5 Plot rulings): intervening-if power ≥ 4 checked on trigger and resolution; Plot `{1}{G}`.
+  - `Blacksnag Buzzard` (5 Plot rulings): `EntersWithCounters` if `TurnHistory(EachPlayer, CreaturesDied) >= 1`; Plot `{1}{B}`.
+  - `Blood Hustler` (`0732767912c8` + 5 crime rulings): `CommitsCrime` once-per-turn; fizzled `{3}{B}` ability when target opponent becomes illegal (hexproof/shroud) grants no life; single spell targeting multiple opponent objects commits one crime.
+  - `Boneyard Desecrator` (`dfb7c2626d5b` + 3 outlaw rulings): LKI check on `Paid(Sacrificed)` for outlaw subtypes (Assassin/Mercenary/Pirate/Rogue/Warlock) even if creature loses types in graveyard.
+  - `Bristlepack Sentry` (`23c659043ed6`, `f7e2cb6d0e73`): `CreatureRule::AttacksDespiteDefender` with power ≥ 4 condition; pumping itself to 4+ lets it attack; losing power 4+ after declaration does not remove it from combat.
+  - `Cactarantula` (`0fad0744af7d`, `3aa85c38f3fa`, `6ec76cd66db4`, `73f45a4fb74a`): `{1}` Desert discount (max `{1}` with multiple Deserts; checked before mana abilities); multi-target opponent spell triggers once; trigger resolves before/even if spell countered.
+  - `Cactusfolk Sureshot` (`e23cb12919c2`): Ward `{2}`; beginning-of-combat grant locks set of other power ≥ 4 creatures at resolution.
+  - `Canyon Crab` (`78f6496b4355`): `+2/-2` activation (can self-kill at toughness 0 via SBAs); intervening-if `SpellsCastFromHand == 0` checked at trigger and resolution (casting plotted/exiled spell still triggers; casting instant from hand in response stops resolution).
+  - `Bridled Bighorn` (6 Saddle rulings), `Cunning Coyote` (5 Plot rulings), `Ambush Gigapede` / `Ankle Biter` / `Daring Thunder-Thief` (zero-ruling cards).
+- **Focused Cargo filters:**
+  - `cargo check -p managym-cards`
+  - `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog`
+  - `cargo test -p managym-cards --test n_r otj::` (filtered to slice-1 test names)
+
+### `slice-2-composing-complex` — 10 complex composing OTJ creatures + `token.beau`
+
+- **Cards (`managym/cards/data/otj.json`):** `otj.akul_the_unrepentant`, `otj.annie_flash_the_veteran`, `otj.archmages_newt`, `otj.bonny_pall_clearcutter`, `otj.bounding_felidar`, `otj.breeches_the_blastmaker`, `otj.bruse_tarl_roving_rancher`, `otj.claim_jumper`, `otj.colossal_rattlewurm`, `otj.congregation_gryff`.
+- **Tokens (`managym/cards/data/tokens.json`):** `token.beau` (`f1751016-9461-4250-ac07-afe4f5b41095`, Legendary blue Ox `*/*` with `characteristic_defining` `SetBasePt` = lands you control).
+- **Non-trivial scenarios & rulings (46 WotC rulings + 1 zero-ruling card):**
+  - `Akul the Unrepentant`: `SacrificeCost { count: 3, another: true, predicate: Creature }`, sorcery + once-each-turn, optional put creature card from hand onto battlefield; verify cannot sacrifice itself or <3 others.
+  - `Annie Flash, the Veteran` (`47afd3690674`, `4a287ff41879`, `a6aa7af86257`, `b74b38a5db17`, `e159e10bef96`): enters-if-cast triggers from any zone (not cheat-into-play); X=0 for graveyard MV; returning an Aura chooses legal host bypassing hexproof but respecting protection and stays in graveyard if no legal host; `BecomesTapped` exiles top 2 playable `ThisTurn` with normal land/spell timing.
+  - `Archmage's Newt` (15 rulings incl. `5b236d0cf32b`, `ce484b57cbbd`, `e06d1ae5edda`, `f1c2ede49ae2`): combat damage to player grants flashback `OwnManaCost` vs `{0}` when `SourceSaddled` (checked via LKI if Newt dies in combat!); card with no mana cost cannot be cast with `OwnManaCost` but CAN be cast with `{0}` when saddled; X-spell cast with `OwnManaCost` picks X while flashback `{0}` forces X=0; multiple flashback costs choose either; spell always exiled on leaving stack.
+  - `Bonny Pall, Clearcutter` (`ac69a7dd9c58`, `c47fb5a1e8c8`): Beau's `*/*` updates dynamically as land count changes; `Whenever you attack` (`Attacks { subject: Matching(your creature), per: Batch }`) draws then optional `SelectCards` from `Union([Zone(Hand), Zone(Graveyard)])` land onto battlefield without consuming land play for turn; verify viewer privacy across mixed hand+graveyard selection.
+  - `Bounding Felidar` (`299a1434d5a2` + 6 Saddle rulings): attacks while saddled puts +1/+1 counter on each other creature you control and gains 1 life per other creature you control EVEN when a counter-prevention effect prevents counters on one or more creatures.
+  - `Breeches, the Blastmaker` (8 rulings incl. `4d5ef7380fad`, `14bfa148ad11`, `208bab6182bf`, `af09ab949dd8`, `b43aabaf8341`, `b82e19f5458c`, `c412758eda59`, `e8311f6d702d`): 2nd spell each turn (counts spells cast before Breeches entered); optional artifact sacrifice (declining skips flip & both reflexive triggers); `FlipCoins(1)` -> `If(WonFlip, then: [WhenYouDo(CopySpell(Triggering, MayChooseNew))], otherwise: [WhenYouDo(DealDamage(Target(any), Property(Triggering, ManaValue)))])`; no target needed when Breeches initially triggers; win copies X/modes/additional-costs without casting; lose targets any target on reflexive trigger and reads departed spell MV via LKI.
+  - `Bruse Tarl, Roving Rancher` (`52bd47f2be2d`, `7e1daf1d8b17`, `d13fb35fcdb0`): Oxen have double strike (removing Bruse after first-strike damage stops regular combat damage!); enters/attacks exiles top card -> if land creates `token.ox_2_2_w` (does NOT allow playing the land), else grants cast permission `ThroughYourNextTurn` following normal timing & costs.
+  - `Claim Jumper` (`bad138352f46`, `f3d4cb445011`): intervening-if opponent controls more lands than you; `ChooseOne` two-branch composition over optional search #1 -> conditional optional search #2 -> single `ShuffleLibrary` only if at least one search occurred (including fail-to-find!), with NO shuffle between searches.
+  - `Colossal Rattlewurm` (`c59552214024`): `StaticAbility::FlashIf(control a Desert)` checked at cast start before mana abilities (sacrificing the only Desert for mana during cast still succeeds!); graveyard `{1}{G}, ExileSelf` searches Desert tapped + shuffles.
+  - `Congregation Gryff` (`f5b76af77fcc` + 6 Saddle rulings): attacks while saddled gets `+X/+X` where X = Mounts you control read at resolution.
+- **Focused Cargo filters:**
+  - `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog`
+  - `cargo test -p managym-cards --test n_r otj::` (filtered to slice-2 test names)
+
+### `slice-3-becomes-plotted` — `TriggerCondition::BecomesPlotted` + Aloe Alchemist
+
+- **Engine edits:** `managym/state/src/ability.rs`, `managym/src/flow/{event,cast_permission,triggers,functioning_abilities}.rs`, `managym/src/agent/{ability_description,record_vocabulary}.rs`, `managym/cards/tests/cards/observability.rs` (plus any exhaustive `TriggerCondition` matches in `compiler/`, `conformance/`, `interchangeable.rs`).
+- **Cards (`managym/cards/data/otj.json`):** `otj.aloe_alchemist` (5 Plot rulings + dedicated `BecomesPlotted` trigger witnesses).
+- **Focused Cargo filters:**
+  - `cargo test -p managym-cards --test observability --test catalog`
+  - `cargo test -p managym-cards --test n_r otj::aloe_alchemist`
+  - `cargo test -p managym-engine --lib trigger`
+
+### `slice-4-saddle-history` — Saddle turn history + Calamity, Galloping Inferno
+
+- **Engine & consumer edits:**
+  - `managym/state/src/{predicate.rs,predicate/wire.rs}` (`saddled_source_this_turn`, `FastLeaf::Saddled`, `PredicateDomain::SADDLED`)
+  - `managym/src/flow/{turn,game,decision,history_reads,layers,interchangeable}.rs`, `managym/src/compiler/{deps,facts}.rs`, `managym/src/state/hash.rs`
+  - `managym/src/agent/{ability_description,observation,observation/permanent,observation_json,record_vocabulary}.rs`
+  - `managym/src/policy_input/{mod,coverage,words,tests}.rs` (both `card_frames` layouts)
+  - `managym/src/experience.rs`, `managym/experience.py`, `managym/experience_projection.py`, `protocol/experience-v1.schema.json`
+  - `managym/src/python/bindings.rs`, `managym/__init__.pyi`, `tests/public_api.json` (`scripts/public_api.py record`)
+  - `manabot/semantic/text_observation.py`, `tests/semantic/test_text_observation.py`
+  - `academy/ui/src/lib/types.ts` (and `badges.ts` if symmetric with `crewed_vehicles`)
+- **Cards (`managym/cards/data/otj.json`):** `otj.calamity_galloping_inferno` (14 WotC rulings + all saddle-history/CR 400.7/CR 702.171c scenarios).
+- **Focused Cargo & Python filters:**
+  - `cargo test -p managym-cards --test n_r otj::calamity`
+  - `cargo test -p managym-engine --lib policy_input::`
+  - `cargo test -p managym-cards --test observability --test catalog`
+  - `uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field or saddled" -q`
+  - `uv run python scripts/public_api.py check`
+
+### `slice-5-combat-taxes` — `AttackTax.include_planeswalkers` + `StaticAbility::BlockTax` + Archangel of Tithes + Handoff
+
+- **Engine edits:**
+  - `managym/state/src/card.rs` (`AttackTax.include_planeswalkers`, `StaticAbility::BlockTax { cost, condition }`)
+  - `managym/src/flow/{combat,combat_actions,block_requirements,tick,game,statics/board_features,functioning_abilities,layers,mana/profile,interchangeable,decision_group/combat}.rs`
+  - `managym/src/state/hash.rs` (`CanonicalCombat.block_tax_charged` omit-default)
+  - `managym/src/agent/{ability_description/static_ability,record_vocabulary}.rs`, `managym/cards/tests/cards/observability.rs`
+- **Cards (`managym/cards/data/ori.json`):** `ori.archangel_of_tithes` (first paper printing `ori #4`, id `1af50bf1-c51e-4592-86bf-4197ec85a45d`; reprinted in `otj #2`; 1 WotC ruling `ee51f5021031` + all attack/planeswalker/block/Menace/affordability/grouped-decision tests in `managym/cards/tests/cards/ori.rs`).
+- **Rulings ledger (`managym/tests/fixtures/oracle_rulings/{otj,ori}.jsonl` & `otj.none.txt`):**
+  - 112 WotC rulings total across 24 cards (72 shared hashes + 40 new hashes; all `tested` with genuine witnesses) + 4 zero-ruling cards in `otj.none.txt` (`otj.akul_the_unrepentant`, `otj.ambush_gigapede`, `otj.ankle_biter`, `otj.daring_thunder_thief`).
+- **Focused Cargo filters:**
+  - `cargo test -p managym-cards --test n_r ori::archangel_of_tithes`
+  - `cargo test -p managym-engine --lib block_requirements`
+- **Final handoff checks (run on final slice under mandatory locks for native steps):**
+  1. `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`
+  2. `cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets --all-features`
+  3. Rebuild extension: `uv run python scripts/build_managym_extension.py`
+  4. Refresh printings & Scryfall snapshot:
+     - `uv run python scripts/cards/refresh_printings.py "/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"`
+     - `uv run python scripts/refresh_card_fixture.py --bulk "/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"`
+  5. Rust handoff suite (bounded with `perl -e 'alarm 290; exec @ARGV' --` after locks):
+     - `(cd managym && cargo test -p managym --test conformance_tests)`
+     - `(cd managym && cargo test -p managym-cards --lib printings::)`
+     - `(cd managym && cargo test -p managym-cards --test catalog)`
+     - `(cd managym && cargo test -p managym-cards --test observability)`
+     - `(cd managym && cargo test -p managym-cards --test n_r otj:: ori::archangel_of_tithes)`
+     - `(cd managym && cargo test -p managym --test rules_tests oracle_rulings)`
+     - `(cd managym && cargo test -p managym --test rules_tests mechanic_rulings -- --nocapture)`
+     - `(cd managym && cargo test -p managym --test rules_tests cr_citations)`
+     - `(cd managym && cargo test -p managym-engine --lib state_edit)`
+  6. Python handoff suite:
+     - `uv run --extra dev pytest tests/infra/test_check_scryfall.py tests/infra/test_card_coverage_audit.py -q`
+     - `uv run python scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv`
+     - `uv run --no-project python scripts/rulings_census.py --set otj --set ori`
+     - `uv run --no-project python scripts/judge_qa_census.py check`
+     - `uv run python scripts/public_api.py check`
+     - `uv run --extra dev pytest tests/test_public_api_contract.py tests/academy/test_academy_drift_gates.py -q`
+     - `uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q`
+     - `uv run --extra dev pytest tests/model/test_input_readings.py tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py -q`
+  7. Bounded seeded QA & perf checks (see `## Stress shapes` below).
+
+## Stress shapes
+
+Boards from this cohort for `card-perf` to exercise and compare against `6424518b9`:
+
+| Card(s) | Step | Growth axis | What could regress |
+| --- | --- | --- | --- |
+| `Calamity, Galloping Inferno` | Declare Attackers (`attacks while saddled`) & End step | `N` nonlegendary creatures tapped to saddle Calamity (`saddled_this_turn` pairs, `ChooseObject` domain × 2, delayed sacrifice triggers, `PolicyInput` `AnswerLabel::Saddled` edges) | `saddled_this_turn` scan per permanent in observation/policy projection; copy-token ETB bursts |
+| `Archangel of Tithes` | Declare Attackers & Declare Blockers | `B` blockers × `M` Menace attackers under `BlockTax` budget `k` (`max_extra_blockers`), `P` controlled planeswalkers under `AttackTax`, `T` stacked tax sources | `block_requirements.rs` solver branching under `max_extra_blockers`; `attack_completion` fork fan-out with planeswalkers |
+| `Akul the Unrepentant` | Main-phase priority & ability activation | `N` other creatures on battlefield (`Sacrifice 3 other creatures`) + `H` creature cards in hand | Payment solver enumeration across 3-of-`N` sacrifice subsets (interchangeable collapse) |
+| `Bounding Felidar` + `Cactusfolk Sureshot` | Beginning of Combat & Declare Attackers | `N` creatures with power ≥ 4 controlled by active player | Batch `PutCounters` + per-creature layer-6 keyword records |
+| `Breeches, the Blastmaker` | Second spell cast trigger & reflexive resolution | `A` artifacts on battlefield × `T` retargetable targets on copied modal/multi-target spell | Optional sacrifice + `CopySpell` retargeting offer enumeration |
+| `Claim Jumper` | ETB resolution | `L` Plains in library across two sequential searches without intervening shuffle | Hidden-zone sampling / possible-world resampling across consecutive search selections |
+| `Bonny Pall, Clearcutter` | Attack trigger & layer recomputation | `H` lands in hand + `G` lands in graveyard (mixed private+public `Union` selection) + Beau `*/*` CDA across land-count changes | Layer cache invalidation on land entries; mixed-zone selection privacy/sampling |
