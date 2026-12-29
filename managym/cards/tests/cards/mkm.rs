@@ -13045,8 +13045,9 @@ mod creatures_part_four {
     use super::*;
     use crate::support::{
         game::clear_summoning_sickness,
-        play::{attack_with_group, bolt},
+        play::{attack_with_group, bolt, choose, pay_rest},
     };
+    use managym::state::card::SpellProfile;
 
     #[test]
     fn slice_one_creatures_have_their_printed_stats() {
@@ -13343,5 +13344,168 @@ mod creatures_part_four {
         settle(&mut s);
         assert!(s.game().state.permanents[giant].is_none());
         assert_eq!(s.life(0), 20);
+    }
+
+    fn enters(s: &mut Scenario, seat: usize, name: &str) {
+        let id = crate::support::inspect::library_card(s, seat, name);
+        crate::support::play::move_and_settle(s, id, ZoneType::Battlefield);
+    }
+
+    fn clues(s: &Scenario) -> usize {
+        s.battlefield_permanents_named(0, "Clue Token").len()
+    }
+
+    /// Casts `name` face down for {3} and lets it resolve (CR 702.168a).
+    fn cast_face_down(s: &mut Scenario, name: &str) -> ObjectId {
+        use crate::support::{
+            game::move_to_hand,
+            play::{cast_profile, spend_colorless},
+        };
+        let card = move_to_hand(s, name);
+        s.set_player_mana_pool(0, "3");
+        cast_profile(s, card, SpellProfile::FaceDown);
+        spend_colorless(s);
+        settle(s);
+        crate::support::inspect::now(s, card)
+    }
+
+    /// Turns the face-down `object` up for `cost`, leaving its trigger on
+    /// the stack for the caller.
+    fn turn_up(s: &mut Scenario, cost: &str) {
+        s.set_player_mana_pool(0, cost);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(s, |a| matches!(a, Action::TurnFaceUp { .. }));
+        while s.action_space().kind == ActionSpaceKind::PayOrNot {
+            choose(s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        pay_rest(s);
+    }
+
+    #[test]
+    fn slice_two_creatures_have_their_printed_stats() {
+        let cards: [(&str, i32, i32); 9] = [
+            ("Sharp-Eyed Rookie", 2, 2),
+            ("Sumala Sentry", 1, 3),
+            ("Surveillance Monitor", 3, 3),
+            ("Tenth District Hero", 2, 3),
+            ("The Pride of Hull Clade", 2, 15),
+            ("Tunnel Tipster", 1, 1),
+            ("Unyielding Gatekeeper", 3, 2),
+            ("Wispdrinker Vampire", 2, 4),
+            ("Wojek Investigator", 2, 4),
+        ];
+        let names: Vec<&str> = cards.iter().map(|c| c.0).collect();
+        let mut s = five_color_setup(&names);
+        for (name, power, toughness) in cards {
+            let id = s.force_permanent_on_battlefield(0, name);
+            assert_eq!(
+                s.game().characteristics(id).pt(),
+                (power, toughness),
+                "{name}"
+            );
+        }
+    }
+
+    /// Wojek Investigator investigates only when an opponent has more cards
+    /// in hand than its controller.
+    #[test]
+    fn wojek_investigator_investigates_only_behind_in_hand_size() {
+        use crate::support::game::{clear_hand, force_new_card_in_hand};
+        for (mine, theirs, expected) in [(0usize, 1usize, 1usize), (1, 1, 0), (1, 0, 0)] {
+            let mut s = five_color_setup(&["Wojek Investigator", "Hill Giant"]);
+            s.force_permanent_on_battlefield(0, "Wojek Investigator");
+            s.advance_to_active_step(1, StepKind::Main);
+            clear_hand(&mut s, 0);
+            clear_hand(&mut s, 1);
+            for (seat, cards) in [(0, mine), (1, theirs)] {
+                for _ in 0..cards {
+                    force_new_card_in_hand(&mut s, seat, "Hill Giant");
+                }
+            }
+            s.advance_to_active_step(0, StepKind::Upkeep);
+            settle(&mut s);
+            assert_eq!(clues(&s), expected, "hands {mine} vs {theirs}");
+        }
+    }
+
+    /// Wispdrinker Vampire drains for entering creatures with power 2 or
+    /// less only.
+    #[test]
+    fn wispdrinker_vampire_drains_for_small_entrants_only() {
+        for (name, drained) in [("Hill Giant", false), ("Gray Ogre", true)] {
+            let mut s = five_color_setup(&["Wispdrinker Vampire", name]);
+            s.force_permanent_on_battlefield(0, "Wispdrinker Vampire");
+            enters(&mut s, 0, name);
+            let (mine, theirs) = if drained { (21, 19) } else { (20, 20) };
+            assert_eq!((s.life(0), s.life(1)), (mine, theirs), "{name}");
+        }
+    }
+
+    /// Wispdrinker Vampire's activated ability affects only creatures with
+    /// power 2 or less that you control as it resolves.
+    #[test]
+    fn wispdrinker_vampire_grants_deathtouch_and_lifelink_to_small_creatures() {
+        use managym::state::card::Keyword;
+        let mut s = five_color_setup(&["Wispdrinker Vampire", "Gray Ogre", "Hill Giant"]);
+        let vampire = s.force_permanent_on_battlefield(0, "Wispdrinker Vampire");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.advance_to_active_step(0, StepKind::Main);
+        s.set_player_mana_pool(0, "5WB");
+        activate(&mut s, vampire, 0);
+        settle(&mut s);
+        for (id, granted) in [(vampire, true), (ogre, true), (giant, false)] {
+            let k = s.game().characteristics(id).keywords;
+            assert_eq!(k.has(Keyword::Deathtouch), granted);
+            assert_eq!(k.has(Keyword::Lifelink), granted);
+        }
+    }
+
+    /// Sharp-Eyed Rookie counts a creature with greater power or toughness
+    /// only (rulings: neither stat greater means no trigger).
+    #[test]
+    fn sharp_eyed_rookie_grows_only_for_bigger_creatures() {
+        for (name, grows) in [("Gray Ogre", false), ("Hill Giant", true)] {
+            let mut s = five_color_setup(&["Sharp-Eyed Rookie", name]);
+            let rookie = s.force_permanent_on_battlefield(0, "Sharp-Eyed Rookie");
+            enters(&mut s, 0, name);
+            assert_eq!(counters(&s, rookie), i32::from(grows), "{name}");
+            assert_eq!(clues(&s), usize::from(grows), "{name}");
+        }
+    }
+
+    /// Tunnel Tipster grows at the end step only if a face-down creature
+    /// entered under its controller this turn (ruling 495d5d7f7e24).
+    #[test]
+    fn tunnel_tipster_needs_a_face_down_entrant() {
+        for face_down in [false, true] {
+            let mut s = five_color_setup(&["Tunnel Tipster", "Gray Ogre", "Unyielding Gatekeeper"]);
+            let tipster = s.force_permanent_on_battlefield(0, "Tunnel Tipster");
+            s.advance_to_active_step(0, StepKind::Main);
+            if face_down {
+                cast_face_down(&mut s, "Unyielding Gatekeeper");
+            } else {
+                enters(&mut s, 0, "Gray Ogre");
+            }
+            s.advance_to_active_step(0, StepKind::End);
+            settle(&mut s);
+            assert_eq!(counters(&s, tipster), i32::from(face_down), "{face_down}");
+        }
+    }
+
+    /// Sumala Sentry puts a counter on the permanent turned face up and on
+    /// itself.
+    #[test]
+    fn sumala_sentry_counts_both_permanents_when_one_is_turned_up() {
+        let mut s = five_color_setup(&["Sumala Sentry", "Undercover Crocodelf"]);
+        let sentry = s.force_permanent_on_battlefield(0, "Sumala Sentry");
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let object = cast_face_down(&mut s, "Undercover Crocodelf");
+        turn_up(&mut s, "3GG");
+        settle(&mut s);
+        let crocodelf = s.game().state.permanent_of(object).unwrap();
+        assert_eq!(counters(&s, crocodelf), 1);
+        assert_eq!(counters(&s, sentry), 1);
     }
 }
