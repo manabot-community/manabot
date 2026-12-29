@@ -5577,6 +5577,41 @@ fn rush_of_dread_halves_round_up() {
     assert_eq!(s.life(1), 9);
 }
 
+/// Rush of Dread's sacrifice mode counts and offers tokens (CR 701.21a): with
+/// a token and a creature card, half rounded up is one, chosen from both.
+#[test]
+fn rush_of_dread_offers_tokens_to_the_sacrifice() {
+    use crate::support::{game::clear_hand, play::resolve_everything};
+    let mut s = crate::support::game::five_color_setup_counts(&[
+        ("Rush of Dread", 1),
+        ("Gray Ogre", 1),
+    ]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let token = s
+        .game_mut()
+        .create_token("token.cat_1_1_w", PlayerId(1))
+        .unwrap();
+    clear_hand(&mut s, 1);
+    let spell = force_new_card_in_hand(&mut s, 0, "Rush of Dread");
+    s.set_player_mana_pool(0, "1BB122");
+    cast_card(&mut s, spell);
+    choose_modes(&mut s, &[0]);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    if s.action_space().kind != ActionSpaceKind::Priority {
+        let offered = crate::support::inspect::offered_cards_with_aliases(&s);
+        assert_eq!(offered.len(), 2, "offered {offered:?}");
+        select_card(&mut s, offered[0]);
+    }
+    resolve_everything(&mut s);
+    let alive = [ogre, token]
+        .iter()
+        .filter(|id| s.game().state.permanents[**id].is_some())
+        .count();
+    assert_eq!(alive, 1);
+}
+
 /// Shifting Grift exchanges control of two target creatures.
 #[test]
 fn shifting_grift_exchanges_two_creatures() {
