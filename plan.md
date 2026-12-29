@@ -327,8 +327,28 @@ General permanent projection and search priority costs predate these cards. Repr
 
 Slice 2 complete in ce332c421. View::live_reference bypasses discarded LKI while preserving full reference and uncatalogued stack fallback. Debug visibility 3/3 and another_round 3/3 including forked replay passed, fmt and diff clean. mini-heart under both ordered locks with sccache and one job, live-paired.sh vs 8ee2732cc ABBA 16×64 Gluttons 38.335/36.777/36.789/38.357B instructions (−4.06%/−4.09%), medians 42.87/39.52/38.70/42.56 ms, all 113 non-time records identical. PermanentLkiLog::get 237/2213 → 13/2120 samples. live-ordinary.sh release steps 26,349,411,326 (+0.059%), search 286,161,145,958 (+0.031%) vs isolated 6424518b9, work and all digests identical. Kept for measured trigger savings, no ordinary speedup claimed. CI Engine Budget pending. No further planned slices.
 
-### Ruled out / global `engine-performance` follow-ups (out of scope for this card batch)
-- `Observation::permanent_data` (`264/2213` in `otj-round`, `189/2545` leaf in `bench_steps`) and `priority_actions` / `priority_play_routes` in `bench_search` — pre-existing global costs.
-- `ContinuationFrame` by-value construction/moves (`_platform_memmove` ~150+ samples in `try_build_continuation_frames` / `program_frame`) — `ContinuationFrame` is a public `#[pyclass(get_all, frozen)]` surface; boxing/layout changes belong to a separate global `engine-performance` follow-up.
-- Quadratic `OrderTriggers` projection (`Observation::populate_stack_objects` + `flow/triggers.rs` offering all remaining triggers per pick) — inherent to preserving full `5N` trigger choices and observations without narrowing choices.
+## Engine performance review — pass 2 (commit `ce332c421`)
+
+### What held
+- **Semantic soundness of Slice 2 (`View::live_reference`):**
+  - `View::live_reference` returns `Some(VisibleReference::default())` for hidden live objects (so `View::reference`'s `unwrap_or_else(|| object_lki ...)` never fires for hidden live objects), `Some(...)` for visible outside-game cards (tested for both owner and opponent in `outside_game_reference_is_private_before_reveal`), and `None` only for departed/invisible non-live objects.
+  - `View::reference` delegates directly to `live_reference` + `object_lki` fallback (exact equivalence).
+  - `View::focus_id` and `Observation::routed_focus` only read `.object`, which is always `None` on the `object_lki` fallback.
+  - `View::trigger_program` immediately overwrites `program.source.definition` from `pending_trigger_definition`, and `View::stack_program` only uses `live_reference` when `object.source_definition_id().and_then(|id| id.catalog_id()).is_some()` (otherwise keeping `self.reference(source)` for uncatalogued/face-down sources).
+  - Targeted debug tests (`live-tests.log`) pass: `departed_sources_and_stack_targets_never_follow_new_incarnations`, `face_down_spell_reference_uses_stack_alias_for_both_viewers`, `outside_game_reference_is_private_before_reveal`, and `otj::another_round_*` (3/3).
+- **Honest same-machine numbers (`mini-heart`, verified via `compare-ordinary.py` and `compare-live.py`):**
+  - Uninstrumented release `bench_steps` vs isolated base `6424518b9`: `26,333,991,076 -> 26,349,411,326` instructions retired (`+0.059%`, `3.175 s` vs `3.040 s`), exact work (`512` games / `119452` steps) & digest `143573614047661880`.
+  - Uninstrumented release `bench_search` vs isolated base `6424518b9`: `286,071,902,756 -> 286,161,145,958` instructions retired (`+0.031%`, `37.125 s` vs `37.023 s`), exact work, seed 1–3 digests (`315857608085864485`, `4742163620004439216`, `17561986124750677614`), and all three `score_digest_blake3` hashes.
+  - Paired ABBA `otj-round` (`16×64` Gluttons, `8ee2732cc` vs `ce332c421`): retired instructions `38.335B / 38.357B -> 36.777B / 36.789B` (`-4.06%` / `-4.09%`), median resolve `42.87 / 42.56 ms -> 39.52 / 38.70 ms`, all 113 non-timing records identical.
+  - **Cumulative Slices 1 + 2 (`a6d38deaf -> ce332c421`) on `otj-round` N=64:** `~40.04B -> ~36.78B` retired instructions (`~-8.1%`), median resolve `~47.6 ms -> ~39.1 ms`, and `PermanentLkiLog::get` dropped from `~438` samples (`201` via `source_face` + `237` via `View::reference`) to `13/2120` (`0.6%`).
+- **Deferred to CI:** paired Linux timing under CI `Engine Budget`.
+
+### Ruled out / global `engine-performance` follow-ups (out of scope for this card batch; no additional Work per brief)
+- `Observation::project_permanents` / `Observation::permanent_data` (`347/2120` = `16.4%` in `live-round.sample`, incl. `ManaCost::clone` `60/2120`; `189/2545` leaf in `bench_steps`) and `priority_actions` / `priority_play_routes` in `bench_search` — pre-existing global costs.
+- `ContinuationFrame` by-value construction, moves, and drops (`try_build_continuation_frames` `556/2120` = `26.2%`, incl. `_platform_memmove` `279/2120` total, `program_frame` `116/2120`, `drop_in_place<ContinuationFrame>` `36/2120`, `DecisionProgram::clone` `26/2120`) — `ContinuationFrame` is a public `#[pyclass(get_all, frozen)]` surface; layout/boxing changes belong to a separate global `engine-performance` follow-up.
+- `project_effect_execution` serde token serialization (`117/2120` = `5.5%` in `live-round.sample`) — pre-existing global continuation-frame serialization on resolving effects.
+- Quadratic `OrderTriggers` full-observation projection (`Observation::populate_stack_objects` `171/2120` = `8.1%`, `Observation::action_option` / `action_description_with_trigger` `182/2120` = `8.6%`, `View::pending_programs` `136/2120` = `6.4%`, `View::trigger_program` `109/2120` = `5.1%`) — inherent to preserving complete `5N` trigger choices, stack projections, and action descriptions without narrowing choices or observations.
 - `otj-grift` N=64 fixture panic (`msh.rs:189`, unexpected `PlayerId(1)` priority offers with 32 `Bonesplitter`s) — benchmark harness setup quirk, not a card/engine regression.
+
+### Decision
+- **`advance`:** both departed-source LKI bottlenecks exposed by `Another Round` are eliminated with verified `-8.1%` cumulative retired instructions on `otj-round` N=64, zero semantic regressions, and flat ordinary `bench_steps`/`bench_search` instructions at exact matching digests. No further scoped, credible headroom remains in this card batch.
