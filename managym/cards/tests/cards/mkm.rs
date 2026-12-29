@@ -8713,6 +8713,43 @@ mod karlov_creatures_evidence_and_case_events {
         }
     }
 
+    /// Ruling 0d47872d91b7: a spell cast from the graveyard under a plain
+    /// permission (Muldrotha) can't exile itself as evidence, so two Hill Giants
+    /// (8) plus the cast Craw Wurm (6) never offer the 10-evidence alternative.
+    #[test]
+    fn conspiracy_unraveler_cannot_exile_the_spell_it_is_casting_as_evidence() {
+        let mut s = board(&[
+            "Conspiracy Unraveler",
+            "Muldrotha, the Gravetide",
+            "Craw Wurm",
+            "Hill Giant",
+        ]);
+        s.force_permanent_on_battlefield(0, "Conspiracy Unraveler");
+        s.force_permanent_on_battlefield(0, "Muldrotha, the Gravetide");
+        let fodder: Vec<_> = (0..2)
+            .map(|_| plant_in_graveyard(&mut s, 0, "Hill Giant"))
+            .collect();
+        let wurm = plant_in_graveyard(&mut s, 0, "Craw Wurm");
+        s.set_player_mana_pool(0, "4GG");
+        cast_card(&mut s, wurm);
+        let asked = s
+            .game()
+            .decision_context(managym::state::game_object::PlayerId(0))
+            .map(|c| c.instruction);
+        assert!(
+            !asked
+                .as_ref()
+                .is_some_and(|i| i.contains("collect evidence")),
+            "no evidence offer: {asked:?}"
+        );
+        pay_rest(&mut s);
+        settle(&mut s);
+        for f in fodder {
+            assert_eq!(zone_of(&s, f), Some(ZoneType::Graveyard));
+        }
+        assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm").len(), 1);
+    }
+
     /// Ruling be8119accf86: a mandatory additional cost is still paid with the
     /// evidence alternative (Demand Answers' discard or sacrifice).
     #[test]
@@ -9023,6 +9060,29 @@ mod karlov_creatures_turn_face_up_counters {
         let _ = force_new_card_in_hand;
     }
 
+    /// Ruling 89596856e543: creatures entering at the same time as the Warden
+    /// are not already on the battlefield, so Living Death returning two
+    /// Wardens together gives each zero counters.
+    #[test]
+    fn crowd_control_warden_does_not_count_creatures_entering_with_it() {
+        use crate::support::{
+            game::plant_in_graveyard,
+            play::{cast_card, pay_rest},
+        };
+        let mut s = board(&["Living Death", "Crowd-Control Warden"]);
+        plant_in_graveyard(&mut s, 0, "Crowd-Control Warden");
+        plant_in_graveyard(&mut s, 0, "Crowd-Control Warden");
+        let spell = force_new_card_in_hand(&mut s, 0, "Living Death");
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        settle(&mut s);
+        let wardens = s.battlefield_permanents_named(0, "Crowd-Control Warden");
+        assert_eq!(wardens.len(), 2);
+        for w in wardens {
+            assert_eq!(counters_of(&s, w, CounterKind::PlusOnePlusOne), 0);
+        }
+    }
+
     /// Cloak the top library card named `name` for seat 0 and return its permanent.
     fn cloak(s: &mut Scenario, name: &str) -> (managym::state::game_object::ObjectId, PermanentId) {
         let card = crate::support::inspect::library_card(s, 0, name);
@@ -9059,6 +9119,30 @@ mod karlov_creatures_turn_face_up_counters {
         assert_eq!(
             crate::support::inspect::zone_of(&s, object).or_else(|| None),
             Some(managym::state::zone::ZoneType::Exile)
+        );
+    }
+
+    /// The same ruling's second half: the exiled instant is actually cast for free.
+    #[test]
+    fn etrata_lets_you_cast_the_exiled_instant_for_free() {
+        let mut s = board(&["Etrata, Deadly Fugitive", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Etrata, Deadly Fugitive");
+        let (object, id) = cloak(&mut s, "Lightning Bolt");
+        let before = s.life(1);
+        turn_up_with_etrata(&mut s, id);
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::LookAndSelect,
+        );
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        assert!(s.choose_target(managym::state::game_object::Target::Player(
+            managym::state::game_object::PlayerId(1)
+        )));
+        settle(&mut s);
+        assert_eq!(s.life(1), before - 3);
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, object),
+            Some(managym::state::zone::ZoneType::Graveyard)
         );
     }
 
