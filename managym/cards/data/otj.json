@@ -2075,17 +2075,17 @@
               "predicate": {"none_of": [{"card_type": "Land"}]},
               "max": 1,
               "effects": [
-                {"effect": "Move", "what": "Selected", "to": "Exile"},
-                {
-                  "effect": "MayCast",
-                  "from": {"Objects": "Moved"},
-                  "cost": "WithoutPayingManaCost"
-                },
                 {
                   "effect": "Move",
                   "library_end": "BottomRandom",
                   "what": "Unselected",
                   "to": "Library"
+                },
+                {"effect": "Move", "what": "Selected", "to": "Exile"},
+                {
+                  "effect": "MayCast",
+                  "from": {"Objects": "Moved"},
+                  "cost": "WithoutPayingManaCost"
                 }
               ],
               "if_declined": [

@@ -3508,6 +3508,38 @@ mod joins_up {
         assert!(s.choose_target(Target::GraveyardCard(second)));
     }
 
+    /// Ruling 2024-04-12: becoming legendary after a trigger is already on the
+    /// stack neither adds nor removes an instance; later entries trigger twice.
+    #[test]
+    fn annie_joins_up_ignores_legendary_status_gained_after_the_trigger() {
+        use crate::support::{
+            game::enter_battlefield,
+            play::{pass_until, select_card},
+        };
+        use managym::agent::action::ActionSpaceKind;
+        let mut s = five_color_setup(&[
+            "Annie Joins Up",
+            "Lifecreed Duo",
+            "Samwise the Stouthearted",
+            "Gray Ogre",
+        ]);
+        s.force_permanent_on_battlefield(0, "Annie Joins Up");
+        let duo = s.force_permanent_on_battlefield(0, "Lifecreed Duo");
+        let duo_card = card_of(&s, duo);
+        let life = s.game().state.players[0].life;
+        enter_battlefield(&mut s, "Samwise the Stouthearted");
+        // Samwise is legendary, so Annie doubles his entry trigger.
+        for _ in 0..2 {
+            pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+            select_card(&mut s, duo_card);
+        }
+        settle(&mut s);
+        assert!(s.game().characteristics(duo).is_legendary);
+        s.assert_life(0, life + 1);
+        enter_and_settle(&mut s, "Gray Ogre");
+        s.assert_life(0, life + 3);
+    }
+
     /// Rakdos Joins Up deals damage equal to the dying legend's last-known
     /// power, counters included.
     #[test]
