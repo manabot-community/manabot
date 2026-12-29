@@ -361,13 +361,15 @@ impl CastChoices {
         let card = &game.state[object];
         let spell = self.spell(card);
         game.with_predicate_source(asker, predicate, |source| {
-            predicate.matches_printed_spell(
-                Some(object),
-                spell,
-                card.kind(),
+            predicate.matches(
+                &crate::state::predicate::PrintedTarget {
+                    candidate: Some(object),
+                    added_colors: game.global_added_colors(),
+                    added_subtypes: &game.spell_creature_types(object, None),
+                    face_down: self.profile == SpellProfile::FaceDown,
+                    ..crate::state::predicate::PrintedTarget::new(spell, card.kind())
+                },
                 source.as_ref(),
-                game.global_added_colors(),
-                &game.spell_creature_types(object, None),
             )
         })
     }

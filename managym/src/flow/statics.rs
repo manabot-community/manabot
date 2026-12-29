@@ -2483,6 +2483,7 @@ impl Game {
                     pt: if reads_pt { pt(id) } else { (0, 0) },
                     arrival: self.graveyard_arrival(id, reads_arrival),
                     warped: reads_warped && self.is_warped(id),
+                    face_down: object.is_face_down(),
                     added_colors,
                     added_subtypes: self.added_creature_types(id, creature_types),
                 },

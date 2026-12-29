@@ -1163,6 +1163,8 @@ pub struct PrintedTarget<'a> {
     pub added_subtypes: &'a [SubtypeId],
     pub arrival: Option<GraveyardArrival>,
     pub warped: bool,
+    /// A spell cast face down shows no characteristics beyond the face-down ones (CR 708.2).
+    pub face_down: bool,
     pub has_counter: &'a dyn Fn(CounterKind) -> bool,
 }
 impl<'a> PrintedTarget<'a> {
@@ -1177,6 +1179,7 @@ impl<'a> PrintedTarget<'a> {
             added_subtypes: &[],
             arrival: None,
             warped: false,
+            face_down: false,
             has_counter: &|_| false,
         }
     }
@@ -1234,6 +1237,7 @@ impl PredicateTarget for PrintedTarget<'_> {
             Graveyard => self.arrival.is_some(),
             Discarded => self.arrival == Some(GraveyardArrival::Discarded),
             Warped => self.warped,
+            FaceDown => self.face_down,
             Adventure => self.face.has_adventure(),
             NoAbilities => !self.face.has_abilities(),
             Disguise => self

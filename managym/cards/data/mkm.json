@@ -3422,6 +3422,37 @@
     "text_box": "Reach\nWhen this creature enters, distribute three +1/+1 counters among one, two, or three target creatures, then you gain life equal to the greatest toughness among creatures you control."
   },
   {
+    "key": "mkm.goblin_maskmaker",
+    "scryfall_id": "6154a991-c602-4fca-91a3-3830060da60e",
+    "name": "Goblin Maskmaker",
+    "mana_cost": "{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Citizen"],
+    "power": 1,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {"Players": "You"},
+              "modification": {
+                "SpellCost": {
+                  "subject": {"subject": "Spells", "predicate": {"face_down": true}, "origin": "Any"},
+                  "change": {"Reduce": {"amount": {"Generic": 1}}}
+                }
+              },
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature attacks, face-down spells you cast this turn cost {1} less to cast."
+  },
+  {
     "key": "mkm.granite_witness",
     "scryfall_id": "daee9d98-f8c6-4980-8f23-c6c636b69430",
     "name": "Granite Witness",

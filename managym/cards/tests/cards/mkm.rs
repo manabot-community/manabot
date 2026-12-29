@@ -9997,3 +9997,63 @@ mod suspect_swap_creatures {
         assert!(!suspected(&s, goat) && !suspected(&s, second));
     }
 }
+
+mod face_down_spell_discount {
+    use super::*;
+    use crate::support::{
+        game::{clear_summoning_sickness, move_to_hand},
+        play::{attack_with_group, cast_profiles},
+    };
+    use managym::state::card::SpellProfile;
+
+    const MASKMAKER: &str = "Goblin Maskmaker";
+    const BRANCH: &str = "Branch of Vitu-Ghazi";
+
+    fn attack_with_maskmakers(s: &mut Scenario, count: usize) {
+        let makers: Vec<_> = (0..count)
+            .map(|_| {
+                let id = s.force_permanent_on_battlefield(0, MASKMAKER);
+                clear_summoning_sickness(s, id);
+                id
+            })
+            .collect();
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(s, &makers);
+        settle(s);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+    }
+
+    fn face_down_castable(s: &mut Scenario, pool: &str) -> bool {
+        let card = move_to_hand(s, BRANCH);
+        s.set_player_mana_pool(0, pool);
+        cast_profiles(s, card).contains(&SpellProfile::FaceDown)
+    }
+
+    /// CR 708.2, 601.2f: the face-down cast costs {3}; one Maskmaker makes it {2}.
+    #[test]
+    fn goblin_maskmaker_attack_discounts_a_face_down_cast_by_one() {
+        let mut s = five_color_setup(&[MASKMAKER, BRANCH]);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(!face_down_castable(&mut s, "2"), "no discount before attacking");
+        let mut s = five_color_setup(&[MASKMAKER, BRANCH]);
+        attack_with_maskmakers(&mut s, 1);
+        assert!(face_down_castable(&mut s, "2"));
+        assert!(!face_down_castable(&mut s, "1"));
+    }
+
+    #[test]
+    fn goblin_maskmaker_discounts_stack_per_attacking_maskmaker() {
+        let mut s = five_color_setup(&[MASKMAKER, BRANCH]);
+        attack_with_maskmakers(&mut s, 2);
+        assert!(face_down_castable(&mut s, "1"));
+    }
+
+    #[test]
+    fn goblin_maskmaker_does_not_discount_the_face_up_cast() {
+        let mut s = five_color_setup(&[MASKMAKER, "Hill Giant"]);
+        attack_with_maskmakers(&mut s, 1);
+        let giant = move_to_hand(&mut s, "Hill Giant");
+        s.set_player_mana_pool(0, "3");
+        assert!(!cast_profiles(&mut s, giant).contains(&SpellProfile::Front));
+    }
+}
