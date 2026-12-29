@@ -1,0 +1,20 @@
+    Finished `release` profile [optimized] target(s) in 0.03s
+     Running `managym/target/release/examples/bench_states otj-grift --sizes 4,8,16`
+        0.67 real         0.22 user         0.04 sys
+            54001664  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                6827  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                 136  involuntary context switches
+          2517477590  instructions retired
+           775178618  cycles elapsed
+            38372352  peak memory footprint

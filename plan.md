@@ -265,3 +265,31 @@ None open — built review pass 3 on `3946625b8` (merged with `origin/main` `642
 Shared entry host selection and suppression in enter_attached_choice. Combined the Jailbreak Scheme and Insatiable Avarice tests with their existing scenarios. The tests verify both library ends by identity, mandatory search and token size after a real increase in maximum power. Preserved ruling witness names.
 
 Current source checks recorded in compress.log and compress.sh under both ordered locks and one build job. Passed 46 engine tests including state_edit, aura, attach and both policy cases, 307 OTJ, 6 conformance, 6 rules (Oracle, mechanic and CR), 68 catalog, 123 observability and 4 printing tests. Rebuilt the extension. Passed 88 Scryfall and coverage checks, 20 text checks and 5 input readings. Batch 24/24 printed, eligible and ready. OTJ snapshot 2026-12-29T10:00:32.606+00:00 has 580 tested, 0 ignored, 47 out of scope and 1 pre-existing needs (Annie Joins Up). No missing or stale rulings or judge rows. git diff --check passed.
+
+## Card performance — optimize
+
+Measured ed22dd1fc plus benchmark recipes on mini-heart against synced merge base 6424518b9 (git archive, isolated Cargo target). Discarded an earlier shared-target comparison because Cargo reused engine artifacts. Used sccache, both ordered locks per command, one job per Work brief and a 285s measurement bound. No engine edits. cargo fmt --all -- --check and git diff --check passed.
+
+Uninstrumented workspace release defaults, /usr/bin/time -l on standalone examples. CI Engine Budget owns paired Linux timing.
+
+| Workload | Base instructions | Branch instructions | Change | Base / branch seconds |
+|---|---:|---:|---:|---:|
+| bench_steps | 26,333,991,076 | 26,336,066,514 | +0.0079% | 3.040 / 3.128 |
+| bench_search | 286,071,902,756 | 286,113,673,891 | +0.0146% | 37.023 / 36.684 |
+
+All non-timing fields matched, including 512 games / 119452 steps / digest 143573614047661880, Search-64 seeds 1–3 digests 315857608085864485, 4742163620004439216, 17561986124750677614 and all three score digests. No material unrelated cost identified. Ordinary non-Aura entry without attach_choice returns before host enumeration in enter_attached_choice. The face-down lookup checks exile before scanning. No CR encoding trade indicated.
+
+Run under locks with cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- otj-round otj-round-plain otj-carnage otj-grift otj-job --sizes 4,8,16. Repeat with --allocations --layers step. Raw final.jsonl and finalalloc.jsonl in scratch. Median microseconds and separately measured allocation bytes. Grift sums cast, three modes and six target checkpoint medians. Job auto-selects the only legal mode and graveyard target, excluding Tourach from N hosts.
+
+| Operation | N=4 µs | N=8 µs | N=16 µs | Bytes 4 / 8 / 16 |
+|---|---:|---:|---:|---|
+| otj-round X=4, all picks and trigger ordering | 488.38 | 1207.25 | 3604.46 | 1279778 / 3925514 / 13428058 |
+| otj-round-plain X=4, no triggers | 278.96 | 555.71 | 1321.42 | 511859 / 1213239 / 3312711 |
+| otj-carnage sacrifice all Ox tokens | 58.08 | 106.83 | 235.54 | 100992 / 236516 / 645844 |
+| otj-job resolve to Pacifism hosts | 15.42 | 17.00 | 21.25 | 24634 / 31146 / 45738 |
+| otj-job choose host | 17.33 | 17.83 | 20.00 | 20107 / 26255 / 38551 |
+| otj-grift announcement | 234.75 | 263.71 | 323.87 | 425810 / 565640 / 852932 |
+
+Another Round grows 7.38× in time and 10.49× in bytes for 4× width and 40 / 80 / 160 steps. Gray Ogre control grows 4.74× in time. Difference includes ETB collection and ordering. Carnage time tracks width but bytes rise 6.4×. Job and Grift show no comparable growth.
+
+Scope engine-measure to Another Round repeated picks and moves, separating the five flickers from trigger placement with the plain control. Compare full-batch allocations against Carnage. Preserve every selection and trigger order including the 5N initial offers. Check avoidable copying across repeated moves. Route confirmed global hotspots to engine-performance (brief disallows additional Work). Existing flow/triggers.rs rebuilds remaining offers per pick, inherently quadratic in total visible choices. No general trigger redesign or reduced choice set justified by this comparison.

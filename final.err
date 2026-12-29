@@ -1,0 +1,21 @@
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/b5d8d1-otj-4-outlaws/managym)
+    Finished `release` profile [optimized] target(s) in 20.76s
+     Running `managym/target/release/examples/bench_states otj-round otj-round-plain otj-carnage otj-grift otj-job --sizes 4,8,16`
+       21.49 real         0.32 user         0.06 sys
+            55885824  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                7791  page reclaims
+                 264  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   0  voluntary context switches
+                1084  involuntary context switches
+          3715723293  instructions retired
+          1176772221  cycles elapsed
+            39404608  peak memory footprint
