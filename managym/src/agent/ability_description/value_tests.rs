@@ -312,3 +312,16 @@ fn describes_batch_etb_and_second_main_phase() {
         "At the beginning of your second main phase"
     );
 }
+
+#[test]
+fn another_spells_cast_this_turn_renders_other() {
+    let value = EffectValue::SpellsCastThisTurn {
+        who: Actor::You,
+        predicate: Box::default(),
+        another: true,
+    };
+    assert_eq!(
+        describe_value(&value),
+        "the number of other spells you cast this turn"
+    );
+}

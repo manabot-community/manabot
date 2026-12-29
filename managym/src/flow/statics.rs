@@ -3777,11 +3777,9 @@ impl Game {
                 });
                 casts.times_cast_named(controller, name) > u8::from(own)
             }
-            Condition::CastAnotherThisTurn(predicate) => self.state.turn.casts.this_turn
-                [controller.0]
-                .iter()
-                .filter(|cast| Some(cast.object) != source)
-                .any(|&cast| self.recorded_cast_matches_predicate(cast, predicate, asker)),
+            Condition::CastAnotherThisTurn(predicate) => {
+                self.spells_cast_this_turn(controller, Actor::You, predicate, source, asker) > 0
+            }
             Condition::AttackedThisCombat { count, predicate } => {
                 self.state.turn.active_player == controller
                     && self.state.combat.as_ref().is_some_and(|combat| {

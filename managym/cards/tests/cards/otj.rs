@@ -4480,7 +4480,7 @@ fn failed_fording_surveils_with_a_desert() {
             "desert={desert}"
         );
         settle(&mut s);
-        assert_eq!(s.zone_size(1, ZoneType::Battlefield) > 0, true);
+        assert!(s.zone_size(1, ZoneType::Battlefield) > 0);
         assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
     }
 }
