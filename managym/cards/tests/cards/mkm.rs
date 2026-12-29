@@ -11312,6 +11312,35 @@ mod karlov_creatures_part3_core {
         assert!(keywords(&s, ogre).has(Keyword::Wither));
     }
 
+    /// CR 702.80a, ruling f0f93b7bf146: damage a creature you control deals to a creature is
+    /// dealt as -1/-1 counters, and damage to a player stays ordinary life loss.
+    #[test]
+    fn massacre_girl_gives_wither_damage_to_blocked_and_unblocked_attackers() {
+        use crate::support::play::{attack_with, pass_until};
+        use managym::agent::action::ActionSpaceKind;
+        for blocked in [true, false] {
+            let mut s = board(&["Massacre Girl, Known Killer", "Gray Ogre", "Gigantosaurus"]);
+            on_battlefield(&mut s, "Massacre Girl, Known Killer");
+            let attacker = on_battlefield(&mut s, "Gray Ogre");
+            let blocker = blocked.then(|| s.force_permanent_on_battlefield(1, "Gigantosaurus"));
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with(&mut s, attacker);
+            if blocked {
+                pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+                s.declare_block();
+            }
+            s.advance_to_active_step(0, StepKind::PostcombatMain);
+            match blocker {
+                Some(blocker) => {
+                    let permanent = s.game().state.permanents[blocker].as_ref().unwrap();
+                    assert_eq!(permanent.damage, 0, "wither marks no damage");
+                    assert_eq!(counters_of(&s, blocker, CounterKind::MinusOneMinusOne), 2);
+                }
+                None => s.assert_life(1, 18),
+            }
+        }
+    }
+
     /// Ruling c7f3a2d80866: only an opponent's creature with toughness below 1 draws.
     #[test]
     fn massacre_girl_draws_when_an_opposing_creature_dies_with_no_toughness() {
@@ -11730,6 +11759,44 @@ mod karlov_creatures_part3_choices {
         }
     }
 
+    /// XMage `ProjektorInspectorTest.test_Trigger_FaceUp`: a Detective turned face up loots.
+    #[test]
+    fn projektor_inspector_loots_when_a_face_down_detective_turns_up() {
+        let mut s = board(&["Projektor Inspector", "Exit Specialist", "Gray Ogre"]);
+        on_battlefield(&mut s, "Projektor Inspector");
+        let ogre = on_battlefield(&mut s, "Gray Ogre");
+        face_down(&mut s, "Exit Specialist");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let graveyard = s.zone_size(0, ZoneType::Graveyard);
+        unmask(&mut s, "1U");
+        for _ in 0..30 {
+            match s.action_space().kind {
+                ActionSpaceKind::ChooseTarget => {
+                    assert!(s.choose_target(Target::Permanent(ogre)));
+                }
+                ActionSpaceKind::Modal => choose_mode(&mut s, 0),
+                ActionSpaceKind::OrderTriggers => s.step_action(0),
+                _ if matches!(
+                    s.action_space().actions.first(),
+                    Some(Action::SelectCard { .. })
+                ) =>
+                {
+                    s.step_action(0)
+                }
+                ActionSpaceKind::Priority
+                    if s.game().state.stack_objects.is_empty()
+                        && s.game().state.pending_triggers.is_empty() =>
+                {
+                    break
+                }
+                _ => s.pass_priority(),
+            }
+        }
+        // Exit Specialist bounces the Ogre (+1 hand); the loot draws one and discards one.
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 1);
+    }
+
     /// Ruling 5e7ff7b1de3b: the turned-up creature is the damage source and its power counts.
     #[test]
     fn pyrotechnic_performer_deals_the_turned_up_creatures_power() {
@@ -11901,6 +11968,38 @@ mod karlov_creatures_part3_choices {
         s.assert_life(1, 17);
     }
 
+    /// Ruling 921fb3dcecae: the sacrificed creature's last-known power, buffs included, sets the
+    /// count; ruling dce50049d946: a Sorcery cast from the exiled cards ignores timing.
+    #[test]
+    fn kylox_uses_buffed_last_known_power_and_casts_a_sorcery_at_declare_attackers() {
+        let mut s = board(&["Kylox, Visionary Inventor", "Gray Ogre", "Divination"]);
+        let kylox = on_battlefield(&mut s, "Kylox, Visionary Inventor");
+        let ogre = on_battlefield(&mut s, "Gray Ogre");
+        crate::support::game::until_end_of_turn(
+            &mut s,
+            ogre,
+            managym::state::effect::Modification::ModifyPt {
+                power: 2,
+                toughness: 0,
+            },
+        );
+        let top = pin_top(
+            &mut s,
+            &["Divination", "Gray Ogre", "Gray Ogre", "Gray Ogre"],
+        );
+        let library = s.zone_size(0, ZoneType::Library);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[kylox]);
+        settle_paying(&mut s, true);
+        assert_eq!(count(&s, 0, "Gray Ogre"), 0);
+        // Four exiled (buffed power 4), then Divination draws two more.
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - 4 - 2);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, top[3]), Some(ZoneType::Exile));
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+    }
+
     /// "Sacrifice any number of other creatures": noncreature permanents are not offered.
     #[test]
     fn kylox_offers_only_other_creatures_for_sacrifice() {
@@ -12025,6 +12124,54 @@ mod niv_mizzet_guildpact {
         s.assert_life(0, 22);
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
     }
+
+    /// Niv-Mizzet itself is five colors and the three-color Ogre is excluded, so X is 0; recolored
+    /// to exactly two colors (layer 5) the Ogre makes X = 1.
+    #[test]
+    fn x_ignores_three_colors_and_follows_a_layer_five_color_change() {
+        use managym::state::{
+            effect::Modification,
+            mana::Color::{Blue, Green, Red},
+        };
+        for (colors, x) in [(vec![Blue, Red, Green], 0), (vec![Blue, Red], 1)] {
+            let mut s = board(&["Niv-Mizzet, Guildpact", "Gray Ogre"]);
+            let niv = s.force_permanent_on_battlefield(0, "Niv-Mizzet, Guildpact");
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            crate::support::game::until_end_of_turn(
+                &mut s,
+                ogre,
+                Modification::SetColors(colors.iter().copied().collect()),
+            );
+            let hand = s.zone_size(0, ZoneType::Hand);
+            clear_summoning_sickness(&mut s, niv);
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with(&mut s, niv);
+            s.advance_to_active_step(0, StepKind::CombatDamage);
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+            assert!(s.choose_target(Target::Player(PlayerId(0))));
+            settle(&mut s);
+            s.assert_life(1, 20 - 6 - x);
+            s.assert_life(0, 20 + x);
+            assert_eq!(s.zone_size(0, ZoneType::Hand), hand + x as usize);
+        }
+    }
+
+    /// Hexproof from multicolored: a mono-colored spell may target it, a multicolored one may not.
+    #[test]
+    fn hexproof_from_multicolored_stops_only_multicolored_sources() {
+        use crate::support::{inspect::offered_targets, play::cast};
+        for (spell, targetable) in [("Lightning Bolt", true), ("Lightning Helix", false)] {
+            let mut s = board(&["Niv-Mizzet, Guildpact", spell]);
+            let niv = s.force_permanent_on_battlefield(1, "Niv-Mizzet, Guildpact");
+            s.set_player_mana_pool(0, "RW");
+            cast(&mut s, spell);
+            assert_eq!(
+                offered_targets(&s).contains(&Target::Permanent(niv)),
+                targetable,
+                "{spell}"
+            );
+        }
+    }
 }
 
 /// Lumbering Laundry: "{2}: Until end of turn, you may look at face-down
@@ -12122,11 +12269,18 @@ mod lumbering_laundry {
 mod krenko_s_buzzcrusher {
     use super::board;
     use crate::support::{
-        game::pin_library_top,
+        game::{pin_library_top, until_end_of_turn},
         inspect::{tapped, zone_of},
         play::{cast, choose, resolve_top, select_card, settle},
     };
-    use managym::{agent::action::Action, state::zone::ZoneType};
+    use managym::{
+        agent::action::Action,
+        state::{
+            card::{Keyword, Keywords},
+            effect::Modification,
+            zone::ZoneType,
+        },
+    };
 
     fn decline(s: &mut crate::support::game::Scenario) {
         choose(s, |a| matches!(a, Action::Decline { .. }));
@@ -12169,6 +12323,90 @@ mod krenko_s_buzzcrusher {
         assert_eq!(zone_of(&s, mountain), Some(ZoneType::Battlefield));
         assert!(tapped(&s, s.battlefield_permanents_named(1, "Mountain")[0]));
         assert_eq!(zone_of(&s, forest), Some(ZoneType::Library));
+    }
+
+    /// Casts the Buzzcrusher and resolves its trigger down to the first choice.
+    fn buzzcrusher_trigger(s: &mut crate::support::game::Scenario) {
+        cast(s, "Krenko's Buzzcrusher");
+        resolve_top(s);
+        resolve_top(s);
+    }
+
+    /// Ruling 0b6c221bea0d: the land is chosen, not targeted, so hexproof does not save it.
+    #[test]
+    fn a_hexproof_nonbasic_land_is_still_destroyed() {
+        let mut s = board(&["Krenko's Buzzcrusher", "Thundering Falls"]);
+        let theirs = s.force_permanent_on_battlefield(1, "Thundering Falls");
+        until_end_of_turn(
+            &mut s,
+            theirs,
+            Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
+        );
+        let their_card = s.game().permanent_object(theirs).unwrap();
+        let mountain = pin_library_top(&mut s, 1, &["Mountain"])[0];
+        buzzcrusher_trigger(&mut s);
+        select_card(&mut s, their_card);
+        may(&mut s, true);
+        select_card(&mut s, mountain);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, their_card), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, mountain), Some(ZoneType::Battlefield));
+    }
+
+    /// An indestructible land survives, so no land was destroyed and nobody searches.
+    #[test]
+    fn an_indestructible_nonbasic_land_grants_no_search() {
+        let mut s = board(&["Krenko's Buzzcrusher", "Thundering Falls"]);
+        let theirs = s.force_permanent_on_battlefield(1, "Thundering Falls");
+        until_end_of_turn(
+            &mut s,
+            theirs,
+            Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+        );
+        let their_card = s.game().permanent_object(theirs).unwrap();
+        let mountain = pin_library_top(&mut s, 1, &["Mountain"])[0];
+        buzzcrusher_trigger(&mut s);
+        select_card(&mut s, their_card);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, their_card), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, mountain), Some(ZoneType::Library));
+    }
+
+    /// "Its controller" searches: the thief of a stolen land, not its owner.
+    #[test]
+    fn a_stolen_lands_controller_searches_not_its_owner() {
+        let mut s = board(&["Krenko's Buzzcrusher", "Thundering Falls"]);
+        let stolen = s.force_permanent_on_battlefield(1, "Thundering Falls");
+        until_end_of_turn(&mut s, stolen, Modification::Control);
+        let stolen_card = s.game().permanent_object(stolen).unwrap();
+        let mine = pin_library_top(&mut s, 0, &["Forest"])[0];
+        let owners = pin_library_top(&mut s, 1, &["Mountain"])[0];
+        buzzcrusher_trigger(&mut s);
+        select_card(&mut s, stolen_card);
+        may(&mut s, true);
+        select_card(&mut s, mine);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, stolen_card), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, mine), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, owners), Some(ZoneType::Library));
+    }
+
+    /// Rest in Peace exiles the destroyed land instead; it was still destroyed, so its
+    /// controller still searches.
+    #[test]
+    fn a_destroyed_land_replaced_into_exile_still_grants_a_search() {
+        let mut s = board(&["Krenko's Buzzcrusher", "Thundering Falls", "Rest in Peace"]);
+        s.force_permanent_on_battlefield(1, "Rest in Peace");
+        let theirs = s.force_permanent_on_battlefield(1, "Thundering Falls");
+        let their_card = s.game().permanent_object(theirs).unwrap();
+        let mountain = pin_library_top(&mut s, 1, &["Mountain"])[0];
+        buzzcrusher_trigger(&mut s);
+        select_card(&mut s, their_card);
+        may(&mut s, true);
+        select_card(&mut s, mountain);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, their_card), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, mountain), Some(ZoneType::Battlefield));
     }
 
     #[test]
