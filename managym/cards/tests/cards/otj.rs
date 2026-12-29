@@ -1040,7 +1040,7 @@ fn aven_interrupter_taxes_snapcaster_grant() {
     assert_eq!(top_spell(&s).spent.total(), 3);
     assert_eq!(pool(&s, 0), 0);
     resolve_top(&mut s);
-    assert_eq!(s.life(1), 17);
+    assert_eq!(s.life(1), 15, "2 from Newt, 3 from the flashed-back Bolt");
     assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
 }
 
@@ -6704,4 +6704,234 @@ fn bruse_tarl_does_not_let_you_play_the_exiled_land() {
     assert_eq!(s.battlefield_permanents_named(0, "Ox Token").len(), 1);
     assert_eq!(zone_of(&s, forest), Some(ZoneType::Exile));
     assert!(!can_play_land(&s, forest));
+}
+
+/// Attack with Archmage's Newt, connect, and aim its trigger at `card` in the graveyard.
+fn newt_grants_flashback(s: &mut Scenario, saddled: bool, card: ObjectId) {
+    use crate::support::play::resolve_everything;
+    let newt = s.battlefield_permanents_named(0, "Archmage's Newt")[0];
+    clear_summoning_sickness(s, newt);
+    if saddled {
+        until_end_of_turn(s, newt, Modification::Saddled);
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(s, newt);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    resolve_everything(s);
+    target(s, &[Target::GraveyardCard(card)]);
+    resolve_everything(s);
+}
+
+/// Archmage's Newt (457684f22299, 609c641e0e00, b0c0a9f0be94): a card that was never cast can be
+/// flashed back by paying the flashback cost, and is exiled whether or not it resolves.
+#[test]
+fn archmages_newt_flashback_casts_a_milled_card_and_exiles_it_afterward() {
+    let mut s = five_color_unfunded_setup(&["Archmage's Newt", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Archmage's Newt");
+    let bolt = crate::support::game::plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    newt_grants_flashback(&mut s, false, bolt);
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+    assert_eq!(s.life(1), 15, "2 from Newt, 3 from the flashed-back Bolt");
+}
+
+/// Archmage's Newt (a94cced1597b): flashback keeps the card's own timing, so a sorcery stays
+/// uncastable outside the main phase even for {0}.
+#[test]
+fn archmages_newt_flashback_keeps_sorcery_timing() {
+    let mut s = five_color_unfunded_setup(&["Archmage's Newt", "Divination"]);
+    s.force_permanent_on_battlefield(0, "Archmage's Newt");
+    let divination = crate::support::game::plant_in_graveyard(&mut s, 0, "Divination");
+    newt_grants_flashback(&mut s, true, divination);
+    assert!(!crate::support::play::castable_with_pool(
+        &mut s, "2U", divination
+    ));
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert!(crate::support::play::castable_with_pool(
+        &mut s, "", divination
+    ));
+}
+
+/// Archmage's Newt (5b236d0cf32b): a card with no mana cost gains no flashback cost from the
+/// unsaddled trigger, but can be cast for {0} when Newt was saddled.
+#[test]
+fn archmages_newt_flashback_of_a_card_without_a_mana_cost_needs_the_saddle() {
+    for saddled in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Archmage's Newt", "Living End"]);
+        s.force_permanent_on_battlefield(0, "Archmage's Newt");
+        let living_end = crate::support::game::plant_in_graveyard(&mut s, 0, "Living End");
+        newt_grants_flashback(&mut s, saddled, living_end);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        assert_eq!(
+            crate::support::play::castable_with_pool(&mut s, "", living_end),
+            saddled
+        );
+        assert!(!crate::support::play::castable_with_pool(&mut s, "WWWW", living_end) || saddled);
+    }
+}
+
+/// Archmage's Newt (f1c2ede49ae2): cost increases still apply on top of the flashback cost.
+#[test]
+fn archmages_newt_free_flashback_still_pays_cost_increases() {
+    let mut s = five_color_unfunded_setup(&[
+        "Archmage's Newt",
+        "Divination",
+        "Thalia, Guardian of Thraben",
+    ]);
+    s.force_permanent_on_battlefield(0, "Archmage's Newt");
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    let divination = crate::support::game::plant_in_graveyard(&mut s, 0, "Divination");
+    newt_grants_flashback(&mut s, true, divination);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert!(!crate::support::play::castable_with_pool(
+        &mut s, "", divination
+    ));
+    assert!(crate::support::play::castable_with_pool(
+        &mut s, "1", divination
+    ));
+}
+
+/// Archmage's Newt (e06d1ae5edda): flashback {0} on an X spell forces X to 0, while the card's own
+/// mana cost lets the caster choose X.
+#[test]
+fn archmages_newt_free_flashback_of_an_x_spell_makes_x_zero() {
+    let mut s = five_color_unfunded_setup(&["Archmage's Newt", "Prosperity"]);
+    s.force_permanent_on_battlefield(0, "Archmage's Newt");
+    let prosperity = crate::support::game::plant_in_graveyard(&mut s, 0, "Prosperity");
+    newt_grants_flashback(&mut s, true, prosperity);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    let hand = crate::support::inspect::hand(&s, 0).len();
+    cast_card(&mut s, prosperity);
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand);
+    assert_eq!(zone_of(&s, prosperity), Some(ZoneType::Exile));
+}
+
+/// Saddle Calamity with `saddlers` (already on the battlefield), attack, and resolve the trigger.
+fn calamity_attacks_saddled(s: &mut Scenario, saddlers: &[PermanentId]) -> PermanentId {
+    use crate::support::play::resolve_everything;
+    let calamity = s.force_permanent_on_battlefield(0, "Calamity, Galloping Inferno");
+    clear_summoning_sickness(s, calamity);
+    for &saddler in saddlers {
+        clear_summoning_sickness(s, saddler);
+    }
+    saddle_with(s, calamity, saddlers);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(s, calamity);
+    resolve_everything(s);
+    calamity
+}
+
+/// Calamity (d72a44f7ead6): two different saddlers may each be copied once.
+#[test]
+fn calamity_may_copy_two_different_saddlers() {
+    let mut s = five_color_setup(&["Calamity, Galloping Inferno", "Hill Giant", "Bear Cub"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let giant_card = crate::support::inspect::card_of(&s, giant);
+    let cub_card = crate::support::inspect::card_of(&s, cub);
+    use crate::support::play::resolve_everything;
+    let calamity = s.force_permanent_on_battlefield(0, "Calamity, Galloping Inferno");
+    for p in [calamity, giant, cub] {
+        clear_summoning_sickness(&mut s, p);
+    }
+    saddle_with(&mut s, calamity, &[giant, cub]);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, calamity);
+    resolve_top(&mut s);
+    select_card(&mut s, giant_card);
+    select_card(&mut s, cub_card);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 2);
+    assert_eq!(s.battlefield_permanents_named(0, "Bear Cub").len(), 2);
+}
+
+/// Calamity (2fa795290881): the token copies enter attacking without being declared, so "whenever
+/// a creature you control attacks" triggers only for the declared attackers.
+#[test]
+fn calamity_tokens_enter_attacking_without_triggering_attack_abilities() {
+    use crate::support::play::{attack_with_group, resolve_everything};
+    let mut s = five_color_setup(&["Calamity, Galloping Inferno", "Hellrider", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let hellrider = s.force_permanent_on_battlefield(0, "Hellrider");
+    let calamity = s.force_permanent_on_battlefield(0, "Calamity, Galloping Inferno");
+    for p in [giant, hellrider, calamity] {
+        clear_summoning_sickness(&mut s, p);
+    }
+    saddle_with(&mut s, calamity, &[giant]);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[calamity, hellrider]);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 3);
+    assert_eq!(
+        s.life(1),
+        18,
+        "one ping per declared attacker, none per token"
+    );
+}
+
+/// Calamity (8acf63c962d0): the copied creature's enters-the-battlefield ability triggers for each token.
+#[test]
+fn calamity_token_copies_trigger_enters_abilities() {
+    let mut s = five_color_unfunded_setup(&["Calamity, Galloping Inferno", "Beastbond Outcaster"]);
+    let outcaster = s.force_permanent_on_battlefield(0, "Beastbond Outcaster");
+    let before = crate::support::inspect::hand(&s, 0).len();
+    calamity_attacks_saddled(&mut s, &[outcaster]);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len() - before, 2);
+}
+
+/// Calamity (509fb3f009c7): tokens copy printed values only, not counters or pump.
+#[test]
+fn calamity_token_copies_ignore_counters_and_pump() {
+    let mut s = five_color_setup(&["Calamity, Galloping Inferno", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 2);
+    until_end_of_turn(&mut s, giant, Modification::pump(1, 1));
+    calamity_attacks_saddled(&mut s, &[giant]);
+    let giants = s.battlefield_permanents_named(0, "Hill Giant");
+    assert_eq!(giants.len(), 3);
+    let sizes: Vec<_> = giants.iter().map(|&g| pt(&s, g)).collect();
+    assert_eq!(
+        sizes.iter().filter(|&&p| p == (3, 3)).count(),
+        2,
+        "{sizes:?}"
+    );
+    assert!(sizes.contains(&(6, 6)));
+}
+
+/// Calamity (fdbf9213c769): a copied creature with {X} in its cost has X = 0.
+#[test]
+fn calamity_token_copies_of_an_x_creature_have_x_zero() {
+    let mut s = five_color_setup(&["Calamity, Galloping Inferno", "Hangarback Walker"]);
+    let walker = s.force_permanent_on_battlefield(0, "Hangarback Walker");
+    set_counters(&mut s, walker, CounterKind::PlusOnePlusOne, 2);
+    calamity_attacks_saddled(&mut s, &[walker]);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Hangarback Walker").len(),
+        1
+    );
+    assert!(s
+        .battlefield_permanents_named(0, "Thopter Token")
+        .is_empty());
+}
+
+/// Calamity (2908afed9e3c, 509fb3f009c7): copying a token copies that token's own characteristics.
+#[test]
+#[ignore = "2908af: a token saddler is not copied, so Calamity makes no token copies of an Ox token"]
+fn calamity_copies_a_token_saddler_as_that_token() {
+    let mut s = five_color_unfunded_setup(&[
+        "Calamity, Galloping Inferno",
+        "Bruse Tarl, Roving Rancher",
+        "Forest",
+    ]);
+    crate::support::game::pin_library_top(&mut s, 0, &["Forest"]);
+    enter(&mut s, "Bruse Tarl, Roving Rancher");
+    let ox = s.battlefield_permanents_named(0, "Ox Token")[0];
+    calamity_attacks_saddled(&mut s, &[ox]);
+    let oxen = s.battlefield_permanents_named(0, "Ox Token");
+    assert_eq!(oxen.len(), 3);
+    assert!(oxen.iter().all(|&o| pt(&s, o) == (2, 2)));
 }
