@@ -9860,6 +9860,42 @@ mod disguise_creatures {
         assert_eq!(s.game().characteristics(kin).power, on_field.len() as i32);
     }
 
+    /// Bloom-Kin finding only one Forest puts it onto the battlefield tapped
+    /// and leaves nothing for the hand.
+    #[test]
+    fn flourishing_bloom_kin_with_a_single_forest_taps_it_and_adds_no_hand_card() {
+        let mut s = five_color_setup(&["Flourishing Bloom-Kin", "Forest", "Gray Ogre"]);
+        put_onto_battlefield(&mut s, 0, "Forest");
+        let (_, _kin) = face_down(&mut s, "Flourishing Bloom-Kin");
+        let pinned = pin_library_top(&mut s, 0, &["Forest", "Gray Ogre"]);
+        let forests = s.battlefield_permanents_named(0, "Forest").len();
+        let cards = hand(&s, 0).len();
+        turn_up(&mut s, "4G");
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        crate::support::play::select_card(&mut s, pinned[0]);
+        resolve_everything(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), forests + 1);
+        assert_eq!(hand(&s, 0).len(), cards);
+    }
+
+    /// Forum Familiar's ability does nothing when its target is illegal on resolution.
+    #[test]
+    fn forum_familiar_does_nothing_when_its_target_is_gone_on_resolution() {
+        let mut s = five_color_setup(&["Forum Familiar", "Gray Ogre", "Unauthorized Exit"]);
+        let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        let (_, familiar) = face_down(&mut s, "Forum Familiar");
+        turn_up(&mut s, "1W");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        let exit = crate::support::game::force_new_card_in_hand(&mut s, 0, "Unauthorized Exit");
+        s.set_player_mana_pool(0, "1U");
+        crate::support::play::cast_card(&mut s, exit);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        crate::support::play::resolve_top(&mut s);
+        crate::assert_surveil_one(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(counters(&s, familiar), 0);
+    }
+
     #[test]
     fn hunted_bonebrute_gives_dogs_and_drains_three_on_death() {
         let mut s = five_color_setup(&["Hunted Bonebrute", "Lightning Bolt"]);
