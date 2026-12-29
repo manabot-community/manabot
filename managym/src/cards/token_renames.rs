@@ -194,6 +194,11 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     ),
     (
         Variant,
+        "StaticAbility::LookAtOpponentFaceDownCreatures",
+        Some("Modification::LookAtOpponentFaceDownCreatures"),
+    ),
+    (
+        Variant,
         "StaticAbility::OpponentsRevealHands",
         Some("Modification::SeesOpponentsHands"),
     ),

@@ -2238,6 +2238,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         play_keyword,
         cast_with,
         even_mana_value,
+        no_name,
         supertype,
         any_of,
         none_of,
@@ -2478,6 +2479,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if *even_mana_value {
         terms.push("with even mana value".into());
+    }
+    if *no_name {
+        terms.push("that doesn't have a name".into());
     }
     if *has_x_in_mana_cost {
         terms.push("with {X} in its mana cost".into());
@@ -2929,6 +2933,12 @@ fn player_description(triggering: TriggerText, player: &PlayerSelector) -> Strin
         PlayerSelector::OwnerOf(what) => {
             format!(
                 "{} owner",
+                possessive(&selector_description(triggering, what))
+            )
+        }
+        PlayerSelector::ControllerOf(what) => {
+            format!(
+                "{} controller",
                 possessive(&selector_description(triggering, what))
             )
         }
@@ -3528,6 +3538,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 }
                 ObjectProperty::Keywords(_) => "keywords".into(),
                 ObjectProperty::Colors => "colors".into(),
+                ObjectProperty::ColorCombination => "color combinations".into(),
                 ObjectProperty::BasicLandTypes => "basic land types".into(),
                 ObjectProperty::Subtypes(category) => format!("{} types", subtype_word(*category)),
                 ObjectProperty::Counters(kind) => {
@@ -3552,6 +3563,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                     let property = match property {
                         ObjectProperty::Colors => "colors".into(),
                         ObjectProperty::ManaValue => "different mana values".into(),
+                        ObjectProperty::ColorCombination => "different color combinations".into(),
                         _ if is_set => format!("different {noun}"),
                         _ => format!("different {noun} values"),
                     };
@@ -5781,6 +5793,7 @@ fn target_unit_description(property: ObjectProperty) -> String {
     match property {
         ObjectProperty::Counters(kind) => format!("{} counter on", counter_description(kind)),
         ObjectProperty::Colors => "color of".into(),
+        ObjectProperty::ColorCombination => "color combination of".into(),
         ObjectProperty::Power => "point of power of".into(),
         ObjectProperty::Toughness => "point of toughness of".into(),
         ObjectProperty::ManaValue => "point of mana value of".into(),
@@ -6387,6 +6400,9 @@ fn modification_sentence(
         }
         Modification::ExtraBoastActivation => format!(
             "During their turn, {subject} may activate each boast ability one more time{until}"
+        ),
+        Modification::LookAtOpponentFaceDownCreatures => format!(
+            "{subject} may look at face-down creatures their opponents control{until}"
         ),
         Modification::SeesOpponentsHands => {
             format!("{subject} {} their opponents' hands{until}", verb("sees", "see"))

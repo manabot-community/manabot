@@ -141,6 +141,11 @@ pub struct CardPredicate {
     /// Even mana value includes zero and uses the chosen X on the stack (CR 202.3e).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub even_mana_value: bool,
+    /// "that doesn't have a name" (CR 201.2a): face-down permanents (CR 708.2a)
+    /// and face-up copies of them (CR 707.2) have an empty name. Not `face_down`:
+    /// a face-up copy has no name yet is not face down.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_name: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub supertype: Option<Supertype>,
     /// At least one alternative must match ("artifact or Lesson").

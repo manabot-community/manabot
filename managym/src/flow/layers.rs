@@ -4935,7 +4935,6 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::Fading(_)
         | StaticAbility::Reconfigure
         | StaticAbility::LookAtLibraryTop
-        | StaticAbility::LookAtOpponentFaceDownCreatures
         | StaticAbility::RevealLibraryTop
         | StaticAbility::Restriction(_)
         | StaticAbility::TypeGrant(_)
@@ -5622,7 +5621,7 @@ impl PredicateTarget for CharacteristicView<'_> {
             }),
             AboveBasePower => self.power > self.base_power,
             Modified => self.modified.unwrap_or_else(|| self.derived.modified()),
-            HasX | EvenManaValue | ToughnessGreaterThanPower => {
+            HasX | EvenManaValue | NoName | ToughnessGreaterThanPower => {
                 unreachable!("shared characteristic tests")
             }
         }

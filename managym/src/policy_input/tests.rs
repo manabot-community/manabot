@@ -15434,3 +15434,81 @@ fn turn_face_up_x_survives_cold_replay_in_both_policy_layouts() {
         );
     }
 }
+
+/// Lumbering Laundry (CR 708.5, 611.2c): the activator's look shows the
+/// definition of an opponent's face-down creature in both frame layouts, the
+/// opponent never learns they looked, `determinize` pins the seen card during
+/// the turn, and the look ends at cleanup.
+#[test]
+fn lumbering_laundry_look_shows_the_face_down_creature_until_cleanup() {
+    let [looker, owner] = [PlayerId(0), PlayerId(1)];
+    let mut game =
+        priority_fixture_with_decklists(&["Lumbering Laundry", "Gray Ogre"], DecklistMode::Open);
+    let laundry = game
+        .scenario_force_battlefield(looker, "Lumbering Laundry", true)
+        .unwrap();
+    let ogre = hand_card(&mut game, owner, "Gray Ogre");
+    let ogre_definition = game.state[ogre].definition_id.0;
+    game.manifest(ogre, owner);
+    game.scenario_refresh_priority().unwrap();
+
+    let seen_definitions = |game: &Game, viewer: PlayerId, card_frames: bool| {
+        project_for_player(game, viewer, usize::MAX, card_frames)
+            .unwrap()
+            .admit()
+            .unwrap()
+            .nodes
+            .iter()
+            .filter(|node| matches!(&node.data, NodeData::Object(row) if row.face_down == 1))
+            .filter(|node| node.definition == Some(ogre_definition))
+            .count()
+    };
+    for card_frames in [false, true] {
+        assert_eq!(seen_definitions(&game, looker, card_frames), 0);
+    }
+
+    *game.state.mana_pool_mut(looker) = Mana::parse("2").into();
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == laundry),
+    );
+    while !game.stack_is_empty() {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    for card_frames in [false, true] {
+        assert_eq!(seen_definitions(&game, looker, card_frames), 1);
+        assert_eq!(seen_definitions(&game, owner, card_frames), 1);
+    }
+    for seed in 0..8 {
+        let mut sampled = game.clone();
+        sampled.determinize(looker, seed).unwrap();
+        assert_eq!(seen_definitions(&sampled, looker, true), 1, "seed {seed}");
+    }
+
+    let turn = game.state.turn.turn_number;
+    for _ in 0..400 {
+        if game.state.turn.turn_number != turn {
+            break;
+        }
+        step_offer(&mut game, |a| {
+            matches!(
+                a,
+                Action::PassPriority { .. } | Action::DeclareAttacker { attack: None, .. }
+            )
+        });
+    }
+    assert_ne!(game.state.turn.turn_number, turn);
+    for card_frames in [false, true] {
+        assert_eq!(seen_definitions(&game, looker, card_frames), 0);
+    }
+    let resampled = (0..16).any(|seed| {
+        let mut sampled = game.clone();
+        sampled.determinize(looker, seed).unwrap();
+        seen_definitions(&sampled, looker, true) == 0
+    });
+    assert!(
+        resampled,
+        "the hidden face-down card is resampled after cleanup"
+    );
+}

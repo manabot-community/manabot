@@ -755,6 +755,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "SetLoyalty": f"has starting loyalty {effect.amount}",
         "ExtraBoastActivation": "may activate each boast ability one more time during their turn",
         "SeesOpponentsHands": "sees their opponents' hands",
+        "LookAtOpponentFaceDownCreatures": "may look at their opponents' face-down creatures",
         "ControlledWhileSearchingLibrary": "is controlled by the source's controller while searching their library",
         "SearchedCardsExiled": "exiles each card they find while searching their library",
         "PayLifeForMana": f"may pay 2 life for each {(effect.color or '').lower()} mana",

@@ -1713,6 +1713,9 @@ impl Game {
                         Self::symbols_in(&printing().mana_cost, color),
                     )),
                     ObjectProperty::Colors => Some(PropertyValue::colors(&spell.colors)),
+                    ObjectProperty::ColorCombination => {
+                        Some(PropertyValue::color_combination(&spell.colors))
+                    }
                     ObjectProperty::CardTypes => Some(PropertyValue::card_types(&printing().types)),
                     ObjectProperty::Keywords(listed) => {
                         Some(PropertyValue::keywords(printing().keywords, listed))
@@ -1788,6 +1791,7 @@ impl Game {
                 PropertyValue::keywords(view.keyword_abilities(&view.static_abilities), listed)
             }
             ObjectProperty::Colors => PropertyValue::colors(&view().colors),
+            ObjectProperty::ColorCombination => PropertyValue::color_combination(&view().colors),
             ObjectProperty::BasicLandTypes => PropertyValue::basic_land_types(&view().subtypes),
             ObjectProperty::Subtypes(category) => {
                 let view = view();
@@ -1845,6 +1849,9 @@ impl Game {
             ObjectProperty::CardTypes => PropertyValue::card_types(&lki.battlefield.types),
             ObjectProperty::Keywords(listed) => PropertyValue::keywords(lki.keywords, listed),
             ObjectProperty::Colors => PropertyValue::colors(&lki.battlefield.colors),
+            ObjectProperty::ColorCombination => {
+                PropertyValue::color_combination(&lki.battlefield.colors)
+            }
             ObjectProperty::BasicLandTypes => {
                 PropertyValue::basic_land_types(&lki.battlefield.subtypes)
             }
@@ -1885,7 +1892,10 @@ impl Game {
         object: ObjectId,
         property: ObjectProperty,
     ) -> Option<PropertyValue> {
-        let added_colors = if property == ObjectProperty::Colors {
+        let added_colors = if matches!(
+            property,
+            ObjectProperty::Colors | ObjectProperty::ColorCombination
+        ) {
             self.global_added_colors()
         } else {
             0
@@ -1904,7 +1914,7 @@ impl Game {
         // Counters belong to the object, wherever it is (CR 122.1).
         let counters = || self.state.object_counters.get(&object);
         match property {
-            ObjectProperty::Colors => {
+            ObjectProperty::Colors | ObjectProperty::ColorCombination => {
                 // CR 613.1e: global effects can add colors outside the battlefield.
                 let mut colors = self.state[object].colors();
                 colors.extend(
@@ -1912,7 +1922,11 @@ impl Game {
                         .into_iter()
                         .filter(|color| added_colors & color.bit() != 0),
                 );
-                return Some(PropertyValue::colors(&colors));
+                return Some(if property == ObjectProperty::Colors {
+                    PropertyValue::colors(&colors)
+                } else {
+                    PropertyValue::color_combination(&colors)
+                });
             }
             ObjectProperty::Counters(kind) => {
                 let count = counters().map_or(0, |counters| counters.get(kind));
@@ -1950,6 +1964,7 @@ impl Game {
             ObjectProperty::CardTypes => PropertyValue::card_types(&card.types),
             ObjectProperty::Keywords(listed) => PropertyValue::keywords(card.keywords, listed),
             ObjectProperty::Colors => PropertyValue::colors(&card.colors()),
+            ObjectProperty::ColorCombination => PropertyValue::color_combination(&card.colors()),
             ObjectProperty::BasicLandTypes => PropertyValue::basic_land_types(&card.subtypes),
             ObjectProperty::Subtypes(category) => {
                 PropertyValue::subtypes(category, &card.subtypes, card.has_all_creature_types())
@@ -3438,6 +3453,17 @@ impl Game {
                 });
                 return Some(seats.into_iter().flatten());
             }
+            PlayerSelector::ControllerOf(what) => {
+                let frame = frame?;
+                let controlled = self.select(what, frame);
+                let seats = both().map(|seat| {
+                    controlled
+                        .iter()
+                        .any(|object| self.object_controller(*object, frame) == Some(seat))
+                        .then_some(seat)
+                });
+                return Some(seats.into_iter().flatten());
+            }
             PlayerSelector::ControlsMost(predicate) => {
                 let frame = frame?;
                 let counts = both().map(|seat| {
@@ -3479,6 +3505,27 @@ impl Game {
                     .objects
                     .provenance(object)
                     .map(|(_, owner, _)| owner)
+            })
+    }
+
+    /// The controller of `object` as it is or last existed (CR 108.4,
+    /// 608.2h): a permanent or spell now, else the battlefield record of a
+    /// departure this frame moved (a moved card keeps its slot).
+    fn object_controller(&self, object: ObjectId, frame: &Frame) -> Option<PlayerId> {
+        if let Ok(permanent) = self.lookup_current_permanent(object) {
+            return Some(self.live_permanent(permanent).controller);
+        }
+        self.spell_info(object)
+            .map(|spell| spell.controller)
+            .or_else(|| self.object_lki(object).map(|lki| lki.controller))
+            .or_else(|| {
+                frame
+                    .results()
+                    .moved_from
+                    .iter()
+                    .rev()
+                    .filter_map(|departure| self.object_lki(departure.object))
+                    .find_map(|lki| (lki.object.slot() == object.slot()).then_some(lki.controller))
             })
     }
 
@@ -4425,10 +4472,12 @@ impl Game {
                 };
                 // "Attached to target opponent" or "to target creature":
                 // nothing to attach to once that target is no longer legal.
-                let attached_to = match attach_to {
-                    None => None,
-                    Some(host) => Some(self.attach_hosts(host, frame).into_iter().next()?),
-                };
+                // CR 303.4g: an Aura without its host stays put; CR 301.5c: any
+                // other permanent (an Equipment) enters unattached instead.
+                let attached_to = attach_to
+                    .as_ref()
+                    .and_then(|host| self.attach_hosts(host, frame).into_iter().next());
+                let host_missing = attach_to.is_some() && attached_to.is_none();
                 let mut counters = Counters::default();
                 for entry in with_counters {
                     counters.change(entry.kind, self.effect_value(&entry.count, frame).max(0));
@@ -4480,6 +4529,12 @@ impl Game {
                         (from, *to, library_end)
                     {
                         reordered.push(object);
+                        continue;
+                    }
+                    if host_missing
+                        && *to == ZoneType::Battlefield
+                        && self.state[object].has_subtype("Aura")
+                    {
                         continue;
                     }
                     // A token cannot return after leaving the battlefield (CR 111.7).

@@ -452,6 +452,7 @@ flags! {
     NoAbilities => no_abilities: ABILITIES | KEYWORDS,
     Disguise => has_disguise: ABILITIES,
     EvenManaValue => even_mana_value: MANA_VALUE,
+    NoName => no_name: NAME,
     ToughnessGreaterThanPower => toughness_greater_than_power: PT,
     Attacked => attacked_this_turn: ATTACKS,
     WasDealtDamageThisTurn => was_dealt_damage_this_turn: DAMAGE_TAKEN,
@@ -1400,6 +1401,7 @@ impl CardPredicate {
                     && f.symbols().all(|symbol| t.has(symbol, source))
                     && f.flags().all(|flag| match flag {
                         FastFlag::EvenManaValue => t.mana_value().is_multiple_of(2),
+                        FastFlag::NoName => t.name().is_empty(),
                         FastFlag::HasX => t.mana_cost().is_some_and(|c| c.x > 0),
                         FastFlag::ToughnessGreaterThanPower => {
                             let (power, toughness) = t.pt();

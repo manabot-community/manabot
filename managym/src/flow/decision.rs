@@ -4299,6 +4299,12 @@ impl Game {
                                 .resolving_tap_source(payment, &suspended.execution)
                                 .is_some()
                     }
+                    Some(CostComponent::Source(How::Exiled)) => {
+                        tail_payable
+                            && self
+                                .resolving_exile_source(payment, &suspended.execution)
+                                .is_some()
+                    }
                     Some(CostComponent::Mana { cost, help }) => {
                         let permissions = payment.mana_permissions(*help, cost);
                         if self.automatic_mana_payment(player)
@@ -5648,6 +5654,23 @@ impl Game {
                         let Decision::Payment(payment) = suspended.decision else {
                             unreachable!()
                         };
+                        self.advance_resolution_payment(payment, suspended.execution)?;
+                        return Ok(());
+                    }
+                    Some(CostComponent::Source(How::Exiled)) => {
+                        let Some(card) = self.resolving_exile_source(payment, &suspended.execution)
+                        else {
+                            *self.state.suspended_decision_mut() = Some(suspended);
+                            return Err(AgentError("cannot exile the source".into()));
+                        };
+                        let Decision::Payment(mut payment) = suspended.decision else {
+                            unreachable!()
+                        };
+                        // Named so "if you do" finds it; reserved so no later card
+                        // of this cost can pick it.
+                        payment
+                            .receipt
+                            .contribute(card, How::Exiled, Toward::Printed);
                         self.advance_resolution_payment(payment, suspended.execution)?;
                         return Ok(());
                     }
