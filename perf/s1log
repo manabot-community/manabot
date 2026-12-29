@@ -1,0 +1,38 @@
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/847c09-mkm-6-murders/managym/src)
+    Finished `test` profile [optimized + debuginfo] target(s) in 4m 18s
+  Executable unittests lib.rs (managym/target/debug/deps/managym_engine-fa2d63fd2ad22a2f)
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.08s
+     Running unittests lib.rs (managym/target/debug/deps/managym_engine-fa2d63fd2ad22a2f)
+
+running 1 test
+test flow::cost_modification::activation_price_tests::disguise_counts_share_only_identical_source_independent_reads ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1798 filtered out; finished in 0.01s
+
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/847c09-mkm-6-murders/managym/src)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/847c09-mkm-6-murders/managym)
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/847c09-mkm-6-murders/managym/tests/support)
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/847c09-mkm-6-murders/managym/cards)
+    Finished `test` profile [optimized + debuginfo] target(s) in 3m 48s
+  Executable tests/m.rs (managym/target/debug/deps/m-27732990c331867b)
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.07s
+     Running tests/m.rs (managym/target/debug/deps/m-27732990c331867b)
+
+running 6 tests
+test mkm::disguise_creatures::codebreaker_with_an_empty_hand_still_draws_three ... ok
+test mkm::disguise_creatures::codebreaker_copies_reprice_at_each_priority_and_charge_the_selected_copy ... ok
+test mkm::fugitive_codebreaker_disguise_cost::only_own_instants_and_sorceries_count ... ok
+test mkm::fugitive_codebreaker_disguise_cost::a_cloaked_codebreaker_turns_up_for_its_unreduced_mana_cost_even_after_dress_down ... ok
+test mkm::fugitive_codebreaker_disguise_cost::the_reduction_cannot_remove_the_colored_mana ... ok
+test mkm::fugitive_codebreaker_disguise_cost::three_instants_reduce_the_disguise_cost_by_three ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 2254 filtered out; finished in 0.08s
+
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/847c09-mkm-6-murders/managym/src)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/847c09-mkm-6-murders/managym)
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/847c09-mkm-6-murders/managym/tests/support)
+    Finished `release` profile [optimized] target(s) in 3m 08s
+     Running `managym/target/release/examples/bench_states mkm-incinerator mkm-incinerator-auto mkm-izoni mkm-glint mkm-codebreaker mkm-codebreaker-fixed mkm-scapegoat --sizes 4,8,16,32,64 --layers 'actions,step:activate,step:resolve,step:choice'`
+{"digest":"20d132f9bd7fad6dcd75e355cc9e84914b9724f1d1376f464bf7a431283ecb29"}
+         26272213430  instructions retired
+        287552719225  instructions retired
