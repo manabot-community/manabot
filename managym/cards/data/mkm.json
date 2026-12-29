@@ -5379,6 +5379,62 @@
     "text_box": "This spell costs {2} less to cast if a creature card was put into your graveyard from anywhere this turn.\nReturn up to two target creature cards from your graveyard to your hand."
   },
   {
+    "key": "mkm.magnetic_snuffler",
+    "scryfall_id": "70476534-2fc7-4872-a009-3380dd5ce2ab",
+    "name": "Magnetic Snuffler",
+    "mana_cost": "{5}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "subtype": "Equipment"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": "Target",
+                  "to": "Battlefield",
+                  "attach_to": {"Permanent": "This"}
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Sacrificed",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_types_any": ["Artifact"]}
+              }
+            }
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, return target Equipment card from your graveyard to the battlefield attached to this creature.\nWhenever you sacrifice an artifact, put a +1/+1 counter on this creature."
+  },
+  {
     "key": "mkm.make_your_move",
     "scryfall_id": "73475d29-2673-4614-86d3-404232426aa8",
     "name": "Make Your Move",

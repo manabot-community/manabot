@@ -12039,3 +12039,58 @@ mod krenko_s_buzzcrusher {
         assert_eq!(zone_of(&s, mountain), Some(ZoneType::Library));
     }
 }
+
+mod magnetic_snuffler {
+    use super::{board, pt};
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::zone_of,
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::{
+        game_object::{AttachmentTarget, Target},
+        zone::ZoneType,
+    };
+
+    fn snuffler_with_trigger(
+        s: &mut crate::support::game::Scenario,
+        equipment: managym::state::game_object::ObjectId,
+    ) -> managym::state::game_object::ObjectId {
+        let snuffler = cast(s, "Magnetic Snuffler");
+        resolve_top(s);
+        assert!(s.choose_target(Target::GraveyardCard(equipment)));
+        snuffler
+    }
+
+    #[test]
+    fn the_equipment_returns_attached_and_its_bonus_applies() {
+        let mut s = board(&["Magnetic Snuffler", "Bonesplitter"]);
+        let sword = plant_in_graveyard(&mut s, 0, "Bonesplitter");
+        snuffler_with_trigger(&mut s, sword);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, sword), Some(ZoneType::Battlefield));
+        let host = s.battlefield_permanents_named(0, "Magnetic Snuffler")[0];
+        let sword_perm = s.battlefield_permanents_named(0, "Bonesplitter")[0];
+        assert_eq!(
+            s.game().state.permanents[sword_perm].as_ref().unwrap().attached_to,
+            Some(AttachmentTarget::Permanent(s.game().permanent_object(host).unwrap()))
+        );
+        assert_eq!(pt(&s, host), (6, 4));
+    }
+
+    /// CR 301.5c: with the host gone the Equipment still returns, unattached.
+    #[test]
+    fn the_equipment_enters_unattached_when_the_snuffler_has_left() {
+        let mut s = board(&["Magnetic Snuffler", "Bonesplitter"]);
+        let sword = plant_in_graveyard(&mut s, 0, "Bonesplitter");
+        let snuffler = snuffler_with_trigger(&mut s, sword);
+        crate::support::game::move_card(&mut s, snuffler, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, sword), Some(ZoneType::Battlefield));
+        let sword_perm = s.battlefield_permanents_named(0, "Bonesplitter")[0];
+        assert_eq!(
+            s.game().state.permanents[sword_perm].as_ref().unwrap().attached_to,
+            None
+        );
+    }
+}

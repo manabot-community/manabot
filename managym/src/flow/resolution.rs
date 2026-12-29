@@ -4470,10 +4470,12 @@ impl Game {
                 };
                 // "Attached to target opponent" or "to target creature":
                 // nothing to attach to once that target is no longer legal.
-                let attached_to = match attach_to {
-                    None => None,
-                    Some(host) => Some(self.attach_hosts(host, frame).into_iter().next()?),
-                };
+                // CR 303.4g: an Aura without its host stays put; CR 301.5c: any
+                // other permanent (an Equipment) enters unattached instead.
+                let attached_to = attach_to
+                    .as_ref()
+                    .and_then(|host| self.attach_hosts(host, frame).into_iter().next());
+                let host_missing = attach_to.is_some() && attached_to.is_none();
                 let mut counters = Counters::default();
                 for entry in with_counters {
                     counters.change(entry.kind, self.effect_value(&entry.count, frame).max(0));
@@ -4525,6 +4527,12 @@ impl Game {
                         (from, *to, library_end)
                     {
                         reordered.push(object);
+                        continue;
+                    }
+                    if host_missing
+                        && *to == ZoneType::Battlefield
+                        && self.state[object].has_subtype("Aura")
+                    {
                         continue;
                     }
                     // A token cannot return after leaving the battlefield (CR 111.7).

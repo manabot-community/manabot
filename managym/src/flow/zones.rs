@@ -1823,7 +1823,7 @@ impl Game {
     ) -> PermanentId {
         let id = PermanentId(self.state.permanents.len());
         let target = entry.attack_target;
-        let entered_attached_to = entry.attached_to;
+        let mut entered_attached_to = entry.attached_to;
         let public_id = self.state.id_gen_mut().next_id();
         let permanent = entry.permanent(
             public_id,
@@ -1836,6 +1836,22 @@ impl Game {
         self.state.permanents.push(Some(permanent));
         self.state.object_to_permanent[object.slot()] = Some(id);
         self.create_entry_emblems(id, object, controller);
+        // CR 301.5c: an Equipment that can't legally attach to its stated
+        // host enters unattached.
+        if let Some(crate::state::game_object::AttachmentTarget::Permanent(host_object)) =
+            entered_attached_to
+        {
+            if !self.state[object].has_subtype("Aura")
+                && !self
+                    .lookup_current_permanent(host_object)
+                    .is_ok_and(|host| self.can_attach_to(id, host))
+            {
+                entered_attached_to = None;
+                if let Some(permanent) = self.state.permanents[id].as_mut() {
+                    permanent.attached_to = None;
+                }
+            }
+        }
         // Only a creature enters attacking (CR 506.3, 508.4): a noncreature
         // copy of an animated permanent stays out of combat.
         if let Some(target) = target {
