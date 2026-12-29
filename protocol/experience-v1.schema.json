@@ -2422,12 +2422,6 @@
           "format": "uint32",
           "minimum": 0
         },
-        "crimes_committed": {
-          "description": "Crimes this player committed (CR 700.13), one per qualifying spell or\nability however many targets qualify.",
-          "type": "integer",
-          "format": "uint32",
-          "minimum": 0
-        },
         "creatures_died": {
           "type": "integer",
           "format": "uint32",
@@ -2441,6 +2435,12 @@
         },
         "creatures_left": {
           "description": "Creatures that left the battlefield under this player's control, to\nany zone (CR 400.7).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "crimes_committed": {
+          "description": "Crimes this player committed (CR 700.13), one per qualifying spell or\nability however many targets qualify.",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
