@@ -9435,3 +9435,88 @@ fn harried_dronesmith_thopter_is_sacrificed_at_end_step() {
         .battlefield_permanents_named(0, "Thopter Token")
         .is_empty());
 }
+
+/// Furtive Courier loots when it attacks and is unblockable only after an
+/// artifact was sacrificed this turn.
+#[test]
+fn furtive_courier_loots_on_attack() {
+    use crate::support::{game::clear_summoning_sickness, inspect::hand, play::attack_with};
+
+    let mut s = five_color_setup(&["Furtive Courier", "Gray Ogre"]);
+    let courier = put_onto_battlefield(&mut s, 0, "Furtive Courier");
+    clear_summoning_sickness(&mut s, courier);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    let cards = hand(&s, 0).len();
+    let graveyard = s.zone_size(0, ZoneType::Graveyard);
+    attack_with(&mut s, courier);
+    resolve_everything(&mut s);
+    assert_eq!(hand(&s, 0).len(), cards);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 1);
+}
+
+/// Gearbane Orangutan's modes: destroy an artifact, or sacrifice one for two
+/// counters.
+#[test]
+fn gearbane_orangutan_destroys_or_sacrifices_an_artifact() {
+    use crate::support::play::choose_mode;
+
+    let mut s = five_color_setup(&["Gearbane Orangutan", "Gravestone Strider"]);
+    let theirs = put_onto_battlefield(&mut s, 1, "Gravestone Strider");
+    let ape = put_onto_battlefield(&mut s, 0, "Gearbane Orangutan");
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    resolve_everything(&mut s);
+    assert!(s
+        .battlefield_permanents_named(1, "Gravestone Strider")
+        .is_empty());
+    assert_eq!(counters(&s, ape), 0);
+
+    let mut s = five_color_setup(&["Gearbane Orangutan", "Gravestone Strider"]);
+    put_onto_battlefield(&mut s, 0, "Gravestone Strider");
+    let ape = put_onto_battlefield(&mut s, 0, "Gearbane Orangutan");
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 1);
+    resolve_everything(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Gravestone Strider")
+        .is_empty());
+    assert_eq!(counters(&s, ape), 2);
+}
+
+/// Gravestone Strider's mana ability is once each turn; from the graveyard it
+/// exiles a card from a graveyard.
+#[test]
+fn gravestone_strider_mana_once_and_graveyard_exile() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{can_cast, owned_card},
+        play::{activate_card, choose_mode},
+    };
+
+    let mut s = five_color_setup(&["Gravestone Strider", "Lightning Bolt"]);
+    let strider = put_onto_battlefield(&mut s, 0, "Gravestone Strider");
+    s.set_player_mana_pool(0, "1");
+    cast_owned(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    crate::support::play::choose(&mut s, |a| {
+        matches!(a, Action::ActivateAbility { permanent, .. } | Action::TapForMana { permanent, .. }
+            if *permanent == strider)
+    });
+    choose_mode(&mut s, 3);
+    settle(&mut s);
+    s.assert_life(1, 17);
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, owned_card(&s, 0, "Lightning Bolt")));
+
+    let mut s = five_color_setup(&["Gravestone Strider", "Lightning Bolt"]);
+    let dead = plant_in_graveyard(&mut s, 0, "Gravestone Strider");
+    let bolt = plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+    s.set_player_mana_pool(0, "2");
+    activate_card(&mut s, dead, 1);
+    assert!(s.choose_target(Target::GraveyardCard(bolt)));
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, dead), Some(ZoneType::Exile));
+}
