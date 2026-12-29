@@ -406,3 +406,7 @@ Updated by `card-review` (pass 1, commit `8a87777e7`). Verdict: `iterate`. Every
 - Pass 16: witnessed Glint illegal-target counters, Hedge leaves before resolution, Codebreaker empty-hand draw (3 rows tested). Remaining: collect-evidence-event (KeywordAction), Hedge untap, Dress Down, cloak Codebreaker, Incinerator ChoosePaymentX policy_input fixture; then final handoff (coverage, census, clippy).
 
 - Pass 17: review targets 1 (token text boxes; conformance 6/6), 2 (Torch/Judith deathtouch witness; census 0 stale), 4 (Bloom-Kin single search; 2 tests) done. Remaining: 3 Frantic Scapegoat `If you do` (Game::suspect -> bool, Condition::Suspected), 5 CollectEvidence keyword action/event + Incinerator TriggeringPlayer, 6 witnesses (Judith bite spell/counter, Homicide summary, Hedge untap, Dress Down/cloak, Bystander 2+1, Glint fizzle, Maskmaker), 7 ChoosePaymentX unify + policy_input/observability tests, 8 handoff.
+
+### Pass 18 (target 3)
+- Frantic Scapegoat: `Game::suspect -> bool`, `FrameResults.suspected`, `Condition::Suspected`; card wraps `Unsuspect(This)` in `If Suspected`. Tests: already-suspected entrant, entrant left first (5 `mkm::suspect_swap` pass). Airtight Alibi (CantBecomeSuspected) and two-entrant batch witnesses still open. Not run: catalog snapshot, fmt, clippy.
+- Next: target 5 (KeywordAction::CollectEvidence + GameEvent::CollectedEvidence, Incinerator TriggeringPlayer), then 6, 7, 8.
