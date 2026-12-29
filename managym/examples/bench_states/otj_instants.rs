@@ -27,10 +27,31 @@ pub(super) const STATES: &[State] = &[
         "Slick Sequence after N prior casts with an immediate match",
     ),
     State::new("otj-salvo", "Thunder Salvo after N prior casts"),
+    State::new(
+        "otj-round",
+        "Another Round flickers N Hamlet Gluttons five times",
+    ),
+    State::new("otj-carnage", "Pitiless Carnage sacrifices N Ox tokens"),
+    State::new(
+        "otj-job",
+        "One Last Job returns Pacifism among N creatures including Tourach",
+    ),
+    State::new(
+        "otj-grift",
+        "Shifting Grift announces all modes among N targets of each type",
+    ),
+    State::new(
+        "otj-round-plain",
+        "Another Round flickers N Gray Ogres five times without triggers",
+    ),
 ];
 
 fn spell(name: &str) -> (&'static str, &'static str, &'static [usize]) {
     match name {
+        "otj-round" | "otj-round-plain" => ("Another Round", "W10", &[4]),
+        "otj-carnage" => ("Pitiless Carnage", "B3", &[]),
+        "otj-job" => ("One Last Job", "W3", &[]),
+        "otj-grift" => ("Shifting Grift", "UU4", &[0, 1, 2]),
         "otj-vault" => ("Betrayal at the Vault", "GG4", &[]),
         "otj-trash" => ("Trash the Town", "G4", &[0, 1, 2]),
         "otj-shot" => ("Trick Shot", "R4", &[]),
@@ -58,7 +79,27 @@ pub(super) fn seats(name: &str, n: usize, [us, them]: &mut [Seat; 2]) {
             us.hand = hob::vanilla_creatures(n);
             1
         }
-        "otj-shot" => {
+        "otj-round" => {
+            us.add("Hamlet Glutton", n);
+            1
+        }
+        "otj-job" => {
+            us.graveyard.push("Pacifism".into());
+            us.add("Tourach, Dread Cantor", 1);
+            us.cycle(&["Gray Ogre", "Craw Wurm"], n - 1);
+            1
+        }
+        "otj-grift" => {
+            for card in ["Gray Ogre", "Bonesplitter", "Impact Tremors"] {
+                us.add(card, n / 2);
+                them.add(card, n - n / 2);
+            }
+            1
+        }
+        "otj-shot" | "otj-carnage" => {
+            if name == "otj-carnage" {
+                us.library_top = vec!["Island".into(); n];
+            }
             us.cycle(&["token.ox_2_2_w"], n);
             1
         }
@@ -160,7 +201,22 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
             choose(&mut e, |a| matches!(a, Action::ChooseTarget { .. }));
             index += 1;
         }
+        if r.state == "otj-grift" {
+            assert_eq!(index, 6);
+        }
         let pass = before_resolution(e, false);
+        match r.state.as_str() {
+            "otj-round" | "otj-round-plain" | "otj-carnage" => {
+                points.push(("first-pick".into(), follow(&pass, &[("resolve", 0)])));
+                points.push(("resolve-batch".into(), pass.fork().unwrap()));
+            }
+            "otj-job" => {
+                let hosts = follow(&pass, &[("resolve", 0)]);
+                assert_eq!(hosts.action_count().unwrap(), r.size - 1);
+                points.push(("host".into(), hosts));
+            }
+            _ => {}
+        }
         if combat {
             e = settle(pass);
             continue;
@@ -191,4 +247,35 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
     points.push(("triggers".into(), triggers));
     points.push(("damage".into(), damage));
     points
+}
+
+pub(super) fn selection_path(env: &mut Env, pass: usize, recipe: &Recipe) -> Vec<i64> {
+    let passes = if recipe.state == "otj-carnage" { 1 } else { 5 };
+    let picks = passes * recipe.size;
+    let mut path = vec![pass as i64];
+    env.step(pass as i64).unwrap();
+    for _ in 0..picks {
+        let pick = super::actions(env)
+            .iter()
+            .position(|a| matches!(a, Action::SelectCard { .. }))
+            .unwrap() as i64;
+        path.push(pick);
+        env.step(pick).unwrap();
+    }
+    if recipe.state == "otj-round" {
+        assert_eq!(
+            env.action_space_kind(),
+            Some(ActionSpaceKind::OrderTriggers)
+        );
+        assert_eq!(env.action_count().unwrap(), picks);
+        for _ in 1..picks {
+            assert_eq!(
+                env.action_space_kind(),
+                Some(ActionSpaceKind::OrderTriggers)
+            );
+            path.push(0);
+            env.step(0).unwrap();
+        }
+    }
+    path
 }

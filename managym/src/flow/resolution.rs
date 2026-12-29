@@ -2655,10 +2655,7 @@ impl Game {
             if current.definition_id == face {
                 return Some(current.copiable_face());
             }
-        } else if let Some(values) = self
-            .object_lki(object)
-            .and_then(|lki| lki.copiable.as_ref())
-        {
+        } else if let Some(values) = self.state.object_lki.retained_form(object) {
             if values.definition_id == face.catalog_id() {
                 return Some(&values.definition.printed);
             }
@@ -4488,10 +4485,24 @@ impl Game {
                 // nothing to attach to once that target is no longer legal.
                 // CR 303.4g: an Aura without its host stays put; CR 301.5c: any
                 // other permanent (an Equipment) enters unattached instead.
+                let attach_choice = match attach_to {
+                    Some(AttachHost::Permanent(host)) => match host.as_ref() {
+                        // An `except` clause has no entry-time form yet; it leaves
+                        // the host unresolved rather than being dropped.
+                        ObjectSelector::Chosen {
+                            clause,
+                            except: None,
+                        } => Some(std::sync::Arc::new((**clause).clone())),
+                        _ => None,
+                    },
+                    _ => None,
+                };
                 let attached_to = attach_to
                     .as_ref()
+                    .filter(|_| attach_choice.is_none())
                     .and_then(|host| self.attach_hosts(host, frame).into_iter().next());
-                let host_missing = attach_to.is_some() && attached_to.is_none();
+                let host_missing =
+                    attach_to.is_some() && attach_choice.is_none() && attached_to.is_none();
                 let mut counters = Counters::default();
                 for entry in with_counters {
                     counters.change(entry.kind, self.effect_value(&entry.count, frame).max(0));
@@ -4594,6 +4605,7 @@ impl Game {
                             entry_modifications: entry_modifications.clone(),
                             controller,
                             attached_to,
+                            attach_choice: attach_choice.clone(),
                             library_departure,
                             ..ZoneEntry::default()
                         }
@@ -6498,7 +6510,14 @@ impl Game {
                 let controller = frame.actor;
                 let mut objects = Vec::new();
                 for &each in &players {
-                    if players.len() > 1 {
+                    if players.len() > 1
+                        || matches!(
+                            player,
+                            PlayerSelector::Accepting
+                                | PlayerSelector::EachPlayer
+                                | PlayerSelector::EachOpponent
+                        )
+                    {
                         frame.actor = each;
                     }
                     objects.extend(self.select(what, frame));
@@ -9138,7 +9157,7 @@ impl Game {
             && !self.protected_from_permanent(host, attachment)
     }
 
-    fn has_reconfigure(&self, permanent: PermanentId) -> bool {
+    pub(super) fn has_reconfigure(&self, permanent: PermanentId) -> bool {
         self.permanent_object(permanent).is_some_and(|object| {
             self.functioning_object_statics(object)
                 .any(|ability| matches!(ability, StaticAbility::Reconfigure))
@@ -9206,6 +9225,21 @@ impl Game {
         }
     }
 
+    /// CR 702.151b: a reconfigure permanent is no creature while attached.
+    pub(super) fn apply_reconfigured_noncreature(&mut self, attachment: PermanentId) {
+        let Some(permanent) = self.state.permanents[attachment].as_ref() else {
+            return;
+        };
+        let (object, controller) = (permanent.object, permanent.controller);
+        self.apply_continuous(
+            Some(object),
+            controller,
+            [Affected::Object(object)],
+            Modification::RemoveTypes(vec![CardType::Creature]),
+            EffectDuration::WhileAttached,
+        );
+    }
+
     fn attach(&mut self, attachment: PermanentId, host: AttachmentTarget) {
         // CR 702.151b: a reconfigure permanent attached to a creature stops
         // being a creature for as long as it stays attached.
@@ -9218,16 +9252,9 @@ impl Game {
         }
         if let Some(permanent) = self.state.permanents[attachment].as_mut() {
             permanent.attached_to = Some(host);
-            let (object, controller) = (permanent.object, permanent.controller);
             self.renew_permanent_timestamp(attachment);
             if reconfigured {
-                self.apply_continuous(
-                    Some(object),
-                    controller,
-                    [Affected::Object(object)],
-                    Modification::RemoveTypes(vec![CardType::Creature]),
-                    EffectDuration::WhileAttached,
-                );
+                self.apply_reconfigured_noncreature(attachment);
             }
             if let AttachmentTarget::Permanent(host_object) = host {
                 if let Ok(host) = self.lookup_current_permanent(host_object) {

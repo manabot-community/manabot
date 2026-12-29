@@ -80,6 +80,36 @@
     "text_box": "When Annie Joins Up enters, it deals 5 damage to target creature or planeswalker an opponent controls.\nIf a triggered ability of a legendary creature you control triggers, that ability triggers an additional time."
   },
   {
+    "key": "otj.another_round",
+    "scryfall_id": "4f8dc511-e307-4412-bb79-375a6077312d",
+    "name": "Another Round",
+    "mana_cost": "{X}{X}{2}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Repeat",
+        "count": {"value": "Arithmetic", "op": "Add", "left": "X", "right": 1},
+        "then": {
+          "effect": "SelectCards",
+          "from": {
+            "select": "Each",
+            "clause": {
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          },
+          "max": 2147483647,
+          "effects": [
+            {"effect": "Move", "what": "Selected", "to": "Exile"},
+            {"effect": "Move", "what": "Moved", "to": "Battlefield", "under": "Owner"}
+          ]
+        }
+      }
+    ],
+    "text_box": "Exile any number of creatures you control, then return them to the battlefield under their owner's control. Then repeat this process X more times."
+  },
+  {
     "key": "otj.arid_archway",
     "scryfall_id": "3f8c8fa2-12ab-4f6a-9f7a-2bc69e9ba024",
     "name": "Arid Archway",
@@ -258,6 +288,43 @@
     "text_box": "Flash\nFlying\nWhen this creature enters, exile target spell. It becomes plotted. (Its owner may cast it as a sorcery on a later turn without paying its mana cost.)\nSpells your opponents cast from graveyards or from exile cost {2} more to cast."
   },
   {
+    "key": "otj.badlands_revival",
+    "scryfall_id": "8d3ef971-cdd4-410c-97c3-df98e4f02ab2",
+    "name": "Badlands Revival",
+    "mana_cost": "{3}{B}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Creature"},
+          "max": 1
+        },
+        "effects": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Graveyard"],
+            "whose": {"owned_by": "You"},
+            "card_types_any": [
+              "Artifact",
+              "Battle",
+              "Creature",
+              "Enchantment",
+              "Land",
+              "Planeswalker"
+            ]
+          },
+          "max": 1
+        },
+        "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+      }
+    ],
+    "text_box": "Return up to one target creature card from your graveyard to the battlefield. Return up to one target permanent card from your graveyard to your hand."
+  },
+  {
     "key": "otj.bandit_s_haul",
     "scryfall_id": "68b2e74b-933b-4285-963b-dda3a986a914",
     "name": "Bandit's Haul",
@@ -338,6 +405,41 @@
       }
     ],
     "text_box": "Target creature you control deals damage equal to its power to each of two other target creatures."
+  },
+  {
+    "key": "otj.binding_negotiation",
+    "scryfall_id": "1c4c26b9-981f-47cf-b0f4-769e788d9537",
+    "name": "Binding Negotiation",
+    "mana_cost": "{1}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+        "effects": [
+          {
+            "effect": "RevealHandDiscardChosen",
+            "player": "Target",
+            "predicate": {"none_of": [{"card_type": "Land"}]},
+            "optional": true
+          },
+          {
+            "effect": "If",
+            "condition": "Moved",
+            "otherwise": [
+              {
+                "effect": "SelectCards",
+                "from": {"select": "ZoneOf", "player": "Target", "zone": "Exile"},
+                "predicate": {"none_of": [{"face_down": true}]},
+                "max": 1,
+                "effects": [{"effect": "Move", "what": "Selected", "to": "Graveyard"}]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Target opponent reveals their hand. You may choose a nonland card from it. If you do, they discard it. Otherwise, you may put a face-up exiled card they own into their graveyard."
   },
   {
     "key": "otj.boom_box",
@@ -757,6 +859,69 @@
     "text_box": "This land enters tapped.\nWhen this land enters, it deals 1 damage to target opponent.\n{T}: Add {G} or {W}."
   },
   {
+    "key": "otj.dance_of_the_tumbleweeds",
+    "scryfall_id": "caf0e715-befb-4904-82e6-d3f8c7fbd454",
+    "name": "Dance of the Tumbleweeds",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {
+                "any_of": [{"supertype": "basic", "card_type": "Land"}, {"subtype": "Desert"}]
+              },
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+                "ShuffleLibrary"
+              ],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ],
+          [
+            {
+              "effect": "CreateToken",
+              "token": "token.elemental_x_g",
+              "count": 1,
+              "base_pt": [
+                {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Land"
+                    }
+                  }
+                },
+                {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Land"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        ],
+        "min": 1,
+        "up_to": 2,
+        "costs": ["{1}", "{3}"]
+      }
+    },
+    "text_box": "Spree (Choose one or more additional costs.)\n+ {1} — Search your library for a basic land card or a Desert card, put it onto the battlefield, then shuffle.\n+ {3} — Create an X/X green Elemental creature token, where X is the number of lands you control."
+  },
+  {
     "key": "otj.demonic_ruckus",
     "scryfall_id": "5b491d11-d00a-4541-8389-2785a455eeee",
     "name": "Demonic Ruckus",
@@ -994,6 +1159,26 @@
       {"mana_cost": "{2}{U}", "effects": [{"effect": "Surveil", "count": 1}]}
     ],
     "text_box": "At the beginning of your end step, if you haven't cast a spell from your hand this turn and this enchantment isn't a creature, it becomes a 3/3 Spirit creature with flying in addition to its other types.\n{2}{U}: Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
+  },
+  {
+    "key": "otj.eriettes_lullaby",
+    "scryfall_id": "184c18b6-40e2-4f7f-a3bb-49bc695b68ec",
+    "name": "Eriette's Lullaby",
+    "mana_cost": "{1}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "tapped": true,
+          "card_type": "Creature"
+        }
+      },
+      {"effect": "GainLife", "amount": 2}
+    ],
+    "text_box": "Destroy target tapped creature. You gain 2 life."
   },
   {
     "key": "otj.eroded_canyon",
@@ -1344,6 +1529,15 @@
     "text_box": "This land enters tapped.\nWhen this land enters, it deals 1 damage to target opponent.\n{T}: Add {W} or {B}."
   },
   {
+    "key": "otj.form_a_posse",
+    "scryfall_id": "39ee1387-c24e-4a66-8ad6-9afa9c0abcbb",
+    "name": "Form a Posse",
+    "mana_cost": "{X}{W}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "CreateToken", "token": "token.mercenary_1_1_r", "count": "X"}],
+    "text_box": "Create X 1/1 red Mercenary creature tokens with \"{T}: Target creature you control gets +1/+0 until end of turn. Activate only as a sorcery.\""
+  },
+  {
     "key": "otj.forsaken_miner",
     "scryfall_id": "1679f74d-00f8-436c-9f8c-aa3f843a546c",
     "name": "Forsaken Miner",
@@ -1368,6 +1562,61 @@
     ],
     "statics": [{"static": "Restriction", "scope": "This", "kind": "CantBlock"}],
     "text_box": "This creature can't block.\nWhenever you commit a crime, you may pay {B}. If you do, return this card from your graveyard to the battlefield. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)"
+  },
+  {
+    "key": "otj.full_steam_ahead",
+    "scryfall_id": "084748d8-7169-4e86-a69c-631c6d7d3a1e",
+    "name": "Full Steam Ahead",
+    "mana_cost": "{3}{G}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          }
+        },
+        "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          }
+        },
+        "modification": {"AddKeywords": ["trample"]},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          }
+        },
+        "modification": {
+          "GrantStatic": {
+            "static": "Restriction",
+            "scope": "This",
+            "kind": "CantBeBlockedByMoreThanOne"
+          }
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Until end of turn, each creature you control gets +2/+2 and gains trample and \"This creature can't be blocked by more than one creature.\""
   },
   {
     "key": "otj.getaway_glamer",
@@ -1715,6 +1964,22 @@
     "text_box": "Spree (Choose one or more additional costs.)\n+ {2}{R} — Untap all creatures you control. If it's your combat phase, there is an additional combat phase after this phase.\n+ {2} — Creatures you control get +1/+0 and gain first strike until end of turn.\n+ {R} — Choose target opponent. Whenever a creature you control deals combat damage to that player this turn, create a tapped Treasure token."
   },
   {
+    "key": "otj.hell_to_pay",
+    "scryfall_id": "84ad8ed7-1429-432e-8217-a4db3b97675c",
+    "name": "Hell to Pay",
+    "mana_cost": "{X}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": "X",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      },
+      {"effect": "CreateToken", "token": "token.treasure", "count": "ExcessDamage", "tapped": true}
+    ],
+    "text_box": "Hell to Pay deals X damage to target creature. Create a number of tapped Treasure tokens equal to the amount of excess damage dealt to that creature this way."
+  },
+  {
     "key": "otj.high_noon",
     "scryfall_id": "0d69fce2-3307-4518-a196-e0b8155dca73",
     "name": "High Noon",
@@ -1762,6 +2027,43 @@
     ],
     "statics": [{"Plot": "{1}{R}"}],
     "text_box": "You may discard a card or sacrifice a land. If you do, draw two cards.\nPlot {1}{R} (You may pay {1}{R} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)"
+  },
+  {
+    "key": "otj.insatiable_avarice",
+    "scryfall_id": "a108b0e4-1b43-4659-9e91-facb0bd57ebb",
+    "name": "Insatiable Avarice",
+    "mana_cost": "{B}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "min": 1,
+              "max": 1,
+              "effects": [{"effect": "ShuffleAndPlace", "what": "Selected", "end": "Top"}],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [
+                {"effect": "DrawCards", "who": "Target", "count": 3},
+                {"effect": "LoseLife", "player": "Target", "amount": 3}
+              ]
+            }
+          ]
+        ],
+        "min": 1,
+        "up_to": 2,
+        "costs": ["{2}", "{B}{B}"]
+      }
+    },
+    "text_box": "Spree (Choose one or more additional costs.)\n+ {2} — Search your library for a card, then shuffle and put that card on top.\n+ {B}{B} — Target player draws three cards and loses 3 life."
   },
   {
     "key": "otj.intimidation_campaign",
@@ -1889,6 +2191,49 @@
     ],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
     "text_box": "This land enters tapped.\nWhen this land enters, it deals 1 damage to target opponent.\n{T}: Add {B} or {R}."
+  },
+  {
+    "key": "otj.jailbreak_scheme",
+    "scryfall_id": "a4be8e47-9006-4770-8d99-68a684064a43",
+    "name": "Jailbreak Scheme",
+    "mana_cost": "{U}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1},
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"Restriction": "CantBeBlocked"},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "OwnerPutsIntoLibrary",
+              "target": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Creature"]},
+              "top": true
+            }
+          ]
+        ],
+        "min": 1,
+        "up_to": 2,
+        "costs": ["{3}", "{2}"]
+      }
+    },
+    "text_box": "Spree (Choose one or more additional costs.)\n+ {3} — Put a +1/+1 counter on target creature. It can't be blocked this turn.\n+ {2} — Target artifact or creature's owner puts it on their choice of the top or bottom of their library."
   },
   {
     "key": "otj.kellan_joins_up",
@@ -2219,6 +2564,51 @@
     "text_box": "Whenever you commit a crime, create a tapped Treasure token. This ability triggers only once each turn. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)\nSacrifice three Treasures: Create a 4/4 red Scorpion Dragon creature token with flying and haste. Activate only as a sorcery."
   },
   {
+    "key": "otj.make_your_own_luck",
+    "scryfall_id": "0557b0a3-2b48-408f-a508-9f4da2ab1cd1",
+    "name": "Make Your Own Luck",
+    "mana_cost": "{3}{U}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": 3},
+        "predicate": {"none_of": [{"card_type": "Land"}]},
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Exile"},
+          {"effect": "BecomePlotted", "what": "Moved"},
+          {"effect": "Move", "unrevealed": true, "what": "Unselected", "to": "Hand"}
+        ],
+        "if_declined": [{"effect": "Move", "unrevealed": true, "what": "Unselected", "to": "Hand"}]
+      }
+    ],
+    "text_box": "Look at the top three cards of your library. You may exile a nonland card from among them. If you do, it becomes plotted. Put the rest into your hand. (You may cast it as a sorcery on a later turn without paying its mana cost.)"
+  },
+  {
+    "key": "otj.map_the_frontier",
+    "scryfall_id": "165f4428-e1a1-477d-bd90-138189e88163",
+    "name": "Map the Frontier",
+    "mana_cost": "{3}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {
+          "any_of": [{"supertype": "basic", "card_type": "Land"}, {"subtype": "Desert"}]
+        },
+        "max": 2,
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+          "ShuffleLibrary"
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Search your library for up to two basic land cards and/or Desert cards, put them onto the battlefield tapped, then shuffle."
+  },
+  {
     "key": "otj.metamorphic_blast",
     "scryfall_id": "bd38d922-cfc1-43a8-82d8-5de441c71076",
     "name": "Metamorphic Blast",
@@ -2385,6 +2775,25 @@
       }
     ],
     "text_box": "This Vehicle has haste as long as you control a Mount.\nWhenever this Vehicle attacks, look at the top card of your library. If it's a land card, you may put it onto the battlefield tapped.\nCrew 2 (Tap any number of creatures you control with total power 2 or more: This Vehicle becomes an artifact creature until end of turn.)"
+  },
+  {
+    "key": "otj.mourners_surprise",
+    "scryfall_id": "980b0b68-7218-49c6-b6bf-022218f3abf4",
+    "name": "Mourner's Surprise",
+    "mana_cost": "{1}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Creature"},
+          "max": 1
+        },
+        "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+      },
+      {"effect": "CreateToken", "token": "token.mercenary_1_1_r", "count": 1}
+    ],
+    "text_box": "Return up to one target creature card from your graveyard to your hand. Create a 1/1 red Mercenary creature token with \"{T}: Target creature you control gets +1/+0 until end of turn. Activate only as a sorcery.\""
   },
   {
     "key": "otj.mystical_tether",
@@ -2577,6 +2986,84 @@
     "text_box": "At the beginning of combat on your turn, Oko becomes a copy of up to one target creature you control until end of turn, except he has hexproof.\n+1: Draw two cards. If you've committed a crime this turn, discard a card. Otherwise, discard two cards.\n−1: Create a 3/3 green Elk creature token.\n−5: For each other nonland permanent you control, create a token that's a copy of that permanent."
   },
   {
+    "key": "otj.one_last_job",
+    "scryfall_id": "71bfbfae-e7eb-4f80-81c6-9ab6a1bbd39d",
+    "name": "One Last Job",
+    "mana_cost": "{2}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "subtypes_any": ["Mount", "Vehicle"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "subtypes_any": ["Aura", "Equipment"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": "Target",
+                  "to": "Battlefield",
+                  "attach_to": {
+                    "Permanent": {
+                      "select": "Chosen",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Creature"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        ],
+        "min": 1,
+        "up_to": 3,
+        "costs": ["{2}", "{1}", "{1}"]
+      }
+    },
+    "text_box": "Spree (Choose one or more additional costs.)\n+ {2} — Return target creature card from your graveyard to the battlefield.\n+ {1} — Return target Mount or Vehicle card from your graveyard to the battlefield.\n+ {1} — Return target Aura or Equipment card from your graveyard to the battlefield attached to a creature you control."
+  },
+  {
     "key": "otj.outcaster_trailblazer",
     "scryfall_id": "33b9cd6c-d75c-4905-aa38-ff03a9c4b398",
     "name": "Outcaster Trailblazer",
@@ -2735,6 +3222,51 @@
     ],
     "statics": [{"Plot": "{1}{B}{G}"}],
     "text_box": "Look at the top X cards of your library, where X is twice the number of lands you control. Put one of them into your hand and the rest on the bottom of your library in a random order.\nPlot {1}{B}{G} (You may pay {1}{B}{G} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)"
+  },
+  {
+    "key": "otj.pitiless_carnage",
+    "scryfall_id": "2bea6391-e70d-4f36-86b7-fd08440b4976",
+    "name": "Pitiless Carnage",
+    "mana_cost": "{3}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+        },
+        "max": 2147483647,
+        "effects": [
+          {"effect": "Sacrifice", "what": "Selected"},
+          {"effect": "DrawCards", "count": {"value": "Objects", "of": "Moved"}}
+        ]
+      }
+    ],
+    "statics": [{"Plot": "{1}{B}{B}"}],
+    "text_box": "Sacrifice any number of permanents you control, then draw that many cards.\nPlot {1}{B}{B} (You may pay {1}{B}{B} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)"
+  },
+  {
+    "key": "otj.plan_the_heist",
+    "scryfall_id": "1e8c3a0e-d61c-457f-ac85-577d0bb94b96",
+    "name": "Plan the Heist",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+          "op": "Eq",
+          "right": 0
+        },
+        "then": [{"effect": "Surveil", "count": 3}]
+      },
+      {"effect": "DrawCards", "count": 3}
+    ],
+    "statics": [{"Plot": "{3}{U}"}],
+    "text_box": "Surveil 3 if you have no cards in hand. Then draw three cards. (To surveil 3, look at the top three cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)\nPlot {3}{U} (You may pay {3}{U} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)"
   },
   {
     "key": "otj.quick_draw",
@@ -3128,6 +3660,128 @@
     "text_box": "Whenever you cast a modal spell, choose up to X, where X is the number of times you chose a mode for that spell —\n• Exile the top card of your library. Until the end of your next turn, you may play it.\n• Put a +1/+1 counter on Riku. It gains trample until end of turn.\n• Create a 1/1 blue Bird creature token with flying."
   },
   {
+    "key": "otj.rise_of_the_varmints",
+    "scryfall_id": "f4e879d8-a058-48e8-9733-f58b1e0da4b9",
+    "name": "Rise of the Varmints",
+    "mana_cost": "{3}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "CreateToken",
+        "token": "token.varmint_2_1_g",
+        "count": {
+          "value": "Objects",
+          "of": {
+            "select": "Each",
+            "clause": {
+              "zones": ["Graveyard"],
+              "whose": {"owned_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        }
+      }
+    ],
+    "statics": [{"Plot": "{2}{G}"}],
+    "text_box": "Create X 2/1 green Varmint creature tokens, where X is the number of creature cards in your graveyard.\nPlot {2}{G} (You may pay {2}{G} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)"
+  },
+  {
+    "key": "otj.rush_of_dread",
+    "scryfall_id": "721c7122-91b6-45ea-ba28-de0246a2fc1b",
+    "name": "Rush of Dread",
+    "mana_cost": "{1}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "ForPlayer",
+                  "player": "Target",
+                  "effects": [
+                    {
+                      "effect": "SelectCards",
+                      "from": {
+                        "select": "Each",
+                        "clause": {
+                          "zones": ["Battlefield"],
+                          "whose": {"controlled_by": "You"},
+                          "card_type": "Creature"
+                        }
+                      },
+                      "min": 99,
+                      "max": {
+                        "value": "Arithmetic",
+                        "op": "DivUp",
+                        "left": {
+                          "value": "Objects",
+                          "of": {
+                            "select": "Each",
+                            "clause": {
+                              "zones": ["Battlefield"],
+                              "whose": {"controlled_by": "You"},
+                              "card_type": "Creature"
+                            }
+                          }
+                        },
+                        "right": 2
+                      },
+                      "effects": [{"effect": "Sacrifice", "what": "Selected"}]
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "Discard",
+                  "who": "Target",
+                  "count": {
+                    "value": "Arithmetic",
+                    "op": "DivUp",
+                    "left": {"value": "Player", "who": "Target", "quantity": "CardsInHand"},
+                    "right": 2
+                  }
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "LoseLife",
+                  "player": "Target",
+                  "amount": {
+                    "value": "Arithmetic",
+                    "op": "DivUp",
+                    "left": {"value": "Player", "who": "Target", "quantity": "LifeTotal"},
+                    "right": 2
+                  }
+                }
+              ]
+            }
+          ]
+        ],
+        "min": 1,
+        "up_to": 3,
+        "costs": ["{1}", "{2}", "{2}"]
+      }
+    },
+    "text_box": "Spree (Choose one or more additional costs.)\n+ {1} — Target opponent sacrifices half the creatures they control of their choice, rounded up.\n+ {2} — Target opponent discards half the cards in their hand, rounded up.\n+ {2} — Target opponent loses half their life, rounded up."
+  },
+  {
     "key": "otj.rustler_rampage",
     "scryfall_id": "33ed7ca3-894b-45f4-a15f-51b6bcd3f474",
     "name": "Rustler Rampage",
@@ -3265,6 +3919,78 @@
       }
     ],
     "text_box": "Scorching Shot deals 5 damage to target creature."
+  },
+  {
+    "key": "otj.seize_the_secrets",
+    "scryfall_id": "1bdbdfa8-aa28-4b3d-95e7-3d0e7e37f982",
+    "name": "Seize the Secrets",
+    "mana_cost": "{2}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "DrawCards", "count": 2}],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "TurnHistory", "who": "You", "count": "CrimesCommitted"},
+          "op": "Ge",
+          "right": 1
+        },
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      }
+    ],
+    "text_box": "This spell costs {1} less to cast if you've committed a crime this turn. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)\nDraw two cards."
+  },
+  {
+    "key": "otj.shifting_grift",
+    "scryfall_id": "20b8313b-a680-4dca-959a-1a7fa5cb4b1b",
+    "name": "Shifting Grift",
+    "mana_cost": "{U}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 2,
+                "max": 2
+              },
+              "effects": [{"effect": "ExchangeControl", "what": "Targets"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Artifact"},
+                "min": 2,
+                "max": 2
+              },
+              "effects": [{"effect": "ExchangeControl", "what": "Targets"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Enchantment"},
+                "min": 2,
+                "max": 2
+              },
+              "effects": [{"effect": "ExchangeControl", "what": "Targets"}]
+            }
+          ]
+        ],
+        "min": 1,
+        "up_to": 3,
+        "costs": ["{2}", "{1}", "{1}"]
+      }
+    },
+    "text_box": "Spree (Choose one or more additional costs.)\n+ {2} — Exchange control of two target creatures.\n+ {1} — Exchange control of two target artifacts.\n+ {1} — Exchange control of two target enchantments."
   },
   {
     "key": "otj.shoot_the_sheriff",
@@ -3482,6 +4208,29 @@
     "text_box": "Steer Clear deals 2 damage to target attacking or blocking creature. Steer Clear deals 4 damage to that creature instead if you controlled a Mount as you cast this spell."
   },
   {
+    "key": "otj.step_between_worlds",
+    "scryfall_id": "0e532e5b-6d84-4669-8788-f471b1498c7b",
+    "name": "Step Between Worlds",
+    "mana_cost": "{3}{U}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "EachPlayerMay",
+        "effects": [
+          {
+            "effect": "ShuffleIntoLibrary",
+            "player": "Accepting",
+            "what": {"Union": [{"Zone": "Hand"}, {"Zone": "Graveyard"}]}
+          },
+          {"effect": "DrawCards", "who": "Accepting", "count": 7}
+        ]
+      },
+      {"effect": "Move", "what": "This", "to": "Exile"}
+    ],
+    "statics": [{"Plot": "{4}{U}{U}"}],
+    "text_box": "Each player may shuffle their hand and graveyard into their library. Each player who does draws seven cards. Exile Step Between Worlds.\nPlot {4}{U}{U} (You may pay {4}{U}{U} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)"
+  },
+  {
     "key": "otj.stoic_sphinx",
     "scryfall_id": "e346fab1-48db-4cd2-836d-dad5e8437308",
     "name": "Stoic Sphinx",
@@ -3533,6 +4282,44 @@
       {"static": "Continuous", "scope": "Attached", "modifications": ["LoseAllAbilities"]}
     ],
     "text_box": "Flash\nEnchant artifact or creature\nWhen this Aura enters, tap enchanted permanent.\nEnchanted permanent loses all abilities and doesn't untap during its controller's untap step."
+  },
+  {
+    "key": "otj.take_for_a_ride",
+    "scryfall_id": "c8e2ff9c-0e98-46f9-a33c-739388c5f3d0",
+    "name": "Take for a Ride",
+    "mana_cost": "{2}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "GainControl", "player": "You", "what": "Target", "duration": "EndOfTurn"},
+          {"effect": "Untap", "what": "Target"},
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "FlashIf": {
+          "if": "Compare",
+          "left": {"value": "TurnHistory", "who": "You", "count": "CrimesCommitted"},
+          "op": "Ge",
+          "right": 1
+        }
+      }
+    ],
+    "text_box": "Take for a Ride has flash as long as you've committed a crime this turn. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)\nGain control of target creature until end of turn. Untap that creature. It gains haste until end of turn."
   },
   {
     "key": "otj.take_the_fall",
@@ -3726,6 +4513,79 @@
       }
     },
     "text_box": "Spree (Choose one or more additional costs.)\n+ {1}{U} — Counter target spell.\n+ {3} — Create a token that's a copy of target artifact or creature you control.\n+ {2} — Draw two cards, then discard a card."
+  },
+  {
+    "key": "otj.throw_from_the_saddle",
+    "scryfall_id": "775874cc-4b78-4904-9c97-431c2e400c64",
+    "name": "Throw from the Saddle",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Matching",
+              "of": {"ClauseTarget": 0},
+              "predicate": {"subtype": "Mount"},
+              "in_zone": "Battlefield"
+            }
+          },
+          "op": "Ge",
+          "right": 1
+        },
+        "then": [
+          {
+            "effect": "PutCounters",
+            "on": {"ClauseTarget": 0},
+            "kind": "plus_one_plus_one",
+            "amount": 1
+          }
+        ],
+        "otherwise": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"ClauseTarget": 0},
+            "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {
+        "effect": "DealDamage",
+        "amount": {"value": "Property", "of": {"ClauseTarget": 0}, "property": "Power"},
+        "what": {"ClauseTarget": 1},
+        "by": {"ClauseTarget": 0}
+      }
+    ],
+    "text_box": "Target creature you control gets +1/+1 until end of turn. Put a +1/+1 counter on it instead if it's a Mount. Then it deals damage equal to its power to target creature you don't control."
   },
   {
     "key": "otj.thunder_lasso",
@@ -4052,6 +4912,50 @@
       }
     ],
     "text_box": "Trick Shot deals 6 damage to target creature and 2 damage to up to one other target creature token."
+  },
+  {
+    "key": "otj.tumbleweed_rising",
+    "scryfall_id": "275d2d2a-ef85-48c9-919d-bc62cdad8a10",
+    "name": "Tumbleweed Rising",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "CreateToken",
+        "token": "token.elemental_x_g",
+        "count": 1,
+        "base_pt": [
+          {
+            "value": "Property",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            },
+            "property": "Power",
+            "aggregate": "Max"
+          },
+          {
+            "value": "Property",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            },
+            "property": "Power",
+            "aggregate": "Max"
+          }
+        ]
+      }
+    ],
+    "statics": [{"Plot": "{2}{G}"}],
+    "text_box": "Create an X/X green Elemental creature token, where X is the greatest power among creatures you control.\nPlot {2}{G} (You may pay {2}{G} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)"
   },
   {
     "key": "otj.unfortunate_accident",

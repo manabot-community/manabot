@@ -188,6 +188,10 @@ pub(crate) struct ZoneEntry {
         serialize_with = "crate::state::game_object::exact"
     )]
     pub attached_to: Option<crate::state::game_object::AttachmentTarget>,
+    /// Battlefield: "attached to a creature you control" chosen as it enters
+    /// (CR 303.4f, 301.5c), among the permanents this clause names.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attach_choice: Option<Arc<crate::state::ability::ObjectClause>>,
     /// How a card leaving a library relates to remembered library order.
     #[serde(flatten)]
     pub library_departure: LibraryDeparture,
@@ -4850,10 +4854,8 @@ impl Game {
         (!defenders.is_empty()).then_some((player, defenders))
     }
 
-    /// CR 303.4f–g: an Aura put onto the battlefield without a specified
-    /// attachment chooses among the legal permanents or players as it
-    /// enters. It isn't cast, so hexproof and shroud don't apply; protection
-    /// does (CR 303.4d, 702.16c).
+    /// CR 303.4f–g, 301.5c: an entering attachment chooses a legal host
+    /// without targeting. Protection applies, hexproof and shroud do not.
     fn enter_attached_choice(&self, pending: &mut EventNode, defer: bool) -> Option<Decision> {
         let ProposedEvent::ZoneMove {
             object_id,
@@ -4865,29 +4867,50 @@ impl Game {
             return None;
         };
         let face = self.battlefield_entry_face(object_id, entry)?;
-        if !face.has_subtype("Aura") {
-            return None;
+        let aura = face.has_subtype("Aura");
+        let constraint = entry.attach_choice.as_deref();
+        if !aura {
+            if constraint.is_none() || entry.attached_to.is_some() || !face.has_subtype("Equipment")
+            {
+                return None;
+            }
+            // CR 702.151a: only Reconfigure lets a creature Equipment attach.
+            if face.types.is_creature()
+                && !face
+                    .statics
+                    .iter()
+                    .any(|a| matches!(a, StaticAbility::Reconfigure))
+            {
+                return None;
+            }
         }
         let player = self.entry_controller(object_id, entry);
+        let source = self.face_targeting_source(player, face);
         let enchant = face.enchant().filter(|_| !face.types.is_creature());
-        let aura = self.face_targeting_source(player, face);
-        let can_enchant = |id: PermanentId, spec: &crate::state::ability::TargetSpec| {
-            spec.permanent_clause().is_some_and(|clause| {
-                self.permanent_matches_clause(id, clause, player, Asker::Source(object_id))
-                    && !self.protected_from(id, &aura)
-            })
+        let matches_clause = |id, clause| {
+            self.permanent_matches_clause(id, clause, player, Asker::Source(object_id))
+        };
+        let legal_host = |id| {
+            let eligible = if aura {
+                enchant
+                    .and_then(|spec| spec.permanent_clause())
+                    .is_some_and(|clause| matches_clause(id, clause))
+            } else {
+                self.layer_view(id).is_creature()
+            };
+            eligible && !self.protected_from(id, &source)
         };
         if let Some(attachment) = entry.attached_to {
             // CR 303.4g: an Aura that can't enchant the stated object or
             // player stays where it is.
             let legal = enchant.is_some_and(|spec| match attachment {
                 AttachmentTarget::Player(seat) => {
-                    self.can_enchant_player(PlayerId(seat as usize), spec, &aura)
+                    self.can_enchant_player(PlayerId(seat as usize), spec, &source)
                 }
                 AttachmentTarget::Permanent(host) => self
                     .lookup_current_permanent(host)
                     .ok()
-                    .is_some_and(|id| can_enchant(id, spec)),
+                    .is_some_and(legal_host),
                 AttachmentTarget::Card(card) => {
                     self.matches_graveyard_card(card, spec, player, Asker::Source(object_id))
                 }
@@ -4897,22 +4920,24 @@ impl Game {
             }
             return None;
         }
-        let Some(spec) = enchant else {
-            pending.suppressed = true;
-            return None;
-        };
+        // A specified permanent clause rules out players and graveyard cards.
+        let unrestricted = enchant.filter(|_| constraint.is_none());
         let seats = [self.active_player(), self.non_active_player()];
         let players = seats
             .into_iter()
-            .filter(|&seat| self.can_enchant_player(seat, spec, &aura))
+            .filter(|&seat| {
+                unrestricted.is_some_and(|spec| self.can_enchant_player(seat, spec, &source))
+            })
             .map(Target::Player);
         let permanents = seats
             .into_iter()
             .flat_map(|seat| self.iter_battlefield_permanents(seat))
-            .filter(|&id| can_enchant(id, spec))
+            .filter(|&id| {
+                constraint.is_none_or(|clause| matches_clause(id, clause)) && legal_host(id)
+            })
             .map(Target::Permanent);
-        let cards = spec
-            .accepts_zone(ZoneType::Graveyard)
+        let cards = unrestricted
+            .is_some_and(|spec| spec.accepts_zone(ZoneType::Graveyard))
             .then_some(seats)
             .into_iter()
             .flatten()
@@ -4924,12 +4949,15 @@ impl Game {
                     .copied()
             })
             .filter(|&card| {
-                self.matches_graveyard_card(card, spec, player, Asker::Source(object_id))
+                unrestricted.is_some_and(|spec| {
+                    self.matches_graveyard_card(card, spec, player, Asker::Source(object_id))
+                })
             })
             .map(Target::GraveyardCard);
         let mut hosts = players.chain(permanents).chain(cards);
         let Some(first) = hosts.next() else {
-            pending.suppressed = true;
+            // An Aura stays put. Equipment enters unattached.
+            pending.suppressed |= aura;
             return None;
         };
         // Suppression (including the stack fallback) must happen this round.
