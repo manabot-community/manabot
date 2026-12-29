@@ -6084,3 +6084,240 @@ mod oko_the_ringleader {
         assert!(keywords(&s, oko).has(Keyword::Hexproof));
     }
 }
+
+fn pt(s: &Scenario, id: PermanentId) -> (i32, i32) {
+    let c = s.game().characteristics(id);
+    (c.power, c.toughness)
+}
+
+fn enter(s: &mut Scenario, name: &str) -> PermanentId {
+    let object = crate::support::play::enter_and_settle(s, name);
+    crate::support::inspect::permanent_of(s, object).unwrap()
+}
+
+/// Ambush Gigapede: flash 6/2 whose enters trigger shrinks an opposing creature.
+#[test]
+fn ambush_gigapede_enters_and_gives_an_opposing_creature_minus_two() {
+    let mut s = five_color_unfunded_setup(&["Ambush Gigapede", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "4BB");
+    cast(&mut s, "Ambush Gigapede");
+    resolve_top(&mut s);
+    target(&mut s, &[Target::Permanent(giant)]);
+    settle(&mut s);
+    assert_eq!(pt(&s, giant), (1, 1));
+}
+
+#[test]
+fn ankle_biter_has_deathtouch() {
+    let mut s = five_color_setup(&["Ankle Biter"]);
+    let biter = s.force_permanent_on_battlefield(0, "Ankle Biter");
+    assert!(keywords(&s, biter).has(Keyword::Deathtouch));
+}
+
+/// Armored Armadillo: the pump adds its toughness to its power.
+#[test]
+fn armored_armadillo_adds_its_toughness_to_its_power() {
+    let mut s = five_color_unfunded_setup(&["Armored Armadillo"]);
+    let armadillo = s.force_permanent_on_battlefield(0, "Armored Armadillo");
+    s.set_player_mana_pool(0, "3W");
+    activate(&mut s, armadillo, 0);
+    settle(&mut s);
+    assert_eq!(pt(&s, armadillo), (4, 4));
+}
+
+/// Baron Bertram Graywater: simultaneous or repeated token entries make one
+/// Vampire Rogue each turn.
+#[test]
+fn baron_bertram_graywater_makes_one_vampire_per_turn_when_tokens_enter() {
+    let mut s = five_color_unfunded_setup(&["Baron Bertram Graywater", "Treasure Dredger"]);
+    s.force_permanent_on_battlefield(0, "Baron Bertram Graywater");
+    let dredger = s.force_permanent_on_battlefield(0, "Treasure Dredger");
+    crate::support::game::clear_summoning_sickness(&mut s, dredger);
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, dredger, 0);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Vampire Rogue Token")
+            .len(),
+        1
+    );
+}
+
+/// Beastbond Outcaster: draws only with a power-4 creature.
+#[test]
+fn beastbond_outcaster_draws_only_with_a_power_four_creature() {
+    for (big, drawn) in [(false, 0), (true, 1)] {
+        let mut s = five_color_unfunded_setup(&["Beastbond Outcaster", "Ambush Gigapede"]);
+        if big {
+            s.force_permanent_on_battlefield(0, "Ambush Gigapede");
+        }
+        let before = crate::support::inspect::hand(&s, 0).len();
+        enter(&mut s, "Beastbond Outcaster");
+        assert_eq!(crate::support::inspect::hand(&s, 0).len() - before, drawn);
+    }
+}
+
+/// Blacksnag Buzzard enters with a counter only if a creature died this turn.
+#[test]
+fn blacksnag_buzzard_enters_with_a_counter_after_a_creature_died() {
+    for died in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Blacksnag Buzzard", "Hill Giant"]);
+        if died {
+            let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+            let object = crate::support::inspect::card_of(&s, giant);
+            crate::support::game::move_card(&mut s, object, ZoneType::Graveyard);
+        }
+        let buzzard = enter(&mut s, "Blacksnag Buzzard");
+        assert_eq!(counters(&s, buzzard), i32::from(died));
+    }
+}
+
+/// Blood Hustler grows once per turn on crimes and drains with its ability.
+#[test]
+fn blood_hustler_grows_on_crimes_once_per_turn_and_drains() {
+    let mut s = five_color_setup(&["Blood Hustler", "Disenchant", "Sol Ring"]);
+    let hustler = s.force_permanent_on_battlefield(0, "Blood Hustler");
+    for _ in 0..2 {
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        cast(&mut s, "Disenchant");
+        target(&mut s, &[Target::Permanent(ring)]);
+        spend_colorless(&mut s);
+        settle(&mut s);
+    }
+    assert_eq!(counters(&s, hustler), 1);
+    s.set_player_mana_pool(0, "3B");
+    activate(&mut s, hustler, 0);
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (21, 19));
+}
+
+/// Boneyard Desecrator: sacrificing an outlaw also makes a Treasure.
+#[test]
+fn boneyard_desecrator_makes_a_treasure_only_for_an_outlaw() {
+    for (victim, treasures) in [("Hill Giant", 0), ("Cactusfolk Sureshot", 1)] {
+        let mut s = five_color_unfunded_setup(&["Boneyard Desecrator", victim]);
+        let desecrator = s.force_permanent_on_battlefield(0, "Boneyard Desecrator");
+        s.force_permanent_on_battlefield(0, victim);
+        s.set_player_mana_pool(0, "1B");
+        activate(&mut s, desecrator, 0);
+        settle(&mut s);
+        assert_eq!(counters(&s, desecrator), 1, "{victim}");
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Treasure Token").len(),
+            treasures,
+            "{victim}"
+        );
+    }
+}
+
+/// Bridled Bighorn makes a Sheep only when it attacks saddled.
+#[test]
+fn bridled_bighorn_makes_a_sheep_when_it_attacks_saddled() {
+    use crate::support::{
+        game::{clear_summoning_sickness, until_end_of_turn},
+        play::{attack_with, resolve_everything},
+    };
+    for saddled in [false, true] {
+        let mut s = five_color_setup(&["Bridled Bighorn"]);
+        let bighorn = s.force_permanent_on_battlefield(0, "Bridled Bighorn");
+        clear_summoning_sickness(&mut s, bighorn);
+        if saddled {
+            until_end_of_turn(
+                &mut s,
+                bighorn,
+                managym::state::effect::Modification::Saddled,
+            );
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, bighorn);
+        resolve_everything(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Sheep Token").len(),
+            usize::from(saddled)
+        );
+    }
+}
+
+/// Bristlepack Sentry may attack only while its controller has a power-4 creature.
+#[test]
+fn bristlepack_sentry_attacks_only_beside_a_power_four_creature() {
+    use crate::support::{game::clear_summoning_sickness, play::offers_attack};
+    for (big, attacks) in [(false, false), (true, true)] {
+        let mut s = five_color_setup(&["Bristlepack Sentry", "Ambush Gigapede"]);
+        let sentry = s.force_permanent_on_battlefield(0, "Bristlepack Sentry");
+        clear_summoning_sickness(&mut s, sentry);
+        if big {
+            s.force_permanent_on_battlefield(0, "Ambush Gigapede");
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        assert_eq!(offers_attack(&mut s, sentry), attacks);
+    }
+}
+
+/// Cactarantula costs {1} less with a Desert.
+#[test]
+fn cactarantula_costs_one_less_with_a_desert() {
+    for desert in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Cactarantula", "Abraded Bluffs"]);
+        let card = in_hand(&mut s, 0, "Cactarantula");
+        if desert {
+            s.force_permanent_on_battlefield(0, "Abraded Bluffs");
+        }
+        assert_eq!(castable_with_pool_of(&mut s, "3GG", card), desert);
+    }
+}
+
+fn castable_with_pool_of(s: &mut Scenario, pool: &str, card: ObjectId) -> bool {
+    crate::support::play::castable_with_pool(s, pool, card)
+}
+
+/// Cactusfolk Sureshot grants trample and haste to its other power-4 creatures.
+#[test]
+fn cactusfolk_sureshot_grants_trample_and_haste_at_beginning_of_combat() {
+    let mut s = five_color_setup(&["Cactusfolk Sureshot", "Ambush Gigapede", "Hill Giant"]);
+    let sureshot = s.force_permanent_on_battlefield(0, "Cactusfolk Sureshot");
+    let big = s.force_permanent_on_battlefield(0, "Ambush Gigapede");
+    let small = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    settle(&mut s);
+    assert!(keywords(&s, big).has(Keyword::Trample) && keywords(&s, big).has(Keyword::Haste));
+    assert!(!keywords(&s, small).has(Keyword::Haste));
+    assert!(!keywords(&s, sureshot).has(Keyword::Haste));
+}
+
+/// Canyon Crab pumps, and loots at end step only without a spell from hand.
+#[test]
+fn canyon_crab_pumps_and_loots_when_no_spell_was_cast_from_hand() {
+    let mut s = five_color_unfunded_setup(&["Canyon Crab"]);
+    let crab = s.force_permanent_on_battlefield(0, "Canyon Crab");
+    s.set_player_mana_pool(0, "1U");
+    activate(&mut s, crab, 0);
+    settle(&mut s);
+    assert_eq!(pt(&s, crab), (2, 3));
+    let library = crate::support::inspect::library(&s, 0).len();
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::library(&s, 0).len(), library - 1);
+}
+
+/// Cunning Coyote: another creature gets +1/+1 and haste.
+#[test]
+fn cunning_coyote_boosts_another_creature() {
+    let mut s = five_color_unfunded_setup(&["Cunning Coyote", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    crate::support::play::enter_until_target(&mut s, "Cunning Coyote");
+    target(&mut s, &[Target::Permanent(giant)]);
+    settle(&mut s);
+    assert_eq!(pt(&s, giant), (4, 4));
+    assert!(keywords(&s, giant).has(Keyword::Haste));
+}
+
+#[test]
+fn daring_thunder_thief_enters_tapped() {
+    let mut s = five_color_unfunded_setup(&["Daring Thunder-Thief"]);
+    let thief = enter(&mut s, "Daring Thunder-Thief");
+    assert!(tapped(&s, thief));
+}
