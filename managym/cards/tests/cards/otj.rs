@@ -6935,3 +6935,110 @@ fn calamity_copies_a_token_saddler_as_that_token() {
     assert_eq!(oxen.len(), 3);
     assert!(oxen.iter().all(|&o| pt(&s, o) == (2, 2)));
 }
+
+/// Annie Flash (47afd3690674): putting her onto the battlefield without casting her does not trigger.
+#[test]
+fn annie_flash_put_onto_the_battlefield_does_not_return_a_card() {
+    let mut s = five_color_unfunded_setup(&["Annie Flash, the Veteran", "Sol Ring"]);
+    let ring = crate::support::game::plant_in_graveyard(&mut s, 0, "Sol Ring");
+    crate::support::game::put_onto_battlefield(&mut s, 0, "Annie Flash, the Veteran");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ring), Some(ZoneType::Graveyard));
+}
+
+/// Annie Flash (b74b38a5db17): cards exiled by her tap trigger are played at normal timing and cost.
+#[test]
+fn annie_flash_exiled_cards_follow_normal_timing_and_costs() {
+    let mut s = five_color_unfunded_setup(&["Annie Flash, the Veteran", "Hill Giant", "Forest"]);
+    let annie = s.force_permanent_on_battlefield(0, "Annie Flash, the Veteran");
+    clear_summoning_sickness(&mut s, annie);
+    let top = crate::support::game::pin_library_top(&mut s, 0, &["Forest", "Hill Giant"]);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, annie);
+    crate::support::play::resolve_everything(&mut s);
+    let (forest, giant) = (top[0], top[1]);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Exile));
+    assert!(!can_play_land(&s, forest), "no land play during combat");
+    assert!(!crate::support::play::castable_with_pool(
+        &mut s, "3R", giant
+    ));
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert!(can_play_land(&s, forest));
+    assert!(!crate::support::play::castable_with_pool(&mut s, "", giant));
+    assert!(crate::support::play::castable_with_pool(
+        &mut s, "3R", giant
+    ));
+}
+
+/// Annie Flash (a6aa7af86257): the returned Aura is attached to the creature its controller picks.
+#[test]
+fn annie_flash_attaches_a_returned_aura_to_a_chosen_creature() {
+    let mut s = five_color_unfunded_setup(&["Annie Flash, the Veteran", "Pacifism", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let aura = crate::support::game::plant_in_graveyard(&mut s, 0, "Pacifism");
+    s.set_player_mana_pool(0, "3WRG");
+    cast(&mut s, "Annie Flash, the Veteran");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    target(&mut s, &[Target::GraveyardCard(aura)]);
+    let giant_object = crate::support::inspect::card_of(&s, giant);
+    for _ in 0..20 {
+        let pick = s.action_space().actions.iter().position(|a| {
+            matches!(a, Action::SelectCard { object, .. } if *object == giant_object)
+                || matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == giant)
+        });
+        match (pick, s.action_space().kind) {
+            (Some(i), _) => s.step_action(i),
+            (None, ActionSpaceKind::Priority) if s.game().state.stack_objects.is_empty() => break,
+            (None, _) => s.pass_priority(),
+        }
+    }
+    assert_eq!(zone_of(&s, aura), Some(ZoneType::Battlefield));
+    let aura = crate::support::inspect::permanent_of(&s, aura).unwrap();
+    assert_eq!(
+        s.game().state.permanents[aura]
+            .as_ref()
+            .unwrap()
+            .attached_to,
+        Some(managym::state::game_object::AttachmentTarget::Permanent(
+            giant_object
+        )),
+    );
+}
+
+/// Bruse Tarl (52bd47f2be2d): Oxen lose double strike when Bruse leaves after the first-strike step.
+#[test]
+fn bruse_tarl_leaving_after_first_strike_damage_stops_regular_damage() {
+    use crate::support::play::resolve_everything;
+    let mut s = five_color_unfunded_setup(&["Bruse Tarl, Roving Rancher", "Forest"]);
+    crate::support::game::pin_library_top(&mut s, 0, &["Forest"]);
+    let bruse = enter(&mut s, "Bruse Tarl, Roving Rancher");
+    let ox = s.battlefield_permanents_named(0, "Ox Token")[0];
+    clear_summoning_sickness(&mut s, ox);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ox);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    assert_eq!(s.life(1), 18, "first-strike damage is dealt");
+    let object = crate::support::inspect::card_of(&s, bruse);
+    crate::support::game::move_card(&mut s, object, ZoneType::Graveyard);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    resolve_everything(&mut s);
+    assert_eq!(s.life(1), 18, "no regular damage without double strike");
+}
+
+/// Bruse Tarl (d13fb35fcdb0): a spell cast from Bruse's exile pays its cost at normal timing.
+#[test]
+fn bruse_tarl_exiled_spell_pays_costs_at_normal_timing() {
+    let mut s = five_color_unfunded_setup(&["Bruse Tarl, Roving Rancher", "Hill Giant"]);
+    let giant = crate::support::game::pin_library_top(&mut s, 0, &["Hill Giant"])[0];
+    enter(&mut s, "Bruse Tarl, Roving Rancher");
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Exile));
+    assert!(!crate::support::play::castable_with_pool(&mut s, "", giant));
+    assert!(crate::support::play::castable_with_pool(
+        &mut s, "3R", giant
+    ));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    assert!(!crate::support::play::castable_with_pool(
+        &mut s, "3R", giant
+    ));
+}
