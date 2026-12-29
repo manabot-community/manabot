@@ -1,0 +1,15 @@
+at: ce332c421390d377afddb23becb43d5c272c2323
+first:
+  - path: managym/cards/data/otj.json
+    why: the 24 admitted card definitions
+  - path: managym/state/src/ability.rs
+    why: shared ability data model changes
+  - path: managym/src/flow/
+    why: engine logic supporting the cards
+  - path: managym/cards/tests/cards/otj.rs
+    why: card behavior tests
+hide:
+  - path: managym/tests/fixtures/
+    why: regenerated Scryfall and ruling fixtures
+  - path: managym/cards/src/printings/otj.tsv
+    why: printing data
