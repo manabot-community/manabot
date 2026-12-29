@@ -12227,6 +12227,35 @@ mod magnetic_snuffler {
         );
     }
 
+    /// CR 303.4g: the same return aimed at an Aura whose host is gone leaves
+    /// the Aura in the graveyard, where an Equipment would enter unattached.
+    #[test]
+    fn an_aura_with_no_host_stays_in_the_graveyard() {
+        use managym::state::{
+            ability::{Effect, Program, TargetSpec},
+            predicate::CardPredicate,
+        };
+        let mut s = board(&["Magnetic Snuffler", "Pacifism"]);
+        let aura = plant_in_graveyard(&mut s, 0, "Pacifism");
+        let snuffler = cast(&mut s, "Magnetic Snuffler");
+        for ability in &mut s.game_mut().state[snuffler].abilities {
+            let Program::Effects(effects) = &mut ability.program else {
+                continue;
+            };
+            for effect in effects {
+                if let Effect::TargetClause { requirement, .. } = effect {
+                    requirement.spec =
+                        TargetSpec::graveyard_card_you_own(CardPredicate::subtype("Aura"));
+                }
+            }
+        }
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::GraveyardCard(aura)));
+        crate::support::game::move_card(&mut s, snuffler, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, aura), Some(ZoneType::Graveyard));
+    }
+
     /// Ruling 81428825cfa9, CR 702.16d: protection from artifacts keeps the
     /// returning Equipment off the Snuffler, but it still enters.
     #[test]
