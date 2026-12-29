@@ -13581,7 +13581,8 @@ mod creatures_part_four {
     fn sumala_sentry_counter_survives_either_permanent_leaving() {
         use crate::support::{game::force_new_card_in_hand, play::cast_card};
         for sentry_dies in [false, true] {
-            let mut s = five_color_setup(&["Sumala Sentry", "Undercover Crocodelf", "Lightning Bolt"]);
+            let mut s =
+                five_color_setup(&["Sumala Sentry", "Undercover Crocodelf", "Lightning Bolt"]);
             let sentry = s.force_permanent_on_battlefield(0, "Sumala Sentry");
             s.advance_to_active_step(0, StepKind::Main);
             s.game_mut().mana_payment[0] = ManaPayment::Auto;
@@ -13651,7 +13652,11 @@ mod creatures_part_four {
         activate(&mut s, hero, 1);
         pay_evidence_ability(&mut s, &[angel]);
         assert_eq!(s.game().characteristics(hero).pt(), (2, 3));
-        assert!(!s.game().characteristics(ally).keywords.has(Keyword::Indestructible));
+        assert!(!s
+            .game()
+            .characteristics(ally)
+            .keywords
+            .has(Keyword::Indestructible));
 
         s.set_player_mana_pool(0, "1W");
         activate(&mut s, hero, 0);
@@ -13667,8 +13672,15 @@ mod creatures_part_four {
         assert_eq!(view.pt(), (5, 5));
         assert_eq!(view.name, "Mileva, the Stalwart");
         assert!(view.is_legendary);
-        assert!(s.game().characteristics(ally).keywords.has(Keyword::Indestructible));
-        assert!(!view.keywords.has(Keyword::Indestructible), "other creatures only");
+        assert!(s
+            .game()
+            .characteristics(ally)
+            .keywords
+            .has(Keyword::Indestructible));
+        assert!(
+            !view.keywords.has(Keyword::Indestructible),
+            "other creatures only"
+        );
 
         s.set_player_mana_pool(0, "1W");
         activate(&mut s, hero, 0);
@@ -13677,7 +13689,11 @@ mod creatures_part_four {
         assert_eq!(view.pt(), (4, 4), "the later base-stat setter wins");
         assert_eq!(view.name, "Mileva, the Stalwart");
         assert!(view.is_legendary);
-        assert!(s.game().characteristics(ally).keywords.has(Keyword::Indestructible));
+        assert!(s
+            .game()
+            .characteristics(ally)
+            .keywords
+            .has(Keyword::Indestructible));
     }
 
     /// Unyielding Gatekeeper returns a permanent you controlled tapped, and
@@ -13726,7 +13742,9 @@ mod creatures_part_four {
         settle(&mut s);
         assert_eq!(clues(&s), 0);
         for seat in [0, 1] {
-            assert!(s.battlefield_permanents_named(seat, "Detective Token").is_empty());
+            assert!(s
+                .battlefield_permanents_named(seat, "Detective Token")
+                .is_empty());
         }
     }
 
@@ -13750,7 +13768,11 @@ mod creatures_part_four {
             }
             let thopters = s.battlefield_permanents_named(0, "Thopter Token").len();
             assert_eq!(thopters, usize::from(collect), "{collect}");
-            let expected = if collect { ZoneType::Exile } else { ZoneType::Graveyard };
+            let expected = if collect {
+                ZoneType::Exile
+            } else {
+                ZoneType::Graveyard
+            };
             assert_eq!(zone_of(&s, fuel), Some(expected));
         }
     }
@@ -13771,6 +13793,9 @@ mod creatures_part_four {
         pay_rest(&mut s);
         settle(&mut s);
         let pride = crate::support::inspect::now(&s, card);
-        assert!(s.game().state.permanent_of(pride).is_some(), "5 toughness leaves {{5}}{{G}}");
+        assert!(
+            s.game().state.permanent_of(pride).is_some(),
+            "5 toughness leaves {{5}}{{G}}"
+        );
     }
 }
