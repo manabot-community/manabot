@@ -1933,7 +1933,8 @@ fn a_cloaked_creature_turns_face_up_for_its_mana_cost_even_without_abilities() {
             settle(&mut s);
             assert!(s.game().characteristics(id).abilities_lost);
         }
-        s.set_player_mana_pool(0, "2R");
+        s.allow_priority_floats();
+        s.set_player_mana_pool(0, "3R");
         s.game_mut().scenario_refresh_priority().unwrap();
         choose(
             &mut s,
@@ -7393,7 +7394,7 @@ fn behind_the_mask_animates_leyline_axe_to_attack_on_turn_one_as_a_plain_four_th
 /// Cast J. Jonah Jameson at `target` (suspecting it), then return Jonah to hand.
 fn jonah_suspects(s: &mut Scenario, target: PermanentId) {
     use crate::support::play::{cast, pay_rest};
-    s.set_player_mana_pool(0, "2R");
+    s.set_player_mana_pool(0, "3R");
     cast(s, "J. Jonah Jameson");
     pay_rest(s);
     pass_until(s, ActionSpaceKind::ChooseTarget);
@@ -8886,7 +8887,7 @@ mod karlov_creatures_evidence_and_case_events {
             .map(|_| plant_in_graveyard(&mut s, 0, "Hill Giant"))
             .collect();
         let looting = plant_in_graveyard(&mut s, 0, "Faithless Looting");
-        s.set_player_mana_pool(0, "2R");
+        s.set_player_mana_pool(0, "3R");
         cast_card(&mut s, looting);
         let asked = s
             .game()
@@ -9738,7 +9739,7 @@ mod murders_part_two {
     fn they_went_this_way_fetches_tapped_and_investigates() {
         let mut s = five_color_setup(&["They Went This Way"]);
         let lands = s.zone_size(0, ZoneType::Battlefield);
-        s.set_player_mana_pool(0, "2G");
+        s.set_player_mana_pool(0, "3R");
         let spell = force_new_card_in_hand(&mut s, 0, "They Went This Way");
         cast_card(&mut s, spell);
         pass_until(&mut s, ActionSpaceKind::LookAndSelect);
@@ -10051,7 +10052,7 @@ mod murders_part_two {
         let other = plant_in_graveyard(&mut s, 0, "Slime Against Humanity");
         move_card(&mut s, other, ZoneType::Exile);
         plant_in_graveyard(&mut s, 1, "Slime Against Humanity");
-        s.set_player_mana_pool(0, "2G");
+        s.set_player_mana_pool(0, "3R");
         let spell = force_new_card_in_hand(&mut s, 0, "Slime Against Humanity");
         cast_card(&mut s, spell);
         settle(&mut s);
@@ -10070,7 +10071,7 @@ mod murders_part_two {
         let hidden = move_card(&mut s, hidden, ZoneType::Exile);
         s.game_mut().state[hidden]
             .turn_face_down(managym::state::card::PrintedCharacteristics::face_down().clone());
-        s.set_player_mana_pool(0, "2G");
+        s.set_player_mana_pool(0, "3R");
         let spell = force_new_card_in_hand(&mut s, 0, "Slime Against Humanity");
         cast_card(&mut s, spell);
         settle(&mut s);
@@ -10182,7 +10183,7 @@ mod murders_part_two {
         let spell = force_new_card_in_hand(&mut s, 0, "Fuss // Bother");
         s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
         attack_with(&mut s, attacker);
-        s.set_player_mana_pool(0, "2R");
+        s.set_player_mana_pool(0, "3R");
         cast_profile(&mut s, spell, SpellProfile::SplitLeft);
         resolve_top(&mut s);
         assert_eq!(counters(&s, attacker), 1);
@@ -10834,7 +10835,7 @@ mod murders_part_two {
         let mut s = five_color_setup(&["Audience with Trostani", "Slime Against Humanity"]);
         let audience = |s: &mut crate::support::game::Scenario, plants: usize, draws: usize| {
             let hand = s.zone_size(0, ZoneType::Hand);
-            s.set_player_mana_pool(0, "2G");
+            s.set_player_mana_pool(0, "3R");
             let spell = force_new_card_in_hand(s, 0, "Audience with Trostani");
             cast_card(s, spell);
             settle(s);
@@ -10847,7 +10848,7 @@ mod murders_part_two {
         audience(&mut s, 1, 1);
         audience(&mut s, 2, 1);
 
-        s.set_player_mana_pool(0, "2G");
+        s.set_player_mana_pool(0, "3R");
         let slime = force_new_card_in_hand(&mut s, 0, "Slime Against Humanity");
         cast_card(&mut s, slime);
         settle(&mut s);
@@ -13643,7 +13644,7 @@ mod face_down_spell_discount {
         let mut s = five_color_setup(&[MASKMAKER, "Hill Giant"]);
         attack_with_maskmakers(&mut s, 1);
         let giant = move_to_hand(&mut s, "Hill Giant");
-        s.set_player_mana_pool(0, "2R");
+        s.set_player_mana_pool(0, "3R");
         assert!(!cast_profiles(&mut s, giant).contains(&SpellProfile::Front));
         s.set_player_mana_pool(0, "3R");
         assert!(cast_profiles(&mut s, giant).contains(&SpellProfile::Front));
@@ -15545,5 +15546,186 @@ mod creatures_part_four {
             expected.sort();
             expected
         });
+    }
+}
+
+mod yarus_and_vannifar {
+    use super::{board, pt};
+    use crate::support::{
+        game::{move_to_hand, Scenario},
+        inspect::{counters_of, keywords},
+        play::{bolt, castable, choose, pass_until, settle},
+    };
+    use managym::{
+        agent::{
+            action::{Action, ActionSpaceKind},
+            observation::Observation,
+        },
+        flow::turn::StepKind,
+        state::{
+            card::Keyword,
+            game_object::{ObjectId, PermanentId, PlayerId},
+            permanent::CounterKind,
+            zone::ZoneType,
+        },
+    };
+
+    /// Cloak the top library card named `name` for seat 0 (CR 701.58a).
+    fn cloak(s: &mut Scenario, name: &str) -> (ObjectId, PermanentId) {
+        let card = crate::support::inspect::library_card(s, 0, name);
+        let object = s.game_mut().cloak(card, PlayerId(0));
+        let id = s.game().state.permanent_of(object).expect("cloaked");
+        (object, id)
+    }
+
+    /// CR 708.8 and Yarus's rulings: a dying face-down creature returns face
+    /// down and turns face up at once, so Sumala Sentry sees it turn up.
+    #[test]
+    fn yarus_returns_a_dying_face_down_creature_face_up() {
+        let mut s = board(&[
+            "Yarus, Roar of the Old Gods",
+            "Sumala Sentry",
+            "Hill Giant",
+            "Lightning Bolt",
+        ]);
+        s.force_permanent_on_battlefield(0, "Yarus, Roar of the Old Gods");
+        let sentry = s.force_permanent_on_battlefield(0, "Sumala Sentry");
+        let (object, id) = cloak(&mut s, "Hill Giant");
+        assert!(s.game().state[object].is_face_down());
+        bolt(&mut s, id);
+        settle(&mut s);
+        let giants = s.battlefield_permanents_named(0, "Hill Giant");
+        assert_eq!(giants.len(), 1, "returned face up");
+        assert_eq!(counters_of(&s, giants[0], CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(pt(&s, giants[0]), (4, 4));
+        assert_eq!(counters_of(&s, sentry, CounterKind::PlusOnePlusOne), 1);
+    }
+
+    /// A cloaked instant is not a permanent card: it stays in the graveyard.
+    #[test]
+    fn yarus_leaves_a_non_permanent_card_in_the_graveyard() {
+        let mut s = board(&["Yarus, Roar of the Old Gods", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Yarus, Roar of the Old Gods");
+        let (object, id) = cloak(&mut s, "Lightning Bolt");
+        bolt(&mut s, id);
+        settle(&mut s);
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, crate::support::inspect::now(&s, object)),
+            Some(ZoneType::Graveyard)
+        );
+        assert!(s
+            .battlefield_permanents_named(0, "Lightning Bolt")
+            .is_empty());
+    }
+
+    /// Yarus draws once when face-down creatures connect, and gives every
+    /// other creature haste.
+    #[test]
+    fn yarus_draws_for_face_down_combat_damage_and_grants_haste() {
+        let mut s = board(&["Yarus, Roar of the Old Gods", "Hill Giant", "Gray Ogre"]);
+        let yarus = s.force_permanent_on_battlefield(0, "Yarus, Roar of the Old Gods");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        assert!(keywords(&s, ogre).has(Keyword::Haste));
+        assert!(!keywords(&s, yarus).has(Keyword::Haste));
+        let (_, face_down) = cloak(&mut s, "Hill Giant");
+        crate::support::game::clear_summoning_sickness(&mut s, face_down);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        crate::support::play::attack_with_group(&mut s, &[face_down]);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    }
+
+    fn reach_vannifar_mode(s: &mut Scenario, mode: usize) {
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        pass_until(s, ActionSpaceKind::Modal);
+        choose(
+            s,
+            |a| matches!(a, Action::ChooseMode { mode: m, .. } if usize::from(*m) == mode),
+        );
+    }
+
+    /// Vannifar cloaks a chosen card from hand: a 2/2 with ward {2} the
+    /// opponent cannot identify, which its controller can still turn up.
+    #[test]
+    fn vannifar_cloaks_a_card_from_hand_without_revealing_it() {
+        let mut s = board(&["Vannifar, Evolved Enigma", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Vannifar, Evolved Enigma");
+        let giant = move_to_hand(&mut s, "Hill Giant");
+        let ours = format!("{:?}", Observation::for_player(s.game(), PlayerId(0)));
+        assert!(ours.contains("Hill Giant"), "owner sees the card in hand");
+        reach_vannifar_mode(&mut s, 0);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        settle(&mut s);
+        let object = crate::support::inspect::now(&s, giant);
+        assert!(s.game().state[object].is_face_down());
+        let id = s.game().state.permanent_of(object).expect("on battlefield");
+        assert_eq!(pt(&s, id), (2, 2));
+        assert!(s.game().state.permanents[id]
+            .as_ref()
+            .is_some_and(|p| !p.plain_face_down_entry));
+        let theirs = format!("{:?}", Observation::for_player(s.game(), PlayerId(1)));
+        assert!(
+            !theirs.contains("Hill Giant"),
+            "opponent view leaks the cloaked card"
+        );
+        s.allow_priority_floats();
+        s.set_player_mana_pool(0, "3R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let space = s.game_mut().action_space().unwrap();
+        assert!(
+            space
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::TurnFaceUp { .. })),
+            "{space:?}"
+        );
+    }
+
+    /// Choosing the hand mode with an empty hand is legal and does nothing.
+    #[test]
+    fn vannifar_cloak_mode_with_an_empty_hand_does_nothing() {
+        let mut s = board(&["Vannifar, Evolved Enigma"]);
+        s.force_permanent_on_battlefield(0, "Vannifar, Evolved Enigma");
+        crate::support::game::clear_hand(&mut s, 0);
+        reach_vannifar_mode(&mut s, 0);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "").is_empty());
+        assert!(s.game().state.stack_objects.is_empty());
+    }
+
+    /// The counter mode reaches colorless creatures, face-down ones included,
+    /// and skips colored creatures.
+    #[test]
+    fn vannifar_counters_go_on_colorless_creatures_only() {
+        let mut s = board(&["Vannifar, Evolved Enigma", "Hill Giant", "Gray Ogre"]);
+        let vannifar = s.force_permanent_on_battlefield(0, "Vannifar, Evolved Enigma");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let (_, face_down) = cloak(&mut s, "Hill Giant");
+        reach_vannifar_mode(&mut s, 1);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, face_down, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(counters_of(&s, vannifar, CounterKind::PlusOnePlusOne), 0);
+        assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 0);
+    }
+
+    /// Ruling bb7ab3076a14: Tin Street Gossip's mana can't cast a spell that
+    /// cloaks cards, because that spell is not cast face down.
+    #[test]
+    fn tin_street_gossip_mana_cannot_cast_a_cloaking_creature_spell() {
+        use crate::support::{
+            game::{clear_summoning_sickness, five_color_unfunded_setup},
+            play::tap_for_mana,
+        };
+        let mut s = five_color_unfunded_setup(&["Tin Street Gossip", "Vannifar, Evolved Enigma"]);
+        let gossip = s.force_permanent_on_battlefield(0, "Tin Street Gossip");
+        clear_summoning_sickness(&mut s, gossip);
+        s.allow_priority_floats();
+        let vannifar = move_to_hand(&mut s, "Vannifar, Evolved Enigma");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        tap_for_mana(&mut s, gossip);
+        assert!(!castable(&mut s, vannifar));
     }
 }

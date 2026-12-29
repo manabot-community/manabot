@@ -4579,6 +4579,8 @@ impl Game {
                             tapped: *tapped,
                             face: if *cloaked {
                                 EntryFace::Cloaked
+                            } else if *face_down {
+                                EntryFace::FaceDown
                             } else if *transformed {
                                 EntryFace::Transformed
                             } else {
@@ -4777,12 +4779,15 @@ impl Game {
                 None
             }
             Effect::TurnFaceUp { what } => {
+                // Select before clearing: "return it face down, then turn it
+                // face up" reads the objects the previous instruction moved.
+                let selected = self.selected_permanents(what, frame);
                 // What actually turned face up answers a following "if you
                 // can't" (CR 701.40g).
                 frame.results_mut().moved.clear();
                 frame.results_mut().moved_from = Default::default();
                 let mut counters = Vec::new();
-                for id in self.selected_permanents(what, frame) {
+                for id in selected {
                     let object = self.live_permanent(id).object;
                     if self.turn_permanent_face_up(object, frame.actor, 0, &mut counters) {
                         frame.results_mut().moved.push(object);

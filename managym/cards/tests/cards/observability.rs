@@ -109,6 +109,7 @@ fn permanent_fields(permanent: &Permanent) -> Vec<(&'static str, Seen)> {
     let Permanent {
         chosen: _,
         entered_face_down: _,
+        plain_face_down_entry: _,
         transforms: _,
         id: _,
         object: _,
@@ -153,6 +154,10 @@ fn permanent_fields(permanent: &Permanent) -> Vec<(&'static str, Seen)> {
         (
             "control_differs_from_entry",
             Seen::Via("PermanentData.entry_controller_id"),
+        ),
+        (
+            "plain_face_down_entry",
+            Seen::Actions("a plain face-down creature offers no turn-up for its mana cost"),
         ),
         ("transforms", Seen::Via("PermanentData.transforms")),
         ("tapped", Seen::Via("PermanentData.tapped")),

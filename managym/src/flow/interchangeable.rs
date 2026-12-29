@@ -398,6 +398,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                     chosen,
                     transforms: _,
                     entered_face_down: _,
+                    plain_face_down_entry: _,
                     id: _,
                     object: _, // own slot record
                     controller: _,
@@ -2051,6 +2052,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             | EntryFace::Transformed
             | EntryFace::ModalBack
             | EntryFace::FaceDown
+            | EntryFace::Manifested
             | EntryFace::Cloaked => {}
             EntryFace::Melded { partner, result: _ } => self.mark_card(*partner),
         }
@@ -2555,6 +2557,7 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         chosen,
         transforms,
         entered_face_down,
+        plain_face_down_entry,
         id: _,     // unique public id
         object: _, // unique object id (compared via Object::same_object_identity)
         controller,
@@ -2583,6 +2586,7 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         chosen: r_chosen,
         transforms: r_transforms,
         entered_face_down: r_entered_face_down,
+        plain_face_down_entry: r_plain_face_down_entry,
         id: _,
         object: _,
         controller: r_controller,
@@ -2616,6 +2620,7 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
     chosen == r_chosen
         && transforms == r_transforms
         && entered_face_down == r_entered_face_down
+        && plain_face_down_entry == r_plain_face_down_entry
         && controller == r_controller
         && control_differs_from_entry == r_control_differs_from_entry
         && tapped == r_tapped
@@ -3771,6 +3776,7 @@ impl Game {
             chosen,
             transforms,
             entered_face_down,
+            plain_face_down_entry: _,
             id: _,
             object: _,
             controller,

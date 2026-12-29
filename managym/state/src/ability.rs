@@ -5490,6 +5490,8 @@ pub enum Effect {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         unrevealed: bool,
         /// Exile face down (CR 406.3): hidden until a play grant reveals it.
+        /// Onto the battlefield, a plain face-down 2/2 creature (CR 708.2a)
+        /// that no special action turns up for its mana cost.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         face_down: bool,
         /// Enter the battlefield cloaked (CR 701.58a): face down as a 2/2

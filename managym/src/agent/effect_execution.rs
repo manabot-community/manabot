@@ -1495,6 +1495,7 @@ impl<'a, 'game> Projection<'a, 'game> {
             EntryFace::ModalBack => self.field(field::ENTERS_BACK_FACE_UP, &true),
             EntryFace::Front
             | EntryFace::FaceDown
+            | EntryFace::Manifested
             | EntryFace::Cloaked
             | EntryFace::Melded { .. } => {}
         }

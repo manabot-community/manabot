@@ -10358,6 +10358,58 @@
     "text_box": "As an additional cost to cast this spell, collect evidence X, where X is the total mana value of the permanents this spell targets.\nDestroy up to one target artifact, up to one target creature, up to one target enchantment, and up to one target planeswalker."
   },
   {
+    "key": "mkm.vannifar_evolved_enigma",
+    "scryfall_id": "f6d381eb-6cb6-4505-aebe-995c1ddc8527",
+    "name": "Vannifar, Evolved Enigma",
+    "mana_cost": "{2}{U}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Ooze", "Wizard"],
+    "power": 3,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "SelectCards",
+                    "from": {"Zone": "Hand"},
+                    "min": 1,
+                    "max": 1,
+                    "effects": [
+                      {"effect": "Move", "cloaked": true, "what": "Selected", "to": "Battlefield"}
+                    ]
+                  }
+                ],
+                [
+                  {
+                    "effect": "PutCounters",
+                    "on": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "none_of": [{"colors_any": ["White", "Blue", "Black", "Red", "Green"]}],
+                        "card_type": "Creature"
+                      }
+                    },
+                    "kind": "plus_one_plus_one",
+                    "amount": 1
+                  }
+                ]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "At the beginning of combat on your turn, choose one —\n• Cloak a card from your hand. (Put it onto the battlefield face down as a 2/2 creature with ward {2}. Turn it face up any time for its mana cost if it's a creature card.)\n• Put a +1/+1 counter on each colorless creature you control."
+  },
+  {
     "key": "mkm.vein_ripper",
     "scryfall_id": "078933b3-6d82-45f2-94e8-addf54cf1704",
     "name": "Vein Ripper",
@@ -10692,5 +10744,84 @@
       }
     ],
     "text_box": "Equipped creature gets +1/+1 and has vigilance and \"{3}, {T}: Tap target creature.\"\n{2}, Sacrifice this Equipment: Draw a card.\nEquip {2}"
+  },
+  {
+    "key": "mkm.yarus_roar_of_the_old_gods",
+    "scryfall_id": "326845a7-7502-4dc3-8f3e-867d6c84e931",
+    "name": "Yarus, Roar of the Old Gods",
+    "mana_cost": "{2}{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Centaur", "Druid"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"face_down": true, "card_type": "Creature"}
+              }
+            },
+            "to": "AnyPlayer",
+            "per": "Batch"
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"face_down": true, "card_type": "Creature"}
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "Move",
+              "face_down": true,
+              "what": {
+                "select": "Matching",
+                "of": "Triggering",
+                "predicate": {
+                  "card_types_any": [
+                    "Artifact",
+                    "Creature",
+                    "Enchantment",
+                    "Land",
+                    "Planeswalker",
+                    "Battle"
+                  ]
+                }
+              },
+              "to": "Battlefield",
+              "under": "Owner"
+            },
+            {"effect": "TurnFaceUp", "what": "Moved"}
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Creature"},
+            "another": true
+          }
+        },
+        "keywords": ["haste"]
+      }
+    ],
+    "text_box": "Other creatures you control have haste.\nWhenever one or more face-down creatures you control deal combat damage to a player, draw a card.\nWhenever a face-down creature you control dies, return it to the battlefield face down under its owner's control if it's a permanent card, then turn it face up."
   }
 ]
