@@ -10064,6 +10064,27 @@ mod suspect_swap_creatures {
         assert!(suspected(&s, goat), "nothing became suspected this way");
     }
 
+    /// Two creatures entering together are one batch (CR 603.2c): the Scapegoat
+    /// triggers once, suspects only the one chosen, and stops being suspected.
+    #[test]
+    fn frantic_scapegoat_suspects_only_one_of_two_simultaneous_entrants() {
+        use crate::support::play::cast;
+        let mut s = five_color_setup(&["Frantic Scapegoat", "Lingering Souls"]);
+        let goat = put_onto_battlefield(&mut s, 0, "Frantic Scapegoat");
+        resolve_everything(&mut s);
+        s.set_player_mana_pool(0, "2W");
+        cast(&mut s, "Lingering Souls");
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let spirits = s.battlefield_permanents_named(0, "Spirit Token");
+        assert_eq!(spirits.len(), 2, "both Spirit tokens entered together");
+        let chosen = permanent(&s, spirits[0]).object;
+        crate::support::play::select_card(&mut s, chosen);
+        resolve_everything(&mut s);
+        assert!(suspected(&s, spirits[0]));
+        assert!(!suspected(&s, spirits[1]));
+        assert!(!suspected(&s, goat));
+    }
+
     /// CR 608.2b: an entrant gone before resolution leaves nothing to
     /// suspect, so the Scapegoat stays suspected.
     #[test]
