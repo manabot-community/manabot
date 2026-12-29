@@ -6369,3 +6369,136 @@ fn pitiless_carnage_offers_tokens_and_stolen_permanents() {
     assert!(s.game().state.permanents[stolen].is_none());
     assert_eq!(hand(&s, 0).len(), before + 2);
 }
+
+/// Full Steam Ahead: an attacker it affects can't be blocked by more than one
+/// creature, so the second blocker is offered no block of it.
+#[test]
+fn full_steam_ahead_limits_blockers_to_one() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        play::{attack_with, resolve_everything},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = combat_priority_setup(&["Full Steam Ahead", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, mine);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let spell = force_new_card_in_hand(&mut s, 0, "Full Steam Ahead");
+    s.set_player_mana_pool(0, "3GG");
+    cast_card(&mut s, spell);
+    resolve_everything(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, mine);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.declare_block();
+    let offered = s.action_space().actions.iter().any(|a| {
+        matches!(
+            a,
+            Action::DeclareBlocker {
+                attacker: Some(_),
+                ..
+            }
+        )
+    });
+    assert!(!offered, "a second blocker may not join the first");
+}
+
+/// Take for a Ride is a sorcery until a crime (CR 700.13) this turn gives it
+/// flash.
+#[test]
+fn take_for_a_ride_has_flash_only_after_a_crime() {
+    use crate::support::game::combat_priority_setup;
+    use managym::flow::turn::StepKind;
+    for crime in [false, true] {
+        let mut s =
+            combat_priority_setup(&["Take for a Ride", "Disenchant", "Sol Ring", "Gray Ogre"]);
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ride = force_new_card_in_hand(&mut s, 0, "Take for a Ride");
+        if crime {
+            s.set_player_mana_pool(0, "1W");
+            cast(&mut s, "Disenchant");
+            target(&mut s, &[Target::Permanent(ring)]);
+            spend_colorless(&mut s);
+            settle(&mut s);
+        }
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        assert_eq!(
+            crate::support::play::castable_with_pool(&mut s, "2R", ride),
+            crime,
+            "crime {crime}"
+        );
+    }
+}
+
+/// Throw from the Saddle puts a +1/+1 counter on a Mount instead of a
+/// temporary boost, and the bite uses the grown power.
+#[test]
+fn throw_from_the_saddle_puts_a_counter_on_a_mount() {
+    use crate::support::play::resolve_everything;
+    let mut s = five_color_setup(&["Throw from the Saddle", "Caustic Bronco", "Craw Wurm"]);
+    let bronco = s.force_permanent_on_battlefield(0, "Caustic Bronco");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let spell = force_new_card_in_hand(&mut s, 0, "Throw from the Saddle");
+    s.set_player_mana_pool(0, "1G");
+    cast_card(&mut s, spell);
+    target(
+        &mut s,
+        &[Target::Permanent(bronco), Target::Permanent(wurm)],
+    );
+    resolve_everything(&mut s);
+    assert_eq!(counters(&s, bronco), 1);
+    assert_eq!(s.game().characteristics(bronco).power, 3);
+    assert_eq!(s.game().state.permanents[wurm].as_ref().unwrap().damage, 3);
+}
+
+/// With the opponent's target gone, Throw from the Saddle still boosts its
+/// legal target but deals no damage (CR 608.2b).
+#[test]
+fn throw_from_the_saddle_with_one_target_illegal_still_boosts_the_other() {
+    use crate::support::game::move_card;
+    let mut s = five_color_setup(&["Throw from the Saddle", "Gray Ogre", "Craw Wurm"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let spell = force_new_card_in_hand(&mut s, 0, "Throw from the Saddle");
+    s.set_player_mana_pool(0, "1G");
+    cast_card(&mut s, spell);
+    target(&mut s, &[Target::Permanent(ogre), Target::Permanent(wurm)]);
+    let card = crate::support::inspect::card_of(&s, wurm);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).power, 3);
+    assert_eq!(s.game().state.permanents[ogre].as_ref().unwrap().damage, 0);
+}
+
+/// One Last Job returns a Reconfigure creature-Equipment attached to a
+/// creature, where it is no creature (CR 702.151a).
+#[test]
+fn one_last_job_attaches_a_reconfigure_equipment_as_a_non_creature() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{card_of, permanent},
+        play::resolve_everything,
+    };
+    use managym::state::game_object::AttachmentTarget;
+    let mut s = five_color_setup(&["One Last Job", "Lion Sash", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let sash = plant_in_graveyard(&mut s, 0, "Lion Sash");
+    let spell = force_new_card_in_hand(&mut s, 0, "One Last Job");
+    s.set_player_mana_pool(0, "2W1");
+    cast_card(&mut s, spell);
+    choose_modes(&mut s, &[2]);
+    target(&mut s, &[Target::GraveyardCard(sash)]);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    let id = s.battlefield_permanents_named(0, "Lion Sash")[0];
+    assert_eq!(
+        permanent(&s, id).attached_to,
+        Some(AttachmentTarget::Permanent(card_of(&s, ogre)))
+    );
+    assert!(!s.game().characteristics(id).types.is_creature());
+}

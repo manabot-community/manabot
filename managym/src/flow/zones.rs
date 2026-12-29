@@ -1853,7 +1853,14 @@ impl Game {
                     .lookup_current_permanent(host_object)
                     .is_ok_and(|host| self.can_attach_to(id, host));
                 if legal {
-                    if let Some(permanent) = self.state.permanents[id].as_mut() {
+                    // CR 702.151b: a reconfigure Equipment entering attached to
+                    // a creature is no creature while it stays attached.
+                    if self.has_reconfigure(id) {
+                        self.attach(
+                            id,
+                            crate::state::game_object::AttachmentTarget::Permanent(host_object),
+                        );
+                    } else if let Some(permanent) = self.state.permanents[id].as_mut() {
                         permanent.attached_to = entered_attached_to;
                     }
                 } else {

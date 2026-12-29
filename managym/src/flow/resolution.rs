@@ -4490,9 +4490,7 @@ impl Game {
                         ObjectSelector::Chosen {
                             clause,
                             except: None,
-                        } => {
-                            Some(std::sync::Arc::new((**clause).clone()))
-                        }
+                        } => Some(std::sync::Arc::new((**clause).clone())),
                         _ => None,
                     },
                     _ => None,
@@ -9157,7 +9155,7 @@ impl Game {
             && !self.protected_from_permanent(host, attachment)
     }
 
-    fn has_reconfigure(&self, permanent: PermanentId) -> bool {
+    pub(super) fn has_reconfigure(&self, permanent: PermanentId) -> bool {
         self.permanent_object(permanent).is_some_and(|object| {
             self.functioning_object_statics(object)
                 .any(|ability| matches!(ability, StaticAbility::Reconfigure))
@@ -9225,7 +9223,7 @@ impl Game {
         }
     }
 
-    fn attach(&mut self, attachment: PermanentId, host: AttachmentTarget) {
+    pub(super) fn attach(&mut self, attachment: PermanentId, host: AttachmentTarget) {
         // CR 702.151b: a reconfigure permanent attached to a creature stops
         // being a creature for as long as it stays attached.
         let reconfigured =
