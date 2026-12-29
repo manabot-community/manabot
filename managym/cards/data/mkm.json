@@ -3406,6 +3406,37 @@
     "text_box": "Look at the top five cards of your library, cloak two of them, and put the rest on the bottom of your library in a random order. (To cloak a card, put it onto the battlefield face down as a 2/2 creature with ward {2}. Turn it face up any time for its mana cost if it's a creature card.)"
   },
   {
+    "key": "mkm.homicide_investigator",
+    "scryfall_id": "21d6accd-167a-4b21-a488-44d54cdfa608",
+    "name": "Homicide Investigator",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Detective"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "OnceEachTurn",
+            "condition": {
+              "when": "Dies",
+              "subject": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"none_of": [{"token": true}], "card_type": "Creature"}
+                }
+              },
+              "per": "Batch"
+            }
+          },
+          "program": [{"effect": "Investigate", "token": "token.clue"}]
+        }
+      }
+    ],
+    "text_box": "Whenever one or more nontoken creatures you control die, investigate. This ability triggers only once each turn. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
+  },
+  {
     "key": "mkm.hotshot_investigators",
     "scryfall_id": "8dc3b23b-04d6-4ac0-b698-596ea90b7781",
     "name": "Hotshot Investigators",
@@ -3931,6 +3962,61 @@
       }
     ],
     "text_box": "Whenever one or more creatures you control and/or creature cards in your graveyard are put into exile, you may choose a creature card from among them. Until end of turn, target token you control becomes a copy of it, except it has flying.\n+2: Surveil 2, then exile a card from a graveyard.\n+1: Create a 1/1 white and black Spirit creature token with flying.\n−2: Exile target creature you control. For each other player, exile up to one target creature that player controls."
+  },
+  {
+    "key": "mkm.kellan_inquisitive_prodigy",
+    "scryfall_id": "c49690c7-c282-4eb4-8da3-5e0c46a80fc4",
+    "name": "Kellan, Inquisitive Prodigy",
+    "mana_cost": "{2}{U}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Faerie", "Detective"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["flying", "vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Artifact"},
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Destroy", "what": "Target"},
+                {
+                  "effect": "If",
+                  "condition": {"if": "TargetMatches", "whose": {"controlled_by": "You"}},
+                  "then": [{"effect": "DrawCards", "count": 1}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "inset": {
+      "Adventure": {
+        "name": "Tail the Suspect",
+        "mana_cost": "{U}{G}",
+        "types": ["Sorcery"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {"effect": "Investigate", "token": "token.clue"},
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"Players": "You"},
+            "modification": "AdditionalLandPlay",
+            "duration": "EndOfTurn"
+          }
+        ],
+        "text_box": "Investigate. You may play an additional land this turn. (Then exile this card. You may cast the creature later from exile.)"
+      }
+    },
+    "text_box": "Flying, vigilance\nWhenever Kellan attacks, destroy up to one target artifact. If you controlled that permanent, draw a card."
   },
   {
     "key": "mkm.knife",

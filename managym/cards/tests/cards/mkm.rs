@@ -9520,3 +9520,58 @@ fn gravestone_strider_mana_once_and_graveyard_exile() {
     assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
     assert_eq!(zone_of(&s, dead), Some(ZoneType::Exile));
 }
+
+/// Homicide Investigator investigates once per turn, and only for nontoken
+/// creatures.
+#[test]
+fn homicide_investigator_investigates_once_each_turn_for_nontoken_deaths() {
+    use crate::support::play::{bolt, settle_targeting_opponent};
+
+    let mut s = five_color_setup(&[
+        "Homicide Investigator",
+        "Gray Ogre",
+        "Lightning Bolt",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Homicide Investigator");
+    let token = s
+        .game_mut()
+        .create_token("token.spirit_1_1_wb_flying", PlayerId(0));
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre2 = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    bolt(&mut s, token.expect("token"));
+    settle_targeting_opponent(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Clue Token").is_empty());
+    bolt(&mut s, ogre);
+    settle_targeting_opponent(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    bolt(&mut s, ogre2);
+    settle_targeting_opponent(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+}
+
+/// Kellan attacks: destroys an artifact and draws only if its controller
+/// controlled it.
+#[test]
+fn kellan_destroys_an_artifact_and_draws_only_for_its_own() {
+    use crate::support::{game::clear_summoning_sickness, inspect::hand, play::attack_with};
+
+    for (owner, draws) in [(1usize, 0usize), (0, 1)] {
+        let mut s = five_color_setup(&["Kellan, Inquisitive Prodigy", "Novice Inspector"]);
+        let kellan = put_onto_battlefield(&mut s, 0, "Kellan, Inquisitive Prodigy");
+        clear_summoning_sickness(&mut s, kellan);
+        let clue = {
+            let c = put_onto_battlefield(&mut s, owner, "Novice Inspector");
+            resolve_everything(&mut s);
+            let _ = c;
+            s.battlefield_permanents_named(owner, "Clue Token")[0]
+        };
+        s.advance_to_step(StepKind::DeclareAttackers);
+        let cards = hand(&s, 0).len();
+        attack_with(&mut s, kellan);
+        assert!(s.choose_target(Target::Permanent(clue)));
+        resolve_everything(&mut s);
+        assert!(s.battlefield_permanents_named(owner, "Clue Token").is_empty());
+        assert_eq!(hand(&s, 0).len(), cards + draws);
+    }
+}
