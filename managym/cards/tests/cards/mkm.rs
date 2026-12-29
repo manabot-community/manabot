@@ -10157,7 +10157,7 @@ mod incinerator_of_the_guilty {
             "Hill Giant",
             "Savannah Lions",
             "Gray Ogre",
-            "Unauthorized Exit",
+            "Lightning Bolt",
         ]);
         let dragon = put_onto_battlefield(&mut s, 0, INCINERATOR);
         clear_summoning_sickness(&mut s, dragon);
