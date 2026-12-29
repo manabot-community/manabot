@@ -8813,7 +8813,10 @@ mod karlov_creatures_evidence_and_case_events {
         settle(&mut s);
         // Each collection is its own exile event: Evidence Examiner and
         // Chalk Outline both trigger twice.
-        assert_eq!(s.battlefield_permanents_named(0, "Detective Token").len(), 2);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Detective Token").len(),
+            2
+        );
         assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 4);
     }
 
@@ -8933,7 +8936,10 @@ mod karlov_creatures_turn_face_up_counters {
             .cloak(card, managym::state::game_object::PlayerId(0));
         s.set_player_mana_pool(0, "5UUUU");
         s.game_mut().scenario_refresh_priority().unwrap();
-        choose(&mut s, |a| matches!(a, Action::TurnFaceUp { object: o, .. } if *o == object));
+        choose(
+            &mut s,
+            |a| matches!(a, Action::TurnFaceUp { object: o, .. } if *o == object),
+        );
         settle(&mut s);
         assert!(!s.game().state[object].is_face_down());
         let id = s.game().state.permanent_of(object).expect("permanent");
