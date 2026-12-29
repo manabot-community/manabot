@@ -1933,8 +1933,7 @@ fn a_cloaked_creature_turns_face_up_for_its_mana_cost_even_without_abilities() {
             settle(&mut s);
             assert!(s.game().characteristics(id).abilities_lost);
         }
-        s.allow_priority_floats();
-        s.set_player_mana_pool(0, "3R");
+        s.set_player_mana_pool(0, "2R");
         s.game_mut().scenario_refresh_priority().unwrap();
         choose(
             &mut s,
@@ -7394,7 +7393,7 @@ fn behind_the_mask_animates_leyline_axe_to_attack_on_turn_one_as_a_plain_four_th
 /// Cast J. Jonah Jameson at `target` (suspecting it), then return Jonah to hand.
 fn jonah_suspects(s: &mut Scenario, target: PermanentId) {
     use crate::support::play::{cast, pay_rest};
-    s.set_player_mana_pool(0, "3R");
+    s.set_player_mana_pool(0, "2R");
     cast(s, "J. Jonah Jameson");
     pay_rest(s);
     pass_until(s, ActionSpaceKind::ChooseTarget);
@@ -8887,7 +8886,7 @@ mod karlov_creatures_evidence_and_case_events {
             .map(|_| plant_in_graveyard(&mut s, 0, "Hill Giant"))
             .collect();
         let looting = plant_in_graveyard(&mut s, 0, "Faithless Looting");
-        s.set_player_mana_pool(0, "3R");
+        s.set_player_mana_pool(0, "2R");
         cast_card(&mut s, looting);
         let asked = s
             .game()
@@ -9739,7 +9738,7 @@ mod murders_part_two {
     fn they_went_this_way_fetches_tapped_and_investigates() {
         let mut s = five_color_setup(&["They Went This Way"]);
         let lands = s.zone_size(0, ZoneType::Battlefield);
-        s.set_player_mana_pool(0, "3R");
+        s.set_player_mana_pool(0, "2G");
         let spell = force_new_card_in_hand(&mut s, 0, "They Went This Way");
         cast_card(&mut s, spell);
         pass_until(&mut s, ActionSpaceKind::LookAndSelect);
@@ -10052,7 +10051,7 @@ mod murders_part_two {
         let other = plant_in_graveyard(&mut s, 0, "Slime Against Humanity");
         move_card(&mut s, other, ZoneType::Exile);
         plant_in_graveyard(&mut s, 1, "Slime Against Humanity");
-        s.set_player_mana_pool(0, "3R");
+        s.set_player_mana_pool(0, "2G");
         let spell = force_new_card_in_hand(&mut s, 0, "Slime Against Humanity");
         cast_card(&mut s, spell);
         settle(&mut s);
@@ -10071,7 +10070,7 @@ mod murders_part_two {
         let hidden = move_card(&mut s, hidden, ZoneType::Exile);
         s.game_mut().state[hidden]
             .turn_face_down(managym::state::card::PrintedCharacteristics::face_down().clone());
-        s.set_player_mana_pool(0, "3R");
+        s.set_player_mana_pool(0, "2G");
         let spell = force_new_card_in_hand(&mut s, 0, "Slime Against Humanity");
         cast_card(&mut s, spell);
         settle(&mut s);
@@ -10183,7 +10182,7 @@ mod murders_part_two {
         let spell = force_new_card_in_hand(&mut s, 0, "Fuss // Bother");
         s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
         attack_with(&mut s, attacker);
-        s.set_player_mana_pool(0, "3R");
+        s.set_player_mana_pool(0, "2R");
         cast_profile(&mut s, spell, SpellProfile::SplitLeft);
         resolve_top(&mut s);
         assert_eq!(counters(&s, attacker), 1);
@@ -10835,7 +10834,7 @@ mod murders_part_two {
         let mut s = five_color_setup(&["Audience with Trostani", "Slime Against Humanity"]);
         let audience = |s: &mut crate::support::game::Scenario, plants: usize, draws: usize| {
             let hand = s.zone_size(0, ZoneType::Hand);
-            s.set_player_mana_pool(0, "3R");
+            s.set_player_mana_pool(0, "2G");
             let spell = force_new_card_in_hand(s, 0, "Audience with Trostani");
             cast_card(s, spell);
             settle(s);
@@ -10848,7 +10847,7 @@ mod murders_part_two {
         audience(&mut s, 1, 1);
         audience(&mut s, 2, 1);
 
-        s.set_player_mana_pool(0, "3R");
+        s.set_player_mana_pool(0, "2G");
         let slime = force_new_card_in_hand(&mut s, 0, "Slime Against Humanity");
         cast_card(&mut s, slime);
         settle(&mut s);
@@ -13644,7 +13643,7 @@ mod face_down_spell_discount {
         let mut s = five_color_setup(&[MASKMAKER, "Hill Giant"]);
         attack_with_maskmakers(&mut s, 1);
         let giant = move_to_hand(&mut s, "Hill Giant");
-        s.set_player_mana_pool(0, "3R");
+        s.set_player_mana_pool(0, "2R");
         assert!(!cast_profiles(&mut s, giant).contains(&SpellProfile::Front));
         s.set_player_mana_pool(0, "3R");
         assert!(cast_profiles(&mut s, giant).contains(&SpellProfile::Front));
