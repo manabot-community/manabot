@@ -12217,8 +12217,44 @@ mod face_down_spell_discount {
         let mut s = five_color_setup(&[MASKMAKER, "Hill Giant"]);
         attack_with_maskmakers(&mut s, 1);
         let giant = move_to_hand(&mut s, "Hill Giant");
-        s.set_player_mana_pool(0, "3");
+        s.set_player_mana_pool(0, "2R");
         assert!(!cast_profiles(&mut s, giant).contains(&SpellProfile::Front));
+        s.set_player_mana_pool(0, "3R");
+        assert!(cast_profiles(&mut s, giant).contains(&SpellProfile::Front));
+    }
+
+    #[test]
+    fn maskmakers_stack_with_a_one_shot_spent_only_on_the_face_down_cast() {
+        use crate::support::play::cast_profile;
+        use managym::state::{
+            cost_modification::{CostModification, CostSubject},
+            effect::{Affected, EffectDuration},
+            predicate::CardPredicate,
+        };
+
+        let mut s = five_color_setup(&[MASKMAKER, BRANCH, "Hill Giant"]);
+        attack_with_maskmakers(&mut s, 2);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let spells = CostSubject::spells(CardPredicate::default().with(|p| p.face_down = true));
+        s.game_mut().apply_continuous(
+            None,
+            PlayerId(0),
+            [Affected::Player(PlayerId(0))],
+            Modification::NextSpellCost(CostModification::reduce(spells, 1).into()),
+            EffectDuration::EndOfTurn,
+        );
+
+        let giant = move_to_hand(&mut s, "Hill Giant");
+        s.set_player_mana_pool(0, "3R");
+        cast_profile(&mut s, giant, SpellProfile::Front);
+        settle(&mut s);
+        let branch = move_to_hand(&mut s, BRANCH);
+        cast_profile(&mut s, branch, SpellProfile::FaceDown);
+        settle(&mut s);
+        let second = move_to_hand(&mut s, BRANCH);
+        assert!(!cast_profiles(&mut s, second).contains(&SpellProfile::FaceDown));
+        s.set_player_mana_pool(0, "1");
+        assert!(cast_profiles(&mut s, second).contains(&SpellProfile::FaceDown));
     }
 }
 

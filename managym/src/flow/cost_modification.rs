@@ -7,7 +7,7 @@ use super::{
 };
 use crate::state::{
     ability::{clause_requirements, EffectValue, TargetRequirement},
-    card::{ActivatedAbilityDefinition, PrintedCharacteristics, StaticAbility},
+    card::{ActivatedAbilityDefinition, PrintedCharacteristics, SpellProfile, StaticAbility},
     cost_modification::{
         CastOrigin, CostChange, CostModification, CostSubject, CostTarget, ManaAmount,
     },
@@ -781,7 +781,11 @@ impl Game {
         let mana_reduction = effects.has_spell_cost(player, SpellCostRecord::ManaReduction);
         if mana_reduction
             || (cost.generic() != 0
-                && effects.has_spell_cost(player, SpellCostRecord::GenericReduction))
+                && (effects.has_spell_cost(player, SpellCostRecord::GenericReduction)
+                    // Before announcement the profile supplies the face. On the stack
+                    // the object itself carries it (CR 601.2a, 708.2).
+                    || (effects.has_spell_cost(player, SpellCostRecord::FaceDownGenericReduction)
+                        && (cast.profile == SpellProfile::FaceDown || self.state[object].is_face_down()))))
         {
             for (modifier, controller, source) in recorded() {
                 cost = reduce_spell_cost(
