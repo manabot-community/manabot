@@ -7813,6 +7813,44 @@ mod karlov_creatures_combat_suspect_clues {
     }
 
     #[test]
+    fn ezrim_sacrifices_an_artifact_to_gain_the_chosen_keyword() {
+        use crate::support::inspect::keywords;
+        use managym::state::card::Keyword;
+        let mut s = board(&["Ezrim, Agency Chief"]);
+        let ezrim = s.force_permanent_on_battlefield(0, "Ezrim, Agency Chief");
+        let token = clue(&mut s);
+        s.set_player_mana_pool(0, "1");
+        assert!(!keywords(&s, ezrim).has(Keyword::Lifelink));
+        crate::support::play::activate(&mut s, ezrim, 0);
+        let clue_object = s.game().state.permanents[token].as_ref().unwrap().object;
+        crate::support::play::select_card(&mut s, clue_object);
+        crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::Modal);
+        crate::support::play::choose_mode(&mut s, 1); // lifelink
+        settle(&mut s);
+        assert!(s.game().state.permanents[token].is_none(), "the Clue was sacrificed");
+        assert!(keywords(&s, ezrim).has(Keyword::Lifelink));
+        assert!(!keywords(&s, ezrim).has(Keyword::Hexproof));
+    }
+
+    #[test]
+    fn alquist_proft_draws_and_gains_life_equal_to_x() {
+        let mut s = board(&["Alquist Proft, Master Sleuth"]);
+        let alquist = s.force_permanent_on_battlefield(0, "Alquist Proft, Master Sleuth");
+        clear_summoning_sickness(&mut s, alquist);
+        clue(&mut s);
+        s.set_player_mana_pool(0, "2WUU");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        crate::support::play::activate(&mut s, alquist, 0);
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::Modal {
+            crate::support::play::choose_mode(&mut s, 2);
+        }
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+        s.assert_life(0, 22);
+        assert_eq!(clues(&s), 0);
+    }
+
+    #[test]
     fn cold_case_cracker_investigates_when_it_dies() {
         let mut s = board(&["Cold Case Cracker", "Lightning Bolt"]);
         enter_and_settle(&mut s, "Cold Case Cracker");
