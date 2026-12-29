@@ -2617,6 +2617,16 @@ impl Game {
             return false;
         }
         let source = payment.entry.or_else(|| resolving.source_ref());
+        // CR 701.59a: a card this payment exiles as its source cannot also be
+        // exiled as evidence, so reserve it before counting the tail's cards.
+        let mut receipt = std::borrow::Cow::Borrowed(&payment.receipt);
+        if payment.owed.contains(&CostComponent::Source(How::Exiled)) {
+            if let Some(card) = self.resolving_exile_source(payment, resolving) {
+                receipt
+                    .to_mut()
+                    .contribute(card, How::Exiled, Toward::GraveyardExile);
+            }
+        }
         // CR 118.3: the front discard draws on the same hand as the tail's.
         let mut discard_slots = Vec::new();
         for (index, component) in payment.owed.iter().enumerate() {
@@ -2640,7 +2650,7 @@ impl Game {
                         source,
                         resolving,
                         component,
-                        &payment.receipt,
+                        &receipt,
                     ) {
                         return false;
                     }
@@ -2651,6 +2661,23 @@ impl Game {
         (matches!(payment.current(), Some(CostComponent::Mana { .. }))
             || self.can_pay_life(payment.player, payment.tail_life()))
             && every_slot_fills(&discard_slots, |_| true)
+    }
+
+    /// The graveyard card a resolving "exile this" payment exiles: the card
+    /// the source became when it died (CR 400.7e), while it is still there.
+    pub(crate) fn resolving_exile_source(
+        &self,
+        payment: &PaymentProgress,
+        resolving: &Frame,
+    ) -> Option<ObjectId> {
+        let source = payment.entry.or_else(|| resolving.source_ref())?;
+        [Some(source), self.state.zones.successor(source)]
+            .into_iter()
+            .flatten()
+            .find(|&object| {
+                self.state.zones.is_latest(object)
+                    && self.state.zones.zone_of(object) == Some(ZoneType::Graveyard)
+            })
     }
 
     /// The untapped permanent a resolving "tap this" payment taps. It is not

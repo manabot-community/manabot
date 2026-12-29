@@ -12072,8 +12072,13 @@ mod magnetic_snuffler {
         let host = s.battlefield_permanents_named(0, "Magnetic Snuffler")[0];
         let sword_perm = s.battlefield_permanents_named(0, "Bonesplitter")[0];
         assert_eq!(
-            s.game().state.permanents[sword_perm].as_ref().unwrap().attached_to,
-            Some(AttachmentTarget::Permanent(s.game().permanent_object(host).unwrap()))
+            s.game().state.permanents[sword_perm]
+                .as_ref()
+                .unwrap()
+                .attached_to,
+            Some(AttachmentTarget::Permanent(
+                s.game().permanent_object(host).unwrap()
+            ))
         );
         assert_eq!(pt(&s, host), (6, 4));
     }
@@ -12089,8 +12094,95 @@ mod magnetic_snuffler {
         assert_eq!(zone_of(&s, sword), Some(ZoneType::Battlefield));
         let sword_perm = s.battlefield_permanents_named(0, "Bonesplitter")[0];
         assert_eq!(
-            s.game().state.permanents[sword_perm].as_ref().unwrap().attached_to,
+            s.game().state.permanents[sword_perm]
+                .as_ref()
+                .unwrap()
+                .attached_to,
             None
         );
+    }
+}
+
+mod lamplight_phoenix {
+    use super::board;
+    use crate::support::{
+        game::{move_card, plant_in_graveyard, Scenario},
+        inspect::zone_of,
+        play::{choose, select_card, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{game_object::ObjectId, zone::ZoneType},
+    };
+
+    /// Lamplight Phoenix dies with `others` already in the graveyard.
+    fn phoenix_dies(others: &[&str]) -> (Scenario, ObjectId, Vec<ObjectId>) {
+        let mut deck = vec!["Lamplight Phoenix"];
+        deck.extend_from_slice(others);
+        let mut s = board(&deck);
+        let cards = others
+            .iter()
+            .map(|name| plant_in_graveyard(&mut s, 0, name))
+            .collect();
+        let perm = s.force_permanent_on_battlefield(0, "Lamplight Phoenix");
+        let phoenix = s.game().permanent_object(perm).unwrap();
+        move_card(&mut s, phoenix, ZoneType::Graveyard);
+        // Both seats pass to resolve the dies trigger, which stops at its payment.
+        let mut seen = false;
+        for _ in 0..6 {
+            seen |= !s.game().state.stack_objects.is_empty();
+            if s.action_space().kind != ActionSpaceKind::Priority
+                || (seen && s.game().state.stack_objects.is_empty())
+            {
+                break;
+            }
+            s.pass_priority();
+        }
+        (s, phoenix, cards)
+    }
+
+    fn offers_payment(s: &Scenario) -> bool {
+        s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::Decline { .. }))
+    }
+
+    #[test]
+    fn evidence_returns_it_tapped_and_exiles_both_costs() {
+        let (mut s, phoenix, cards) = phoenix_dies(&["Hill Giant", "Mountain"]);
+        assert!(offers_payment(&s));
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        select_card(&mut s, cards[0]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, cards[1]), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, phoenix), Some(ZoneType::Battlefield));
+        let perm = s.battlefield_permanents_named(0, "Lamplight Phoenix")[0];
+        assert!(s.game().state.permanents[perm].as_ref().unwrap().tapped);
+    }
+
+    #[test]
+    fn declining_leaves_everything_in_the_graveyard() {
+        let (mut s, phoenix, cards) = phoenix_dies(&["Hill Giant"]);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, phoenix), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Graveyard));
+    }
+
+    /// Ruling 4c2a8dff1249 / CR 701.59a: Phoenix is exiled as part of the same cost, so it
+    /// cannot count toward its own evidence.
+    #[test]
+    fn it_cannot_exile_itself_as_evidence() {
+        let (mut s, phoenix, cards) = phoenix_dies(&["Bear Cub"]);
+        assert!(s
+            .action_space()
+            .actions
+            .iter()
+            .all(|a| matches!(a, Action::Decline { .. })));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, phoenix), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Graveyard));
     }
 }
