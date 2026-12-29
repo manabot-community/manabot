@@ -7921,6 +7921,23 @@ mod karlov_creatures_combat_suspect_clues {
         assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
     }
 
+    #[test]
+    fn aurelia_draws_when_an_opponent_attacks_with_three_creatures() {
+        let mut s = board(&["Aurelia, the Law Above", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Aurelia, the Law Above");
+        let giants: Vec<_> = (0..3)
+            .map(|_| s.force_permanent_on_battlefield(1, "Hill Giant"))
+            .collect();
+        for &g in &giants {
+            clear_summoning_sickness(&mut s, g);
+        }
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        let before = s.zone_size(0, ZoneType::Hand);
+        attack_with_group(&mut s, &giants);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+    }
+
     fn clue(s: &mut Scenario) -> PermanentId {
         s.game_mut()
             .create_token("token.clue", managym::state::game_object::PlayerId(0))
@@ -8727,6 +8744,45 @@ mod karlov_creatures_evidence_and_case_events {
         settle(&mut s);
         assert!(s.battlefield_permanents_named(1, "Clue Token").is_empty());
         assert!(s.battlefield_permanents_named(0, "Clue Token").is_empty());
+    }
+
+    #[test]
+    fn evidence_examiner_collects_evidence_at_the_beginning_of_combat() {
+        let mut s = board(&["Evidence Examiner", "Gray Ogre", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Evidence Examiner");
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::BeginningOfCombat);
+        for _ in 0..2 {
+            choose(&mut s, |a| matches!(a, Action::PassPriority { .. }));
+        }
+        select_card(&mut s, ogre);
+        select_card(&mut s, giant);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, giant), Some(ZoneType::Exile));
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    }
+
+    fn can_cast_crimson_pulse_with_white_mana(auditor: bool) -> bool {
+        let mut s = board(&["Case File Auditor", "Case of the Crimson Pulse"]);
+        if auditor {
+            s.force_permanent_on_battlefield(0, "Case File Auditor");
+        }
+        let case = force_new_card_in_hand(&mut s, 0, "Case of the Crimson Pulse");
+        s.set_player_mana_pool(0, "WWW");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::CastSpell { object, .. } if *object == case))
+    }
+
+    /// Case File Auditor lets any color pay for Case spells and nothing else.
+    #[test]
+    fn case_file_auditor_lets_white_mana_cast_a_red_case() {
+        assert!(!can_cast_crimson_pulse_with_white_mana(false));
+        assert!(can_cast_crimson_pulse_with_white_mana(true));
     }
 
     /// Ruling 79c2efc1a0cf: a target already tapped still gets the stun counter.
