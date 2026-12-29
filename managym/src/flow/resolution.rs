@@ -2655,10 +2655,7 @@ impl Game {
             if current.definition_id == face {
                 return Some(current.copiable_face());
             }
-        } else if let Some(values) = self
-            .object_lki(object)
-            .and_then(|lki| lki.copiable.as_ref())
-        {
+        } else if let Some(values) = self.state.object_lki.retained_form(object) {
             if values.definition_id == face.catalog_id() {
                 return Some(&values.definition.printed);
             }

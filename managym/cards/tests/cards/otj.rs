@@ -6958,6 +6958,21 @@ fn another_round_repeats_with_fresh_choices_and_batches_triggers() {
     assert_eq!(s.life(0), life, "triggers wait for the whole resolution");
     assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
     select_card(&mut s, glutton_card);
+    let (fork, _) = crate::support::play::command(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    assert_eq!(s.action_space().actions.len(), 2);
+    assert_eq!(s.action_space().actions, fork.action_space().actions);
+    for player in [PlayerId(0), PlayerId(1)] {
+        use managym::agent::observation::Observation;
+        let view = Observation::for_player(s.game(), player);
+        assert_eq!(view, Observation::for_player(fork.game(), player));
+        if player == PlayerId(0) {
+            assert_eq!(view.action_space.actions.len(), 2);
+            for offer in view.action_space.actions {
+                assert!(offer.description.unwrap().contains("Hamlet Glutton"));
+            }
+        }
+    }
     settle(&mut s);
     assert_eq!(
         s.life(0),

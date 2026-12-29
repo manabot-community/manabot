@@ -10531,6 +10531,16 @@ fn departed_copy_with_exception_keeps_its_face_predicates_and_hash() {
         ["Ogre", "Wizard"]
     );
     assert_eq!(plain.source_face(clone, face).unwrap().subtypes, ["Ogre"]);
+
+    // Same face, different objects. Only the departed Clone was a Wizard.
+    game.move_object(ogre, ZoneType::Graveyard);
+    assert_eq!(game.source_face(ogre, face).unwrap().subtypes, ["Ogre"]);
+    assert_eq!(
+        game.source_face(clone, face).unwrap().subtypes,
+        ["Ogre", "Wizard"]
+    );
+    game.state.release_resolved_forms();
+    assert_eq!(game.source_face(clone, face).unwrap().subtypes, ["Ogre"]);
 }
 
 #[test]
