@@ -6603,6 +6603,121 @@ fn calamity_ignores_a_legendary_saddler() {
     );
 }
 
+/// CR 702.170e: exiling Aloe Alchemist without plotting it does not trigger its ability.
+#[test]
+fn aloe_alchemist_exiled_without_plotting_does_not_trigger() {
+    let mut s = five_color_setup(&["Aloe Alchemist", "Bear Cub", "Swords to Plowshares"]);
+    let bear = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let aloe = s.force_permanent_on_battlefield(0, "Aloe Alchemist");
+    cast(&mut s, "Swords to Plowshares");
+    target(&mut s, &[Target::Permanent(aloe)]);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(pt(&s, bear), (2, 2), "no plot trigger pumped the Bear");
+}
+
+/// CR 702.171c: only creatures that paid for saddling this Mount are chosen; a saddler of a
+/// different Mount stays untouched.
+#[test]
+fn calamity_ignores_a_saddler_of_a_different_mount() {
+    let mut s = five_color_setup(&[
+        "Calamity, Galloping Inferno",
+        "Bridled Bighorn",
+        "Hill Giant",
+        "Bear Cub",
+    ]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let bighorn = s.force_permanent_on_battlefield(0, "Bridled Bighorn");
+    for p in [giant, cub, bighorn] {
+        clear_summoning_sickness(&mut s, p);
+    }
+    saddle_with(&mut s, bighorn, &[giant]);
+    calamity_attacks_saddled(&mut s, &[cub]);
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Bear Cub").len(), 3);
+}
+
+/// CR 702.171c: creatures that crewed a Vehicle never count as saddlers.
+#[test]
+fn calamity_ignores_a_creature_that_crewed_a_vehicle() {
+    let mut s = five_color_setup(&[
+        "Calamity, Galloping Inferno",
+        "Smuggler's Copter",
+        "Hill Giant",
+        "Bear Cub",
+    ]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let copter = s.force_permanent_on_battlefield(0, "Smuggler's Copter");
+    for p in [giant, cub] {
+        clear_summoning_sickness(&mut s, p);
+    }
+    saddle_with(&mut s, copter, &[giant]);
+    assert!(s.game().state.turn.saddled_this_turn.is_empty());
+    calamity_attacks_saddled(&mut s, &[cub]);
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Bear Cub").len(), 3);
+}
+
+/// CR 400.7, 702.171c: a saddler that left the battlefield after saddling cannot be copied.
+#[test]
+fn calamity_cannot_copy_a_saddler_that_left_the_battlefield() {
+    let mut s = five_color_setup(&[
+        "Calamity, Galloping Inferno",
+        "Hill Giant",
+        "Bear Cub",
+        "Swords to Plowshares",
+    ]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let calamity = s.force_permanent_on_battlefield(0, "Calamity, Galloping Inferno");
+    for p in [giant, cub, calamity] {
+        clear_summoning_sickness(&mut s, p);
+    }
+    saddle_with(&mut s, calamity, &[giant, cub]);
+    cast(&mut s, "Swords to Plowshares");
+    target(&mut s, &[Target::Permanent(giant)]);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, calamity);
+    crate::support::play::resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 0);
+    assert_eq!(s.battlefield_permanents_named(0, "Bear Cub").len(), 3);
+}
+
+/// CR 608.2h: Calamity leaving the battlefield with its attack trigger on the stack does not
+/// stop the trigger from copying the live saddlers.
+#[test]
+fn calamity_trigger_still_copies_when_calamity_left_before_resolution() {
+    let mut s = five_color_setup(&[
+        "Calamity, Galloping Inferno",
+        "Hill Giant",
+        "Swords to Plowshares",
+    ]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let calamity = s.force_permanent_on_battlefield(0, "Calamity, Galloping Inferno");
+    for p in [giant, calamity] {
+        clear_summoning_sickness(&mut s, p);
+    }
+    saddle_with(&mut s, calamity, &[giant]);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let swords = in_hand(&mut s, 0, "Swords to Plowshares");
+    attack_with(&mut s, calamity);
+    s.set_player_mana_pool(0, "W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, swords);
+    target(&mut s, &[Target::Permanent(calamity)]);
+    crate::support::play::resolve_everything(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Calamity, Galloping Inferno")
+            .len(),
+        0
+    );
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 3);
+}
+
 /// Colossal Rattlewurm: exiling it from the graveyard fetches a tapped Desert.
 #[test]
 fn colossal_rattlewurm_fetches_a_desert_from_the_graveyard() {

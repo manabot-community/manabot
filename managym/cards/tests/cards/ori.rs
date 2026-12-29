@@ -2250,7 +2250,7 @@ mod archangel_of_tithes {
     };
     use managym::{
         agent::action::{Action, ActionSpaceKind},
-        flow::combat::AttackTarget,
+        flow::{combat::AttackTarget, turn::StepKind},
         state::{
             card::{Restriction, StaticAbility, StaticRestriction, StaticScope},
             effect::Modification,
@@ -2476,6 +2476,73 @@ mod archangel_of_tithes {
         attack_with(&mut s, archangel);
         s.advance_to_active_step(0, managym::flow::turn::StepKind::CombatDamage);
         assert!(blocked_by(&s, archangel).is_empty());
+    }
+
+    /// The tax applies to every block while Archangel attacks (CR 509.1c),
+    /// not only blocks of Archangel: a Bear Cub blocking a different
+    /// attacker is offered that block only with {1} to pay.
+    #[test]
+    fn archangel_of_tithes_taxes_a_block_of_a_different_attacker() {
+        for (plains, offered) in [(0, false), (1, true)] {
+            let mut s = board();
+            for _ in 0..plains {
+                s.force_permanent_on_battlefield(1, "Plains");
+            }
+            creature(&mut s, 1, "Bear Cub");
+            let archangel = creature(&mut s, 0, ARCHANGEL);
+            let ogre = creature(&mut s, 0, "Gray Ogre");
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with_group(&mut s, &[archangel, ogre]);
+            pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+            assert_eq!(
+                block_offers(&s).contains(&Some(ogre)),
+                offered,
+                "{plains} mana: blocking the Ogre offered = {offered}"
+            );
+        }
+    }
+
+    /// A blocking mana creature pays its own {1} block tax by tapping for
+    /// mana; a Bear Cub with no mana source cannot.
+    #[test]
+    fn archangel_of_tithes_lets_a_mana_creature_pay_its_own_block_tax() {
+        for (blocker, offered) in [("Llanowar Elves", true), ("Bear Cub", false)] {
+            let mut s = board();
+            creature(&mut s, 1, blocker);
+            let archangel = creature(&mut s, 0, ARCHANGEL);
+            let ogre = creature(&mut s, 0, "Gray Ogre");
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with_group(&mut s, &[archangel, ogre]);
+            pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+            assert_eq!(
+                block_offers(&s).contains(&Some(ogre)),
+                offered,
+                "{blocker} blocking the Ogre offered = {offered}"
+            );
+        }
+    }
+
+    /// Two attacking Archangels each tax a block {1}: a lone blocker needs
+    /// {2} (CR 509.1c, 117.7).
+    #[test]
+    fn archangel_of_tithes_taxes_stack_across_two_attacking_archangels() {
+        for (plains, offered) in [(1, false), (2, true)] {
+            let mut s = board();
+            for _ in 0..plains {
+                s.force_permanent_on_battlefield(1, "Plains");
+            }
+            s.force_permanent_on_battlefield(1, "Wind Drake");
+            let first = creature(&mut s, 0, ARCHANGEL);
+            let second = creature(&mut s, 0, ARCHANGEL);
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with_group(&mut s, &[first, second]);
+            pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+            assert_eq!(
+                block_offers(&s).contains(&Some(first)),
+                offered,
+                "{plains} mana against two Archangels: block offered = {offered}"
+            );
+        }
     }
 
     /// A Archangel that isn't attacking taxes no block.
