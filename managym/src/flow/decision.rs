@@ -7741,6 +7741,25 @@ mod learn_tests {
     }
 
     #[test]
+    fn outside_game_reference_is_private_before_reveal() {
+        let game = game(&[("Firebending Lesson", 1)]);
+        let card = game.state.players[0].sideboard[0];
+        let object = game.state.object_of(card);
+        let owner = game
+            .view_for_seat(PlayerId(0))
+            .live_reference(object)
+            .unwrap();
+        assert_eq!(
+            owner.object,
+            Some(game.state.cards[card].public_id.0 as i32)
+        );
+        assert_eq!(owner.definition, Some(game.state.cards[card].definition.0));
+        let opponent = game.view_for_seat(PlayerId(1));
+        assert_eq!(opponent.live_reference(object), None);
+        assert_eq!(opponent.reference(object), Default::default());
+    }
+
+    #[test]
     fn learn_retrieves_each_supported_lesson_without_drawing_or_allocating() {
         for name in [
             "Firebending Lesson",

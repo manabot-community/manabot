@@ -3721,7 +3721,7 @@ impl Observation {
             Action::PayLifeToAddMana { .. } => SmallVec::new(),
             Action::ChooseTrigger { .. } => trigger
                 .and_then(|t| t.source_ref())
-                .and_then(|object| visible.reference(object).object)
+                .and_then(|object| visible.live_reference(object)?.object)
                 .map(|id| smallvec![PublicId(id as u32)])
                 .unwrap_or_default(),
             Action::PlayLand { object, .. } | Action::CastSpell { object, .. }
@@ -5023,7 +5023,13 @@ impl View<'_> {
                     Decision::SelectObjects {
                         from: Some(domain), ..
                     } if !domain.whole_zones().is_empty() => {
-                        domain.whole_zone_objects(game).collect()
+                        // Face-down exiled cards stay hidden from a whole-zone
+                        // choice (CR 406.3); the Exile pass reveals those the
+                        // viewer may look at.
+                        domain
+                            .whole_zone_objects(game)
+                            .filter(|&object_id| !game.is_face_down_in_exile(object_id))
+                            .collect()
                     }
                     // A search of the library and outside the game (CR 400.11)
                     // pools both; the library cards in it are as visible to the

@@ -584,6 +584,15 @@ impl PermanentLkiLog {
         });
     }
 
+    /// Ordinary departures need no snapshot. Skip the history lookup when
+    /// no departed object still has extra copiable values.
+    pub fn retained_form(&self, object: ObjectId) -> Option<&CopiableValues> {
+        if self.indexes.forms.is_empty() {
+            return None;
+        }
+        self.get(object)?.copiable.as_deref()
+    }
+
     pub fn get(&self, object: ObjectId) -> Option<&PermanentLki> {
         self.by_object.get(&object)
     }

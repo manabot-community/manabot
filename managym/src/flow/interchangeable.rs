@@ -2022,6 +2022,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             face,
             entry_copy: _,
             attached_to,
+            attach_choice: _,
             attack_target,
             enters_attacking: _,
             blocked_attacker,

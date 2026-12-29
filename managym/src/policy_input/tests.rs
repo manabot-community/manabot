@@ -15686,3 +15686,133 @@ fn lumbering_laundry_look_shows_the_face_down_creature_until_cleanup() {
         "the hidden face-down card is resampled after cleanup"
     );
 }
+
+/// CR 406.3: while Binding Negotiation's look-at-and-select is pending, the
+/// opponent's face-down exiled card is offered to nobody and shown only to its
+/// owner, in `Observation` and `PolicyInput` (both layouts); the face-up exiled
+/// card is public and selectable.
+#[test]
+fn binding_negotiation_keeps_a_face_down_exile_private_to_its_owner() {
+    let [caster, owner] = [PlayerId(0), PlayerId(1)];
+    let mut game = priority_fixture(&["Binding Negotiation", "Hill Giant", "Gray Ogre", "Forest"]);
+    hand_card(&mut game, caster, "Binding Negotiation");
+    hand_card(&mut game, owner, "Forest");
+    let [up, down] = ["Hill Giant", "Gray Ogre"].map(|name| {
+        let card = hand_card(&mut game, owner, name);
+        crate::flow::scenario::exile_card(&mut game, card, name == "Gray Ogre")
+    });
+    game.let_look_at_face_down(
+        down,
+        FaceDownViewer::Player(owner),
+        None,
+        Default::default(),
+    );
+    let definitions = [up, down].map(|card| game.state[card].definition_id.0);
+    *game.state.mana_pool_mut(caster) = Mana::parse("1B").into();
+    game.scenario_refresh_priority().unwrap();
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Player(p), .. } if *p == owner),
+    );
+    step_offer(&mut game, pass_priority);
+    step_offer(&mut game, pass_priority);
+
+    let offered = &game.action_space().unwrap().actions;
+    assert!(offered
+        .iter()
+        .any(|a| matches!(a, Action::SelectCard { object, .. } if *object == up)));
+    assert!(!offered
+        .iter()
+        .any(|a| matches!(a, Action::SelectCard { object, .. } if *object == down)));
+
+    check_projections(&game, |obs, input| {
+        let exile = zone_definitions(input, ZoneType::Exile);
+        if input.viewer == owner {
+            assert!(exile.contains(&definitions[1]), "owner sees its own card");
+        } else {
+            assert!(!exile.contains(&definitions[1]), "caster must not see it");
+            assert!(obs
+                .opponent_cards
+                .iter()
+                .all(|c| c.registry_key as u32 != definitions[1]));
+        }
+        assert!(exile.contains(&definitions[0]), "face-up card is public");
+    });
+    let mut open = game.fork_unobserved();
+    open.state.disclosure = DecklistDisclosure::Open;
+    for viewer in [caster, owner] {
+        check_sampled_views(&open, viewer);
+    }
+}
+
+/// While One Last Job's Equipment waits to pick a host (`AttachOnEntry`), the
+/// choice belongs to the caster alone: every projection stays consistent for
+/// both seats, the opponent is offered nothing, and forks and sampled worlds
+/// see the same view.
+#[test]
+fn one_last_job_attach_choice_is_acting_seat_only_and_fork_stable() {
+    let [caster, other] = [PlayerId(0), PlayerId(1)];
+    let mut game = priority_fixture(&["One Last Job", "Bonesplitter", "Gray Ogre", "Bear Cub"]);
+    hand_card(&mut game, caster, "One Last Job");
+    let gear = hand_card(&mut game, caster, "Bonesplitter");
+    game.move_object(gear, ZoneType::Graveyard);
+    for name in ["Gray Ogre", "Bear Cub"] {
+        hand_card(&mut game, caster, name);
+        game.scenario_force_battlefield(caster, name, true).unwrap();
+    }
+    *game.state.mana_pool_mut(caster) = Mana::parse("3W").into();
+    game.scenario_refresh_priority().unwrap();
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+    step_offer(&mut game, |a| {
+        matches!(a, Action::ChooseMode { mode: 2, .. })
+    });
+    if game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::Decline { .. }))
+    {
+        step_offer(&mut game, |a| matches!(a, Action::Decline { .. }));
+    }
+    step_offer(&mut game, |a| {
+        matches!(
+            a,
+            Action::ChooseTarget {
+                target: Target::GraveyardCard(_),
+                ..
+            }
+        )
+    });
+    step_offer(&mut game, pass_priority);
+    step_offer(&mut game, pass_priority);
+
+    let space = game.action_space().unwrap();
+    assert_eq!(space.player, Some(caster));
+    assert_eq!(space.actions.len(), 2);
+    assert!(space.actions.iter().all(|a| matches!(
+        a,
+        Action::ChooseTarget {
+            target: Target::Permanent(_),
+            ..
+        }
+    )));
+
+    check_projections(&game, |_, input| {
+        if input.viewer == other {
+            assert_eq!(offers(input).count(), 0, "waiting seat is offered nothing");
+        } else {
+            assert_eq!(offers(input).count(), 2);
+        }
+    });
+    let branch = game.fork_unobserved();
+    for viewer in [caster, other] {
+        assert_same_view(&game, &branch, viewer);
+    }
+    let mut open = game.fork_unobserved();
+    open.state.disclosure = DecklistDisclosure::Open;
+    for viewer in [caster, other] {
+        check_sampled_views(&open, viewer);
+    }
+}
