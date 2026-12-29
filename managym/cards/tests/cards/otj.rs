@@ -4100,3 +4100,46 @@ fn abraded_bluffs_pays_real_red_and_white_costs() {
         let _ = bluffs;
     }
 }
+
+/// Arid Archway with no other land returns itself (CR 603.4: it is the only
+/// legal choice) and does not surveil, since it is not "another" Desert.
+#[test]
+fn arid_archway_as_the_sole_land_returns_itself_without_surveilling() {
+    let mut s = five_color_unfunded_setup(&["Arid Archway"]);
+    let archway = crate::support::inspect::library_card(&s, 0, "Arid Archway");
+    crate::support::game::move_card(&mut s, archway, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    while s.action_space().kind == ActionSpaceKind::Priority
+        && !s.game().state.stack_objects.is_empty()
+    {
+        s.pass_priority();
+    }
+    if s.action_space().kind != ActionSpaceKind::Priority {
+        let me = now(&s, archway);
+        select_card(&mut s, me);
+    }
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, archway)), Some(ZoneType::Hand));
+    assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+}
+
+/// Bandit's Haul taps for any color to pay a real cost, and refuses its draw
+/// ability with fewer than two loot counters.
+#[test]
+fn bandit_s_haul_pays_real_costs_and_refuses_draw_with_one_counter() {
+    use crate::support::{game::set_counters, inspect::can_activate};
+    use managym::state::permanent::CounterKind::Loot;
+    let mut s = five_color_unfunded_setup(&["Bandit's Haul", "Shock"]);
+    let haul = s.force_permanent_on_battlefield(0, "Bandit's Haul");
+    let id = force_new_card_in_hand(&mut s, 0, "Shock");
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(castable(&mut s, id), "Haul taps for {{R}}");
+    for n in [0, 1] {
+        set_counters(&mut s, haul, Loot, n);
+        s.set_player_mana_pool(0, "2");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_activate(&s, haul), "{n} loot counters cannot draw");
+    }
+}
