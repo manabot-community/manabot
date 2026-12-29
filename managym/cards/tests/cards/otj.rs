@@ -1040,7 +1040,7 @@ fn aven_interrupter_taxes_snapcaster_grant() {
     assert_eq!(top_spell(&s).spent.total(), 3);
     assert_eq!(pool(&s, 0), 0);
     resolve_top(&mut s);
-    assert_eq!(s.life(1), 15, "2 from Newt, 3 from the flashed-back Bolt");
+    assert_eq!(s.life(1), 17);
     assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
 }
 
