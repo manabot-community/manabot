@@ -13038,3 +13038,91 @@ mod part_two_witnesses {
         assert!(!c.types.is_creature() && c.types.is_land());
     }
 }
+
+/// Creatures part 4 of 4 (slice 1): printed stats and the simplest enter,
+/// attack and death triggers.
+mod creatures_part_four {
+    use super::*;
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{attack_with_group, bolt},
+    };
+
+    #[test]
+    fn slice_one_creatures_have_their_printed_stats() {
+        let cards: [(&str, i32, i32); 18] = [
+            ("Rubblebelt Maverick", 1, 1),
+            ("Rune-Brand Juggler", 2, 2),
+            ("Sample Collector", 2, 3),
+            ("Sanctuary Wall", 0, 4),
+            ("Sanguine Savior", 2, 1),
+            ("Sanitation Automaton", 2, 1),
+            ("Seasoned Consultant", 1, 3),
+            ("Shady Informant", 4, 2),
+            ("Slimy Dualleech", 2, 4),
+            ("Snarling Gorehound", 1, 1),
+            ("Topiary Panther", 6, 5),
+            ("Trostani, Three Whispers", 4, 4),
+            ("Undercity Eliminator", 3, 3),
+            ("Undercover Crocodelf", 5, 5),
+            ("Unscrupulous Agent", 1, 1),
+            ("Vengeful Creeper", 5, 5),
+            ("Vengeful Tracker", 2, 2),
+            ("Vitu-Ghazi Inspector", 1, 3),
+        ];
+        let names: Vec<&str> = cards.iter().map(|c| c.0).collect();
+        let mut s = five_color_setup(&names);
+        for (name, power, toughness) in cards {
+            let id = s.force_permanent_on_battlefield(0, name);
+            assert_eq!(
+                s.game().characteristics(id).pt(),
+                (power, toughness),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn sanitation_automaton_surveils_one_on_entry() {
+        let mut s = five_color_setup(&["Sanitation Automaton"]);
+        let id = crate::support::inspect::library_card(&s, 0, "Sanitation Automaton");
+        move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    }
+
+    /// Seasoned Consultant gets +2/+0 only when three or more creatures attack.
+    #[test]
+    fn seasoned_consultant_needs_three_attackers() {
+        for (extra, expected) in [(1usize, (1, 3)), (2, (3, 3))] {
+            let mut s = five_color_setup(&["Seasoned Consultant", "Gray Ogre", "Hill Giant"]);
+            let consultant = s.force_permanent_on_battlefield(0, "Seasoned Consultant");
+            let mut attackers = vec![consultant];
+            for name in ["Gray Ogre", "Hill Giant"].into_iter().take(extra) {
+                attackers.push(s.force_permanent_on_battlefield(0, name));
+            }
+            for &a in &attackers {
+                clear_summoning_sickness(&mut s, a);
+            }
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with_group(&mut s, &attackers);
+            settle(&mut s);
+            assert_eq!(
+                s.game().characteristics(consultant).pt(),
+                expected,
+                "{extra}"
+            );
+        }
+    }
+
+    /// Shady Informant deals 2 damage to any target when it dies.
+    #[test]
+    fn shady_informant_deals_two_when_it_dies() {
+        let mut s = five_color_setup(&["Shady Informant", "Lightning Bolt"]);
+        let informant = s.force_permanent_on_battlefield(0, "Shady Informant");
+        bolt(&mut s, informant);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        s.assert_life(1, 18);
+    }
+}
