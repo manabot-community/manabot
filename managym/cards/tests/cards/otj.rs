@@ -6695,6 +6695,80 @@ fn claim_jumper_does_nothing_without_an_opponent_ahead_on_lands() {
     assert_eq!(zone_of(&s, plains), Some(ZoneType::Library));
 }
 
+fn count_basic_lands(s: &Scenario) -> usize {
+    ["Plains", "Island", "Swamp", "Mountain", "Forest"]
+        .iter()
+        .map(|n| s.battlefield_permanents_named(0, n).len())
+        .sum()
+}
+
+/// Claim Jumper: the search repeats once only while an opponent still has more lands (ruling bad138352f46).
+#[test]
+fn claim_jumper_repeats_the_search_only_while_an_opponent_stays_ahead() {
+    let fetched = |opponent_lands: usize| {
+        let mut s = five_color_unfunded_setup(&[
+            "Claim Jumper",
+            "Plains",
+            "Island",
+            "Swamp",
+            "Mountain",
+            "Forest",
+        ]);
+        for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"]
+            .iter()
+            .cycle()
+            .take(opponent_lands)
+        {
+            s.force_permanent_on_battlefield(1, land);
+        }
+        for _ in 0..3 {
+            s.force_permanent_on_battlefield(0, "Island");
+        }
+        let plains = crate::support::game::pin_library_top(&mut s, 0, &["Plains", "Plains"]);
+        crate::support::game::move_from_library(&mut s, 0, "Claim Jumper", ZoneType::Battlefield);
+        accept_everything(&mut s);
+        plains
+            .iter()
+            .filter(|p| zone_of(&s, **p) == Some(ZoneType::Battlefield))
+            .count()
+    };
+    assert_eq!(fetched(5), 2);
+    assert_eq!(fetched(4), 1);
+}
+
+/// Bonny Pall: the attack trigger's land drop ignores the land play for the turn (ruling c47fb5a1e8c8).
+#[test]
+fn bonny_pall_puts_a_land_onto_the_battlefield_after_the_land_drop_is_used() {
+    let mut s = five_color_setup(&["Bonny Pall, Clearcutter", "Forest"]);
+    let bonny = s.force_permanent_on_battlefield(0, "Bonny Pall, Clearcutter");
+    clear_summoning_sickness(&mut s, bonny);
+    s.advance_to_active_step(0, StepKind::Main);
+    let card = move_to_hand(&mut s, "Forest");
+    choose(
+        &mut s,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == card),
+    );
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.turn.lands_played,
+        1,
+        "the land drop is spent"
+    );
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, bonny);
+    resolve_top(&mut s);
+    let lands = count_basic_lands(&s);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut s);
+    let after = count_basic_lands(&s);
+    assert_eq!(
+        after,
+        lands + 1,
+        "the trigger put a land onto the battlefield"
+    );
+    assert_eq!(s.game().state.turn.lands_played, 1, "no land play was used");
+}
+
 /// Bristlepack Sentry: raising its own power to 4 lets it attack (ruling f7e2cb).
 #[test]
 fn bristlepack_sentry_attacks_when_it_pumps_itself_to_power_four() {
