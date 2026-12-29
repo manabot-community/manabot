@@ -14542,6 +14542,26 @@ mod creatures_part_four {
         }
     }
 
+    /// Seasoned Consultant's trigger still resolves for +2/+0 when an
+    /// attacker dies in response (ruling 883adba3c49b).
+    #[test]
+    fn seasoned_consultant_still_pumps_when_an_attacker_dies_in_response() {
+        let mut s = five_color_setup(&["Seasoned Consultant", "Gray Ogre", "Hill Giant", "Lightning Bolt"]);
+        let consultant = s.force_permanent_on_battlefield(0, "Seasoned Consultant");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let attackers = [consultant, ogre, giant];
+        for a in attackers {
+            clear_summoning_sickness(&mut s, a);
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &attackers);
+        bolt(&mut s, ogre);
+        assert!(s.game().state.permanents[ogre].is_none());
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(consultant).pt(), (3, 3));
+    }
+
     /// Shady Informant deals 2 damage to any target when it dies.
     #[test]
     fn shady_informant_deals_two_when_it_dies() {
