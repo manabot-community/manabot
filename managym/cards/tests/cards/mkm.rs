@@ -15625,6 +15625,29 @@ mod yarus_and_vannifar {
         assert_eq!(counters_of(&s, sentry, CounterKind::PlusOnePlusOne), 1);
     }
 
+    /// Ruling 77130bb0d87a: Yarus dying with face-down creatures triggers once
+    /// for each of them, so both return face up.
+    #[test]
+    fn yarus_dying_with_face_down_creatures_returns_each() {
+        let mut s = board(&[
+            "Yarus, Roar of the Old Gods",
+            "Hill Giant",
+            "Gray Ogre",
+            "Day of Judgment",
+        ]);
+        s.force_permanent_on_battlefield(0, "Yarus, Roar of the Old Gods");
+        cloak(&mut s, "Hill Giant");
+        cloak(&mut s, "Gray Ogre");
+        s.set_player_mana_pool(0, "2WW");
+        crate::support::play::cast_owned(&mut s, "Day of Judgment");
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Yarus, Roar of the Old Gods")
+            .is_empty());
+        assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    }
+
     /// A cloaked instant is not a permanent card: it stays in the graveyard.
     #[test]
     fn yarus_leaves_a_non_permanent_card_in_the_graveyard() {
