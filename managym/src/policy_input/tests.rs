@@ -15703,3 +15703,73 @@ fn binding_negotiation_keeps_a_face_down_exile_private_to_its_owner() {
         check_sampled_views(&open, viewer);
     }
 }
+
+/// While One Last Job's Equipment waits to pick a host (`AttachOnEntry`), the
+/// choice belongs to the caster alone: every projection stays consistent for
+/// both seats, the opponent is offered nothing, and forks and sampled worlds
+/// see the same view.
+#[test]
+fn one_last_job_attach_choice_is_acting_seat_only_and_fork_stable() {
+    let [caster, other] = [PlayerId(0), PlayerId(1)];
+    let mut game = priority_fixture(&["One Last Job", "Bonesplitter", "Gray Ogre", "Bear Cub"]);
+    hand_card(&mut game, caster, "One Last Job");
+    let gear = hand_card(&mut game, caster, "Bonesplitter");
+    game.move_object(gear, ZoneType::Graveyard);
+    for name in ["Gray Ogre", "Bear Cub"] {
+        hand_card(&mut game, caster, name);
+        game.scenario_force_battlefield(caster, name, true).unwrap();
+    }
+    *game.state.mana_pool_mut(caster) = Mana::parse("3W").into();
+    game.scenario_refresh_priority().unwrap();
+    let is_host = |a: &Action| {
+        matches!(
+            a,
+            Action::ChooseTarget {
+                target: Target::Permanent(_),
+                ..
+            }
+        )
+    };
+    for _ in 0..24 {
+        let actions = game.action_space().unwrap().actions.clone();
+        if actions.iter().any(is_host) {
+            break;
+        }
+        let slot = actions
+            .iter()
+            .position(|a| matches!(a, Action::CastSpell { .. }))
+            .or_else(|| {
+                actions
+                    .iter()
+                    .position(|a| matches!(a, Action::ChooseMode { mode: 2, .. }))
+            })
+            .or_else(|| {
+                actions
+                    .iter()
+                    .position(|a| matches!(a, Action::ChooseTarget { .. }))
+            })
+            .or_else(|| actions.iter().position(pass_priority))
+            .unwrap_or(0);
+        game.step(slot).unwrap();
+    }
+    let space = game.action_space().unwrap();
+    assert_eq!(space.player, Some(caster));
+    assert!(space.actions.iter().filter(|a| is_host(a)).count() >= 2);
+
+    check_projections(&game, |_, input| {
+        if input.viewer == other {
+            assert_eq!(offers(input).count(), 0, "waiting seat is offered nothing");
+        } else {
+            assert!(offers(input).count() >= 2);
+        }
+    });
+    let branch = game.fork_unobserved();
+    for viewer in [caster, other] {
+        assert_same_view(&game, &branch, viewer);
+    }
+    let mut open = game.fork_unobserved();
+    open.state.disclosure = DecklistDisclosure::Open;
+    for viewer in [caster, other] {
+        check_sampled_views(&open, viewer);
+    }
+}
