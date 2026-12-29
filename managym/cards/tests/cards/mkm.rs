@@ -13461,6 +13461,24 @@ mod creatures_part_four {
         }
     }
 
+    /// Wispdrinker Vampire's grant locks in the creatures present as it
+    /// resolves; later entrants gain nothing (ruling 7fdc903844c0).
+    #[test]
+    fn wispdrinker_vampire_grant_skips_later_entrants() {
+        use managym::state::card::Keyword;
+        let mut s = five_color_setup(&["Wispdrinker Vampire", "Gray Ogre"]);
+        let vampire = s.force_permanent_on_battlefield(0, "Wispdrinker Vampire");
+        s.advance_to_active_step(0, StepKind::Main);
+        s.set_player_mana_pool(0, "5WB");
+        activate(&mut s, vampire, 0);
+        settle(&mut s);
+        enters(&mut s, 0, "Gray Ogre");
+        let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+        let k = s.game().characteristics(ogre).keywords;
+        assert!(!k.has(Keyword::Deathtouch));
+        assert!(!k.has(Keyword::Lifelink));
+    }
+
     /// Sharp-Eyed Rookie counts a creature with greater power or toughness
     /// only (rulings: neither stat greater means no trigger).
     #[test]
