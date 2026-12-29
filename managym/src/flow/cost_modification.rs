@@ -11,7 +11,7 @@ use crate::state::{
     cost_modification::{
         CastOrigin, CostChange, CostModification, CostSubject, CostTarget, ManaAmount,
     },
-    effect::{ContinuousEffect, Modification, SpellCostRecord},
+    effect::{ContinuousEffect, Modification, PlayerEffectRecord, SpellCostRecord},
     game_object::{ObjectId, PermanentId, PlayerId, Target, Timestamp},
     mana::{ManaCost, ManaSpending},
     permanent::CounterKind,
@@ -884,12 +884,17 @@ impl Game {
             .filter_map(|rule| {
                 grant(&rule.modification, Asker::Source(rule.source)).filter(|_| rule.applies(self))
             });
-        let effects = self.player_effects(player).filter_map(|effect| {
-            grant(
-                &effect.modification,
-                Asker::if_present(effect.source_object),
-            )
-        });
+        let effects = effects
+            .has_player_effect(player, PlayerEffectRecord::Spending)
+            .then(|| self.player_effects(player))
+            .into_iter()
+            .flatten()
+            .filter_map(|effect| {
+                grant(
+                    &effect.modification,
+                    Asker::if_present(effect.source_object),
+                )
+            });
         let spending = statics.chain(effects).chain(route_spending).max();
         // When mana is forbidden, preserve the original pips for convoke.
         let Some(spending) = spending.filter(|_| cost.purpose.allows_mana()) else {

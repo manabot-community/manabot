@@ -1447,6 +1447,7 @@ pub enum SpellCostRecord {
     ManaReduction = 4,
     OneShot = 8,
     FaceDownGenericReduction = 16,
+    ReadsCastMove = 32,
 }
 
 impl SpellCostRecord {
@@ -1479,7 +1480,40 @@ impl SpellCostRecord {
             } => Self::ManaReduction as u8,
             CostChange::Alternative(_) | CostChange::Loyalty(_) | CostChange::IncreaseLife(_) => 0,
         };
-        price | one_shot
+        // Only these inputs can make CostModification::reads_cast_move true.
+        let reads = modifier.condition.is_some()
+            || !matches!(modifier.amount(), None | Some(EffectValue::Fixed(_)));
+        price | one_shot | if reads { Self::ReadsCastMove as u8 } else { 0 }
+    }
+}
+
+/// Player records queried repeatedly while enumerating casts and payments.
+#[derive(Clone, Copy)]
+pub enum PlayerEffectRecord {
+    Spending = 1,
+    PayLifeForMana = 2,
+    LifeTotalCantChange = 4,
+    ExileLibraryInsteadOfPayLife = 8,
+    NextCreatureCastFlash = 16,
+    NextSpellFree = 32,
+    CantPlayFromHand = 64,
+}
+
+impl PlayerEffectRecord {
+    fn bits(modification: &Modification) -> u8 {
+        let kind = match modification {
+            Modification::SpendAnyManaToCast(_) | Modification::SpendAnyColorToCast(_) => {
+                Self::Spending
+            }
+            Modification::PayLifeForMana(_) => Self::PayLifeForMana,
+            Modification::LifeTotalCantChange => Self::LifeTotalCantChange,
+            Modification::ExileLibraryInsteadOfPayLife => Self::ExileLibraryInsteadOfPayLife,
+            Modification::NextCreatureCastFlash => Self::NextCreatureCastFlash,
+            Modification::NextSpellFree(_) => Self::NextSpellFree,
+            Modification::CantPlayFromHand => Self::CantPlayFromHand,
+            _ => return 0,
+        };
+        kind as u8
     }
 }
 
@@ -1504,6 +1538,7 @@ struct EffectRecordsInner {
     next_spell: [Vec<usize>; 2],
     /// Common battlefield reads skip the object index when these records are absent.
     restriction_bits: u32,
+    player_effect_bits: [u8; 2],
     spell_cost_bits: [u8; 2],
     has_additional_trigger: bool,
     has_copy: bool,
@@ -1544,6 +1579,7 @@ impl EffectRecordsInner {
     /// Fold one record into the summary bits that let common reads skip the table.
     fn summarize(&mut self, record: &ContinuousEffect) {
         if let Affected::Player(player) = record.affected {
+            self.player_effect_bits[player.0] |= PlayerEffectRecord::bits(&record.modification);
             self.spell_cost_bits[player.0] |= SpellCostRecord::bits(&record.modification);
         }
         match record.modification {
@@ -1602,6 +1638,7 @@ impl EffectRecordsInner {
         self.next_spell.iter_mut().for_each(reindex);
         let records = std::mem::take(&mut self.records);
         self.restriction_bits = 0;
+        self.player_effect_bits = [0; 2];
         self.spell_cost_bits = [0; 2];
         self.has_additional_trigger = false;
         self.has_copy = false;
@@ -1879,6 +1916,12 @@ impl EffectRecords {
         self.inner.is_none()
     }
 
+    pub fn has_player_effect(&self, player: PlayerId, kind: PlayerEffectRecord) -> bool {
+        self.inner
+            .as_ref()
+            .is_some_and(|inner| inner.player_effect_bits[player.0] & kind as u8 != 0)
+    }
+
     pub fn has_spell_cost(&self, player: PlayerId, kind: SpellCostRecord) -> bool {
         self.inner
             .as_ref()
@@ -1886,9 +1929,9 @@ impl EffectRecords {
     }
 
     pub fn has_spell_costs(&self, player: PlayerId) -> bool {
-        self.inner
-            .as_ref()
-            .is_some_and(|inner| inner.spell_cost_bits[player.0] != 0)
+        self.inner.as_ref().is_some_and(|inner| {
+            inner.spell_cost_bits[player.0] & !(SpellCostRecord::ReadsCastMove as u8) != 0
+        })
     }
 
     /// Whether any record carries this kind of restriction.
@@ -2062,6 +2105,23 @@ mod effect_records_tests {
             duration,
             source_object: None,
         }
+    }
+
+    #[test]
+    fn expiring_player_effects_preserves_other_seats_and_forks() {
+        let mut effects = EffectRecords::default();
+        for player in [PlayerId(0), PlayerId(1)] {
+            effects.push(ContinuousEffect {
+                modification: Modification::LifeTotalCantChange,
+                ..record(Affected::Player(player), EffectDuration::EndOfTurn)
+            });
+        }
+        let original = effects.clone();
+        effects.retain(|effect| effect.affected == Affected::Player(PlayerId(1)));
+        let lock = PlayerEffectRecord::LifeTotalCantChange;
+        assert!(original.has_player_effect(PlayerId(0), lock));
+        assert!(!effects.has_player_effect(PlayerId(0), lock));
+        assert!(effects.has_player_effect(PlayerId(1), lock));
     }
 
     #[test]
