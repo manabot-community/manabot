@@ -4261,6 +4261,39 @@ mod enchantments_and_flips {
         assert_eq!((c.power, c.toughness), (1, 1));
     }
 
+    /// Ruling ffcfa791c0fd: an X spell copied onto a permanent has X = 0 there.
+    #[test]
+    fn the_myriad_pools_copy_of_an_x_spell_has_x_zero_on_the_battlefield() {
+        let mut s = crate::support::game::five_color_unfunded_setup(&[
+            "The Everflowing Well",
+            "Stonecoil Serpent",
+            "Gray Ogre",
+        ]);
+        let pools = s.force_permanent_on_battlefield(0, "The Everflowing Well");
+        let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        // A counter keeps the 0/0 Serpent copy alive to be inspected.
+        crate::support::game::set_counters(
+            &mut s,
+            ogre,
+            managym::state::permanent::CounterKind::PlusOnePlusOne,
+            1,
+        );
+        s.game_mut()
+            .transform_permanent(pools, managym::flow::zones::TransformCause::Instruction);
+        crate::support::game::clear_summoning_sickness(&mut s, pools);
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Manual;
+        s.allow_priority_floats();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        tap_for_mana(&mut s, pools);
+        crate::support::play::cast(&mut s, "Stonecoil Serpent");
+        crate::support::play::choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        crate::support::play::resolve_top(&mut s);
+        let c = s.game().characteristics(ogre);
+        assert_eq!(c.name.as_ref() as &str, "Stonecoil Serpent");
+        assert_eq!(crate::support::inspect::observed(&s, ogre).mana_value(), 0);
+    }
+
     /// Ruling 1ec85c117707: existing non-copy effects (counters) keep applying.
     #[test]
     fn the_myriad_pools_copy_keeps_existing_counters() {
