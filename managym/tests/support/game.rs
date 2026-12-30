@@ -485,6 +485,23 @@ pub fn move_card(s: &mut Scenario, object: ObjectId, zone: ZoneType) -> ObjectId
     s.game_mut().move_object(object, zone)
 }
 
+/// Exile every library card of `player` except lands and the `keep` objects.
+pub fn keep_lands_and(s: &mut Scenario, player: usize, keep: &[ObjectId]) {
+    let keep: Vec<_> = keep.iter().map(|&object| now(s, object)).collect();
+    let doomed: Vec<_> = crate::inspect::library(s, player)
+        .into_iter()
+        .filter(|&object| {
+            !keep.contains(&object)
+                && !["Plains", "Island", "Swamp", "Mountain", "Forest"]
+                    .contains(&s.game().state[object].name.as_str())
+        })
+        .collect();
+    for object in doomed {
+        move_card(s, object, ZoneType::Exile);
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+}
+
 /// Move player `player`'s library copy of `name` to `zone` through the
 /// zone-change authority (firing any enter or leave triggers).
 pub fn move_from_library(s: &mut Scenario, player: usize, name: &str, zone: ZoneType) -> ObjectId {

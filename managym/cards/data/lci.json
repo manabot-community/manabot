@@ -2715,6 +2715,42 @@
     "text_box": "Equipped creature gets +1/+1.\nEquipped creature has deathtouch during your turn. Otherwise, it has reach.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)"
   },
   {
+    "key": "lci.hurl_into_history",
+    "scryfall_id": "5946463a-2240-4376-b6f5-fd6e3a9cc51c",
+    "name": "Hurl into History",
+    "mana_cost": "{3}{U}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Counter",
+        "what": {
+          "select": "Target",
+          "zones": ["Stack"],
+          "card_types_any": ["Artifact", "Creature"]
+        }
+      },
+      {
+        "effect": "ExileUntil",
+        "player": "You",
+        "until": {"Card": {"none_of": [{"card_type": "Land"}]}},
+        "max_mana_value": {"value": "Property", "of": "Target", "property": "ManaValue"},
+        "effects": [
+          {
+            "effect": "MayCast",
+            "from": {"Objects": "Selected"},
+            "mana_value": {
+              "TotalAtMost": {"value": "Property", "of": "Target", "property": "ManaValue"}
+            },
+            "cost": "WithoutPayingManaCost",
+            "if_none_cast": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+          },
+          {"effect": "Move", "library_end": "BottomRandom", "what": "Unselected", "to": "Library"}
+        ]
+      }
+    ],
+    "text_box": "Counter target artifact or creature spell. Discover X, where X is that spell's mana value. (Exile cards from the top of your library until you exile a nonland card with that mana value or less. Cast it without paying its mana cost or put it into your hand. Put the rest on the bottom in a random order.)"
+  },
+  {
     "key": "lci.idol_of_the_deep_king",
     "scryfall_id": "d1d8d8ef-c8b2-4e7c-89e4-b381dff20584",
     "name": "Idol of the Deep King",
@@ -6527,5 +6563,54 @@
       }
     ],
     "text_box": "Enchant artifact\nEnchanted artifact is a Golem creature with base power and toughness 5/4 in addition to its other types.\nWhen this Aura is put into a graveyard from the battlefield, discover 3."
+  },
+  {
+    "key": "lci.zoyowas_justice",
+    "scryfall_id": "04839717-d2f9-481d-9d13-e4038dbcbb0e",
+    "name": "Zoyowa's Justice",
+    "mana_cost": "{1}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Artifact", "Creature"],
+          "min_mana_value": 1
+        },
+        "to": "Library"
+      },
+      {
+        "effect": "ForPlayer",
+        "player": "TargetOwner",
+        "effects": [
+          {
+            "effect": "ExileUntil",
+            "player": "You",
+            "until": {"Card": {"none_of": [{"card_type": "Land"}]}},
+            "max_mana_value": {"value": "Property", "of": "Target", "property": "ManaValue"},
+            "effects": [
+              {
+                "effect": "MayCast",
+                "from": {"Objects": "Selected"},
+                "mana_value": {
+                  "TotalAtMost": {"value": "Property", "of": "Target", "property": "ManaValue"}
+                },
+                "cost": "WithoutPayingManaCost",
+                "if_none_cast": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+              },
+              {
+                "effect": "Move",
+                "library_end": "BottomRandom",
+                "what": "Unselected",
+                "to": "Library"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "The owner of target artifact or creature with mana value 1 or greater shuffles it into their library. Then that player discovers X, where X is its mana value. (They exile cards from the top of their library until they exile a nonland card with that mana value or less. They cast it without paying its mana cost or put it into their hand. They put the rest on the bottom in a random order.)"
   }
 ]
