@@ -855,9 +855,10 @@ def report() -> Report:
             "on the 9-Set Scene Champion"
         ),
         summary=(
-            "Not run: Colab returned HTTP 503 on every G4 and L4 assignment, so no "
-            "training happened ($0 spent). The 0h geo-fast u2500-ema parent anchor is "
-            "measured (TLA tactics 35/91, Value Lens ECE 6.91 pp, unseen card-role "
+            "Paused after a 10-minute solo G4 abort (~$0.21 spent of $15 cap, 0 "
+            "checkpoints): Colab then returned HTTP 503 across both G4 and L4 even "
+            "after a 20-min quiet cooldown. The 0h geo-fast u2500-ema parent anchor "
+            "is measured (TLA tactics 35/91, Value Lens ECE 6.91 pp, unseen card-role "
             "Macro-F1 0.769); in-loop Action-Effect JEPA and 3-bin WDL on "
             "actor_critic remain untested."
         ),
