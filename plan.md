@@ -413,3 +413,6 @@ Next pass: (1) write a new `mod ruling_witnesses` in lci.rs (and xln.rs for Grow
 
 ## Slice 5 pass 11 (done; commit "Add Deeproot simultaneous-tap witness...")
 Added Deeproot two-merfolk witness (passes) and appended 115 prefilled rows (96 tested, 18 out-of-scope, +Deeproot) to lci.jsonl. 54 rulings remain without status (list: `rulings_census.py --set lci --dump-missing`): Craft (Jewel, 16), Zoetic Glyph (4), Everflowing Well (7), Chimil (2), Tarrian's Journal (4), Skullspore (3), Twists (3), Spelunking (2), Volatile Fault (2), Grasping (3 minus lone-attacker), Growing Rites (3), Matzalantli (2), Belligerent, Millennium Calendar, Poetic Ingenuity, Song, Brass's. Each needs a witness, an existing-test link, or informational classification. Not yet run: rules_tests oracle_rulings, state_edit, mechanic_rulings, cr_citations.
+
+## Slice 5 pass 12 (done)
+Added Chimil counterable witness + ledger row (53 rulings left unclassified). Still to do: Craft (16), Everflowing Well (7), Zoetic Glyph (4), Tarrian's Journal (4), Skullspore (3), Twists (3 — existing tests listed in dump), Grasping (2), Growing Rites (3, xln.rs), Spelunking (2), Volatile Fault (2), Matzalantli (2), Chimil #2, singles. Reuse the `existing_tests` from `--dump-missing` for Twists. Checks (rules_tests oracle_rulings, state_edit, mechanic_rulings, cr_citations) not yet run.
