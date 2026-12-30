@@ -12262,6 +12262,30 @@ fn stingerback_terror_shrinks_with_each_card_in_hand() {
     assert_eq!(power_toughness(&s, terror), (5, 5));
 }
 
+/// Ruling dfd13ebabf80: damage marked earlier becomes lethal when later draws
+/// shrink toughness to the marked amount (CR 704.5g).
+#[test]
+fn stingerback_terror_dies_when_cards_drawn_make_marked_damage_lethal() {
+    let mut s = five_color_setup(&["Stingerback Terror", "Bear Cub", "Shock"]);
+    let terror = s.force_permanent_on_battlefield(0, "Stingerback Terror");
+    clear_hand(&mut s, 0);
+    s.game_mut().state.permanents[terror]
+        .as_mut()
+        .unwrap()
+        .damage = 4;
+    assert_eq!(power_toughness(&s, terror), (7, 7), "4 damage on a 7/7");
+    for _ in 0..3 {
+        in_hand(&mut s, 0, "Bear Cub");
+    }
+    in_hand(&mut s, 0, "Shock");
+    cast_shock_at_face(&mut s);
+    assert!(
+        s.battlefield_permanents_named(0, "Stingerback Terror")
+            .is_empty(),
+        "toughness 4 with 4 damage marked"
+    );
+}
+
 #[test]
 fn tomb_trawler_puts_a_graveyard_card_on_the_bottom() {
     let mut s = five_color_setup(&["Tomb Trawler", "Bear Cub"]);
