@@ -1,3 +1,5 @@
 Use fixed main 93ba240d4 as the baseline. HEAD equals the fresh fetch, so this measurement step has no separate implementation candidate. Compare each next slice here. The green revision lacks all five fixtures.
 
 For engine-implement use the specific engine performance rule for bounded release examples and the single-job Work instructions. Limit the first pass to coupled fixed outputs. The upfront obligations contain the full fee already.
+
+Pass 2a treats the pending cast as a plain mana-only bill. Produce all supply before departure so the proof never relies on a surviving grant. For faster debug iterations used --config profile.test.package.managym-engine.opt-level=0 with the normal cargo test --no-run command. Export RUST_MIN_STACK=16777216 before lockf for this unoptimized binary (default test thread stack overflowed, no contemporaneous Jetsam report). The normal optimized debug profile is also available.
