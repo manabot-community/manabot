@@ -4632,6 +4632,40 @@ fn fabrication_foundry_exiles_the_artifact_that_just_paid_its_mana() {
     assert_eq!(zone_of(&s, now(&s, jet)), Some(ZoneType::Battlefield));
 }
 
+/// CR 601.2g-h: a Treasure sacrificed for the Foundry's {W} cannot also be
+/// exiled for its X, so with only the Treasure to exile the ability is not
+/// offered, and with a Mox beside it only the Mox may be picked.
+#[test]
+fn fabrication_foundry_reserves_a_treasure_needed_for_its_mana() {
+    use crate::support::play::{activate, offers_ability};
+    let mut s = crate::support::game::five_color_unfunded_setup(&[
+        "Fabrication Foundry",
+        "Mox Jet",
+        "Sol Ring",
+    ]);
+    let foundry = s.force_permanent_on_battlefield(0, "Fabrication Foundry");
+    let treasure = s
+        .game_mut()
+        .create_token("token.treasure", managym::state::game_object::PlayerId(0))
+        .unwrap();
+    let treasure = s.game().state.permanents[treasure].as_ref().unwrap().object;
+    s.set_player_mana_pool(0, "2");
+    assert!(!offers_ability(&mut s, foundry, 1));
+    let jet = s.force_permanent_on_battlefield(0, "Mox Jet");
+    let jet = s.game().state.permanents[jet].as_ref().unwrap().object;
+    plant_in_graveyard(&mut s, 0, "Mox Jet");
+    assert!(offers_ability(&mut s, foundry, 1), "{:?}", s.action_space());
+    activate(&mut s, foundry, 1);
+    assert_eq!(offered_modes(&mut s), vec![0]);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+    let picks = selectable(&mut s);
+    assert!(
+        picks.contains(&jet) && !picks.contains(&treasure),
+        "{picks:?}"
+    );
+}
+
 /// With no source of {W} besides the Mox that is exiled for it and no pool,
 /// the Foundry is not offered.
 #[test]
@@ -4785,6 +4819,21 @@ mod craft {
         s.advance_to_step(managym::flow::turn::StepKind::BeginningOfCombat);
         s.set_player_mana_pool(0, "2R");
         assert!(!offers_ability(&mut s, idol, 0));
+    }
+
+    /// CR 601.2g-h: the only Treasure cannot be sacrificed for the Craft's
+    /// {R} and also be its material, so the ability is not offered.
+    #[test]
+    fn craft_does_not_offer_a_treasure_needed_for_its_mana() {
+        let mut s = crate::support::game::five_color_unfunded_setup(&DECK);
+        let idol = s.force_permanent_on_battlefield(0, "Idol of the Deep King");
+        s.game_mut()
+            .create_token("token.treasure", managym::state::game_object::PlayerId(0))
+            .unwrap();
+        s.set_player_mana_pool(0, "2");
+        assert!(!offers_ability(&mut s, idol, 0));
+        plant_in_graveyard(&mut s, 0, "Mox Jet");
+        assert!(offers_ability(&mut s, idol, 0));
     }
 
     /// Craft with Island: an Island card from the graveyard or an Island you

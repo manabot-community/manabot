@@ -6847,6 +6847,23 @@ impl Game {
         reservations: [Option<SourceReservation>; 2],
         selected_tap: Option<PermanentId>,
     ) -> bool {
+        // CR 601.2g-h. A permanent exiled as payment cannot also be
+        // sacrificed for the mana, so some choice must leave it payable.
+        if let Some(what) = payment.owed.iter().find_map(|component| match component {
+            CostComponent::Exile { what, .. } => Some(what),
+            _ => None,
+        }) {
+            return !self
+                .exile_payment_choices(player, payment, what, None)
+                .is_empty();
+        }
+        if payment
+            .owed
+            .iter()
+            .any(|component| matches!(component, CostComponent::ExileTotalManaValue { .. }))
+        {
+            return self.exile_total_payable(player, payment);
+        }
         let Some((how, cost, toward)) = payment.owed.iter().find_map(|component| match component {
             CostComponent::Sacrifice(cost, toward) => Some((How::Sacrificed, cost, *toward)),
             CostComponent::ReturnToHand(cost, toward) if !cost.predicate.requires_tapped() => {
@@ -7014,10 +7031,10 @@ impl Game {
 
     /// Hold the source and grantor costs before considering which other
     /// permanents can leave as payment (CR 601.2g-h).
-    fn departure_model<'a>(
+    fn departure_model<'a, A: Borrow<EffectiveActivation> + Clone>(
         &'a self,
         player: PlayerId,
-        payment: &'a Payment,
+        payment: &'a Payment<A>,
     ) -> Option<(PaymentModel<'a>, impl Fn(PermanentId) -> bool)> {
         let (mut model, reservations, _) =
             PaymentModel::for_announced(self, player, &payment.operation, payment.help_source())?;
@@ -7030,10 +7047,10 @@ impl Game {
 
     /// CR 601.2g-h. Reserving a departure never consumes a fixed tap.
     /// A payment using only those taps and the pool works for every exile.
-    fn fixed_mana_covers_exiles(
+    fn fixed_mana_covers_exiles<A: Borrow<EffectiveActivation> + Clone>(
         &self,
         player: PlayerId,
-        payment: &Payment,
+        payment: &Payment<A>,
         model: &PaymentModel<'_>,
     ) -> bool {
         if !matches!(
@@ -7058,10 +7075,10 @@ impl Game {
     /// The permanents a cost may exile that leave the mana payable. A
     /// permanent chosen for exile may tap for mana first but cannot also be
     /// sacrificed for it (CR 601.2g-h).
-    pub(super) fn exile_payment_choices(
+    pub(super) fn exile_payment_choices<A: Borrow<EffectiveActivation> + Clone>(
         &self,
         player: PlayerId,
-        payment: &Payment,
+        payment: &Payment<A>,
         what: &ObjectSelector,
         selected: Option<ObjectId>,
     ) -> Vec<ObjectId> {
@@ -7100,6 +7117,97 @@ impl Game {
             reserved()
         });
         candidates
+    }
+
+    /// CR 601.2g-h, 107.1c. Whether some set of permanents with the owed
+    /// total mana value (including `forced`, if given, and any already
+    /// chosen) can be exiled while the mana stays payable: an exiled
+    /// permanent may tap for mana first but cannot also be sacrificed for it.
+    pub(super) fn exile_total_leaves_mana<'a, A: Borrow<EffectiveActivation> + Clone>(
+        &'a self,
+        player: PlayerId,
+        payment: &'a Payment<A>,
+        candidates: &[(ObjectId, i64)],
+        forced: Option<ObjectId>,
+    ) -> bool {
+        let Some(CostComponent::ExileTotalManaValue { owed, selected, .. }) = payment.owed.first()
+        else {
+            return true;
+        };
+        let Some((model, competes)) = self.departure_model(player, payment) else {
+            return true;
+        };
+        let reserve =
+            |model: &PaymentModel<'a>, object: ObjectId| match self.state.permanent_of(object) {
+                Some(permanent) if competes(permanent) => model.reserving_sacrifice(permanent),
+                _ => model.clone(),
+            };
+        let mut start = model;
+        for &object in selected.iter() {
+            start = reserve(&start, object);
+        }
+        // Bound the subset search; larger boards fall back to the total alone.
+        if candidates.len() > 16 {
+            return true;
+        }
+        let payable = |model: &PaymentModel<'a>| {
+            self.announced_cost_payable(player, payment, model, [None; 2], None, 0)
+        };
+        #[allow(clippy::too_many_arguments)]
+        fn go<'a>(
+            candidates: &[(ObjectId, i64)],
+            forced: Option<ObjectId>,
+            reserve: &dyn Fn(&PaymentModel<'a>, ObjectId) -> PaymentModel<'a>,
+            payable: &dyn Fn(&PaymentModel<'a>) -> bool,
+            from: usize,
+            owed: i64,
+            forced_taken: bool,
+            any: bool,
+            model: &PaymentModel<'a>,
+        ) -> bool {
+            if owed == 0 && forced_taken && any && payable(model) {
+                return true;
+            }
+            (from..candidates.len()).any(|index| {
+                let (object, value) = candidates[index];
+                value <= owed && {
+                    let next = reserve(model, object);
+                    go(
+                        candidates,
+                        forced,
+                        reserve,
+                        payable,
+                        index + 1,
+                        owed - value,
+                        forced_taken || forced == Some(object),
+                        true,
+                        &next,
+                    )
+                }
+            })
+        }
+        go(
+            candidates,
+            forced,
+            &reserve,
+            &payable,
+            0,
+            *owed,
+            forced.is_none(),
+            !selected.is_empty(),
+            &start,
+        )
+    }
+
+    /// Whether the pending exile-by-total cost can complete with the mana
+    /// still payable.
+    fn exile_total_payable<A: Borrow<EffectiveActivation> + Clone>(
+        &self,
+        player: PlayerId,
+        payment: &Payment<A>,
+    ) -> bool {
+        let candidates = self.exile_total_candidates(player, payment);
+        self.exile_total_leaves_mana(player, payment, &candidates, None)
     }
 
     /// The sacrifices that leave a payable cost. Priority and the payment

@@ -5629,7 +5629,11 @@ impl Game {
 
     /// The permanents `payment`'s pending exile-by-total-mana-value cost may
     /// still choose, each with its mana value.
-    fn exile_total_candidates(&self, player: PlayerId, payment: &Payment) -> Vec<(ObjectId, i64)> {
+    pub(super) fn exile_total_candidates<A>(
+        &self,
+        player: PlayerId,
+        payment: &Payment<A>,
+    ) -> Vec<(ObjectId, i64)> {
         let Some(CostComponent::ExileTotalManaValue {
             predicate, another, ..
         }) = payment.owed.first()
@@ -5657,8 +5661,9 @@ impl Game {
         candidates
             .iter()
             .enumerate()
-            .filter(|&(index, &(_, value))| {
+            .filter(|&(index, &(object, value))| {
                 value <= *owed
+                    && self.exile_total_leaves_mana(player, payment, &candidates, Some(object))
                     && subset_sum_reachable(
                         candidates
                             .iter()
