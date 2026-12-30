@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+out=.lf/scratch/engine-subtypes
+"$out/native" sh "$out/profile"
+"$out/native" uv run --no-sync cargo build --locked --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml >"$out/states-build.log" 2>&1 || { tail -30 "$out/states-build.log"; exit 1; }
+"$out/native" /usr/bin/time -l managym/target/release/examples/bench_states jewel-craft locus-copy calendar-untap twists-explore cave-producers basic-producers tomb-permissions --sizes 4,8,16 >"$out/states.jsonl" 2>"$out/states.time"
+uv run --no-sync python "$out/compare.py" >"$out/comparison.log"
+tail -16 "$out/comparison.log"
+"$out/native" uv run --no-sync cargo fmt --manifest-path managym/Cargo.toml --all -- --check
+"$out/native" uv run --no-sync cargo test --locked --manifest-path managym/Cargo.toml -p managym-cards --test h_l --no-run >"$out/cards-build.log" 2>&1 || { tail -30 "$out/cards-build.log"; exit 1; }
+"$out/native" uv run --no-sync cargo test --locked --manifest-path managym/Cargo.toml -p managym-cards --test h_l -- the_tomb_of_aclazotz --test-threads 2

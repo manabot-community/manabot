@@ -7,4 +7,4 @@
 
 - Engine-measure preserves named static routes and the existing Tomb digest. A change to which Commands can be issued needs a separate rules decision. Use the archived counter build only for frequencies, and ordinary release binaries for every retired-instruction comparison.
 
-- Engine-implement treats the explicit performance comparison as the exception to the general no-release-build rule. Only the three named benchmark examples run in release. Use the same Mac's saved base and pre-change measurements, plus a retained copy of each ordinary pre-change binary for a local paired check.
+- Engine-implement treats the explicit performance comparison as the exception to the general no-release-build rule. Only the three named benchmark examples run in release. Pass 2 uses fresh base, retained pre-change and updated binaries in that order and the reverse, so both comparisons share the same two updated runs.

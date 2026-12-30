@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+out=.lf/scratch/engine-subtypes
+for tag in "$@"; do
+    case "$tag" in
+        base*) bin="$(cat "$out/base-dir")/managym/target/release/examples";;
+        before*) bin="$out/before";;
+        after*) bin=managym/target/release/examples;;
+    esac
+    for job in steps search; do
+        "$out/native" /usr/bin/time -l "$bin/bench_$job" >"$out/$tag-$job.jsonl" 2>"$out/$tag-$job.time"
+        echo "$tag $job"
+        grep 'instructions retired' "$out/$tag-$job.time"
+    done
+done

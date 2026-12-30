@@ -2,6 +2,10 @@
 
 Task `224df1`: Implement 33 Standard-legal paper cards from *The Lost Caverns of Ixalan* (LCI) on base `045b369059`.
 
+## Engine-implement pass 2 — advance
+
+`a39ff7ed3e` summarizes AddSubtypes on push and retention to skip unrelated object reads and stack scans. All 11 focused debug tests and formatting passed. Two opposite-order Mac triples under both native locks with the same build settings as card-perf reduced mean retired instructions by 0.1153% search (310M and 351M fewer) and 0.1024% steps (mixed direction) vs `17021afaf8`, and 0.0187% search and 0.3953% steps vs a fresh `933554deaa` archive. Search is within run variation of base. All ordinary non-timing fields including full score hashes and all 486 constructed rows match the digests below. Fresh 20 s search sample at 1 ms (15,000 main-thread samples) saw added_creature_types 19 → 0, off_battlefield_matcher 89 → 68, stack_spell_has_added_subtypes 1 → 0. See `.lf/scratch/engine-subtypes/comparison.log` and `after-search.sample`. No remaining profiled LCI regression. Paired Linux timing stays with CI Engine Budget.
+
 ## Engine-measure at `1bd0d85ec0`
 
 Engine-implement complete at `17021afaf8` — skipped unnecessary subtype scans and controller lookups, 17 focused debug tests passed. Two opposite-order Mac pairs vs the pre-change binaries averaged −0.341% search and +0.225% steps retired instructions (vs saved `933554deaa` base +0.116% and −0.339% respectively). All ordinary non-timing fields and 486 constructed rows matched, including the digest below. Keep the change. Logs in `.lf/scratch/engine-implement/comparison.log`. No further profiled slice.

@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+out=.lf/scratch/engine-subtypes
+managym/target/release/examples/bench_search >"$out/after-search-sample.jsonl" &
+pid=$!
+sample "$pid" 20 1 -file "$out/after-search.sample" || { wait "$pid"; exit 1; }
+wait "$pid"

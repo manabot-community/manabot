@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /usr/bin/lockf -k /tmp/manabot-local-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock env CARGO_BUILD_JOBS=2 RAYON_NUM_THREADS=2 perl -e 'alarm 285; exec @ARGV' -- "$@"

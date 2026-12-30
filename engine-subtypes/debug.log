@@ -1,0 +1,7 @@
+warning: `VIRTUAL_ENV=/Users/jack/.venv` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead
+   Compiling managym-state v0.4.1 (/Users/jack/.lf/workspaces/manabot-c912e343/224df1-lci-2-the/managym/state)
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-c912e343/224df1-lci-2-the/managym/cards)
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-c912e343/224df1-lci-2-the/managym/src)
+    Finished `test` profile [optimized + debuginfo] target(s) in 1m 19s
+  Executable unittests lib.rs (managym/target/debug/deps/managym_engine-8c90d6138d29e3a4)
+  Executable unittests src/lib.rs (managym/target/debug/deps/managym_state-8517632eb24425e9)
