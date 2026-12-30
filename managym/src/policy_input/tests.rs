@@ -2415,6 +2415,55 @@ fn green_mana_tap() -> crate::state::card::ActivatedAbilityDefinition {
 }
 
 #[test]
+fn repeated_mana_grants_keep_each_program_and_description_in_order() {
+    use crate::agent::ability_description::activated_ability_description;
+    use crate::state::effect::{Affected, Modification};
+
+    let owner = PlayerId(0);
+    let mut game = priority_fixture(&["Gray Ogre"]);
+    let ogre = game
+        .scenario_force_battlefield(owner, "Gray Ogre", true)
+        .unwrap();
+    let target = Affected::Object(game.permanent_object(ogre).unwrap());
+    let mut blue = green_mana_tap();
+    blue.effects = vec![Effect::add_mana(Mana::parse("U"))].into();
+    let grants = [green_mana_tap(), blue, green_mana_tap()];
+    for grant in &grants {
+        game.apply_continuous(
+            None,
+            owner,
+            [target],
+            Modification::GrantActivated(Box::new(grant.clone())),
+            EffectDuration::EndOfTurn,
+        );
+    }
+    game.refresh_priority_actions(owner);
+    let expected = grants
+        .each_ref()
+        .map(crate::cards::tokens::public_activation);
+    let observation = Observation::for_player(&game, owner);
+    let row = observation
+        .agent_permanents
+        .iter()
+        .find(|row| row.id == game.state.permanents[ogre].as_ref().unwrap().id.0 as i32)
+        .unwrap();
+    assert_eq!(row.granted_mana_activations, expected);
+    assert_eq!(
+        row.granted_mana_abilities,
+        expected.each_ref().map(activated_ability_description)
+    );
+    let programs = expected.each_ref().map(|ability| program(ability).unwrap());
+    for frames in [false, true] {
+        let input = admitted_input(&game, frames);
+        assert!(input
+            .nodes
+            .iter()
+            .any(|node| matches!(&node.data, NodeData::Object(_))
+                && node.programs.windows(3).any(|window| window == programs)));
+    }
+}
+
+#[test]
 fn exposed_back_face_in_temporary_copies_and_pending_token_creation() {
     use crate::flow::{
         decision::{Decision, Frame, SuspendedResolution},
