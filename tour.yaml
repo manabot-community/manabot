@@ -2,18 +2,28 @@ at: c86e122dc27ce1e3abfb145e0cc474fb500c326e
 first:
   - path: docs/engine.md
     why: Rules and behavior of collect-evidence mana abilities
-  - path: managym/state/src/card.rs
-    why: Ability model for collect-evidence mana costs
-  - path: managym/src/flow/mana.rs
-    why: Upfront evidence phase in mana activation
-  - path: managym/src/flow/mana/coupled.rs
-    why: Payment solver branching over evidence
-  - path: managym/src/flow/decision.rs
-    why: Decision flow and action selection
-  - path: managym/cards/tests/cards/mkm.rs
-    why: Cryptex end-to-end tests
-hide:
+  - path: managym/README.md
+    why: Manual and auto payment examples for Cryptex
   - path: managym/cards/data/mkm.json
-    why: Card data
-  - path: managym/tests/fixtures/
-    why: Fixture snapshots
+    why: Cryptex card definition with unlock counters
+  - path: managym/state/src/permanent.rs
+    why: New CounterKind::Unlock variant
+  - path: managym/state/src/card.rs
+    why: Sole fixed collect-evidence boundary on mana abilities
+  - path: managym/src/flow/decision.rs
+    why: ManaUpfront collect_evidence key and selection gates
+  - path: managym/src/flow/mana.rs
+    why: Evidence phase, shared exile filter, and fee completion
+  - path: managym/src/flow/mana/coupled.rs
+    why: Coupled search branching and mana-value dominance pruning
+  - path: managym/src/flow/mana/problem.rs
+    why: Retain funded graveyard bills beside evidence mana sources
+  - path: managym/src/policy_input/choices.rs
+    why: Policy-input projection and payer-only visibility
+  - path: managym/cards/tests/cards/mkm.rs
+    why: Cryptex end-to-end rules and multi-bill tests
+  - path: managym/src/flow/mana/tests/manual_payment/coupled_boards.rs
+    why: Disjoint packing, fee-sacrifice, and identity-probing solver tests
+hide:
+  - path: managym/tests/fixtures/scryfall_cards/
+    why: Regenerated Scryfall card snapshot

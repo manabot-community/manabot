@@ -1,0 +1,157 @@
+<h1>Ship review: Cryptex &amp; collect-evidence mana abilities</h1>
+<p><strong>Outcome:</strong> <strong>Cryptex</strong> (Murders at Karlov Manor, <code>mkm.cryptex</code>) is admitted on the <code>0.4.x</code> patch line (where snapshot/replay shapes cannot break), backed by shared engine support for fixed <strong>collect evidence N</strong> costs (CR 701.59: exile cards from your graveyard with total <em>mana value</em> &ge; N as one simultaneous batch) on activated mana abilities. PR <a href="https://github.com/manabot-community/manabot/pull/1340">#1340</a> at <code>c86e122dc</code> (base <code>acb1c371d</code>). Reading order: <code>.lf/scratch/tour.yaml</code>.</p>
+
+<h2>What changes for the person</h2>
+<p>When tapping <strong>Cryptex</strong> mid-payment (or deliberately at priority), the mana ability resolves off the stack without opening a response window: you pick graveyard cards (<code>Exile &lt;Card&gt; to pay</code>), confirm once total mana value reaches 3 (<code>Finish exiling cards</code>), put an unlock counter on Cryptex, and pick W/U/B/R/G. Any triggered abilities watching evidence or cards leaving the graveyard (such as <strong>Surveillance Monitor</strong> and <strong>Chalk Outline</strong>) wait for the next priority window. The payment solver checks that chosen cards never double-spend against a second <strong>Cryptex</strong>, <strong>Molt Tender</strong>, delve (<strong>Treasure Cruise</strong>), or an outer collect-evidence cost (<strong>Polygraph Orb</strong>).</p>
+
+<p>Try it locally on seeded games in both payment modes (rebuilt debug extension in checkout):</p>
+<pre><code>uv run --no-sync python .lf/scratch/qa.py</code></pre>
+
+<p>Real output from <code>.lf/scratch/qa.py</code> (seed 17, casting Llanowar Elves with Cryptex on board and Divination [MV 3], Cryptex [MV 2], Llanowar Elves [MV 1] in graveyard):</p>
+<pre><code>manual 2 ['ActionEnum.PriorityPlayLand', 'ActionEnum.PriorityCastSpell', 'ActionEnum.PriorityPassPriority']
+manual 3 ['Activate Cryptex: {T}, collect evidence 3: Add one mana of any color. Put 1 unlock counters on this']
+manual 4 ['Exile Divination to pay', 'Exile Cryptex to pay', 'Exile Llanowar Elves to pay']
+manual 5 ['Exile Cryptex to pay', 'Exile Llanowar Elves to pay', 'Finish exiling cards']
+manual 6 ['Add {G}']
+manual 7 ['ActionEnum.PriorityPassPriority']
+manual 17 7 ok
+
+auto 2 ['ActionEnum.PriorityPlayLand', 'ActionEnum.PriorityCastSpell', 'ActionEnum.PriorityPassPriority']
+auto 3 ['Exile Divination to pay', 'Exile Cryptex to pay', 'Exile Llanowar Elves to pay']
+auto 4 ['ActionEnum.PriorityPassPriority']
+auto 17 4 ok</code></pre>
+<p>Notice the difference: <code>manual</code> lets you pick extra cards past MV 3 before clicking <code>Finish exiling cards</code>; <code>auto</code> activates Cryptex unasked (matching Molt Tender), pauses for graveyard picks, and auto-clicks <code>Finish exiling cards</code> as soon as total MV &ge; 3.</p>
+
+<h2>How it works</h2>
+<p>Five subsystems coordinate to run collect-evidence mana abilities without adding any new <code>Action</code> variants or slowing non-mechanic boards. Click any node in the map to inspect its diff.</p>
+
+<div class="lf-split">
+  <div class="lf-sticky">
+    <lf-map group="node">
+      <lf-node key="card" title="Ability Boundary" kicker="state/src/card.rs" diff="changed">Admits one fixed CollectEvidence(N)</lf-node>
+      <lf-node key="decision" title="ManaUpfront State" kicker="flow/decision.rs" diff="changed">One new key: collect_evidence</lf-node>
+      <lf-node key="mana" title="Upfront Phase" kicker="flow/mana.rs" diff="changed">Fee-then-evidence + shared filter</lf-node>
+      <lf-node key="solver" title="Coupled Search" kicker="flow/mana/coupled.rs" diff="changed">Disjoint MV packing + dominance</lf-node>
+      <lf-node key="policy" title="Policy Input" kicker="policy_input/choices.rs" diff="changed">Payer-only CollectEvidence view</lf-node>
+      <lf-tier label="State">card</lf-tier>
+      <lf-tier label="Flow">decision mana</lf-tier>
+      <lf-tier label="Solver &amp; Observation">policy solver</lf-tier>
+      <lf-edge from="card" to="decision" diff="changed"/>
+      <lf-edge from="card" to="mana" diff="changed"/>
+      <lf-edge from="decision" to="solver" diff="changed"/>
+      <lf-edge from="mana" to="solver" diff="changed"/>
+      <lf-edge from="decision" to="policy" diff="changed"/>
+    </lf-map>
+  </div>
+  <div>
+    <section data-panel="node:card">
+      <h3>Ability authoring boundary &amp; unlock counter</h3>
+      <p><code>ActivatedAbilityDefinition::sole_graveyard_cost()</code> enforces that an inline mana ability has at most one graveyard cost, so count exile (<strong>Molt Tender</strong>) and fixed <code>CollectEvidence(N)</code> (<strong>Cryptex</strong>) are mutually exclusive, while linked, variable, and X evidence costs remain off the inline path. <code>CounterKind::Unlock</code> is appended to <code>CounterKind::ALL</code> (now 90 variants) in <code>managym/state/src/permanent.rs</code>.</p>
+      <lf-diff path="managym/state/src/card.rs" lines="3129-3177">
+        <lf-note line="3140">One shared helper enforces mutual exclusion across all graveyard cost variants.</lf-note>
+        <lf-note line="3171">Only fixed, unlinked CollectEvidence(N) enters inline mana execution.</lf-note>
+      </lf-diff>
+    </section>
+
+    <section data-panel="node:decision">
+      <h3><code>ManaUpfrontActivation</code> schema &amp; phase predicate</h3>
+      <p>Exactly one serialized key is added for <code>0.4.x</code>: <code>collect_evidence: Option&lt;u16&gt;</code> (omitted when <code>None</code>). Chosen graveyard cards reuse the existing <code>chosen: PaymentReceipt</code> via <code>(How::Exiled, Toward::GraveyardExile)</code>, and progress is derived by summing mana values over <code>evidence_cards()</code> — no stored running total or finished flag.</p>
+      <lf-diff path="managym/src/flow/decision.rs" lines="89-99">
+        <lf-note line="93">Single omit-none serialized key; cards live in chosen: PaymentReceipt.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/src/flow/decision.rs" lines="2078-2092">
+        <lf-note line="2079">Single owner of the evidence-phase predicate, reused by flow, solver, and policy input.</lf-note>
+      </lf-diff>
+    </section>
+
+    <section data-panel="node:mana">
+      <h3>Evidence phase, fee completion &amp; shared exile filter</h3>
+      <p>When a collect-evidence mana ability also has a mana fee, <code>finish_mana_fee</code> zeroes <code>mana_cost</code> and re-suspends <code>Decision::ManaUpfront</code> so a creature sacrificed to pay the fee can immediately serve as evidence. Both Molt Tender's count pick and Cryptex's evidence pick share <code>mana_exile_filter</code>, memoizing search probes by mana value whenever cards are interchangeable.</p>
+      <lf-diff path="managym/src/flow/mana.rs" lines="9099-9175">
+        <lf-note line="9100">Fee settles before evidence so fee-funding sacrifices enter the graveyard first.</lf-note>
+        <lf-note line="9145">Shared by Molt Tender (ManaExile) and Cryptex (EvidenceCard/PayEvidence); memoizes by MV when cards are interchangeable.</lf-note>
+      </lf-diff>
+    </section>
+
+    <section data-panel="node:solver">
+      <h3>Coupled payment search &amp; dominance pruning</h3>
+      <p>Any board with a collect-evidence mana ability sets <code>ActivationFacts::collect_evidence</code>, routing payment feasibility to <strong>coupled payment search</strong> (the exact search that simulates interacting mana/graveyard steps) and keeping funded outer graveyard bills alive in <code>PaymentModel::for_cost</code> so they compete with evidence. <strong>Dominance pruning</strong> (skipping choices provably dominated by a better pick) tries the smallest single card that finishes the threshold first and at most one card per smaller mana value, falling back to per-card probing whenever the board reads graveyard contents or an outer predicate distinguishes cards.</p>
+      <lf-diff path="managym/src/flow/mana/problem.rs" lines="84-94">
+        <lf-note line="88">Non-evidence boards still drop already-funded graveyard bills, identical to before.</lf-note>
+      </lf-diff>
+      <lf-diff path="managym/src/flow/mana/coupled.rs" lines="2125-2192">
+        <lf-note line="2169">Smallest finishing card dominates larger finishers; smaller partial MVs branch once per distinct MV.</lf-note>
+      </lf-diff>
+    </section>
+
+    <section data-panel="node:policy">
+      <h3>Policy-input projection &amp; hidden-info visibility</h3>
+      <p>Both <code>card_frames=false</code> and <code>card_frames=true</code> layouts project the evidence phase through <code>CostComponent::CollectEvidence</code> with chosen cards linked as <code>Selected</code>. Waiting seats see zero offers and no pending progress (verified in <code>managym/src/policy_input/tests.rs</code>).</p>
+      <lf-diff path="managym/src/policy_input/choices.rs" lines="1156-1170">
+        <lf-note line="1158">Reuses existing CollectEvidence cost-component projection; no new vocabulary terms.</lf-note>
+      </lf-diff>
+    </section>
+  </div>
+</div>
+
+<h2>Engine Budget &amp; hot-path diagnosis</h2>
+<p><strong>Engine Budget</strong> (CI's paired ABBA release benchmark comparing the PR against pinned reference commit <code data-no-check>e57d1d57b</code> on the same runner) <strong>passed</strong> on CI run <a href="https://github.com/manabot-community/manabot/actions/runs/52860800350">52860800350</a> (GitHub-hosted ubuntu-24.04, AMD EPYC 9V74, 4 vCPU, release). All four state digests match bit-for-bit.</p>
+
+<table>
+  <thead>
+    <tr><th>Metric</th><th>Reference (<code data-no-check>e57d1d57b</code>)</th><th>Candidate (<code>c86e122dc</code>)</th><th>PR vs ref</th><th><code>main</code> (<code>4dba72bab</code>) vs ref</th><th>Digest</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Steps throughput (512 games, 119,452 steps)</td><td>22,180.1/s</td><td>24,755.1/s</td><td><strong>+11.6%</strong></td><td>+6.0% (Xeon)</td><td><code data-no-check>143573614047661880</code> (exact)</td></tr>
+    <tr><td>Search total (3 seeds)</td><td>86.784 s</td><td>66.436 s</td><td><strong>&minus;23.4%</strong></td><td>&minus;28.1% (Xeon)</td><td>All 3 seeds exact</td></tr>
+    <tr><td>Search worst reply</td><td>2.133 s</td><td>1.618 s</td><td><strong>&minus;24.1%</strong></td><td>&minus;24.7% (Xeon)</td><td>Seed 1: <code data-no-check>315857608085864485</code></td></tr>
+  </tbody>
+</table>
+
+<p><strong>Hot-path audit (non-mechanic boards):</strong></p>
+<ul>
+  <li><strong>No coupled-search activation on ordinary boards:</strong> <code>ActivationFacts::collect_evidence</code> is <code>false</code> everywhere without a collect-evidence mana ability, so <code>BoardArithmeticProfile::activation_mutates</code>, <code>PaymentModel::for_cost</code>'s graveyard filter, and <code>SelectObjects</code>'s <code>mana_exile_payable</code> short-circuit cleanly.</li>
+  <li><strong>Tiny scan/struct touch:</strong> <code>scan_payment_sources</code> calls <code>ability.mana_collect_evidence()</code> alongside <code>ability.mana_graveyard_exile()</code> (each loops over <code>ability.costs</code>, usually 1–2 items, cached in <code>shared_payment_sources</code>), and <code>ManaActivation</code> / <code>ManaUpfrontActivation</code> gain <code>Option&lt;u16&gt;</code>. Paired ABBA samples were tightly consistent (candidate steps 24,754.9 &amp; 24,755.3/s; search 66.00 s &amp; 66.87 s) with no non-mechanic slowdown; the small search-ratio difference vs <code>main</code> (&minus;23.4% on EPYC vs &minus;28.1% on Xeon) tracks cross-CPU runner variance while steps ratio is faster (+11.6% vs +6.0%).</li>
+</ul>
+
+<h2>Trade-offs &amp; security</h2>
+<ul>
+  <li><strong>Settled — split graveyard lifecycles kept on <code>0.4.x</code>:</strong> Count exile (<strong>Molt Tender</strong>: <code>graveyard_exile: u8</code> in a trailing <code>SelectObjects</code> frame) and evidence (<strong>Cryptex</strong>: <code>collect_evidence: Option&lt;u16&gt;</code> in <code>Decision::ManaUpfront</code>) stay separate on <code>0.4.x</code> because unifying them deletes a shipped serialized key and breaks Molt Tender replay shapes.</li>
+  <li><strong>Settled — one serialized key, derived total:</strong> <code>ManaUpfrontActivation</code> adds only <code>collect_evidence: Option&lt;u16&gt;</code>; chosen cards reuse <code>chosen: PaymentReceipt</code> and progress is summed on demand. Smaller schema to freeze on <code>0.4.x</code>.</li>
+  <li><strong>Settled — evidence chosen after the mana fee:</strong> <code>finish_mana_fee</code> zeroes <code>mana_cost</code> and re-suspends so a creature sacrificed to pay a fee can supply evidence. No printed card has such a fee (<code>questions.md</code> #5).</li>
+  <li><strong>Settled — <code>Auto</code> payment behavior:</strong> Matches Molt Tender — <code>Auto</code> activates Cryptex unasked when needed, pauses for graveyard picks, and auto-clicks <code>Finish exiling cards</code> as soon as total MV &ge; threshold (<code>Manual</code> keeps offering optional overshoot).</li>
+  <li><strong>Settled — inline boundary:</strong> Only a sole fixed <code>CollectEvidence(N)</code> runs inline; linked, dynamic-value, X, and mixed graveyard costs stay on the stack.</li>
+  <li><strong>Security &amp; deeper review:</strong> Pure local rules/solver code with no network, auth, or secret surfaces; waiting-seat hidden-info privacy during evidence selection is verified in <code>policy_input/tests.rs</code> (<code>lf security-review</code> not needed). If unifying graveyard exiles in <code>0.5.0</code> (Decision 1 below), run <code>lf tech-review</code> on the <code>ManaUpfrontActivation</code> / <code>PaymentModel</code> contract first.</li>
+</ul>
+
+<h2>Fixed here</h2>
+<ul>
+  <li>Verified that <code>lf compress</code> (<code>c86e122dc</code>) already landed all four deferred nits from concept review: shared <code>mana_exile_filter</code> across Molt Tender and Cryptex, unified <code>Decision::mana_evidence_threshold()</code>, updated stale comment in <code>PaymentModel::for_cost</code>, and cleaned up long lines.</li>
+  <li>Pruned those four resolved items from <code>## Deferred findings</code> in <code>.lf/scratch/plan.md</code>.</li>
+  <li>Updated <code>.lf/scratch/tour.yaml</code> so <code>managym/cards/data/mkm.json</code> is shown in the reading order rather than hidden as mechanical noise.</li>
+  <li>Verified <code>cargo fmt --check</code>, <code>scripts/public_api.py check</code>, <code>scripts/judge_qa_census.py check</code> (0 missing/stale), <code>scripts/rulings_census.py --set mkm</code> (0 missing/stale), and CI <code>Engine Budget</code> (pass, exact digests).</li>
+</ul>
+
+<h2>Outside findings &amp; open questions</h2>
+<p>Nothing blocks shipping PR #1340. Two follow-up calls remain outside this PR (numbered to match the summary reply):</p>
+
+<lf-component name="decision" id="f1" title="1. Unify count-based (Molt Tender) and evidence (Cryptex) mana graveyard exiles in 0.5.0" recommendation="File Task">
+  <p><strong>Context:</strong> Count exile uses <code>graveyard_exile: u8</code> + trailing <code>SelectObjects</code> + <code>PaymentCandidate::ManaExile</code> + <code>selecting_mana_exile</code>; evidence uses <code>collect_evidence: Option&lt;u16&gt;</code> + <code>Decision::ManaUpfront</code> + <code>PaymentCandidate::EvidenceCard</code>. Both already share <code>mana_exile_filter</code>, and announced costs already unify them as <code>GraveyardExileNeed::{Count, Evidence}</code>.</p>
+  <p><strong>Cost / effect:</strong> Filing a <code>0.5.0</code> Task (~1–2 passes: move Molt Tender onto <code>ManaUpfront</code>, delete <code>graveyard_exile</code>, <code>ManaExile</code>, <code>selecting_mana_exile</code>, <code>mana_exile_payable</code>, replace <code>Obligation::Exile(u32)</code> arithmetic, re-record Molt Tender replays) eliminates the dual lifecycle when replay breaks are allowed. Dropping keeps both lifecycles maintained side by side.</p>
+  <p><strong>1a</strong> File Task for <code>0.5.0</code> (Recommended) &middot; <strong>1b</strong> Drop</p>
+  <button data-lf='{"kind":"work.create","title":"0.5.0: Unify count and collect-evidence mana graveyard exiles onto GraveyardExileNeed"}'>File 0.5.0 Task</button>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="2. Give reserved graveyard cards a single owner across live payment and search" recommendation="File Task">
+  <p><strong>Context:</strong> Pre-existing duplication — <code>graveyard_shortfall_count</code> and <code>graveyard_shortfall_excluding</code> run the same logic over two reserved sources, live callers read <code>reserved_exiles(&amp;payment.receipt)</code> inline, and search tracks <code>reserved_graveyard</code>. This PR added readers without adding a third store.</p>
+  <p><strong>Cost / effect:</strong> Small standalone cleanup (~1 pass, patch-clean, no replay break) — or bundle into Decision 1 for <code>0.5.0</code>. Dropping leaves the existing duplication intact.</p>
+  <p><strong>2a</strong> File Task (or bundle into 1) (Recommended) &middot; <strong>2b</strong> Drop</p>
+  <button data-lf='{"kind":"work.create","title":"Unify reserved graveyard-exile tracking across live payment and CoupledSearch"}'>File Cleanup Task</button>
+</lf-component>
+
+<h3>Clear drops</h3>
+<ul>
+  <li><strong>Shared <code>PutCounters</code> label ("Put 1 unlock counters"):</strong> pre-existing pluralization bug in <code>managym/src/agent/ability_description.rs</code> affecting every <code>PutCounters</code> card; belongs in a general label pass, not here.</li>
+  <li><strong><code>Auto</code> activating Cryptex unasked before pausing for graveyard picks:</strong> intentional match to Molt Tender's precedent.</li>
+  <li><strong>Evidence picked after mana fee (<code>finish_mana_fee</code>):</strong> intentional CR 601.2g–h choice; no printed card has a fee-bearing collect-evidence mana ability.</li>
+</ul>
