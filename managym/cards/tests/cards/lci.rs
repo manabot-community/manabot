@@ -7813,7 +7813,15 @@ mod graveyard_and_discover {
     #[test]
     fn gargantuan_leech_costs_one_less_per_cave_you_control_or_have_in_your_graveyard() {
         // (your graveyard, your battlefield, their graveyard) -> mana owed
-        for (yours, controlled, theirs, owed) in [(0, 0, 1, 8), (1, 0, 0, 7), (0, 1, 0, 7), (2, 0, 0, 6), (0, 2, 0, 6), (1, 1, 0, 6), (1, 1, 1, 6)] {
+        for (yours, controlled, theirs, owed) in [
+            (0, 0, 1, 8),
+            (1, 0, 0, 7),
+            (0, 1, 0, 7),
+            (2, 0, 0, 6),
+            (0, 2, 0, 6),
+            (1, 1, 0, 6),
+            (1, 1, 1, 6),
+        ] {
             let mut s = five_color_unfunded_setup(&["Gargantuan Leech", "Hidden Volcano"]);
             let leech = force_new_card_in_hand(&mut s, 0, "Gargantuan Leech");
             for _ in 0..controlled {
@@ -7830,8 +7838,14 @@ mod graveyard_and_discover {
                 plant_in_graveyard(&mut s, 1, "Hidden Volcano");
             }
             let pool = |n: usize| "B".repeat(n);
-            assert!(!castable_with_pool(&mut s, &pool(owed - 1), leech), "{owed} {yours}{controlled}{theirs}");
-            assert!(castable_with_pool(&mut s, &pool(owed), leech), "{owed} {yours}{controlled}{theirs}");
+            assert!(
+                !castable_with_pool(&mut s, &pool(owed - 1), leech),
+                "{owed} {yours}{controlled}{theirs}"
+            );
+            assert!(
+                castable_with_pool(&mut s, &pool(owed), leech),
+                "{owed} {yours}{controlled}{theirs}"
+            );
         }
     }
 
@@ -7932,7 +7946,10 @@ mod graveyard_and_discover {
         assert!(s.choose_target(Target::GraveyardCard(mine)));
         let offered = offered_targets(&s);
         assert!(offered.contains(&Target::GraveyardCard(also_mine)));
-        assert!(!offered.contains(&Target::GraveyardCard(theirs)), "one graveyard");
+        assert!(
+            !offered.contains(&Target::GraveyardCard(theirs)),
+            "one graveyard"
+        );
         assert!(s.choose_target(Target::GraveyardCard(also_mine)));
         resolve_everything(&mut s);
         assert_eq!(zone_of(&s, now(&s, mine)), Some(ZoneType::Exile));
@@ -8072,7 +8089,11 @@ mod craft_artifacts_and_adventure {
         let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
         let before = s.game().state.players[0].life;
         craft_with(&mut s, stones, "5GG", giant);
-        assert_eq!(s.battlefield_permanents_named(0, "Jadeheart Attendant").len(), 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Jadeheart Attendant")
+                .len(),
+            1
+        );
         assert_eq!(s.game().state.players[0].life, before + 4);
     }
 
@@ -8096,7 +8117,8 @@ mod craft_artifacts_and_adventure {
     /// CR 702.167a: a Cave card in the graveyard crafts it into the Strider.
     #[test]
     fn kaslems_stonetree_crafts_with_a_cave_into_a_5_5() {
-        let mut s = five_color_unfunded_setup(&["Kaslem's Stonetree", "Hidden Volcano", "Gray Ogre"]);
+        let mut s =
+            five_color_unfunded_setup(&["Kaslem's Stonetree", "Hidden Volcano", "Gray Ogre"]);
         let tree = s.force_permanent_on_battlefield(0, "Kaslem's Stonetree");
         let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
         let _ = ogre;
@@ -8139,7 +8161,11 @@ mod craft_artifacts_and_adventure {
             pass_until(&mut s, ActionSpaceKind::Modal);
             choose_mode(&mut s, if bin { 0 } else { 1 });
             settle(&mut s);
-            let expected = if bin { ZoneType::Graveyard } else { ZoneType::Library };
+            let expected = if bin {
+                ZoneType::Graveyard
+            } else {
+                ZoneType::Library
+            };
             assert_eq!(zone_of(&s, now(&s, ids[0])), Some(expected), "bin={bin}");
         }
     }
@@ -8270,7 +8296,11 @@ mod explore_and_dinosaurs {
                 s.force_permanent_on_battlefield(0, "Forest");
             }
             let card = move_to_hand(&mut s, spell);
-            assert_eq!(castable(&mut s, card), expected, "{forests} Forests, {spell}");
+            assert_eq!(
+                castable(&mut s, card),
+                expected,
+                "{forests} Forests, {spell}"
+            );
         }
     }
 
@@ -8372,7 +8402,11 @@ mod reflexive_and_tap_costs {
         enter(&mut s, "Itzquinth, Firstborn of Gishath");
         settle_answering_may(&mut s, true);
         assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
-        assert_eq!(s.battlefield_permanents_named(0, "Itzquinth, Firstborn of Gishath").len(), 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Itzquinth, Firstborn of Gishath")
+                .len(),
+            1
+        );
     }
 
     #[test]
@@ -8401,7 +8435,9 @@ mod reflexive_and_tap_costs {
                 {
                     break
                 }
-                ActionSpaceKind::PayOrNot => choose(&mut s, |a| matches!(a, Action::PayCost { .. })),
+                ActionSpaceKind::PayOrNot => {
+                    choose(&mut s, |a| matches!(a, Action::PayCost { .. }))
+                }
                 _ => s.step_action(0),
             }
         }
@@ -8516,9 +8552,18 @@ mod descend_and_stat_basics {
             let wurm = s.game().characteristics(wurm);
             assert_eq!(wurm.power, if on { 4 } else { 2 }, "{cards} cards");
             let dusk = s.game().characteristics(dusk);
-            assert_eq!((dusk.power, dusk.toughness), if on { (3, 3) } else { (2, 2) });
+            assert_eq!(
+                (dusk.power, dusk.toughness),
+                if on { (3, 3) } else { (2, 2) }
+            );
             assert_eq!(dusk.keywords.has(Keyword::Lifelink), on);
-            assert_eq!(s.game().characteristics(didact).keywords.has(Keyword::Flying), on);
+            assert_eq!(
+                s.game()
+                    .characteristics(didact)
+                    .keywords
+                    .has(Keyword::Flying),
+                on
+            );
         }
     }
 
@@ -8558,7 +8603,9 @@ mod descend_and_stat_basics {
         let (s, _) = end_step("Enterprising Scallywag", "Gray Ogre");
         assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
         let (s, _) = end_step("Enterprising Scallywag", "Lightning Bolt");
-        assert!(s.battlefield_permanents_named(0, "Treasure Token").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "Treasure Token")
+            .is_empty());
     }
 
     /// "As long as you control an artifact" includes Goblin Tomb Raider's own
@@ -8590,7 +8637,11 @@ mod descend_and_stat_basics {
         attack_with(&mut s, raider);
         resolve_everything(&mut s);
         move_card(&mut s, pilgrim, ZoneType::Graveyard);
-        assert!(!s.game().characteristics(raider).keywords.has(Keyword::Haste));
+        assert!(!s
+            .game()
+            .characteristics(raider)
+            .keywords
+            .has(Keyword::Haste));
         assert!(crate::support::inspect::permanent(&s, raider).attacking);
     }
 

@@ -1776,7 +1776,12 @@ mod gishath {
     /// Dinosaur creature cards enter, the rest go to the library's bottom.
     #[test]
     fn gishath_reveals_one_card_per_damage_and_puts_dinosaurs_onto_the_battlefield() {
-        let mut s = five_color_setup(&["Gishath, Sun's Avatar", "Hulking Raptor", "Gray Ogre", "Forest"]);
+        let mut s = five_color_setup(&[
+            "Gishath, Sun's Avatar",
+            "Hulking Raptor",
+            "Gray Ogre",
+            "Forest",
+        ]);
         let gishath = s.force_permanent_on_battlefield(0, "Gishath, Sun's Avatar");
         clear_summoning_sickness(&mut s, gishath);
         let ids = pin_top(&mut s, &["Hulking Raptor", "Gray Ogre", "Forest"]);
