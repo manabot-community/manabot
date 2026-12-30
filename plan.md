@@ -434,3 +434,6 @@ Added poetic_ingenuity_resolves_before_the_spell_that_caused_it; mapped Brass's 
 
 ## Slice 5 pass 19
 Added zoetic_glyph_fizzles_when_its_artifact_is_destroyed_in_response (respond with Disenchant via `cast_card` as same player; Target::Permanent) + ledger row. Only 1 witness this pass; ~40 rulings left. Same response pattern fits Volatile Fault fizzle, Calendar countered trigger. Checks (h_l full, oracle_rulings, state_edit, mechanic_rulings, cr_citations) still not run.
+
+## Slice 5 pass 20
+Added volatile_fault_makes_no_treasure_when_its_target_is_destroyed_in_response (activate fault, target, pay_rest, then activate Strip Mine in response) + ledger row. Indestructible-land ruling needs opponent priority (Heroic Intervention by seat 1) — not done. ~39 rulings left; full h_l/oracle_rulings/state_edit/mechanic_rulings/cr_citations not run.
