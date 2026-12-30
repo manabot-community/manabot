@@ -1282,6 +1282,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
     );
     register_rules(out, &GameEvent::Connived { player });
+    // Explore operands are visible references, not serialized object IDs.
+    out.push(runtime_token(TokenKind::Variant, "GameEvent::Explored"));
     register_rules(
         out,
         &GameEvent::RingTempted {

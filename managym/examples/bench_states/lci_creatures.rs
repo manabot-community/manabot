@@ -28,7 +28,7 @@ pub(super) const STATES: &[State] = &[
     State::sized("taq-mixed", "Pirate creates Treasure under Chatterfang, Anointed Procession and N Ojer Taq (1..3)", &[1, 2, 3]),
     State::new("taq-treasure", "Plundering Pirate creates one Treasure under N Ojer Taq"),
     State::new("divers-land", "River Herald Scout explores a land beside N Cave-Divers and N Nicanzils"),
-    State::new("divers-spell", "Order triggers after River Herald Scout explores a spell beside N Cave-Divers and N Nicanzils"),
+    State::new("divers-spell", "River Herald Scout explores a spell beside N Cave-Divers and N Nicanzils"),
     State::new("divers-empty", "River Herald Scout explores an empty library beside N Cave-Divers and N Nicanzils"),
     State::new("divers-control", "Gray Ogre enters without exploring beside N Cave-Divers and N Nicanzils"),
     State::sized("kaslem-reveal", "Ojer Kaslem deals N combat damage and selects among creatures, lands, Dryad Arbor and spells (N >= 6)", &[6, 12, 20]),
@@ -244,19 +244,14 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
                 return rows;
             }
             let trigger = before_resolution(next, false);
-            let result = if name == "divers-spell" {
-                // Prepare the nonland choice through Game so this checkpoint
-                // measures ordering after the optional graveyard move.
-                let mut pending = trigger;
-                let pass = super::first_action(&mut pending, "resolve").unwrap();
-                pending.fixture_game_mut().step(pass).unwrap();
-                assert_eq!(pending.action_space_kind(), Some(Kind::LookAndSelect));
-                follow(&pending, &[("choice", 0)])
-            } else {
-                let result = follow(&trigger, &[("resolve", 0)]);
-                rows.push(("resolution-trigger".into(), trigger));
-                result
-            };
+            let mut result = follow(&trigger, &[("resolve", 0)]);
+            rows.push(("resolution-trigger".into(), trigger));
+            if name == "divers-spell" {
+                assert_eq!(result.action_space_kind(), Some(Kind::LookAndSelect));
+                let ordered = follow(&result, &[("choice", 0)]);
+                rows.push(("choice".into(), result));
+                result = ordered;
+            }
             if name.starts_with("divers-") {
                 assert_eq!(result.action_space_kind(), Some(Kind::OrderTriggers));
                 assert_eq!(
@@ -265,7 +260,6 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
                 );
                 rows.push(("order".into(), result));
             } else {
-                let mut result = result;
                 if result.action_space_kind() == Some(Kind::Modal) {
                     let mut choices = Vec::new();
                     while result.action_space_kind() == Some(Kind::Modal) {
