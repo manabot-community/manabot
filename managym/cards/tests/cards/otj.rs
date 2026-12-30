@@ -11428,6 +11428,23 @@ fn prairie_dog_activations_stack_on_entry_counters() {
     }
 }
 
+/// Prairie Dog's activation lasts the turn even after Prairie Dog leaves the battlefield.
+#[test]
+fn prairie_dog_replacement_persists_after_it_leaves() {
+    let mut s = five_color_unfunded_setup(&["Prairie Dog", "Sheriff of Safe Passage"]);
+    let dog = s.force_permanent_on_battlefield(0, "Prairie Dog");
+    s.set_player_mana_pool(0, "4W");
+    activate(&mut s, dog, 0);
+    settle(&mut s);
+    let dog_card = crate::support::inspect::card_of(&s, dog);
+    crate::support::game::move_card(&mut s, dog_card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let sheriff = enter_and_settle(&mut s, "Sheriff of Safe Passage");
+    let sheriff = permanent_of(&s, sheriff).expect("on the battlefield");
+    // Sheriff's own counter (no other creature remains to add one) plus the activation's.
+    assert_eq!(counters_of(&s, sheriff, CounterKind::PlusOnePlusOne), 2);
+}
+
 /// Prickly Pair makes a 1/1 Mercenary token.
 #[test]
 fn prickly_pair_makes_a_mercenary() {
