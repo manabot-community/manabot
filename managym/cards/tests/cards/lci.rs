@@ -4115,6 +4115,26 @@ mod enchantments_and_flips {
         usize,
         managym::state::game_object::PermanentId,
     ) {
+        let (mut s, hand, ogre) = cast_siren_onto_ogre(counter);
+        settle(&mut s);
+        (s, hand, ogre)
+    }
+
+    fn copy_siren_onto_ogre_unsettled() -> (
+        crate::support::game::Scenario,
+        usize,
+        managym::state::game_object::PermanentId,
+    ) {
+        cast_siren_onto_ogre(false)
+    }
+
+    fn cast_siren_onto_ogre(
+        counter: bool,
+    ) -> (
+        crate::support::game::Scenario,
+        usize,
+        managym::state::game_object::PermanentId,
+    ) {
         let mut s = crate::support::game::five_color_unfunded_setup(&[
             "The Everflowing Well",
             "Spyglass Siren",
@@ -4140,7 +4160,6 @@ mod enchantments_and_flips {
         let hand = s.zone_size(0, ZoneType::Hand);
         crate::support::play::cast(&mut s, "Spyglass Siren");
         assert!(s.choose_target(Target::Permanent(ogre)));
-        settle(&mut s);
         (s, hand, ogre)
     }
 
@@ -4155,6 +4174,29 @@ mod enchantments_and_flips {
         );
         // Only the resolved Siren's own enters trigger makes a Map.
         assert_eq!(s.battlefield_permanents_named(0, "Map Token").len(), 1);
+    }
+
+    /// Ruling 4238ff384c21: the Pools trigger resolves before the spell that
+    /// caused it, so the target is already a copy while the spell is on the stack.
+    #[test]
+    fn the_myriad_pools_trigger_resolves_before_the_spell() {
+        let (mut s, _, ogre) = copy_siren_onto_ogre_unsettled();
+        assert_eq!(s.game().state.stack_objects.len(), 2);
+        crate::support::play::resolve_top(&mut s);
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        assert_eq!(
+            s.game().characteristics(ogre).name.as_ref() as &str,
+            "Spyglass Siren"
+        );
+    }
+
+    /// Ruling d04e239c0cd2: the target copies the printed card (the real
+    /// Siren's characteristics), not the Ogre's own.
+    #[test]
+    fn the_myriad_pools_copy_takes_the_printed_card() {
+        let (s, _, ogre) = copy_siren_onto_ogre(false);
+        let c = s.game().characteristics(ogre);
+        assert_eq!((c.power, c.toughness), (1, 1));
     }
 
     /// Ruling 1ec85c117707: existing non-copy effects (counters) keep applying.
