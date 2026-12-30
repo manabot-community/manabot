@@ -8232,6 +8232,46 @@ mod instants_and_sorceries_two {
         assert_eq!(zone_of(&s, now(&s, object)), Some(ZoneType::Hand));
     }
 
+    /// Mode 2 makes the Cave a 3/3 hasty Elemental creature that is still a
+    /// land (CR 205.1b, CR 613.1d/f); the counters land in layer 7d.
+    #[test]
+    fn cosmium_confluence_animates_a_cave_into_a_land_creature() {
+        let mut s = five_color_setup(&["Cosmium Confluence", "Hidden Volcano"]);
+        let cave = s.force_permanent_on_battlefield(0, "Hidden Volcano");
+        cast(&mut s, "Cosmium Confluence");
+        for _ in 0..3 {
+            choose_mode(&mut s, 1);
+        }
+        spend_colorless(&mut s);
+        for _ in 0..3 {
+            pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+            let object = card_of(&s, cave);
+            select_card(&mut s, object);
+        }
+        settle(&mut s);
+        let view = s.game().characteristics(cave);
+        assert!(view.types.types.contains(&CardType::Land));
+        assert!(view.types.types.contains(&CardType::Creature));
+        assert!(view.subtypes.iter().any(|t| t == "Elemental"));
+        assert!(view.keywords.has(Keyword::Haste));
+        assert_eq!(view.pt(), (9, 9), "0/0 base plus nine counters");
+    }
+
+    /// With no Cave to animate, mode 2 does nothing and the spell finishes.
+    #[test]
+    fn cosmium_confluence_animation_with_no_cave_does_nothing() {
+        let mut s = five_color_setup(&["Cosmium Confluence", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Cosmium Confluence");
+        for _ in 0..3 {
+            choose_mode(&mut s, 1);
+        }
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 0);
+        assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+    }
+
     /// Three animations on one Cave stack three sets of counters.
     #[test]
     fn cosmium_confluence_animates_a_cave_once_per_chosen_mode() {
