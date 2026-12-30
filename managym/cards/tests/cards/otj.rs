@@ -9519,6 +9519,36 @@ fn gila_courser_exiles_the_top_card_only_when_it_attacks_saddled() {
     }
 }
 
+/// Gila Courser: an exiled land follows normal timing (ruling 2024-04-12): not
+/// during combat or the opponent's turn, but in your main phase with an empty
+/// stack, including during your next turn.
+#[test]
+fn gila_courser_exiled_land_is_played_only_at_land_timing() {
+    let mut s = five_color_unfunded_setup(&["Gila Courser", "Llanowar Elves", "Plains"]);
+    let courser = s.force_permanent_on_battlefield(0, "Gila Courser");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    clear_summoning_sickness(&mut s, courser);
+    let top = pin_top(&mut s, &["Plains"])[0];
+    attack_with_mount(&mut s, courser, elves, true);
+    let plains = now(&s, top);
+    assert_eq!(zone_of(&s, plains), Some(ZoneType::Exile));
+    assert!(!can_play_land_from_exile(&mut s, plains), "combat");
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert!(can_play_land_from_exile(&mut s, plains), "main phase");
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!can_play_land_from_exile(&mut s, plains), "opponent's turn");
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(can_play_land_from_exile(&mut s, plains), "next turn");
+}
+
+fn can_play_land_from_exile(s: &mut Scenario, object: ObjectId) -> bool {
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::PlayLand { object: o, .. } if *o == object))
+}
+
 /// Dust Animus: counters only with five or more untapped lands, as one entry.
 #[test]
 fn dust_animus_enters_with_counters_only_with_five_untapped_lands() {
@@ -9732,6 +9762,49 @@ fn inventive_wingsmith_gains_a_flying_counter_unless_a_spell_was_cast_from_hand(
     }
 }
 
+/// Inventive Wingsmith rechecks at resolution (ruling 2024-04-12): an instant
+/// cast from hand in response stops the counter, an existing flying counter
+/// stops a second one, and a spell cast from exile does not count.
+#[test]
+fn inventive_wingsmith_rechecks_when_its_end_step_trigger_resolves() {
+    let mut s = five_color_unfunded_setup(&["Inventive Wingsmith", "Lightning Bolt"]);
+    let smith = s.force_permanent_on_battlefield(0, "Inventive Wingsmith");
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(s.game().state.stack_objects.len(), 1, "end-step trigger");
+    s.set_player_mana_pool(0, "R");
+    let bolt = in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, smith, CounterKind::Flying), 0);
+
+    let mut s = five_color_unfunded_setup(&["Inventive Wingsmith"]);
+    let smith = s.force_permanent_on_battlefield(0, "Inventive Wingsmith");
+    crate::support::game::set_counters(&mut s, smith, CounterKind::Flying, 1);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, smith, CounterKind::Flying), 1);
+
+    let mut s = five_color_unfunded_setup(&["Inventive Wingsmith", "Outcaster Trailblazer"]);
+    let smith = s.force_permanent_on_battlefield(0, "Inventive Wingsmith");
+    let card = in_hand(&mut s, 0, "Outcaster Trailblazer");
+    s.set_player_mana_pool(0, "2G");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::choose(
+        &mut s,
+        |a| matches!(a, Action::Plot { object, .. } if *object == card),
+    );
+    next_main(&mut s);
+    cast_card(&mut s, card);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, smith, CounterKind::Flying), 1);
+}
+
 /// Tap each rider to pay a Mount's saddle cost, in the order given.
 /// Giant Beaver (CR 702.171c): the counter goes only on a creature that
 /// saddled it this turn; a bystander is not offered, and with one saddler
@@ -9921,6 +9994,59 @@ fn geralf_makes_a_zombie_for_each_spell_after_the_first_and_counts_earlier_zombi
     let second = *all.iter().find(|&&z| z != first[0]).unwrap();
     assert_eq!(counters(&s, second), 1, "counts the earlier Zombie");
     assert_eq!(counters(&s, first[0]), 0);
+}
+
+/// Geralf counts spells cast before it entered (ruling 2023-04-04): cast as
+/// your first spell, the next spell already makes a Zombie.
+#[test]
+fn geralf_counts_the_spell_that_brought_it_onto_the_battlefield() {
+    let mut s = five_color_setup(&["Geralf, the Fleshwright", "Bear Cub"]);
+    cast(&mut s, "Geralf, the Fleshwright");
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Geralf, the Fleshwright")
+            .len(),
+        1
+    );
+    assert!(s
+        .battlefield_permanents_named(0, "Zombie Rogue Token")
+        .is_empty());
+    cast(&mut s, "Bear Cub");
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Zombie Rogue Token")
+            .len(),
+        1
+    );
+}
+
+/// Simultaneous Zombies each see the others plus earlier ones (ruling 2023-04-04).
+#[test]
+fn geralf_zombies_entering_together_each_count_the_others_and_earlier_zombies() {
+    let mut s = five_color_setup(&[
+        "Geralf, the Fleshwright",
+        "Bear Cub",
+        "Llanowar Elves",
+        "Grave Titan",
+    ]);
+    s.force_permanent_on_battlefield(0, "Geralf, the Fleshwright");
+    cast(&mut s, "Bear Cub");
+    settle(&mut s);
+    cast(&mut s, "Llanowar Elves");
+    settle(&mut s);
+    let earlier = s.battlefield_permanents_named(0, "Zombie Rogue Token");
+    assert_eq!(earlier.len(), 1);
+    enter_and_settle(&mut s, "Grave Titan");
+    let pair = s.battlefield_permanents_named(0, "Zombie Token");
+    assert_eq!(pair.len(), 2);
+    for zombie in pair {
+        assert_eq!(
+            counters(&s, zombie),
+            2,
+            "the other new Zombie and the earlier one"
+        );
+    }
+    assert_eq!(counters(&s, earlier[0]), 0);
 }
 
 /// Departed Zombies still count (CR 603.10a, ruling 2).
