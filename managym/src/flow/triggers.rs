@@ -329,8 +329,8 @@ impl<'a> DepartureSources<'a> {
         let mut exact = event
             .departed_object()
             .and_then(|id| self.exact.get(&id))
-            .into_iter()
-            .flatten()
+            .map_or(&[][..], |listeners| listeners.as_slice())
+            .iter()
             .peekable();
         let mut position = 0;
         let kind = if matches!(event, GameEvent::Simultaneous { .. }) {
@@ -339,8 +339,8 @@ impl<'a> DepartureSources<'a> {
             LookbackKinds::MOVE
         };
         std::iter::from_fn(move || {
-            if exact.peek().is_some_and(|(at, _)| *at == position) {
-                return exact.next().map(|(_, source)| *source);
+            if let Some(&(_, source)) = exact.next_if(|(at, _)| *at == position) {
+                return Some(source);
             }
             let source = self.observers.get(position)?;
             position += 1;

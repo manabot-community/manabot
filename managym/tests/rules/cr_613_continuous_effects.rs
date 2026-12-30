@@ -2996,16 +2996,12 @@ fn cr_613_8a_attached_condition_follows_the_hosts_animation() {
     let (mut s, source) = ogre_scenario();
     let host = s.force_permanent_on_battlefield(0, "Mountain");
     let other = s.force_permanent_on_battlefield(0, "Mountain");
-    let mut grant = continuous(
-        StaticScope::This,
-        vec![Modification::AddSubtypes(vec!["Bear".into()])],
-    );
-    let StaticAbility::Continuous(effect) = &mut grant else {
-        unreachable!()
-    };
-    effect.condition = Some(Condition::attached_matches(CardPredicate::creature()));
     let card = card_of(&s, source);
-    s.game_mut().state[card].statics = vec![grant];
+    s.game_mut().state[card].statics = vec![StaticAbility::continuous(
+        StaticScope::This,
+        Some(Condition::attached_matches(CardPredicate::creature())),
+        vec![Modification::AddSubtypes(vec!["Bear".into()])],
+    )];
     let affected = s.game().affected_permanent(host).unwrap();
     s.game_mut().apply_continuous(
         None,
