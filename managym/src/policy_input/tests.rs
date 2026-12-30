@@ -1184,6 +1184,56 @@ fn input_names_escape_on_the_graveyard_cast_offer() {
         .any(|part| part == escape));
 }
 
+/// Fblthp offers the top card's printed and granted Plot prices as two
+/// library-top offers under either card-frame layout.
+#[test]
+fn input_projects_library_top_plot_offers_at_each_price() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Fblthp, Lost on the Range", "Djinn of Fool's Fall"]);
+    game.scenario_force_battlefield(player, "Fblthp, Lost on the Range", true)
+        .unwrap();
+    let djinn = hand_card(&mut game, player, "Djinn of Fool's Fall");
+    let djinn = game.move_object(djinn, ZoneType::Library);
+    assert_eq!(game.state.zones.top(ZoneType::Library, player), Some(djinn));
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("4U"), None);
+    game.scenario_refresh_priority().unwrap();
+    let actions = game.action_space().unwrap().actions.clone();
+    let plots: Vec<_> = actions
+        .iter()
+        .enumerate()
+        .filter_map(|(slot, action)| match action {
+            Action::Plot {
+                object, granted, ..
+            } if *object == djinn => Some((slot, *granted)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        plots
+            .iter()
+            .map(|(_, granted)| *granted)
+            .collect::<Vec<_>>(),
+        [false, true]
+    );
+    for card_frames in [false, true] {
+        let input = admitted_input(&game, card_frames);
+        let projected: Vec<_> = offers(&input)
+            .filter(|offer| {
+                offer
+                    .offered
+                    .is_some_and(|slot| plots.iter().any(|(plot, _)| *plot == slot))
+            })
+            .collect();
+        assert_eq!(projected.len(), 2, "frames={card_frames}");
+        assert_ne!(
+            projected[0].literal, projected[1].literal,
+            "printed and granted prices read differently, frames={card_frames}"
+        );
+    }
+}
+
 #[test]
 fn input_reads_lone_flashback_offers_and_the_announced_spell() {
     for (name, mana, iroh, role) in [
@@ -6126,6 +6176,181 @@ fn input_projects_damage_received_this_turn_when_the_roster_reads_it() {
     }
 }
 
+/// CR 601.2a: spells cast from hand reach the model as their own count only
+/// when a card in the game reads it (Emergent Haunting), under both frame
+/// layouts, and a cast from exile does not count.
+#[test]
+fn input_projects_spells_cast_from_hand_when_the_roster_reads_it() {
+    use crate::flow::turn::RecordedCast;
+    use crate::state::ability::TurnCount;
+    use crate::state::card::SpellProfile;
+    let player = PlayerId(0);
+    for reads in [false, true] {
+        let mut names = vec!["Gray Ogre"];
+        if reads {
+            names.push("Emergent Haunting");
+        }
+        let mut game = priority_fixture_with_decklists(&names, DecklistMode::Open);
+        let ogre = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let object = game.permanent_object(ogre).unwrap();
+        for (outside_hand, ordinal) in [(false, 0), (true, 1), (false, 2)] {
+            game.state.record_cast(
+                player,
+                RecordedCast {
+                    object,
+                    profile: SpellProfile::Front,
+                    outside_hand,
+                    ordinal,
+                },
+            );
+        }
+        game.scenario_refresh_priority().unwrap();
+        let mut expected = program(&TurnCount::SpellsCastFromHand).unwrap();
+        expected.extend(number(2));
+        for card_frames in [false, true] {
+            let input = admitted_input(&game, card_frames);
+            let carriers = input
+                .nodes
+                .iter()
+                .filter(|node| node.programs.contains(&expected))
+                .count();
+            assert_eq!(carriers, usize::from(reads), "reader present: {reads}");
+        }
+    }
+}
+
+/// CR 702.122a: the creatures that crewed a Vehicle this turn reach the model
+/// as a number, even after a crewer has left, only when a card in the game
+/// reads it (Luxurious Locomotive), under both frame layouts.
+#[test]
+fn input_projects_crewers_this_turn_when_the_roster_reads_it() {
+    let player = PlayerId(0);
+    let definition = default_content_pack().definition_id("Gray Ogre").unwrap();
+    for reads in [false, true] {
+        let mut names = vec!["Gray Ogre", "Gray Ogre", "Gray Ogre"];
+        if reads {
+            names.push("Luxurious Locomotive");
+        }
+        let mut game = priority_fixture_with_decklists(&names, DecklistMode::Open);
+        let vehicle = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let crewer = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let (vehicle, crewer) = (
+            game.permanent_object(vehicle).unwrap(),
+            game.permanent_object(crewer).unwrap(),
+        );
+        game.state.turn.record_crew(crewer, vehicle);
+        game.state.turn.record_crew(crewer, vehicle);
+        let other = game
+            .scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+            .unwrap();
+        let other = game.permanent_object(other).unwrap();
+        game.state.turn.record_crew(crewer, other);
+        // The departed crewer still counts, but its own crew history stays
+        // with the old appearance when it returns (CR 400.7).
+        let departed = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let departed = game.permanent_object(departed).unwrap();
+        game.state.turn.record_crew(departed, vehicle);
+        game.state.turn.record_crew(crewer, departed);
+        let gone = game.move_object(departed, ZoneType::Graveyard);
+        let returned = game.move_object(gone, ZoneType::Battlefield);
+        game.scenario_refresh_priority().unwrap();
+        let counts = game.state.turn.crewer_counts(game.history_reads());
+        for object in [vehicle, other, crewer, departed, returned] {
+            assert_eq!(
+                counts(object),
+                if reads {
+                    game.state.turn.crewers_of(object)
+                } else {
+                    0
+                }
+            );
+        }
+        let obs = Observation::for_player(&game, player);
+        for (rows, objects) in [
+            (&obs.agent_permanents, &[vehicle, crewer, returned][..]),
+            (&obs.opponent_permanents, &[other][..]),
+        ] {
+            assert_eq!(rows.len(), objects.len());
+            for (row, &object) in rows.iter().zip(objects) {
+                assert_eq!(row.crewers_this_turn, counts(object));
+            }
+        }
+        for card_frames in [false, true] {
+            let input = admitted_input(&game, card_frames);
+            for count in [1, 2] {
+                let expected = fact(TextTerm::CrewersThisTurn, number(count));
+                let carriers = input
+                    .nodes
+                    .iter()
+                    .filter(|node| {
+                        node.definition == Some(definition.0) && node.programs.contains(&expected)
+                    })
+                    .count();
+                assert_eq!(carriers, usize::from(reads), "reader present: {reads}");
+            }
+        }
+    }
+}
+
+/// CR 702.171c: the Mounts a creature saddled this turn reach the model as an
+/// edge only when a card in the game reads it (Giant Beaver), under both frame
+/// layouts, never mix up with crew, and always reach the observation.
+/// A departed Mount drops out of the model input.
+#[test]
+fn input_projects_saddled_mounts_when_the_roster_reads_it() {
+    let player = PlayerId(0);
+    for reads in [false, true] {
+        let mut names = vec!["Gray Ogre", "Gray Ogre"];
+        if reads {
+            names.push("Giant Beaver");
+        }
+        let mut game = priority_fixture_with_decklists(&names, DecklistMode::Open);
+        let mount = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let saddler = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let (mount, saddler) = (
+            game.permanent_object(mount).unwrap(),
+            game.permanent_object(saddler).unwrap(),
+        );
+        game.state.turn.record_saddle(saddler, mount);
+        game.state.turn.record_saddle(saddler, mount);
+        game.scenario_refresh_priority().unwrap();
+        assert!(game.state.turn.saddled_by(saddler, mount));
+        assert!(!game.state.turn.crewed_by(saddler, mount));
+        let obs = Observation::for_player(&game, player);
+        let rows: Vec<_> = obs
+            .agent_permanents
+            .iter()
+            .map(|row| row.saddled_mounts.len())
+            .collect();
+        assert_eq!(rows.iter().sum::<usize>(), 1, "{rows:?}");
+        for card_frames in [false, true] {
+            let input = admitted_input(&game, card_frames);
+            assert_eq!(
+                answers(&input, "saddled").count(),
+                usize::from(reads),
+                "reader present: {reads}"
+            );
+            assert_eq!(answers(&input, "crewed").count(), 0);
+        }
+        game.move_object(mount, ZoneType::Graveyard);
+        game.scenario_refresh_priority().unwrap();
+        let departed = project(&game).unwrap().admit().unwrap();
+        assert_eq!(answers(&departed, "saddled").count(), 0);
+    }
+}
+
 /// CR 120.2: the damage log reaches the model only when a card in the game
 /// reads it (Ojer Axonil's Temple of Power), under both frame layouts, summed
 /// per (seat, combat, colors) on each seat's node, and a search fork keeps it.
@@ -7254,8 +7479,9 @@ fn every_player_history_bit_emits_a_distinct_input_fact() {
     };
     use std::{collections::HashSet, sync::Arc};
 
-    let mut game = priority_fixture(&[]);
+    let mut game = priority_fixture(&["Gray Ogre"]);
     let seat = PlayerId(1);
+    let cast_object = hand_card(&mut game, PlayerId(0), "Gray Ogre");
     let turn = &mut game.state.turn;
     turn.history[seat.0] = PlayerTurnHistory {
         bent: Bending::ALL.iter().fold(0, |bits, &kind| bits | kind as u8),
@@ -7263,9 +7489,16 @@ fn every_player_history_bit_emits_a_distinct_input_fact() {
     };
     let casts = Arc::make_mut(&mut turn.casts);
     casts.unidentified[seat.0] = 1;
+    // A spell cast from hand, which the from-hand count reads (CR 601.2a).
+    casts.this_turn[seat.0].push(crate::flow::turn::RecordedCast {
+        object: cast_object,
+        profile: crate::state::card::SpellProfile::Front,
+        outside_hand: false,
+        ordinal: 0,
+    });
     casts.previous = Some(Arc::new(CompletedTurn {
         active_player: PlayerId(0),
-        casts: Default::default(),
+        casts: casts.this_turn.clone(),
         unidentified: casts.unidentified,
         history: turn.history,
     }));
@@ -15511,4 +15744,134 @@ fn lumbering_laundry_look_shows_the_face_down_creature_until_cleanup() {
         resampled,
         "the hidden face-down card is resampled after cleanup"
     );
+}
+
+/// CR 406.3: while Binding Negotiation's look-at-and-select is pending, the
+/// opponent's face-down exiled card is offered to nobody and shown only to its
+/// owner, in `Observation` and `PolicyInput` (both layouts); the face-up exiled
+/// card is public and selectable.
+#[test]
+fn binding_negotiation_keeps_a_face_down_exile_private_to_its_owner() {
+    let [caster, owner] = [PlayerId(0), PlayerId(1)];
+    let mut game = priority_fixture(&["Binding Negotiation", "Hill Giant", "Gray Ogre", "Forest"]);
+    hand_card(&mut game, caster, "Binding Negotiation");
+    hand_card(&mut game, owner, "Forest");
+    let [up, down] = ["Hill Giant", "Gray Ogre"].map(|name| {
+        let card = hand_card(&mut game, owner, name);
+        crate::flow::scenario::exile_card(&mut game, card, name == "Gray Ogre")
+    });
+    game.let_look_at_face_down(
+        down,
+        FaceDownViewer::Player(owner),
+        None,
+        Default::default(),
+    );
+    let definitions = [up, down].map(|card| game.state[card].definition_id.0);
+    *game.state.mana_pool_mut(caster) = Mana::parse("1B").into();
+    game.scenario_refresh_priority().unwrap();
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Player(p), .. } if *p == owner),
+    );
+    step_offer(&mut game, pass_priority);
+    step_offer(&mut game, pass_priority);
+
+    let offered = &game.action_space().unwrap().actions;
+    assert!(offered
+        .iter()
+        .any(|a| matches!(a, Action::SelectCard { object, .. } if *object == up)));
+    assert!(!offered
+        .iter()
+        .any(|a| matches!(a, Action::SelectCard { object, .. } if *object == down)));
+
+    check_projections(&game, |obs, input| {
+        let exile = zone_definitions(input, ZoneType::Exile);
+        if input.viewer == owner {
+            assert!(exile.contains(&definitions[1]), "owner sees its own card");
+        } else {
+            assert!(!exile.contains(&definitions[1]), "caster must not see it");
+            assert!(obs
+                .opponent_cards
+                .iter()
+                .all(|c| c.registry_key as u32 != definitions[1]));
+        }
+        assert!(exile.contains(&definitions[0]), "face-up card is public");
+    });
+    let mut open = game.fork_unobserved();
+    open.state.disclosure = DecklistDisclosure::Open;
+    for viewer in [caster, owner] {
+        check_sampled_views(&open, viewer);
+    }
+}
+
+/// While One Last Job's Equipment waits to pick a host (`AttachOnEntry`), the
+/// choice belongs to the caster alone: every projection stays consistent for
+/// both seats, the opponent is offered nothing, and forks and sampled worlds
+/// see the same view.
+#[test]
+fn one_last_job_attach_choice_is_acting_seat_only_and_fork_stable() {
+    let [caster, other] = [PlayerId(0), PlayerId(1)];
+    let mut game = priority_fixture(&["One Last Job", "Bonesplitter", "Gray Ogre", "Bear Cub"]);
+    hand_card(&mut game, caster, "One Last Job");
+    let gear = hand_card(&mut game, caster, "Bonesplitter");
+    game.move_object(gear, ZoneType::Graveyard);
+    for name in ["Gray Ogre", "Bear Cub"] {
+        hand_card(&mut game, caster, name);
+        game.scenario_force_battlefield(caster, name, true).unwrap();
+    }
+    *game.state.mana_pool_mut(caster) = Mana::parse("3W").into();
+    game.scenario_refresh_priority().unwrap();
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+    step_offer(&mut game, |a| {
+        matches!(a, Action::ChooseMode { mode: 2, .. })
+    });
+    if game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::Decline { .. }))
+    {
+        step_offer(&mut game, |a| matches!(a, Action::Decline { .. }));
+    }
+    step_offer(&mut game, |a| {
+        matches!(
+            a,
+            Action::ChooseTarget {
+                target: Target::GraveyardCard(_),
+                ..
+            }
+        )
+    });
+    step_offer(&mut game, pass_priority);
+    step_offer(&mut game, pass_priority);
+
+    let space = game.action_space().unwrap();
+    assert_eq!(space.player, Some(caster));
+    assert_eq!(space.actions.len(), 2);
+    assert!(space.actions.iter().all(|a| matches!(
+        a,
+        Action::ChooseTarget {
+            target: Target::Permanent(_),
+            ..
+        }
+    )));
+
+    check_projections(&game, |_, input| {
+        if input.viewer == other {
+            assert_eq!(offers(input).count(), 0, "waiting seat is offered nothing");
+        } else {
+            assert_eq!(offers(input).count(), 2);
+        }
+    });
+    let branch = game.fork_unobserved();
+    for viewer in [caster, other] {
+        assert_same_view(&game, &branch, viewer);
+    }
+    let mut open = game.fork_unobserved();
+    open.state.disclosure = DecklistDisclosure::Open;
+    for viewer in [caster, other] {
+        check_sampled_views(&open, viewer);
+    }
 }

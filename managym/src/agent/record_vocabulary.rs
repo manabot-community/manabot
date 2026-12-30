@@ -337,6 +337,7 @@ pub(crate) const PLAYER_HISTORY_WITNESS: PlayerTurnHistory = PlayerTurnHistory {
     permanents_turned_face_up: 1,
     artifacts_died: 1,
     creature_cards_put_into_graveyard: 1,
+    crimes_committed: 1,
 };
 
 fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
@@ -558,7 +559,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ControllersNextTurn,
         WhileSourceOnBattlefield, WhileSourceTapped, WhileAffectedHasCounter(counter),
         WhileAffectedHasDesignation(Designation::Suspected),
-        EndOfCombat, WhileYouControlAffected, WhileAttached, UntilNextEndStep,
+        EndOfCombat, WhileYouControlAffected, WhileAttached, WhileRememberedAttached, UntilNextEndStep,
     );
     let two = OfferedMana::new(&ManaCost::parse("{2}")).expect("plain cost");
     witnesses!(out, CastAlternative; PayCountersManaValue(counter), Discard, Free, Permission, Warp, FaceDown, Cost(0), Mana(two), TextSwap(TextSwap::Cleave));
@@ -601,12 +602,12 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, TurnCount;
         LifeGained, LifeLost, LoyaltyActivations, EquipActivations, CardsDiscarded,
         CardsFromLibraryToGraveyard, CreaturesDied, NontokenCreaturesDied, CardsDrawn, PermanentsSacrificed,
-        SpellsCast, PlusOneCountersPutOnCreatures, CountersPutOnCreatures, DamageTaken, CombatDamageTaken,
+        SpellsCast, SpellsCastFromHand, PlusOneCountersPutOnCreatures, CountersPutOnCreatures, DamageTaken, CombatDamageTaken,
         NoncombatDamageTaken, PlaysOutsideHand,
         CardsLeftGraveyard, CardsPutIntoExile, TokensCreated, DilemmasFaced,
         PermanentsReturnedToHand, CreaturesLeft, CreaturesExiled, FoodsSacrificed, ArtifactsSacrificed, Descended,
         FaceDownPermanentsEntered, PermanentsTurnedFaceUp, ArtifactsDied,
-        CreatureCardsPutIntoGraveyard,
+        CreatureCardsPutIntoGraveyard, CrimesCommitted,
     );
     witnesses!(out, HistoryTurn; ThisTurn, LastTurn);
     register_rules(
@@ -1083,7 +1084,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         EntersWithCounters {
             tapped_if: None,
             on: EntryScope::This, kind: counter, count: EffectValue::Fixed(1), condition: Some(Condition::YourTurn),
-        },
+         extra_counters: Vec::new(), },
         UnspentManaBecomesRed,
         MultiplyTappedMana { who: Actor::You, predicate: creature(), multiplier: 3 },
         AsTransforms(TransformAction::CreateEmblem { emblem: "emblem.sephiroth".into() }),
@@ -1322,10 +1323,14 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     );
     register_rules(out, &crate::state::ability::SpellTargetFilter::Single);
     register_rules(out, &TriggerCondition::YouCycleThis);
+    register_rules(out, &TriggerCondition::BecomesPlotted);
     register_rules(
         out,
         &TriggerCondition::BecomesAttached {
             subject: TriggerSubject::This,
+            host_whose: Whose::controlled_by(Actor::Opponent),
+            host: CardPredicate::nonland(),
+            host_mana_value_at_most_attachment: true,
         },
     );
     register_rules(

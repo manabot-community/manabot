@@ -404,6 +404,7 @@ fn ozolith_entering_with_counters_does_not_add_to_itself() {
             count: 1.into(),
             condition: None,
             kind: CounterKind::PlusOnePlusOne,
+            extra_counters: Vec::new(),
         });
     cast_card(&mut s, card);
     pay_rest(&mut s);
@@ -2858,5 +2859,35 @@ mod hoarding_broodlord {
         assert!(crate::support::play::castable_with_pool(
             &mut s, "3R", exiled
         ));
+    }
+}
+
+mod corrupted_conviction {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::zone_of,
+        play::{cast_card, castable, select_cost_cards, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    /// It cannot be cast without a creature to sacrifice, and sacrificing is a
+    /// cost paid before the spell can be responded to (CR 601.2h).
+    #[test]
+    fn sacrifices_a_creature_as_a_cost_to_draw_two() {
+        let mut s = five_color_setup(&["Corrupted Conviction", "Gray Ogre"]);
+        let spell = force_new_card_in_hand(&mut s, 0, "Corrupted Conviction");
+        assert!(!castable(&mut s, spell));
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        assert!(castable(&mut s, spell));
+        let card = crate::support::inspect::card_of(&s, ogre);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        cast_card(&mut s, spell);
+        select_cost_cards(&mut s);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, card)),
+            Some(ZoneType::Graveyard)
+        );
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 1 + 2);
     }
 }

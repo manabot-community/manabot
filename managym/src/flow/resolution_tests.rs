@@ -3315,6 +3315,7 @@ fn manifest_dread_resumes_entry_replacements_before_milling_the_other_card() {
             condition: Some(Condition::SourceMatches(CardPredicate::card_type(
                 CardType::Land,
             ))),
+            extra_counters: Vec::new(),
         }];
         game.state[enemy].replacement_effects = vec![ReplacementEffect::EntersTapped {
             on: EntryScope::opponents_control(CardPredicate::creature()),
@@ -5794,6 +5795,7 @@ fn exiled_counter_entry(game: &mut Game, player: PlayerId) -> ObjectId {
         count: 1.into(),
         condition: None,
         kind: CounterKind::PlusOnePlusOne,
+        extra_counters: Vec::new(),
     }];
     object
 }
@@ -7212,6 +7214,7 @@ fn retained_creation_precedes_allocation_and_preserves_copy_entry_terms() {
         count: 1.into(),
         condition: None,
         kind: CounterKind::PlusOnePlusOne,
+        extra_counters: Vec::new(),
     }];
     for multiplier in [2, 3] {
         let id = game
@@ -10531,6 +10534,16 @@ fn departed_copy_with_exception_keeps_its_face_predicates_and_hash() {
         ["Ogre", "Wizard"]
     );
     assert_eq!(plain.source_face(clone, face).unwrap().subtypes, ["Ogre"]);
+
+    // Same face, different objects. Only the departed Clone was a Wizard.
+    game.move_object(ogre, ZoneType::Graveyard);
+    assert_eq!(game.source_face(ogre, face).unwrap().subtypes, ["Ogre"]);
+    assert_eq!(
+        game.source_face(clone, face).unwrap().subtypes,
+        ["Ogre", "Wizard"]
+    );
+    game.state.release_resolved_forms();
+    assert_eq!(game.source_face(clone, face).unwrap().subtypes, ["Ogre"]);
 }
 
 #[test]
@@ -12714,6 +12727,7 @@ fn cast_target_exclusion_survives_redirecting_the_spell() {
             },
             owner: Default::default(),
             nth: None,
+            min_nth: None,
             cast_from: None,
             cast_outside_hand: false,
             card_only: false,

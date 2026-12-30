@@ -45,10 +45,19 @@ pub(super) trait ValueEnv {
     }
     fn distinct_permanent_names(&self, predicate: &CardPredicate) -> usize;
     fn most_permanents_sharing_name(&self, predicate: &CardPredicate) -> usize;
-    fn entered_permanents(&self, predicate: &CardPredicate, another: bool) -> usize;
+    fn entered_permanents(
+        &self,
+        predicate: &CardPredicate,
+        another: bool,
+        except: Option<ObjectId>,
+    ) -> usize;
+    /// The object the triggering event names, live or as it last existed.
+    fn triggering_object(&self) -> Option<ObjectId> {
+        None
+    }
     fn attacked_creatures(&self, predicate: &CardPredicate, who: Actor) -> usize;
     fn creatures_died(&self, predicate: &CardPredicate, who: Actor) -> usize;
-    fn spells_cast(&self, predicate: &CardPredicate, who: Actor) -> usize;
+    fn spells_cast(&self, predicate: &CardPredicate, who: Actor, another: bool) -> usize;
     fn atom(&self, value: &EffectValue) -> Option<i32>;
 }
 
@@ -58,6 +67,7 @@ impl Game {
         controller: PlayerId,
         source: Option<ObjectId>,
         another: bool,
+        except: Option<ObjectId>,
         predicate: &CardPredicate,
         matches: impl Fn(ObjectId, Option<&PermanentLki>) -> bool,
     ) -> usize {
@@ -68,12 +78,14 @@ impl Game {
             .filter(|&&(object, player)| {
                 player == controller
                     && !(another && Some(object) == source)
+                    && Some(object) != except
                     && matches(object, turn.entered_as(object))
             })
             .count();
         // A land may have lost its type since entry. The turn flag witnesses
         // at least one such entry, but cannot identify a non-source land.
         if !another
+            && except.is_none()
             && turn.history[controller.0].land_entered
             && *predicate == CardPredicate::land()
         {
@@ -191,17 +203,28 @@ fn read_bound_value(env: &impl ValueEnv, value: &EffectValue) -> Option<i32> {
             let players: Vec<_> = env.players(who)?.collect();
             Some(env.game().state.turn.damage_sources(&players) as i32)
         }
-        EffectValue::SpellsCastThisTurn { who, predicate } => {
-            Some(env.spells_cast(predicate, *who) as i32)
-        }
+        EffectValue::SpellsCastThisTurn {
+            who,
+            predicate,
+            another,
+        } => Some(env.spells_cast(predicate, *who, *another) as i32),
         EffectValue::MostPermanentsSharingName(predicate) => {
             Some(env.most_permanents_sharing_name(predicate) as i32)
         }
         EffectValue::DistinctPermanentNames(predicate) => {
             Some(env.distinct_permanent_names(predicate) as i32)
         }
-        EffectValue::PermanentsEnteredThisTurn { predicate, another } => {
-            Some(env.entered_permanents(predicate, *another) as i32)
+        EffectValue::PermanentsEnteredThisTurn {
+            predicate,
+            another,
+            except_triggering,
+        } => {
+            let except = if *except_triggering {
+                Some(env.triggering_object()?)
+            } else {
+                None
+            };
+            Some(env.entered_permanents(predicate, *another, except) as i32)
         }
         EffectValue::AttackedThisTurn(predicate) => {
             Some(env.attacked_creatures(predicate, Actor::You) as i32)
@@ -270,6 +293,7 @@ impl Game {
             PlayerQuantity::TotalCounters => self.state.players[player.0].counters.total(),
             PlayerQuantity::Counters(kind) => self.state.players[player.0].counters.get(kind),
             PlayerQuantity::PartySize => self.party_size(player),
+            PlayerQuantity::Count => 1,
             PlayerQuantity::LifeTotal => self.state.players[player.0].life,
             PlayerQuantity::RingTemptations => self.state.players[player.0]
                 .ring_temptations

@@ -1889,6 +1889,7 @@ fn an_entry_counter_that_grants_daybound_enters_transformed_at_night() {
             kind: CounterKind::PlusOnePlusOne,
             count: 1.into(),
             condition: None,
+            extra_counters: Vec::new(),
         });
     s.game_mut().scenario_set_day_night(DayNight::Night);
     cast(&mut s, "Fearful Villager");

@@ -310,6 +310,7 @@ def _characteristics(permanent: managym.Permanent) -> dict[str, Any]:
         "combat_damage_to_players": list(permanent.combat_damage_to_players) or None,
         "damaged_permanents": list(permanent.damaged_permanents) or None,
         "crewed_vehicles": list(permanent.crewed_vehicles) or None,
+        "saddled_mounts": list(permanent.saddled_mounts) or None,
         "chosen_permanents": list(permanent.chosen_permanents) or None,
         "ability_resolutions": list(permanent.ability_resolutions) or None,
         "activation_resolutions": list(permanent.activation_resolutions) or None,
@@ -320,6 +321,7 @@ def _characteristics(permanent: managym.Permanent) -> dict[str, Any]:
         "entered_this_turn": bool(permanent.entered_this_turn) or None,
         "dealt_damage_this_turn": bool(permanent.dealt_damage_this_turn) or None,
         "damage_received_this_turn": int(permanent.damage_received_this_turn) or None,
+        "crewers_this_turn": int(permanent.crewers_this_turn) or None,
         "has_dealt_damage": bool(permanent.has_dealt_damage) or None,
         "has_dealt_damage_this_turn": bool(permanent.has_dealt_damage_this_turn)
         or None,
@@ -375,6 +377,7 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "permanents_turned_face_up": history.permanents_turned_face_up,
         "artifacts_died": history.artifacts_died,
         "creature_cards_put_into_graveyard": history.creature_cards_put_into_graveyard,
+        "crimes_committed": history.crimes_committed,
         "plus_one_counters_put_on_creatures": history.plus_one_counters_put_on_creatures,
         "counters_put_on_creatures": history.counters_put_on_creatures,
         "searched_library": history.searched_library,
@@ -600,6 +603,11 @@ def _serialize_player(
         },
         **({"keeps_red_mana": True} if player.keeps_red_mana else {}),
         **({"spells_cast": player.spells_cast} if player.spells_cast else {}),
+        **(
+            {"spells_cast_from_hand": player.spells_cast_from_hand}
+            if player.spells_cast_from_hand
+            else {}
+        ),
         **(
             {"spells_cast_last_turn": player.spells_cast_last_turn}
             if player.spells_cast_last_turn

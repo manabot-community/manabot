@@ -491,6 +491,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
                 kind: CounterKind::PlusOnePlusOne,
                 count: 1.into(),
                 condition: None,
+                extra_counters: Vec::new(),
             },
         )),
     ];
@@ -715,6 +716,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ability_uses_this_turn: _,
         attacks_this_turn: _,
         crewed_this_turn: _,
+        saddled_this_turn: _,
         counters_put_this_turn: _,
         targeted_this_turn: _,
         damage_pairs: _,
@@ -795,6 +797,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         permanents_turned_face_up: _,
         artifacts_died: _,
         creature_cards_put_into_graveyard: _,
+        crimes_committed: _,
         plus_one_counters_put_on_creatures: _,
         counters_put_on_creatures: _,
         searched_library: _,
@@ -827,7 +830,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ),
         (
             "casts.this_turn",
-            Seen::Via("PlayerData.spells_cast"),
+            Seen::Via("PlayerData.spells_cast and PlayerData.spells_cast_from_hand"),
         ),
         ("casts.unidentified", Seen::Via("PlayerData.spells_cast")),
         ("history.exhaust_abilities_activated", Seen::Via("player turn state")),
@@ -860,6 +863,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
             "history.creature_cards_put_into_graveyard",
             Seen::Via("player turn history"),
         ),
+        ("history.crimes_committed", Seen::Via("player turn history")),
         (
             "history.face_down_permanents_entered",
             Seen::Via("player turn history"),
@@ -1017,7 +1021,11 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ),
         (
             "crewed_this_turn",
-            Seen::Via("crewer and crewed Vehicle relation"),
+            Seen::Via("crewer and crewed Vehicle relation and PermanentData.crewers_this_turn"),
+        ),
+        (
+            "saddled_this_turn",
+            Seen::Via("saddled answer edges and PermanentData.saddled_mounts"),
         ),
         (
             "combat_hit_sources",
@@ -1905,6 +1913,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::Once { .. } => "TriggerCondition::Once",
         TriggerCondition::Expend(_) => "TriggerCondition::Expend",
         TriggerCondition::YouCycleThis => "TriggerCondition::YouCycleThis",
+        TriggerCondition::BecomesPlotted => "TriggerCondition::BecomesPlotted",
         TriggerCondition::YouCastThis => "TriggerCondition::YouCastThis",
         TriggerCondition::ChosenPlayerLoses => "TriggerCondition::ChosenPlayerLoses",
         TriggerCondition::State(_) => "TriggerCondition::State",
@@ -1984,11 +1993,17 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             TriggerCondition::dies(this()),
         ]),
         TriggerCondition::YouCycleThis,
+        TriggerCondition::BecomesPlotted,
         TriggerCondition::TurnedFaceUp {
             subject: this(),
             by: Default::default(),
         },
-        TriggerCondition::BecomesAttached { subject: this() },
+        TriggerCondition::BecomesAttached {
+            subject: this(),
+            host_whose: Default::default(),
+            host: Default::default(),
+            host_mana_value_at_most_attachment: false,
+        },
         TriggerCondition::Transforms {
             subject: this(),
             into: Some(
@@ -2032,6 +2047,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             who: Actor::Opponent,
             predicate: CardPredicate::creature(),
             nth: Some(2),
+            min_nth: Some(2),
             targets: SpellTargetFilter::Any,
             cast_from: None,
             cast_outside_hand: false,
@@ -2044,6 +2060,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             who: Actor::You,
             predicate: CardPredicate::default(),
             nth: None,
+            min_nth: None,
             targets: SpellTargetFilter::Matches {
                 quantifier: SpellTargetQuantifier::Any,
                 player: None,
@@ -2076,6 +2093,8 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             source: CardPredicate::creature(),
             exhaust_only: true,
             nonmana_only: false,
+            targets: SpellTargetFilter::Any,
+            any_zone: false,
         },
         TriggerCondition::Dies {
             subject: TriggerSubject::another(CardPredicate::creature()),
@@ -2476,6 +2495,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::CastThisTurn {
             who: Actor::You,
             spell: CardPredicate::instant_or_sorcery(),
+            from_hand: true,
         },
         Condition::CastAnotherThisTurn(CardPredicate::default()),
         Condition::FirstSpellOfGame,
@@ -2542,6 +2562,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::CardsThisWayMatch(CardPredicate::creature()),
         Condition::MovedMatching {
             whose: Default::default(),
+            another: true,
             predicate: CardPredicate::creature(),
         },
         Condition::ObjectsShareColor {
@@ -2884,6 +2905,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "hakoda_reveals_the_top_card_to_you_and_casts_allies_from_it",
         ),
+        StaticAbility::PlotLibraryTop => witnessed(
+            "StaticAbility::PlotLibraryTop",
+            Seen::Actions("the top card of the library is offered as Action::Plot"),
+            "Fblthp, Lost on the Range",
+            "otj",
+            "fblthp_offers_plot_for_the_top_card_at_its_mana_cost",
+        ),
         StaticAbility::AttachedHas(_) => witnessed(
             "StaticAbility::AttachedHas",
             Seen::Actions("the attached creature is offered the granted activation"),
@@ -2996,6 +3024,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "Platypus-Bear",
             "tla",
             "platypus_bear_mills_two_and_attacks_once_a_lesson_is_in_your_graveyard",
+        ),
+        StaticAbility::BlockTax { .. } => witnessed(
+            "StaticAbility::BlockTax",
+            Seen::Actions("blocks offered only while the total tax stays payable, then its payment"),
+            "Archangel of Tithes",
+            "ori",
+            "archangel_of_tithes_taxes_every_block_while_attacking",
         ),
         StaticAbility::AttackTax { .. } => witnessed(
             "StaticAbility::AttackTax",
@@ -3380,6 +3415,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::Morph(ManaCost::parse("{B}")),
         StaticAbility::Disguise(ManaCost::parse("{2}{R}")),
         StaticAbility::LookAtLibraryTop,
+        StaticAbility::PlotLibraryTop,
         StaticAbility::RevealLibraryTop,
         StaticAbility::ActivateAbilitiesAsThoughHaste(CardPredicate::creature()),
         StaticAbility::AttachedHas(ActivatedAbilityDefinition::default()),
@@ -3445,6 +3481,11 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::AttackTax {
             cost: ManaCost::parse("{1}"),
             condition: Some(Condition::HasEnduringStory),
+            include_planeswalkers: false,
+        },
+        StaticAbility::BlockTax {
+            cost: ManaCost::parse("{1}"),
+            condition: Some(Condition::YourTurn),
         },
         StaticAbility::SuppressEntersTriggers(CardPredicate::creature()),
         StaticAbility::IgnoreHexproof(CardPredicate::creature()),
@@ -3822,6 +3863,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         who: Actor::You,
         predicate: CardPredicate::default(),
         nth: None,
+        min_nth: None,
         targets: SpellTargetFilter::Matches {
             quantifier: SpellTargetQuantifier::Any,
             player: Some(Actor::Opponent),

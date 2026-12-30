@@ -817,6 +817,9 @@ pub enum TriggerCondition {
     ChosenPlayerLoses,
     /// "When you cycle this card" (CR 702.29c).
     YouCycleThis,
+    /// "When this card becomes plotted" (CR 702.170e): functions from exile,
+    /// and its owner controls the trigger.
+    BecomesPlotted,
     /// Spend the threshold mana on spells during one turn.
     Expend(u32),
     /// "Whenever a player casts a [predicate] spell that targets only this
@@ -1038,6 +1041,10 @@ pub enum TriggerCondition {
         who: Actor,
         predicate: CardPredicate,
         nth: Option<u32>,
+        /// "your second or later spell each turn": at least this many matching
+        /// spells cast by the caster this turn, the new one included.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        min_nth: Option<u32>,
         /// What the spell must target as it is cast ("a spell that targets
         /// this creature").
         #[author(default = SpellTargetFilter::Any)]
@@ -1118,6 +1125,8 @@ pub enum TriggerCondition {
     /// player is "that player".
     ActivatesAbility {
         who: Actor,
+        #[author(default)]
+        #[serde(default, skip_serializing_if = "CardPredicate::is_default")]
         source: CardPredicate,
         /// "an exhaust ability" (CR 702.177a): only exhaust activations.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1126,6 +1135,17 @@ pub enum TriggerCondition {
         /// use the stack.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         nonmana_only: bool,
+        /// "an ability that targets a creature or player" (CR 115.1): what
+        /// the activation's chosen targets must include. A mana ability has
+        /// no targets (CR 605.1a), so a filter never matches one.
+        #[author(default = SpellTargetFilter::Any)]
+        #[serde(skip_serializing_if = "SpellTargetFilter::is_any")]
+        targets: SpellTargetFilter,
+        /// "an ability" of a source in any zone, a card in a hand, graveyard
+        /// or exile included (CR 602.2b); lifts only the battlefield
+        /// requirement, `source` still filters.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        any_zone: bool,
     },
     /// "Whenever [who] loses life" (CR 119.3): once per committed decrease
     /// of a life total, damage included; prevented or replaced loss that
@@ -1314,8 +1334,21 @@ pub enum TriggerCondition {
     /// leaves both doors of a Room `who` controls unlocked.
     FullyUnlocksRoom { who: Actor },
     /// CR 701.3a, 603.2: the subject Aura, Equipment or Fortification became
-    /// attached to a permanent; `Triggering` is the host it attached to.
-    BecomesAttached { subject: TriggerSubject },
+    /// attached to a permanent; `Triggering` is the host it attached to and
+    /// the attachment is remembered. The host must be `host_whose` and match
+    /// `host`, and with `host_mana_value_at_most_attachment` its mana value
+    /// is at most the attachment's (CR 202.3e: `{X}` is 0 on the battlefield).
+    BecomesAttached {
+        subject: TriggerSubject,
+        #[author(default)]
+        #[serde(default, skip_serializing_if = "Whose::is_any")]
+        host_whose: Whose,
+        #[author(default)]
+        #[serde(default, skip_serializing_if = "CardPredicate::is_default")]
+        host: CardPredicate,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        host_mana_value_at_most_attachment: bool,
+    },
     /// CR 508.3f, 509.3g: unblocked when blocker declaration finishes.
     AttacksUnblocked {
         subject: TriggerSubject,
@@ -1437,13 +1470,17 @@ pub enum Condition {
         who: Actor,
     },
     /// "if you've cast a [predicate] spell this turn", read from the
-    /// turn's recorded casts as each spell was cast.
+    /// turn's recorded casts as each spell was cast. `from_hand` narrows it
+    /// to casts from the caster's hand (CR 601.2a): "if you haven't cast a
+    /// spell from your hand this turn".
     #[serde(serialize_with = "serialize_cast_this_turn")]
     CastThisTurn {
         #[author(default = Actor::You)]
         who: Actor,
         #[author(flatten)]
         spell: CardPredicate,
+        #[author(default)]
+        from_hand: bool,
     },
     /// "If this spell is the first spell you've cast this game" (CR 601.2i):
     /// this spell's own cast was its controller's first, asked of the spell
@@ -1544,6 +1581,9 @@ pub enum Condition {
     MovedMatching {
         #[serde(default, skip_serializing_if = "Whose::is_any")]
         whose: Whose,
+        /// "Another" excludes the source's exact object (CR 400.7).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        another: bool,
         #[serde(default, skip_serializing_if = "CardPredicate::is_default")]
         predicate: CardPredicate,
     },
@@ -1676,11 +1716,11 @@ pub enum Condition {
     },
 }
 
-/// "You've cast" serializes as its predicate alone, so definitions keep their
-/// identity; only another caster is named beside it.
+/// Keep the predicate-only encoding for unqualified casts by you.
 fn serialize_cast_this_turn<S: serde::Serializer>(
     who: &Actor,
     spell: &CardPredicate,
+    from_hand: &bool,
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
     use serde::Serialize;
@@ -1689,12 +1729,19 @@ fn serialize_cast_this_turn<S: serde::Serializer>(
     struct CastBy<'a> {
         who: &'a Actor,
         spell: &'a CardPredicate,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        from_hand: bool,
     }
 
-    if who.is_you() {
+    if who.is_you() && !from_hand {
         spell.serialize(serializer)
     } else {
-        CastBy { who, spell }.serialize(serializer)
+        CastBy {
+            who,
+            spell,
+            from_hand: *from_hand,
+        }
+        .serialize(serializer)
     }
 }
 
@@ -1730,6 +1777,7 @@ impl TriggerCondition {
             who,
             predicate,
             nth: None,
+            min_nth: None,
             targets: SpellTargetFilter::Any,
             owner: Actor::AnyPlayer,
             cast_from: None,
@@ -2091,6 +2139,7 @@ impl Condition {
             EffectValue::PermanentsEnteredThisTurn {
                 predicate: Box::new(predicate),
                 another: false,
+                except_triggering: false,
             },
             1,
         )
@@ -2112,7 +2161,7 @@ impl Condition {
     }
 
     pub fn is_land_entered_this_turn(&self) -> bool {
-        matches!(self.at_least_one_value(), Some(EffectValue::PermanentsEnteredThisTurn { predicate, another: false }) if **predicate == CardPredicate::land())
+        matches!(self.at_least_one_value(), Some(EffectValue::PermanentsEnteredThisTurn { predicate, another: false, except_triggering: false }) if **predicate == CardPredicate::land())
     }
 
     pub fn target_matches(predicate: CardPredicate) -> Self {
@@ -2358,9 +2407,19 @@ impl Condition {
                     needs
                 }
             }
-            Self::MovedMatching { predicate, .. }
-            | Self::TargetCardExiled(predicate)
-            | Self::CardsThisWayMatch(predicate) => Needs::FRAME.union(Needs::predicate(predicate)),
+            Self::MovedMatching {
+                another, predicate, ..
+            } => {
+                let needs = Needs::FRAME.union(Needs::predicate(predicate));
+                if *another {
+                    needs.union(Needs::SOURCE)
+                } else {
+                    needs
+                }
+            }
+            Self::TargetCardExiled(predicate) | Self::CardsThisWayMatch(predicate) => {
+                Needs::FRAME.union(Needs::predicate(predicate))
+            }
             Self::AllTargetsLegal
             | Self::Moved
             | Self::WonFlip
@@ -2710,6 +2769,9 @@ pub enum TurnCount {
     PermanentsSacrificed,
     /// Spells cast (CR 601), excluding copies put directly on the stack.
     SpellsCast,
+    /// Spells cast from the player's hand (CR 601.2a), excluding copies put
+    /// directly on the stack and spells cast from any other zone.
+    SpellsCastFromHand,
     /// +1/+1 counters the player put on creatures (CR 122.6), including
     /// counters a creature entered with.
     PlusOneCountersPutOnCreatures,
@@ -2770,6 +2832,10 @@ pub enum TurnCount {
     /// excluded (CR 111.7, 400.7), judged by the face the graveyard shows
     /// (CR 712.8a), whoever put them there.
     CreatureCardsPutIntoGraveyard,
+    /// Crimes the player committed (CR 700.13): spells cast and abilities
+    /// activated or put on the stack that target an opponent, something an
+    /// opponent controls, or a card in an opponent's graveyard.
+    CrimesCommitted,
 }
 
 /// A phase or step that can occur more than once in a turn (CR 500.8).
@@ -3308,6 +3374,9 @@ pub enum ObjectProperty {
     /// Its exact set of colors as one value (CR 105.2): `Distinct` counts
     /// the different color combinations among several objects.
     ColorCombination,
+    /// How many creatures were tapped to crew this Vehicle this turn, each
+    /// counted once even if it has since left (CR 702.122d, 608.2h).
+    CrewersThisTurn,
 }
 
 #[derive(
@@ -3599,6 +3668,9 @@ pub enum PlayerQuantity {
     /// (CR 700.8c).
     PartySize,
     RingTemptations,
+    /// The player themself: `1` per selected player, so a sum counts the
+    /// players chosen ("any number of target opponents", CR 115.1).
+    Count,
 }
 
 /// Bindings an expression can ask for. A bound role can have no subject,
@@ -3783,6 +3855,10 @@ pub enum EffectValue {
         /// (CR 109.1, 400.7).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         another: bool,
+        /// "for each other ... that entered": the triggering permanent is
+        /// not counted (CR 603.2), whichever ability it triggered.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        except_triggering: bool,
     },
     /// Matching creatures you declared as attackers this turn (CR 508.1a),
     /// counting each object once and reading ones that left as they last
@@ -3819,6 +3895,11 @@ pub enum EffectValue {
         who: Actor,
         #[author(default = Box::<CardPredicate>::default())]
         predicate: Box<CardPredicate>,
+        /// "other spells": the ability's source spell is not counted
+        /// (CR 109.1). A recast after leaving the stack is a new object
+        /// (CR 400.7), so its earlier cast still counts.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        another: bool,
     },
 }
 
@@ -4622,7 +4703,7 @@ pub enum ObjectSelector {
         in_zone: Option<ZoneType>,
         /// Only objects this player owns ("the cards you shuffled in this
         /// way", CR 108.3), read where `you` is the resolving player.
-        #[serde(skip_serializing_if = "Actor::is_any")]
+        #[serde(default, skip_serializing_if = "Actor::is_any")]
         owned_by: Actor,
         /// Only permanents this player now controls (CR 108.4), read where
         /// `you` is the resolving player: a delayed return that checks the
@@ -9354,10 +9435,18 @@ impl Effect {
     /// The choice a `Chosen` selector asks of the resolving player, if the
     /// verb has one; an optional `Sacrifice` or `Attach` lets them decline.
     pub fn chosen(&self) -> Option<(&ObjectClause, Option<&Except>, bool)> {
-        let (clause, except) = self.find_selector(|selector| match selector {
-            ObjectSelector::Chosen { clause, except } => Some((clause, except.as_ref())),
-            _ => None,
-        })?;
+        fn chosen(selector: &ObjectSelector) -> Option<(&ObjectClause, Option<&Except>)> {
+            match selector {
+                ObjectSelector::Chosen { clause, except } => Some((clause, except.as_ref())),
+                _ => None,
+            }
+        }
+        // A `Move`'s `attach_to` host is chosen as the card enters (CR 303.4f,
+        // 301.5c), not before the move, so only `what` is chosen first.
+        let (clause, except) = match self {
+            Effect::Move { what, .. } => chosen(what)?,
+            _ => self.find_selector(chosen)?,
+        };
         let optional = matches!(
             self,
             Effect::Sacrifice { optional: true, .. }
@@ -10574,6 +10663,15 @@ impl EffectValue {
                 ContextMask::SOURCE_CAST_PAYMENT
             }
             Self::SpellsCastBeforeTriggering { .. } => ContextMask::TRIGGERING_OBJECT,
+            Self::PermanentsEnteredThisTurn {
+                except_triggering, ..
+            } => {
+                if *except_triggering {
+                    ContextMask::TRIGGERING_OBJECT
+                } else {
+                    ContextMask::NONE
+                }
+            }
             Self::TriggeringAmount | Self::TriggeringSpellModes => {
                 ContextMask::TRIGGERING_EVENT_VALUE
             }
@@ -10598,7 +10696,6 @@ impl EffectValue {
             | Self::GraveyardsAtLeast { .. }
             | Self::DistinctPermanentNames(_)
             | Self::MostPermanentsSharingName(_)
-            | Self::PermanentsEnteredThisTurn { .. }
             | Self::AttackedThisTurn(_)
             | Self::AttackedThisTurnBy { .. }
             | Self::SpellsCastThisTurn { .. }
@@ -10614,9 +10711,27 @@ impl EffectValue {
             | Self::MostPermanentsSharingName(predicate)
             | Self::AttackedThisTurn(predicate)
             | Self::AttackedThisTurnBy { predicate, .. }
-            | Self::SpellsCastThisTurn { predicate, .. }
             | Self::CreaturesDiedThisTurn { predicate, .. } => Needs::predicate(predicate),
-            Self::PermanentsEnteredThisTurn { predicate, another } => {
+            Self::PermanentsEnteredThisTurn {
+                predicate,
+                another,
+                except_triggering,
+            } => {
+                let needs = Needs::predicate(predicate);
+                let needs = if *another {
+                    needs.union(Needs::SOURCE)
+                } else {
+                    needs
+                };
+                if *except_triggering {
+                    needs.union(Needs::TRIGGERING)
+                } else {
+                    needs
+                }
+            }
+            Self::SpellsCastThisTurn {
+                predicate, another, ..
+            } => {
                 let needs = Needs::predicate(predicate);
                 if *another {
                     needs.union(Needs::SOURCE)
@@ -11123,6 +11238,7 @@ impl TriggerCondition {
             | Self::YouCastThis
             | Self::ChosenPlayerLoses
             | Self::YouCycleThis
+            | Self::BecomesPlotted
             | Self::Expend(_)
             | Self::SpellTargetsOnlyThis { .. }
             | Self::EntersTheBattlefield { .. }

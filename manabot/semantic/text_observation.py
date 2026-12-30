@@ -544,6 +544,8 @@ def _turn_history(player: managym.Player) -> str:
         parts.append(
             f"had {count} creature card{'' if count == 1 else 's'} put into their graveyard"
         )
+    if count := history.crimes_committed:
+        parts.append(f"committed {count} crime{'' if count == 1 else 's'}")
     if count := history.plus_one_counters_put_on_creatures:
         parts.append(
             f"put {count} +1/+1 counter{'' if count == 1 else 's'} on creatures"
@@ -562,6 +564,8 @@ def _turn_history(player: managym.Player) -> str:
         parts.append(f"spent {amount} mana casting spells")
     if count := player.spells_cast:
         parts.append(f"cast {count} spell{'' if count == 1 else 's'}")
+        if from_hand := player.spells_cast_from_hand:
+            parts[-1] += f" ({from_hand} from hand)"
     return "; ".join(parts)
 
 
@@ -1803,12 +1807,18 @@ class _Renderer:
             parts.append(f"dealt damage to {self.name(target)} this turn")
         for vehicle in permanent.crewed_vehicles:
             parts.append(f"crewed {self.name(vehicle)} this turn")
+        for mount in permanent.saddled_mounts:
+            parts.append(f"saddled {self.name(mount)} this turn")
         for chosen in permanent.chosen_permanents:
             parts.append(f"chose {self.name(chosen)}")
         if permanent.dealt_damage_this_turn:
             parts.append("dealt damage this turn")
         if permanent.damage_received_this_turn:
             parts.append(f"was dealt {permanent.damage_received_this_turn} damage this turn")
+        if count := permanent.crewers_this_turn:
+            parts.append(
+                f"was crewed by {count} creature{'' if count == 1 else 's'} this turn"
+            )
         if permanent.has_dealt_damage:
             parts.append("has dealt damage")
         if permanent.has_dealt_damage_this_turn:

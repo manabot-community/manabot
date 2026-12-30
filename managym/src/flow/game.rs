@@ -1884,6 +1884,7 @@ impl TrackedState {
             }
             DeclarationKind::Blockers => {
                 combat.declined_blockers.clear();
+                combat.block_tax_charged = false;
                 0
             }
         };
@@ -1891,10 +1892,12 @@ impl TrackedState {
         already_attacking
     }
 
-    /// Remember that the attack tax was paid for this declaration.
-    pub(crate) fn mark_attack_tax_charged(&mut self) {
+    pub(super) fn mark_tax_charged(&mut self, kind: DeclarationKind) {
         if let Some(combat) = self.state.combat.as_mut() {
-            combat.attack_tax_charged = true;
+            match kind {
+                DeclarationKind::Attackers => combat.attack_tax_charged = true,
+                DeclarationKind::Blockers => combat.block_tax_charged = true,
+            }
         }
     }
 
@@ -2647,6 +2650,13 @@ impl TrackedState {
         self.state.turn.record_crew(crewer, vehicle);
     }
 
+    /// `saddler` was tapped to saddle `mount` this turn (CR 702.171c).
+    pub(crate) fn record_saddle(&mut self, saddler: ObjectId, mount: ObjectId) {
+        self.note_turn_or_stack_write();
+        self.log_history(HistoryWrite::object(HistoryMask::SADDLED));
+        self.state.turn.record_saddle(saddler, mount);
+    }
+
     /// `player` cast a spell this turn.
     pub(crate) fn record_cast(&mut self, player: PlayerId, mut cast: super::turn::RecordedCast) {
         cast.ordinal = self.state.turn.spells_cast_so_far();
@@ -2655,6 +2665,12 @@ impl TrackedState {
             PlayerHistoryFact::SpellsCast,
             HistoryTurn::ThisTurn,
         ));
+        if !cast.outside_hand {
+            self.log_history(HistoryWrite::player(
+                PlayerHistoryFact::SpellsCastFromHand,
+                HistoryTurn::ThisTurn,
+            ));
+        }
         if cast.profile != SpellProfile::FaceDown {
             let name = &self
                 .state

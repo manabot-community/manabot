@@ -668,6 +668,7 @@ impl Projection<'_> {
             self.targets.insert(Target::Player(seat), node);
             runtime_facts::player_programs(game, seat, self.reads, &mut self.nodes[node].programs)?;
         }
+        let crewers = game.state.turn.crewer_counts(self.reads);
         let spent_types = runtime_facts::spent_graveyard_types(game);
         let activation_limits = std::array::from_fn(|_| std::cell::OnceCell::new());
         let combat = game.state.combat.as_ref();
@@ -819,6 +820,7 @@ impl Projection<'_> {
                 id,
                 &view,
                 self.reads,
+                crewers(perm.object),
                 spent_types.get(&perm.id).map_or(&[], Vec::as_slice),
                 &activation_limits,
                 &mut self.nodes[node].programs,
@@ -1294,6 +1296,13 @@ impl Projection<'_> {
                         source,
                         turn.crewed_vehicles(permanent.object),
                         AnswerLabel::Crewed,
+                    );
+                }
+                if self.reads.reads(HistoryMask::SADDLED) && !turn.saddled_this_turn.is_empty() {
+                    self.permanent_edges(
+                        source,
+                        turn.saddled_mounts(permanent.object),
+                        AnswerLabel::Saddled,
                     );
                 }
                 if let Some(host) = permanent

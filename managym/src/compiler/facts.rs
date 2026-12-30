@@ -358,7 +358,7 @@ impl StateReads {
                 PlayerQuantity::TurnsTaken | PlayerQuantity::ExtraTurnsBegun => {
                     self.history.include(HistoryMask::TURN)
                 }
-                PlayerQuantity::StartingLife => {}
+                PlayerQuantity::StartingLife | PlayerQuantity::Count => {}
             },
             _ => {}
         }
@@ -382,6 +382,10 @@ impl StateReads {
             | ObjectProperty::ColorsSpent => 0,
             ObjectProperty::DamageDealtThisTurn => {
                 self.history.include(HistoryMask::DAMAGE_RECEIVED_AMOUNT);
+                0
+            }
+            ObjectProperty::CrewersThisTurn => {
+                self.history.include(HistoryMask::CREWED);
                 0
             }
         };

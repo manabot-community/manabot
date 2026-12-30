@@ -62,7 +62,7 @@ pub(crate) fn effect_value_witnesses(
             "the number of differently named lands you control";
         MostPermanentsSharingName(..) => MostPermanentsSharingName(Box::new(CardPredicate::land())),
             "the greatest number of lands you control with the same name";
-        PermanentsEnteredThisTurn { .. } => PermanentsEnteredThisTurn { predicate: Box::new(CardPredicate::land()), another: false },
+        PermanentsEnteredThisTurn { .. } => PermanentsEnteredThisTurn { predicate: Box::new(CardPredicate::land()), another: false, except_triggering: false },
             "the number of lands that entered the battlefield under your control this turn";
         AttackedThisTurn(..) => AttackedThisTurn(Box::new(CardPredicate::creature())),
             "the number of creatures you attacked with this turn";
@@ -87,6 +87,7 @@ pub(crate) fn effect_value_witnesses(
         SpellsCastThisTurn { .. } => SpellsCastThisTurn {
             who: Actor::You,
             predicate: Box::new(CardPredicate::creature()),
+            another: false,
         }, "the number of creature spells you cast this turn";
         Fixed(..) => Fixed(7), "7";
         TimesAdditionalCostPaid(_) => TimesAdditionalCostPaid(AdditionalCostKind::AnyNumber), "the number of times the additional cost was paid";
@@ -191,6 +192,7 @@ fn every_object_property_reaches_tokens_and_description() {
         CounterKinds => CounterKinds, "number of kinds of counters";
         UnlockedDoors => UnlockedDoors, "number of unlocked doors";
         DamageDealtThisTurn => DamageDealtThisTurn, "damage dealt to it this turn";
+        CrewersThisTurn => CrewersThisTurn, "number of creatures that crewed it this turn";
     }) {
         let value = ObjectSelector::This.property(property, Aggregate::Sum);
         let expected = if matches!(property, ManaSpent | ColorsSpent) {
@@ -244,6 +246,7 @@ fn every_player_quantity_reaches_tokens_and_description() {
         Counters(..) => Counters(CounterKind::PlusOnePlusOne), "the number of +1/+1 counters on each opponent";
         PartySize => PartySize, "the number of creatures in each opponent's party";
         Speed => Speed, "each opponent's speed";
+        Count => Count, "the number of each opponent";
         RingTemptations => RingTemptations, "the number of times the Ring has tempted each opponent";
     }) {
         let value = EffectValue::player(PlayerSelector::EachOpponent, quantity);
@@ -308,5 +311,18 @@ fn describes_batch_etb_and_second_main_phase() {
     assert_eq!(
         second_main_text,
         "At the beginning of your second main phase"
+    );
+}
+
+#[test]
+fn another_spells_cast_this_turn_renders_other() {
+    let value = EffectValue::SpellsCastThisTurn {
+        who: Actor::You,
+        predicate: Box::default(),
+        another: true,
+    };
+    assert_eq!(
+        describe_value(&value),
+        "the number of other spells you cast this turn"
     );
 }

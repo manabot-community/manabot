@@ -280,6 +280,8 @@ export interface PermanentState {
   damaged_permanents?: number[];
   /** The Vehicles it crewed this turn. */
   crewed_vehicles?: number[];
+  /** The Mounts it saddled this turn. */
+  saddled_mounts?: number[];
   /** The permanents it chose, for its linked abilities. */
   chosen_permanents?: number[];
   ability_resolutions?: [number, number][];
@@ -288,6 +290,8 @@ export interface PermanentState {
   dealt_damage_this_turn?: boolean;
   /** Total damage dealt to it this turn, when a card reads it. */
   damage_received_this_turn?: number;
+  /** Creatures that crewed it this turn, departed ones included. */
+  crewers_this_turn?: number;
   entered_this_turn?: boolean;
   /** Continuous effects on it, in timestamp order. */
   effects?: ContinuousEffect[];
@@ -330,6 +334,7 @@ export interface PlayerTurnHistory {
   artifacts_died?: number;
   /** Creature cards put into a graveyard this turn (CR 108.2b). */
   creature_cards_put_into_graveyard?: number;
+  crimes_committed?: number;
   creatures_exiled?: number;
   nontoken_creatures_died?: number;
   permanents_left?: number;
@@ -422,6 +427,8 @@ export interface PlayerState {
   noncombat_damage_taken_last_turn?: number;
   /** Spells this player cast this turn. */
   spells_cast?: number;
+  /** Spells this player cast this turn from their hand; zero unless a card in the game reads it. */
+  spells_cast_from_hand?: number;
   /** Spells this player cast during the preceding turn. */
   spells_cast_last_turn?: number;
   /** Extra turns this player will take after this one. */

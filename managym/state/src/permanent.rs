@@ -193,6 +193,9 @@ pub enum CounterKind {
     Bloodstain,
     /// CR 122.1: no rules meaning of its own; Illicit Masquerade's death trigger looks for it.
     Impostor,
+    /// No rules meaning of its own; Bandit's Haul puts one on itself and
+    /// removes two to draw (CR 122.1).
+    Loot,
 }
 
 impl CounterKind {
@@ -284,6 +287,7 @@ impl CounterKind {
             CounterKind::Possession => "possession",
             CounterKind::Bloodstain => "bloodstain",
             CounterKind::Impostor => "impostor",
+            CounterKind::Loot => "loot",
         }
     }
 
@@ -322,7 +326,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 85] = [
+    pub const ALL: [CounterKind; 86] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -408,6 +412,7 @@ impl CounterKind {
         CounterKind::Possession,
         CounterKind::Bloodstain,
         CounterKind::Impostor,
+        CounterKind::Loot,
     ];
 }
 

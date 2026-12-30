@@ -2865,6 +2865,9 @@
           "crewed_vehicles": {
             "kind": "attribute"
           },
+          "crewers_this_turn": {
+            "kind": "attribute"
+          },
           "damage": {
             "kind": "attribute"
           },
@@ -2998,6 +3001,9 @@
             "kind": "attribute"
           },
           "remaining_activated_abilities": {
+            "kind": "attribute"
+          },
+          "saddled_mounts": {
             "kind": "attribute"
           },
           "tapped": {
@@ -3180,6 +3186,9 @@
           "spells_cast": {
             "kind": "attribute"
           },
+          "spells_cast_from_hand": {
+            "kind": "attribute"
+          },
           "spells_cast_last_turn": {
             "kind": "attribute"
           },
@@ -3273,6 +3282,9 @@
             "kind": "attribute"
           },
           "creatures_left": {
+            "kind": "attribute"
+          },
+          "crimes_committed": {
             "kind": "attribute"
           },
           "descended": {

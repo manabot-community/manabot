@@ -381,12 +381,17 @@ pub struct PlayerTurnHistory {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     #[schemars(with = "u32")]
     pub creature_cards_put_into_graveyard: u16,
+    /// Crimes this player committed (CR 700.13), one per qualifying spell or
+    /// ability however many targets qualify.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    #[schemars(with = "u32")]
+    pub crimes_committed: u16,
 }
 
 impl PlayerTurnHistory {
     fn count(&self, count: TurnCount) -> Option<u32> {
         Some(match count {
-            TurnCount::SpellsCast => return None,
+            TurnCount::SpellsCast | TurnCount::SpellsCastFromHand => return None,
             TurnCount::LifeGained => self.life_gained,
             TurnCount::LifeLost => self.life_lost,
             TurnCount::LoyaltyActivations => u32::from(self.loyalty_abilities_activated),
@@ -421,6 +426,7 @@ impl PlayerTurnHistory {
             TurnCount::CreatureCardsPutIntoGraveyard => {
                 u32::from(self.creature_cards_put_into_graveyard)
             }
+            TurnCount::CrimesCommitted => u32::from(self.crimes_committed),
         })
     }
 
@@ -869,6 +875,16 @@ pub struct TurnState {
         serialize_with = "crate::state::game_object::exact::<[_], _>"
     )]
     pub crewed_this_turn: EcoVec<(ObjectId, ObjectId)>,
+    /// Exact `(saddler, mount)` appearances paired by a saddle cost paid this
+    /// turn, sorted and deduplicated. Paying the cost saddles the Mount even
+    /// if the ability is countered (CR 702.171c), and a new appearance of
+    /// either has no saddle history (CR 400.7).
+    /// Saddle participation is tracked separately from crew participation.
+    #[serde(
+        skip_serializing_if = "EcoVec::is_empty",
+        serialize_with = "crate::state::game_object::exact::<[_], _>"
+    )]
+    pub saddled_this_turn: EcoVec<(ObjectId, ObjectId)>,
     /// Exact battlefield appearances each player put a lore counter on this
     /// `(permanent_object, by_player, kind)` for counters put on permanents this
     /// turn, sorted and deduplicated; entry counters included (CR 122.6).
@@ -1044,6 +1060,13 @@ impl TurnState {
             };
             return unidentified.saturating_add(self.casts_for(player, turn).len() as u32);
         }
+        if count == TurnCount::SpellsCastFromHand {
+            return self
+                .casts_for(player, turn)
+                .iter()
+                .filter(|cast| !cast.outside_hand)
+                .count() as u32;
+        }
         self.histories(turn)
             .and_then(|histories| histories[player.0].count(count))
             .unwrap_or_default()
@@ -1134,6 +1157,12 @@ impl TurnState {
         }
     }
 
+    pub fn record_saddle(&mut self, saddler: ObjectId, mount: ObjectId) {
+        if let Err(index) = self.saddled_this_turn.binary_search(&(saddler, mount)) {
+            self.saddled_this_turn.insert(index, (saddler, mount));
+        }
+    }
+
     pub fn record_counter_put(
         &mut self,
         object: ObjectId,
@@ -1221,6 +1250,48 @@ impl TurnState {
             .is_ok()
     }
 
+    /// Whether `saddler` saddled `mount` this turn, both as these exact appearances.
+    pub fn saddled_by(&self, saddler: ObjectId, mount: ObjectId) -> bool {
+        self.saddled_this_turn
+            .binary_search(&(saddler, mount))
+            .is_ok()
+    }
+
+    /// The Mounts `saddler` saddled this turn.
+    pub fn saddled_mounts(&self, saddler: ObjectId) -> impl Iterator<Item = ObjectId> + '_ {
+        let start = self
+            .saddled_this_turn
+            .partition_point(|&(s, _)| s < saddler);
+        self.saddled_this_turn[start..]
+            .iter()
+            .take_while(move |&&(s, _)| s == saddler)
+            .map(|&(_, mount)| mount)
+    }
+
+    /// How many creatures crewed `vehicle` this turn, as exact appearances (CR 702.122d).
+    pub fn crewers_of(&self, vehicle: ObjectId) -> u32 {
+        self.crewed_this_turn
+            .iter()
+            .filter(|&&(_, v)| v == vehicle)
+            .count() as u32
+    }
+
+    /// Reverse the unique (crewer, vehicle) pairs once for a whole battlefield.
+    /// Keep departed crewers and distinguish a returned Vehicle from its old appearance.
+    pub(crate) fn crewer_counts(
+        &self,
+        reads: super::history_reads::HistoryMask,
+    ) -> impl Fn(ObjectId) -> u32 {
+        let mut counts = crate::fast_hash::FastHashMap::default();
+        if reads.reads(super::history_reads::HistoryMask::CREWED) {
+            counts.reserve(self.crewed_this_turn.len());
+            for &(_, vehicle) in &self.crewed_this_turn {
+                *counts.entry(vehicle).or_insert(0) += 1;
+            }
+        }
+        move |vehicle| counts.get(&vehicle).copied().unwrap_or_default()
+    }
+
     /// The Vehicles `crewer` crewed this turn.
     pub fn crewed_vehicles(&self, crewer: ObjectId) -> impl Iterator<Item = ObjectId> + '_ {
         let start = self.crewed_this_turn.partition_point(|&(c, _)| c < crewer);
@@ -1242,6 +1313,7 @@ impl TurnState {
 
             attacks_this_turn: EcoVec::new(),
             crewed_this_turn: EcoVec::new(),
+            saddled_this_turn: EcoVec::new(),
             counters_put_this_turn: EcoVec::new(),
             targeted_this_turn: EcoVec::new(),
             damage_pairs: Default::default(),
@@ -1669,6 +1741,7 @@ impl TurnState {
         self.damage_received_this_turn = None;
         self.attacks_this_turn.clear();
         self.crewed_this_turn.clear();
+        self.saddled_this_turn.clear();
         self.counters_put_this_turn.clear();
         self.targeted_this_turn.clear();
         let mut history = std::mem::take(&mut self.history);

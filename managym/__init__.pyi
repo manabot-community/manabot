@@ -943,6 +943,7 @@ class Player:
     noncombat_damage_taken_last_turn: int
     # Spells this player cast this turn.
     spells_cast: int
+    spells_cast_from_hand: int
     spells_cast_last_turn: int
     # Extra turns this player will take after this one (CR 500.7).
     extra_turns: int
@@ -1019,6 +1020,7 @@ class PlayerTurnHistory:
     permanents_turned_face_up: int
     artifacts_died: int
     creature_cards_put_into_graveyard: int
+    crimes_committed: int
     permanents_returned_to_hand: int
     plus_one_counters_put_on_creatures: int
     counters_put_on_creatures: int
@@ -1286,6 +1288,7 @@ class Permanent:
     combat_damage_to_players: list[int]
     damaged_permanents: list[int]
     crewed_vehicles: list[int]
+    saddled_mounts: list[int]
     chosen_permanents: list[int]
     ability_resolutions: list[tuple[int, int]]
     activation_resolutions: list[tuple[int, int]]
@@ -1295,6 +1298,7 @@ class Permanent:
     kicked: bool
     dealt_damage_this_turn: bool
     damage_received_this_turn: int
+    crewers_this_turn: int
     has_dealt_damage: bool
     has_dealt_damage_this_turn: bool
     tapped_this_turn: bool

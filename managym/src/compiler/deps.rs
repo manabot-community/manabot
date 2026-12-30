@@ -229,6 +229,7 @@ pub(super) fn predicate_history(reads: &mut HistoryMask, p: &CardPredicate) {
         (D::DAMAGE_DEALT, HistoryMask::DAMAGE_DEALT),
         (D::COUNTERS_PUT, HistoryMask::COUNTERS_PUT),
         (D::CREWED, HistoryMask::CREWED),
+        (D::SADDLED, HistoryMask::SADDLED),
         (D::ATTACKS, HistoryMask::ATTACKS),
         (D::ENTRY, HistoryMask::ENTRY),
         (D::FROM_GRAVEYARD_MOVE, HistoryMask::GRAVEYARD_ARRIVAL),
@@ -328,7 +329,10 @@ impl Visitor for Analysis<'_> {
                     }
                 }
                 TriggerCondition::Draws { nth: Some(_), .. } => Player::CardsDrawn.bit(ThisTurn),
-                TriggerCondition::Casts { nth: Some(_), .. } => Player::SpellsCast.bit(ThisTurn),
+                TriggerCondition::Casts { nth: Some(_), .. }
+                | TriggerCondition::Casts {
+                    min_nth: Some(_), ..
+                } => Player::SpellsCast.bit(ThisTurn),
                 TriggerCondition::GainsLife { nth: Some(_), .. } => Player::LifeGains.bit(ThisTurn),
                 TriggerCondition::BeginningOf {
                     step: TurnStep::SecondMain,
@@ -367,6 +371,9 @@ impl Visitor for Analysis<'_> {
                     }
                     Player::SpellsCast.bit(ThisTurn)
                 }
+                Condition::CastThisTurn {
+                    from_hand: true, ..
+                } => Player::SpellsCastFromHand.bit(ThisTurn),
                 Condition::CastThisTurn { .. }
                 | Condition::CastAnotherThisTurn(_)
                 | Condition::FirstSpellOfGame => Player::SpellsCast.bit(ThisTurn),
@@ -435,6 +442,7 @@ impl Visitor for Analysis<'_> {
         } else if let Some(property) = node.downcast_ref::<ObjectProperty>() {
             match property {
                 ObjectProperty::DamageDealtThisTurn => HistoryMask::DAMAGE_RECEIVED_AMOUNT,
+                ObjectProperty::CrewersThisTurn => HistoryMask::CREWED,
                 ObjectProperty::ManaSpent => HistoryMask::MANA_SPENT,
                 ObjectProperty::ColorsSpent => {
                     self.spent.get_or_insert_default().colors = true;

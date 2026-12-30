@@ -207,6 +207,10 @@ pub struct PlayerData {
     /// Spells this player cast this turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub spells_cast: u32,
+    /// Spells this player cast this turn from their hand (CR 601.2a); zero unless a
+    /// card in the game reads it.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub spells_cast_from_hand: u32,
     /// Spells this player cast during the preceding turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub spells_cast_last_turn: u32,
@@ -2223,6 +2227,16 @@ impl Observation {
                 HistoryTurn::ThisTurn,
                 TurnCount::SpellsCast,
             ),
+            spells_cast_from_hand: if game.history_reads().reads(
+                crate::flow::history_reads::PlayerHistoryFact::SpellsCastFromHand
+                    .bit(HistoryTurn::ThisTurn),
+            ) {
+                game.state
+                    .turn
+                    .count(player, HistoryTurn::ThisTurn, TurnCount::SpellsCastFromHand)
+            } else {
+                0
+            },
             spells_cast_last_turn: game.state.turn.count(
                 player,
                 HistoryTurn::LastTurn,
@@ -2369,6 +2383,7 @@ impl Observation {
         let ids = sides
             .into_iter()
             .flat_map(|player| game.iter_battlefield_including_phased_out(player));
+        let crewers = game.state.turn.crewer_counts(game.history_reads());
         let combat = CombatRow::project(game);
         let cant_be_blocked = game.blocking_restriction();
         let mut limits = [None; 2];
@@ -2389,6 +2404,7 @@ impl Observation {
                         combat.get(&perm_id).copied().unwrap_or_default()
                     },
                     cant_be_blocked(perm_id),
+                    crewers(permanent.object),
                     &mut limits[permanent.controller.0],
                 )
             });
@@ -2432,6 +2448,7 @@ impl Observation {
         cards.push(Self::card_data(game, id, zone, card, false, adds_types));
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn permanent_data(
         game: &Game,
         permanent: &Permanent,
@@ -2439,6 +2456,7 @@ impl Observation {
         viewer: Option<&View<'_>>,
         combat: CombatRow,
         cant_be_blocked_this_turn: bool,
+        crewers_this_turn: u32,
         limits: &mut Option<ActivationLimits>,
     ) -> PermanentData {
         let live = &game.state[permanent.object];
@@ -2744,6 +2762,7 @@ impl Observation {
             face_down,
             dealt_damage_this_turn: permanent.history.taken_this_turn(),
             damage_received_this_turn: turn.damage_received_by(permanent.object),
+            crewers_this_turn,
             has_dealt_damage: permanent.history.dealt_damage(),
             has_dealt_damage_this_turn: permanent.history.dealt_this_turn(),
             tapped_this_turn: permanent.history.tapped_this_turn(),
@@ -2784,6 +2803,14 @@ impl Observation {
                 let ids = turn
                     .crewed_vehicles(permanent.object)
                     .filter_map(|vehicle| game.state.permanent_of(vehicle));
+                sorted_public_ids(game, ids)
+            },
+            saddled_mounts: if turn.saddled_this_turn.is_empty() {
+                Vec::new()
+            } else {
+                let ids = turn
+                    .saddled_mounts(permanent.object)
+                    .filter_map(|mount| game.state.permanent_of(mount));
                 sorted_public_ids(game, ids)
             },
             chosen_permanents: if let Some(ValueChoice::Objects(objects)) =
@@ -3497,6 +3524,7 @@ impl Observation {
             | GameEvent::AttackersUnblocked { .. }
             | GameEvent::BlocksAssigned(_)
             | GameEvent::CardCycled { .. }
+            | GameEvent::CardPlotted { .. }
             | GameEvent::CrewsOrSaddles { .. }
             | GameEvent::StepStarted { .. } => Vec::new(),
         }
@@ -3703,7 +3731,7 @@ impl Observation {
             Action::PayLifeToAddMana { .. } => SmallVec::new(),
             Action::ChooseTrigger { .. } => trigger
                 .and_then(|t| t.source_ref())
-                .and_then(|object| visible.reference(object).object)
+                .and_then(|object| visible.live_reference(object)?.object)
                 .map(|id| smallvec![PublicId(id as u32)])
                 .unwrap_or_default(),
             Action::PlayLand { object, .. } | Action::CastSpell { object, .. }
@@ -4456,6 +4484,7 @@ mod characteristics_tests {
                             viewer,
                             CombatRow::default(),
                             false,
+                            game.state.turn.crewers_of(permanent.object),
                             &mut limits[permanent.controller.0],
                         ));
                     }
@@ -5004,7 +5033,13 @@ impl View<'_> {
                     Decision::SelectObjects {
                         from: Some(domain), ..
                     } if !domain.whole_zones().is_empty() => {
-                        domain.whole_zone_objects(game).collect()
+                        // Face-down exiled cards stay hidden from a whole-zone
+                        // choice (CR 406.3); the Exile pass reveals those the
+                        // viewer may look at.
+                        domain
+                            .whole_zone_objects(game)
+                            .filter(|&object_id| !game.is_face_down_in_exile(object_id))
+                            .collect()
                     }
                     // A search of the library and outside the game (CR 400.11)
                     // pools both; the library cards in it are as visible to the

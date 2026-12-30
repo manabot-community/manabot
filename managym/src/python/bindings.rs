@@ -1013,6 +1013,9 @@ pub struct PyPlayer {
     /// Spells this player cast this turn.
     #[pyo3(get, set)]
     pub spells_cast: u32,
+    /// Spells this player cast this turn from their hand.
+    #[pyo3(get, set)]
+    pub spells_cast_from_hand: u32,
     #[pyo3(get, set)]
     pub spells_cast_last_turn: u32,
     #[pyo3(get, set)]
@@ -1326,6 +1329,7 @@ impl From<PlayerData> for PyPlayer {
             turn_history: value.turn_history,
             noncombat_damage_taken_last_turn: value.noncombat_damage_taken_last_turn,
             spells_cast: value.spells_cast,
+            spells_cast_from_hand: value.spells_cast_from_hand,
             spells_cast_last_turn: value.spells_cast_last_turn,
             extra_turns: value.extra_turns,
             extra_turns_begun: value.extra_turns_begun,
@@ -1390,6 +1394,7 @@ impl From<PyPlayer> for PlayerData {
             turn_history: value.turn_history,
             noncombat_damage_taken_last_turn: value.noncombat_damage_taken_last_turn,
             spells_cast: value.spells_cast,
+            spells_cast_from_hand: value.spells_cast_from_hand,
             spells_cast_last_turn: value.spells_cast_last_turn,
             extra_turns: value.extra_turns,
             extra_turns_begun: value.extra_turns_begun,
@@ -2449,6 +2454,10 @@ impl PyPermanent {
         self.data.crewed_vehicles.clone()
     }
     #[getter]
+    fn saddled_mounts(&self) -> Vec<i32> {
+        self.data.saddled_mounts.clone()
+    }
+    #[getter]
     fn chosen_permanents(&self) -> Vec<i32> {
         self.data.chosen_permanents.clone()
     }
@@ -2487,6 +2496,14 @@ impl PyPermanent {
     #[getter]
     fn damage_received_this_turn(&self) -> u32 {
         self.data.damage_received_this_turn
+    }
+    #[getter]
+    fn crewers_this_turn(&self) -> u32 {
+        self.data.crewers_this_turn
+    }
+    #[setter]
+    fn set_crewers_this_turn(&mut self, value: u32) {
+        self.data.crewers_this_turn = value;
     }
     #[setter]
     fn set_damage_received_this_turn(&mut self, value: u32) {

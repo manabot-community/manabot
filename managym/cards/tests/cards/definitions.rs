@@ -243,7 +243,9 @@ fn walk_values(
                         "PlayerHas"
                         | "CastSpellsAsThoughFlash"
                         | "TriggersAdditionalTime"
-                        | "UntapLimit",
+                        | "UntapLimit"
+                        | "AttackTax"
+                        | "BlockTax",
                         "condition",
                     ) => Needs::SOURCE,
                     (
@@ -3175,6 +3177,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Biolume Egg",
             "Blastoneuron",
             "Bone-Cairn Butcher",
+            "Calamity, Galloping Inferno",
             "Charming Prince",
             "Chrome Dome",
             "Cityscape Leveler",
@@ -3276,6 +3279,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Flamehold Grappler",
             "Gadwick's First Duel",
             "Glimpse of Nature",
+            "Jace Reawakened",
             "Jeong Jeong, the Deserter",
             "Loki Laufeyson",
             "Pigment Wrangler",
@@ -3345,10 +3349,12 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Flitterwing Nuisance",
             "Flitterwing Nuisance",
             "Forth Eorlingas!",
+            "Fortune, Loyal Steed",
             "Full Throttle",
             "Garruk, Curse Breaker",
             "Geist of Saint Traft",
             "Gnawing Crescendo",
+            "Great Train Heist",
             "Hunter's Insight",
             "Jace, Reality Sculptor",
             "Kari Zev, Skyship Raider",

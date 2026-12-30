@@ -246,27 +246,33 @@ impl<'a> View<'a> {
     }
 
     pub(crate) fn reference(&self, object: ObjectId) -> VisibleReference {
-        let (game, viewer) = (self.game, self.viewer);
-        if game.state.live(object).is_none() {
-            if let Some(card) = game.state.card_id(object).filter(|card| {
-                let owner = game.state.cards[*card].owner;
-                game.outside_game_card(owner, object).is_some()
-                    && (owner == viewer || game.revealed_outside_game().contains(&object))
-            }) {
-                let card = &game.state.cards[card];
-                return VisibleReference {
-                    object: Some(card.public_id.0 as i32),
-                    definition: Some(card.definition.0),
-                    player: None,
-                };
-            }
-            return VisibleReference {
-                definition: game
+        self.live_reference(object)
+            .unwrap_or_else(|| VisibleReference {
+                definition: self
+                    .game
                     .object_lki(object)
                     .and_then(|lki| lki.definition_id.catalog_id())
                     .map(|id| id.0),
                 ..VisibleReference::default()
-            };
+            })
+    }
+
+    /// Only departed objects need last known information. A hidden live object
+    /// has an empty reference so it never falls through to departure history.
+    pub(crate) fn live_reference(&self, object: ObjectId) -> Option<VisibleReference> {
+        let (game, viewer) = (self.game, self.viewer);
+        if game.state.live(object).is_none() {
+            let card = game.state.card_id(object).filter(|card| {
+                let owner = game.state.cards[*card].owner;
+                game.outside_game_card(owner, object).is_some()
+                    && (owner == viewer || game.revealed_outside_game().contains(&object))
+            })?;
+            let card = &game.state.cards[card];
+            return Some(VisibleReference {
+                object: Some(card.public_id.0 as i32),
+                definition: Some(card.definition.0),
+                player: None,
+            });
         }
         let record = &game.state[object];
         let zone = game.state.zones.zone_of(object);
@@ -285,7 +291,7 @@ impl<'a> View<'a> {
             _ => false,
         };
         if !visible && self.public().binary_search(&object).is_err() {
-            return VisibleReference::default();
+            return Some(VisibleReference::default());
         }
         let permanent = game
             .state
@@ -298,7 +304,7 @@ impl<'a> View<'a> {
         } else {
             None
         };
-        VisibleReference {
+        Some(VisibleReference {
             object: Some(
                 permanent
                     .map(|p| p.id)
@@ -321,12 +327,12 @@ impl<'a> View<'a> {
                 )
                 .map(|id| id.0),
             player: None,
-        }
+        })
     }
 
     /// Use the observed object ID (including a face-down alias) for a visible focus row.
     pub(crate) fn focus_id(&self, object: ObjectId) -> Option<PublicId> {
-        self.reference(object)
+        self.live_reference(object)?
             .object
             .map(|_| self.game.observed_object_id(object))
     }

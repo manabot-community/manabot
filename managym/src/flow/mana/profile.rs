@@ -374,10 +374,12 @@ impl PaymentProfileBuilder {
             | Fading(_)
             | Reconfigure
             | LookAtLibraryTop
+            | PlotLibraryTop
             | RevealLibraryTop
             | Restriction(_)
             | CreatureRule { .. }
             | AttackTax { .. }
+            | BlockTax { .. }
             | SuppressEntersTriggers(_)
             | IgnoreHexproof(_)
             | SuppressWardTriggers(_)

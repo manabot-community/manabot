@@ -283,6 +283,9 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         StaticAbility::LookAtLibraryTop => {
             "You may look at the top card of your library any time".into()
         }
+        StaticAbility::PlotLibraryTop => {
+            "Each nonland card in your library has plot. Its plot cost is equal to its mana cost while it is on top".into()
+        }
         StaticAbility::RevealLibraryTop => "Play with the top card of your library revealed".into(),
         StaticAbility::AttachedHas(ability) => format!(
             "The permanent this is attached to has ‘{}’",
@@ -377,10 +380,26 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
                 creature_rule_description(*rule, true)
             ),
         ),
-        StaticAbility::AttackTax { cost, condition } => while_condition(
+        StaticAbility::AttackTax {
+            cost,
+            condition,
+            include_planeswalkers,
+        } => while_condition(
             condition.as_ref(),
             format!(
-                "Creatures can't attack you unless their controller pays {} for each of those creatures",
+                "Creatures can't attack you{} unless their controller pays {} for each of those creatures",
+                if *include_planeswalkers {
+                    " or planeswalkers you control"
+                } else {
+                    ""
+                },
+                cost_description(cost)
+            ),
+        ),
+        StaticAbility::BlockTax { cost, condition } => while_condition(
+            condition.as_ref(),
+            format!(
+                "Creatures can't block unless their controller pays {} for each of those creatures",
                 cost_description(cost)
             ),
         ),

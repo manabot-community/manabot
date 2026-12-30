@@ -33,6 +33,7 @@ pub(in crate::flow) enum BoardFeature {
     GlobalColors,
     SearchControl,
     AttackTax,
+    BlockTax,
     SuppressEnters,
     MayNotUntap,
     SpellKeywordGrant,
@@ -75,6 +76,7 @@ impl StaticMask {
             } => BoardFeature::SelfCreatureRules,
             StaticAbility::CreatureRule { .. } => BoardFeature::SharedCreatureRules,
             StaticAbility::AttackTax { .. } => BoardFeature::AttackTax,
+            StaticAbility::BlockTax { .. } => BoardFeature::BlockTax,
             StaticAbility::IgnoreHexproof(_) => BoardFeature::IgnoreHexproof,
             StaticAbility::SuppressWardTriggers(_) => BoardFeature::SuppressWardTriggers,
             StaticAbility::SuppressEntersTriggers(_) => BoardFeature::SuppressEnters,
@@ -122,6 +124,7 @@ impl LayerBoard {
             | MayExertAsAttacks
             | SpellKeywordGrant
             | AttackTax
+            | BlockTax
             | IgnoreHexproof
             | SuppressWardTriggers
             | SuppressEnters => self.static_kinds.0 & feature.bit() != 0,

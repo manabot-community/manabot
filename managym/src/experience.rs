@@ -636,6 +636,8 @@ pub struct LegacyPermanentView {
     pub damaged_permanents: Vec<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub crewed_vehicles: Vec<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub saddled_mounts: Vec<u32>,
     /// The permanents this one chose, for its linked abilities.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub chosen_permanents: Vec<u32>,
@@ -650,6 +652,10 @@ pub struct LegacyPermanentView {
     /// Total damage dealt to it this turn (CR 120.3), when a card reads it.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub damage_received_this_turn: u32,
+    /// Creatures that crewed it this turn (CR 702.122a), departed crewers
+    /// included, when a card reads it.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub crewers_this_turn: u32,
     /// It has dealt damage since entering, when tracked by the match.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub has_dealt_damage: bool,
@@ -811,6 +817,10 @@ pub struct LegacyPlayerView {
     /// Spells this player cast this turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub spells_cast: u32,
+    /// Spells this player cast this turn from their hand (CR 601.2a); zero unless a
+    /// card in the game reads it.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub spells_cast_from_hand: u32,
     /// Spells this player cast during the preceding turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub spells_cast_last_turn: u32,
