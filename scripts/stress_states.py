@@ -140,6 +140,19 @@ def select_states(catalog: dict[str, str], states: str, suites: str) -> list[str
     return selected
 
 
+def configured_sentinels(config: dict[str, Any], catalog: dict[str, str]) -> list[str]:
+    names = config.get("sentinels")
+    if not isinstance(names, list) or not names:
+        raise ValueError("sentinels must be a non-empty list")
+    if any(not isinstance(name, str) or not name.strip() for name in names):
+        raise ValueError("sentinels must contain non-empty state names")
+    if len(set(names)) != len(names):
+        raise ValueError("duplicate states in sentinels")
+    if unknown := set(names) - catalog.keys():
+        raise ValueError(f"unknown sentinel states: {', '.join(sorted(unknown))}")
+    return names
+
+
 def higher_peak(previous: Peak | None, value: int | float, cell: str) -> Peak:
     if previous is None or value > previous["value"]:
         return Peak(value=value, cell=cell)
@@ -368,8 +381,13 @@ def main(argv: list[str] | None = None) -> int:
         default=ROOT / "managym/target/release/examples/bench_states",
     )
     parser.add_argument("--artifact", type=Path)
-    parser.add_argument("--states", default="", help="comma-separated state names")
-    parser.add_argument("--suites", default="", help="comma-separated suite names")
+    parser.add_argument(
+        "--sentinels",
+        action="store_true",
+        help="run the sentinel states listed in stress_states.json",
+    )
+    parser.add_argument("--states", help="comma-separated state names")
+    parser.add_argument("--suites", help="comma-separated suite names")
     parser.add_argument("--sizes", default="", help="comma-separated board sizes")
     parser.add_argument("--layers", default="", help="comma-separated benchmark layers")
     args = parser.parse_args(argv)
@@ -390,7 +408,19 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError("timeout_s must be positive and finite")
             binary = str(args.binary.resolve())
             catalog = read_catalog(binary, timeout_s)
-            if not any((args.states, args.suites, args.sizes, args.layers)):
+            if args.sentinels:
+                if args.states is not None or args.suites is not None:
+                    raise ValueError(
+                        "--sentinels cannot be combined with --states or --suites"
+                    )
+                selected = configured_sentinels(config, catalog)
+            else:
+                selected = select_states(catalog, args.states or "", args.suites or "")
+            if not any(
+                (args.sentinels, args.states, args.suites, args.sizes, args.layers)
+            ):
+                if config.get("sentinels"):
+                    configured_sentinels(config, catalog)
                 unknown = set(config["known_heavy"]) - catalog.keys()
                 if unknown:
                     raise ValueError(
@@ -401,7 +431,7 @@ def main(argv: list[str] | None = None) -> int:
                 options.extend(("--sizes", args.sizes))
             if args.layers:
                 options.extend(("--layers", args.layers))
-            for state in select_states(catalog, args.states, args.suites):
+            for state in selected:
                 identity = {"state": state, "suite": catalog[state]}
                 result = run_bounded([binary, state, *options], timeout_s, measure=True)
                 report = state_report(
