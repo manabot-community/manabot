@@ -1,15 +1,46 @@
 at: a5c31cc4e889af9d1b73503c91a957b3ba58f818
 first:
   - path: managym/state/src/
-    why: new ability, card and predicate data model
+    why: new BecomesPlotted, BlockTax, AttackTax planeswalker, and saddled types
+  - path: managym/src/flow/combat_actions.rs
+    why: planeswalker attack tax, block tax, and affordability budget
+  - path: managym/src/flow/block_requirements.rs
+    why: block-tax solver cap and last-paid fast path
+  - path: managym/src/flow/turn.rs
+    why: per-turn exact saddler-mount history
   - path: managym/src/flow/
-    why: saddle, block tax, trigger engine logic
-  - path: managym/cards/src/
-    why: the 28 card definitions
-  - path: managym/cards/tests/cards/
-    why: per-card rules witnesses
+    why: combat state, tick, triggers, layers, and hash hooks
+  - path: managym/src/agent/
+    why: observation, JSON, and ability text for new mechanics
+  - path: managym/src/policy_input/
+    why: gated AnswerLabel::Saddled edges under both frame layouts
+  - path: managym/src/python/bindings.rs
+    why: Python Permanent.saddled_mounts binding and projections
+  - path: managym/__init__.pyi
+  - path: managym/experience.py
+  - path: managym/experience_projection.py
+  - path: manabot/semantic/text_observation.py
+  - path: academy/ui/src/lib/types.ts
+  - path: managym/cards/data/ori.json
+    why: Archangel of Tithes card definition
+  - path: managym/cards/data/otj.json
+    why: 27 Outlaws creatures plus canonical JSON formatting
+  - path: managym/cards/data/tokens.json
+    why: Beau, Sheep, and Vampire Rogue tokens
+  - path: managym/examples/bench_states/otj_creatures.rs
+    why: cohort stress benchmark recipes
+  - path: managym/cards/tests/cards/ori.rs
+    why: Archangel of Tithes combat-tax and Menace witnesses
+  - path: managym/cards/tests/cards/otj.rs
+    why: 27 OTJ creatures and 111 Oracle ruling witnesses
+  - path: managym/tests/fixtures/oracle_rulings/
+    why: 112 ruling dispositions and four zero-ruling cards
 hide:
-  - path: managym/tests/fixtures/
-    why: generated Scryfall and ruling fixtures
+  - path: managym/tests/fixtures/scryfall_cards/
+    why: refreshed Scryfall card snapshots
+  - path: managym/cards/src/printings/
+    why: generated printing rows for the 28 cards
   - path: protocol/experience-v1.schema.json
-    why: regenerated schema
+    why: regenerated schema adding optional saddled_mounts
+  - path: tests/public_api.json
+    why: recorded additive Permanent.saddled_mounts attribute

@@ -1,0 +1,308 @@
+<article>
+  <header>
+    <h1>Ship Review — OTJ 5: 28 Outlaws Creatures &amp; 3 Shared Rules Mechanisms</h1>
+    <p>
+      <strong>Ship outcome:</strong> Ready to <strong>advance</strong> on PR #1325 at <code>a5c31cc4e</code> (base <code>045b36905</code>). Ships 28 Standard-legal creatures (27 first-printed in <em>Outlaws of Thunder Junction</em> + reprint <em>Archangel of Tithes</em> from <em>Magic Origins</em>), 3 tokens (<em>Beau</em>, <em>Sheep</em>, <em>Vampire Rogue</em>), 112 Oracle ruling dispositions (111 tested, 1 informational out-of-scope, 0 gaps), and 3 shared Comprehensive Rules (CR) mechanisms: <code>TriggerCondition::BecomesPlotted</code>, per-turn saddle history (<code>saddled_this_turn</code>), and planeswalker/block combat taxes (<code>AttackTax.include_planeswalkers</code> + <code>StaticAbility::BlockTax</code>).
+    </p>
+    <p>
+      <strong>Engine cost (local Mac, paired Linux CI pending):</strong> On <code>mini-heart</code> against <code>045b36905</code>, <code>bench_steps</code> retired <strong>−0.231%</strong> fewer instructions and <code>bench_search</code> retired <strong>+0.107%</strong> more, with identical game digests and action counts. A targeted solver fast path cut taxed-block prefix latency at 32 blockers from <strong>46.58 → 2.96 µs (−93.7%)</strong> and allocations from <strong>34,984 → 1,808 B (−94.8%)</strong>. Paired Linux wall-time verification is running in CI <code>Engine Budget</code> on PR #1325 and gates merge.
+    </p>
+  </header>
+
+  <section>
+    <h2>What Changes for the Person</h2>
+    <ul>
+      <li><strong>28 newly playable creatures:</strong> Including <em>Archangel of Tithes</em>, <em>Calamity, Galloping Inferno</em>, <em>Aloe Alchemist</em>, <em>Akul the Unrepentant</em>, <em>Annie Flash, the Veteran</em>, <em>Archmage's Newt</em>, <em>Bonny Pall, Clearcutter</em> (with Legendary Ox token <em>Beau</em>), <em>Bounding Felidar</em>, <em>Breeches, the Blastmaker</em>, <em>Bruse Tarl, Roving Rancher</em>, <em>Claim Jumper</em>, and <em>Colossal Rattlewurm</em>.</li>
+      <li><strong>Exact combat taxes:</strong> Attacking an untapped <em>Archangel of Tithes</em>'s controller or any planeswalker they control costs <code>{1}</code> per attacker (battles stay untaxed, CR 506.2). While Archangel attacks, blocking costs <code>{1}</code> per blocker (paid once even if a creature could block multiple attackers, CR 509.1d); must-block requirements are excused (CR 509.1c), while Menace and <code>CantBlockAlone</code> never offer unfinishable prefixes.</li>
+      <li><strong>Saddle &amp; plot fidelity:</strong> <em>Calamity</em> copies nonlegendary creatures (including tokens) that saddled it this turn — recorded at cost payment per CR 702.171c (even if Saddle is countered) and cleared on zone change (CR 400.7) or turn end. <em>Aloe Alchemist</em> triggers from exile whenever it becomes plotted via either Plot or an effect like <em>Aven Interrupter</em>, controlled by its owner.</li>
+      <li><strong>Additive consumer surface:</strong> <code>Permanent.saddled_mounts</code> (omitted when empty) flows through <code>Observation</code>, the serialized <code>Experience</code> wire format (<code>protocol/experience-v1.schema.json</code>), the neural graph <code>PolicyInput</code> (<code>AnswerLabel::Saddled</code> edges, emitted only when a card in the roster reads saddle history), LLM <code>text_observation</code>, Python bindings, and Academy UI TypeScript types.</li>
+    </ul>
+
+    <h3>Try it</h3>
+    <pre><code># Verify all 28 assigned Oracle IDs are Ready with zero problems
+uv run python scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv
+
+# Run Archangel of Tithes &amp; Calamity directed witnesses
+cargo test --manifest-path managym/Cargo.toml -p managym-cards --test n_r -- ori::archangel_of_tithes otj::calamity
+
+# Benchmark the taxed-vs-free Menace blocking stress pair
+cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- --sizes 8,16,32 --layers actions,step:block otj-block-tax otj-block-free</code></pre>
+    <p>
+      <strong>Manual Academy play check (not exercised in live browser here):</strong> Have the <em>attacking</em> player control an attacking <em>Archangel of Tithes</em> alongside a Menace attacker (e.g., <em>Boggart Brute</em>), while the defender has two untapped blockers and only <code>{1}</code> available mana. Blocking the Menace attacker must not be offered (no dead-end single-blocker prefix), while blocking Archangel alone should proceed straight to the mandatory <code>{1}</code> payment prompt. (Note: PR #1325's body accidentally wrote "defender with an untapped Archangel" in that sentence; Archangel's block tax applies while Archangel is <em>attacking</em>.)
+    </p>
+  </section>
+
+  <section>
+    <h2>How It Works</h2>
+    <p>
+      Click any subsystem in the map to inspect its diff, annotations, and invariants. Terms: <strong>CR</strong> = Magic Comprehensive Rules; <strong>LKI</strong> = Last Known Information (reading characteristics as an object last existed on the battlefield); <strong>CDA</strong> = Characteristic-Defining Ability (e.g., <em>Beau</em>'s <code>*/*</code> power/toughness); <strong>PolicyInput</strong> = graph tensor fed to the neural model; <strong>Experience</strong> = versioned replay/training wire format.
+    </p>
+    <div class="lf-split">
+      <div class="lf-sticky">
+        <lf-map group="node">
+          <lf-node key="state" title="Rules Data Model" kicker="managym-state" diff="changed">
+            3 typed CR additions, omit-default wire fields
+          </lf-node>
+          <lf-node key="plotted" title="Plotted Triggers" kicker="flow" diff="changed">
+            Exile-zone event owned by card owner
+          </lf-node>
+          <lf-node key="combat-tax" title="Combat Taxes &amp; Solver" kicker="flow" diff="changed">
+            Planeswalker attack tax, BlockTax, last-paid fast path
+          </lf-node>
+          <lf-node key="saddle" title="Saddle Turn History" kicker="flow + hash" diff="changed">
+            Exact (saddler, mount) pairs, zero cost when unused
+          </lf-node>
+          <lf-node key="cards" title="28 Cards &amp; Rulings" kicker="managym-cards" diff="added">
+            27 OTJ + Archangel + 3 tokens + 112 rulings
+          </lf-node>
+          <lf-node key="projections" title="Consumer Projections" kicker="agent / py / UI" diff="changed">
+            Observation, Experience, PolicyInput, text, Academy
+          </lf-node>
+
+          <lf-tier label="Data model">state</lf-tier>
+          <lf-tier label="Engine rules">plotted combat-tax saddle</lf-tier>
+          <lf-tier label="Content &amp; consumers">cards projections</lf-tier>
+
+          <lf-edge from="state" to="plotted" diff="added" />
+          <lf-edge from="state" to="combat-tax" diff="changed" />
+          <lf-edge from="state" to="saddle" diff="added" />
+          <lf-edge from="plotted" to="cards" diff="added" />
+          <lf-edge from="combat-tax" to="cards" diff="added" />
+          <lf-edge from="saddle" to="projections" diff="added" />
+        </lf-map>
+      </div>
+
+      <div>
+        <section data-panel="node:state">
+          <h3>Rules Data Model (<code>managym/state/src/</code>)</h3>
+          <p>
+            Every addition preserves wire and state-hash compatibility (<code>MATCH_STATE_HASH_VERSION = 61</code>) by omitting default/empty values:
+          </p>
+          <table>
+            <thead>
+              <tr>
+                <th>Type / Field</th>
+                <th>CR Rule</th>
+                <th>Wire / Hash Default</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>StaticAbility::AttackTax.include_planeswalkers</code></td>
+                <td>CR 508.1d, 506.2</td>
+                <td><code>false</code> omitted; existing attack-tax cards unchanged</td>
+              </tr>
+              <tr>
+                <td><code>StaticAbility::BlockTax { cost, condition }</code></td>
+                <td>CR 509.1c, 509.1d</td>
+                <td>New variant; gated by <code>BoardFeature::BlockTax</code></td>
+              </tr>
+              <tr>
+                <td><code>TriggerCondition::BecomesPlotted</code></td>
+                <td>CR 702.170e, 603.3a</td>
+                <td>Functions in <code>ZoneType::Exile</code>; no persisted state</td>
+              </tr>
+              <tr>
+                <td><code>CardPredicate.saddled_source_this_turn</code></td>
+                <td>CR 702.171c, 400.7</td>
+                <td><code>false</code> omitted; sets <code>PredicateDomain::SADDLED</code></td>
+              </tr>
+            </tbody>
+          </table>
+          <lf-diff path="managym/state/src/card.rs" lines="4483-4501">
+            <lf-note line="4491">Opt-in flag so existing "can't attack you" statics stay player-only and battles stay untaxed (CR 506.2).</lf-note>
+            <lf-note line="4496">Separate static ability mirroring AttackTax; keeps block-tax rules out of attack-tax code.</lf-note>
+          </lf-diff>
+        </section>
+
+        <section data-panel="node:plotted">
+          <h3>Plotted Triggers (<code>cast_permission.rs</code>, <code>triggers.rs</code>)</h3>
+          <p>
+            <code>Game::become_plotted</code> is the single funnel for both the Plot special action and effects like <em>Aven Interrupter</em>. It emits <code>GameEvent::CardPlotted { object, owner }</code>, and trigger dispatch checks only that exiled card's <code>BecomesPlotted</code> triggers — zero overhead on turns where nothing becomes plotted.
+          </p>
+          <lf-diff path="managym/src/flow/cast_permission.rs" lines="508-515">
+            <lf-note line="512">Controller is always the exiled card's owner (CR 603.3a / 702.170e), even when an opponent plotted it.</lf-note>
+          </lf-diff>
+          <lf-diff path="managym/src/flow/triggers.rs" lines="4635-4655">
+            <lf-note line="4641">Reuses the exact off-battlefield single-source fast path already used for Cycling.</lf-note>
+          </lf-diff>
+        </section>
+
+        <section data-panel="node:combat-tax">
+          <h3>Combat Taxes &amp; Blocker Solver (<code>combat_actions.rs</code>, <code>block_requirements.rs</code>)</h3>
+          <p>
+            When <code>BoardFeature::BlockTax</code> is absent, <code>block_tax()</code> returns <code>None</code> in a single bitmask test. When active, <code>block_budget(1 + remaining.len())</code> counts how many additional blockers the defender can pay for (remembering blockers don't tap to block, so a mana creature can pay its own tax). That budget flows straight into <code>block_requirement_bound</code> as <code>max_matched</code>, while the <code>last_paid</code> fast path skips building matching matrices when only one paid slot remains and no Menace group is half-open.
+          </p>
+          <lf-diff path="managym/src/flow/block_requirements.rs" lines="101-168">
+            <lf-note line="113">CR 509.1c: any active block tax zeroes blocking requirements (first/each/required) while preserving Menace and CantBlockAlone.</lf-note>
+            <lf-note line="144">Hot-path optimization (a5c31cc4e): avoids O(A*B) matching matrices when 1 paid slot remains and all started groups meet min_blockers.</lf-note>
+            <lf-note line="165">Debug builds still run the general solver on small boards and assert exact offer-list equality.</lf-note>
+          </lf-diff>
+          <lf-diff path="managym/src/flow/combat_actions.rs" lines="721-738">
+            <lf-note line="723">Bounded by remaining blockers rather than a fixed loop; shares charge_declaration_tax with attack taxes once blockers finish.</lf-note>
+          </lf-diff>
+        </section>
+
+        <section data-panel="node:saddle">
+          <h3>Saddle Turn History (<code>turn.rs</code>, <code>decision.rs</code>, <code>hash.rs</code>)</h3>
+          <p>
+            <code>TurnState.saddled_this_turn</code> stores sorted, deduplicated exact <code>(saddler, mount)</code> object-appearance pairs, mirroring <code>crewed_this_turn</code> without conflating CR 702.171c (Saddle) with CR 702.122d (Crew). Recorded at cost payment in <code>decision.rs</code>, cleared at turn end, omitted from <code>CanonicalTurn</code> when empty, and ignored by interchangeable-object folding unless the roster sets <code>HistoryMask::SADDLED</code>.
+          </p>
+          <lf-diff path="managym/src/flow/turn.rs" lines="878-887">
+            <lf-note line="882">Omit-empty serialization preserves CanonicalTurn hashes for every non-saddle turn.</lf-note>
+          </lf-diff>
+        </section>
+
+        <section data-panel="node:cards">
+          <h3>28 Cards, 3 Tokens &amp; 112 Rulings</h3>
+          <p>
+            27 OTJ creatures live in <code>managym/cards/data/otj.json</code>, <em>Archangel of Tithes</em> in <code>managym/cards/data/ori.json</code>, and <em>Beau</em> / <em>Sheep</em> / <em>Vampire Rogue</em> in <code>managym/cards/data/tokens.json</code>. All 112 Oracle rulings across the 24 ruled cards are recorded in <code>oracle_rulings/{otj,ori}.jsonl</code> (111 <code>tested</code> with directed Rust witnesses, 1 informational <code>out-of-scope</code> <code data-no-check>3aa85c38f3fa</code>, 0 <code>needs</code>, 0 <code>ignored</code>), plus 4 zero-ruling cards in <code>otj.none.txt</code>.
+          </p>
+          <lf-diff path="managym/cards/data/ori.json" lines="2-26">
+            <lf-note line="17">Archangel combines both AttackTax (with include_planeswalkers) and BlockTax (gated on SourceMatches attacking).</lf-note>
+          </lf-diff>
+        </section>
+
+        <section data-panel="node:projections">
+          <h3>Consumer Projections (<code>Observation</code>, <code>PolicyInput</code>, <code>Experience</code>, Text, Academy)</h3>
+          <p>
+            <code>saddled_mounts</code> mirrors <code>crewed_vehicles</code> end-to-end. In <code>PolicyInput</code>, <code>AnswerLabel::Saddled</code> edges are emitted only when <code>HistoryMask::SADDLED</code> is read by a card in the game — zero extra edges or scan work on ordinary boards — and verified under both <code>card_frames</code> layouts.
+          </p>
+          <lf-diff path="managym/src/policy_input/mod.rs" lines="1298-1305">
+            <lf-note line="1298">Double-gated on HistoryMask::SADDLED and !saddled_this_turn.is_empty() for zero ordinary-board cost.</lf-note>
+          </lf-diff>
+          <lf-diff path="manabot/semantic/text_observation.py" lines="1807-1812"></lf-diff>
+          <lf-diff path="academy/ui/src/lib/types.ts" lines="280-286"></lf-diff>
+        </section>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Performance &amp; Engine Budget</h2>
+    <p>
+      <strong>CI <code>Engine Budget</code> status:</strong> Currently <strong>in progress</strong> on PR #1325 (workflow run <code>52658866923</code>, kicked off at push of <code>a5c31cc4e</code>). Paired Linux wall-time numbers are deferred to that job and must pass before merge.
+    </p>
+    <p>
+      <strong>Local paired measurements on <code>mini-heart</code> (<code>a5c31cc4e</code> vs merge base <code>045b36905</code>):</strong> Built identically with release defaults and <code>sccache</code>; non-timing digests, step counts, simulation counts, and per-decision action counts matched 100% (0 caps). Local wall-time seconds are descriptive only because <code>mini-heart</code> is a shared Mac; retired instructions are deterministic.
+    </p>
+    <table>
+      <thead>
+        <tr>
+          <th>Workload</th>
+          <th>Base retired</th>
+          <th>Branch retired</th>
+          <th>Δ retired</th>
+          <th>Local descriptive timing</th>
+          <th>Digests</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>bench_steps</code> (512 games, 119,452 steps)</td>
+          <td>26,328,591,490</td>
+          <td>26,267,868,911</td>
+          <td><strong>−0.231%</strong></td>
+          <td>41,083.5 → 40,959.0 steps/s (2.908 → 2.916 s)</td>
+          <td>Match (<code data-no-check>143573614047661880</code>)</td>
+        </tr>
+        <tr>
+          <td><code>bench_search</code> (seeds 1–3, 19,776 sims)</td>
+          <td>286,094,004,996</td>
+          <td>286,401,301,859</td>
+          <td><strong>+0.107%</strong></td>
+          <td>Total 36.445 → 38.012 s; worst 0.881 → 0.994 s (seed 1/3 medians flat: 0.3146→0.3145 s, 0.2097→0.2047 s; host contention: 18,619 vs 472 involuntary ctx switches)</td>
+          <td>Match (all 3 BLAKE3 digests &amp; action counts)</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>Hot-path optimization (<code>a5c31cc4e</code>) &amp; stress recipes</h3>
+    <p>
+      Initial stress profiling on <code>otj-block-tax</code> showed taxed prefix actions scaling superlinearly (<code>46.58 µs</code> and <code>34,984 B</code> at 32 blockers for only 4 legal choices) because <code>block_options_with_declines</code> built full matching matrices even with only one paid blocker slot left. Adding the <code>last_paid</code> fast path preserved exact work digest <code data-no-check>bd3e1fb28e914bc67c10e1d44b735575f5cf1fc7e90d7d75f97294a3271ffeb3</code> across all 30 wide-board records while cutting cost by an order of magnitude:
+    </p>
+    <table>
+      <thead>
+        <tr>
+          <th><code>otj-block-tax</code> prefix <code>actions</code></th>
+          <th>Offers</th>
+          <th>Before → After (µs)</th>
+          <th>Before → After (allocs / bytes)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Size 8</td>
+          <td>4</td>
+          <td>5.21 → <strong>1.33 µs</strong> (−74.4%)</td>
+          <td>61 → <strong>5</strong> (3,928 → <strong>656 B</strong>, −83.3%)</td>
+        </tr>
+        <tr>
+          <td>Size 16</td>
+          <td>4</td>
+          <td>14.50 → <strong>1.75 µs</strong> (−87.9%)</td>
+          <td>129 → <strong>6</strong> (11,016 → <strong>1,040 B</strong>, −90.6%)</td>
+        </tr>
+        <tr>
+          <td>Size 32</td>
+          <td>4</td>
+          <td>46.58 → <strong>2.96 µs</strong> (−93.7%)</td>
+          <td>277 → <strong>7</strong> (34,984 → <strong>1,808 B</strong>, −94.8%)</td>
+        </tr>
+      </tbody>
+    </table>
+    <p>
+      CPU sampling on ordinary workloads (7,434 samples in <code>bench_search</code>, 2,358 in <code>bench_steps</code>) showed zero branch-introduced hotspots (1 sample in <code>block_tax</code>, 0 in saddle/plotted paths). The remaining wide-board Menace matching cost on the first offer (<code>77.88</code> vs <code>76.50 µs</code> at 32, identical <code>317</code> allocs / <code>55,745 B</code>) is pre-existing and already tracked in <code>engine-performance</code> <code data-no-check>228b2c</code>.
+    </p>
+  </section>
+
+  <section>
+    <h2>Trade-offs &amp; Security</h2>
+    <ul>
+      <li><strong>CR 702.171c cost-time saddle recording (settled):</strong> Managym records <code>(saddler, mount)</code> when the Saddle cost is paid, so a countered Saddle still counts. This follows CR 702.171c and intentionally diverges from XMage (which waits for resolution).</li>
+      <li><strong>Zero hash/wire drift for unaffected games (settled):</strong> <code>saddled_this_turn</code>, <code>block_tax_charged</code>, <code>include_planeswalkers</code>, and <code>saddled_mounts</code> all omit default/empty values. <code>MATCH_STATE_HASH_VERSION</code> stays 61 and all unaffected digests stay bit-identical.</li>
+      <li><strong>Two-branch <code>ChooseOne</code> for <em>Claim Jumper</em> (settled):</strong> Preserves "shuffle once iff at least one search happened" without adding a single-card engine flag. Trade-off: modal prompt wording in text/Academy is more verbose than paper text.</li>
+      <li><strong><code>PolicyInput</code> gating (settled):</strong> <code>AnswerLabel::Saddled</code> edges emit only when a card in the roster reads <code>HistoryMask::SADDLED</code>, keeping ordinary games' graph width unchanged while staying exact under both <code>card_frames</code> modes.</li>
+      <li><strong>Security &amp; contracts:</strong> Pure rules engine + additive optional field (<code>Permanent.saddled_mounts</code>, recorded in <code>tests/public_api.json</code>). No authentication, network, or file-trust boundaries changed; run <code>lf tech-review</code> if you want a living contract map of the additive Experience / Python API surface.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Fixed Here</h2>
+    <ul>
+      <li>Corrected <code>.lf/scratch/tour.yaml</code>: replaced the mispointed <code>managym/cards/src/</code> entry with <code>managym/cards/data/</code> (<code>ori.json</code>, <code>otj.json</code>, <code>tokens.json</code>), surfaced <code>combat_actions.rs</code>, <code>block_requirements.rs</code>, consumer projections, and <code>oracle_rulings/</code>, and narrowed <code>hide:</code> to generated snapshots/printings/schemas.</li>
+      <li>No code defects found — all Pass 1–3 concept-review targets, compression checks, performance review, and QA handoff checks are met at <code>a5c31cc4e</code>.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Outside Findings &amp; Open Questions</h2>
+
+    <lf-component name="decision" id="f1" title="1. Render permanent-relation inspect badges in Academy (saddled_mounts &amp; peers)" recommendation="Drop">
+      <p>
+        <strong>Context:</strong> Academy's <code>PermanentState</code> now carries <code>saddled_mounts</code> alongside existing relation-ID lists (<code>crewed_vehicles</code>, <code>damaged_permanents</code>, <code>chosen_permanents</code>). The Mount itself already displays a <em>Saddled</em> badge, but <code>academy/ui/src/lib/board/badges.ts</code> does not render inspect badges for any of those ID lists because <code>badgesOf()</code> has no permanent-ID-to-name lookup.
+      </p>
+      <p>
+        <strong>Practical cost / effect:</strong> Plumbing a name resolver into <code>badgesOf()</code> and adding inspect-only badges across all 4 relation lists is a small, self-contained Academy UI Task. Without it, a human playing <em>Calamity</em> with two different Mounts on board has to rely on memory or the text log rather than the Inspect drawer to tell which creature saddled which Mount.
+      </p>
+      <button data-lf='{"kind":"work.create","title":"Render permanent relation badges (saddled_mounts, crewed_vehicles) in Academy Inspect"}'>File Academy Inspect-badges Task</button>
+    </lf-component>
+
+    <div data-choice="q1" data-label="1. Academy Inspect relation badges">
+      <p><strong>Question 1:</strong> File a bundled Academy UI Task to render permanent-relation inspect badges (<code>saddled_mounts</code>, <code>crewed_vehicles</code>, <code>damaged_permanents</code>, <code>chosen_permanents</code>), or drop for now?</p>
+      <button data-value="1a">1a — Drop for now (Recommended; Mount already shows Saddled badge and matches existing crewed_vehicles UX)</button>
+      <button data-value="1b">1b — File one bundled Academy Inspect-badges Task</button>
+    </div>
+
+    <h3>Clear Drops &amp; Already-Tracked Items</h3>
+    <ul>
+      <li><strong>Drop — <em>Claim Jumper</em> modal text verbosity:</strong> Rules-faithful two-branch <code>ChooseOne</code>; revisit only if a second card needs a shared "remember whether searched" primitive.</li>
+      <li><strong>Drop — Multi-blocker <code>BlockTax</code> budget deduplication:</strong> <code>declared_blocker_count()</code> already deduplicates blockers per CR 509.1d, and no "can block an additional creature" static exists yet; any future multi-blocker feature will own its solver budget path.</li>
+      <li><strong>Already tracked — Wide-board Menace matching (<code>engine-performance</code> <code data-no-check>228b2c</code>):</strong> Pre-existing first-offer matching cost (<code>77.88</code> vs <code>76.50 µs</code> at 32 blockers) shared equally by taxed and untaxed boards.</li>
+    </ul>
+
+    <p>
+      <strong>Phone / Tailscale review:</strong> Loopflow daemon on this host is exposed on tailnet at <code>https://mini-heart.tail0eda02.ts.net</code> (proxies local <code>lfd</code>); PR #1325 is at <code>https://github.com/manabot-community/manabot/pull/1325</code>.
+    </p>
+  </section>
+</article>
