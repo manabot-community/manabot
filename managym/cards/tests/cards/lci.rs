@@ -4976,6 +4976,81 @@ mod the_enigma_jewel {
         assert_eq!(best, 2, "the draw and its copy");
     }
 
+    /// Locus built from the Jewel plus these materials (padded with Elves to four).
+    fn locus_from(materials: &[&str], extra: &[&str]) -> (Scenario, PermanentId, Vec<usize>) {
+        let mut names = vec!["The Enigma Jewel", "Llanowar Elves", "Island", "Gray Ogre"];
+        names.extend(materials);
+        names.extend(extra);
+        let mut s = five_color_setup(&names);
+        let jewel = s.force_permanent_on_battlefield(0, "The Enigma Jewel");
+        for name in materials {
+            s.force_permanent_on_battlefield(0, name);
+        }
+        for _ in materials.len()..4 {
+            s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        }
+        force_lands(&mut s, 0, "Island", 9);
+        s.advance_to_active_step(0, StepKind::Main);
+        craft(&mut s, jewel);
+        let locus = locus(&s).expect("returned");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let indices = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::ActivateAbility {
+                    permanent,
+                    ability_index,
+                    ..
+                } if *permanent == locus => Some(*ability_index),
+                _ => None,
+            })
+            .collect();
+        (s, locus, indices)
+    }
+
+    /// Ruling 2023-11-10: a copy of a modal ability has the same mode; the
+    /// copy's controller makes no new choice (CR 707.10, 700.2). Breya's
+    /// Apprentice mode 1 gives +2/+0, so the Ogre ends at 2 + 2 + 2.
+    #[test]
+    fn a_copy_of_a_modal_ability_keeps_its_mode() {
+        use crate::support::play::choose_mode;
+        use managym::state::game_object::{PlayerId, Target};
+        let (mut s, locus, _) = locus_from(&["Breya's Apprentice"], &[]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let treasure = s
+            .game_mut()
+            .create_token("token.treasure", PlayerId(0))
+            .unwrap();
+        let treasure = crate::support::inspect::card_of(&s, treasure);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, locus, 0);
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        for _ in 0..16 {
+            assert_ne!(
+                s.action_space().kind,
+                ActionSpaceKind::Modal,
+                "the copy does not ask for another mode"
+            );
+            if matches!(s.action_space().kind, ActionSpaceKind::PayOrNot) {
+                pay_rest(&mut s);
+            } else if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+                s.step_action(0);
+            } else if s.action_space().kind != ActionSpaceKind::Priority {
+                crate::support::play::select_card(&mut s, treasure);
+            } else if s.game().state.stack_objects.is_empty()
+                && s.game().state.pending_triggers.is_empty()
+            {
+                break;
+            } else {
+                s.pass_priority();
+            }
+        }
+        assert_eq!(s.game().characteristics(ogre).power, 6);
+    }
+
     /// Locus with two Goblin Bombardments and two Elves, plus Ogres to sacrifice.
     fn bombardment_locus() -> (Scenario, PermanentId, Vec<usize>) {
         let mut s = five_color_setup(&[
