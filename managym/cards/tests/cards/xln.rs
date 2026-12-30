@@ -1687,4 +1687,54 @@ mod growing_rites {
             .any(|id| s.game().characteristics(id).name == "Itlimoc, Cradle of the Sun");
         assert!(flipped);
     }
+
+    fn itlimoc_flipped(s: &crate::support::game::Scenario) -> bool {
+        s.game()
+            .state
+            .zones
+            .zone_objects(
+                ZoneType::Battlefield,
+                managym::state::game_object::PlayerId(0),
+            )
+            .iter()
+            .filter_map(|object| s.game().state.permanent_of(*object))
+            .any(|id| s.game().characteristics(id).name == "Itlimoc, Cradle of the Sun")
+    }
+
+    fn rites_with_creatures(count: usize) -> (crate::support::game::Scenario, Vec<managym::state::game_object::PermanentId>) {
+        let mut s = five_color_setup(&["Growing Rites of Itlimoc", "Gray Ogre", "Forest"]);
+        crate::support::game::move_from_library(
+            &mut s,
+            0,
+            "Growing Rites of Itlimoc",
+            ZoneType::Battlefield,
+        );
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let ogres = (0..count)
+            .map(|_| put_onto_battlefield(&mut s, 0, "Gray Ogre"))
+            .collect();
+        (s, ogres)
+    }
+
+    #[test]
+    fn growing_rites_does_not_trigger_below_four_creatures_at_end_step() {
+        let (mut s, _) = rites_with_creatures(3);
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        assert!(!itlimoc_flipped(&s));
+    }
+
+    #[test]
+    fn growing_rites_does_nothing_if_below_four_creatures_on_resolution() {
+        let (mut s, ogres) = rites_with_creatures(4);
+        s.advance_to_step(StepKind::End);
+        assert!(
+            !s.game().state.stack_objects.is_empty(),
+            "the end-step trigger should be on the stack"
+        );
+        let victim = crate::support::inspect::card_of(&s, ogres[0]);
+        s.game_mut().move_object(victim, ZoneType::Graveyard);
+        settle(&mut s);
+        assert!(!itlimoc_flipped(&s));
+    }
 }
