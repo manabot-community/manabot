@@ -18,18 +18,28 @@ Task `224df1`: Implement 33 Standard-legal paper cards from *The Lost Caverns of
 
 ## Review targets
 
-Pass 35 (commits after `67d5e0fb30`, through `rustfmt`) DONE: (1) conformance/fmt/Skullspore reason; (2) per-object `AddSubtypes` read on the stack (`statics.rs` `has_off_battlefield_creature_types`/`added_spell_types`/`added_creature_types`) + Tomb Vampire-on-stack witness, ruling `0e3a36be1207` relinked; (3) The Belligerent `{"Players":"You"}` + outlasts/privacy witness; (4) Quintorius `-6` simultaneous `Targets` Move + `AddMana` per exiled + both playable; (5a) `any_zone` source-predicate fix in `triggers.rs`; (6) `CreateToken.base_pt` `.max(0)`, creature-token + negative-power witnesses. h_l `lci::` 217 ok, observability 123 ok.
+Reviewed at `083c90b3a4` (Pass 2). All Pass-1 engine/card-data conceptual bugs are fixed and verified (`conformance_tests`, `cargo fmt --check`, stack-spell `AddSubtypes` + `0e3a36be1207`, player-scoped `The Belligerent`, simultaneous `Quintorius Kand` `-6`, `ActivatesAbility.any_zone` source-predicate gate, `CreateToken.base_pt` `.max(0)` clamp, 16/17 missing rulings witnessed, 6 reclassified `out-of-scope` rows, `rulings_census.py` 0 missing / 0 stale, Rust handoff checks green: `h_l lci::` 234/234, `s_z xln::` 62/62).
 
-Pass 36 DONE (commit below): 3 of 17 missing rulings witnessed (Enigma Jewel copy-resolves-first `f2e61d68869d`, own-mana craft `e9d1735e43aa`, Belligerent `d0f3b4228c63`); 14 remain in item 7 (drop those three hashes from its list). Tests ran: h_l the_enigma_jewel, the_belligerent.
-Pass 37 DONE (commit 615c505283): Enigma Jewel name-substitution `04b382eff452` witnessed (Calendar double via Locus = x4; fixture: Calendar as craft material + set_counters Time on Locus). 13 remain: drop that hash from item 7.
+Remaining blockers to close in the next pass:
 
-Remaining blockers for the next pass:
-
-5b. Locus of Enlightenment witnesses: copies off-battlefield activated ability (Cycling from hand / graveyard activation), does not copy a mana ability (incl. one costing mana), Craft with 5 materials ("four or more"), changed copy target.
-6b. Skullspore: LKI witness where a creature is exiled from the graveyard before the trigger resolves still contributes power (needs response-window helper).
-7. `uv run --no-project python scripts/rulings_census.py --set lci --set xln` still lists 17 missing: brasss_tunnel_grinder b7272774b4ec; grasping_shadows 6962e3a1aeb7; the_belligerent d0f3b4228c63; the_enigma_jewel 04b382eff452 21e14e6da2fb 4b27adc23c1e 828672f78036 afdca6868772 e9d1735e43aa eb8289fc26c3 f2e61d68869d; the_everflowing_well ffcfa791c0fd; the_millennium_calendar 998997080ce4; the_skullspore_nexus 87f9eccee797 c927793a8263; growing_rites_of_itlimoc 2e5820db38ee c2ad7ae7e331. Ledger: `managym/tests/fixtures/oracle_rulings/{lci,xln}.jsonl`. Also replace 7 misclassified out-of-scope rows: `bc3fa4f7ab17` (Etali's Favor/Zoetic Glyph fizzle), `e76519b95ca8` (Everflowing Well Descend 8 upkeep), `52e392f862c2` (Tecutlan before spell), `7fe25d84138e` (Belligerent timing), `ab8340d2e233` (Quintorius -6 timing), `ed5fc40b3f08` (Petrify blocks Equip/Crew), `29fd34317fdf` (Enigma Jewel craft w/ keyword-activated card).
-8. Millennium Calendar: untap outside untap step puts 0 counters (XMage `test_untap_effect_not_triggering`), untap-step vs upkeep trigger ordering (CR 503.1a). Twists and Turns: departed-explorer LKI (CR 701.44c), noncreature-permanent explore negative.
-9. Fresh handoff: `uv run python scripts/build_managym_extension.py`, refresh_printings/refresh_card_fixture if catalog changed, then all handoff checks listed in docs/development.md#card-batch-handoff-checks; record results + commit here.
+1. **Locus of Enlightenment & `ActivatesAbility.any_zone` witnesses (`managym/cards/tests/cards/lci.rs`)**:
+   - Copy an **off-battlefield** activated ability (e.g., Cycling from hand or a graveyard activation) — currently zero tests exercise the new `ActivatesAbility.any_zone: true` field off the battlefield.
+   - Verify **mana abilities are NOT copied** by Locus (including a mana ability that costs mana, CR 605.1a).
+   - Verify Craft with **5 materials** ("four or more" — `graveyard_cards_are_materials` currently crafts with only 4).
+   - Verify **choosing a new target** for Locus's copy ("You may choose new targets for the copy" — `the_copy_has_the_same_targets_as_the_original` only keeps the original target).
+2. **Skullspore Nexus graveyard-exile LKI witness (`managym/cards/tests/cards/lci.rs`)**:
+   - Witness that when a nontoken creature you control dies and is exiled from the graveyard in response before `The Skullspore Nexus`'s trigger resolves, it still contributes its last-known battlefield power to the Fungus Dinosaur token (CR 608.2h).
+3. **Reclassify 3 remaining scriptable `out-of-scope` rulings (`managym/tests/fixtures/oracle_rulings/lci.jsonl` + witnesses in `lci.rs`)**:
+   - `lci.the_enigma_jewel` `afdca6868772`: Locus of Enlightenment literally reads *"has each activated ability of the exiled cards used to craft it"*. Witness that changing Locus's controller (e.g., `Control Magic` / `Act of Treason`) preserves its inherited craft abilities (CR 607.2a, 702.167b) and link `afdca6868772` as `tested`.
+   - `lci.etalis_favor` `bc3fa4f7ab17`: still carries the stale `Trumpeting Carnosaur` `out-of-scope` reason even though `Etali's Favor` is a targeted Aura (matching `Zoetic Glyph`). Witness `Etali's Favor` fizzling when its targeted creature is destroyed in response (no discover) and link `bc3fa4f7ab17` on `lci.etalis_favor` as `tested`.
+   - `lci.the_enigma_jewel` `29fd34317fdf`: witness crafting `The Enigma Jewel` with a card whose only activated ability is a keyword activated ability (e.g., `Bonesplitter` Equip or `The Belligerent` Crew or a Cycling card — directly testing `CardPredicate.has_activated_ability` on keyword activations) and link `29fd34317fdf` as `tested`.
+4. **Millennium Calendar & Twists and Turns external-engine / CR witnesses (`managym/cards/tests/cards/lci.rs`)**:
+   - `The Millennium Calendar`: (a) untapping a permanent outside your untap step puts **0** time counters on Calendar (XMage `TheMillenniumCalendarTest::test_untap_effect_not_triggering`); (b) untap-step trigger waits until upkeep and is orderable with an upkeep trigger (CR 503.1a).
+   - `Twists and Turns`: (a) departed-explorer LKI (CR 701.44c — creature leaves battlefield before explore resolves, `Twists and Turns` still replaces with scry 1 then explore using LKI, no +1/+1 counter); (b) noncreature permanent exploring is NOT replaced by `Twists and Turns`.
+5. **Clean dead-code warning & fresh cross-consumer handoff**:
+   - Remove unused `assert_discover_hands` warning at `managym/cards/tests/cards/lci.rs:3674`.
+   - Rebuild the stale native extension (`managym/_managym.cpython-313-darwin.so` is from `18:55`, predating the `lci.json`, `statics.rs`, `resolution.rs`, and `triggers.rs` fixes!) under `/usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=2 uv run python scripts/build_managym_extension.py`.
+   - Run `refresh_printings.py` & `refresh_card_fixture.py` (verify clean) and re-run the full Rust + Python handoff suite against the rebuilt extension (`fmt`, `clippy --workspace --all-targets --all-features`, `conformance_tests`, `printings::`, `catalog`, `observability`, `oracle_rulings`, `mechanic_rulings`, `cr_citations`, `state_edit`, `h_l lci::`, `s_z xln::`, `coverage.py report --batch .lf/scratch/batch.tsv`, `rulings_census.py --set lci --set xln`, `judge_qa_census.py check`, `public_api.py check`, `pytest tests/infra/test_check_scryfall.py tests/infra/test_card_coverage_audit.py tests/semantic/test_text_observation.py tests/model/test_input_readings.py tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py`), recording the commit and results in this plan.
 
 ## Deferred findings
 
@@ -39,6 +49,7 @@ Below-bar notes for `ship-review` / future work (do not block LCI 2):
 - **Pre-existing `ask_next_may_not_untap` sequential untap (`managym/src/flow/zones.rs:396`)**: Untouched by LCI 2; untaps `MayNotUntap` permanents individually before `untap_all_permanents`, which could split a simultaneous untap-step batch if combined with `The Millennium Calendar`.
 - **`DerivedStatus::Departed::has_activated_ability` (`managym/src/flow/layers.rs:5356`)**: Returns `false` for departed objects (fine for Craft, which only inspects live permanents and graveyard cards); record `has_activated_ability` on `BattlefieldFacts` if a future LKI predicate reads it.
 - **`Song of Stupefaction` CR 701.17b guard**: Enforced in card JSON (`If(CardsInLibrary >= 2, May(MillCards(2)))`) rather than centrally in `Effect::May(MillCards)` for all optional mill cards; consider centralizing if more optional-mill cards are added.
+- **`stack_spell_has_added_subtypes` departed-spell check (`managym/src/flow/statics.rs:1706`)**: Checks live `self.state.stack_objects` only; if a spell cast under per-object `AddSubtypes` leaves the stack before a later `recorded_predicate_subtypes` check, `has_off_battlefield_creature_types()` returns `false` unless another stack spell also carries `AddSubtypes` (`SpellCast` fires while the spell is still live on the stack, so current callers are unaffected).
 
 ---
 

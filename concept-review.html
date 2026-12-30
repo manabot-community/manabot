@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LCI 2 Card Coverage &amp; Rules Primitives — Concept Review (Pass 1)</title>
+<title>LCI 2 Card Coverage &amp; Rules Primitives — Concept Review (Pass 2)</title>
 <style>
 /* Written by scripts/theme_catalogue.py from Loopflow Light and Loopflow Dark. Do not edit.
  * Override individual properties in .lf/theme.css. */
@@ -1151,96 +1151,82 @@ button.lf-mark-number {
 </head>
 <body>
 <main class="lf-page">
-<h1>LCI 2 Card Coverage &amp; Rules Primitives — Concept Review (Pass 1)</h1>
+<h1>LCI 2 Card Coverage &amp; Rules Primitives — Concept Review (Pass 2)</h1>
 
-<p><strong>Area &amp; setup:</strong> 33 Standard-legal paper cards from <em>The Lost Caverns of Ixalan</em> (LCI 2: enchantments, artifacts, lands, planeswalkers, plus XLN reprint <em>Growing Rites of Itlimoc</em>) and 6 local rules primitives across <code>managym/state/</code>, <code>managym/src/flow/</code>, <code>managym/src/policy_input/</code>, and <code>managym/cards/</code>, serving headless training/search, LLM text play, and local Academy play on one MacBook (reviewed at commit <code>67d5e0fb30</code> against <code>origin/main</code>).</p>
+<p><strong>Area &amp; setup:</strong> 33 Standard-legal paper cards from <em>The Lost Caverns of Ixalan</em> (LCI 2: enchantments, artifacts, lands, planeswalkers, plus XLN reprint <em>Growing Rites of Itlimoc</em>) and 6 local rules primitives across <code>managym/state/</code>, <code>managym/src/flow/</code>, <code>managym/src/policy_input/</code>, and <code>managym/cards/</code>, serving headless training/search, LLM text play, and local Academy play on one MacBook (reviewed at commit <code>083c90b3a4</code> against Pass 1 at <code>67d5e0fb30</code>).</p>
 
-<p><strong>Decision: <code>iterate</code>.</strong> All 33 assigned Oracle IDs are printed, eligible, and wired through the learning-token/policy/pilot contracts (<code>coverage.py --batch</code>, <code>judge_qa_census.py</code>, <code>public_api.py</code>, <code>observability</code>, <code>record_vocabulary</code>, <code>effect_execution</code>, <code>clippy</code>, and 381 Python model/text/Scryfall tests pass). However, three hard handoff gates currently fail (<code>conformance_tests</code>, <code>cargo fmt --check</code>, and <code>rulings_census.py</code> with 17 missing rulings), and four CR/conceptual bugs remain open in the touched area: unimplemented stack-spell <code>AddSubtypes</code> on <em>The Tomb of Aclazotz</em> (hiding behind a false <code>tested</code> ruling), permanent-scoped instead of player-scoped until-end-of-turn grants on <em>The Belligerent</em>, sequential <code>ForEachTarget</code> exile on <em>Quintorius Kand</em> <code>-6</code>, a half-guarded <code>ActivatesAbility.any_zone</code> check, unclamped negative <code>base_pt</code> on <em>The Skullspore Nexus</em>, and 7 scriptable rulings misclassified as <code>out-of-scope</code>.</p>
+<p><strong>Decision: <code>iterate</code>.</strong> No new rules types, flags, or observation/decision shapes were added since Pass 1, and every conceptual/CR bug from Pass 1 is fixed and verified (stack-spell <code>AddSubtypes</code>, player-scoped <em>The Belligerent</em> grants, simultaneous <em>Quintorius Kand</em> <code>-6</code>, <code>ActivatesAbility.any_zone</code> source-predicate gate, <code>CreateToken.base_pt</code> zero clamp, <code>conformance_tests</code>, <code>cargo fmt --check</code>, and 0 missing rulings in <code>rulings_census.py</code>). Four concrete Pass-1 review targets remain open: (1) missing external-engine &amp; CR witnesses (incl. zero off-battlefield tests for the new <code>ActivatesAbility.any_zone</code> field), (2) three scriptable rulings still misclassified as <code>out-of-scope</code>, (3) an unused-helper warning in <code>lci.rs:3674</code>, and (4) a stale <code>managym/_managym.cpython-313-darwin.so</code> extension (built at 18:55 before the <code>lci.json</code> and engine fixes) requiring a fresh extension rebuild and full Python/Rust handoff run.</p>
 
-<h2>Domain vs Code Concepts &amp; Noun Inventory</h2>
-
-<p>The six shared primitives largely map cleanly 1-to-1 to Comprehensive Rules concepts and stay 0.4.x patch-clean (appended variants, omit-default fields). Where the implementation drifts from the domain model is at three boundaries: off-battlefield object effects (stack spell subtypes), player-vs-permanent duration ownership, and a partial guard on <code>any_zone</code>.</p>
+<h2>Pass 1 Review Targets — Status</h2>
 
 <table>
   <thead>
     <tr>
-      <th>Symbol / Concept</th>
-      <th>CR Rule</th>
-      <th>Alignment</th>
-      <th>Verdict</th>
+      <th>Pass 1 Target</th>
+      <th>Status</th>
+      <th>Evidence at <code>083c90b3a4</code></th>
     </tr>
   </thead>
   <tbody>
     <tr>
-      <td><code>CounterKind::{Bore, Dread}</code></td>
-      <td>CR 122.1</td>
-      <td>Marker counters with no intrinsic rules meaning; appended cleanly.</td>
-      <td><strong>Keep</strong></td>
+      <td>1. Conformance, formatting, Skullspore exception reason</td>
+      <td><strong>MET</strong></td>
+      <td><code>conformance_tests</code> 6/6, <code>cargo fmt --all -- --check</code> clean, <code>scryfall_exceptions.json</code> updated.</td>
     </tr>
     <tr>
-      <td><code>ObjectProperty::PermanentTypes</code></td>
-      <td>CR 205.2a</td>
-      <td>Distinct from <code>CardTypes</code> (excludes Instant, Sorcery, Kindred); zero-alloc bitmask set.</td>
-      <td><strong>Keep</strong></td>
+      <td>2. Stack-spell <code>AddSubtypes</code> (<em>The Tomb of Aclazotz</em>) + ruling <code data-no-check>0e3a36be1207</code></td>
+      <td><strong>MET</strong></td>
+      <td><code>statics.rs</code> reads <code>self.state.effects.on(object)</code> <code>AddSubtypes</code> across <code>has_off_battlefield_creature_types</code>, <code>added_creature_types</code>, and <code>added_spell_types</code>; <code>the_tomb_of_aclazotz_creature_is_a_vampire_spell_on_the_stack</code> passes and backs <code data-no-check>0e3a36be1207</code>.</td>
     </tr>
     <tr>
-      <td><code>DeathBatch</code> departed-LKI binding (<code>triggers.rs:2905</code>)</td>
-      <td>CR 603.10a, 608.2h</td>
-      <td>Matches <code>Dies { per: Object }</code> by binding <code>death.departed</code>; audited all existing batch-dies cards. Gap: <code>CreateToken.base_pt</code> lacks CR 107.1b <code>.max(0)</code> clamp.</td>
-      <td><strong>Keep &amp; clamp <code>base_pt</code></strong></td>
+      <td>3. <em>The Belligerent</em> player-scoped grant + post-departure/privacy witness</td>
+      <td><strong>MET</strong></td>
+      <td><code>lci.json</code> scopes both <code>GrantStatic</code> effects to <code>{"Players": "You"}</code>; <code>the_belligerent_grant_outlasts_the_vehicle_and_stays_private</code> passes.</td>
     </tr>
     <tr>
-      <td><code>granted_play_statics</code> per-source slots (<code>statics.rs:1257</code>)</td>
-      <td>CR 611.2a</td>
-      <td>Distinct descending slots from 255 per <code>(player, source)</code> keep multiple activations independent.</td>
-      <td><strong>Keep</strong></td>
+      <td>4. <em>Quintorius Kand</em> <code>-6</code> simultaneous exile + <code>AddMana(Objects(Moved))</code></td>
+      <td><strong>MET</strong></td>
+      <td><code>lci.json</code> uses simultaneous <code>Move</code>/<code>AddMana</code>/<code>GrantPlay</code>; <code>quintorius_kand_minus_six_adds_red_for_each_card_exiled</code> passes.</td>
     </tr>
     <tr>
-      <td>Stack-spell <code>Modification::AddSubtypes</code> (<code>statics.rs:2526</code>)</td>
-      <td>CR 400.7a, 601.2i</td>
-      <td><strong>Mismatch:</strong> <code>play.rs:5533</code> attaches <code>AddSubtypes([Vampire])</code> to the cast spell object, but <code>spell_creature_types</code> / <code>added_spell_types</code> / <code>live_added_subtypes</code> / <code>recorded_predicate_subtypes</code> ignore <code>self.state.effects.on(object)</code>.</td>
-      <td><strong>Fix here</strong></td>
+      <td>5a. <code>ActivatesAbility.any_zone</code> source-predicate gate</td>
+      <td><strong>MET</strong></td>
+      <td><code>triggers.rs:5649</code> gates only <code>permanent_of(*activated).is_some()</code> on <code>*any_zone</code>.</td>
     </tr>
     <tr>
-      <td><code>ReplacementEffect::ExploreInstead</code> + <code>ProposedEvent::Explore</code> + <code>EventBinding::Explore</code></td>
-      <td>CR 614.1a, 614.5, 616.1, 701.44</td>
-      <td>Mirrors <code>ConniveInstead</code>; inherits applied replacement identities across nested explores and projects to <code>EventWord::Explore</code>.</td>
-      <td><strong>Keep</strong></td>
+      <td>5b. <em>Locus of Enlightenment</em> &amp; <code>any_zone</code> witnesses</td>
+      <td><strong>UNMET</strong></td>
+      <td>Still missing: off-battlefield activation copy (zero tests exercise <code>any_zone: true</code> off-battlefield), mana ability not copied, Craft with 5 materials ("four or more"), and changed copy target.</td>
     </tr>
     <tr>
-      <td><code>TriggerCondition::BecomesUntapped.per</code> + <code>Condition::DuringUntapStep</code></td>
-      <td>CR 502.3, 502.4, 503.1a, 603.2c</td>
-      <td>Orthogonal composition via <code>While { AllOf([YourTurn, DuringUntapStep]), BecomesUntapped { per: Batch } }</code>; events flush inside <code>StepKind::Untap</code>.</td>
-      <td><strong>Keep</strong></td>
+      <td>6a. <code>CreateToken.base_pt</code> <code>.max(0)</code> clamp + creature token + negative-power witness</td>
+      <td><strong>MET</strong></td>
+      <td><code>resolution.rs:7092</code> clamps at 0; <code>token.spirit_3_2_rw</code> + <code>the_skullspore_nexus_clamps_negative_total_power_to_zero</code> pass.</td>
     </tr>
     <tr>
-      <td><code>CardPredicate.has_activated_ability</code> (<code>FastFlag</code> widened to <code>u64</code>)</td>
-      <td>CR 602.1, 605.1a</td>
-      <td>Reads layered <code>view.has_activations()</code> on battlefield and printed/intrinsic-basic-land activations elsewhere.</td>
-      <td><strong>Keep</strong> (note: <code>Departed</code> returns <code>false</code>)</td>
+      <td>6b. <em>The Skullspore Nexus</em> graveyard-exile LKI witness</td>
+      <td><strong>UNMET</strong></td>
+      <td>Not yet written (creature exiled from graveyard in response before trigger resolves still contributes LKI power, CR 608.2h).</td>
     </tr>
     <tr>
-      <td><code>PaymentCost::Craft</code> + <code>CostComponent::Craft</code> + <code>Toward::Craft</code> + <code>Effect::LinkExiled</code></td>
-      <td>CR 702.167a–b, 607.2a</td>
-      <td>Reuses <code>PaymentProgress</code> multi-step reservation and links surviving exiled cards (excluding ceased tokens) to <code>Moved</code>.</td>
-      <td><strong>Keep</strong> (defer <code>max: Option&lt;u8&gt;</code> until exact-count Craft cards)</td>
+      <td>7. 17 missing rulings + 7 misclassified <code>out-of-scope</code> rows</td>
+      <td><strong>PARTIAL</strong></td>
+      <td>16/17 missing witnessed (census: 0 missing, 0 stale; 328 tested, 25 out-of-scope). <strong>3 scriptable rows remain misclassified as <code>out-of-scope</code>:</strong> <code data-no-check>afdca6868772</code> (Locus control-change craft link — reason falsely says Locus doesn't read "used to craft"), <code data-no-check>bc3fa4f7ab17</code> on <code>lci.etalis_favor</code> (stale <em>Trumpeting Carnosaur</em> reason on a targeted Aura), and <code data-no-check>29fd34317fdf</code> (Jewel craft with a keyword-activated card).</td>
     </tr>
     <tr>
-      <td><code>StaticAbility::HasActivatedAbilitiesOf.once_each_turn</code></td>
-      <td>CR 602.5b, 613.1f</td>
-      <td>Orthogonal flag on inherited abilities; existing <code>key.donated_by(donor)</code> isolates duplicate exiled cards.</td>
-      <td><strong>Keep</strong></td>
+      <td>8. <em>The Millennium Calendar</em> &amp; <em>Twists and Turns</em> external-engine/CR witnesses</td>
+      <td><strong>UNMET</strong></td>
+      <td>Still missing: Calendar untap-outside-untap-step = 0 (XMage <code>test_untap_effect_not_triggering</code>) and untap-vs-upkeep trigger ordering (CR 503.1a); Twists departed-explorer LKI (CR 701.44c) and noncreature-permanent explore negative.</td>
     </tr>
     <tr>
-      <td><code>TriggerCondition::ActivatesAbility.any_zone</code> (<code>triggers.rs:5645</code>)</td>
-      <td>CR 602.2, 109.2c</td>
-      <td><strong>Mismatch:</strong> checks <code>(*any_zone &amp;&amp; source.is_default())</code>, so pairing <code>any_zone: true</code> with any non-default <code>source</code> predicate silently re-imposes the battlefield gate. Also has zero off-battlefield tests.</td>
-      <td><strong>Fix here</strong></td>
+      <td>9. Fresh extension rebuild &amp; full handoff run</td>
+      <td><strong>UNMET</strong></td>
+      <td><code>managym/_managym.cpython-313-darwin.so</code> mtime is <code>18:55</code>, before the <code>19:08–19:42</code> engine/card fixes; full Python handoff suite and <code>clippy</code> have not been re-run against a fresh build.</td>
     </tr>
   </tbody>
 </table>
 
-<h2>Cross-Consumer &amp; Gate Status (at <code>67d5e0fb30</code>)</h2>
+<h2>Cross-Consumer &amp; Gate Status (at <code>083c90b3a4</code>)</h2>
 
 <table>
   <thead>
@@ -1254,197 +1240,67 @@ button.lf-mark-number {
     <tr>
       <td><code>coverage.py report --batch .lf/scratch/batch.tsv</code></td>
       <td><strong>PASS</strong></td>
-      <td>33/33 assigned Oracle IDs printed, eligible, and ready across 5 slices; 0 problems.</td>
-    </tr>
-    <tr>
-      <td><code>judge_qa_census.py check</code></td>
-      <td><strong>PASS</strong></td>
-      <td>70 in-scope mined (66 tested, 1 blocked, 3 out-of-scope); 0 missing, 0 stale.</td>
-    </tr>
-    <tr>
-      <td><code>public_api.py check</code></td>
-      <td><strong>PASS</strong></td>
-      <td>Matches <code>tests/public_api.json</code>.</td>
-    </tr>
-    <tr>
-      <td><code>record_vocabulary</code> + <code>effect_execution</code> + <code>observability</code> + <code>clippy</code></td>
-      <td><strong>PASS</strong></td>
-      <td>31/31 engine tests, 123/123 observability tests, workspace clippy clean on all touched files.</td>
-    </tr>
-    <tr>
-      <td>Python model/text/Scryfall/pilot suite</td>
-      <td><strong>PASS</strong></td>
-      <td>349 + 32 = 381 passed (<code>test_pinned_pilot</code>, <code>test_input_readings</code>, <code>test_text_observation</code>, <code>test_check_scryfall</code>, <code>test_card_coverage_audit</code>, <code>test_admission</code>, <code>test_policy_replacements</code>, <code>test_policy_optional_payments</code>, <code>test_policy_linked_exile</code>, <code>test_writer_catalog</code>).</td>
-    </tr>
-    <tr>
-      <td><code>cargo test -p managym --test conformance_tests</code></td>
-      <td><strong>FAIL</strong></td>
-      <td><code>Tecutlan, the Searing Rift</code> <code>text_box</code> has <code>Tecutlan, the Searing Rift</code> where Scryfall Oracle has <code>Tecutlan</code>.</td>
-    </tr>
-    <tr>
-      <td><code>cargo fmt --all -- --check</code></td>
-      <td><strong>FAIL</strong></td>
-      <td>Formatting diffs in <code>managym/cards/tests/cards/lci.rs:4641</code> and <code>managym/cards/tests/cards/xln.rs:1701</code>.</td>
+      <td>33/33 assigned Oracle IDs printed, eligible, ready across 5 slices; 0 problems.</td>
     </tr>
     <tr>
       <td><code>rulings_census.py --set lci --set xln</code></td>
-      <td><strong>FAIL</strong></td>
-      <td>17 missing rulings (15 LCI, 2 XLN); 1 false <code>tested</code> row (<code data-no-check>0e3a36be1207</code>); 7 scriptable rows misclassified as <code>out-of-scope</code>.</td>
+      <td><strong>PASS (audit gap)</strong></td>
+      <td>0 missing, 0 stale (328 tested, 25 out-of-scope); 3 scriptable rows still misclassified as <code>out-of-scope</code>.</td>
+    </tr>
+    <tr>
+      <td><code>judge_qa_census.py check</code> &amp; <code>public_api.py check</code></td>
+      <td><strong>PASS</strong></td>
+      <td>0 missing/stale judge Q&amp;A rows; public API matches <code>tests/public_api.json</code>.</td>
+    </tr>
+    <tr>
+      <td>Rust handoff suite (<code>fmt</code>, <code>conformance_tests</code>, <code>printings::</code>, <code>catalog</code>, <code>observability</code>, <code>oracle_rulings</code>, <code>mechanic_rulings</code>, <code>cr_citations</code>, <code>state_edit</code>)</td>
+      <td><strong>PASS</strong></td>
+      <td>All 9 checks exited 0 on <code>083c90b3a4</code> (<code>h_l lci::</code> 234/234, <code>s_z xln::</code> 62/62; 1 dead-code warning on <code>assert_discover_hands</code> at <code>lci.rs:3674</code>).</td>
+    </tr>
+    <tr>
+      <td>Native extension &amp; Python model/pilot handoff</td>
+      <td><strong>STALE</strong></td>
+      <td><code>managym/_managym.cpython-313-darwin.so</code> predates <code>53d27907f6..083c90b3a4</code>; must rebuild and re-run full Python + <code>clippy</code> handoff after closing targets 1–4.</td>
     </tr>
   </tbody>
 </table>
 
-<h2>Biggest Mismatches &amp; Recommendations</h2>
+<h2>Biggest Remaining Gap &amp; Recommendation</h2>
 
-<h3>1. Stack-spell <code>AddSubtypes</code> split (<em>The Tomb of Aclazotz</em>)</h3>
-
-<p><code>play.rs:5533</code> already attaches <code>Modification::AddSubtypes(["Vampire"])</code> to the cast spell object before <code>SpellCast</code> triggers fire, which makes the permanent a Vampire once it enters. However, <code>statics.rs:2526–2545</code> only reads <code>board.off_battlefield_creature_types[controller.0]</code> and ignores <code>self.state.effects.on(object)</code>, so the spell is <em>not</em> a Vampire on the stack in <code>SpellCast</code> triggers, stack targeting, or <code>Observation</code>/<code>PolicyInput</code>/<code>text_observation</code>/Academy stack rows. Worse, ruling <code data-no-check>0e3a36be1207</code> ("will be a Vampire ... while on the stack") was marked <code>tested</code> against a battlefield-only test.</p>
+<p>The engine primitives and card definitions now match the Comprehensive Rules cleanly. What blocks landing is unfinished verification of the exact boundaries those primitives introduced: <code>ActivatesAbility.any_zone</code> has zero off-battlefield behavioral tests, three scriptable LCI rulings remain misclassified as <code>out-of-scope</code> (including <code data-no-check>afdca6868772</code> claiming <em>Locus of Enlightenment</em> does not read "used to craft"), four external-engine/CR witnesses from Pass 1 were skipped during the rulings sprint, and the Python extension binary is stale.</p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-    <h4>Current: ignores per-object <code>AddSubtypes</code> on stack spells</h4>
-    <div class="lf-codeblock" data-path="managym/src/flow/statics.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/statics.rs</span><span class="lf-codeblock-range">:2522-2545</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="2522"><td class="lf-ln lf-ln-single">2522</td><td>    /// Creature types a creature spell&#39;s controller&#39;s statics give it. A spell</td></tr>
-<tr class="lf-code-row" data-line="2523"><td class="lf-ln lf-ln-single">2523</td><td>    /// not yet on the stack is controlled by `caster` (CR 601.2a); without one,</td></tr>
-<tr class="lf-code-row" data-line="2524"><td class="lf-ln lf-ln-single">2524</td><td>    /// a departed spell without LKI keeps its owner from provenance (CR 400.7).</td></tr>
-<tr class="lf-code-row" data-line="2525"><td class="lf-ln lf-ln-single">2525</td><td>    #[inline]</td></tr>
-<tr class="lf-code-row" data-line="2526"><td class="lf-ln lf-ln-single">2526</td><td>    pub(crate) fn spell_creature_types(</td></tr>
-<tr class="lf-code-row" data-line="2527"><td class="lf-ln lf-ln-single">2527</td><td>        &amp;self,</td></tr>
-<tr class="lf-code-row" data-line="2528"><td class="lf-ln lf-ln-single">2528</td><td>        object: ObjectId,</td></tr>
-<tr class="lf-code-row" data-line="2529"><td class="lf-ln lf-ln-single">2529</td><td>        caster: Option&lt;PlayerId&gt;,</td></tr>
-<tr class="lf-code-row" data-line="2530"><td class="lf-ln lf-ln-single">2530</td><td>    ) -&gt; Vec&lt;SubtypeId&gt; {</td></tr>
-<tr class="lf-code-row" data-line="2531"><td class="lf-ln lf-ln-single">2531</td><td>        if !self.has_off_battlefield_creature_types() {</td></tr>
-<tr class="lf-code-row" data-line="2532"><td class="lf-ln lf-ln-single">2532</td><td>            return Vec::new();</td></tr>
-<tr class="lf-code-row" data-line="2533"><td class="lf-ln lf-ln-single">2533</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="2534"><td class="lf-ln lf-ln-single">2534</td><td>        self.added_spell_types(object, caster)</td></tr>
-<tr class="lf-code-row" data-line="2535"><td class="lf-ln lf-ln-single">2535</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="2536"><td class="lf-ln lf-ln-single">2536</td><td></td></tr>
-<tr class="lf-code-row" data-line="2537"><td class="lf-ln lf-ln-single">2537</td><td>    fn added_spell_types(&amp;self, object: ObjectId, caster: Option&lt;PlayerId&gt;) -&gt; Vec&lt;SubtypeId&gt; {</td></tr>
-<tr class="lf-code-row" data-line="2538"><td class="lf-ln lf-ln-single">2538</td><td>        let controller = self.spell_controller(object).or(caster).unwrap_or_else(|| {</td></tr>
-<tr class="lf-code-row" data-line="2539"><td class="lf-ln lf-ln-single">2539</td><td>            self.state</td></tr>
-<tr class="lf-code-row" data-line="2540"><td class="lf-ln lf-ln-single">2540</td><td>                .objects</td></tr>
-<tr class="lf-code-row" data-line="2541"><td class="lf-ln lf-ln-single">2541</td><td>                .provenance(object)</td></tr>
-<tr class="lf-code-row" data-line="2542"><td class="lf-ln lf-ln-single">2542</td><td>                .map_or_else(|| self.state[object].owner, |(_, owner, _)| owner)</td></tr>
-<tr class="lf-code-row" data-line="2543"><td class="lf-ln lf-ln-single">2543</td><td>        });</td></tr>
-<tr class="lf-code-row" data-line="2544"><td class="lf-ln lf-ln-single">2544</td><td>        self.with_layer_board(|board| board.off_battlefield_creature_types[controller.0].clone())</td></tr>
-<tr class="lf-code-row" data-line="2545"><td class="lf-ln lf-ln-single">2545</td><td>    }</td></tr>
+    <h4>Current: misclassified <code>out-of-scope</code> craft-link ruling</h4>
+    <div class="lf-codeblock" data-path="managym/tests/fixtures/oracle_rulings/lci.jsonl"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/tests/fixtures/oracle_rulings/lci.jsonl</span><span class="lf-codeblock-range">:305-307</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="305"><td class="lf-ln lf-ln-single">305</td><td>{&quot;card&quot;:&quot;lci.the_enigma_jewel&quot;,&quot;published_at&quot;:&quot;2023-11-10&quot;,&quot;ruling_hash&quot;:&quot;eb8289fc26c3&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;A copy of an ability with an announced X has the same X.&quot;,&quot;test&quot;:&quot;cards::lci::the_enigma_jewel::a_copy_of_an_x_ability_has_the_same_x&quot;}</td></tr>
+<tr class="lf-code-row" data-line="306"><td class="lf-ln lf-ln-single">306</td><td>{&quot;card&quot;:&quot;lci.the_enigma_jewel&quot;,&quot;published_at&quot;:&quot;2023-11-10&quot;,&quot;ruling_hash&quot;:&quot;afdca6868772&quot;,&quot;status&quot;:&quot;out-of-scope&quot;,&quot;summary&quot;:&quot;Cards exiled to craft stay &#39;used to craft&#39; while exiled and the permanent remains, despite control or copy changes.&quot;,&quot;reason&quot;:&quot;Only back faces that read &#39;used to craft&#39; observe the link; Locus of Enlightenment does not, and its inherited abilities follow the exiled cards (covered by the copy-stays-in-exile witness).&quot;}</td></tr>
 </tbody></table></div></div>
   
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-    <h4>Recommended: include <code>self.state.effects.on(object)</code> <code>AddSubtypes</code></h4>
-    <p>In <code>statics.rs</code>, check both <code>self.has_off_battlefield_creature_types()</code> and <code>self.state.effects.on(object)</code> (O(1) fast path when the object has no effects) inside <code>spell_creature_types</code>, <code>added_spell_types</code>, <code>live_added_subtypes</code>, <code>recorded_predicate_subtypes</code>, and <code>off_battlefield_matcher</code>. Every consumer (<code>SpellCast</code> triggers, stack targeting, <code>Observation</code>, <code>PolicyInput</code>, <code>text_observation</code>, Academy) then sees Vampire on the stack and battlefield from one authority. Verify with XMage's <code>TarriansJournalTest</code> scenario (casting a non-Vampire from graveyard triggers a Vampire-cast watcher such as <code>Vanquisher's Banner</code> / <code>Chronicle of Victory</code> and shows Vampire on the stack observation).</p>
+    <h4>Recommended: witness Locus control change + remaining Pass-1 test targets</h4>
+    <p>Add the missing witnesses in <code>lci.rs</code> (Locus off-battlefield copy, mana-ability negative, 5-material Craft, changed copy target, control-change craft link for <code data-no-check>afdca6868772</code>, keyword-activated Craft for <code data-no-check>29fd34317fdf</code>; <em>Etali's Favor</em> Aura fizzle for <code data-no-check>bc3fa4f7ab17</code>; Skullspore graveyard-exile LKI; Millennium Calendar non-untap-step &amp; upkeep ordering; Twists departed-explorer LKI &amp; noncreature negative), drop unused <code>assert_discover_hands</code>, rebuild <code>_managym*.so</code>, and run the full Rust + Python handoff suite.</p>
   
   </div>
 </div>
 
-
-<h3>2. Permanent-scoped until-end-of-turn grants on <em>The Belligerent</em></h3>
-
-<p><code>statics.rs:1080–1190</code> already folds player-scoped <code>Affected::Player(You)</code> + <code>Modification::GrantStatic</code> for both <code>LookAtLibraryTop</code> and <code>PlayPermission</code> into <code>play_rules</code>. Yet <em>The Belligerent</em> attaches both effects to <code>affected: "This"</code>, so if the attacking 5/5 Vehicle dies in combat, the player illegally loses the until-end-of-turn look/play-from-top permission (violating CR 611.2a).</p>
-
-<div class="lf-before-after">
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">Before</div>
-    
-    <h4>Current: bound to <code>"This"</code> (vanishes if the Vehicle leaves combat)</h4>
-    <div class="lf-codeblock" data-path="managym/cards/data/lci.json"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/data/lci.json</span><span class="lf-codeblock-range">:3095-3122</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="3095"><td class="lf-ln lf-ln-single">3095</td><td>    &quot;abilities&quot;: [</td></tr>
-<tr class="lf-code-row" data-line="3096"><td class="lf-ln lf-ln-single">3096</td><td>      {</td></tr>
-<tr class="lf-code-row" data-line="3097"><td class="lf-ln lf-ln-single">3097</td><td>        &quot;Triggered&quot;: {</td></tr>
-<tr class="lf-code-row" data-line="3098"><td class="lf-ln lf-ln-single">3098</td><td>          &quot;condition&quot;: {&quot;when&quot;: &quot;Attacks&quot;, &quot;subject&quot;: &quot;This&quot;, &quot;per&quot;: &quot;Object&quot;, &quot;attackers&quot;: &quot;Any&quot;},</td></tr>
-<tr class="lf-code-row" data-line="3099"><td class="lf-ln lf-ln-single">3099</td><td>          &quot;program&quot;: [</td></tr>
-<tr class="lf-code-row" data-line="3100"><td class="lf-ln lf-ln-single">3100</td><td>            {&quot;effect&quot;: &quot;CreateToken&quot;, &quot;token&quot;: &quot;token.treasure&quot;, &quot;count&quot;: 1},</td></tr>
-<tr class="lf-code-row" data-line="3101"><td class="lf-ln lf-ln-single">3101</td><td>            {</td></tr>
-<tr class="lf-code-row" data-line="3102"><td class="lf-ln lf-ln-single">3102</td><td>              &quot;effect&quot;: &quot;ApplyContinuous&quot;,</td></tr>
-<tr class="lf-code-row" data-line="3103"><td class="lf-ln lf-ln-single">3103</td><td>              &quot;affected&quot;: &quot;This&quot;,</td></tr>
-<tr class="lf-code-row" data-line="3104"><td class="lf-ln lf-ln-single">3104</td><td>              &quot;modification&quot;: {&quot;GrantStatic&quot;: &quot;LookAtLibraryTop&quot;},</td></tr>
-<tr class="lf-code-row" data-line="3105"><td class="lf-ln lf-ln-single">3105</td><td>              &quot;duration&quot;: &quot;EndOfTurn&quot;</td></tr>
-<tr class="lf-code-row" data-line="3106"><td class="lf-ln lf-ln-single">3106</td><td>            },</td></tr>
-<tr class="lf-code-row" data-line="3107"><td class="lf-ln lf-ln-single">3107</td><td>            {</td></tr>
-<tr class="lf-code-row" data-line="3108"><td class="lf-ln lf-ln-single">3108</td><td>              &quot;effect&quot;: &quot;ApplyContinuous&quot;,</td></tr>
-<tr class="lf-code-row" data-line="3109"><td class="lf-ln lf-ln-single">3109</td><td>              &quot;affected&quot;: &quot;This&quot;,</td></tr>
-<tr class="lf-code-row" data-line="3110"><td class="lf-ln lf-ln-single">3110</td><td>              &quot;modification&quot;: {</td></tr>
-<tr class="lf-code-row" data-line="3111"><td class="lf-ln lf-ln-single">3111</td><td>                &quot;GrantStatic&quot;: {</td></tr>
-<tr class="lf-code-row" data-line="3112"><td class="lf-ln lf-ln-single">3112</td><td>                  &quot;static&quot;: &quot;PlayPermission&quot;,</td></tr>
-<tr class="lf-code-row" data-line="3113"><td class="lf-ln lf-ln-single">3113</td><td>                  &quot;from&quot;: {&quot;scope&quot;: &quot;LibraryTop&quot;, &quot;owner&quot;: &quot;You&quot;},</td></tr>
-<tr class="lf-code-row" data-line="3114"><td class="lf-ln lf-ln-single">3114</td><td>                  &quot;who&quot;: &quot;You&quot;,</td></tr>
-<tr class="lf-code-row" data-line="3115"><td class="lf-ln lf-ln-single">3115</td><td>                  &quot;terms&quot;: {&quot;play_lands&quot;: true}</td></tr>
-<tr class="lf-code-row" data-line="3116"><td class="lf-ln lf-ln-single">3116</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="3117"><td class="lf-ln lf-ln-single">3117</td><td>              },</td></tr>
-<tr class="lf-code-row" data-line="3118"><td class="lf-ln lf-ln-single">3118</td><td>              &quot;duration&quot;: &quot;EndOfTurn&quot;</td></tr>
-<tr class="lf-code-row" data-line="3119"><td class="lf-ln lf-ln-single">3119</td><td>            }</td></tr>
-<tr class="lf-code-row" data-line="3120"><td class="lf-ln lf-ln-single">3120</td><td>          ]</td></tr>
-<tr class="lf-code-row" data-line="3121"><td class="lf-ln lf-ln-single">3121</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="3122"><td class="lf-ln lf-ln-single">3122</td><td>      }</td></tr>
-</tbody></table></div></div>
-  
-  </div>
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">After</div>
-    
-    <h4>Recommended: bind to <code>{"Players": "You"}</code></h4>
-    <p>Change <code>"affected": "This"</code> to <code>"affected": {"Players": "You"}</code> on both <code>GrantStatic</code> effects in <code>lci.the_belligerent</code>, matching <code>lci.tarrians_journal</code>. Add a witness confirming look-at and play-from-top persist in postcombat main after <em>The Belligerent</em> leaves the battlefield, plus a viewer-privacy check that seat 1 cannot see seat 0's library top.</p>
-  
-  </div>
-</div>
-
-
-<h3>3. Half-guarded <code>ActivatesAbility.any_zone</code> &amp; sequential <em>Quintorius Kand</em> <code>-6</code></h3>
-
-<div class="lf-codeblock" data-path="managym/src/flow/triggers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/triggers.rs</span><span class="lf-codeblock-range">:5628-5654</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -5609,6 +5629,7 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5609" data-line="5629"><td class="lf-ln lf-ln-old">5609</td><td class="lf-ln lf-ln-new">5629</td><td class="lf-sign"> </td><td>                    source,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5610" data-line="5630"><td class="lf-ln lf-ln-old">5610</td><td class="lf-ln lf-ln-new">5630</td><td class="lf-sign"> </td><td>                    exhaust_only,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5611" data-line="5631"><td class="lf-ln lf-ln-old">5611</td><td class="lf-ln lf-ln-new">5631</td><td class="lf-sign"> </td><td>                    nonmana_only,</td></tr>
-<tr class="lf-add lf-code-row" data-line="5632"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5632</td><td class="lf-sign">+</td><td>                    any_zone,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5612" data-line="5633"><td class="lf-ln lf-ln-old">5612</td><td class="lf-ln lf-ln-new">5633</td><td class="lf-sign"> </td><td>                },</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5613" data-line="5634"><td class="lf-ln lf-ln-old">5613</td><td class="lf-ln lf-ln-new">5634</td><td class="lf-sign"> </td><td>                GameEvent::AbilityActivated {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5614" data-line="5635"><td class="lf-ln lf-ln-old">5614</td><td class="lf-ln lf-ln-new">5635</td><td class="lf-sign"> </td><td>                    player,</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -5621,13 +5642,14 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5621" data-line="5642"><td class="lf-ln lf-ln-old">5621</td><td class="lf-ln lf-ln-new">5642</td><td class="lf-sign"> </td><td>                who.includes(source_controller, *player)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5622" data-line="5643"><td class="lf-ln lf-ln-old">5622</td><td class="lf-ln lf-ln-new">5643</td><td class="lf-sign"> </td><td>                    &amp;&amp; (*exhaust || !exhaust_only)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5623" data-line="5644"><td class="lf-ln lf-ln-old">5623</td><td class="lf-ln lf-ln-new">5644</td><td class="lf-sign"> </td><td>                    &amp;&amp; (stack_ability.is_some() || !nonmana_only)</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="5628"><td class="lf-ln lf-ln-old">5628</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                                &amp;&amp; self.object_matches_predicate(*activated, source, asker)</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="5629"><td class="lf-ln lf-ln-old">5629</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        }</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="5630"><td class="lf-ln lf-ln-old">5630</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="5645"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5645</td><td class="lf-sign">+</td><td>                    &amp;&amp; ((*any_zone &amp;&amp; source.is_default())</td></tr>
-<tr class="lf-add lf-code-row" data-line="5646"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5646</td><td class="lf-sign">+</td><td>                        || match self.object_lki(*activated) {</td></tr>
-<tr class="lf-add lf-code-row" data-line="5647"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5647</td><td class="lf-sign">+</td><td>                            Some(lki) =&gt; self.lki_matches_predicate(lki, source, asker),</td></tr>
-<tr class="lf-add lf-code-row" data-line="5648"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5648</td><td class="lf-sign">+</td><td>                            None =&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="5649"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5649</td><td class="lf-sign">+</td><td>                                self.state.permanent_of(*activated).is_some()</td></tr>
-<tr class="lf-add lf-code-row" data-line="5650"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5650</td><td class="lf-sign">+</td><td>                                    &amp;&amp; self.object_matches_predicate(*activated, source, asker)</td></tr>
-<tr class="lf-add lf-code-row" data-line="5651"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5651</td><td class="lf-sign">+</td><td>                            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="5652"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5652</td><td class="lf-sign">+</td><td>                        })</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5631" data-line="5653"><td class="lf-ln lf-ln-old">5631</td><td class="lf-ln lf-ln-new">5653</td><td class="lf-sign"> </td><td>            }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5632" data-line="5654"><td class="lf-ln lf-ln-old">5632</td><td class="lf-ln lf-ln-new">5654</td><td class="lf-sign"> </td><td>            (</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5633" data-line="5655"><td class="lf-ln lf-ln-old">5633</td><td class="lf-ln lf-ln-new">5655</td><td class="lf-sign"> </td><td>                TriggerCondition::BeginningOf {</td></tr>
-</tbody></table></div></div>
-
-<p>In <code>triggers.rs:5645</code>, <code>(*any_zone &amp;&amp; source.is_default())</code> silently re-imposes <code>self.state.permanent_of(*activated).is_some()</code> whenever <code>any_zone: true</code> has a non-default <code>source</code> predicate. Gate only the battlefield check on <code>!*any_zone</code> so <code>any_zone</code> means CR 602.2 across all predicates, and add an off-battlefield activation witness (e.g., copying Cycling or a graveyard activation with <em>Locus of Enlightenment</em>).</p>
-
-<p>In <code>managym/cards/data/lci.json</code> (<em>Quintorius Kand</em> <code>-6</code>), replace <code>ForEachTarget</code> (sequential exile + unconditional <code>AddMana("{R}")</code>) with simultaneous <code>Move { what: Target, to: Exile }</code>, <code>AddMana { mana: "{R}", amount: Objects(Moved) }</code>, and <code>GrantPlay { what: Moved, until: ThisTurn }</code> so batch leave-graveyard triggers see one simultaneous event (CR 608.2c) and mana matches cards actually exiled.</p>
 
 <h2>Findings &amp; Open Questions</h2>
 
 <ul>
-  <li><strong>[This work — Blocker] Conformance &amp; formatting failures:</strong> Fix <code>Tecutlan, the Searing Rift</code>'s <code>text_box</code> (<code>Tecutlan</code> instead of <code>Tecutlan, the Searing Rift</code>) so <code>conformance_tests</code> passes, and run <code>cargo fmt --all</code> to fix <code>lci.rs</code> and <code>xln.rs</code>.</li>
-  <li><strong>[This work — Blocker] Stack-spell <code>AddSubtypes</code> (CR 400.7a):</strong> Read <code>self.state.effects.on(object)</code> <code>AddSubtypes</code> in <code>statics.rs</code> and verify XMage <code>TarriansJournalTest</code> (stack trigger + stack observation) for ruling <code data-no-check>0e3a36be1207</code>.</li>
-  <li><strong>[This work — Blocker] <em>The Belligerent</em> player-scoped grant (CR 611.2a):</strong> Switch both <code>GrantStatic</code> effects to <code>{"Players": "You"}</code>; test post-departure persistence and opponent viewer privacy.</li>
-  <li><strong>[This work — Blocker] <em>Quintorius Kand</em> <code>-6</code> simultaneous exile (CR 608.2c):</strong> Replace <code>ForEachTarget</code> with simultaneous <code>Move</code> + <code>AddMana(Objects(Moved))</code> + <code>GrantPlay(Moved)</code>.</li>
-  <li><strong>[This work — Blocker] <code>ActivatesAbility.any_zone</code> &amp; <code>CreateToken.base_pt</code> clamp:</strong> Fix <code>triggers.rs:5645</code> to gate only <code>permanent_of</code> on <code>!*any_zone</code>; clamp negative <code>CreateToken.base_pt</code> totals to 0 in <code>resolution.rs:7089</code> (CR 107.1b); replace <code>token.food</code> with a real creature token in <code>the_skullspore_nexus_sums_last_known_power_of_dying_nontoken_creatures</code>.</li>
-  <li><strong>[This work — Blocker] 17 missing rulings + 7 misclassified <code>out-of-scope</code> rows:</strong> All 17 missing rulings are scriptable with existing catalog cards (<code>Stonecoil Serpent</code>, <code>Adeline, Resplendent Cathar</code>, <code>Copy Artifact</code>, <code>Cankerbloom</code>, <code>Walking Ballista</code>, <code>Olivia Voldaren</code>, <code>Stifle</code>, <code>Maro</code>, <code>Chromatic Sphere</code>, <code>Act of Treason</code>, <code>Caldaia Guardian</code>). Re-audit the 7 scriptable <code>out-of-scope</code> rows (<code data-no-check>bc3fa4f7ab17</code> on <em>Etali's Favor</em> &amp; <em>Zoetic Glyph</em>, <code data-no-check>e76519b95ca8</code> on <em>The Everflowing Well</em>, <code data-no-check>52e392f862c2</code>, <code data-no-check>7fe25d84138e</code>, <code data-no-check>ab8340d2e233</code>, <code data-no-check>ed5fc40b3f08</code>, <code data-no-check>29fd34317fdf</code>) and convert them to real witnesses.</li>
-  <li><strong>[This work — Blocker] Missing external-engine &amp; CR witnesses:</strong> Add XMage <code>TheMillenniumCalendarTest::test_untap_effect_not_triggering</code> + upkeep-trigger ordering; <em>The Enigma Jewel</em> off-battlefield copy (<code>any_zone</code>), 5-material Craft, and mana-ability-not-copied; <em>Twists and Turns</em> departed-explorer LKI (CR 701.44c) and noncreature-explorer negative case; <em>The Skullspore Nexus</em> exiled-in-response LKI + negative-power clamping. Also fix the minor reason typo in <code>scryfall_exceptions.json</code> for <code>token.fungus_dinosaur_0_0_g</code> ("total power of dying nontoken creatures", not "greatest power among creatures you control").</li>
-  <li><strong>[Separate outcome — Note, low cost] <code>PaymentCost::Craft</code> upper bound:</strong> Currently models <code>min: u8</code> only (sufficient for <em>The Enigma Jewel</em>'s "four or more"); exact-count Craft cards in future LCI slices can append <code>#[serde(default, skip_serializing_if = "Option::is_none")] max: Option&lt;u8&gt;</code> patch-cleanly.</li>
-  <li><strong>[Separate outcome — Note, low cost] Pre-existing <code>ask_next_may_not_untap</code> sequential untap:</strong> <code>zones.rs:396</code> untaps <code>MayNotUntap</code> permanents one at a time before <code>untap_all_permanents</code>; untouched here, would only split a Millennium Calendar trigger if paired with a <code>MayNotUntap</code> permanent.</li>
-  <li><strong>[Separate outcome — Note, low cost] <code>DerivedStatus::Departed::has_activated_ability</code> &amp; <code>Song of Stupefaction</code> CR 701.17b guard:</strong> <code>Departed</code> returns <code>false</code> (fine for Craft, which only inspects live permanents and graveyard cards); <em>Song of Stupefaction</em> guards CR 701.17b in card JSON rather than inside <code>Effect::May(MillCards)</code> for all optional mill cards.</li>
+  <li><strong>[This work — Blocker] Unverified <code>ActivatesAbility.any_zone</code> &amp; Locus witnesses:</strong> Add off-battlefield activation copy, mana-ability-not-copied, 5-material Craft, and changed copy-target tests in <code>lci.rs</code>.</li>
+  <li><strong>[This work — Blocker] Remaining external-engine &amp; LKI witnesses:</strong> Add Skullspore graveyard-exile LKI (CR 608.2h), Millennium Calendar untap-outside-untap-step = 0 (XMage) + untap/upkeep ordering (CR 503.1a), and Twists and Turns departed-explorer LKI (CR 701.44c) + noncreature negative.</li>
+  <li><strong>[This work — Blocker] 3 misclassified <code>out-of-scope</code> rulings:</strong> Witness and reclassify <code data-no-check>afdca6868772</code> (Locus control change), <code data-no-check>bc3fa4f7ab17</code> on <code>lci.etalis_favor</code> (Aura fizzle), and <code data-no-check>29fd34317fdf</code> (Jewel craft with keyword-activated card).</li>
+  <li><strong>[This work — Blocker] Dead-code warning &amp; stale extension handoff:</strong> Remove unused <code>assert_discover_hands</code> (<code>lci.rs:3674</code>), rebuild <code>_managym*.so</code>, and re-run the full Rust + Python handoff suite (including <code>clippy</code>, <code>test_pinned_pilot.py</code>, and <code>test_input_readings.py</code>).</li>
+  <li><strong>[Separate outcome — Note, low cost] <code>stack_spell_has_added_subtypes</code> departed-spell edge case (<code>statics.rs:1706</code>):</strong> Scans live <code>stack_objects</code> only; safe for all current callers (<code>SpellCast</code> fires while the spell is on the stack), recorded under Deferred findings.</li>
 </ul>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"224df1"},"steer":{"kind":"work","work_id":"224df1ac-dfc0-84af-940d-10c96c667700"},"operations":[],"images":[],"base":"933554deaa0ca9d0c94295c51952a5b08f007ea8","head":"67d5e0fb30","path":".lf/scratch/concept-review.html","build_id":"64310f826cb87f33","controls":[],"protocol":{"revision":58,"min_revision":58}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"224df1"},"steer":{"kind":"work","work_id":"224df1ac-dfc0-84af-940d-10c96c667700"},"operations":[],"images":[],"base":"933554deaa0ca9d0c94295c51952a5b08f007ea8","head":"083c90b3a4","path":".lf/scratch/concept-review.html","build_id":"f324a127c2d4a340","controls":[],"protocol":{"revision":58,"min_revision":58}}</script>
 <script>
 (function () {
   "use strict";
