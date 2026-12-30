@@ -8176,5 +8176,59 @@ fn deathcap_marionette_mills_two() {
     enter_and_settle(&mut s, "Deathcap Marionette");
     drain_to_priority(&mut s);
     let after = s.zone_size(0, ZoneType::Graveyard);
-    assert!(after == before || after == before + 2, "{before} -> {after}");
+    assert!(
+        after == before || after == before + 2,
+        "{before} -> {after}"
+    );
+}
+
+/// "If an opponent would lose life during your turn, they lose twice that
+/// much life instead": damage and drain on your turn double, damage on the
+/// other player's turn does not.
+#[test]
+fn bloodletter_of_aclazotz_doubles_opponents_life_loss_on_your_turn() {
+    let mut s = five_color_setup(&["Bloodletter of Aclazotz", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Bloodletter of Aclazotz");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.life(1), 14);
+
+    let mut s = five_color_setup(&[
+        "Bloodletter of Aclazotz",
+        "Acolyte of Aclazotz",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Bloodletter of Aclazotz");
+    let a = s.force_permanent_on_battlefield(0, "Acolyte of Aclazotz");
+    clear_summoning_sickness(&mut s, a);
+    let fodder = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.allow_priority_floats();
+    activate(&mut s, a, 0);
+    let card = card_of(&s, fodder);
+    select_card(&mut s, card);
+    settle(&mut s);
+    while s.action_space().kind != ActionSpaceKind::Priority {
+        s.step_action(0);
+    }
+    assert_eq!((s.life(0), s.life(1)), (21, 18));
+
+    let mut s = five_color_setup(&["Bloodletter of Aclazotz", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(1, "Bloodletter of Aclazotz");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    assert_eq!(s.life(0), 17);
+}
+
+/// Two Bloodletters quadruple the loss without asking for an order.
+#[test]
+fn two_bloodletters_of_aclazotz_quadruple_life_loss() {
+    let mut s = five_color_setup(&["Bloodletter of Aclazotz", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Bloodletter of Aclazotz");
+    s.force_permanent_on_battlefield(0, "Bloodletter of Aclazotz");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.life(1), 8);
 }

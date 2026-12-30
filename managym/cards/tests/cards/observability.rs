@@ -8144,6 +8144,10 @@ fn foundations_replacement_programs_identify_their_subject_and_amount() {
             "Angel of Vitality",
             &["ReplacementEffect::ModifyLifeGain"][..],
         ),
+        (
+            "Bloodletter of Aclazotz",
+            &["ReplacementEffect::ModifyLifeLoss"][..],
+        ),
         ("Crystal Barricade", &["DamageTransform::PreventAll"][..]),
         (
             "Soul-Scar Mage",

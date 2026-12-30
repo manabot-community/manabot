@@ -375,6 +375,7 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
             ..
         }
         | ReplacementEffect::ModifyLifeGain { .. }
+        | ReplacementEffect::ModifyLifeLoss { .. }
         | ReplacementEffect::ModifyMill { .. }
         | ReplacementEffect::ModifyDraw { .. }
         | ReplacementEffect::Skip { .. }

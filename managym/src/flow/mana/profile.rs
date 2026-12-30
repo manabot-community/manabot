@@ -622,7 +622,7 @@ impl PaymentProfileBuilder {
                 self.flags.include(PaymentMask::MANA_MULTIPLIERS);
                 self.add_trigger(predicate);
             }
-            ReplacementEffect::ModifyLifeGain { .. } => {
+            ReplacementEffect::ModifyLifeGain { .. } | ReplacementEffect::ModifyLifeLoss { .. } => {
                 self.flags.include(PaymentMask::LIFE_REPLACEMENTS)
             }
             ReplacementEffect::ExileInstead

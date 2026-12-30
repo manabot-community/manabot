@@ -1249,6 +1249,17 @@ impl ReplacementCandidate {
                     format!("Gain {multiplier} times as much life plus {additional}")
                 }
             },
+            ReplacementEffect::ModifyLifeLoss {
+                multiplier,
+                additional,
+                ..
+            } => match (*multiplier, *additional) {
+                (1, additional) => format!("Lose {additional} additional life"),
+                (multiplier, 0) => format!("Lose {multiplier} times as much life"),
+                (multiplier, additional) => {
+                    format!("Lose {multiplier} times as much life plus {additional}")
+                }
+            },
             ReplacementEffect::ModifyMill {
                 multiplier,
                 additional,
@@ -2432,6 +2443,10 @@ enum DuplicateFoldKey {
         multiplier: i32,
         additional: i32,
     },
+    LifeLoss {
+        multiplier: i32,
+        additional: i32,
+    },
     Mill {
         multiplier: i32,
         additional: i32,
@@ -2513,6 +2528,17 @@ fn duplicate_fold_key(
                 ..
             },
         ) => Some(DuplicateFoldKey::LifeGain {
+            multiplier: *multiplier,
+            additional: *additional,
+        }),
+        (
+            ProposedEvent::LifeChange { .. },
+            ReplacementEffect::ModifyLifeLoss {
+                multiplier,
+                additional,
+                ..
+            },
+        ) => Some(DuplicateFoldKey::LifeLoss {
             multiplier: *multiplier,
             additional: *additional,
         }),
@@ -2600,7 +2626,10 @@ fn fold_duplicate_candidates(event: &ProposedEvent, candidates: &mut Candidates,
         ProposedEvent::LifeChange { .. } => candidates.iter().all(|c| {
             matches!(
                 c.effect,
-                CandidateEffect::Declared(ReplacementEffect::ModifyLifeGain { .. })
+                CandidateEffect::Declared(
+                    ReplacementEffect::ModifyLifeGain { .. }
+                        | ReplacementEffect::ModifyLifeLoss { .. }
+                )
             )
         }),
         ProposedEvent::BeginTurn(_) => candidates.iter().all(|c| {
@@ -6012,6 +6041,15 @@ impl Game {
                 })
                 .collect()
             }
+            ProposedEvent::LifeChange { player, delta, .. }
+                if *delta < 0 && !self.life_total_cant_change(*player) =>
+            {
+                self.matching_replacements(None, |_, controller, effect| {
+                    matches!(effect, ReplacementEffect::ModifyLifeLoss { who, .. }
+                        if who.includes(controller, *player))
+                })
+                .collect()
+            }
             ProposedEvent::BeginTurn(next) => self.turn_skip_replacements(*next),
             ProposedEvent::Mill { player, count } if *count > 0 => self
                 .matching_replacements(None, |_, controller, effect| {
@@ -7279,6 +7317,18 @@ impl Game {
                 *delta = delta
                     .saturating_mul(*multiplier)
                     .saturating_add(*additional);
+            }
+            (
+                ProposedEvent::LifeChange { delta, .. },
+                ReplacementEffect::ModifyLifeLoss {
+                    multiplier,
+                    additional,
+                    ..
+                },
+            ) => {
+                *delta = delta
+                    .saturating_mul(*multiplier)
+                    .saturating_sub(*additional);
             }
             (
                 ProposedEvent::Mill { count, .. },

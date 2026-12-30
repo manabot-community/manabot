@@ -1070,6 +1070,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ConniveInstead { whose, predicate: creature(), effects: vec![] },
         ExploreInstead { whose, predicate: creature(), effects: vec![] },
         ModifyLifeGain { who: Actor::You, multiplier: 1, additional: 1 },
+        ModifyLifeLoss { who: Actor::Opponent, multiplier: 2, additional: 0 },
         ModifyMill { who: Actor::Opponent, multiplier: 1, additional: 4 },
         ModifyDraw { who: Actor::You, additional: 1 },
         Skip {

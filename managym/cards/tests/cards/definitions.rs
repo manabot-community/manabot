@@ -2757,6 +2757,7 @@ fn conditional_replacements_wrap_only_ambient_ones() {
                             | ReplacementEffect::EntersAttacking { .. }
                             | ReplacementEffect::DrawInstead { .. }
                             | ReplacementEffect::ModifyDraw { .. }
+                            | ReplacementEffect::ModifyLifeLoss { .. }
                             | ReplacementEffect::ReplaceTokenCreation { .. }
                             | ReplacementEffect::AddTokens { .. }
                     ),
