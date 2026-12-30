@@ -1,0 +1,15 @@
+at: 193894910c0135e6b6afc54c4a577bd90f0fa831
+first:
+  - path: managym/cards/data/otj.json
+    why: The 28 card definitions
+  - path: managym/state/src/ability.rs
+    why: Ability vocabulary additions
+  - path: managym/src/flow/
+    why: Engine support for new effects
+  - path: managym/cards/tests/cards/otj.rs
+    why: Per-card and ruling witnesses
+hide:
+  - path: managym/tests/fixtures/
+    why: Scryfall and ruling fixtures
+  - path: managym/cards/src/printings/otj.tsv
+    why: Printing rows
