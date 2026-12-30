@@ -7730,19 +7730,23 @@ mod ruling_witnesses {
 mod instants_part_one {
     use crate::support::{
         game::{
-            clear_summoning_sickness, five_color_setup, force_new_card_in_hand, pin_library_top,
-            pin_top, plant_in_graveyard, Scenario,
+            clear_summoning_sickness, five_color_setup, force_new_card_in_hand, move_card,
+            pin_library_top, pin_top, plant_in_graveyard, Scenario,
         },
-        inspect::{hand, library, now, tapped, zone_of},
+        inspect::{card_of, hand, library, now, tapped, zone_of},
         play::{
-            attack_with, cast_card, choose, choose_mode, pass_until, pay_rest, resolve_everything,
-            resolve_top, select_card, settle, spend_colorless,
+            attack_with, cast_card, castable_with_pool, choose, choose_mode, pass_until, pay_rest,
+            resolve_everything, resolve_top, select_card, settle, spend_colorless,
         },
     };
     use managym::{
         agent::action::{Action, ActionSpaceKind},
         flow::turn::StepKind,
-        state::{card::Keyword, game_object::PermanentId, game_object::Target, zone::ZoneType},
+        state::{
+            card::Keyword,
+            game_object::{ObjectId, PermanentId, PlayerId, Target},
+            zone::ZoneType,
+        },
     };
 
     fn pt(s: &Scenario, id: PermanentId) -> (i32, i32) {
@@ -7835,7 +7839,7 @@ mod instants_part_one {
         cast_card(&mut s, spell);
         pay_rest(&mut s);
         pass_until(&mut s, ActionSpaceKind::Modal);
-        crate::support::play::choose_mode(&mut s, 0);
+        choose_mode(&mut s, 0);
         pass_until(&mut s, ActionSpaceKind::LookAndSelect);
         select_card(&mut s, old);
         select_card(&mut s, top[0]);
@@ -7909,7 +7913,6 @@ mod instants_part_one {
 
     #[test]
     fn quicksand_whirlpool_is_cheaper_against_a_tapped_creature() {
-        use crate::support::play::castable_with_pool;
         let mut s = five_color_setup(&["Quicksand Whirlpool", "Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
         let spell = force_new_card_in_hand(&mut s, 0, "Quicksand Whirlpool");
@@ -7928,7 +7931,6 @@ mod instants_part_one {
 
     #[test]
     fn out_of_air_is_cheaper_against_a_creature_spell() {
-        use crate::support::play::castable_with_pool;
         let mut s = five_color_setup(&["Out of Air", "Gray Ogre", "Shock"]);
         let counter = force_new_card_in_hand(&mut s, 0, "Out of Air");
         let shock = force_new_card_in_hand(&mut s, 0, "Shock");
@@ -7936,7 +7938,7 @@ mod instants_part_one {
         s.set_player_mana_pool(0, "R");
         s.game_mut().scenario_refresh_priority().unwrap();
         cast_card(&mut s, shock);
-        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
         assert!(
             !castable_with_pool(&mut s, "UU", counter),
             "instant costs 2UU"
@@ -7957,7 +7959,7 @@ mod instants_part_one {
     fn unlucky_drop_lets_the_owner_choose_top_or_bottom() {
         let mut s = five_color_setup(&["Unlucky Drop", "Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        let card = crate::support::inspect::card_of(&s, ogre);
+        let card = card_of(&s, ogre);
         cast_at(&mut s, "Unlucky Drop", ogre);
         pass_until(&mut s, ActionSpaceKind::Modal);
         choose(&mut s, |_| true);
@@ -8049,7 +8051,7 @@ mod instants_part_one {
             assert!(s.choose_target(Target::Permanent(theirs)));
             spend_colorless(&mut s);
             let gone = if lose_mine { mine } else { theirs };
-            let card = crate::support::inspect::card_of(&s, gone);
+            let card = card_of(&s, gone);
             s.game_mut().move_object(card, ZoneType::Graveyard);
             resolve_everything(&mut s);
             if lose_mine {
@@ -8065,7 +8067,6 @@ mod instants_part_one {
 
     #[test]
     fn family_reunion_modes_pump_or_protect_only_your_creatures() {
-        use crate::support::play::choose_mode;
         for (mode, pumped) in [(0, true), (1, false)] {
             let mut s = five_color_setup(&["Family Reunion", "Gray Ogre"]);
             let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -8089,7 +8090,7 @@ mod instants_part_one {
         let spell = force_new_card_in_hand(&mut s, 0, "Fanatical Offering");
         assert!(!castable(&mut s, spell), "nothing to sacrifice");
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        let ogre_card = crate::support::inspect::card_of(&s, ogre);
+        let ogre_card = card_of(&s, ogre);
         let before = hand(&s, 0).len();
         cast_card(&mut s, spell);
         pay_rest(&mut s);
@@ -8244,11 +8245,7 @@ mod instants_part_one {
     /// bottom and orders both component cards at that end (CR 713.8).
     #[test]
     fn unlucky_drop_owner_orders_melded_cards_on_top_or_bottom() {
-        use crate::support::{
-            cards::meld_chittering_host,
-            play::{choose_mode, resolve_top},
-        };
-        use managym::state::game_object::PlayerId;
+        use crate::support::cards::meld_chittering_host;
         for (mode, top) in [(0, true), (1, false)] {
             let mut s = five_color_setup(&["Unlucky Drop", "Graf Rats", "Midnight Scavengers"]);
             let (host, cards) = meld_chittering_host(&mut s, 1);
@@ -8277,19 +8274,17 @@ mod instants_part_one {
         }
     }
 
-    use managym::state::game_object::{ObjectId, PlayerId};
-
     /// Cast `name` from player 0's hand with exactly `pool`, aiming at `target`.
-    fn cast_aimed(s: &mut Scenario, name: &str, pool: &str, target: Target) -> bool {
+    fn cast_aimed(s: &mut Scenario, name: &str, pool: &str, target: Target) {
         let spell = force_new_card_in_hand(s, 0, name);
         cast_held(s, spell, pool, target)
     }
 
-    fn cast_held(s: &mut Scenario, spell: ObjectId, pool: &str, target: Target) -> bool {
+    fn cast_held(s: &mut Scenario, spell: ObjectId, pool: &str, target: Target) {
         s.set_player_mana_pool(0, pool);
         s.game_mut().scenario_refresh_priority().unwrap();
         cast_card(s, spell);
-        s.choose_target(target)
+        assert!(s.choose_target(target));
     }
 
     /// Player 0 holds priority with a Gray Ogre spell (mana value 3) on the stack.
@@ -8308,12 +8303,7 @@ mod instants_part_one {
             let mut s = five_color_setup(&["Hurl into History", "Gray Ogre", "Shock"]);
             let top = pin_top(&mut s, &["Forest", "Gray Ogre"]);
             let ogre = ogre_on_the_stack(&mut s);
-            assert!(cast_aimed(
-                &mut s,
-                "Hurl into History",
-                "3UU",
-                Target::StackSpell(ogre)
-            ));
+            cast_aimed(&mut s, "Hurl into History", "3UU", Target::StackSpell(ogre));
             resolve_top(&mut s);
             assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
             if take {
@@ -8349,12 +8339,12 @@ mod instants_part_one {
         cast_card(&mut s, serpent);
         choose_mode(&mut s, 1);
         let serpent = now(&s, serpent);
-        assert!(cast_aimed(
+        cast_aimed(
             &mut s,
             "Hurl into History",
             "3UU",
-            Target::StackSpell(serpent)
-        ));
+            Target::StackSpell(serpent),
+        );
         resolve_top(&mut s);
         choose(&mut s, |a| matches!(a, Action::Decline { .. }));
         settle(&mut s);
@@ -8373,9 +8363,7 @@ mod instants_part_one {
         cast_card(&mut s, shock);
         assert!(s.choose_target(Target::Player(PlayerId(1))));
         let hurl = force_new_card_in_hand(&mut s, 0, "Hurl into History");
-        assert!(!crate::support::play::castable_with_pool(
-            &mut s, "3UU", hurl
-        ));
+        assert!(!castable_with_pool(&mut s, "3UU", hurl));
     }
 
     /// Ruling bc3fa4f7ab17: with its target gone Hurl into History does
@@ -8385,18 +8373,8 @@ mod instants_part_one {
         let mut s = five_color_setup(&["Hurl into History", "Counterspell", "Gray Ogre"]);
         let top = pin_top(&mut s, &["Gray Ogre"]);
         let ogre = ogre_on_the_stack(&mut s);
-        assert!(cast_aimed(
-            &mut s,
-            "Hurl into History",
-            "3UU",
-            Target::StackSpell(ogre)
-        ));
-        assert!(cast_aimed(
-            &mut s,
-            "Counterspell",
-            "UU",
-            Target::StackSpell(ogre)
-        ));
+        cast_aimed(&mut s, "Hurl into History", "3UU", Target::StackSpell(ogre));
+        cast_aimed(&mut s, "Counterspell", "UU", Target::StackSpell(ogre));
         resolve_everything(&mut s);
         assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
         assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
@@ -8415,12 +8393,7 @@ mod instants_part_one {
         s.game_mut().scenario_refresh_priority().unwrap();
         cast_card(&mut s, bear);
         let bear = now(&s, bear);
-        assert!(cast_aimed(
-            &mut s,
-            "Hurl into History",
-            "3UU",
-            Target::StackSpell(bear)
-        ));
+        cast_aimed(&mut s, "Hurl into History", "3UU", Target::StackSpell(bear));
         resolve_top(&mut s);
         choose(&mut s, |a| matches!(a, Action::Decline { .. }));
         settle(&mut s);
@@ -8428,19 +8401,29 @@ mod instants_part_one {
         assert_eq!(count(&s, 0, "Gigantic Big Bear"), 1);
     }
 
+    // Leave a single possible discover hit after the shuffle.
+    fn keep_for_discover(s: &mut Scenario, player: usize, hit: Option<ObjectId>, mut lands: usize) {
+        for object in library(s, player) {
+            if Some(object) == hit {
+                continue;
+            }
+            if lands > 0 && s.game().state[object].types.is_land() {
+                lands -= 1;
+            } else {
+                move_card(s, object, ZoneType::Exile);
+            }
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+    }
+
     /// The owner of the target, not its controller, shuffles it and discovers.
     #[test]
     fn zoyowas_justice_has_the_owner_shuffle_and_discover() {
         let mut s = five_color_setup(&["Zoyowa's Justice", "Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        let card = crate::support::inspect::card_of(&s, ogre);
-        crate::support::game::keep_lands_and(&mut s, 1, &[]);
-        assert!(cast_aimed(
-            &mut s,
-            "Zoyowa's Justice",
-            "1R",
-            Target::Permanent(ogre)
-        ));
+        let card = card_of(&s, ogre);
+        keep_for_discover(&mut s, 1, None, 4);
+        cast_aimed(&mut s, "Zoyowa's Justice", "1R", Target::Permanent(ogre));
         resolve_top(&mut s);
         // Library: only lands and the shuffled Ogre, which is the lone hit.
         assert_eq!(s.action_space().player, Some(PlayerId(1)));
@@ -8455,9 +8438,7 @@ mod instants_part_one {
         let mut s = five_color_setup(&["Zoyowa's Justice", "Walking Ballista"]);
         s.force_permanent_on_battlefield(1, "Walking Ballista");
         let spell = force_new_card_in_hand(&mut s, 0, "Zoyowa's Justice");
-        assert!(!crate::support::play::castable_with_pool(
-            &mut s, "1R", spell
-        ));
+        assert!(!castable_with_pool(&mut s, "1R", spell));
     }
 
     /// Ruling 8a5bb9c105eb: X is 0 on the battlefield (CR 202.3e), so
@@ -8466,15 +8447,10 @@ mod instants_part_one {
     fn zoyowas_justice_treats_battlefield_x_as_zero() {
         let mut s = five_color_setup(&["Zoyowa's Justice", "Mockingbird", "Gray Ogre"]);
         let ogre = pin_library_top(&mut s, 1, &["Gray Ogre"])[0];
-        crate::support::game::keep_lands_and(&mut s, 1, &[ogre]);
         let bird = s.force_permanent_on_battlefield(1, "Mockingbird");
-        let card = crate::support::inspect::card_of(&s, bird);
-        assert!(cast_aimed(
-            &mut s,
-            "Zoyowa's Justice",
-            "1R",
-            Target::Permanent(bird)
-        ));
+        keep_for_discover(&mut s, 1, Some(ogre), 4);
+        let card = card_of(&s, bird);
+        cast_aimed(&mut s, "Zoyowa's Justice", "1R", Target::Permanent(bird));
         resolve_top(&mut s);
         assert_eq!(s.action_space().player, Some(PlayerId(1)));
         choose(&mut s, |a| matches!(a, Action::Decline { .. }));
@@ -8489,18 +8465,8 @@ mod instants_part_one {
         let mut s = five_color_setup(&["Zoyowa's Justice", "Doom Blade", "Gray Ogre"]);
         let top = pin_top(&mut s, &["Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        assert!(cast_aimed(
-            &mut s,
-            "Zoyowa's Justice",
-            "1R",
-            Target::Permanent(ogre)
-        ));
-        assert!(cast_aimed(
-            &mut s,
-            "Doom Blade",
-            "1B",
-            Target::Permanent(ogre)
-        ));
+        cast_aimed(&mut s, "Zoyowa's Justice", "1R", Target::Permanent(ogre));
+        cast_aimed(&mut s, "Doom Blade", "1B", Target::Permanent(ogre));
         resolve_everything(&mut s);
         assert_eq!(library(&s, 0).last(), Some(&top[0]));
     }
@@ -8510,7 +8476,7 @@ mod instants_part_one {
     /// consumer reading the pending cast ignores it.
     #[test]
     fn zoyowas_justice_discovers_past_a_token_shuffled_into_the_library() {
-        for fillers in 0..4 {
+        for lands in [0, 1, 2, 40] {
             let mut s = five_color_setup(&["Zoyowa's Justice", "Rite of Replication", "Gray Ogre"]);
             let hit = pin_top(&mut s, &["Gray Ogre"])[0];
             let justice = force_new_card_in_hand(&mut s, 0, "Zoyowa's Justice");
@@ -8525,19 +8491,16 @@ mod instants_part_one {
                 .into_iter()
                 .find(|id| *id != ogre)
                 .expect("token copy");
-            crate::support::game::keep_lands_and(&mut s, 0, &[hit]);
-            let library_before = s.zone_size(0, ZoneType::Library);
-            assert!(cast_held(&mut s, justice, "1R", Target::Permanent(token)));
+            keep_for_discover(&mut s, 0, Some(hit), lands);
+            cast_held(&mut s, justice, "1R", Target::Permanent(token));
             resolve_top(&mut s);
-            assert_eq!(s.action_space().player, Some(PlayerId(0)), "{fillers}");
-            let token_object = s.game().state.permanents[token].as_ref().map(|p| p.object);
-            assert!(token_object.is_none(), "token left the battlefield");
-            let lingering: Vec<_> = crate::support::inspect::library(&s, 0)
+            assert_eq!(s.action_space().player, Some(PlayerId(0)), "{lands}");
+            assert!(s.game().state.permanents[token].is_none());
+            let lingering: Vec<_> = library(&s, 0)
                 .into_iter()
                 .filter(|&object| !s.game().state[object].is_card())
                 .collect();
-            assert_eq!(lingering.len(), 1, "{fillers}: token shuffled into library");
-            let _ = library_before;
+            assert_eq!(lingering.len(), 1, "{lands}: token shuffled into library");
             s.game().capture_decision(PlayerId(0), 0).unwrap();
             for seed in 0..8 {
                 for viewer in [PlayerId(0), PlayerId(1)] {
@@ -8554,12 +8517,11 @@ mod instants_part_one {
                             "a token was dealt into a hand"
                         );
                     }
-                    for token in &lingering {
-                        assert!(world
-                            .state
-                            .zones
-                            .contains(*token, ZoneType::Library, PlayerId(0)));
-                    }
+                    assert!(world.state.zones.contains(
+                        lingering[0],
+                        ZoneType::Library,
+                        PlayerId(0)
+                    ));
                 }
             }
             let mut fork = s.snapshot().restore(Default::default()).unwrap();
@@ -8578,16 +8540,11 @@ mod instants_part_one {
     /// into their library and makes the discover choice.
     #[test]
     fn zoyowas_justice_on_a_stolen_permanent_makes_its_owner_discover() {
-        let mut s = five_color_setup(&["Zoyowa's Justice", "Gray Ogre", "Craw Wurm"]);
+        let mut s = five_color_setup(&["Zoyowa's Justice", "Gray Ogre", "Control Magic"]);
         let stolen = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        s.game_mut().state.permanents[stolen]
-            .as_mut()
-            .unwrap()
-            .controller = PlayerId(0);
-        let hit = pin_library_top(&mut s, 1, &["Gray Ogre"])[0];
-        let _ = hit;
-        let justice = force_new_card_in_hand(&mut s, 0, "Zoyowa's Justice");
-        assert!(cast_held(&mut s, justice, "1R", Target::Permanent(stolen)));
+        crate::support::play::enchant_with(&mut s, "Control Magic", "2UU", stolen);
+        assert_eq!(count(&s, 0, "Gray Ogre"), 1);
+        cast_aimed(&mut s, "Zoyowa's Justice", "1R", Target::Permanent(stolen));
         resolve_top(&mut s);
         assert_eq!(s.action_space().player, Some(PlayerId(1)));
         choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));

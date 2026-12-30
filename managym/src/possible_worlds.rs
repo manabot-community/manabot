@@ -394,16 +394,14 @@ pub struct HiddenHandConstraints {
     pub retained_selection: bool,
 }
 
-/// Card-name multiset of `objects`.
-/// CR 111.7: a token lingering in a hand is no hidden card and never part of
-/// the sampled hand multiset.
-fn hand_card_count(game: &Game, player: PlayerId) -> u32 {
+/// Tokens can linger until state-based actions, but never count toward a hand (CR 111.6–7).
+fn hand_cards(game: &Game, player: PlayerId) -> impl Iterator<Item = ObjectId> + '_ {
     game.state
         .zones
         .zone_objects(ZoneType::Hand, player)
         .iter()
-        .filter(|&&object| game.state[object].is_card())
-        .count() as u32
+        .copied()
+        .filter(|&object| game.state[object].is_card())
 }
 
 fn name_counts(game: &Game, objects: impl IntoIterator<Item = ObjectId>) -> BTreeMap<String, u32> {
@@ -458,19 +456,12 @@ impl HiddenHandConstraints {
             .collect();
         let pool = name_counts(game, unseen.iter().copied());
         let (foretold, face_down_exile) = view.hidden_slots(opponent, &commitments).exile_counts();
-        let hand_size = hand_card_count(game, opponent);
+        let hand_size = hand_cards(game, opponent).count() as u32;
         let (observation, _) = view
             .semantic_observation_with_input()
             .expect("valid viewer has a semantic observation");
         let known_hand = if view.shares(opponent) {
-            name_counts(
-                game,
-                game.state
-                    .zones
-                    .zone_objects(ZoneType::Hand, opponent)
-                    .iter()
-                    .copied(),
-            )
+            name_counts(game, hand_cards(game, opponent))
         } else {
             name_counts(
                 game,
@@ -566,7 +557,7 @@ impl HiddenHandConstraints {
                 return Err(MaterializeError::StaleSource);
             }
         }
-        let current_hand_size = hand_card_count(source, self.opponent);
+        let current_hand_size = hand_cards(source, self.opponent).count() as u32;
         let commitments = view.hidden_commitments();
         if name_counts(source, commitments.unseen_objects(&view, self.opponent)) != self.pool
             || current_hand_size != self.hand_size
@@ -654,6 +645,15 @@ impl HiddenHandConstraints {
                     .to_vec();
             } else {
                 new_hand.sort_unstable_by_key(|c| c.slot());
+                new_hand.extend(
+                    source
+                        .state
+                        .zones
+                        .zone_objects(ZoneType::Hand, opponent)
+                        .iter()
+                        .copied()
+                        .filter(|&object| !source.state[object].is_card()),
+                );
             }
             new_library.shuffle(&mut rng);
 
@@ -681,16 +681,6 @@ impl HiddenHandConstraints {
             let pinned = commitments.pinned_library_objects(source, opponent);
             let new_library = Game::place_library_facts(new_library, pinned, reserved, &mut rng)
                 .ok_or(MaterializeError::InconsistentWorld)?;
-            for &object in source
-                .state
-                .zones
-                .zone_objects(ZoneType::Hand, opponent)
-                .iter()
-            {
-                if !source.state[object].is_card() && !new_hand.contains(&object) {
-                    new_hand.push(object);
-                }
-            }
             branch
                 .state
                 .reassign_hidden(opponent, new_hand, new_library);
@@ -708,12 +698,7 @@ impl HiddenHandConstraints {
         branch.assert_library_knowledge();
 
         // Fail closed: the realized hand name-multiset must equal the world.
-        let hand = branch.state.zones.zone_objects(ZoneType::Hand, opponent);
-        let cards = hand
-            .iter()
-            .copied()
-            .filter(|&object| branch.state[object].is_card());
-        if name_counts(&branch, cards) != world.hand {
+        if name_counts(&branch, hand_cards(&branch, opponent)) != world.hand {
             return Err(MaterializeError::InconsistentWorld);
         }
 

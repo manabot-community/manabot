@@ -8505,14 +8505,9 @@ impl Game {
         // so "exile cards until" passes over it (CR 701.57a).
         loop {
             let found = self
-                .state
-                .zones
-                .zone_objects(ZoneType::Library, player)
-                .iter()
-                .rev()
+                .library_from_top(player)
                 .enumerate()
-                .find(|&(_, &object)| self.state[object].is_card())
-                .map(|(depth, &object)| (depth, object));
+                .find(|&(_, object)| self.state[object].is_card());
             let Some((depth, top)) = found else { break };
             let Some(appearance) = self.latest_appearance(top) else {
                 break;

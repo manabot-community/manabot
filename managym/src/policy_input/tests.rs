@@ -16007,7 +16007,7 @@ fn tolsimir_required_block_projects_a_blocks_edge_until_the_attacker_departs() {
 
 /// CR 111.7, 400.7: a token lingering in a hand is no hidden card. Neither
 /// card-frame layout counts a phantom printing in the unseen pool, resampling
-/// and exact hand materialization leave it in place, and forks keep the digest.
+/// and exact hand materialization leave it in place, including under player control.
 #[test]
 fn a_token_in_hand_is_not_a_hidden_card() {
     use crate::possible_worlds::HiddenHandConstraints;
@@ -16065,8 +16065,18 @@ fn a_token_in_hand_is_not_a_hidden_card() {
         .materialize_hand(&game, &constraints.known_hand, 3)
         .unwrap();
     assert_eq!(tokens(&branch), placed);
+    use crate::{flow::turn::PlayerControl, state::ability::PlayerControlDuration};
+    hand_card(&mut game, PlayerId(1), "Gray Ogre");
+    game.state.push_player_control(PlayerControl {
+        player: PlayerId(1),
+        controller: viewer,
+        duration: PlayerControlDuration::NextTurn,
+        active: true,
+        extra_turn_after: false,
+    });
+    let shared = HiddenHandConstraints::for_viewer(&game, viewer);
     assert_eq!(
-        game.clone().state.deterministic_hash(),
-        game.state.deterministic_hash()
+        shared.known_hand,
+        BTreeMap::from([("Gray Ogre".to_owned(), 1)])
     );
 }
