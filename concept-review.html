@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LCI 2 Card Coverage &amp; Rules Primitives — Concept Review (Pass 2)</title>
+<title>LCI 2 Card Coverage &amp; Rules Primitives — Concept Review (Pass 3)</title>
 <style>
 /* Written by scripts/theme_catalogue.py from Loopflow Light and Loopflow Dark. Do not edit.
  * Override individual properties in .lf/theme.css. */
@@ -1151,82 +1151,57 @@ button.lf-mark-number {
 </head>
 <body>
 <main class="lf-page">
-<h1>LCI 2 Card Coverage &amp; Rules Primitives — Concept Review (Pass 2)</h1>
+<h1>LCI 2 Card Coverage &amp; Rules Primitives — Concept Review (Pass 3)</h1>
 
-<p><strong>Area &amp; setup:</strong> 33 Standard-legal paper cards from <em>The Lost Caverns of Ixalan</em> (LCI 2: enchantments, artifacts, lands, planeswalkers, plus XLN reprint <em>Growing Rites of Itlimoc</em>) and 6 local rules primitives across <code>managym/state/</code>, <code>managym/src/flow/</code>, <code>managym/src/policy_input/</code>, and <code>managym/cards/</code>, serving headless training/search, LLM text play, and local Academy play on one MacBook (reviewed at commit <code>083c90b3a4</code> against Pass 1 at <code>67d5e0fb30</code>).</p>
+<p><strong>Area &amp; setup:</strong> 33 Standard-legal paper cards from <em>The Lost Caverns of Ixalan</em> (LCI 2: enchantments, artifacts, lands, planeswalkers, plus XLN reprint <em>Growing Rites of Itlimoc</em>) and 6 local rules primitives across <code>managym/state/</code>, <code>managym/src/flow/</code>, <code>managym/src/policy_input/</code>, and <code>managym/cards/</code>, serving headless training/search, LLM text play, and local Academy play on one MacBook (reviewed at commit <code>91a857c203</code> against Pass 2 at <code>083c90b3a4</code>).</p>
 
-<p><strong>Decision: <code>iterate</code>.</strong> No new rules types, flags, or observation/decision shapes were added since Pass 1, and every conceptual/CR bug from Pass 1 is fixed and verified (stack-spell <code>AddSubtypes</code>, player-scoped <em>The Belligerent</em> grants, simultaneous <em>Quintorius Kand</em> <code>-6</code>, <code>ActivatesAbility.any_zone</code> source-predicate gate, <code>CreateToken.base_pt</code> zero clamp, <code>conformance_tests</code>, <code>cargo fmt --check</code>, and 0 missing rulings in <code>rulings_census.py</code>). Four concrete Pass-1 review targets remain open: (1) missing external-engine &amp; CR witnesses (incl. zero off-battlefield tests for the new <code>ActivatesAbility.any_zone</code> field), (2) three scriptable rulings still misclassified as <code>out-of-scope</code>, (3) an unused-helper warning in <code>lci.rs:3674</code>, and (4) a stale <code>managym/_managym.cpython-313-darwin.so</code> extension (built at 18:55 before the <code>lci.json</code> and engine fixes) requiring a fresh extension rebuild and full Python/Rust handoff run.</p>
+<p><strong>Decision: <code>iterate</code>.</strong> No new rules concepts, types, flags, or observation/decision shapes were added since Pass 2, and every cross-consumer handoff gate now passes against a freshly rebuilt <code>managym/_managym.cpython-313-darwin.so</code> (plus 5-material Craft, off-battlefield <code>ActivatesAbility.any_zone</code> cycling copy, and dead-code cleanup all landed). However, Pass 50 punted the remaining Pass-2 test and ruling-audit targets as "optional": <strong>3 scriptable Oracle rulings remain misclassified as <code>out-of-scope</code></strong> (two with factually false reasons in <code>lci.jsonl</code>: <code data-no-check>afdca6868772</code> falsely claiming <em>Locus of Enlightenment</em> does not read <em>"used to craft"</em>, and <code data-no-check>bc3fa4f7ab17</code> on <code>lci.etalis_favor</code> carrying <em>Trumpeting Carnosaur</em>'s untargeted reason on a targeted Aura), and <strong>7 concrete external-engine/CR witnesses</strong> remain unwritten (Locus mana-ability negative &amp; retargeting, Skullspore graveyard-exile LKI, Calendar non-untap-step &amp; upkeep ordering, Twists departed-explorer LKI &amp; noncreature explore negative). One focused test-and-ledger pass closes all three targets.</p>
 
-<h2>Pass 1 Review Targets — Status</h2>
+<h2>Pass 2 Review Targets — Status</h2>
 
 <table>
   <thead>
     <tr>
-      <th>Pass 1 Target</th>
+      <th>Pass 2 Target</th>
       <th>Status</th>
-      <th>Evidence at <code>083c90b3a4</code></th>
+      <th>Evidence at <code>91a857c203</code></th>
     </tr>
   </thead>
   <tbody>
     <tr>
-      <td>1. Conformance, formatting, Skullspore exception reason</td>
+      <td>1a. 5-material Craft &amp; off-battlefield <code>ActivatesAbility.any_zone</code></td>
       <td><strong>MET</strong></td>
-      <td><code>conformance_tests</code> 6/6, <code>cargo fmt --all -- --check</code> clean, <code>scryfall_exceptions.json</code> updated.</td>
+      <td><code>five_materials_may_be_exiled</code> (<code>9004f2ad64</code>) and <code>cycling_from_hand_is_copied</code> (<code>91a857c203</code>) pass in <code>h_l lci::</code>.</td>
     </tr>
     <tr>
-      <td>2. Stack-spell <code>AddSubtypes</code> (<em>The Tomb of Aclazotz</em>) + ruling <code data-no-check>0e3a36be1207</code></td>
-      <td><strong>MET</strong></td>
-      <td><code>statics.rs</code> reads <code>self.state.effects.on(object)</code> <code>AddSubtypes</code> across <code>has_off_battlefield_creature_types</code>, <code>added_creature_types</code>, and <code>added_spell_types</code>; <code>the_tomb_of_aclazotz_creature_is_a_vampire_spell_on_the_stack</code> passes and backs <code data-no-check>0e3a36be1207</code>.</td>
-    </tr>
-    <tr>
-      <td>3. <em>The Belligerent</em> player-scoped grant + post-departure/privacy witness</td>
-      <td><strong>MET</strong></td>
-      <td><code>lci.json</code> scopes both <code>GrantStatic</code> effects to <code>{"Players": "You"}</code>; <code>the_belligerent_grant_outlasts_the_vehicle_and_stays_private</code> passes.</td>
-    </tr>
-    <tr>
-      <td>4. <em>Quintorius Kand</em> <code>-6</code> simultaneous exile + <code>AddMana(Objects(Moved))</code></td>
-      <td><strong>MET</strong></td>
-      <td><code>lci.json</code> uses simultaneous <code>Move</code>/<code>AddMana</code>/<code>GrantPlay</code>; <code>quintorius_kand_minus_six_adds_red_for_each_card_exiled</code> passes.</td>
-    </tr>
-    <tr>
-      <td>5a. <code>ActivatesAbility.any_zone</code> source-predicate gate</td>
-      <td><strong>MET</strong></td>
-      <td><code>triggers.rs:5649</code> gates only <code>permanent_of(*activated).is_some()</code> on <code>*any_zone</code>.</td>
-    </tr>
-    <tr>
-      <td>5b. <em>Locus of Enlightenment</em> &amp; <code>any_zone</code> witnesses</td>
+      <td>1b. Locus mana-ability not copied &amp; retargeting copy</td>
       <td><strong>UNMET</strong></td>
-      <td>Still missing: off-battlefield activation copy (zero tests exercise <code>any_zone: true</code> off-battlefield), mana ability not copied, Craft with 5 materials ("four or more"), and changed copy target.</td>
+      <td>Skipped in Pass 50; still zero witnesses that Locus ignores mana abilities (CR 605.1a) or retargets a copy to a new target.</td>
     </tr>
     <tr>
-      <td>6a. <code>CreateToken.base_pt</code> <code>.max(0)</code> clamp + creature token + negative-power witness</td>
+      <td>2. <em>The Skullspore Nexus</em> graveyard-exile LKI (CR 608.2h)</td>
+      <td><strong>UNMET</strong></td>
+      <td>Skipped in Pass 50; no witness exiling a dying creature from the graveyard before Nexus's trigger resolves.</td>
+    </tr>
+    <tr>
+      <td>3. Reclassify 3 misclassified <code>out-of-scope</code> rulings</td>
+      <td><strong>UNMET</strong></td>
+      <td>Unchanged in <code>lci.jsonl</code>: <code data-no-check>afdca6868772</code> (false reason on Locus control-change link), <code data-no-check>bc3fa4f7ab17</code> on <code>lci.etalis_favor</code> (stale <em>Trumpeting Carnosaur</em> reason on a targeted Aura), and <code data-no-check>29fd34317fdf</code> (keyword-activated Craft material).</td>
+    </tr>
+    <tr>
+      <td>4. <em>Millennium Calendar</em> &amp; <em>Twists and Turns</em> external-engine/CR witnesses</td>
+      <td><strong>UNMET</strong></td>
+      <td>Skipped in Pass 50: Calendar untap-outside-untap-step = 0 (XMage) &amp; upkeep ordering (CR 503.1a); Twists departed-explorer LKI (CR 701.44c) &amp; noncreature explore negative.</td>
+    </tr>
+    <tr>
+      <td>5. Dead-code cleanup, fresh <code>_managym*.so</code> rebuild &amp; full handoff suite</td>
       <td><strong>MET</strong></td>
-      <td><code>resolution.rs:7092</code> clamps at 0; <code>token.spirit_3_2_rw</code> + <code>the_skullspore_nexus_clamps_negative_total_power_to_zero</code> pass.</td>
-    </tr>
-    <tr>
-      <td>6b. <em>The Skullspore Nexus</em> graveyard-exile LKI witness</td>
-      <td><strong>UNMET</strong></td>
-      <td>Not yet written (creature exiled from graveyard in response before trigger resolves still contributes LKI power, CR 608.2h).</td>
-    </tr>
-    <tr>
-      <td>7. 17 missing rulings + 7 misclassified <code>out-of-scope</code> rows</td>
-      <td><strong>PARTIAL</strong></td>
-      <td>16/17 missing witnessed (census: 0 missing, 0 stale; 328 tested, 25 out-of-scope). <strong>3 scriptable rows remain misclassified as <code>out-of-scope</code>:</strong> <code data-no-check>afdca6868772</code> (Locus control-change craft link — reason falsely says Locus doesn't read "used to craft"), <code data-no-check>bc3fa4f7ab17</code> on <code>lci.etalis_favor</code> (stale <em>Trumpeting Carnosaur</em> reason on a targeted Aura), and <code data-no-check>29fd34317fdf</code> (Jewel craft with a keyword-activated card).</td>
-    </tr>
-    <tr>
-      <td>8. <em>The Millennium Calendar</em> &amp; <em>Twists and Turns</em> external-engine/CR witnesses</td>
-      <td><strong>UNMET</strong></td>
-      <td>Still missing: Calendar untap-outside-untap-step = 0 (XMage <code>test_untap_effect_not_triggering</code>) and untap-vs-upkeep trigger ordering (CR 503.1a); Twists departed-explorer LKI (CR 701.44c) and noncreature-permanent explore negative.</td>
-    </tr>
-    <tr>
-      <td>9. Fresh extension rebuild &amp; full handoff run</td>
-      <td><strong>UNMET</strong></td>
-      <td><code>managym/_managym.cpython-313-darwin.so</code> mtime is <code>18:55</code>, before the <code>19:08–19:42</code> engine/card fixes; full Python handoff suite and <code>clippy</code> have not been re-run against a fresh build.</td>
+      <td><code>assert_discover_hands</code> removed (<code>9004f2ad64</code>); <code>_managym.cpython-313-darwin.so</code> rebuilt at 19:55 after <code>91a857c203</code>; all Rust and Python handoff suites pass (see table below).</td>
     </tr>
   </tbody>
 </table>
 
-<h2>Cross-Consumer &amp; Gate Status (at <code>083c90b3a4</code>)</h2>
+<h2>Cross-Consumer &amp; Gate Status (at <code>91a857c203</code>)</h2>
 
 <table>
   <thead>
@@ -1245,7 +1220,7 @@ button.lf-mark-number {
     <tr>
       <td><code>rulings_census.py --set lci --set xln</code></td>
       <td><strong>PASS (audit gap)</strong></td>
-      <td>0 missing, 0 stale (328 tested, 25 out-of-scope); 3 scriptable rows still misclassified as <code>out-of-scope</code>.</td>
+      <td>0 missing, 0 stale (328 tested, 25 out-of-scope); 3 scriptable rows remain misclassified as <code>out-of-scope</code>.</td>
     </tr>
     <tr>
       <td><code>judge_qa_census.py check</code> &amp; <code>public_api.py check</code></td>
@@ -1253,28 +1228,31 @@ button.lf-mark-number {
       <td>0 missing/stale judge Q&amp;A rows; public API matches <code>tests/public_api.json</code>.</td>
     </tr>
     <tr>
-      <td>Rust handoff suite (<code>fmt</code>, <code>conformance_tests</code>, <code>printings::</code>, <code>catalog</code>, <code>observability</code>, <code>oracle_rulings</code>, <code>mechanic_rulings</code>, <code>cr_citations</code>, <code>state_edit</code>)</td>
+      <td>Rust handoff suite (<code>fmt</code>, <code>conformance_tests</code>, <code>printings::</code>, <code>catalog</code>, <code>observability</code>, <code>oracle_rulings</code>, <code>mechanic_rulings</code>, <code>cr_citations</code>, <code>state_edit</code>, <code>h_l lci::</code>, <code>s_z xln::</code>)</td>
       <td><strong>PASS</strong></td>
-      <td>All 9 checks exited 0 on <code>083c90b3a4</code> (<code>h_l lci::</code> 234/234, <code>s_z xln::</code> 62/62; 1 dead-code warning on <code>assert_discover_hands</code> at <code>lci.rs:3674</code>).</td>
+      <td>All 11 checks exited 0 on <code>91a857c203</code>: <code>conformance_tests</code> 6/6, <code>printings::</code> 4/4, <code>catalog</code> 68/68, <code>observability</code> 123/123, <code>oracle_rulings</code> 1/1, <code>mechanic_rulings</code> 2/2, <code>cr_citations</code> 3/3, <code>state_edit</code> 29/29, <code>h_l lci::</code> 236/236 (0 warnings), <code>s_z xln::</code> 62/62.</td>
     </tr>
     <tr>
-      <td>Native extension &amp; Python model/pilot handoff</td>
-      <td><strong>STALE</strong></td>
-      <td><code>managym/_managym.cpython-313-darwin.so</code> predates <code>53d27907f6..083c90b3a4</code>; must rebuild and re-run full Python + <code>clippy</code> handoff after closing targets 1–4.</td>
+      <td>Fresh extension &amp; Python handoff suite</td>
+      <td><strong>PASS</strong></td>
+      <td><code>pytest</code> 352/352 across <code>test_check_scryfall.py</code>, <code>test_card_coverage_audit.py</code>, <code>test_text_observation.py</code>, <code>test_input_readings.py</code>, <code>test_admission.py</code>, and <code>test_pinned_pilot.py</code> against rebuilt <code>_managym.cpython-313-darwin.so</code>.</td>
     </tr>
   </tbody>
 </table>
 
 <h2>Biggest Remaining Gap &amp; Recommendation</h2>
 
-<p>The engine primitives and card definitions now match the Comprehensive Rules cleanly. What blocks landing is unfinished verification of the exact boundaries those primitives introduced: <code>ActivatesAbility.any_zone</code> has zero off-battlefield behavioral tests, three scriptable LCI rulings remain misclassified as <code>out-of-scope</code> (including <code data-no-check>afdca6868772</code> claiming <em>Locus of Enlightenment</em> does not read "used to craft"), four external-engine/CR witnesses from Pass 1 were skipped during the rulings sprint, and the Python extension binary is stale.</p>
+<p>The implementation and cross-consumer infrastructure are green. Only test-and-ledger honesty blocks landing: two committed <code>out-of-scope</code> rows in <code>lci.jsonl</code> state factually false reasons (<code data-no-check>afdca6868772</code> denies that <em>Locus of Enlightenment</em> reads <em>"used to craft"</em>; <code data-no-check>bc3fa4f7ab17</code> on <code>lci.etalis_favor</code> cites untargeted <em>Trumpeting Carnosaur</em> on a targeted Aura), and seven planned external-engine/CR witnesses were skipped as "optional" in Pass 50.</p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-    <h4>Current: misclassified <code>out-of-scope</code> craft-link ruling</h4>
-    <div class="lf-codeblock" data-path="managym/tests/fixtures/oracle_rulings/lci.jsonl"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/tests/fixtures/oracle_rulings/lci.jsonl</span><span class="lf-codeblock-range">:305-307</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+    <h4>Current: factually false <code>out-of-scope</code> rows in <code>lci.jsonl</code></h4>
+    <div class="lf-codeblock" data-path="managym/tests/fixtures/oracle_rulings/lci.jsonl"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/tests/fixtures/oracle_rulings/lci.jsonl</span><span class="lf-codeblock-range">:172</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="172"><td class="lf-ln lf-ln-single">172</td><td>{&quot;card&quot;:&quot;lci.etalis_favor&quot;,&quot;published_at&quot;:&quot;2023-11-10&quot;,&quot;ruling_hash&quot;:&quot;bc3fa4f7ab17&quot;,&quot;status&quot;:&quot;out-of-scope&quot;,&quot;summary&quot;:&quot;A fizzled targeted spell does not discover (CR 608.2b).&quot;,&quot;reason&quot;:&quot;Trumpeting Carnosaur discovers on entry without targets.&quot;}</td></tr>
+</tbody></table></div></div>
+    <div class="lf-codeblock" data-path="managym/tests/fixtures/oracle_rulings/lci.jsonl"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/tests/fixtures/oracle_rulings/lci.jsonl</span><span class="lf-codeblock-range">:305-306</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
 <tr class="lf-code-row" data-line="305"><td class="lf-ln lf-ln-single">305</td><td>{&quot;card&quot;:&quot;lci.the_enigma_jewel&quot;,&quot;published_at&quot;:&quot;2023-11-10&quot;,&quot;ruling_hash&quot;:&quot;eb8289fc26c3&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;summary&quot;:&quot;A copy of an ability with an announced X has the same X.&quot;,&quot;test&quot;:&quot;cards::lci::the_enigma_jewel::a_copy_of_an_x_ability_has_the_same_x&quot;}</td></tr>
 <tr class="lf-code-row" data-line="306"><td class="lf-ln lf-ln-single">306</td><td>{&quot;card&quot;:&quot;lci.the_enigma_jewel&quot;,&quot;published_at&quot;:&quot;2023-11-10&quot;,&quot;ruling_hash&quot;:&quot;afdca6868772&quot;,&quot;status&quot;:&quot;out-of-scope&quot;,&quot;summary&quot;:&quot;Cards exiled to craft stay &#39;used to craft&#39; while exiled and the permanent remains, despite control or copy changes.&quot;,&quot;reason&quot;:&quot;Only back faces that read &#39;used to craft&#39; observe the link; Locus of Enlightenment does not, and its inherited abilities follow the exiled cards (covered by the copy-stays-in-exile witness).&quot;}</td></tr>
 </tbody></table></div></div>
@@ -1283,8 +1261,8 @@ button.lf-mark-number {
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-    <h4>Recommended: witness Locus control change + remaining Pass-1 test targets</h4>
-    <p>Add the missing witnesses in <code>lci.rs</code> (Locus off-battlefield copy, mana-ability negative, 5-material Craft, changed copy target, control-change craft link for <code data-no-check>afdca6868772</code>, keyword-activated Craft for <code data-no-check>29fd34317fdf</code>; <em>Etali's Favor</em> Aura fizzle for <code data-no-check>bc3fa4f7ab17</code>; Skullspore graveyard-exile LKI; Millennium Calendar non-untap-step &amp; upkeep ordering; Twists departed-explorer LKI &amp; noncreature negative), drop unused <code>assert_discover_hands</code>, rebuild <code>_managym*.so</code>, and run the full Rust + Python handoff suite.</p>
+    <h4>Recommended: one focused witness &amp; ledger pass (no engine churn)</h4>
+    <p>Add the 10 small tests in <code>managym/cards/tests/cards/lci.rs</code> (Locus control-change craft link, keyword-activated Craft material, mana-ability negative, copy retargeting; <em>Etali's Favor</em> Aura fizzle; Skullspore graveyard-exile LKI; Millennium Calendar non-untap-step = 0 &amp; upkeep ordering; Twists departed-explorer LKI &amp; noncreature explore negative), reclassify <code data-no-check>afdca6868772</code>, <code data-no-check>bc3fa4f7ab17</code> (<code>etalis_favor</code>), and <code data-no-check>29fd34317fdf</code> to <code>tested</code> in <code>lci.jsonl</code>, and re-run <code>fmt</code>, <code>h_l lci::</code>, <code>oracle_rulings</code>, <code>cr_citations</code>, and <code>rulings_census.py</code>.</p>
   
   </div>
 </div>
@@ -1293,14 +1271,12 @@ button.lf-mark-number {
 <h2>Findings &amp; Open Questions</h2>
 
 <ul>
-  <li><strong>[This work — Blocker] Unverified <code>ActivatesAbility.any_zone</code> &amp; Locus witnesses:</strong> Add off-battlefield activation copy, mana-ability-not-copied, 5-material Craft, and changed copy-target tests in <code>lci.rs</code>.</li>
-  <li><strong>[This work — Blocker] Remaining external-engine &amp; LKI witnesses:</strong> Add Skullspore graveyard-exile LKI (CR 608.2h), Millennium Calendar untap-outside-untap-step = 0 (XMage) + untap/upkeep ordering (CR 503.1a), and Twists and Turns departed-explorer LKI (CR 701.44c) + noncreature negative.</li>
-  <li><strong>[This work — Blocker] 3 misclassified <code>out-of-scope</code> rulings:</strong> Witness and reclassify <code data-no-check>afdca6868772</code> (Locus control change), <code data-no-check>bc3fa4f7ab17</code> on <code>lci.etalis_favor</code> (Aura fizzle), and <code data-no-check>29fd34317fdf</code> (Jewel craft with keyword-activated card).</li>
-  <li><strong>[This work — Blocker] Dead-code warning &amp; stale extension handoff:</strong> Remove unused <code>assert_discover_hands</code> (<code>lci.rs:3674</code>), rebuild <code>_managym*.so</code>, and re-run the full Rust + Python handoff suite (including <code>clippy</code>, <code>test_pinned_pilot.py</code>, and <code>test_input_readings.py</code>).</li>
-  <li><strong>[Separate outcome — Note, low cost] <code>stack_spell_has_added_subtypes</code> departed-spell edge case (<code>statics.rs:1706</code>):</strong> Scans live <code>stack_objects</code> only; safe for all current callers (<code>SpellCast</code> fires while the spell is on the stack), recorded under Deferred findings.</li>
+  <li><strong>[This work — Blocker] 3 misclassified <code>out-of-scope</code> rulings:</strong> Witness and reclassify <code data-no-check>afdca6868772</code> (Locus control change), <code data-no-check>bc3fa4f7ab17</code> on <code>lci.etalis_favor</code> (targeted Aura fizzle), and <code data-no-check>29fd34317fdf</code> (keyword-activated Craft material) in <code>lci.jsonl</code> + <code>lci.rs</code>.</li>
+  <li><strong>[This work — Blocker] 7 missing external-engine &amp; CR witnesses:</strong> Locus mana-ability not copied &amp; retargeting copy; Skullspore graveyard-exile LKI (CR 608.2h); Millennium Calendar untap-outside-untap-step = 0 (XMage) &amp; upkeep ordering (CR 503.1a); Twists departed-explorer LKI (CR 701.44c) &amp; noncreature explore negative.</li>
+  <li><strong>[Separate outcome — Notes]</strong> All 5 conceptual notes from Pass 1–2 remain tracked under <code>## Deferred findings</code> in <code>.lf/scratch/plan.md</code>.</li>
 </ul>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"224df1"},"steer":{"kind":"work","work_id":"224df1ac-dfc0-84af-940d-10c96c667700"},"operations":[],"images":[],"base":"933554deaa0ca9d0c94295c51952a5b08f007ea8","head":"083c90b3a4","path":".lf/scratch/concept-review.html","build_id":"f324a127c2d4a340","controls":[],"protocol":{"revision":58,"min_revision":58}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"224df1"},"steer":{"kind":"work","work_id":"224df1ac-dfc0-84af-940d-10c96c667700"},"operations":[],"images":[],"base":"933554deaa0ca9d0c94295c51952a5b08f007ea8","head":"91a857c203","path":".lf/scratch/concept-review.html","build_id":"4855c4c16be831fe","controls":[],"protocol":{"revision":59,"min_revision":59}}</script>
 <script>
 (function () {
   "use strict";
