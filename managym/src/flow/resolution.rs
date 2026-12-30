@@ -544,6 +544,9 @@ impl<'a> GameValueEnv<'a> {
                 visit(lki.object, Some(lki));
             }
         }
+        if *super::value::selector_base(of) == ObjectSelector::Departed {
+            return Some(());
+        }
         for object in frame
             .results()
             .moved
@@ -897,7 +900,10 @@ impl ValueEnv for GameValueEnv<'_> {
                     .or_else(|| game.card_property(object, property))
             }
         };
-        if *super::value::selector_base(of) == ObjectSelector::Moved {
+        if matches!(
+            super::value::selector_base(of),
+            ObjectSelector::Moved | ObjectSelector::Departed
+        ) {
             return aggregate.read(|add| {
                 self.for_each_moved(of, |object, lki| {
                     let value = lki.map_or_else(
@@ -1068,7 +1074,12 @@ impl ValueEnv for GameValueEnv<'_> {
         if matches!(of, ObjectSelector::Moved) && zone.is_none() {
             return Some(self.frame?.results().moved.len() as i32);
         }
-        if zone.is_none() && *super::value::selector_base(of) == ObjectSelector::Moved {
+        if zone.is_none()
+            && matches!(
+                super::value::selector_base(of),
+                ObjectSelector::Moved | ObjectSelector::Departed
+            )
+        {
             let mut count = 0;
             self.for_each_moved(of, |_, _| count += 1)?;
             return Some(count);

@@ -12873,3 +12873,40 @@ fn slickshot_lockpicker_flashback_of_an_x_spell_announces_x() {
     assert_eq!(s.life(1), 15);
     assert_eq!(zone_of(&s, crackle), Some(ZoneType::Exile));
 }
+
+/// CR 120.3d, 603.2: wither damage is dealt as -1/-1 counters, so Taii
+/// Wakeen compares the damage with the toughness left after they landed.
+/// Spinerock Tyrant's copy lands first: 2 counters on a 4/4 leave toughness 2
+/// (equal, draw); the original's 2 more leave 0 (not equal, no draw).
+#[test]
+fn taii_wakeen_reads_toughness_after_wither_counters_land() {
+    for (victim, draws) in [("Craw Wurm", 1), ("Gray Ogre", 0)] {
+        let mut s = five_color_setup(&[
+            "Taii Wakeen, Perfect Shot",
+            "Spinerock Tyrant",
+            "Shock",
+            victim,
+        ]);
+        s.force_permanent_on_battlefield(0, "Taii Wakeen, Perfect Shot");
+        s.force_permanent_on_battlefield(0, "Spinerock Tyrant");
+        let target_creature = s.force_permanent_on_battlefield(1, victim);
+        let shock = force_new_card_in_hand(&mut s, 0, "Shock");
+        let before = hand(&s, 0).len() - 1;
+        cast_card(&mut s, shock);
+        assert!(s.choose_target(Target::Permanent(target_creature)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        for _ in 0..24 {
+            if s.action_space().kind == ActionSpaceKind::Priority
+                && s.game().state.stack_objects.is_empty()
+                && s.game().state.pending_triggers.is_empty()
+            {
+                break;
+            }
+            s.step_action(0);
+        }
+        assert_eq!(hand(&s, 0).len(), before + draws, "{victim}");
+    }
+}

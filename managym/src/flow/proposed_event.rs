@@ -3090,7 +3090,7 @@ impl Game {
                         record.affects_player(affected),
                         identity.source,
                         controller,
-                        controller,
+                        record.controller,
                         effect,
                     )
                 }) {
@@ -3653,6 +3653,7 @@ impl Game {
         } else {
             Vec::new()
         };
+        let first_event = self.state.pending_events.len();
         let mut results = EventResults::with_capacity(batch.events.len());
         let mut followups = Vec::new();
         let mut died = Vec::new();
@@ -4121,6 +4122,38 @@ impl Game {
                 }
             }
             results.push(result);
+        }
+        // CR 120.3d, 603.2: wither and infect damage is dealt as -1/-1
+        // counters in this same batch, so "toughness as damage was dealt"
+        // reads the creature after they landed.
+        if batch.events.iter().any(|pending| {
+            !pending.suppressed
+                && matches!(
+                    pending.event,
+                    ProposedEvent::CounterChange {
+                        kind: CounterKind::MinusOneMinusOne,
+                        ..
+                    }
+                )
+        }) {
+            for index in first_event..self.state.pending_events.len() {
+                let GameEvent::DamageDealt {
+                    target: crate::flow::event::DamageTarget::Permanent(id),
+                    recipient_toughness: Some(_),
+                    ..
+                } = self.state.pending_events[index]
+                else {
+                    continue;
+                };
+                let toughness = self.layer_view(id).toughness;
+                if let GameEvent::DamageDealt {
+                    recipient_toughness,
+                    ..
+                } = &mut self.state.pending_events_mut()[index]
+                {
+                    *recipient_toughness = Some(toughness);
+                }
+            }
         }
         // Cards put on the bottom "in a random order" are shuffled there
         // together once every arrival has been placed (CR 401.4).
