@@ -194,6 +194,131 @@
     "text_box": "Flying, first strike\nAt the beginning of your upkeep, exile the top two cards of your library. You may play them this turn. If you exiled a land card this way, create a 3/1 red Dinosaur creature token. If you exiled a nonland card this way, create a Treasure token."
   },
   {
+    "key": "lci.brasss_tunnel_grinder",
+    "scryfall_id": "d61d8895-7f2e-4c77-951f-4f1a49e96f57",
+    "name": "Brass's Tunnel-Grinder",
+    "mana_cost": "{2}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Hand"},
+              "max": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+              "effects": [
+                {"effect": "DiscardCards", "what": "Selected"},
+                {
+                  "effect": "DrawCards",
+                  "count": {
+                    "value": "Arithmetic",
+                    "op": "Add",
+                    "left": {"value": "Objects", "of": "CardsThisWay"},
+                    "right": 1
+                  }
+                }
+              ],
+              "if_declined": [{"effect": "DrawCards", "count": 1}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "You", "count": "Descended"},
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "bore", "amount": 1},
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {"value": "Property", "of": "This", "property": {"Counters": "bore"}},
+                "op": "Ge",
+                "right": 3
+              },
+              "then": [
+                {"effect": "RemoveAllCounters", "from": "This", "kind": "bore"},
+                {"effect": "Transform", "what": "This"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When Brass's Tunnel-Grinder enters, discard any number of cards, then draw that many cards plus one.\nAt the beginning of your end step, if you descended this turn, put a bore counter on Brass's Tunnel-Grinder. Then if there are three or more bore counters on it, remove those counters and transform it. (You descended if a permanent card was put into your graveyard from anywhere.)",
+    "back_face": {
+      "name": "Tecutlan, the Searing Rift",
+      "supertypes": ["Legendary"],
+      "types": ["Land"],
+      "subtypes": ["Cave"],
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {
+              "when": "Casts",
+              "who": "You",
+              "predicate": {
+                "card_types_any": [
+                  "Artifact",
+                  "Battle",
+                  "Creature",
+                  "Enchantment",
+                  "Land",
+                  "Planeswalker"
+                ]
+              }
+            },
+            "intervening_if": {"if": "TriggeringSpellManaFrom", "source_relation": "This"},
+            "program": [
+              {
+                "effect": "ExileUntil",
+                "player": "You",
+                "until": {"Card": {"none_of": [{"card_type": "Land"}]}},
+                "max_mana_value": {
+                  "value": "Property",
+                  "of": "Triggering",
+                  "property": "ManaValue"
+                },
+                "effects": [
+                  {
+                    "effect": "MayCast",
+                    "from": {"Objects": "Selected"},
+                    "mana_value": {
+                      "TotalAtMost": {
+                        "value": "Property",
+                        "of": "Triggering",
+                        "property": "ManaValue"
+                      }
+                    },
+                    "cost": "WithoutPayingManaCost",
+                    "if_none_cast": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+                  },
+                  {
+                    "effect": "Move",
+                    "library_end": "BottomRandom",
+                    "what": "Unselected",
+                    "to": "Library"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "mana_abilities": [{"mana": "{R}"}],
+      "text_box": "{T}: Add {R}.\nWhenever you cast a permanent spell using mana produced by Tecutlan, the Searing Rift, discover X, where X is that spell's mana value."
+    }
+  },
+  {
     "key": "lci.captivating_cave",
     "scryfall_id": "1d1a645e-85c7-4044-b817-6e24744d245e",
     "name": "Captivating Cave",
@@ -427,6 +552,33 @@
       }
     ],
     "text_box": "Flying, lifelink\nWhen this creature enters, look at target opponent's hand. You may exile a nonland card from it until this creature leaves the battlefield."
+  },
+  {
+    "key": "lci.deeproot_pilgrimage",
+    "scryfall_id": "790d70a9-ff02-4676-a804-ee0e030dfe3b",
+    "name": "Deeproot Pilgrimage",
+    "mana_cost": "{1}{U}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "BecomesTapped",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"none_of": [{"token": true}], "subtype": "Merfolk"}
+              }
+            },
+            "per": "Batch"
+          },
+          "program": [
+            {"effect": "CreateToken", "token": "token.merfolk_1_1_u_hexproof", "count": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever one or more nontoken Merfolk you control become tapped, create a 1/1 blue Merfolk creature token with hexproof."
   },
   {
     "key": "lci.dreadmaws_ire",
@@ -665,6 +817,46 @@
     "text_box": "{T}: Add {C}.\nOther Caves you control have \"{T}, Pay 1 life: Add one mana of any color.\""
   },
   {
+    "key": "lci.fungal_fortitude",
+    "scryfall_id": "9d2bd0ca-521c-45d9-85ed-2f36f583408e",
+    "name": "Fungal Fortitude",
+    "mana_cost": "{1}{B}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "keywords": ["flash"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "Attached"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": "Triggering",
+              "to": "Battlefield",
+              "tapped": true,
+              "under": "Owner"
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 0}}]
+      }
+    ],
+    "text_box": "Flash\nEnchant creature\nEnchanted creature gets +2/+0.\nWhen enchanted creature dies, return it to the battlefield tapped under its owner's control."
+  },
+  {
     "key": "lci.get_lost",
     "scryfall_id": "522aa72b-2b8c-484c-872b-f082101cee35",
     "name": "Get Lost",
@@ -686,6 +878,70 @@
       }
     ],
     "text_box": "Destroy target creature, enchantment, or planeswalker. Its controller creates two Map tokens. (They're artifacts with \"{1}, {T}, Sacrifice this token: Target creature you control explores. Activate only as a sorcery.\")"
+  },
+  {
+    "key": "lci.grasping_shadows",
+    "scryfall_id": "81b8b9c9-725d-476d-a3cf-55e3dc3e433d",
+    "name": "Grasping Shadows",
+    "mana_cost": "{3}{B}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "per": "Object",
+            "attackers": "Alone"
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "Triggering",
+              "modification": {"AddKeywords": ["deathtouch", "lifelink"]},
+              "duration": "EndOfTurn"
+            },
+            {"effect": "PutCounters", "on": "This", "kind": "dread", "amount": 1},
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {"value": "Property", "of": "This", "property": {"Counters": "dread"}},
+                "op": "Ge",
+                "right": 3
+              },
+              "then": [{"effect": "Transform", "what": "This"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever a creature you control attacks alone, it gains deathtouch and lifelink until end of turn. Put a dread counter on this enchantment. Then if there are three or more dread counters on it, transform it.",
+    "back_face": {
+      "name": "Shadows' Lair",
+      "types": ["Land"],
+      "subtypes": ["Cave"],
+      "activated_abilities": [
+        {
+          "costs": [
+            {"cost": "Object", "what": "This", "how": "Tapped"},
+            {"cost": "RemoveCounters", "from": "This", "kind": "dread", "count": 1}
+          ],
+          "mana_cost": "{B}",
+          "effects": [
+            {"effect": "DrawCards", "count": 1},
+            {"effect": "LoseLife", "player": "You", "amount": 1}
+          ]
+        }
+      ],
+      "mana_abilities": [{"mana": "{B}"}],
+      "text_box": "{T}: Add {B}.\n{B}, {T}, Remove a dread counter from this land: You draw a card and you lose 1 life."
+    }
   },
   {
     "key": "lci.greedy_freebooter",
@@ -1378,6 +1634,49 @@
     "text_box": "Flash\nFlying\nWhenever Malcolm deals combat damage to a player, put a chorus counter on it. Draw a card, then discard a card. If there are four or more chorus counters on Malcolm, you may cast the discarded card without paying its mana cost."
   },
   {
+    "key": "lci.might_of_the_ancestors",
+    "scryfall_id": "54f82c95-8bc1-4df9-9120-86ffc059c7dd",
+    "name": "Might of the Ancestors",
+    "mana_cost": "{2}{W}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddKeywords": ["vigilance"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of combat on your turn, target creature you control gets +2/+0 and gains vigilance until end of turn."
+  },
+  {
     "key": "lci.mischievous_pup",
     "scryfall_id": "7c219861-f808-456f-b551-37512764062d",
     "name": "Mischievous Pup",
@@ -1480,6 +1779,30 @@
     }
   },
   {
+    "key": "lci.petrify",
+    "scryfall_id": "bbc5f28f-6361-455f-ac82-260a70e59316",
+    "name": "Petrify",
+    "mana_cost": "{1}{W}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Artifact", "Creature"]
+        }
+      }
+    ],
+    "statics": [
+      {"static": "Restriction", "scope": "Attached", "kind": "CantAttackOrBlock"},
+      {"static": "Restriction", "scope": "Attached", "kind": "CantActivateAbilities"}
+    ],
+    "text_box": "Enchant artifact or creature\nEnchanted permanent can't attack or block, and its activated abilities can't be activated."
+  },
+  {
     "key": "lci.pit_of_offerings",
     "scryfall_id": "bc7d3957-b483-4a1f-a244-293c90032f5e",
     "notes": [
@@ -1515,6 +1838,40 @@
     "mana_abilities": [{"mana": "{C}"}],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
     "text_box": "This land enters tapped.\nWhen this land enters, exile up to three target cards from graveyards.\n{T}: Add {C}.\n{T}: Add one mana of any of the exiled cards' colors."
+  },
+  {
+    "key": "lci.poetic_ingenuity",
+    "scryfall_id": "0c9bec4a-084b-4972-9a6b-58050088168b",
+    "name": "Poetic Ingenuity",
+    "mana_cost": "{2}{R}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Dinosaur"}}
+            },
+            "per": "Batch",
+            "attackers": "Any"
+          },
+          "program": [
+            {"effect": "CreateToken", "token": "token.treasure", "count": "TriggeringAmount"}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "OnceEachTurn",
+            "condition": {"when": "Casts", "who": "You", "predicate": {"card_type": "Artifact"}}
+          },
+          "program": [{"effect": "CreateToken", "token": "token.dinosaur_3_1_r", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Whenever one or more Dinosaurs you control attack, create that many Treasure tokens.\nWhenever you cast an artifact spell, create a 3/1 red Dinosaur creature token. This ability triggers only once each turn."
   },
   {
     "key": "lci.preacher_of_the_schism",
@@ -2231,6 +2588,81 @@
     "text_box": "Vigilance\nWhenever this creature enters or attacks, create a Map token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Target creature you control explores. Activate only as a sorcery.\")"
   },
   {
+    "key": "lci.song_of_stupefaction",
+    "scryfall_id": "ab8f7a75-df5e-43b3-8c33-328ad0dc3c40",
+    "name": "Song of Stupefaction",
+    "mana_cost": "{1}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "any_of": [{"card_type": "Creature"}, {"subtype": "Vehicle"}]
+        }
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {"value": "Player", "who": "You", "quantity": "CardsInLibrary"},
+                "op": "Ge",
+                "right": 2
+              },
+              "then": [{"effect": "May", "effects": [{"effect": "MillCards", "count": 2}]}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": {
+                "value": "Arithmetic",
+                "op": "Sub",
+                "left": 0,
+                "right": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Graveyard"],
+                      "whose": {"owned_by": "You"},
+                      "card_types_any": [
+                        "Artifact",
+                        "Battle",
+                        "Creature",
+                        "Enchantment",
+                        "Land",
+                        "Planeswalker"
+                      ]
+                    }
+                  }
+                }
+              },
+              "toughness": 0
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Enchant creature or Vehicle\nWhen this Aura enters, you may mill two cards. (You may put the top two cards of your library into your graveyard.)\nFathomless descent — Enchanted permanent gets -X/-0, where X is the number of permanent cards in your graveyard."
+  },
+  {
     "key": "lci.souls_of_the_lost",
     "scryfall_id": "b5c6f502-f11f-4e41-beb8-0843432fa431",
     "name": "Souls of the Lost",
@@ -2293,6 +2725,53 @@
       }
     ],
     "text_box": "As an additional cost to cast this spell, discard a card or sacrifice a permanent.\nFathomless descent — Souls of the Lost's power is equal to the number of permanent cards in your graveyard and its toughness is equal to that number plus 1."
+  },
+  {
+    "key": "lci.spelunking",
+    "scryfall_id": "d3be4257-2316-4a2e-b347-f71c0368a947",
+    "name": "Spelunking",
+    "mana_cost": "{2}{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "DrawCards", "count": 1},
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Hand"},
+              "predicate": {"card_type": "Land"},
+              "max": 1,
+              "may": true,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+                {
+                  "effect": "If",
+                  "condition": {
+                    "if": "Compare",
+                    "left": {
+                      "value": "Objects",
+                      "of": {"select": "Matching", "of": "Moved", "predicate": {"subtype": "Cave"}}
+                    },
+                    "op": "Ge",
+                    "right": 1
+                  },
+                  "then": [{"effect": "GainLife", "amount": 4}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersUntapped",
+        "on": {"Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}}
+      }
+    ],
+    "text_box": "When this enchantment enters, draw a card, then you may put a land card from your hand onto the battlefield. If you put a Cave onto the battlefield this way, you gain 4 life.\nLands you control enter untapped."
   },
   {
     "key": "lci.spyglass_siren",
@@ -2411,6 +2890,208 @@
       {"replace": "AsEntersChoose", "kind": "Color"}
     ],
     "text_box": "This land enters tapped. As it enters, choose a color.\n{T}: Add one mana of the chosen color.\n{T}: Add two mana of the chosen color. Spend this mana only to activate abilities of land sources."
+  },
+  {
+    "key": "lci.tarrians_soulcleaver",
+    "scryfall_id": "99413817-1218-4947-b12f-9a952b095a89",
+    "name": "Tarrian's Soulcleaver",
+    "mana_cost": "{1}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "LeavesTheBattlefield",
+            "subject": {
+              "Matching": {
+                "predicate": {"card_types_any": ["Artifact", "Creature"]},
+                "another": true
+              }
+            },
+            "to": "Graveyard"
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "Attached", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"AddKeywords": ["vigilance"]}]
+      }
+    ],
+    "text_box": "Equipped creature has vigilance.\nWhenever another artifact or creature is put into a graveyard from the battlefield, put a +1/+1 counter on equipped creature.\nEquip {2}"
+  },
+  {
+    "key": "lci.the_belligerent",
+    "scryfall_id": "1454af8c-bce9-47d3-890f-283e2fea2cf2",
+    "name": "The Belligerent",
+    "mana_cost": "{2}{U}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "subtypes": ["Vehicle"],
+    "power": 5,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {"effect": "CreateToken", "token": "token.treasure", "count": 1},
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"GrantStatic": "LookAtLibraryTop"},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {
+                "GrantStatic": {
+                  "static": "PlayPermission",
+                  "from": {"scope": "LibraryTop", "owner": "You"},
+                  "who": "You",
+                  "terms": {"play_lands": true}
+                }
+              },
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "TapPower", "power": 3, "toward": "Crew"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever The Belligerent attacks, create a Treasure token. Until end of turn, you may look at the top card of your library any time, and you may play lands and cast spells from the top of your library.\nCrew 3"
+  },
+  {
+    "key": "lci.the_everflowing_well",
+    "scryfall_id": "581327f5-6e79-4720-9695-198b287a92bb",
+    "name": "The Everflowing Well",
+    "mana_cost": "{2}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "MillCards", "count": 2}, {"effect": "DrawCards", "count": 2}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_types_any": [
+                    "Artifact",
+                    "Battle",
+                    "Creature",
+                    "Enchantment",
+                    "Land",
+                    "Planeswalker"
+                  ]
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 8
+          },
+          "program": [{"effect": "Transform", "what": "This"}]
+        }
+      }
+    ],
+    "text_box": "When The Everflowing Well enters, mill two cards, then draw two cards.\nDescend 8 — At the beginning of your upkeep, if there are eight or more permanent cards in your graveyard, transform The Everflowing Well.",
+    "back_face": {
+      "name": "The Myriad Pools",
+      "supertypes": ["Legendary"],
+      "types": ["Land", "Artifact"],
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {
+              "when": "Casts",
+              "who": "You",
+              "predicate": {
+                "card_types_any": [
+                  "Artifact",
+                  "Battle",
+                  "Creature",
+                  "Enchantment",
+                  "Land",
+                  "Planeswalker"
+                ]
+              }
+            },
+            "intervening_if": {"if": "TriggeringSpellManaFrom", "source_relation": "This"},
+            "program": [
+              {
+                "effect": "TargetClause",
+                "requirement": {
+                  "spec": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}},
+                  "max": 1,
+                  "another": true
+                },
+                "effects": [
+                  {
+                    "effect": "BecomeCopy",
+                    "what": "Target",
+                    "of": "Triggering",
+                    "duration": "EndOfTurn"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "mana_abilities": [{"mana": "{U}"}],
+      "text_box": "{T}: Add {U}.\nWhenever you cast a permanent spell using mana produced by The Myriad Pools, up to one other target permanent you control becomes a copy of that spell until end of turn."
+    }
   },
   {
     "key": "lci.thousand_moons_smithy",

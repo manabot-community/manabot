@@ -3865,3 +3865,245 @@ mod caves_and_discover {
         assert!(crate::support::inspect::can_cast(&s, now(&s, card)));
     }
 }
+
+/// Enchantments, artifacts and transforming lands of LCI's second batch.
+mod enchantments_and_flips {
+    use crate::support::{
+        game::{
+            five_color_setup, force_new_card_in_hand, pin_top, plant_in_graveyard,
+            put_onto_battlefield, set_counters,
+        },
+        inspect::{counters_of, now, permanent_named},
+        play::{
+            activate, attack_with, bolt, cast_card, enchant_with, offers_attack, pay_rest,
+            resolve_everything, select_card, settle, tap_for_mana,
+        },
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, game_object::Target, permanent::CounterKind, zone::ZoneType},
+    };
+
+    fn is_named(s: &crate::support::game::Scenario, name: &str) -> bool {
+        use managym::state::game_object::PlayerId;
+        s.game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Battlefield, PlayerId(0))
+            .iter()
+            .filter_map(|object| s.game().state.permanent_of(*object))
+            .any(|id| s.game().characteristics(id).name == name)
+    }
+
+    #[test]
+    fn brass_tunnel_grinder_draws_one_then_flips_after_three_descents() {
+        let mut s = five_color_setup(&["Brass's Tunnel-Grinder", "Forest"]);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let grinder_card = crate::support::play::enter_and_settle(&mut s, "Brass's Tunnel-Grinder");
+        let grinder = crate::support::inspect::permanent_of(&s, grinder_card).unwrap();
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+        set_counters(&mut s, grinder, CounterKind::Bore, 2);
+        crate::support::game::move_from_library(&mut s, 0, "Forest", ZoneType::Graveyard);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert!(is_named(&s, "Tecutlan, the Searing Rift"));
+    }
+
+    #[test]
+    fn deeproot_pilgrimage_makes_a_hexproof_merfolk_for_tapped_nontoken_merfolk() {
+        let mut s = five_color_setup(&["Deeproot Pilgrimage", "Hullbreacher"]);
+        s.force_permanent_on_battlefield(0, "Deeproot Pilgrimage");
+        let merfolk = put_onto_battlefield(&mut s, 0, "Hullbreacher");
+        crate::support::game::clear_summoning_sickness(&mut s, merfolk);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, merfolk);
+        settle(&mut s);
+        let token = permanent_named(&s, "Merfolk Token");
+        assert!(s
+            .game()
+            .characteristics(token)
+            .keywords
+            .has(Keyword::Hexproof));
+    }
+
+    #[test]
+    fn fungal_fortitude_returns_the_dead_creature_tapped() {
+        let mut s = five_color_setup(&["Fungal Fortitude", "Gray Ogre", "Lightning Bolt"]);
+        let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        let object = crate::support::inspect::card_of(&s, ogre);
+        enchant_with(&mut s, "Fungal Fortitude", "1B", ogre);
+        assert_eq!(s.game().characteristics(ogre).pt(), (4, 2));
+        bolt(&mut s, ogre);
+        settle(&mut s);
+        let back = crate::support::inspect::permanent_of(&s, now(&s, object)).expect("returned");
+        assert!(crate::support::inspect::tapped(&s, back));
+        assert_eq!(s.game().characteristics(back).pt(), (2, 2));
+    }
+
+    #[test]
+    fn grasping_shadows_flips_on_the_third_lone_attack() {
+        let mut s = five_color_setup(&["Grasping Shadows", "Gray Ogre"]);
+        let shadows = s.force_permanent_on_battlefield(0, "Grasping Shadows");
+        set_counters(&mut s, shadows, CounterKind::Dread, 2);
+        let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        crate::support::game::clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        settle(&mut s);
+        let view = s.game().characteristics(ogre);
+        assert!(view.keywords.has(Keyword::Deathtouch) && view.keywords.has(Keyword::Lifelink));
+        assert!(is_named(&s, "Shadows' Lair"));
+    }
+
+    #[test]
+    fn might_of_the_ancestors_pumps_at_beginning_of_combat() {
+        let mut s = five_color_setup(&["Might of the Ancestors", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Might of the Ancestors");
+        let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        s.advance_to_step(StepKind::BeginningOfCombat);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        let view = s.game().characteristics(ogre);
+        assert_eq!(view.pt(), (4, 2));
+        assert!(view.keywords.has(Keyword::Vigilance));
+    }
+
+    #[test]
+    fn petrify_stops_attacking_and_activated_abilities() {
+        let mut s = five_color_setup(&["Petrify", "Gray Ogre", "Sol Ring"]);
+        let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        crate::support::game::clear_summoning_sickness(&mut s, ogre);
+        let ring = put_onto_battlefield(&mut s, 0, "Sol Ring");
+        enchant_with(&mut s, "Petrify", "1W", ogre);
+        enchant_with(&mut s, "Petrify", "1W", ring);
+        assert!(!crate::support::inspect::can_activate(&s, ring));
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        assert!(!offers_attack(&mut s, ogre));
+    }
+
+    #[test]
+    fn poetic_ingenuity_makes_a_dinosaur_when_an_artifact_is_cast() {
+        let mut s = five_color_setup(&["Poetic Ingenuity", "Sol Ring"]);
+        s.force_permanent_on_battlefield(0, "Poetic Ingenuity");
+        let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+        s.set_player_mana_pool(0, "1");
+        cast_card(&mut s, ring);
+        pay_rest(&mut s);
+        resolve_everything(&mut s);
+        let dino = permanent_named(&s, "Dinosaur Token");
+        assert_eq!(s.game().characteristics(dino).pt(), (3, 1));
+    }
+
+    #[test]
+    fn song_of_stupefaction_shrinks_by_permanent_cards_in_your_graveyard() {
+        let mut s = five_color_setup(&["Song of Stupefaction", "Gray Ogre", "Forest"]);
+        let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        enchant_with(&mut s, "Song of Stupefaction", "1U", ogre);
+        let base = s.game().characteristics(ogre).pt().0;
+        plant_in_graveyard(&mut s, 0, "Forest");
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        assert_eq!(s.game().characteristics(ogre).pt().0, base - 2);
+    }
+
+    #[test]
+    fn spelunking_puts_a_land_in_untapped_and_a_cave_gains_four() {
+        let mut s = five_color_setup(&["Spelunking", "Sunken Citadel"]);
+        let cave = force_new_card_in_hand(&mut s, 0, "Sunken Citadel");
+        let life = s.life(0);
+        let card = force_new_card_in_hand(&mut s, 0, "Spelunking");
+        s.set_player_mana_pool(0, "2G");
+        cast_card(&mut s, card);
+        pay_rest(&mut s);
+        for _ in 0..20 {
+            if crate::support::inspect::offered_cards(&s).contains(&cave) {
+                break;
+            }
+            s.pass_priority();
+        }
+        select_card(&mut s, cave);
+        settle(&mut s);
+        let land = crate::support::inspect::permanent_of(&s, now(&s, cave)).expect("cave in play");
+        assert!(!crate::support::inspect::tapped(&s, land));
+        assert_eq!(s.life(0), life + 4);
+    }
+
+    #[test]
+    fn tarrians_soulcleaver_grows_the_equipped_creature_when_another_creature_dies() {
+        let mut s = five_color_setup(&["Tarrian's Soulcleaver", "Gray Ogre", "Lightning Bolt"]);
+        let cleaver = s.force_permanent_on_battlefield(0, "Tarrian's Soulcleaver");
+        let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        let other = put_onto_battlefield(&mut s, 1, "Gray Ogre");
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, cleaver, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert!(s
+            .game()
+            .characteristics(ogre)
+            .keywords
+            .has(Keyword::Vigilance));
+        bolt(&mut s, other);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    }
+
+    #[test]
+    fn the_belligerent_makes_a_treasure_and_plays_lands_from_the_top() {
+        let mut s = five_color_setup(&["The Belligerent", "Forest"]);
+        let vehicle = s.force_permanent_on_battlefield(0, "The Belligerent");
+        crate::support::game::clear_summoning_sickness(&mut s, vehicle);
+        crate::support::game::until_end_of_turn(
+            &mut s,
+            vehicle,
+            managym::state::effect::Modification::BecomeCreature,
+        );
+        let ids = pin_top(&mut s, &["Forest"]);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, vehicle);
+        settle(&mut s);
+        permanent_named(&s, "Treasure Token");
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        assert!(crate::support::inspect::can_play_land(&s, ids[0]));
+    }
+
+    #[test]
+    fn the_everflowing_well_mills_two_draws_two_and_flips_at_eight_permanents() {
+        let mut s = crate::support::game::five_color_setup_counts(&[
+            ("The Everflowing Well", 1),
+            ("Forest", 20),
+        ]);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        crate::support::play::enter_and_settle(&mut s, "The Everflowing Well");
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+        for _ in 0..8 {
+            plant_in_graveyard(&mut s, 0, "Forest");
+        }
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        settle(&mut s);
+        assert!(is_named(&s, "The Myriad Pools"));
+    }
+
+    #[test]
+    fn the_myriad_pools_copies_a_permanent_spell_onto_another_permanent() {
+        let mut s = crate::support::game::five_color_unfunded_setup(&[
+            "The Everflowing Well",
+            "Sol Ring",
+            "Gray Ogre",
+        ]);
+        let pools = s.force_permanent_on_battlefield(0, "The Everflowing Well");
+        let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        s.game_mut()
+            .transform_permanent(pools, managym::flow::zones::TransformCause::Instruction);
+        crate::support::game::clear_summoning_sickness(&mut s, pools);
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Manual;
+        s.allow_priority_floats();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        tap_for_mana(&mut s, pools);
+        crate::support::play::cast(&mut s, "Sol Ring");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert!(s.game().characteristics(ogre).types.is_artifact());
+    }
+}

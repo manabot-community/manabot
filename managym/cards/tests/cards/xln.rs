@@ -1639,3 +1639,52 @@ mod skulduggery {
         }
     }
 }
+
+mod growing_rites {
+    use crate::support::{
+        game::{five_color_setup, pin_top, put_onto_battlefield},
+        inspect::{now, zone_of},
+        play::settle,
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+    #[test]
+    fn growing_rites_of_itlimoc_finds_a_creature_and_flips_with_four_creatures() {
+        let mut s = five_color_setup(&["Growing Rites of Itlimoc", "Gray Ogre", "Forest"]);
+        let ids = pin_top(&mut s, &["Forest", "Gray Ogre"]);
+        let rites = crate::support::game::move_from_library(
+            &mut s,
+            0,
+            "Growing Rites of Itlimoc",
+            ZoneType::Battlefield,
+        );
+        s.game_mut().scenario_refresh_priority().unwrap();
+        for _ in 0..20 {
+            if crate::support::inspect::offered_cards(&s).contains(&ids[1]) {
+                break;
+            }
+            s.pass_priority();
+        }
+        let _ = rites;
+        crate::support::play::select_card(&mut s, ids[1]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, ids[1])), Some(ZoneType::Hand));
+        for _ in 0..4 {
+            put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        }
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        let flipped = s
+            .game()
+            .state
+            .zones
+            .zone_objects(
+                ZoneType::Battlefield,
+                managym::state::game_object::PlayerId(0),
+            )
+            .iter()
+            .filter_map(|object| s.game().state.permanent_of(*object))
+            .any(|id| s.game().characteristics(id).name == "Itlimoc, Cradle of the Sun");
+        assert!(flipped);
+    }
+}
