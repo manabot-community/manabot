@@ -94,6 +94,15 @@ impl View<'_> {
         self.opponent_hand.get_or_init(|| self.read_opponent_hand())
     }
 
+    // Hands and libraries contain only their owner's cards (CR 400.3).
+    // Check the appearance before reading its owner (CR 400.7).
+    fn in_owned_zone(&self, object: ObjectId, zone: ZoneType, owner: PlayerId) -> bool {
+        let state = &self.game.state;
+        let present = state.zones.zone_of(object) == Some(zone) && state[object].owner == owner;
+        debug_assert_eq!(present, state.zones.contains(object, zone, owner));
+        present
+    }
+
     /// Exact opponent hand objects the viewer can see at this decision.
     /// A remembered name alone gives no permission to identify a hand slot.
     fn read_opponent_hand(&self) -> Vec<ObjectId> {
@@ -101,6 +110,9 @@ impl View<'_> {
         let viewer = self.viewer;
         let owner = PlayerId(1 - viewer.0);
         let hand = game.state.zones.zone_objects(ZoneType::Hand, owner);
+        if hand.is_empty() {
+            return Vec::new();
+        }
         if self.sees_entire_hand(owner) {
             return hand.to_vec();
         }
@@ -125,7 +137,7 @@ impl View<'_> {
                 exposed.extend(decision.revealed_objects());
             }
         }
-        exposed.retain(|object| hand.contains(*object));
+        exposed.retain(|&object| self.in_owned_zone(object, ZoneType::Hand, owner));
         exposed.sort_unstable();
         exposed.dedup();
         exposed
@@ -140,6 +152,9 @@ impl View<'_> {
     fn read_library(&self, owner: PlayerId) -> Vec<ObjectId> {
         let game = self.game;
         let library = game.state.zones.zone_objects(ZoneType::Library, owner);
+        if library.is_empty() {
+            return Vec::new();
+        }
         if self.inspects_zone(owner, ZoneType::Library) {
             let mut exposed = library.to_vec();
             exposed.sort_unstable();
@@ -164,7 +179,7 @@ impl View<'_> {
                 }
             }
             exposed.extend(self.inspected_library_movers());
-            exposed.retain(|object| library.contains(*object));
+            exposed.retain(|&object| self.in_owned_zone(object, ZoneType::Library, owner));
         }
         exposed.sort_unstable();
         exposed.dedup();
@@ -744,5 +759,37 @@ impl<'a> View<'a> {
             return movers;
         }
         self.game.live_sorted(movers.into_iter())
+    }
+}
+
+#[test]
+fn mixed_reveals_expose_only_current_appearances_in_each_owners_zone() {
+    use crate::state::player::PlayerConfig;
+
+    let players = ["a", "b"].map(|name| PlayerConfig::new(name, [("Mountain".into(), 20)].into()));
+    let mut game = Game::new(Vec::from(players), 7, false);
+    game.keep_opening_hands();
+    let [a, b] = [PlayerId(0), PlayerId(1)];
+    let old = game.state.zones.top(ZoneType::Library, a).unwrap();
+    game.reveal_cards(&[old]);
+    game.shuffle_library(a);
+    assert_eq!(game.state.zones.zone_of(old), None);
+
+    // A suspended chooser can still hold the pre-shuffle reference.
+    let [first, second] = [a, b].map(|p| game.state.zones.top(ZoneType::Library, p).unwrap());
+    let [mine, theirs] = [a, b].map(|p| game.state.zones.top(ZoneType::Hand, p).unwrap());
+    game.suspend_rule_decision(Decision::OpponentSplitsRevealed {
+        player: a,
+        owner: b,
+        revealed: vec![old, second, mine, first, theirs],
+        chosen: Vec::new(),
+        remaining: 1,
+        effects: Vec::new(),
+    });
+    for (viewer, opponent_card) in [(a, theirs), (b, mine)] {
+        let view = game.view_for_seat(viewer);
+        assert_eq!(view.library(a), [first]);
+        assert_eq!(view.library(b), [second]);
+        assert_eq!(view.opponent_hand(), [opponent_card]);
     }
 }
