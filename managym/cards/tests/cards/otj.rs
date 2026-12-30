@@ -13672,6 +13672,65 @@ fn vraska_the_silencer_returns_a_dying_creature_as_a_tapped_treasure() {
     }
 }
 
+#[test]
+fn vraska_the_silencer_treasures_keep_separate_effects_until_spent_or_blinked() {
+    use crate::support::{game::move_card, inspect::visible_permanent};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Vraska, the Silencer",
+        "Bear Cub",
+        "Gray Ogre",
+        "Savannah Lions",
+    ]);
+    s.force_permanent_on_battlefield(0, "Vraska, the Silencer");
+    let [bear, ogre] = ["Bear Cub", "Gray Ogre"].map(|name| {
+        let id = s.force_permanent_on_battlefield(1, name);
+        let card = card_of(&s, id);
+        s.set_player_mana_pool(0, "1");
+        move_card(&mut s, card, ZoneType::Graveyard);
+        settle_answering_may(&mut s, true);
+        permanent_of(&s, card).unwrap()
+    });
+    let check = |s: &Scenario, id| {
+        let records = s
+            .game()
+            .state
+            .effects
+            .on(card_of(s, id))
+            .collect::<Vec<_>>();
+        assert_eq!(records.len(), 2);
+        assert_eq!(records[0].timestamp, records[1].timestamp);
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let view = Observation::for_player(s.game(), viewer);
+            let row = visible_permanent(s.game(), &view, id);
+            assert_eq!(row.effects.len(), 2);
+            for (effect, record) in row.effects.iter().zip(&records) {
+                assert_eq!(effect.timestamp, record.timestamp.0 as i32);
+                assert_eq!(effect.modification, record.modification.record_name());
+            }
+        }
+    };
+    check(&s, bear);
+    check(&s, ogre);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    let bear_card = card_of(&s, bear);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Manual;
+    cast(&mut s, "Savannah Lions");
+    tap_for_mana(&mut s, bear);
+    assert_eq!(zone_of(&s, bear_card), Some(ZoneType::Graveyard));
+    check(&s, ogre);
+    let ogre_card = card_of(&s, ogre);
+    move_card(&mut s, ogre_card, ZoneType::Exile);
+    let returned = move_card(&mut s, ogre_card, ZoneType::Battlefield);
+    let id = permanent_of(&s, returned).unwrap();
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let view = Observation::for_player(s.game(), viewer);
+        assert!(visible_permanent(s.game(), &view, id).effects.is_empty());
+    }
+}
+
 /// CR 205.1a, 613.1d: the returned card keeps its supertypes and abilities but
 /// loses creature types.
 #[test]

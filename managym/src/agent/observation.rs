@@ -1291,7 +1291,7 @@ impl ContinuousEffectData {
     }
 
     /// Name the public choice while keeping runtime identities out of the program.
-    pub(super) fn name_public_choice(&mut self, game: &Game, effect: &ContinuousEffect) {
+    fn name_public_choice(&mut self, game: &Game, effect: &ContinuousEffect) {
         if let Some(crate::state::game_object::AttackTarget::Player(player)) =
             effect.modification.required_defender()
         {
@@ -1836,7 +1836,7 @@ impl Observation {
         [
             observation.agent_permanents,
             observation.opponent_permanents,
-        ] = Self::project_permanents(game, first, None);
+        ] = observation.project_permanents(game, first, None);
         observation.rank_graveyards(game);
         observation.populate_stack_objects(game, None);
         observation
@@ -1916,7 +1916,7 @@ impl Observation {
         let agent_player = visible.viewer;
         let mut obs = Self::project_board(visible, expose_actions)?;
         [obs.agent_permanents, obs.opponent_permanents] =
-            Self::project_permanents(game, agent_player, Some(visible));
+            obs.project_permanents(game, agent_player, Some(visible));
         [obs.agent_cards, obs.opponent_cards] = obs.project_cards(visible);
         obs.rank_graveyards(game);
         obs.agent_sideboard = visible
@@ -2383,10 +2383,25 @@ impl Observation {
     }
 
     fn project_permanents(
+        &self,
         game: &Game,
         agent_player: PlayerId,
         viewer: Option<&View<'_>>,
     ) -> [Vec<PermanentData>; 2] {
+        // Grouped payloads can interleave even at one timestamp. Restore the
+        // native record positions before looking up each exact appearance.
+        let mut by_record: SmallVec<[Option<&ContinuousEffectData>; 8]> =
+            smallvec![None; game.state.effects.iter().len()];
+        if !by_record.is_empty() {
+            for group in self.shared_effects.iter().flatten() {
+                for member in &group.members {
+                    // Static player protections follow the native records.
+                    if let Some(slot) = by_record.get_mut(member.order) {
+                        *slot = Some(&group.effect);
+                    }
+                }
+            }
+        }
         let sides = [agent_player, PlayerId((agent_player.0 + 1) % 2)];
         let mut rows = sides
             .map(|player| Vec::with_capacity(game.state.zones.size(ZoneType::Battlefield, player)));
@@ -2407,6 +2422,7 @@ impl Observation {
                     game,
                     permanent,
                     &characteristics,
+                    &by_record,
                     viewer,
                     if combat.is_empty() {
                         CombatRow::default()
@@ -2463,6 +2479,7 @@ impl Observation {
         game: &Game,
         permanent: &Permanent,
         characteristics: &Characteristics,
+        by_record: &[Option<&ContinuousEffectData>],
         viewer: Option<&View<'_>>,
         combat: CombatRow,
         cant_be_blocked_this_turn: bool,
@@ -2534,10 +2551,12 @@ impl Observation {
                 object.mana_cost.as_ref(),
             );
         let mut exile_if_dies_this_turn = false;
-        let mut effects = Vec::new();
-        for effect in game.state.effects.on(permanent.object) {
-            exile_if_dies_this_turn |= Game::exiles_instead_of_dying(effect);
-            effects.push(ContinuousEffectData::observed(game, effect));
+        let indices = game.state.effects.indices_on(permanent.object);
+        let mut effects = Vec::with_capacity(indices.len());
+        for &i in indices {
+            exile_if_dies_this_turn |=
+                Game::exiles_instead_of_dying(&game.state.effects.as_slice()[i]);
+            effects.push(by_record[i].expect("projected effect record").clone());
         }
         // Ally is a creature type, Lesson is a spell type.
         let mut is_ally = characteristics.has_all_creature_types();
@@ -4482,6 +4501,13 @@ mod characteristics_tests {
             for (first, second, viewer) in [(a, b, Some(a)), (b, a, Some(b)), (a, b, None)] {
                 let seat = viewer.map(|id| game.view(id).unwrap());
                 let viewer = seat.as_ref();
+                let effects: Vec<_> = game
+                    .state
+                    .effects
+                    .iter()
+                    .map(|effect| ContinuousEffectData::observed(game, effect))
+                    .collect();
+                let by_record: Vec<_> = effects.iter().map(Some).collect();
                 let mut expected = [Vec::new(), Vec::new()];
                 let mut limits = [None; 2];
                 for player in [first, second] {
@@ -4492,6 +4518,7 @@ mod characteristics_tests {
                             game,
                             permanent,
                             &game.characteristics(id),
+                            &by_record,
                             viewer,
                             CombatRow::default(),
                             false,
@@ -4501,7 +4528,7 @@ mod characteristics_tests {
                     }
                 }
                 assert_eq!(
-                    Observation::project_permanents(game, first, viewer),
+                    Observation::public(game).project_permanents(game, first, viewer),
                     expected
                 );
             }
@@ -4652,6 +4679,15 @@ mod characteristics_tests {
                 EffectDuration::Indefinite,
             );
         }
+
+        // Equal payloads share one header, including repeated memberships.
+        game.apply_continuous(
+            None,
+            a,
+            [land, spirit, land].map(Affected::Object),
+            Modification::LoseAllAbilities,
+            EffectDuration::Indefinite,
+        );
 
         let check = |game: &Game, objects: [ObjectId; 3]| {
             for viewer in [a, b] {
