@@ -464,3 +464,6 @@ Added Myriad Pools trigger-before-spell and printed-card witnesses + 2 ledger ro
 
 ### Slice 5 pass 29
 Linked e925d2cfa297 (copy not activated) to `activating_a_nonmana_ability_is_copied` (best==2 shows no re-trigger). A Treasure-token-as-material witness failed: no token-spawn helper in `managym/tests/support` (`force_permanent_on_battlefield` needs a card). Left: ffcfa791c0fd (X=0, needs X-choice helper), Enigma Jewel 10 more (tokens-as-materials 99fb3f6e8d0c needs a token helper; others: modal/X/targets copy, once-per-turn duplicates, name substitution, copy-of-craft, used-to-craft), Skullspore (2), Belligerent, Millennium Calendar, The Core, Grasping Shadows, Growing Rites (3, xln.rs). Next pass should first add a `support::game` token-spawn + X-choice helper, which unblocks 3 rulings. Handoff checks deferred.
+
+### Slice 5 pass 30
+Token-as-material witness works via `s.game_mut().create_token("token.treasure", PlayerId(0))` (no new helper needed; `choose_entry_value` exists for choices). Linked 99fb3f6e8d0c. Left: ffcfa791c0fd (X=0), eb8289fc26c3 (copy w/ X), Enigma Jewel modal/target/once-per-turn/name/copy-of-craft/used-to-craft, Skullspore (2), Belligerent, Millennium Calendar, The Core, Grasping Shadows, Growing Rites (3, xln.rs). Handoff checks deferred.
