@@ -473,3 +473,6 @@ Added `bombardment_locus()` fixture (Locus with 2 Goblin Bombardment) in `mod th
 
 ### Slice 5 pass 32
 Found a real bug: The Core's mana ability had `chosen_color: true` (reads an as-it-entered color), so it produced no mana; removed it (any one color). Witness `the_core_mana_ability_adds_mana_without_using_the_stack` + ledger row 6122a670d955. Census: 18 missing. Left: Enigma Jewel 9 (modal/X/choices/name/copy-of-craft/used-to-craft/mana-for-craft/copy-order), ffcfa791c0fd, Brass's X, Skullspore (2), Belligerent, Millennium Calendar, Grasping Shadows entering-attacking, Growing Rites (3, xln.rs). Handoff checks deferred; printings/fixtures refresh needed since lci.json changed (card data).
+
+### Slice 5 pass 33
+Growing Rites witnesses (no trigger below 4 creatures; trigger on stack then creature dies -> no transform) + ledger row 93369f04ceea; 3 tests pass in `--test s_z growing_rites`. Census: lci 18 missing, xln 2 (2e5820db38ee needs a noncreature-becomes-creature-until-EOT fixture; c2ad7ae7e331 needs a delayed next-end-step removal fixture). Left: Enigma Jewel 9, ffcfa791c0fd, Brass's X, Skullspore (2), Belligerent, Millennium Calendar, Grasping Shadows entering-attacking, 2 Rites. Handoff checks deferred; printings/fixtures refresh required (lci.json changed in pass 32).
