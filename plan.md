@@ -36,6 +36,7 @@ Remaining blockers to close in the next pass:
 4. **Millennium Calendar & Twists and Turns external-engine / CR witnesses (`managym/cards/tests/cards/lci.rs`)**:
    - `The Millennium Calendar`: (a) untapping a permanent outside your untap step puts **0** time counters on Calendar (XMage `TheMillenniumCalendarTest::test_untap_effect_not_triggering`); (b) untap-step trigger waits until upkeep and is orderable with an upkeep trigger (CR 503.1a).
    - `Twists and Turns`: (a) departed-explorer LKI (CR 701.44c — creature leaves battlefield before explore resolves, `Twists and Turns` still replaces with scry 1 then explore using LKI, no +1/+1 counter); (b) noncreature permanent exploring is NOT replaced by `Twists and Turns`.
+(Pass 3 done in the next commit: removed `assert_discover_hands`; added `five_materials_may_be_exiled` (Locus item 1, 5-material bullet). Remaining: Locus off-battlefield any_zone copy, mana-ability-not-copied, changed target; items 2, 3, 4; rebuild .so + full handoff.)
 5. **Clean dead-code warning & fresh cross-consumer handoff**:
    - Remove unused `assert_discover_hands` warning at `managym/cards/tests/cards/lci.rs:3674`.
    - Rebuild the stale native extension (`managym/_managym.cpython-313-darwin.so` is from `18:55`, predating the `lci.json`, `statics.rs`, `resolution.rs`, and `triggers.rs` fixes!) under `/usr/bin/lockf -k /tmp/manabot-local-native.lock env CARGO_BUILD_JOBS=2 uv run python scripts/build_managym_extension.py`.
