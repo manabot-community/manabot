@@ -416,3 +416,6 @@ Added Deeproot two-merfolk witness (passes) and appended 115 prefilled rows (96 
 
 ## Slice 5 pass 12 (done)
 Added Chimil counterable witness + ledger row (53 rulings left unclassified). Still to do: Craft (16), Everflowing Well (7), Zoetic Glyph (4), Tarrian's Journal (4), Skullspore (3), Twists (3 — existing tests listed in dump), Grasping (2), Growing Rites (3, xln.rs), Spelunking (2), Volatile Fault (2), Matzalantli (2), Chimil #2, singles. Reuse the `existing_tests` from `--dump-missing` for Twists. Checks (rules_tests oracle_rulings, state_edit, mechanic_rulings, cr_citations) not yet run.
+
+## Slice 5 pass 13 (done)
+Appended Twists (3 tested via sentinel_and_map existing tests) and Everflowing descend (informational) rows; ~49 rulings left. Remaining witnesses to write (lci.rs `mod ruling_witnesses`, Growing Rites in xln.rs): Craft (16, helpers in `mod the_enigma_jewel`: craftable/craft/locus), Zoetic Glyph (4), Tarrian's Journal (4), Skullspore (3), Everflowing (5), Grasping (2), Growing Rites (3), Spelunking (2), Volatile Fault (2), Matzalantli (2), singles. Checks (oracle_rulings, state_edit, mechanic_rulings, cr_citations) still not run.
