@@ -455,3 +455,6 @@ Spelunking order-choice (engine offers Modal ChooseMode 0/1 on PlayLand) + alrea
 
 ### Slice 5 pass 26
 Added `the_skullspore_nexus_costs_less_by_the_greatest_power_you_control` (passes; general reduction, no ledger rows: the two timing rulings need a power-changing mana source and are still open). Remaining: Skullspore cost-timing (2), Everflowing Well (5), Belligerent, Millennium Calendar countered-retrigger, The Core, Grasping Shadows entering-attacking, Growing Rites (3, xln.rs), Enigma Jewel (13). Handoff checks deferred.
+
+### Slice 5 pass 27
+Added Myriad Pools copy witnesses (enters-trigger not gained, counters kept) + 2 ledger rows. Remaining Everflowing Well (3: 4238ff384c21 trigger-before-spell, d04e239c0cd2 casting choices, ffcfa791c0fd X=0), Skullspore timing (2), Belligerent, Millennium Calendar, The Core, Grasping Shadows, Growing Rites (3, xln.rs), Enigma Jewel (13). Handoff checks deferred.
