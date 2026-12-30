@@ -4076,7 +4076,8 @@ parts of the price. After mana abilities, the payer can select any unreserved
 card in their graveyard, including lands. At six or more mana value, they can
 choose `Action::PayCost` or add more cards (CR 701.59a–b). Payment records the
 reserved cards on the payment receipt and [exiles the batch
-together](#delve-exile-batching).
+together](#delve-exile-batching). For `CollectEvidence(N)` on a mana ability,
+see [Collect-evidence mana abilities](#collect-evidence-mana-abilities).
 
 Bestow changes the spell into an Aura without changing its mana value.
 If the target becomes illegal, the spell resolves as an enchantment creature.
@@ -4569,6 +4570,71 @@ At priority, [mana floats](../managym/README.md#mana-taps-at-priority-and-during
 control availability. Activating the Guide retains priority (CR 117.3c).
 Opponent observations and both policy input layouts keep it hidden during
 payment and after a decline. Exiling it face up reveals it (CR 406.3).
+
+### Collect-evidence mana abilities
+
+[Cryptex](../managym/cards/data/mkm.json) authors `{T}, Collect evidence 3: Add
+one mana of any color. Put an unlock counter on Cryptex.` as an inline mana
+ability with `{"CollectEvidence": 3}` in `costs`, a five-color `ChooseOne`
+output, and a `PutCounters` `"unlock"` (`CounterKind::Unlock`) suffix:
+
+```json
+{
+  "costs": [
+    {"cost": "Object", "what": "This", "how": "Tapped"},
+    {"CollectEvidence": 3}
+  ],
+  "mana_cost": "{0}",
+  "effects": [
+    {
+      "effect": "ChooseOne",
+      "options": [
+        [{"effect": "AddMana", "mana": "{W}"}],
+        [{"effect": "AddMana", "mana": "{U}"}],
+        [{"effect": "AddMana", "mana": "{B}"}],
+        [{"effect": "AddMana", "mana": "{R}"}],
+        [{"effect": "AddMana", "mana": "{G}"}]
+      ]
+    },
+    {"effect": "PutCounters", "on": "This", "kind": "unlock", "amount": 1}
+  ]
+}
+```
+
+With a mana-value 1 card and a mana-value 2 card in your graveyard (total mana
+value 3), activating Cryptex does not use the stack and cannot be responded to
+(CR 605.1a, 605.3b). Exiling both cards commits as one simultaneous batch,
+emits `CollectedEvidence`, puts one unlock counter on Cryptex, and adds one
+mana of the chosen color; any triggers from collecting evidence or cards
+leaving the graveyard wait for the next priority window (CR 603.3, 701.59a–c).
+When your graveyard's total mana value is below 3 (or holds only mana-value 0
+lands), the ability is not offered, and forcing it returns `Err(AgentError)`
+without mutating state.
+
+- **Authoring boundary.** `ActivatedAbilityDefinition::mana_collect_evidence()`
+  accepts a sole fixed `PaymentCost::CollectEvidence(N)` cost alongside the
+  rest of `mana_parts()`. Count-based graveyard exile (`ExileFromGraveyard`)
+  and `CollectEvidence(N)` are mutually exclusive on one ability; linked,
+  dynamic-value, and X evidence costs remain outside inline mana execution.
+  `--test catalog` verifies that `is_mana_ability()` and `pays_inline()` agree.
+- **Upfront selection phase.** `Decision::ManaUpfront` enters its evidence
+  phase after any announced X, tap, departure, and mana fee settle (so a card
+  sent to the graveyard while paying a mana fee remains eligible). Each
+  `SelectCard` records the chosen graveyard card on the activation's receipt
+  while leaving it in the graveyard until `Action::PayCost` commits the whole
+  exile batch; selecting an already-chosen card, a non-graveyard card, a card
+  that breaks an outer payment obligation, or `PayCost` below total mana value
+  `N` returns `Err(AgentError)` with state unchanged.
+- **Joint feasibility and packing.** Any board with a collect-evidence mana
+  ability routes through `CoupledSearch` (unaffected boards pay no overhead).
+  The solver prevents double-spending graveyard cards across multiple
+  collect-evidence mana abilities, count exiles (such as Molt Tender), delve,
+  and outer collect-evidence costs, checking exact disjoint mana-value packing
+  (for example, three mana-value 2 cards cannot fund two `CollectEvidence(3)`
+  activations even though their total mana value is 6) with dominance pruning
+  by mana value and card identity. See
+  [Manual mana sources](../managym/README.md#manual-mana-sources) for manual
+  and automatic payment behavior.
 
 ### Phyrexian mana and life-for-mana substitution
 
@@ -6748,6 +6814,15 @@ battlefield and offers each legal `X` in ascending order (`X = 0`, `X = 1`, …)
 bounded by reachable mana and any enclosing payment obligations. Picking `X`
 prices `{X}` onto the activation before its upfront payment and departure costs
 commit. See [Wizard's Rockets in manual and automatic payment](../managym/README.md#manual-mana-sources).
+
+An inline mana ability with `CollectEvidence(N)` (such as Cryptex) enters its
+evidence phase inside `Decision::ManaUpfront` once any upfront fee settles.
+The graph announces `CollectEvidence(N)` on the activation, links each
+already-chosen graveyard card as `Selected`, and projects remaining offers and
+threshold progress through the same `CostComponent::CollectEvidence` offers
+(`SelectCard` per legal unreserved graveyard card, plus `PayCost` once the
+collected mana value reaches `N`) under both `card_frames` layouts; the waiting
+seat sees no offers and no pending progress.
 
 When a source asks which mana to add, it holds the question. Each offer
 carries the mana it will add with its spending restrictions or riders.

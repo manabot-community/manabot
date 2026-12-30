@@ -1745,7 +1745,11 @@ counted tap cost, eligible members of the same class share one check, and
 each tap can pay the counted cost or produce mana. Taps like Molt Tender's
 share the graveyard cards left after reserved exiles. If a permanent can
 also tap for free and the exile abilities pay different sets of pips, the
-engine checks the competing uses by exact search. Priority windows and
+engine checks the competing uses by exact search. Mana abilities with
+`CollectEvidence(N)` (such as Cryptex) route through coupled search rather than
+count-based matching so disjoint mana-value packing is exact, pruning
+interchangeable graveyard cards by mana value (and card identity when a rule or
+outer predicate inspects the graveyard). Priority windows and
 exact search forks share each player's unreserved sources and their index.
 On a board where every mana ability requires tapping its source, the scan
 also counts the most each permanent can contribute in mana or a waterbend
@@ -2553,6 +2557,30 @@ selects `X = 2` and `{U}{G}` automatically, taps both Mountains, sacrifices
 Wizard's Rockets, finishes casting the spell, and puts the draw trigger on the
 stack above it. Deliberate priority activations still leave both `X` and color
 picks to the player under `mana_payment="auto"`.
+
+With Cryptex on the battlefield and a graveyard holding a mana-value 1 card, a
+mana-value 2 card, and a mana-value 3 card, activating Cryptex opens
+`Decision::ManaUpfront` to choose graveyard cards (`Exile <Name> to pay`)
+until their total mana value is at least 3:
+
+- Under `mana_payment="manual"`, once the selected cards reach mana value 3,
+  both `Finish exiling cards` (`PayCost`) and any remaining unreserved
+  graveyard cards (optional overshoot, CR 701.59a) are offered. Finishing
+  exiles the batch simultaneously, puts an unlock counter on Cryptex, and
+  opens the color choice (`ManaChoice`).
+- Under `mana_payment="auto"`, when Cryptex is needed to fund a spell, the
+  automatic payer activates Cryptex, pauses so the player chooses which
+  graveyard cards to exile, commits `PayCost` automatically as soon as the
+  total mana value reaches 3 (matching `Decision::Payment` for collect
+  evidence), and selects the needed mana color automatically. Deliberate
+  priority activations under `mana_payment="auto"` still pause for graveyard
+  card selection up to the threshold and leave the color choice to the player.
+- Joint graveyard obligations stay exact across multiple bills: with two
+  Cryptexes and three mana-value 2 cards in the graveyard, only one Cryptex
+  can contribute mana toward a cost (no single card can split across two
+  `CollectEvidence(3)` activations); with mana values `[3, 2, 1]`, both can
+  fund a two-mana spell, and any pick that would starve the second Cryptex,
+  Molt Tender, delve, or an outer collect-evidence cost is omitted.
 
 These choices are on by default for every consumer. They do not expose undo,
 or production at priority unless a seat
