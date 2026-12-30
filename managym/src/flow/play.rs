@@ -5562,12 +5562,14 @@ impl Game {
             .as_ref()
             .map(|p| self.play_entry_modifications(player, p.terms()))
             .unwrap_or_default();
+        let keyword = self.cast_keyword_or(object, &cast, || {
+            permission.as_ref().and_then(PlayPermission::keyword)
+        });
         let enters_with = permission.and_then(|p| p.terms().enters_with);
         for modification in granted {
             self.push_object_effect(object, player, modification);
         }
         let warped = cast.alternative == Some(CastAlternative::Warp);
-        let keyword = self.cast_keyword(object, &cast);
         if let Some(key) = self.once_each_turn_alternative_key(object, &cast) {
             self.spend_once_each_turn(key);
         }
