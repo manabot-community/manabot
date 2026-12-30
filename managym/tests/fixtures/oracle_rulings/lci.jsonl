@@ -253,3 +253,4 @@
 {"card":"lci.zoetic_glyph","published_at":"2023-11-10","ruling_hash":"bc3fa4f7ab17","status":"out-of-scope","summary":"A fizzled targeted spell does not discover (CR 608.2b).","reason":"Trumpeting Carnosaur discovers on entry without targets."}
 {"card":"lci.zoetic_glyph","published_at":"2023-11-10","ruling_hash":"cc6dff21a497","status":"tested","summary":"X is 0 for a free cast (CR 107.3b).","test":"cards::lci::malcolm::a_free_cast_spell_has_x_zero"}
 {"card":"lci.zoetic_glyph","published_at":"2023-11-10","ruling_hash":"d59e4aa1f4e3","status":"tested","summary":"Only the cast-or-hand choice is optional in discover.","test":"cards::lci::trumpeting_carnosaur_discover_casts_or_hands_the_first_cheap_nonland"}
+{"card":"lci.chimil_the_inner_sun","published_at":"2023-11-10","ruling_hash":"2b9d558f70dd","status":"tested","summary":"Chimil is counterable while it is a spell.","test":"cards::lci::ruling_witnesses::chimil_can_be_countered_while_it_is_a_spell"}

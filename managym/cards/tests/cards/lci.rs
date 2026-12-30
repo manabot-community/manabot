@@ -4618,4 +4618,24 @@ mod ruling_witnesses {
         settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, "Merfolk Token").len(), 1);
     }
+
+    #[test]
+    fn chimil_can_be_countered_while_it_is_a_spell() {
+        use crate::support::game::force_new_card_in_hand;
+        use crate::support::inspect::{now, top_spell, zone_of};
+        use crate::support::play::{cast_card, resolve_top, spend_colorless};
+        use managym::state::{game_object::Target, zone::ZoneType};
+        let mut s = five_color_setup(&["Chimil, the Inner Sun", "Counterspell"]);
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        let chimil = force_new_card_in_hand(&mut s, 0, "Chimil, the Inner Sun");
+        cast_card(&mut s, chimil);
+        spend_colorless(&mut s);
+        let spell = top_spell(&s).object;
+        let counter = force_new_card_in_hand(&mut s, 0, "Counterspell");
+        cast_card(&mut s, counter);
+        assert!(s.choose_target(Target::StackSpell(spell)));
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, now(&s, chimil)), Some(ZoneType::Graveyard));
+    }
 }
