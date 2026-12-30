@@ -8,3 +8,5 @@ Slice 3 bounds only the innermost fee while production is pending. Overcount sha
 
 Slice 4 shares ordered paths inside cached_search because skipping sacrifice_payment_choices requests would drop hashed witnesses. Keep candidate eligibility and actual object selections independent.
 Slice 5 uses the existing first-witness hash for a directly executed spend as well as solver results. No PaymentProblem::witness request or search is needed when the independent fixed-only bill is funded. Trace in brewtrace.
+
+Compression keeps the existing PaymentProblem tap chooser for plans and returns no taps directly for funded pools. Use the Work-specific single-job locks for focused debug checks.
