@@ -5673,6 +5673,7 @@ impl Game {
             out.extend(self.replacements_with_players(
                 sources(),
                 [PlayerId(0), PlayerId(1)],
+                &[],
                 move |source, controller, effect| {
                     matches!(effect, ReplacementEffect::ExileIfWouldDie { whose, predicate, damaged_by, .. }
                     if whose.matches(controller, permanent.controller, || Some(self.state[object].owner))
