@@ -10,9 +10,10 @@ use crate::state::permission::{LeaveStack, PlayCost, PlayKeyword, PlayScope};
 use crate::agent::ability_description::{
     activated_ability_description, capitalized, cost_description, counter_description,
     effects_description, effects_description_for, flash_surcharge_description,
-    mana_choices_description, mana_description, payment_description, predicate_description,
-    printed_cost_description, program_description, token_creation_description,
-    with_indefinite_article, zone_phrase, zone_word, TriggerDescriptions,
+    mana_choices_description, mana_description, paid_object_verb, payment_description,
+    predicate_description, printed_cost_description, program_description,
+    token_creation_description, with_indefinite_article, zone_phrase, zone_word,
+    TriggerDescriptions,
 };
 use crate::flow::decision_group::LibraryEnd as OrderedEnd;
 use crate::flow::play::CastCostPrompt;
@@ -603,12 +604,8 @@ impl Game {
                     .state
                     .permanent_of(ability.acquired?.attachment?.grantor)?;
                 // Two grantors of one ability differ only by the grantor named.
-                let (also_tap, grantor_cost) =
-                    match (ability.exiles_grantor(), ability.taps_source()) {
-                        (true, _) => ("", "exile"),
-                        (false, true) => (", {T},", "tap"),
-                        (false, false) => ("", "tap"),
-                    };
+                let also_tap = if ability.taps_source() { ", {T}," } else { "" };
+                let grantor_cost = paid_object_verb(ability.grantor_costs().next()?).to_ascii_lowercase();
                 Some(format!(
                     "Activate ability of {}: pay {}{also_tap} and {grantor_cost} {} (permanent {}) — {}",
                     view.name,
@@ -848,6 +845,9 @@ impl Game {
                     | CostComponent::Craft { .. } => {
                         Some("Finish exiling cards".into())
                     }
+                    CostComponent::ExileTotalManaValue { .. } => {
+                        Some("Finish exiling permanents".into())
+                    }
                     _ => None,
                 },
                 None => match &self.state.suspended_decision.as_ref()?.decision {
@@ -914,7 +914,7 @@ impl Game {
                     }
                 };
                 let paying = self.paying().and_then(|(payer, payment, component)| match component {
-                    CostComponent::ExileFromHand { .. } | CostComponent::Exile { .. } => {
+                    CostComponent::ExileFromHand { .. } | CostComponent::Exile { .. } | CostComponent::ExileTotalManaValue { .. } => {
                         Some(format!("Exile {name} to pay"))
                     }
                     CostComponent::Reveal(_) => Some(format!("Reveal {name} to pay")),
@@ -991,8 +991,7 @@ impl Game {
                     | CostComponent::DiscardHand
                     | CostComponent::Loyalty(_)
                     | CostComponent::Source(_)
-                    | CostComponent::ExileGrantor(_)
-                    | CostComponent::TapGrantor(_) => None,
+                    | CostComponent::Grantor(..) => None,
                 });
                 if let Some(label) = paying {
                     Some(label)
@@ -2510,7 +2509,7 @@ impl Game {
                     continue;
                 }
                 if (ability.taps_source() && !self.permanent_can_pay_tap_cost(permanent_id))
-                    || !self.can_tap_grantor(ability)
+                    || !self.can_pay_grantor(player, ability)
                     || !self.activation_costs_payable(player, permanent.object, ability)
                 {
                     continue;
@@ -3081,6 +3080,13 @@ impl Game {
                 }
                 (ActionSpaceKind::LookAndSelect, actions, Vec::new())
             }
+            CostComponent::ExileTotalManaValue { .. } => {
+                let mut actions = select(self.exile_total_choices(player, payment, None));
+                if payment.exile_total_complete() {
+                    actions.push(Action::PayCost { player });
+                }
+                (ActionSpaceKind::LookAndSelect, actions, Vec::new())
+            }
             CostComponent::Tap(cost, toward) => (
                 ActionSpaceKind::LookAndSelect,
                 select(permanents(
@@ -3216,9 +3222,8 @@ impl Game {
             | CostComponent::DiscardHand
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
-            | CostComponent::ExileGrantor(_)
-            | CostComponent::SacrificePower { .. }
-            | CostComponent::TapGrantor(_) => {
+            | CostComponent::Grantor(..)
+            | CostComponent::SacrificePower { .. } => {
                 unreachable!("paid as the payment completes, after its mana")
             }
         };

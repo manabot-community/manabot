@@ -117,6 +117,55 @@
     "text_box": "Whenever you attack with one or more non-Gnome creatures, put a +1/+1 counter on Anim Pakal, then create X 1/1 colorless Gnome artifact creature tokens that are tapped and attacking, where X is the number of +1/+1 counters on Anim Pakal."
   },
   {
+    "key": "lci.bat_colony",
+    "scryfall_id": "1c02134c-ec9f-4090-820e-8ba7ae4a8c2b",
+    "name": "Bat Colony",
+    "mana_cost": "{2}{W}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.bat",
+              "count": {"value": "ManaSpentToCast", "from": {"subtype": "Cave"}}
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Cave"}}
+            }
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters, create a 1/1 black Bat creature token with flying for each mana from a Cave spent to cast it.\nWhenever a Cave you control enters, put a +1/+1 counter on target creature you control."
+  },
+  {
     "key": "lci.bitter_triumph",
     "scryfall_id": "05bdd22c-3e11-4c29-bdfa-d3dfc0e90a9f",
     "name": "Bitter Triumph",
@@ -134,6 +183,42 @@
       }
     ],
     "text_box": "As an additional cost to cast this spell, discard a card or pay 3 life.\nDestroy target creature or planeswalker."
+  },
+  {
+    "key": "lci.bloodthorn_flail",
+    "scryfall_id": "db38babd-57e8-4e59-9701-11a0682baa77",
+    "name": "Bloodthorn Flail",
+    "mana_cost": "{B}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "activated_abilities": [
+      {
+        "costs": [{"AnyOf": [{"Mana": "{3}"}, "Discard"]}],
+        "equip": true,
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Equipped creature gets +2/+1.\nEquip—Pay {3} or discard a card."
   },
   {
     "key": "lci.bonehoard_dracosaur",
@@ -192,6 +277,111 @@
       }
     ],
     "text_box": "Flying, first strike\nAt the beginning of your upkeep, exile the top two cards of your library. You may play them this turn. If you exiled a land card this way, create a 3/1 red Dinosaur creature token. If you exiled a nonland card this way, create a Treasure token."
+  },
+  {
+    "key": "lci.braided_net",
+    "scryfall_id": "68a6ede0-6d57-4e29-9e3b-3569ab7f0bcd",
+    "name": "Braided Net",
+    "mana_cost": "{2}{U}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "RemoveCounters", "from": "This", "kind": "net", "count": 1}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "source_relation": "Other",
+                "none_of": [{"card_type": "Land"}]
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {"effect": "Tap", "what": "Target"},
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"Restriction": "CantActivateAbilities"},
+                "duration": "WhileAffectedTapped"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Exiled"},
+          {
+            "cost": "Exile",
+            "what": {
+              "select": "Each",
+              "clause": {
+                "any_clause_of": [
+                  {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "source_relation": "Other",
+                    "card_type": "Artifact"
+                  },
+                  {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Artifact"}
+                ]
+              }
+            }
+          }
+        ],
+        "mana_cost": "{1}{U}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Move",
+            "what": "This",
+            "to": "Battlefield",
+            "transformed": true,
+            "under": "Owner"
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "net", "count": 3}
+    ],
+    "text_box": "This artifact enters with three net counters on it.\n{T}, Remove a net counter from this artifact: Tap another target nonland permanent. Its activated abilities can't be activated for as long as it remains tapped.\nCraft with artifact {1}{U} ({1}{U}, Exile this artifact, Exile another artifact you control or an artifact card from your graveyard: Return this card transformed under its owner's control. Craft only as a sorcery.)",
+    "back_face": {
+      "name": "Braided Quipu",
+      "color_override": ["Blue"],
+      "types": ["Artifact"],
+      "activated_abilities": [
+        {
+          "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+          "mana_cost": "{3}{U}",
+          "effects": [
+            {
+              "effect": "DrawCards",
+              "count": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Artifact"
+                  }
+                }
+              }
+            },
+            {"effect": "Move", "library_end": {"FromTop": 3}, "what": "This", "to": "Library"}
+          ]
+        }
+      ],
+      "text_box": "{3}{U}, {T}: Draw a card for each artifact you control, then put this artifact into its owner's library third from the top."
+    }
   },
   {
     "key": "lci.brasss_tunnel_grinder",
@@ -319,6 +509,111 @@
     }
   },
   {
+    "key": "lci.buried_treasure",
+    "scryfall_id": "4c9c45b6-dedd-4481-a06a-c83ace2f18fa",
+    "name": "Buried Treasure",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "subtypes": ["Treasure"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{5}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "ExileUntil",
+            "player": "You",
+            "until": {"Card": {"none_of": [{"card_type": "Land"}], "max_mana_value": 5}},
+            "effects": [
+              {
+                "effect": "MayCast",
+                "from": {"Objects": "Selected"},
+                "mana_value": {"TotalAtMost": 5},
+                "cost": "WithoutPayingManaCost",
+                "if_none_cast": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+              },
+              {
+                "effect": "Move",
+                "library_end": "BottomRandom",
+                "what": "Unselected",
+                "to": "Library"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}, Sacrifice this artifact: Add one mana of any color.\n{5}, Exile this card from your graveyard: Discover 5. Activate only as a sorcery. (Exile cards from the top of your library until you exile a nonland card with mana value 5 or less. Cast it without paying its mana cost or put it into your hand. Put the rest on the bottom in a random order.)"
+  },
+  {
+    "key": "lci.canonized_in_blood",
+    "scryfall_id": "384b6892-5dfc-4607-b511-cf83544a9357",
+    "name": "Canonized in Blood",
+    "mana_cost": "{1}{B}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "You", "count": "Descended"},
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{5}{B}{B}",
+        "effects": [
+          {"effect": "CreateToken", "token": "token.vampire_demon_4_3_wb_flying", "count": 1}
+        ]
+      }
+    ],
+    "text_box": "At the beginning of your end step, if you descended this turn, put a +1/+1 counter on target creature you control. (You descended if a permanent card was put into your graveyard from anywhere.)\n{5}{B}{B}, Sacrifice this enchantment: Create a 4/3 white and black Vampire Demon creature token with flying."
+  },
+  {
     "key": "lci.captivating_cave",
     "scryfall_id": "1d1a645e-85c7-4044-b817-6e24744d245e",
     "name": "Captivating Cave",
@@ -365,6 +660,39 @@
     ],
     "mana_abilities": [{"mana": "{C}"}],
     "text_box": "{T}: Add {C}.\n{1}, {T}: Add one mana of any color.\n{4}, {T}, Sacrifice this land: Put two +1/+1 counters on target creature. Activate only as a sorcery."
+  },
+  {
+    "key": "lci.careening_mine_cart",
+    "scryfall_id": "5a96d8ae-200a-40be-95a8-72b53638a090",
+    "name": "Careening Mine Cart",
+    "mana_cost": "{3}",
+    "types": ["Artifact"],
+    "subtypes": ["Vehicle"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "TapPower", "power": 1, "toward": "Crew"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever this Vehicle attacks, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)"
   },
   {
     "key": "lci.cavernous_maw",
@@ -474,6 +802,92 @@
     "text_box": "Spells you control can't be countered.\nAt the beginning of your end step, discover 5. (Exile cards from the top of your library until you exile a nonland card with mana value 5 or less. Cast it without paying its mana cost or put it into your hand. Put the rest on the bottom in a random order.)"
   },
   {
+    "key": "lci.clay_fired_bricks",
+    "scryfall_id": "8aece300-656b-4e0d-a45f-aa7feaff0a4e",
+    "name": "Clay-Fired Bricks",
+    "mana_cost": "{1}{W}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {"supertype": "basic", "subtype": "Plains"},
+              "max": 1,
+              "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+              "if_declined": ["ShuffleLibrary"]
+            },
+            {"effect": "GainLife", "amount": 2}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Exiled"},
+          {
+            "cost": "Exile",
+            "what": {
+              "select": "Each",
+              "clause": {
+                "any_clause_of": [
+                  {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "source_relation": "Other",
+                    "card_type": "Artifact"
+                  },
+                  {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Artifact"}
+                ]
+              }
+            }
+          }
+        ],
+        "mana_cost": "{5}{W}{W}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Move",
+            "what": "This",
+            "to": "Battlefield",
+            "transformed": true,
+            "under": "Owner"
+          }
+        ]
+      }
+    ],
+    "text_box": "When this artifact enters, search your library for a basic Plains card, reveal it, put it into your hand, then shuffle. You gain 2 life.\nCraft with artifact {5}{W}{W} ({5}{W}{W}, Exile this artifact, Exile another artifact you control or an artifact card from your graveyard: Return this card transformed under its owner's control. Craft only as a sorcery.)",
+    "back_face": {
+      "name": "Cosmium Kiln",
+      "color_override": ["White"],
+      "types": ["Artifact"],
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+            "program": [
+              {"effect": "CreateToken", "token": "token.gnome_1_1_c_artifact", "count": 2}
+            ]
+          }
+        }
+      ],
+      "statics": [
+        {
+          "static": "Continuous",
+          "scope": {
+            "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+          },
+          "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+        }
+      ],
+      "text_box": "When this artifact enters, create two 1/1 colorless Gnome artifact creature tokens.\nCreatures you control get +1/+1."
+    }
+  },
+  {
     "key": "lci.confounding_riddle",
     "scryfall_id": "f2ae23db-c391-402c-9568-65447cada66e",
     "name": "Confounding Riddle",
@@ -507,6 +921,156 @@
       }
     },
     "text_box": "Choose one —\n• Look at the top four cards of your library. Put one of them into your hand and the rest into your graveyard.\n• Counter target spell unless its controller pays {4}."
+  },
+  {
+    "key": "lci.contested_game_ball",
+    "scryfall_id": "71cb7776-a6af-4efb-b536-6b9b4f3d3874",
+    "name": "Contested Game Ball",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": {"Matching": {"predicate": {"card_type": "Creature"}}},
+            "to": "You",
+            "per": "Batch"
+          },
+          "program": [
+            {
+              "effect": "GainControl",
+              "player": "TriggeringController",
+              "what": "This",
+              "duration": "Indefinite"
+            },
+            {"effect": "Untap", "what": "This"}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{2}",
+        "effects": [
+          {"effect": "DrawCards", "count": 1},
+          {"effect": "PutCounters", "on": "This", "kind": "point", "amount": 1},
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "Property", "of": "This", "property": {"Counters": "point"}},
+              "op": "Ge",
+              "right": 5
+            },
+            "then": [
+              {"effect": "Sacrifice", "what": "This"},
+              {"effect": "CreateToken", "token": "token.treasure", "count": 1}
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever you're dealt combat damage, the attacking player gains control of this artifact and untaps it.\n{2}, {T}: Draw a card and put a point counter on this artifact. Then if it has five or more point counters on it, sacrifice it and create a Treasure token."
+  },
+  {
+    "key": "lci.corpses_of_the_lost",
+    "scryfall_id": "5f661095-3645-4e44-ac39-752e417c2174",
+    "name": "Corpses of the Lost",
+    "mana_cost": "{2}{B}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "CreateToken", "token": "token.skeleton_pirate_2_2_b", "count": 1}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "You", "count": "Descended"},
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Life": 1},
+              "if_paid": [{"effect": "Move", "what": "This", "to": "Hand"}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Skeleton"}}
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 0}}, {"AddKeywords": ["haste"]}]
+      }
+    ],
+    "text_box": "Skeletons you control get +1/+0 and have haste.\nWhen this enchantment enters, create a 2/2 black Skeleton Pirate creature token.\nAt the beginning of your end step, if you descended this turn, you may pay 1 life. If you do, return this enchantment to its owner's hand. (You descended if a permanent card was put into your graveyard from anywhere.)"
+  },
+  {
+    "key": "lci.deconstruction_hammer",
+    "scryfall_id": "0c7ba382-18c4-4833-b3d2-bd469ae2ad77",
+    "name": "Deconstruction Hammer",
+    "mana_cost": "{W}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{1}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      },
+      {
+        "static": "AttachedHas",
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "Grantor", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{3}",
+        "effects": [
+          {
+            "effect": "Destroy",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Artifact", "Enchantment"]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Equipped creature gets +1/+1 and has \"{3}, {T}, Sacrifice Deconstruction Hammer: Destroy target artifact or enchantment.\"\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)"
   },
   {
     "key": "lci.deep_cavern_bat",
@@ -579,6 +1143,341 @@
       }
     ],
     "text_box": "Whenever one or more nontoken Merfolk you control become tapped, create a 1/1 blue Merfolk creature token with hexproof."
+  },
+  {
+    "key": "lci.diamond_pick_axe",
+    "scryfall_id": "4ae30fa7-3d1d-417f-80d7-a668236cb2c1",
+    "name": "Diamond Pick-Axe",
+    "mana_cost": "{R}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "keywords": ["indestructible"],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 1, "toughness": 1}},
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "Attacks",
+                  "subject": "This",
+                  "per": "Object",
+                  "attackers": "Any"
+                },
+                "program": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Indestructible (Effects that say \"destroy\" don't destroy this Equipment.)\nEquipped creature gets +1/+1 and has \"Whenever this creature attacks, create a Treasure token.\" (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")\nEquip {2}"
+  },
+  {
+    "key": "lci.dire_flail",
+    "scryfall_id": "0d2d98ae-fe02-4a86-9e80-7b95e08de21c",
+    "name": "Dire Flail",
+    "mana_cost": "{R}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{1}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Exiled"},
+          {
+            "cost": "Exile",
+            "what": {
+              "select": "Each",
+              "clause": {
+                "any_clause_of": [
+                  {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "source_relation": "Other",
+                    "card_type": "Artifact"
+                  },
+                  {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Artifact"}
+                ]
+              }
+            }
+          }
+        ],
+        "mana_cost": "{3}{R}{R}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Move",
+            "what": "This",
+            "to": "Battlefield",
+            "transformed": true,
+            "under": "Owner"
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 0}}]
+      }
+    ],
+    "text_box": "Equipped creature gets +2/+0.\nEquip {1}\nCraft with artifact {3}{R}{R} ({3}{R}{R}, Exile this artifact, Exile another artifact you control or an artifact card from your graveyard: Return this card transformed under its owner's control. Craft only as a sorcery.)",
+    "back_face": {
+      "name": "Dire Blunderbuss",
+      "color_override": ["Red"],
+      "types": ["Artifact"],
+      "subtypes": ["Equipment"],
+      "activated_abilities": [
+        {
+          "equip": true,
+          "mana_cost": "{1}",
+          "restrictions": {"sorcery_timing": true},
+          "effects": [
+            {
+              "effect": "Attach",
+              "attachment": "This",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            }
+          ]
+        }
+      ],
+      "statics": [
+        {
+          "static": "Continuous",
+          "scope": "Attached",
+          "modifications": [
+            {"ModifyPt": {"power": 3, "toughness": 0}},
+            {
+              "GrantTriggered": {
+                "Triggered": {
+                  "condition": {
+                    "when": "Attacks",
+                    "subject": "This",
+                    "per": "Object",
+                    "attackers": "Any"
+                  },
+                  "program": [
+                    {
+                      "effect": "May",
+                      "effects": [
+                        {
+                          "effect": "Sacrifice",
+                          "what": {
+                            "select": "Chosen",
+                            "clause": {
+                              "zones": ["Battlefield"],
+                              "whose": {"controlled_by": "You"},
+                              "source_relation": "OtherThanGrantor",
+                              "card_type": "Artifact"
+                            }
+                          }
+                        },
+                        {
+                          "effect": "If",
+                          "condition": "Moved",
+                          "then": [
+                            {
+                              "effect": "WhenYouDo",
+                              "program": [
+                                {
+                                  "effect": "DealDamage",
+                                  "amount": {
+                                    "value": "Property",
+                                    "of": "This",
+                                    "property": "Power"
+                                  },
+                                  "what": {
+                                    "select": "Target",
+                                    "zones": ["Battlefield"],
+                                    "card_type": "Creature"
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "text_box": "Equipped creature gets +3/+0 and has \"Whenever this creature attacks, you may sacrifice an artifact other than Dire Blunderbuss. When you do, this creature deals damage equal to its power to target creature.\"\nEquip {1}"
+    }
+  },
+  {
+    "key": "lci.dowsing_device",
+    "scryfall_id": "3d715e9f-223d-462e-8ce3-eebbaf1cd021",
+    "name": "Dowsing Device",
+    "mana_cost": "{1}{R}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "ThisOr": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"card_type": "Artifact"},
+                  "another": true
+                }
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddKeywords": ["haste"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            },
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Artifact"
+                    }
+                  }
+                },
+                "op": "Ge",
+                "right": 4
+              },
+              "then": [{"effect": "Transform", "what": "This"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this artifact or another artifact you control enters, up to one target creature you control gets +1/+0 and gains haste until end of turn. Then transform this artifact if you control four or more artifacts.",
+    "back_face": {
+      "name": "Geode Grotto",
+      "types": ["Land"],
+      "subtypes": ["Cave"],
+      "activated_abilities": [
+        {
+          "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+          "mana_cost": "{2}{R}",
+          "restrictions": {"sorcery_timing": true},
+          "effects": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddKeywords": ["haste"]},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {
+                    "ModifyPt": {
+                      "power": {
+                        "value": "Objects",
+                        "of": {
+                          "select": "Each",
+                          "clause": {
+                            "zones": ["Battlefield"],
+                            "whose": {"controlled_by": "You"},
+                            "card_type": "Artifact"
+                          }
+                        }
+                      },
+                      "toughness": 0
+                    }
+                  },
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "mana_abilities": [{"mana": "{R}"}],
+      "text_box": "(Transforms from Dowsing Device.)\n{T}: Add {R}.\n{2}{R}, {T}: Until end of turn, target creature gains haste and gets +X/+0, where X is the number of artifacts you control. Activate only as a sorcery."
+    }
   },
   {
     "key": "lci.dreadmaws_ire",
@@ -776,6 +1675,120 @@
     "text_box": "Enchant creature you control\nWhen this Aura enters, discover 3. (Exile cards from the top of your library until you exile a nonland card with mana value 3 or less. Cast it without paying its mana cost or put it into your hand. Put the rest on the bottom in a random order.)\nEnchanted creature gets +1/+1 and has trample."
   },
   {
+    "key": "lci.explorers_cache",
+    "scryfall_id": "86b36214-9c7e-4a24-93d4-17b2d00cbc51",
+    "name": "Explorer's Cache",
+    "mana_cost": "{1}{G}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"with_counter": "plus_one_plus_one", "card_type": "Creature"}
+              }
+            }
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "MoveCounters",
+                "from": "This",
+                "to": "Target",
+                "kind": "plus_one_plus_one",
+                "count": 1
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": 2}
+    ],
+    "text_box": "This artifact enters with two +1/+1 counters on it.\nWhenever a creature you control with a +1/+1 counter on it dies, put a +1/+1 counter on this artifact.\n{T}: Move a +1/+1 counter from this artifact onto target creature. Activate only as a sorcery."
+  },
+  {
+    "key": "lci.fabrication_foundry",
+    "scryfall_id": "323a05ee-8296-41c0-94ab-00913d9d84f1",
+    "name": "Fabrication Foundry",
+    "mana_cost": "{1}{W}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddMana",
+            "mana": {
+              "mana": "",
+              "classes": [
+                [
+                  {
+                    "restriction": {
+                      "Only": [
+                        {"Spell": {"card_type": "Artifact"}},
+                        {"Activated": {"source": {"card_type": "Artifact"}}}
+                      ]
+                    }
+                  },
+                  "{W}"
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "ExileTotalManaValueX", "predicate": {"card_type": "Artifact"}, "another": true}
+        ],
+        "mana_cost": "{2}{W}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_type": "Artifact"
+              },
+              "min": 1,
+              "max": 1,
+              "max_mana_value": "X"
+            },
+            "effects": [{"effect": "Move", "what": "Targets", "to": "Battlefield"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Add {W}. Spend this mana only to cast an artifact spell or activate an ability of an artifact source.\n{2}{W}, {T}, Exile one or more other artifacts you control with total mana value X: Return target artifact card with mana value X or less from your graveyard to the battlefield. Activate only as a sorcery."
+  },
+  {
     "key": "lci.forgotten_monument",
     "scryfall_id": "de8c1c02-e533-46b2-a3eb-91dff561854b",
     "name": "Forgotten Monument",
@@ -878,6 +1891,56 @@
       }
     ],
     "text_box": "Destroy target creature, enchantment, or planeswalker. Its controller creates two Map tokens. (They're artifacts with \"{1}, {T}, Sacrifice this token: Target creature you control explores. Activate only as a sorcery.\")"
+  },
+  {
+    "key": "lci.glowcap_lantern",
+    "scryfall_id": "bafde87c-743d-4307-93e0-fbd30f5d92f6",
+    "name": "Glowcap Lantern",
+    "mana_cost": "{G}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"GrantStatic": "LookAtLibraryTop"},
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "Attacks",
+                  "subject": "This",
+                  "per": "Object",
+                  "attackers": "Any"
+                },
+                "program": [{"effect": "Explore", "what": "This"}]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Equipped creature has \"You may look at the top card of your library any time\" and \"Whenever this creature attacks, it explores.\" (Reveal the top card of your library. Put that card into your hand if it's a land. Otherwise, put a +1/+1 counter on that creature, then put the card back or put it into your graveyard.)\nEquip {2}"
   },
   {
     "key": "lci.grasping_shadows",
@@ -1342,6 +2405,171 @@
     }
   },
   {
+    "key": "lci.hunters_blowgun",
+    "scryfall_id": "3348abe7-6aa3-47f7-8203-a15f75007e33",
+    "name": "Hunter's Blowgun",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      },
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "condition": "YourTurn",
+        "modifications": [{"AddKeywords": ["deathtouch"]}]
+      },
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "condition": {"Not": "YourTurn"},
+        "modifications": [{"AddKeywords": ["reach"]}]
+      }
+    ],
+    "text_box": "Equipped creature gets +1/+1.\nEquipped creature has deathtouch during your turn. Otherwise, it has reach.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)"
+  },
+  {
+    "key": "lci.idol_of_the_deep_king",
+    "scryfall_id": "d1d8d8ef-c8b2-4e7c-89e4-b381dff20584",
+    "name": "Idol of the Deep King",
+    "mana_cost": "{2}{R}",
+    "types": ["Artifact"],
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": 2,
+              "what": {
+                "select": "Target",
+                "players": "AnyPlayer",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker", "Battle"]
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Exiled"},
+          {
+            "cost": "Exile",
+            "what": {
+              "select": "Each",
+              "clause": {
+                "any_clause_of": [
+                  {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "source_relation": "Other",
+                    "card_type": "Artifact"
+                  },
+                  {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Artifact"}
+                ]
+              }
+            }
+          }
+        ],
+        "mana_cost": "{2}{R}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Move",
+            "what": "This",
+            "to": "Battlefield",
+            "transformed": true,
+            "under": "Owner"
+          }
+        ]
+      }
+    ],
+    "text_box": "Flash\nWhen this artifact enters, it deals 2 damage to any target.\nCraft with artifact {2}{R} ({2}{R}, Exile this artifact, Exile another artifact you control or an artifact card from your graveyard: Return this card transformed under its owner's control. Craft only as a sorcery.)",
+    "back_face": {
+      "name": "Sovereign's Macuahuitl",
+      "color_override": ["Red"],
+      "types": ["Artifact"],
+      "subtypes": ["Equipment"],
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+            "program": [
+              {
+                "effect": "TargetClause",
+                "requirement": {
+                  "spec": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  },
+                  "min": 1,
+                  "max": 1
+                },
+                "effects": [{"effect": "Attach", "attachment": "This", "what": "Target"}]
+              }
+            ]
+          }
+        }
+      ],
+      "activated_abilities": [
+        {
+          "equip": true,
+          "mana_cost": "{2}",
+          "restrictions": {"sorcery_timing": true},
+          "effects": [
+            {
+              "effect": "Attach",
+              "attachment": "This",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            }
+          ]
+        }
+      ],
+      "statics": [
+        {
+          "static": "Continuous",
+          "scope": "Attached",
+          "modifications": [{"ModifyPt": {"power": 2, "toughness": 0}}]
+        }
+      ],
+      "text_box": "When this Equipment enters, attach it to target creature you control.\nEquipped creature gets +2/+0.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)"
+    }
+  },
+  {
     "key": "lci.inti_seneschal_of_the_sun",
     "scryfall_id": "fa7a55aa-ae61-4933-b7a4-dcc55dac6fcd",
     "name": "Inti, Seneschal of the Sun",
@@ -1588,6 +2816,217 @@
     "text_box": "Your opponents can't cast spells during your turn.\nWhenever one or more creatures you control each with power greater than its base power deals combat damage to a player, draw a card."
   },
   {
+    "key": "lci.lodestone_needle",
+    "scryfall_id": "dedd7a22-92e2-41fd-aa80-944c69653a5e",
+    "name": "Lodestone Needle",
+    "mana_cost": "{1}{U}",
+    "types": ["Artifact"],
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Creature"]},
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Tap", "what": "Target"},
+                {"effect": "PutCounters", "on": "Target", "kind": "stun", "amount": 2}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Exiled"},
+          {
+            "cost": "Exile",
+            "what": {
+              "select": "Each",
+              "clause": {
+                "any_clause_of": [
+                  {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "source_relation": "Other",
+                    "card_type": "Artifact"
+                  },
+                  {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Artifact"}
+                ]
+              }
+            }
+          }
+        ],
+        "mana_cost": "{2}{U}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Move",
+            "what": "This",
+            "to": "Battlefield",
+            "transformed": true,
+            "under": "Owner"
+          }
+        ]
+      }
+    ],
+    "text_box": "Flash\nWhen this artifact enters, tap up to one target artifact or creature and put two stun counters on it.\nCraft with artifact {2}{U} ({2}{U}, Exile this artifact, Exile another artifact you control or an artifact card from your graveyard: Return this card transformed under its owner's control. Craft only as a sorcery.)",
+    "back_face": {
+      "name": "Guidestone Compass",
+      "color_override": ["Blue"],
+      "types": ["Artifact"],
+      "activated_abilities": [
+        {
+          "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+          "mana_cost": "{1}",
+          "restrictions": {"sorcery_timing": true},
+          "effects": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Explore", "what": "Target"}]
+            }
+          ]
+        }
+      ],
+      "text_box": "{1}, {T}: Target creature you control explores. Activate only as a sorcery."
+    }
+  },
+  {
+    "key": "lci.magmatic_galleon",
+    "scryfall_id": "4471a833-11b9-4146-a9c0-84a6896c94d8",
+    "name": "Magmatic Galleon",
+    "mana_cost": "{3}{R}{R}",
+    "types": ["Artifact"],
+    "subtypes": ["Vehicle"],
+    "power": 5,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "DealDamage", "amount": 5, "what": "Target"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "IsDealtDamage",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "Opponent"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "kind": "Noncombat",
+            "excess_only": true,
+            "per": "Batch"
+          },
+          "program": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "TapPower", "power": 2, "toward": "Crew"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "When this Vehicle enters, it deals 5 damage to target creature an opponent controls.\nWhenever one or more creatures your opponents control are dealt excess noncombat damage, create a Treasure token.\nCrew 2"
+  },
+  {
+    "key": "lci.malamet_scythe",
+    "scryfall_id": "df6776a4-cc01-46a3-90df-04e1e3ba513c",
+    "name": "Malamet Scythe",
+    "mana_cost": "{2}{G}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Attach",
+              "attachment": "This",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{4}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 2}}]
+      }
+    ],
+    "text_box": "Flash\nWhen this Equipment enters, attach it to target creature you control.\nEquipped creature gets +2/+2.\nEquip {4} ({4}: Attach to target creature you control. Equip only as a sorcery.)"
+  },
+  {
     "key": "lci.malcolm_alluring_scoundrel",
     "scryfall_id": "19d6834d-afa3-4747-a62d-0654f4d9729f",
     "name": "Malcolm, Alluring Scoundrel",
@@ -1632,6 +3071,85 @@
       }
     ],
     "text_box": "Flash\nFlying\nWhenever Malcolm deals combat damage to a player, put a chorus counter on it. Draw a card, then discard a card. If there are four or more chorus counters on Malcolm, you may cast the discarded card without paying its mana cost."
+  },
+  {
+    "key": "lci.masters_guide_mural",
+    "scryfall_id": "f7a41343-7cdb-49aa-a9d1-7460195355d8",
+    "name": "Master's Guide-Mural",
+    "mana_cost": "{3}{W}{U}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "CreateToken", "token": "token.golem_4_4_wu_artifact", "count": 1}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Exiled"},
+          {
+            "cost": "Exile",
+            "what": {
+              "select": "Each",
+              "clause": {
+                "any_clause_of": [
+                  {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "source_relation": "Other",
+                    "card_type": "Artifact"
+                  },
+                  {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Artifact"}
+                ]
+              }
+            }
+          }
+        ],
+        "mana_cost": "{4}{W}{W}{U}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Move",
+            "what": "This",
+            "to": "Battlefield",
+            "transformed": true,
+            "under": "Owner"
+          }
+        ]
+      }
+    ],
+    "text_box": "When this artifact enters, create a 4/4 white and blue Golem artifact creature token.\nCraft with artifact {4}{W}{W}{U} ({4}{W}{W}{U}, Exile this artifact, Exile another artifact you control or an artifact card from your graveyard: Return this card transformed under its owner's control. Craft only as a sorcery.)",
+    "back_face": {
+      "name": "Master's Manufactory",
+      "color_override": ["White", "Blue"],
+      "types": ["Artifact"],
+      "activated_abilities": [
+        {
+          "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+          "mana_cost": "{0}",
+          "restrictions": {
+            "condition": {
+              "if": "Compare",
+              "left": {
+                "value": "PermanentsEnteredThisTurn",
+                "predicate": {"card_type": "Artifact"}
+              },
+              "op": "Ge",
+              "right": 1
+            }
+          },
+          "effects": [
+            {"effect": "CreateToken", "token": "token.golem_4_4_wu_artifact", "count": 1}
+          ]
+        }
+      ],
+      "text_box": "{T}: Create a 4/4 white and blue Golem artifact creature token. Activate only if this artifact or another artifact entered the battlefield under your control this turn."
+    }
   },
   {
     "key": "lci.matzalantli_the_great_door",
@@ -1704,6 +3222,34 @@
       ],
       "text_box": "(Transforms from Matzalantli.)\nFathomless descent — {T}: Add X mana of any one color, where X is the number of permanent cards in your graveyard."
     }
+  },
+  {
+    "key": "lci.mephitic_draught",
+    "scryfall_id": "adcae196-dbcc-44d5-b700-c57b0b646483",
+    "name": "Mephitic Draught",
+    "mana_cost": "{1}{B}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "DrawCards", "count": 1},
+            {"effect": "LoseLife", "player": "You", "amount": 1}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {"effect": "DrawCards", "count": 1},
+            {"effect": "LoseLife", "player": "You", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "When this artifact enters or is put into a graveyard from the battlefield, you draw a card and you lose 1 life."
   },
   {
     "key": "lci.might_of_the_ancestors",
@@ -1851,6 +3397,35 @@
     }
   },
   {
+    "key": "lci.orazca_puzzle_door",
+    "scryfall_id": "27acf726-52f5-493d-8678-c12485f67747",
+    "name": "Orazca Puzzle-Door",
+    "mana_cost": "{U}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"LibraryTop": 2},
+            "min": 1,
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+              {"effect": "Move", "what": "Unselected", "to": "Graveyard"}
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{1}, {T}, Sacrifice this artifact: Look at the top two cards of your library. Put one of those cards into your hand and the other into your graveyard."
+  },
+  {
     "key": "lci.petrify",
     "scryfall_id": "bbc5f28f-6361-455f-ac82-260a70e59316",
     "name": "Petrify",
@@ -1873,6 +3448,74 @@
       {"static": "Restriction", "scope": "Attached", "kind": "CantActivateAbilities"}
     ],
     "text_box": "Enchant artifact or creature\nEnchanted permanent can't attack or block, and its activated abilities can't be activated."
+  },
+  {
+    "key": "lci.pirate_hat",
+    "scryfall_id": "9d11e3d4-769d-47aa-8d3a-ce1ac60b68b8",
+    "name": "Pirate Hat",
+    "mana_cost": "{1}{U}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{1}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature",
+              "subtype": "Pirate"
+            }
+          }
+        ]
+      },
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 1, "toughness": 1}},
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "Attacks",
+                  "subject": "This",
+                  "per": "Object",
+                  "attackers": "Any"
+                },
+                "program": [{"effect": "DrawCards", "count": 1}, {"effect": "Discard"}]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Equipped creature gets +1/+1 and has \"Whenever this creature attacks, draw a card, then discard a card.\"\nEquip Pirate {1}\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)"
   },
   {
     "key": "lci.pit_of_offerings",
@@ -2563,6 +4206,46 @@
     "text_box": "Ward {2}\nAs this creature enters, choose a creature type.\nThis creature is the chosen type in addition to its other types.\nIf a triggered ability of another creature you control of the chosen type triggers, it triggers an additional time."
   },
   {
+    "key": "lci.runaway_boulder",
+    "scryfall_id": "06d47a3b-dc66-48d8-981b-dde0ccc34ad5",
+    "name": "Runaway Boulder",
+    "mana_cost": "{6}",
+    "types": ["Artifact"],
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "DealDamage", "amount": 6, "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{2}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "Flash\nWhen this artifact enters, it deals 6 damage to target creature an opponent controls.\nCycling {2} ({2}, Discard this card: Draw a card.)"
+  },
+  {
     "key": "lci.sanguine_evangelist",
     "scryfall_id": "269ddd84-fdc4-4c94-b183-32ecec56967c",
     "name": "Sanguine Evangelist",
@@ -2845,6 +4528,115 @@
     "text_box": "When this enchantment enters, draw a card, then you may put a land card from your hand onto the battlefield. If you put a Cave onto the battlefield this way, you gain 4 life.\nLands you control enter untapped."
   },
   {
+    "key": "lci.spring_loaded_sawblades",
+    "scryfall_id": "24417388-f2bb-4783-bdce-264774531838",
+    "name": "Spring-Loaded Sawblades",
+    "mana_cost": "{1}{W}",
+    "types": ["Artifact"],
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "tapped": true,
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "DealDamage", "amount": 5, "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Exiled"},
+          {
+            "cost": "Exile",
+            "what": {
+              "select": "Each",
+              "clause": {
+                "any_clause_of": [
+                  {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "source_relation": "Other",
+                    "card_type": "Artifact"
+                  },
+                  {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Artifact"}
+                ]
+              }
+            }
+          }
+        ],
+        "mana_cost": "{3}{W}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Move",
+            "what": "This",
+            "to": "Battlefield",
+            "transformed": true,
+            "under": "Owner"
+          }
+        ]
+      }
+    ],
+    "text_box": "Flash\nWhen this artifact enters, it deals 5 damage to target tapped creature an opponent controls.\nCraft with artifact {3}{W} ({3}{W}, Exile this artifact, Exile another artifact you control or an artifact card from your graveyard: Return this card transformed under its owner's control. Craft only as a sorcery.)",
+    "back_face": {
+      "name": "Bladewheel Chariot",
+      "color_override": ["White"],
+      "types": ["Artifact"],
+      "subtypes": ["Vehicle"],
+      "power": 5,
+      "toughness": 5,
+      "activated_abilities": [
+        {
+          "costs": [
+            {
+              "Tap": [
+                {"predicate": {"card_type": "Artifact"}, "count": 2, "another": true},
+                "Printed"
+              ]
+            }
+          ],
+          "mana_cost": "{0}",
+          "effects": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": "BecomeCreature",
+              "duration": "EndOfTurn"
+            }
+          ]
+        },
+        {
+          "costs": [{"cost": "TapPower", "power": 1, "toward": "Crew"}],
+          "mana_cost": "{0}",
+          "effects": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": "BecomeCreature",
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      ],
+      "text_box": "Tap two other untapped artifacts you control: This Vehicle becomes an artifact creature until end of turn.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)"
+    }
+  },
+  {
     "key": "lci.spyglass_siren",
     "scryfall_id": "24643b00-9062-42bd-9ecd-f6990ddbca91",
     "name": "Spyglass Siren",
@@ -2932,6 +4724,131 @@
     "text_box": "Menace\nAt the beginning of your end step, if you descended this turn, put a +1/+1 counter on this creature. (You descended if a permanent card was put into your graveyard from anywhere.)\n{2}{B}, Sacrifice this creature: Target creature gets -X/-X until end of turn, where X is this creature's power."
   },
   {
+    "key": "lci.subterranean_schooner",
+    "scryfall_id": "2c87307e-59f0-4747-b0d2-e8b65f4b260e",
+    "name": "Subterranean Schooner",
+    "mana_cost": "{1}{U}",
+    "types": ["Artifact"],
+    "subtypes": ["Vehicle"],
+    "power": 3,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "card_type": "Creature",
+                  "crewed_source_this_turn": true
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Explore", "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "TapPower", "power": 1, "toward": "Crew"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever this Vehicle attacks, target creature that crewed it this turn explores. (Reveal the top card of your library. Put that card into your hand if it's a land. Otherwise, put a +1/+1 counter on that creature, then put the card back or put it into your graveyard.)\nCrew 1"
+  },
+  {
+    "key": "lci.sunfire_torch",
+    "scryfall_id": "bb040fc7-f728-4482-92af-9a320c03bb54",
+    "name": "Sunfire Torch",
+    "mana_cost": "{R}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{1}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 1, "toughness": 0}},
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "Attacks",
+                  "subject": "This",
+                  "per": "Object",
+                  "attackers": "Any"
+                },
+                "program": [
+                  {
+                    "effect": "May",
+                    "effects": [
+                      {"effect": "Sacrifice", "what": "Grantor"},
+                      {
+                        "effect": "If",
+                        "condition": "Moved",
+                        "then": [
+                          {
+                            "effect": "WhenYouDo",
+                            "program": [
+                              {
+                                "effect": "DealDamage",
+                                "amount": 2,
+                                "what": {
+                                  "select": "Target",
+                                  "players": "AnyPlayer",
+                                  "zones": ["Battlefield"],
+                                  "card_types_any": ["Creature", "Planeswalker", "Battle"]
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Equipped creature gets +1/+0 and has \"Whenever this creature attacks, you may sacrifice Sunfire Torch. When you do, this creature deals 2 damage to any target.\"\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)"
+  },
+  {
     "key": "lci.sunken_citadel",
     "scryfall_id": "3e1c9b1a-e306-47bb-9f68-2083660319c0",
     "name": "Sunken Citadel",
@@ -2961,6 +4878,79 @@
       {"replace": "AsEntersChoose", "kind": "Color"}
     ],
     "text_box": "This land enters tapped. As it enters, choose a color.\n{T}: Add one mana of the chosen color.\n{T}: Add two mana of the chosen color. Spend this mana only to activate abilities of land sources."
+  },
+  {
+    "key": "lci.swashbucklers_whip",
+    "scryfall_id": "24a85c52-e5b5-4d65-931c-eacc0cf0fb31",
+    "name": "Swashbuckler's Whip",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{1}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {"static": "Continuous", "scope": "Attached", "modifications": [{"AddKeywords": ["reach"]}]},
+      {
+        "static": "AttachedHas",
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "Tap",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Artifact", "Creature"]
+            }
+          }
+        ]
+      },
+      {
+        "static": "AttachedHas",
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{8}",
+        "effects": [
+          {
+            "effect": "ExileUntil",
+            "player": "You",
+            "until": {"Card": {"none_of": [{"card_type": "Land"}], "max_mana_value": 10}},
+            "effects": [
+              {
+                "effect": "MayCast",
+                "from": {"Objects": "Selected"},
+                "mana_value": {"TotalAtMost": 10},
+                "cost": "WithoutPayingManaCost",
+                "if_none_cast": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+              },
+              {
+                "effect": "Move",
+                "library_end": "BottomRandom",
+                "what": "Unselected",
+                "to": "Library"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Equipped creature has reach, \"{2}, {T}: Tap target artifact or creature,\" and \"{8}, {T}: Discover 10.\" (Exile cards from the top of your library until you exile a nonland card with mana value 10 or less. Cast it without paying its mana cost or put it into your hand. Put the rest on the bottom in a random order.)\nEquip {1}"
   },
   {
     "key": "lci.tarrians_journal",
@@ -3510,6 +5500,29 @@
     }
   },
   {
+    "key": "lci.tinkers_tote",
+    "scryfall_id": "8321857e-7977-46dd-8357-d732312e5261",
+    "name": "Tinker's Tote",
+    "mana_cost": "{2}{W}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.gnome_1_1_c_artifact", "count": 2}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{W}",
+        "effects": [{"effect": "GainLife", "amount": 3}]
+      }
+    ],
+    "text_box": "When this artifact enters, create two 1/1 colorless Gnome artifact creature tokens.\n{W}, Sacrifice this artifact: You gain 3 life."
+  },
+  {
     "key": "lci.tishanas_tidebinder",
     "scryfall_id": "604e2bfc-655d-4d3e-98aa-374780ca4016",
     "name": "Tishana's Tidebinder",
@@ -3546,6 +5559,96 @@
       }
     ],
     "text_box": "Flash\nWhen this creature enters, counter up to one target activated or triggered ability. If an ability of an artifact, creature, or planeswalker is countered this way, that permanent loses all abilities for as long as this creature remains on the battlefield. (Mana abilities can't be targeted.)"
+  },
+  {
+    "key": "lci.tithing_blade",
+    "scryfall_id": "dbaa9a2d-e9fd-4746-a26c-f99ae731f024",
+    "name": "Tithing Blade",
+    "mana_cost": "{1}{B}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "EachOpponent",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Creature"
+                    }
+                  },
+                  "predicate": {"card_type": "Creature"},
+                  "min": 1,
+                  "max": 1,
+                  "effects": [{"effect": "Sacrifice", "what": "Selected"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Exiled"},
+          {
+            "cost": "Exile",
+            "what": {
+              "select": "Each",
+              "clause": {
+                "any_clause_of": [
+                  {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "source_relation": "Other",
+                    "card_type": "Creature"
+                  },
+                  {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Creature"}
+                ]
+              }
+            }
+          }
+        ],
+        "mana_cost": "{4}{B}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Move",
+            "what": "This",
+            "to": "Battlefield",
+            "transformed": true,
+            "under": "Owner"
+          }
+        ]
+      }
+    ],
+    "text_box": "When this artifact enters, each opponent sacrifices a creature of their choice.\nCraft with creature {4}{B} ({4}{B}, Exile this artifact, Exile a creature you control or a creature card from your graveyard: Return this card transformed under its owner's control. Craft only as a sorcery.)",
+    "back_face": {
+      "name": "Consuming Sepulcher",
+      "color_override": ["Black"],
+      "types": ["Artifact"],
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+            "program": [
+              {"effect": "LoseLife", "player": "EachOpponent", "amount": 1},
+              {"effect": "GainLife", "amount": 1}
+            ]
+          }
+        }
+      ],
+      "text_box": "At the beginning of your upkeep, each opponent loses 1 life and you gain 1 life."
+    }
   },
   {
     "key": "lci.trumpeting_carnosaur",
@@ -3808,6 +5911,110 @@
       }
     ],
     "text_box": "As long as this creature has three or more counters on it, it has flying and vigilance.\nTap three untapped artifacts and/or creatures you control: Put a +1/+1 counter on this creature. Scry 1. Activate only as a sorcery."
+  },
+  {
+    "key": "lci.waterlogged_hulk",
+    "scryfall_id": "7ea89d3c-8d47-4bbb-9271-8cdfd9296e2f",
+    "name": "Waterlogged Hulk",
+    "mana_cost": "{U}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "MillCards", "count": 1}]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Exiled"},
+          {
+            "cost": "Exile",
+            "what": {
+              "select": "Each",
+              "clause": {
+                "any_clause_of": [
+                  {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "source_relation": "Other",
+                    "subtype": "Island"
+                  },
+                  {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "subtype": "Island"}
+                ]
+              }
+            }
+          }
+        ],
+        "mana_cost": "{3}{U}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Move",
+            "what": "This",
+            "to": "Battlefield",
+            "transformed": true,
+            "under": "Owner"
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Mill a card.\nCraft with Island {3}{U} ({3}{U}, Exile this artifact, Exile an Island you control or an Island card from your graveyard: Return this card transformed under its owner's control. Craft only as a sorcery.)",
+    "back_face": {
+      "name": "Watertight Gondola",
+      "color_override": ["Blue"],
+      "types": ["Artifact"],
+      "subtypes": ["Vehicle"],
+      "power": 4,
+      "toughness": 4,
+      "keywords": ["vigilance"],
+      "activated_abilities": [
+        {
+          "costs": [{"cost": "TapPower", "power": 1, "toward": "Crew"}],
+          "mana_cost": "{0}",
+          "effects": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": "BecomeCreature",
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      ],
+      "statics": [
+        {
+          "static": "Restriction",
+          "scope": "This",
+          "kind": "CantBeBlocked",
+          "unless": {
+            "Not": {
+              "if": "Compare",
+              "left": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Graveyard"],
+                    "whose": {"owned_by": "You"},
+                    "card_types_any": [
+                      "Artifact",
+                      "Battle",
+                      "Creature",
+                      "Enchantment",
+                      "Land",
+                      "Planeswalker"
+                    ]
+                  }
+                }
+              },
+              "op": "Ge",
+              "right": 8
+            }
+          }
+        }
+      ],
+      "text_box": "Vigilance\nDescend 8 — This Vehicle can't be blocked as long as there are eight or more permanent cards in your graveyard.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)"
+    }
   },
   {
     "key": "lci.zoetic_glyph",

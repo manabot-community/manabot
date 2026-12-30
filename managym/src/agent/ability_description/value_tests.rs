@@ -104,7 +104,7 @@ pub(crate) fn effect_value_witnesses(
         CountersMovedThisWay => CountersMovedThisWay, "the number of counters moved this way";
         CoinsHeads => CoinsHeads, "the number of coins that came up heads";
         DieResult => DieResult, "the result";
-        ManaSpentToCast { .. } => ManaSpentToCast { color: None }, "the amount of mana spent to cast it";
+        ManaSpentToCast { .. } => ManaSpentToCast { color: None, from: None }, "the amount of mana spent to cast it";
         StationAmount => StationAmount, "the tapped creature’s contribution to station";
         TurnHistory { .. } => EffectValue::this_turn_count(PlayerSelector::EachPlayer, TurnCount::CreaturesDied),
             "the number of creatures that died this turn";

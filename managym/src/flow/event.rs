@@ -31,6 +31,16 @@ impl From<ObjectEventRef> for crate::experience::ObjectRenderId {
     }
 }
 
+/// One permanent's total damage in a damage batch (CR 510.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DamagedPermanent {
+    pub object: ObjectId,
+    pub amount: i32,
+    pub combat: bool,
+    /// CR 120.4a.
+    pub excess: u32,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum EventSubject {
     Object(ObjectEventRef),
@@ -167,6 +177,10 @@ pub enum GameEvent {
         /// (CR 115.1, 115.9c), read while the spell is still on the stack.
         #[serde(skip)]
         only_target: bool,
+        /// Damage beyond the lethal amount, read before it was marked
+        /// (CR 120.4a); zero for a player and for a noncreature permanent.
+        #[serde(skip)]
+        excess: u32,
     },
     LifeChanged {
         player: PlayerId,
@@ -468,9 +482,12 @@ pub enum GameEvent {
     PermanentDealtDamage {
         object: ObjectId,
         amount: i32,
-        /// All of it was combat damage: one combat damage step's batch.
+        /// Every permanent dealt damage in the same batch, in order, and this
+        /// one's position, for "one or more" triggers (CR 603.2c).
         #[serde(skip)]
-        combat: bool,
+        batch: Arc<[DamagedPermanent]>,
+        #[serde(skip)]
+        index: usize,
     },
     /// A player played a land or cast a spell from exile; `exiled` is the
     /// card's exile appearance, which linked abilities name (CR 607.2a).

@@ -2888,6 +2888,7 @@ impl ActivatedAbilityDefinition {
                 cost,
                 PaymentCost::SacrificeX(_)
                     | PaymentCost::SacrificeManaValueX(_)
+                    | PaymentCost::ExileTotalManaValueX { .. }
                     | PaymentCost::TapX(_)
                     | PaymentCost::ExileFromGraveyardX { .. }
                     | PaymentCost::DiscardX
@@ -2902,6 +2903,15 @@ impl ActivatedAbilityDefinition {
         self.costs
             .iter()
             .any(|cost| matches!(cost, PaymentCost::SacrificeManaValueX(_)))
+    }
+
+    /// The permanents whose total mana value an announced X is, if the
+    /// ability exiles them (CR 107.1c): X is any sum a nonempty subset makes.
+    pub fn exile_total_mana_value_x(&self) -> Option<(&CardPredicate, bool)> {
+        self.costs.iter().find_map(|cost| match cost {
+            PaymentCost::ExileTotalManaValueX { predicate, another } => Some((predicate, *another)),
+            _ => None,
+        })
     }
 
     /// The permanents an announced X may tap, if the ability taps X.
@@ -2969,6 +2979,13 @@ impl ActivatedAbilityDefinition {
                         w.max_mana_value = Some(count);
                     });
                     *cost = PaymentCost::Sacrifice(sacrifice);
+                }
+                PaymentCost::ExileTotalManaValueX { predicate, another } => {
+                    *cost = PaymentCost::ExileTotalManaValue {
+                        predicate: predicate.clone(),
+                        another: *another,
+                        total: count,
+                    };
                 }
                 PaymentCost::TapX(tap) => {
                     let mut tap = tap.clone();
@@ -3361,18 +3378,19 @@ impl ActivatedAbilityDefinition {
         })
     }
 
-    /// Whether part of the cost is paid by the permanent that granted this
-    /// ability (exiling or tapping it), which the activation then names.
-    pub fn has_grantor_cost(&self) -> bool {
-        self.costs.iter().any(|cost| {
-            matches!(
-                cost,
-                PaymentCost::Object {
-                    what: ObjectSelector::Grantor,
-                    ..
-                }
-            )
+    /// Costs naming the permanent that granted this ability (CR 109.2).
+    pub fn grantor_costs(&self) -> impl Iterator<Item = How> + '_ {
+        self.costs.iter().filter_map(|cost| match cost {
+            PaymentCost::Object {
+                what: ObjectSelector::Grantor,
+                how,
+            } => Some(*how),
+            _ => None,
         })
+    }
+
+    pub fn has_grantor_cost(&self) -> bool {
+        self.grantor_costs().next().is_some()
     }
 
     /// Whether a cost does `how` to the object `what` names.
@@ -3418,17 +3436,6 @@ impl ActivatedAbilityDefinition {
     /// "Exert this permanent" (CR 701.43a): it skips its controller's next untap step.
     pub fn exerts_source(&self) -> bool {
         self.pays_with(&ObjectSelector::This, How::Exerted)
-    }
-
-    /// "Exile [the permanent granting this ability]".
-    pub fn exiles_grantor(&self) -> bool {
-        self.pays_with(&ObjectSelector::Grantor, How::Exiled)
-    }
-
-    /// "Tap [the permanent granting this ability]" (Fishing Pole); the
-    /// grantor must be untapped.
-    pub fn taps_grantor(&self) -> bool {
-        self.pays_with(&ObjectSelector::Grantor, How::Tapped)
     }
 
     /// Discard this card (cycling, CR 702.29); only hand abilities do.

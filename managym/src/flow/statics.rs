@@ -2303,6 +2303,7 @@ impl Game {
                 mana_spent: None,
                 colors: face.color_bits() | self.global_added_colors(),
                 attached: None,
+                grantor: None,
             });
         }
         let object = asker.object()?;
@@ -2388,9 +2389,16 @@ impl Game {
                     Asker::Frame(frame) => i32::from(frame.env.spent.total()),
                     _ => self.source_spent_to_cast(
                         object,
-                        &crate::state::ability::EffectValue::ManaSpentToCast { color: None },
+                        &crate::state::ability::EffectValue::ManaSpentToCast {
+                            color: None,
+                            from: None,
+                        },
                     ),
                 }),
+            grantor: match asker {
+                Asker::Frame(frame) => frame.env.grantor,
+                _ => None,
+            },
             attached: if predicate.reads(PredicateDomain::ATTACHMENT) {
                 match permanent {
                     Some(id) => self.live_permanent(id).attached_object(),
@@ -4456,17 +4464,26 @@ impl Game {
         })
     }
 
-    /// Whether an ability's "tap [its grantor]" cost can be paid: the
-    /// granting permanent is untapped. Summoning sickness doesn't matter
-    /// (CR 302.6). True for an ability without that cost.
-    pub(crate) fn can_tap_grantor(&self, ability: &EffectiveActivation) -> bool {
-        !ability.taps_grantor()
-            || ability
+    /// Tapping a grantor ignores summoning sickness (CR 302.6). Only its
+    /// controller can sacrifice it (CR 701.21a, 101.2).
+    pub(crate) fn can_pay_grantor(&self, player: PlayerId, ability: &EffectiveActivation) -> bool {
+        use crate::state::payment::How;
+        ability.grantor_costs().all(|how| {
+            let Some(id) = ability
                 .acquired
                 .and_then(|grant| grant.attachment)
                 .and_then(|grant| self.state.permanent_of(grant.grantor))
-                .and_then(|id| self.state.permanents[id].as_ref())
-                .is_some_and(|grantor| !grantor.tapped)
+            else {
+                return false;
+            };
+            let grantor = self.live_permanent(id);
+            match how {
+                How::Tapped => !grantor.tapped,
+                How::Sacrificed => grantor.controller == player && self.can_be_sacrificed(id),
+                How::Exiled => true,
+                _ => false,
+            }
+        })
     }
 
     /// Whether a static grants `id` payment of {T} costs as though it had
@@ -5046,6 +5063,47 @@ mod cache_tests {
         assert!(!game.state.permanents[soldier].as_ref().unwrap().phased_out);
         assert!(!game.doesnt_untap(soldier));
         assert_eq!(game.action_space().unwrap().kind, ActionSpaceKind::Modal);
+    }
+
+    #[test]
+    fn while_affected_tapped_never_starts_untapped_and_ends_on_untap() {
+        let mut game = opening_game();
+        let player = game.active_player();
+        let target = game.create_token("token.soldier", player).unwrap();
+        let object = game.permanent_object(target).unwrap();
+        let lock = |game: &mut Game| {
+            let affected = game.affected_permanent(target).unwrap();
+            game.record_continuous(
+                None,
+                None,
+                player,
+                [affected],
+                Modification::Restriction(Restriction::CantActivateAbilities),
+                EffectDuration::WhileAffectedTapped,
+            );
+            game.state
+                .effects
+                .iter()
+                .filter(|effect| effect.duration == EffectDuration::WhileAffectedTapped)
+                .count()
+        };
+        // CR 611.2b: an untapped permanent is never locked.
+        assert_eq!(lock(&mut game), 0);
+        game.tap_permanent(target, false, None);
+        assert_eq!(lock(&mut game), 1);
+        game.untap_permanent(target);
+        assert!(!game
+            .state
+            .effects
+            .iter()
+            .any(|effect| effect.affects_object(object)));
+        // Tapping it again does not bring the lock back.
+        game.tap_permanent(target, false, None);
+        assert!(!game
+            .state
+            .effects
+            .iter()
+            .any(|effect| effect.duration == EffectDuration::WhileAffectedTapped));
     }
 
     #[test]

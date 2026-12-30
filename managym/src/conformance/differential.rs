@@ -314,6 +314,7 @@ impl HistoryFold {
                 amount,
                 combat,
                 only_target: _,
+                excess: _,
             } => {
                 if amount == 0 {
                     return Err("zero DamageDealt".into());
@@ -1046,6 +1047,7 @@ mod tests {
                     amount: 0,
                     combat: false,
                     only_target: false,
+                    excess: 0,
                 },
                 "zero DamageDealt",
             ),

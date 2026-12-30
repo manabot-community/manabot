@@ -1,9 +1,16 @@
 //! Tests for cards filed in `src/lci.rs`, in card order.
 
 use crate::support::{
-    game::five_color_setup,
-    inspect::observed,
-    play::{cast, pass_until, settle, spend_colorless},
+    game::{
+        clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, move_card, pin_top,
+        set_counters,
+    },
+    inspect::{card_of, observed, offered_cards, zone_of},
+    play::{
+        activate, attack_with, cast, choose_mode, enter_and_settle, enter_until_target,
+        offers_ability, pass_until, pay_rest, resolve_everything, select_card, settle,
+        spend_colorless,
+    },
 };
 use crate::support::{
     game::{force_new_card_in_hand, plant_in_graveyard, Scenario},
@@ -17,6 +24,8 @@ use managym::state::{
 };
 use managym::{
     agent::action::{Action, ActionSpaceKind},
+    flow::turn::StepKind,
+    state::zone::ZoneType,
     state::{
         game_object::{ObjectId, PermanentId, PlayerId},
         permanent::CounterKind,
@@ -3652,6 +3661,2004 @@ fn barracks_of_the_thousand_auto_payment_triggers_only_for_artifacts_and_creatur
             "{spell}"
         );
     }
+}
+
+/// Equips `gear` (ability `index`) to `target`, paying `mana` from the pool.
+fn equip_with(s: &mut Scenario, gear: PermanentId, index: usize, mana: &str, target: PermanentId) {
+    s.set_player_mana_pool(0, mana);
+    activate(s, gear, index);
+    assert!(s.choose_target(Target::Permanent(target)));
+    pay_rest(s);
+    settle(s);
+}
+
+/// Indestructible, +1/+1, and the equipped creature's attack makes a Treasure.
+#[test]
+fn diamond_pick_axe_is_indestructible_pumps_and_treasures_on_attack() {
+    let mut s = five_color_unfunded_setup(&["Diamond Pick-Axe", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let axe = enter_and_settle(&mut s, "Diamond Pick-Axe");
+    let axe = permanent_of(&s, axe).unwrap();
+    assert!(s
+        .game()
+        .characteristics(axe)
+        .keywords
+        .has(Keyword::Indestructible));
+    equip_with(&mut s, axe, 0, "2", wurm);
+    assert_eq!(s.game().characteristics(wurm).pt(), (7, 5));
+    clear_summoning_sickness(&mut s, wurm);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, wurm);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+/// Flash, 6 damage to an opposing creature on entering, and cycling {2}.
+#[test]
+fn runaway_boulder_hits_an_opposing_creature_and_cycles() {
+    let mut s = five_color_unfunded_setup(&["Runaway Boulder", "Craw Wurm"]);
+    let mine = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let theirs = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    enter_until_target(&mut s, "Runaway Boulder");
+    assert!(!s.choose_target(Target::Permanent(mine)));
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[theirs].is_none());
+    assert!(s.game().state.permanents[mine].is_some());
+}
+
+#[test]
+fn runaway_boulder_can_be_cast_on_the_opponents_turn() {
+    use crate::support::play::castable_with_pool;
+    let mut s = five_color_unfunded_setup(&["Runaway Boulder", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(1, "Craw Wurm");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    assert_eq!(s.active_player(), 1);
+    let card = force_new_card_in_hand(&mut s, 0, "Runaway Boulder");
+    assert!(castable_with_pool(&mut s, "6", card));
+}
+
+#[test]
+fn runaway_boulder_cycles() {
+    let mut s = five_color_unfunded_setup(&["Runaway Boulder", "Forest"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Runaway Boulder");
+    s.set_player_mana_pool(0, "2");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == card),
+    );
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+/// Flash; entering attaches it to a creature you control, +2/+2.
+#[test]
+fn malamet_scythe_attaches_on_entering_and_pumps() {
+    let mut s = five_color_unfunded_setup(&["Malamet Scythe", "Craw Wurm"]);
+    let mine = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let theirs = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    enter_until_target(&mut s, "Malamet Scythe");
+    assert!(!s.choose_target(Target::Permanent(theirs)));
+    assert!(s.choose_target(Target::Permanent(mine)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(mine).pt(), (8, 6));
+}
+
+/// Deathtouch on its controller's turn, reach on the opponent's, for any
+/// equipped creature.
+#[test]
+fn hunters_blowgun_swaps_deathtouch_for_reach_by_turn() {
+    let mut s = five_color_unfunded_setup(&["Hunter's Blowgun", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let gear = enter_and_settle(&mut s, "Hunter's Blowgun");
+    let gear = permanent_of(&s, gear).unwrap();
+    equip_with(&mut s, gear, 0, "2", wurm);
+    let c = s.game().characteristics(wurm);
+    assert_eq!(c.pt(), (7, 5));
+    assert!(c.keywords.has(Keyword::Deathtouch) && !c.keywords.has(Keyword::Reach));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    let c = s.game().characteristics(wurm);
+    assert!(c.keywords.has(Keyword::Reach) && !c.keywords.has(Keyword::Deathtouch));
+}
+
+/// Equip Pirate {1} only offers Pirates; Equip {2} offers any creature; the
+/// equipped creature loots when it attacks.
+#[test]
+fn pirate_hat_equips_pirates_cheaply_and_loots_on_attack() {
+    let mut s = five_color_unfunded_setup(&["Pirate Hat", "Craw Wurm", "Keen Buccaneer"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let pirate = s.force_permanent_on_battlefield(0, "Keen Buccaneer");
+    let hat = enter_and_settle(&mut s, "Pirate Hat");
+    let hat = permanent_of(&s, hat).unwrap();
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, hat, 0);
+    assert!(
+        !s.choose_target(Target::Permanent(wurm)),
+        "Craw Wurm is not a Pirate"
+    );
+    assert!(s.choose_target(Target::Permanent(pirate)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(pirate).pt(), (3, 4));
+    clear_summoning_sickness(&mut s, pirate);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let library = s.zone_size(0, ZoneType::Library);
+    let graveyard = s.zone_size(0, ZoneType::Graveyard);
+    attack_with(&mut s, pirate);
+    resolve_everything(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 1);
+}
+
+/// The Equip {2} ability offers any creature you control.
+#[test]
+fn pirate_hat_equip_two_attaches_to_any_creature() {
+    let mut s = five_color_unfunded_setup(&["Pirate Hat", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let hat = enter_and_settle(&mut s, "Pirate Hat");
+    let hat = permanent_of(&s, hat).unwrap();
+    equip_with(&mut s, hat, 1, "2", wurm);
+    assert_eq!(s.game().characteristics(wurm).pt(), (7, 5));
+}
+
+/// Draws and loses 1 life on entering and when put into a graveyard.
+#[test]
+fn mephitic_draught_draws_on_entering_and_on_leaving_the_battlefield() {
+    let mut s = five_color_unfunded_setup(&["Mephitic Draught", "Disenchant"]);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    let draught = enter_and_settle(&mut s, "Mephitic Draught");
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    s.assert_life(0, 19);
+    let draught = permanent_of(&s, draught).unwrap();
+    s.set_player_mana_pool(0, "1W");
+    cast(&mut s, "Disenchant");
+    assert!(s.choose_target(Target::Permanent(draught)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+    s.assert_life(0, 18);
+}
+
+/// Two Gnome artifact tokens on entering; {W}, sacrifice: gain 3 life.
+#[test]
+fn tinkers_tote_makes_two_gnomes_and_sacrifices_for_three_life() {
+    let mut s = five_color_unfunded_setup(&["Tinker's Tote"]);
+    let tote = enter_and_settle(&mut s, "Tinker's Tote");
+    let tote = permanent_of(&s, tote).unwrap();
+    assert_eq!(s.battlefield_permanents_named(0, "Gnome Token").len(), 2);
+    s.set_player_mana_pool(0, "W");
+    activate(&mut s, tote, 0);
+    settle(&mut s);
+    s.assert_life(0, 23);
+    assert!(s.game().state.permanents[tote].is_none());
+}
+
+/// {5}, exile from the graveyard: Discover 5 at sorcery speed; the Treasure
+/// also taps and sacrifices on the battlefield for one mana.
+#[test]
+fn buried_treasure_discovers_five_from_the_graveyard() {
+    use crate::support::play::activate_card;
+    let mut s = five_color_unfunded_setup(&["Buried Treasure", "Disenchant"]);
+    let card = plant_in_graveyard(&mut s, 0, "Buried Treasure");
+    let top = pin_top(&mut s, &["Disenchant"]);
+    s.set_player_mana_pool(0, "5");
+    activate_card(&mut s, card, 1);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+    // Disenchant has no target, so discover hands it over.
+    assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Hand));
+}
+
+#[test]
+fn buried_treasure_taps_for_one_mana_of_any_color() {
+    use crate::support::play::activate_named;
+    let mut s = five_color_unfunded_setup(&["Buried Treasure", "Prophetic Prism"]);
+    s.allow_priority_floats();
+    s.force_permanent_on_battlefield(0, "Prophetic Prism");
+    let treasure = s.force_permanent_on_battlefield(0, "Buried Treasure");
+    s.set_player_mana_pool(0, "0");
+    activate_named(&mut s, "Prophetic Prism", 0);
+    activate_named(&mut s, "Buried Treasure", 0);
+    choose_mode(&mut s, 4);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert!(s.game().state.permanents[treasure].is_none());
+}
+
+/// At your end step, descended: a +1/+1 counter on target creature you
+/// control; no descent, no trigger; sacrificing makes the 4/3 flyer.
+#[test]
+fn canonized_in_blood_counters_a_creature_only_after_descent() {
+    use crate::support::game::move_from_library;
+    for descend in [false, true] {
+        let mut s = five_color_setup(&["Canonized in Blood", "Gray Ogre", "Craw Wurm"]);
+        s.force_permanent_on_battlefield(0, "Canonized in Blood");
+        let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        s.advance_to_active_step(0, StepKind::Main);
+        if descend {
+            move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+        }
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(
+            counters_of(&s, wurm, CounterKind::PlusOnePlusOne),
+            i32::from(descend)
+        );
+    }
+}
+
+#[test]
+fn canonized_in_blood_sacrifices_for_a_vampire_demon() {
+    let mut s = five_color_unfunded_setup(&["Canonized in Blood"]);
+    let id = s.force_permanent_on_battlefield(0, "Canonized in Blood");
+    s.set_player_mana_pool(0, "5BB");
+    activate(&mut s, id, 0);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let demons = s.battlefield_permanents_named(0, "Vampire Demon Token");
+    assert_eq!(demons.len(), 1);
+    assert_eq!(s.game().characteristics(demons[0]).pt(), (4, 3));
+    assert!(s
+        .game()
+        .characteristics(demons[0])
+        .keywords
+        .has(Keyword::Flying));
+}
+
+/// Crew 1; attacking makes a Treasure.
+#[test]
+fn careening_mine_cart_makes_a_treasure_when_it_attacks() {
+    let mut s = five_color_unfunded_setup(&["Careening Mine Cart", "Gray Ogre"]);
+    let cart = s.force_permanent_on_battlefield(0, "Careening Mine Cart");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    clear_summoning_sickness(&mut s, cart);
+    s.advance_to_active_step(0, StepKind::Main);
+    activate(&mut s, cart, 0);
+    settle(&mut s);
+    assert!(tapped(&s, ogre));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, cart);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+/// Combat damage to you hands the Ball to the attacker's controller, untapped.
+#[test]
+fn contested_game_ball_changes_hands_when_you_are_dealt_combat_damage() {
+    let mut s = five_color_setup(&["Contested Game Ball", "Gray Ogre"]);
+    let ball = s.force_permanent_on_battlefield(0, "Contested Game Ball");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    resolve_everything(&mut s);
+    s.advance_to_active_step(1, StepKind::End);
+    settle(&mut s);
+    let held = s.game().state.permanents[ball].as_ref().unwrap();
+    assert_eq!(held.controller, PlayerId(1));
+    assert!(!tapped(&s, ball));
+}
+
+/// {2},{T}: draw and a point counter; the fifth sacrifices it for a Treasure.
+#[test]
+fn contested_game_ball_sacrifices_on_the_fifth_point_counter() {
+    let mut s = five_color_unfunded_setup(&["Contested Game Ball", "Forest"]);
+    let ball = s.force_permanent_on_battlefield(0, "Contested Game Ball");
+    set_counters(&mut s, ball, CounterKind::Point, 4);
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, ball, 0);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ball].is_none());
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+#[test]
+fn contested_game_ball_keeps_count_below_five() {
+    let mut s = five_color_unfunded_setup(&["Contested Game Ball", "Forest"]);
+    let ball = s.force_permanent_on_battlefield(0, "Contested Game Ball");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, ball, 0);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ball, CounterKind::Point), 1);
+}
+
+/// Skeletons get +1/+0 and haste; entering makes a 2/2 Skeleton Pirate; after
+/// descent the end step may pay 1 life to bounce it.
+#[test]
+fn corpses_of_the_lost_makes_a_hasty_skeleton_and_bounces_after_descent() {
+    use crate::support::game::move_from_library;
+    let mut s = five_color_setup(&["Corpses of the Lost", "Gray Ogre"]);
+    let corpses = enter_and_settle(&mut s, "Corpses of the Lost");
+    let skeletons = s.battlefield_permanents_named(0, "Skeleton Pirate Token");
+    assert_eq!(skeletons.len(), 1);
+    let c = s.game().characteristics(skeletons[0]);
+    assert_eq!(c.pt(), (3, 2));
+    assert!(c.keywords.has(Keyword::Haste));
+    s.advance_to_active_step(0, StepKind::Main);
+    move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+    s.advance_to_active_step(0, StepKind::End);
+    crate::support::play::resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    s.assert_life(0, 19);
+    assert_eq!(zone_of(&s, now(&s, corpses)), Some(ZoneType::Hand));
+}
+
+/// Four artifacts transform it; its entering triggers the pump.
+#[test]
+fn dowsing_device_transforms_with_four_artifacts() {
+    let mut s = five_color_unfunded_setup(&["Dowsing Device", "Craw Wurm", "Tinker's Tote"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Tinker's Tote");
+    }
+    enter_and_settle(&mut s, "Dowsing Device");
+    assert_eq!(s.battlefield_permanents_named(0, "Geode Grotto").len(), 1);
+    assert_eq!(s.game().characteristics(wurm).pt(), (6, 4));
+}
+
+/// Enters with two +1/+1 counters, and moves one onto a creature at sorcery speed.
+#[test]
+fn explorers_cache_enters_with_counters_and_moves_one() {
+    let mut s = five_color_unfunded_setup(&["Explorer's Cache", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let cache = enter_and_settle(&mut s, "Explorer's Cache");
+    let cache = permanent_of(&s, cache).unwrap();
+    assert_eq!(counters_of(&s, cache, CounterKind::PlusOnePlusOne), 2);
+    activate(&mut s, cache, 0);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, cache, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(counters_of(&s, wurm, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// A creature with a +1/+1 counter dying grows the Cache; one without does not.
+#[test]
+fn explorers_cache_grows_when_a_countered_creature_dies() {
+    for counter in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Explorer's Cache", "Craw Wurm"]);
+        let cache = s.force_permanent_on_battlefield(0, "Explorer's Cache");
+        set_counters(&mut s, cache, CounterKind::PlusOnePlusOne, 2);
+        let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        if counter {
+            set_counters(&mut s, wurm, CounterKind::PlusOnePlusOne, 1);
+        }
+        let object = card_of(&s, wurm);
+        move_card(&mut s, object, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        if !s.game().state.pending_triggers.is_empty() {
+            s.pass_priority();
+        }
+        resolve_everything(&mut s);
+        assert_eq!(
+            counters_of(&s, cache, CounterKind::PlusOnePlusOne),
+            2 + i32::from(counter)
+        );
+    }
+}
+
+/// The equipped creature may look at the top of its controller's library and
+/// explores when it attacks.
+#[test]
+fn glowcap_lantern_grants_top_look_and_explore() {
+    let mut s = five_color_unfunded_setup(&["Glowcap Lantern", "Craw Wurm", "Forest"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let lantern = enter_and_settle(&mut s, "Glowcap Lantern");
+    let lantern = permanent_of(&s, lantern).unwrap();
+    equip_with(&mut s, lantern, 0, "2", wurm);
+    clear_summoning_sickness(&mut s, wurm);
+    pin_top(&mut s, &["Forest"]);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    attack_with(&mut s, wurm);
+    resolve_everything(&mut s);
+    // The revealed Forest is a land, so it goes to hand rather than a counter.
+    assert_eq!(counters_of(&s, wurm, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
+
+/// Look at the top two: one to hand, the other to the graveyard.
+#[test]
+fn orazca_puzzle_door_splits_the_top_two() {
+    let mut s = five_color_unfunded_setup(&["Orazca Puzzle-Door", "Forest", "Craw Wurm"]);
+    let door = s.force_permanent_on_battlefield(0, "Orazca Puzzle-Door");
+    pin_top(&mut s, &["Forest", "Craw Wurm"]);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    let graveyard = s.zone_size(0, ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, door, 0);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[door].is_none());
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 2); // door + one card
+}
+
+/// Attacking: only a creature that crewed this Schooner is explore's target.
+#[test]
+fn subterranean_schooner_explores_the_creature_that_crewed_it() {
+    let mut s =
+        five_color_unfunded_setup(&["Subterranean Schooner", "Gray Ogre", "Craw Wurm", "Forest"]);
+    let ship = s.force_permanent_on_battlefield(0, "Subterranean Schooner");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let _bystander = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    clear_summoning_sickness(&mut s, ogre);
+    clear_summoning_sickness(&mut s, ship);
+    pin_top(&mut s, &["Forest"]);
+    s.advance_to_active_step(0, StepKind::Main);
+    activate(&mut s, ship, 0);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    attack_with(&mut s, ship);
+    resolve_everything(&mut s);
+    // The Ogre is the only creature that crewed the Schooner: the revealed
+    // Forest is a land, so it goes to hand.
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
+
+/// Explore's creature is the one that crewed the Schooner, not a bystander:
+/// a nonland top card puts the +1/+1 counter on the crew member alone.
+#[test]
+fn subterranean_schooner_cannot_explore_a_creature_that_did_not_crew() {
+    let mut s =
+        five_color_unfunded_setup(&["Subterranean Schooner", "Gray Ogre", "Craw Wurm", "Forest"]);
+    let ship = s.force_permanent_on_battlefield(0, "Subterranean Schooner");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let bystander = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    clear_summoning_sickness(&mut s, ogre);
+    clear_summoning_sickness(&mut s, ship);
+    pin_top(&mut s, &["Craw Wurm"]);
+    s.advance_to_active_step(0, StepKind::Main);
+    activate(&mut s, ship, 0);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ship);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(counters_of(&s, bystander, CounterKind::PlusOnePlusOne), 0);
+}
+
+/// Equipped creature has reach and "{2},{T}: Tap target artifact or creature".
+#[test]
+fn swashbucklers_whip_grants_reach_and_a_tap_ability() {
+    let mut s = five_color_unfunded_setup(&["Swashbuckler's Whip", "Gray Ogre", "Craw Wurm"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let whip = enter_and_settle(&mut s, "Swashbuckler's Whip");
+    let whip = permanent_of(&s, whip).unwrap();
+    let victim = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    equip_with(&mut s, whip, 0, "1", ogre);
+    assert!(s.game().characteristics(ogre).keywords.has(Keyword::Reach));
+    clear_summoning_sickness(&mut s, ogre);
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, ogre, 0);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(tapped(&s, victim));
+}
+
+/// CR 701.21a, 602.2b: the equipped creature taps and the Hammer's
+/// controller sacrifices the Hammer to destroy an artifact or enchantment.
+#[test]
+fn deconstruction_hammer_sacrifices_itself_to_destroy_an_artifact() {
+    let mut s = five_color_unfunded_setup(&["Deconstruction Hammer", "Craw Wurm", "Pirate Hat"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    clear_summoning_sickness(&mut s, wurm);
+    let hat = s.force_permanent_on_battlefield(1, "Pirate Hat");
+    let hammer = enter_and_settle(&mut s, "Deconstruction Hammer");
+    let hammer = permanent_of(&s, hammer).unwrap();
+    equip_with(&mut s, hammer, 0, "1", wurm);
+    assert_eq!(s.game().characteristics(wurm).pt(), (7, 5));
+    s.set_player_mana_pool(0, "3");
+    activate(&mut s, wurm, 0);
+    assert!(s.choose_target(Target::Permanent(hat)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(tapped(&s, wurm));
+    assert!(s
+        .battlefield_permanents_named(0, "Deconstruction Hammer")
+        .is_empty());
+    assert!(s.battlefield_permanents_named(1, "Pirate Hat").is_empty());
+}
+
+/// Attack trigger: sacrificing the Torch is optional, and the reflexive
+/// 2 damage comes from the equipped creature after the sacrifice.
+#[test]
+fn sunfire_torch_sacrifices_on_attack_for_two_damage_and_may_decline() {
+    for accept in [true, false] {
+        let mut s = five_color_unfunded_setup(&["Sunfire Torch", "Craw Wurm"]);
+        let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        clear_summoning_sickness(&mut s, wurm);
+        let torch = enter_and_settle(&mut s, "Sunfire Torch");
+        let torch = permanent_of(&s, torch).unwrap();
+        equip_with(&mut s, torch, 0, "1", wurm);
+        assert_eq!(s.game().characteristics(wurm).pt(), (7, 4));
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, wurm);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, usize::from(!accept));
+        crate::support::play::settle_targeting_opponent(&mut s);
+        let torches = s.battlefield_permanents_named(0, "Sunfire Torch").len();
+        assert_eq!(torches, usize::from(!accept));
+        if accept {
+            s.assert_life(1, 18);
+        }
+    }
+}
+
+/// CR 118.3, 702.6a: "Equip—Pay {3} or discard a card": either branch
+/// attaches, and the branch not taken costs nothing.
+#[test]
+fn bloodthorn_flail_equips_by_paying_three_or_discarding() {
+    let mut s = five_color_unfunded_setup(&["Bloodthorn Flail", "Craw Wurm", "Pirate Hat"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let flail = enter_and_settle(&mut s, "Bloodthorn Flail");
+    let flail = permanent_of(&s, flail).unwrap();
+    let hat = force_new_card_in_hand(&mut s, 0, "Pirate Hat");
+    activate(&mut s, flail, 0);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    choose_mode(&mut s, 1);
+    select_card(&mut s, hat);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(wurm).pt(), (8, 5));
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), 0);
+}
+
+/// CR 601.2f, 702.6a: an equip cost reduction lowers the mana branch of
+/// "Pay {3} or discard a card" ({3} - {2} = {1}): one of three lands is spent.
+#[test]
+fn bloodthorn_flail_mana_branch_takes_equip_cost_reductions() {
+    let mut s = five_color_unfunded_setup(&["Bloodthorn Flail", "Dwarven Mauler", "Plains"]);
+    let mauler = s.force_permanent_on_battlefield(0, "Dwarven Mauler");
+    let lands: Vec<_> = (0..3)
+        .map(|_| {
+            let land = s.force_permanent_on_battlefield(0, "Plains");
+            clear_summoning_sickness(&mut s, land);
+            land
+        })
+        .collect();
+    let flail = enter_and_settle(&mut s, "Bloodthorn Flail");
+    let flail = permanent_of(&s, flail).unwrap();
+    let before = s.game().characteristics(mauler).pt();
+    activate(&mut s, flail, 0);
+    assert!(s.choose_target(Target::Permanent(mauler)));
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(mauler).pt().0, before.0 + 2);
+    let untapped = lands
+        .iter()
+        .filter(|land| !s.game().state.permanents[**land].as_ref().unwrap().tapped)
+        .count();
+    assert_eq!(untapped, 2, "the reduced branch costs {{1}}");
+}
+
+/// CR 601.2f, 702.6a: with an empty hand and one land, the reduced {1}
+/// branch is the only way to pay, so equip is still offered.
+#[test]
+fn bloodthorn_flail_is_offered_when_only_a_mana_branch_is_affordable() {
+    // {3} unreduced needs three lands; a Mauler's reduction leaves {1}.
+    for (mauler, lands, offered) in [
+        (false, 3, true),
+        (false, 2, false),
+        (true, 1, true),
+        (true, 0, false),
+    ] {
+        let mut s = five_color_unfunded_setup(&[
+            "Bloodthorn Flail",
+            "Dwarven Mauler",
+            "Plains",
+            "Craw Wurm",
+        ]);
+        s.force_permanent_on_battlefield(
+            0,
+            if mauler {
+                "Dwarven Mauler"
+            } else {
+                "Craw Wurm"
+            },
+        );
+        for _ in 0..lands {
+            let land = s.force_permanent_on_battlefield(0, "Plains");
+            clear_summoning_sickness(&mut s, land);
+        }
+        let flail = enter_and_settle(&mut s, "Bloodthorn Flail");
+        let flail = permanent_of(&s, flail).unwrap();
+        for card in crate::support::inspect::hand(&s, 0) {
+            move_card(&mut s, card, ZoneType::Graveyard);
+        }
+        assert_eq!(
+            offers_ability(&mut s, flail, 0),
+            offered,
+            "mauler {mauler}, lands {lands}"
+        );
+    }
+}
+
+/// CR 601.2f, 702.6a: an untargeted reduction (Zirda's {2} less, at least one
+/// mana) lowers the mana branch of "Pay {3} or discard a card" to {1}.
+#[test]
+fn bloodthorn_flail_mana_branch_takes_untargeted_cost_reductions() {
+    for (zirda, offered) in [(false, false), (true, true)] {
+        let mut s = five_color_unfunded_setup(&[
+            "Bloodthorn Flail",
+            "Zirda, the Dawnwaker",
+            "Plains",
+            "Craw Wurm",
+        ]);
+        s.force_permanent_on_battlefield(0, "Craw Wurm");
+        if zirda {
+            s.force_permanent_on_battlefield(0, "Zirda, the Dawnwaker");
+        }
+        let land = s.force_permanent_on_battlefield(0, "Plains");
+        clear_summoning_sickness(&mut s, land);
+        let flail = enter_and_settle(&mut s, "Bloodthorn Flail");
+        let flail = permanent_of(&s, flail).unwrap();
+        for card in crate::support::inspect::hand(&s, 0) {
+            move_card(&mut s, card, ZoneType::Graveyard);
+        }
+        assert_eq!(offers_ability(&mut s, flail, 0), offered, "zirda {zirda}");
+    }
+}
+
+/// CR 601.2h, 106.3: Bat Colony makes a Bat for each mana a Cave produced to
+/// cast it, however the rest of the cost was paid.
+#[test]
+fn bat_colony_makes_a_bat_for_each_mana_from_a_cave_spent_to_cast_it() {
+    use crate::support::play::tap_for_mana;
+    for caves in 0..=2 {
+        let mut s = five_color_unfunded_setup(&["Bat Colony", "Pit of Offerings", "Plains"]);
+        let plains = s.force_permanent_on_battlefield(0, "Plains");
+        let mut lands = vec![plains];
+        for _ in 0..caves {
+            lands.push(s.force_permanent_on_battlefield(0, "Pit of Offerings"));
+        }
+        while lands.len() < 3 {
+            lands.push(s.force_permanent_on_battlefield(0, "Plains"));
+        }
+        for land in &lands {
+            clear_summoning_sickness(&mut s, *land);
+        }
+        cast(&mut s, "Bat Colony");
+        for land in &lands {
+            if s.game().pending_choice.is_none() && s.game().state.suspended_decision.is_none() {
+                break;
+            }
+            tap_for_mana(&mut s, *land);
+        }
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Bat Colony").len(), 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Bat Token").len(),
+            caves,
+            "{caves} Caves"
+        );
+    }
+}
+
+/// CR 400.7d: a Bat Colony that was never cast spent no mana.
+#[test]
+fn bat_colony_put_onto_the_battlefield_makes_no_bats() {
+    let mut s = five_color_unfunded_setup(&["Bat Colony"]);
+    enter_and_settle(&mut s, "Bat Colony");
+    assert!(s.battlefield_permanents_named(0, "Bat Token").is_empty());
+}
+
+/// Whenever a Cave you control enters, a +1/+1 counter on a creature you control.
+#[test]
+fn bat_colony_puts_a_counter_when_a_cave_enters() {
+    use crate::support::play::play_land;
+    let mut s = five_color_unfunded_setup(&["Bat Colony", "Pit of Offerings", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(0, "Bat Colony");
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    play_land(&mut s, "Pit of Offerings");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(wurm).pt(), (7, 5));
+}
+
+/// CR 120.4a, 603.2c: excess noncombat damage to creatures your opponents
+/// control makes one Treasure per damage batch.
+#[test]
+fn magmatic_galleon_makes_one_treasure_for_excess_damage_in_a_batch() {
+    let mut s = five_color_unfunded_setup(&[
+        "Magmatic Galleon",
+        "Pyroclasm",
+        "Lightning Strike",
+        "Llanowar Elves",
+        "Hill Giant",
+    ]);
+    s.force_permanent_on_battlefield(0, "Magmatic Galleon");
+    let treasures = |s: &Scenario| s.battlefield_permanents_named(0, "Treasure Token").len();
+
+    // Exactly lethal (3 damage to a 3/3) is no excess.
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Lightning Strike");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[giant].is_none());
+    assert_eq!(treasures(&s), 0);
+
+    // Two simultaneously dealt excess (2 damage to 1/1s) is one Treasure.
+    s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Pyroclasm");
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(1, "Llanowar Elves")
+        .is_empty());
+    assert_eq!(treasures(&s), 1);
+}
+
+/// Excess damage to your own creature, or entering with a lethal hit, counts
+/// only for opposing creatures: the ETB hit on a 6/4 Wurm exceeds lethal by 1.
+#[test]
+fn magmatic_galleon_entering_excess_damage_triggers_itself_but_own_creatures_do_not() {
+    let mut s = five_color_unfunded_setup(&["Magmatic Galleon", "Craw Wurm"]);
+    let mine = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let theirs = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    enter_until_target(&mut s, "Magmatic Galleon");
+    assert!(!s.choose_target(Target::Permanent(mine)));
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[theirs].is_none());
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+/// Excess combat damage to an opposing creature, and excess noncombat damage
+/// to your own creature, make no Treasure (CR 120.4a).
+#[test]
+fn magmatic_galleon_ignores_combat_excess_and_own_creature_excess() {
+    let mut s = five_color_unfunded_setup(&[
+        "Magmatic Galleon",
+        "Pyroclasm",
+        "Craw Wurm",
+        "Llanowar Elves",
+    ]);
+    s.force_permanent_on_battlefield(0, "Magmatic Galleon");
+    let treasures = |s: &Scenario| s.battlefield_permanents_named(0, "Treasure Token").len();
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    clear_summoning_sickness(&mut s, wurm);
+    s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, wurm);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.declare_block();
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert!(s
+        .battlefield_permanents_named(1, "Llanowar Elves")
+        .is_empty());
+    assert_eq!(treasures(&s), 0, "combat damage is not noncombat");
+
+    let mine = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Pyroclasm");
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[mine].is_none());
+    assert_eq!(treasures(&s), 0, "your own creature does not count");
+}
+
+const FOUNDRY_DECK: [&str; 5] = [
+    "Fabrication Foundry",
+    "Myr Retriever",
+    "Tinker's Tote",
+    "Sol Ring",
+    "Chromatic Sphere",
+];
+
+fn offered_modes(s: &Scenario) -> Vec<usize> {
+    s.action_space()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::ChooseMode { mode, .. } => Some(*mode),
+            _ => None,
+        })
+        .collect()
+}
+
+/// X is a sum some nonempty set of other artifacts makes: MV 2 and MV 3
+/// give 2, 3 and 5 (CR 107.1c, 602.2b), never 0, 1 or 4.
+#[test]
+fn fabrication_foundry_offers_only_subset_sums_as_x() {
+    let mut s = five_color_unfunded_setup(&FOUNDRY_DECK);
+    let foundry = s.force_permanent_on_battlefield(0, "Fabrication Foundry");
+    s.force_permanent_on_battlefield(0, "Myr Retriever");
+    s.force_permanent_on_battlefield(0, "Tinker's Tote");
+    plant_in_graveyard(&mut s, 0, "Sol Ring");
+    s.set_player_mana_pool(0, "2W");
+    activate(&mut s, foundry, 1);
+    assert_eq!(offered_modes(&s), vec![2, 3, 5]);
+}
+
+/// Exiling both artifacts for X = 5 returns an artifact card with mana value
+/// 5 or less; the payer finishes only at the exact total, and the first pick
+/// leaves only the artifacts that can still complete it.
+#[test]
+fn fabrication_foundry_exiles_artifacts_totalling_x_and_returns_a_card() {
+    let mut s = five_color_unfunded_setup(&FOUNDRY_DECK);
+    let foundry = s.force_permanent_on_battlefield(0, "Fabrication Foundry");
+    let myr = s.force_permanent_on_battlefield(0, "Myr Retriever");
+    let tote = s.force_permanent_on_battlefield(0, "Tinker's Tote");
+    // A value-one pick would leave four, which neither remaining subset can pay.
+    s.force_permanent_on_battlefield(0, "Chromatic Sphere");
+    let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+    let [myr, tote] = [myr, tote].map(|id| card_of(&s, id));
+    s.set_player_mana_pool(0, "2W");
+    activate(&mut s, foundry, 1);
+    choose_mode(&mut s, 5);
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+    assert_eq!(offered_cards(&s).len(), 2);
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::PayCost { .. })));
+    select_card(&mut s, myr);
+    assert_eq!(offered_cards(&s), vec![tote]);
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::PayCost { .. })));
+    select_card(&mut s, tote);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ring)), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, now(&s, myr)), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, now(&s, tote)), Some(ZoneType::Exile));
+    assert!(tapped(&s, foundry));
+}
+
+/// The Foundry requires another artifact and sorcery timing.
+#[test]
+fn fabrication_foundry_needs_another_artifact_and_a_sorcery_window() {
+    let mut s = five_color_unfunded_setup(&FOUNDRY_DECK);
+    let foundry = s.force_permanent_on_battlefield(0, "Fabrication Foundry");
+    plant_in_graveyard(&mut s, 0, "Sol Ring");
+    s.set_player_mana_pool(0, "2W");
+    assert!(!offers_ability(&mut s, foundry, 1));
+    s.force_permanent_on_battlefield(0, "Myr Retriever");
+    assert!(offers_ability(&mut s, foundry, 1));
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    s.set_player_mana_pool(0, "2W");
+    assert!(!offers_ability(&mut s, foundry, 1), "sorcery timing");
+}
+
+/// The Foundry's {W} may be spent only on artifact spells and abilities of
+/// artifact sources (CR 106.6).
+#[test]
+fn fabrication_foundry_mana_is_restricted_to_artifacts() {
+    use crate::support::play::castable;
+    let mut s = five_color_unfunded_setup(&[
+        "Fabrication Foundry",
+        "Chromatic Sphere",
+        "Savannah Lions",
+        "Tinker's Tote",
+        "Canonized in Blood",
+    ]);
+    s.force_permanent_on_battlefield(0, "Fabrication Foundry");
+    let sphere = force_new_card_in_hand(&mut s, 0, "Chromatic Sphere");
+    let lions = force_new_card_in_hand(&mut s, 0, "Savannah Lions");
+    assert!(castable(&mut s, sphere), "an artifact spell takes it");
+    assert!(!castable(&mut s, lions), "a nonartifact spell does not");
+
+    let tote = s.force_permanent_on_battlefield(0, "Tinker's Tote");
+    assert!(offers_ability(&mut s, tote, 0), "the Tote needs one white");
+    let blood = s.force_permanent_on_battlefield(0, "Canonized in Blood");
+    s.set_player_mana_pool(0, "4BB");
+    assert!(
+        !offers_ability(&mut s, blood, 0),
+        "the enchantment needs one more generic mana"
+    );
+    s.set_player_mana_pool(0, "5BB");
+    assert!(offers_ability(&mut s, blood, 0));
+}
+
+/// X = 0 is a real total when a mana value 0 artifact exists (CR 107.1c).
+#[test]
+fn fabrication_foundry_exiles_a_mana_value_zero_artifact_for_x_zero() {
+    let mut s = five_color_unfunded_setup(&["Fabrication Foundry", "Mox Jet"]);
+    let foundry = s.force_permanent_on_battlefield(0, "Fabrication Foundry");
+    let mox = s.force_permanent_on_battlefield(0, "Mox Jet");
+    let mox = card_of(&s, mox);
+    let target = plant_in_graveyard(&mut s, 0, "Mox Jet");
+    s.set_player_mana_pool(0, "2W");
+    activate(&mut s, foundry, 1);
+    assert_eq!(offered_modes(&s), vec![0]);
+    choose_mode(&mut s, 0);
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+    select_card(&mut s, mox);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, target)), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, now(&s, mox)), Some(ZoneType::Exile));
+}
+
+/// CR 601.2g-h: mana abilities are activated before costs are paid, so the
+/// only white source can be tapped for the Foundry's own {W} and then exiled
+/// as the cost.
+#[test]
+fn fabrication_foundry_exiles_the_artifact_that_just_paid_its_mana() {
+    let mut s = five_color_unfunded_setup(&["Fabrication Foundry", "Mox Pearl", "Mox Jet"]);
+    let foundry = s.force_permanent_on_battlefield(0, "Fabrication Foundry");
+    let pearl = s.force_permanent_on_battlefield(0, "Mox Pearl");
+    let pearl = card_of(&s, pearl);
+    let jet = plant_in_graveyard(&mut s, 0, "Mox Jet");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, foundry, 1);
+    choose_mode(&mut s, 0);
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+    select_card(&mut s, pearl);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, pearl)), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, now(&s, jet)), Some(ZoneType::Battlefield));
+}
+
+/// CR 601.2g-h: a Treasure sacrificed for the Foundry's {W} cannot also be
+/// exiled for its X, so with only the Treasure to exile the ability is not
+/// offered, and with a Mox beside it only the Mox may be picked.
+#[test]
+fn fabrication_foundry_reserves_a_treasure_needed_for_its_mana() {
+    let mut s = five_color_unfunded_setup(&["Fabrication Foundry", "Mox Jet", "Mox Ruby"]);
+    let foundry = s.force_permanent_on_battlefield(0, "Fabrication Foundry");
+    let treasure = s
+        .game_mut()
+        .create_token("token.treasure", PlayerId(0))
+        .unwrap();
+    let treasure = card_of(&s, treasure);
+    plant_in_graveyard(&mut s, 0, "Mox Ruby");
+    s.set_player_mana_pool(0, "2");
+    assert!(!offers_ability(&mut s, foundry, 1));
+    let jet = s.force_permanent_on_battlefield(0, "Mox Jet");
+    let jet = card_of(&s, jet);
+    assert!(offers_ability(&mut s, foundry, 1), "{:?}", s.action_space());
+    activate(&mut s, foundry, 1);
+    assert_eq!(offered_modes(&s), vec![0]);
+    choose_mode(&mut s, 0);
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+    let picks = offered_cards(&s);
+    assert!(
+        picks.contains(&jet) && !picks.contains(&treasure),
+        "{picks:?}"
+    );
+}
+
+/// With one mana in the pool, two Treasures must pay for the activation.
+/// Either kind can be the third artifact, including the token alone at X=0.
+#[test]
+fn fabrication_foundry_can_exile_only_the_spare_treasure() {
+    for x in [0, 2] {
+        let mut s =
+            five_color_unfunded_setup(&["Fabrication Foundry", "Buried Treasure", "Mox Jet"]);
+        let foundry = s.force_permanent_on_battlefield(0, "Fabrication Foundry");
+        let buried = [(); 2].map(|_| {
+            let id = s.force_permanent_on_battlefield(0, "Buried Treasure");
+            card_of(&s, id)
+        });
+        let token = s
+            .game_mut()
+            .create_token("token.treasure", PlayerId(0))
+            .unwrap();
+        let token = card_of(&s, token);
+        plant_in_graveyard(&mut s, 0, "Mox Jet");
+        s.set_player_mana_pool(0, "1");
+        activate(&mut s, foundry, 1);
+        assert_eq!(offered_modes(&s), [0, 2]);
+        choose_mode(&mut s, x);
+        choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+        if x == 0 {
+            assert_eq!(offered_cards(&s), [token]);
+        } else {
+            assert_eq!(
+                crate::support::inspect::offered_cards_with_aliases(&s),
+                buried
+            );
+        }
+    }
+}
+
+/// Buried Treasure must supply {W}. Bloodthorn Flail could reach five only with
+/// both two-drops, so even picking the Flail first would strand the payment.
+#[test]
+fn fabrication_foundry_keeps_its_white_source_in_either_exile_order() {
+    for reverse in [false, true] {
+        let mut s = five_color_unfunded_setup(&[
+            "Fabrication Foundry",
+            "Myr Retriever",
+            "Bloodthorn Flail",
+            "Buried Treasure",
+            "Tinker's Tote",
+            "Chromatic Sphere",
+        ]);
+        let foundry = s.force_permanent_on_battlefield(0, "Fabrication Foundry");
+        let treasure = s.force_permanent_on_battlefield(0, "Buried Treasure");
+        s.force_permanent_on_battlefield(0, "Bloodthorn Flail");
+        let myr = s.force_permanent_on_battlefield(0, "Myr Retriever");
+        let tote = s.force_permanent_on_battlefield(0, "Tinker's Tote");
+        let [myr, treasure, tote] = [myr, treasure, tote].map(|id| card_of(&s, id));
+        let target = plant_in_graveyard(&mut s, 0, "Chromatic Sphere");
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, foundry, 1);
+        choose_mode(&mut s, 5);
+        choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+        assert_eq!(offered_cards(&s), [myr, tote]);
+        let [first, second] = if reverse { [tote, myr] } else { [myr, tote] };
+        select_card(&mut s, first);
+        assert_eq!(offered_cards(&s), [second]);
+        select_card(&mut s, second);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, treasure)), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, now(&s, target)), Some(ZoneType::Battlefield));
+    }
+}
+
+/// Stress shape: a board past any subset-search bound still checks the mana
+/// first (CR 601.2g-h).
+#[test]
+fn fabrication_foundry_with_many_artifacts_and_no_mana_is_not_offered() {
+    let mut s = five_color_unfunded_setup(&["Fabrication Foundry", "Mox Jet"]);
+    plant_in_graveyard(&mut s, 0, "Mox Jet");
+    let foundry = s.force_permanent_on_battlefield(0, "Fabrication Foundry");
+    for _ in 0..17 {
+        s.game_mut()
+            .create_token("token.clue", PlayerId(0))
+            .unwrap();
+    }
+    assert!(!offers_ability(&mut s, foundry, 1));
+}
+
+/// The lone Treasure paying for the mana stays reserved on a big board.
+#[test]
+fn fabrication_foundry_reserves_a_treasure_among_many_artifacts() {
+    let mut s = five_color_unfunded_setup(&["Fabrication Foundry", "Mox Jet"]);
+    let foundry = s.force_permanent_on_battlefield(0, "Fabrication Foundry");
+    for _ in 0..16 {
+        s.game_mut()
+            .create_token("token.clue", PlayerId(0))
+            .unwrap();
+    }
+    let treasure = s
+        .game_mut()
+        .create_token("token.treasure", PlayerId(0))
+        .unwrap();
+    let treasure = card_of(&s, treasure);
+    s.set_player_mana_pool(0, "2");
+    plant_in_graveyard(&mut s, 0, "Mox Jet");
+    assert!(offers_ability(&mut s, foundry, 1), "{:?}", s.action_space());
+    activate(&mut s, foundry, 1);
+    choose_mode(&mut s, 0);
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+    assert!(!offered_cards(&s).contains(&treasure));
+}
+
+/// A Mox Jet can pay generic mana but cannot supply the required white.
+#[test]
+fn fabrication_foundry_is_not_offered_without_white_mana() {
+    let mut s = five_color_unfunded_setup(&["Fabrication Foundry", "Mox Jet"]);
+    let foundry = s.force_permanent_on_battlefield(0, "Fabrication Foundry");
+    s.force_permanent_on_battlefield(0, "Mox Jet");
+    plant_in_graveyard(&mut s, 0, "Mox Jet");
+    s.set_player_mana_pool(0, "2");
+    assert!(!offers_ability(&mut s, foundry, 1));
+}
+
+/// Both seats can observe and encode a decision mid-way through the exile
+/// payment, with the chosen artifacts shown as paid.
+#[test]
+fn fabrication_foundry_payment_projects_to_observation_and_policy_input() {
+    use managym::agent::observation::Observation;
+    let mut s = five_color_unfunded_setup(&FOUNDRY_DECK);
+    let foundry = s.force_permanent_on_battlefield(0, "Fabrication Foundry");
+    let myr = s.force_permanent_on_battlefield(0, "Myr Retriever");
+    s.force_permanent_on_battlefield(0, "Tinker's Tote");
+    plant_in_graveyard(&mut s, 0, "Sol Ring");
+    let myr = card_of(&s, myr);
+    s.set_player_mana_pool(0, "2W");
+    activate(&mut s, foundry, 1);
+    choose_mode(&mut s, 5);
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+    select_card(&mut s, myr);
+    let context = s.game().decision_context(PlayerId(0)).unwrap();
+    assert_eq!(context.paid.len(), 1);
+    assert_eq!(context.paid[0].phrase, "Myr Retriever, chosen for exile");
+    s.game().capture_decision(PlayerId(0), 0).unwrap();
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let json = Observation::for_player(s.game(), viewer).to_json();
+        assert!(
+            json.contains("exile") || json.contains("Exile"),
+            "{viewer:?}"
+        );
+    }
+}
+
+/// Craft (CR 702.167a): exile the source and one material, then return the
+/// source transformed. Idol of the Deep King's Craft is ability 0.
+mod craft {
+    use super::*;
+
+    const DECK: [&str; 7] = [
+        "Idol of the Deep King",
+        "Sol Ring",
+        "Mox Jet",
+        "Myr Retriever",
+        "Craw Wurm",
+        "Island",
+        "Mountain",
+    ];
+
+    /// Craft `source`'s ability `index` paying `pool`, exiling `material`.
+    fn craft(s: &mut Scenario, source: PermanentId, index: usize, pool: &str, material: ObjectId) {
+        s.set_player_mana_pool(0, pool);
+        activate(s, source, index);
+        select_card(s, material);
+        settle(s);
+    }
+
+    /// The Idol and its material both leave for exile; the Idol returns as
+    /// Sovereign's Macuahuitl under its owner's control, untapped and new.
+    #[test]
+    fn graveyard_material_returns_the_card_transformed() {
+        let mut s = five_color_unfunded_setup(&DECK);
+        let idol = s.force_permanent_on_battlefield(0, "Idol of the Deep King");
+        let idol_card = card_of(&s, idol);
+        let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+        let mox = plant_in_graveyard(&mut s, 0, "Mox Jet");
+        s.set_player_mana_pool(0, "2R");
+        activate(&mut s, idol, 0);
+        let offered = offered_cards(&s);
+        assert_eq!(offered.len(), 2, "the Idol is not its own material");
+        assert!(!offered.contains(&idol_card));
+        select_card(&mut s, mox);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, mox)), Some(ZoneType::Exile));
+        assert!(s.game().state.permanents[ring].is_some());
+        assert!(s.game().state.permanents[idol].is_none());
+        let macuahuitl = s.battlefield_permanents_named(0, "Sovereign's Macuahuitl");
+        assert_eq!(macuahuitl.len(), 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Idol of the Deep King")
+                .len(),
+            0
+        );
+    }
+
+    #[test]
+    fn battlefield_material_is_exiled() {
+        let mut s = five_color_unfunded_setup(&DECK);
+        let idol = s.force_permanent_on_battlefield(0, "Idol of the Deep King");
+        let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+        let ring_card = card_of(&s, ring);
+        plant_in_graveyard(&mut s, 0, "Mox Jet");
+        craft(&mut s, idol, 0, "2R", ring_card);
+        assert!(s.game().state.permanents[ring].is_none());
+        assert_eq!(zone_of(&s, now(&s, ring_card)), Some(ZoneType::Exile));
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Sovereign's Macuahuitl")
+                .len(),
+            1
+        );
+    }
+
+    /// CR 111.7: an exiled token ceases to exist, so no card sits in exile.
+    #[test]
+    fn a_token_material_ceases_to_exist() {
+        let mut s = five_color_unfunded_setup(&DECK);
+        let idol = s.force_permanent_on_battlefield(0, "Idol of the Deep King");
+        let treasure = s
+            .game_mut()
+            .create_token("token.treasure", PlayerId(0))
+            .unwrap();
+        let treasure_object = card_of(&s, treasure);
+        craft(&mut s, idol, 0, "2R", treasure_object);
+        assert!(s.game().state.permanents[treasure].is_none());
+        assert_eq!(
+            s.zone_size(0, ZoneType::Exile),
+            0,
+            "the token left nothing in exile"
+        );
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Sovereign's Macuahuitl")
+                .len(),
+            1
+        );
+    }
+
+    /// Without another artifact the Craft is not offered; the Idol alone
+    /// cannot be its own material (CR 702.167a "another").
+    #[test]
+    fn craft_needs_a_material_and_a_sorcery_window() {
+        let mut s = five_color_unfunded_setup(&DECK);
+        let idol = s.force_permanent_on_battlefield(0, "Idol of the Deep King");
+        s.set_player_mana_pool(0, "2R");
+        assert!(!offers_ability(&mut s, idol, 0));
+        plant_in_graveyard(&mut s, 0, "Mox Jet");
+        assert!(offers_ability(&mut s, idol, 0));
+        s.advance_to_step(StepKind::BeginningOfCombat);
+        s.set_player_mana_pool(0, "2R");
+        assert!(!offers_ability(&mut s, idol, 0));
+    }
+
+    /// Material alone is not payment: with no mana, Craft is never offered.
+    #[test]
+    fn craft_is_not_offered_without_mana() {
+        let mut s = five_color_unfunded_setup(&DECK);
+        let idol = s.force_permanent_on_battlefield(0, "Idol of the Deep King");
+        s.force_permanent_on_battlefield(0, "Mox Jet");
+        assert!(!offers_ability(&mut s, idol, 0));
+        plant_in_graveyard(&mut s, 0, "Myr Retriever");
+        assert!(!offers_ability(&mut s, idol, 0));
+    }
+
+    /// CR 601.2g-h: the only Treasure cannot be sacrificed for the Craft's
+    /// {R} and also be its material, so the ability is not offered.
+    #[test]
+    fn craft_does_not_offer_a_treasure_needed_for_its_mana() {
+        let mut s = five_color_unfunded_setup(&DECK);
+        let idol = s.force_permanent_on_battlefield(0, "Idol of the Deep King");
+        s.game_mut()
+            .create_token("token.treasure", PlayerId(0))
+            .unwrap();
+        s.set_player_mana_pool(0, "2");
+        assert!(!offers_ability(&mut s, idol, 0));
+        plant_in_graveyard(&mut s, 0, "Mox Jet");
+        assert!(offers_ability(&mut s, idol, 0));
+    }
+
+    /// CR 601.2g-h. The Needle needs blue even with two generic mana
+    /// floating. Only a spare untapped Treasure can join the materials.
+    #[test]
+    fn craft_offers_tapped_and_spare_treasures_in_order() {
+        for (pool, second, spare) in [("2", false, false), ("1", true, false), ("2", true, true)] {
+            let mut s = five_color_unfunded_setup(&["Lodestone Needle", "Mox Jet"]);
+            let needle = s.force_permanent_on_battlefield(0, "Lodestone Needle");
+            let treasure = |s: &mut Scenario| {
+                s.game_mut()
+                    .create_token("token.treasure", PlayerId(0))
+                    .unwrap()
+            };
+            let first = treasure(&mut s);
+            let tapped = treasure(&mut s);
+            crate::support::play::tap(&mut s, tapped);
+            if second {
+                treasure(&mut s);
+            }
+            let mox = plant_in_graveyard(&mut s, 0, "Mox Jet");
+            s.set_player_mana_pool(0, pool);
+            activate(&mut s, needle, 0);
+            let mut expected = vec![card_of(&s, tapped), mox];
+            if spare {
+                expected.insert(0, card_of(&s, first));
+            }
+            assert_eq!(offered_cards(&s), expected);
+        }
+    }
+
+    /// Craft with Island: an Island card from the graveyard or an Island you
+    /// control, never another land.
+    #[test]
+    fn waterlogged_hulk_crafts_with_an_island() {
+        let mut s = five_color_unfunded_setup(&["Waterlogged Hulk", "Island", "Mountain"]);
+        let hulk = s.force_permanent_on_battlefield(0, "Waterlogged Hulk");
+        s.force_permanent_on_battlefield(0, "Mountain");
+        s.set_player_mana_pool(0, "3U");
+        assert!(!offers_ability(&mut s, hulk, 1));
+        let island = plant_in_graveyard(&mut s, 0, "Island");
+        craft(&mut s, hulk, 1, "3U", island);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Watertight Gondola")
+                .len(),
+            1
+        );
+    }
+
+    /// CR 712.14: a copy of a Craft artifact is not a transforming
+    /// double-faced card, so exiled as its own cost it stays in exile.
+    #[test]
+    fn a_non_dfc_copy_stays_in_exile() {
+        use crate::support::play::resolve_top;
+        let mut deck = DECK.to_vec();
+        deck.push("Phyrexian Metamorph");
+        let mut s = five_color_unfunded_setup(&deck);
+        let idol = s.force_permanent_on_battlefield(1, "Idol of the Deep King");
+        let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+        let ring_card = card_of(&s, ring);
+        s.set_player_mana_pool(0, "3U");
+        cast(&mut s, "Phyrexian Metamorph");
+        spend_colorless(&mut s);
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(idol)));
+        settle(&mut s);
+        let copy = s.battlefield_permanents_named(0, "Idol of the Deep King")[0];
+        craft(&mut s, copy, 0, "2R", ring_card);
+        assert!(s.game().state.permanents[copy].is_none());
+        assert!(s
+            .battlefield_permanents_named(0, "Sovereign's Macuahuitl")
+            .is_empty());
+        assert!(
+            s.zone_size(0, ZoneType::Exile) >= 2,
+            "copy card and material stay exiled"
+        );
+    }
+
+    /// The Blade makes each opponent sacrifice; crafting it with a creature
+    /// returns Consuming Sepulcher, which drains at the upkeep.
+    #[test]
+    fn tithing_blade_crafts_with_a_creature_and_drains() {
+        let mut s = five_color_unfunded_setup(&["Tithing Blade", "Craw Wurm"]);
+        s.force_permanent_on_battlefield(1, "Craw Wurm");
+        enter_and_settle(&mut s, "Tithing Blade");
+        assert_eq!(s.battlefield_permanents_named(1, "Craw Wurm").len(), 0);
+        let blade = s.battlefield_permanents_named(0, "Tithing Blade")[0];
+        let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        let wurm_object = card_of(&s, wurm);
+        craft(&mut s, blade, 0, "4B", wurm_object);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Consuming Sepulcher")
+                .len(),
+            1
+        );
+    }
+
+    /// Craft the front of `name` using a Sol Ring as the material and
+    /// return the back face's permanent.
+    fn crafted(
+        name: &str,
+        index: usize,
+        pool: &str,
+        back: &str,
+        extra: &[&str],
+    ) -> (Scenario, PermanentId) {
+        let mut deck = vec![name, "Sol Ring", "Craw Wurm"];
+        deck.extend_from_slice(extra);
+        let mut s = five_color_unfunded_setup(&deck);
+        let front = s.force_permanent_on_battlefield(0, name);
+        let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+        let ring = card_of(&s, ring);
+        craft(&mut s, front, index, pool, ring);
+        let back = s.battlefield_permanents_named(0, back)[0];
+        (s, back)
+    }
+
+    /// Braided Net enters with three counters and spends one
+    /// to tap another nonland permanent, which then cannot activate while
+    /// it stays tapped (CR 611.2b).
+    #[test]
+    fn braided_net_locks_the_permanent_it_taps() {
+        let mut s = five_color_unfunded_setup(&["Braided Net", "Sunfire Torch", "Craw Wurm"]);
+        let torch = s.force_permanent_on_battlefield(0, "Sunfire Torch");
+        s.force_permanent_on_battlefield(0, "Craw Wurm");
+        let net = enter_and_settle(&mut s, "Braided Net");
+        let net = permanent_of(&s, net).unwrap();
+        assert_eq!(counters_of(&s, net, CounterKind::Net), 3);
+        s.set_player_mana_pool(0, "1");
+        assert!(offers_ability(&mut s, torch, 0));
+        activate(&mut s, net, 0);
+        assert!(s.choose_target(Target::Permanent(torch)));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, net, CounterKind::Net), 2);
+        assert!(tapped(&s, torch));
+        assert!(
+            !offers_ability(&mut s, torch, 0),
+            "its abilities are locked while tapped"
+        );
+    }
+
+    #[test]
+    fn clay_fired_bricks_fetch_a_plains_and_craft_into_kiln() {
+        let mut s = five_color_unfunded_setup(&["Clay-Fired Bricks", "Plains", "Sol Ring"]);
+        let life = s.life(0);
+        let bricks = enter_and_settle(&mut s, "Clay-Fired Bricks");
+        assert_eq!(s.life(0), life + 2);
+        let bricks = permanent_of(&s, bricks).unwrap();
+        let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+        let ring = card_of(&s, ring);
+        craft(&mut s, bricks, 0, "5WW", ring);
+        assert_eq!(s.battlefield_permanents_named(0, "Cosmium Kiln").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Gnome Token").len(), 2);
+        let gnome = s.battlefield_permanents_named(0, "Gnome Token")[0];
+        assert_eq!(s.game().characteristics(gnome).pt(), (2, 2));
+    }
+
+    #[test]
+    fn idol_ping_and_macuahuitl_attach() {
+        let mut s = five_color_unfunded_setup(&["Idol of the Deep King", "Craw Wurm", "Sol Ring"]);
+        let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        enter_until_target(&mut s, "Idol of the Deep King");
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        settle(&mut s);
+        assert_eq!(s.game().state.permanents[wurm].as_ref().unwrap().damage, 2);
+        let idol = s.battlefield_permanents_named(0, "Idol of the Deep King")[0];
+        let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+        craft(&mut s, idol, 0, "2R", ring);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Sovereign's Macuahuitl")
+                .len(),
+            1
+        );
+        assert_eq!(s.game().characteristics(wurm).pt(), (8, 4));
+    }
+
+    #[test]
+    fn lodestone_needle_stuns_and_compass_explores() {
+        let mut s = five_color_unfunded_setup(&["Lodestone Needle", "Craw Wurm"]);
+        let theirs = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        enter_until_target(&mut s, "Lodestone Needle");
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        settle(&mut s);
+        assert!(tapped(&s, theirs));
+        assert_eq!(counters_of(&s, theirs, CounterKind::Stun), 2);
+        let (mut s, compass) = crafted("Lodestone Needle", 0, "2U", "Guidestone Compass", &[]);
+        let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        s.set_player_mana_pool(0, "1");
+        activate(&mut s, compass, 0);
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        settle(&mut s);
+        assert!(tapped(&s, compass));
+    }
+
+    #[test]
+    fn master_guide_mural_makes_a_golem_and_manufactory_needs_an_artifact_entering() {
+        let mut s = five_color_unfunded_setup(&["Master's Guide-Mural", "Sol Ring"]);
+        enter_and_settle(&mut s, "Master's Guide-Mural");
+        let golems = s.battlefield_permanents_named(0, "Golem Token");
+        assert_eq!(golems.len(), 1);
+        assert_eq!(s.game().characteristics(golems[0]).pt(), (4, 4));
+        let (mut s, factory) = crafted(
+            "Master's Guide-Mural",
+            0,
+            "4WWU",
+            "Master's Manufactory",
+            &[],
+        );
+        assert!(
+            offers_ability(&mut s, factory, 0),
+            "the Manufactory itself entered this turn"
+        );
+    }
+
+    #[test]
+    fn sawblades_hit_a_tapped_creature_and_chariot_crews() {
+        let mut s = five_color_unfunded_setup(&["Spring-Loaded Sawblades", "Craw Wurm"]);
+        let untapped = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let victim = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        s.game_mut().state.permanents[victim]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
+        enter_until_target(&mut s, "Spring-Loaded Sawblades");
+        assert!(!s.choose_target(Target::Permanent(untapped)));
+        assert!(s.choose_target(Target::Permanent(victim)));
+        settle(&mut s);
+        assert!(s.game().state.permanents[victim].is_none());
+        let (mut s, chariot) = crafted(
+            "Spring-Loaded Sawblades",
+            0,
+            "3W",
+            "Bladewheel Chariot",
+            &["Mox Jet"],
+        );
+        assert_eq!(s.game().characteristics(chariot).pt(), (5, 5));
+        s.force_permanent_on_battlefield(0, "Mox Jet");
+        let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        clear_summoning_sickness(&mut s, wurm);
+        assert!(
+            offers_ability(&mut s, chariot, 1),
+            "crew 1 with an untapped creature"
+        );
+        assert!(
+            !offers_ability(&mut s, chariot, 0),
+            "only one other untapped artifact"
+        );
+        activate(&mut s, chariot, 1);
+        settle(&mut s);
+        assert!(tapped(&s, wurm), "the crew creature is tapped");
+        assert!(
+            s.game()
+                .characteristics(chariot)
+                .types
+                .types
+                .contains(&CardType::Creature),
+            "crewed Vehicle is an artifact creature"
+        );
+    }
+
+    #[test]
+    fn waterlogged_gondola_is_a_vigilant_four_four_vehicle() {
+        let mut s = five_color_unfunded_setup(&["Waterlogged Hulk", "Island"]);
+        let hulk = s.force_permanent_on_battlefield(0, "Waterlogged Hulk");
+        let island = plant_in_graveyard(&mut s, 0, "Island");
+        craft(&mut s, hulk, 1, "3U", island);
+        let gondola = s.battlefield_permanents_named(0, "Watertight Gondola")[0];
+        assert!(s
+            .game()
+            .characteristics(gondola)
+            .keywords
+            .has(Keyword::Vigilance));
+        assert_eq!(s.game().characteristics(gondola).pt(), (4, 4));
+    }
+
+    /// The draw counts every artifact you control as the ability resolves,
+    /// and the Quipu lands third from the top of its owner's library.
+    #[test]
+    fn braided_quipu_draws_per_artifact_and_returns_third_from_top() {
+        let (mut s, quipu) = crafted(
+            "Braided Net",
+            1,
+            "1U",
+            "Braided Quipu",
+            &["Island", "Mox Jet"],
+        );
+        s.force_permanent_on_battlefield(0, "Sol Ring");
+        s.force_permanent_on_battlefield(0, "Mox Jet");
+        s.set_player_mana_pool(0, "3U");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let quipu_card = card_of(&s, quipu);
+        activate(&mut s, quipu, 0);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 3);
+        let library = crate::support::inspect::library(&s, 0);
+        let at = library.iter().position(|o| *o == now(&s, quipu_card));
+        assert_eq!(
+            at,
+            Some(library.len() - 3),
+            "the library lists its bottom first"
+        );
+    }
+
+    /// Guidestone Compass explores a creature you control: a nonland puts a
+    /// +1/+1 counter on it; it is sorcery-speed and cannot target an
+    /// opponent's creature.
+    #[test]
+    fn guidestone_compass_explores_only_your_creature_at_sorcery_speed() {
+        let (mut s, compass) = crafted("Lodestone Needle", 0, "2U", "Guidestone Compass", &[]);
+        let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        let theirs = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        crate::support::game::pin_library_top(&mut s, 0, &["Craw Wurm"]);
+        s.set_player_mana_pool(0, "1");
+        activate(&mut s, compass, 0);
+        assert!(!s.choose_target(Target::Permanent(theirs)));
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, wurm, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(counters_of(&s, theirs, CounterKind::PlusOnePlusOne), 0);
+        s.advance_to_step(StepKind::BeginningOfCombat);
+        s.set_player_mana_pool(0, "1");
+        assert!(!offers_ability(&mut s, compass, 0));
+    }
+
+    #[test]
+    fn guidestone_compass_explore_puts_a_land_in_hand() {
+        let (mut s, compass) = crafted("Lodestone Needle", 0, "2U", "Guidestone Compass", &[]);
+        let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        let top = crate::support::game::pin_library_top(&mut s, 0, &["Island"])[0];
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.set_player_mana_pool(0, "1");
+        activate(&mut s, compass, 0);
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, wurm, CounterKind::PlusOnePlusOne), 0);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+        assert_eq!(zone_of(&s, now(&s, top)), Some(ZoneType::Hand));
+    }
+
+    /// Stop after the sacrifice decision, before the reflexive damage resolves.
+    fn blunderbuss_attack(creature: &str, accept: bool) -> (Scenario, PermanentId, PermanentId) {
+        let (mut s, gun) = crafted("Dire Flail", 1, "3RR", "Dire Blunderbuss", &[creature]);
+        let holder = s.force_permanent_on_battlefield(0, creature);
+        let spare = s.force_permanent_on_battlefield(0, "Sol Ring");
+        let theirs = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        equip_with(&mut s, gun, 0, "1", holder);
+        clear_summoning_sickness(&mut s, holder);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, holder);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, usize::from(!accept));
+        if accept {
+            let ring = card_of(&s, spare);
+            assert_eq!(offered_cards(&s), [ring]);
+            select_card(&mut s, ring);
+            pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+            assert!(s.choose_target(Target::Permanent(theirs)));
+        }
+        assert_eq!(s.game().state.permanents[spare].is_none(), accept);
+        (s, holder, theirs)
+    }
+
+    /// Sacrificing another artifact deals damage equal to the attacker's
+    /// power (9) to target creature; the Blunderbuss is never the sacrifice.
+    #[test]
+    fn dire_blunderbuss_attack_sacrifices_an_artifact_to_deal_power_damage() {
+        let (mut s, holder, theirs) = blunderbuss_attack("Craw Wurm", true);
+        assert_eq!(s.game().characteristics(holder).pt(), (9, 4));
+        settle(&mut s);
+        assert!(!s
+            .battlefield_permanents_named(0, "Dire Blunderbuss")
+            .is_empty());
+        assert!(
+            s.game().state.permanents[theirs].is_none(),
+            "9 damage kills a 6/4"
+        );
+    }
+
+    #[test]
+    fn dire_blunderbuss_attack_declined_sacrifices_and_damages_nothing() {
+        let (mut s, _, theirs) = blunderbuss_attack("Craw Wurm", false);
+        settle(&mut s);
+        assert_eq!(
+            s.game().state.permanents[theirs].as_ref().unwrap().damage,
+            0
+        );
+    }
+
+    /// A tapped nonland permanent is still a legal target; its abilities
+    /// stay locked and the Net spends its counter.
+    #[test]
+    fn braided_net_may_target_a_permanent_that_is_already_tapped() {
+        let mut s = five_color_unfunded_setup(&["Braided Net", "Craw Wurm"]);
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        s.game_mut().state.permanents[wurm].as_mut().unwrap().tapped = true;
+        let net = enter_and_settle(&mut s, "Braided Net");
+        let net = permanent_of(&s, net).unwrap();
+        activate(&mut s, net, 0);
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, net, CounterKind::Net), 2);
+        assert!(tapped(&s, wurm));
+    }
+
+    /// CR 712.8a: back in the library the card is its front face again.
+    #[test]
+    fn braided_quipu_returns_to_the_library_as_braided_net() {
+        let (mut s, quipu) = crafted("Braided Net", 1, "1U", "Braided Quipu", &["Island"]);
+        s.set_player_mana_pool(0, "3U");
+        let card = card_of(&s, quipu);
+        activate(&mut s, quipu, 0);
+        settle(&mut s);
+        let back = now(&s, card);
+        assert_eq!(zone_of(&s, back), Some(ZoneType::Library));
+        move_card(&mut s, back, ZoneType::Battlefield);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Braided Net").len(), 1);
+        assert!(s
+            .battlefield_permanents_named(0, "Braided Quipu")
+            .is_empty());
+    }
+
+    /// With two or fewer cards left after drawing, the Quipu goes to the
+    /// bottom instead of third from the top.
+    #[test]
+    fn braided_quipu_goes_to_the_bottom_of_a_short_library() {
+        let (mut s, quipu) = crafted("Braided Net", 1, "1U", "Braided Quipu", &["Island"]);
+        while crate::support::inspect::library(&s, 0).len() > 3 {
+            let bottom = crate::support::inspect::library(&s, 0)[0];
+            move_card(&mut s, bottom, ZoneType::Graveyard);
+        }
+        s.set_player_mana_pool(0, "3U");
+        let card = card_of(&s, quipu);
+        activate(&mut s, quipu, 0);
+        settle(&mut s);
+        let library = crate::support::inspect::library(&s, 0);
+        assert_eq!(library.len(), 3, "one draw from three, then the Quipu");
+        assert_eq!(library[0], now(&s, card), "the bottom is listed first");
+    }
+
+    /// The Manufactory ignores what became of the artifact that entered.
+    #[test]
+    fn masters_manufactory_works_after_the_entered_artifact_left() {
+        let (mut s, factory) = crafted(
+            "Master's Guide-Mural",
+            0,
+            "4WWU",
+            "Master's Manufactory",
+            &["Tinker's Tote"],
+        );
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(!offers_ability(&mut s, factory, 0), "nothing entered yet");
+        let tote = enter_and_settle(&mut s, "Tinker's Tote");
+        move_card(&mut s, tote, ZoneType::Graveyard);
+        settle(&mut s);
+        let golems = s.battlefield_permanents_named(0, "Golem Token").len();
+        activate(&mut s, factory, 0);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Golem Token").len(),
+            golems + 1
+        );
+    }
+
+    /// CR 608.2h: the reflexive ability uses the wielder's last-known power.
+    #[test]
+    fn dire_blunderbuss_damage_uses_the_wielders_last_known_power() {
+        let (mut s, holder, theirs) = blunderbuss_attack("Craw Wurm", true);
+        let card = card_of(&s, holder);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        resolve_everything(&mut s);
+        assert!(
+            s.game().state.permanents[theirs].is_none(),
+            "9 damage from the departed wielder kills a 6/4"
+        );
+    }
+
+    /// CR 702.15a: a lifelink wielder that left still gains its controller life.
+    #[test]
+    fn dire_blunderbuss_damage_from_a_departed_lifelinker_gains_life() {
+        let (mut s, holder, theirs) = blunderbuss_attack("Vampire Nighthawk", true);
+        let power = s.game().characteristics(holder).pt().0;
+        let life = s.life(0);
+        let card = card_of(&s, holder);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        resolve_everything(&mut s);
+        assert!(s.game().state.permanents[theirs].is_none());
+        assert_eq!(s.life(0), life + power);
+    }
+
+    const DECK_GONDOLA: [&str; 6] = [
+        "Waterlogged Hulk",
+        "Island",
+        "Mountain",
+        "Sol Ring",
+        "Mox Jet",
+        "Craw Wurm",
+    ];
+
+    /// Descend 8: with the Gondola crewed and attacking, an opponent's
+    /// creature may block it until eight permanent cards are in your graveyard.
+    fn gondola_blockable(graveyard: usize) -> bool {
+        use managym::agent::action::{Action, ActionSpaceKind};
+        let mut s = five_color_unfunded_setup(&DECK_GONDOLA);
+        let hulk = s.force_permanent_on_battlefield(0, "Waterlogged Hulk");
+        let island = plant_in_graveyard(&mut s, 0, "Island");
+        craft(&mut s, hulk, 1, "3U", island);
+        let gondola = s.battlefield_permanents_named(0, "Watertight Gondola")[0];
+        for i in 0..graveyard {
+            plant_in_graveyard(
+                &mut s,
+                0,
+                ["Sol Ring", "Mox Jet", "Mountain", "Island"][i % 4],
+            );
+        }
+        let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        s.force_permanent_on_battlefield(1, "Craw Wurm");
+        clear_summoning_sickness(&mut s, wurm);
+        clear_summoning_sickness(&mut s, gondola);
+        activate(&mut s, gondola, 0);
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, gondola);
+        for _ in 0..4 {
+            if s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+                break;
+            }
+            s.pass_priority();
+        }
+        s.action_space().kind == ActionSpaceKind::DeclareBlocker
+            && s.action_space().actions.iter().any(|a| {
+                matches!(a, Action::DeclareBlocker { attacker: Some(attacker), .. } if *attacker == gondola)
+            })
+    }
+
+    #[test]
+    fn gondola_is_unblockable_only_from_eight_permanent_cards_in_the_graveyard() {
+        assert!(gondola_blockable(7), "seven: blockable");
+        assert!(!gondola_blockable(8), "eight: can't be blocked");
+    }
+}
+
+/// CR 603.2c: one batch of combat damage triggers the Ball once.
+#[test]
+fn contested_game_ball_triggers_once_per_damage_batch() {
+    let mut s = five_color_setup(&["Contested Game Ball", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Contested Game Ball");
+    let ogres = [(); 2].map(|_| {
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        ogre
+    });
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    crate::support::play::attack_with_group(&mut s, &ogres);
+    for _ in 0..12 {
+        if !s.game().state.stack_objects.is_empty() || !s.game().state.pending_triggers.is_empty() {
+            break;
+        }
+        s.pass_priority();
+    }
+    let waiting = s.game().state.stack_objects.len() + s.game().state.pending_triggers.len();
+    assert_eq!(waiting, 1);
+}
+
+/// The five-counter check happens only as the activated ability resolves.
+#[test]
+fn contested_game_ball_ignores_point_counters_put_on_it_elsewhere() {
+    let mut s = five_color_unfunded_setup(&["Contested Game Ball", "Forest"]);
+    let ball = s.force_permanent_on_battlefield(0, "Contested Game Ball");
+    set_counters(&mut s, ball, CounterKind::Point, 5);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ball].is_some());
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+}
+
+/// CR 101.2, 701.21a: a Hammer that can't be sacrificed can't pay its own
+/// sacrifice cost, so the granted ability is not offered.
+#[test]
+fn deconstruction_hammer_that_cant_be_sacrificed_grants_nothing_usable() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::{
+        card::{Restriction, StaticAbility, StaticScope},
+        effect::Modification,
+        game_object::AttachmentTarget,
+    };
+    let mut s = five_color_unfunded_setup(&["Deconstruction Hammer", "Craw Wurm", "Pirate Hat"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    clear_summoning_sickness(&mut s, wurm);
+    s.force_permanent_on_battlefield(1, "Pirate Hat");
+    let hammer = s.force_permanent_on_battlefield(0, "Deconstruction Hammer");
+    let creature = card_of(&s, wurm);
+    s.game_mut().state.permanents[hammer]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(AttachmentTarget::Permanent(creature));
+    s.set_player_mana_pool(0, "3");
+    assert!(offers_ability(&mut s, wurm, 0));
+    until_end_of_turn(
+        &mut s,
+        hammer,
+        Modification::GrantStatic(Box::new(StaticAbility::restriction(
+            StaticScope::This,
+            Restriction::CantBeSacrificed,
+        ))),
+    );
+    assert!(!offers_ability(&mut s, wurm, 0));
+}
+
+/// CR 602.2: a creature's other controller cannot pay the Hammer's
+/// sacrifice cost, so the granted ability is not offered to them.
+#[test]
+fn deconstruction_hammer_grants_nothing_usable_to_another_controller() {
+    use managym::state::game_object::AttachmentTarget;
+    for hammer_controller in [0, 1] {
+        let mut s =
+            five_color_unfunded_setup(&["Deconstruction Hammer", "Craw Wurm", "Pirate Hat"]);
+        let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        clear_summoning_sickness(&mut s, wurm);
+        s.force_permanent_on_battlefield(1, "Pirate Hat");
+        let hammer = s.force_permanent_on_battlefield(hammer_controller, "Deconstruction Hammer");
+        let creature = card_of(&s, wurm);
+        s.game_mut().state.permanents[hammer]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(creature));
+        s.set_player_mana_pool(0, "3");
+        assert_eq!(offers_ability(&mut s, wurm, 0), hammer_controller == 0);
+    }
+}
+
+/// CR 400.2, 401.5: the Lantern lets its controller see the top card with
+/// no stack involvement, and only while it is attached to their creature.
+#[test]
+fn glowcap_lantern_shows_the_top_card_only_while_attached() {
+    use managym::agent::observation::Observation;
+    let sees_library = |s: &Scenario, viewer| {
+        let view = Observation::for_player(s.game(), PlayerId(viewer));
+        view.agent_cards
+            .iter()
+            .chain(&view.opponent_cards)
+            .any(|card| card.zone == ZoneType::Library)
+    };
+    let mut s = five_color_unfunded_setup(&["Glowcap Lantern", "Craw Wurm", "Forest"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let lantern = s.force_permanent_on_battlefield(0, "Glowcap Lantern");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !sees_library(&s, 0),
+        "unattached: the lantern isn't that bright"
+    );
+    equip_with(&mut s, lantern, 0, "2", wurm);
+    assert!(
+        sees_library(&s, 0),
+        "attached: visible at once, no stack use"
+    );
+    assert!(!sees_library(&s, 1), "the opponent cannot see the top card");
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
+/// An already-tapped artifact or creature still takes the two stun counters.
+#[test]
+fn lodestone_needle_stuns_a_target_that_is_already_tapped() {
+    let mut s = five_color_unfunded_setup(&["Lodestone Needle", "Craw Wurm"]);
+    let theirs = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    s.game_mut().state.permanents[theirs]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    enter_until_target(&mut s, "Lodestone Needle");
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    settle(&mut s);
+    assert!(tapped(&s, theirs));
+    assert_eq!(counters_of(&s, theirs, CounterKind::Stun), 2);
+}
+
+/// CR 608.2b: if the Cache is gone as its ability resolves, no counter moves.
+#[test]
+fn explorers_cache_moves_nothing_when_it_left_before_resolution() {
+    let mut s = five_color_unfunded_setup(&["Explorer's Cache", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let cache = s.force_permanent_on_battlefield(0, "Explorer's Cache");
+    set_counters(&mut s, cache, CounterKind::PlusOnePlusOne, 2);
+    let card = card_of(&s, cache);
+    activate(&mut s, cache, 0);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    move_card(&mut s, card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, wurm, CounterKind::PlusOnePlusOne), 0);
+}
+
+/// CR 608.2h: Geode Grotto's X is fixed as it resolves, then stays fixed.
+#[test]
+fn geode_grotto_fixes_x_as_its_ability_resolves() {
+    let mut s = five_color_unfunded_setup(&["Dowsing Device", "Craw Wurm", "Tinker's Tote"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Tinker's Tote");
+    }
+    enter_and_settle(&mut s, "Dowsing Device");
+    let grotto = s.battlefield_permanents_named(0, "Geode Grotto")[0];
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    let base = s.game().characteristics(wurm).pt().0;
+    s.set_player_mana_pool(0, "2R");
+    activate(&mut s, grotto, 0);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    pay_rest(&mut s);
+    s.force_permanent_on_battlefield(0, "Tinker's Tote");
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(wurm).pt().0, base + 4);
+    s.force_permanent_on_battlefield(0, "Tinker's Tote");
+    assert_eq!(s.game().characteristics(wurm).pt().0, base + 4);
+}
+
+/// CR 603.12: the reflexive ability's target is chosen only when it goes on
+/// the stack, after the Torch is already sacrificed; its source is the
+/// equipped creature, so lifelink applies.
+#[test]
+fn sunfire_torch_reflexive_damage_comes_from_the_equipped_creature_after_the_sacrifice() {
+    let mut s = five_color_unfunded_setup(&["Sunfire Torch", "Vampire Nighthawk"]);
+    let nighthawk = s.force_permanent_on_battlefield(0, "Vampire Nighthawk");
+    clear_summoning_sickness(&mut s, nighthawk);
+    let torch = enter_and_settle(&mut s, "Sunfire Torch");
+    let torch = permanent_of(&s, torch).unwrap();
+    equip_with(&mut s, torch, 0, "1", nighthawk);
+    let life = s.life(0);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, nighthawk);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s
+        .battlefield_permanents_named(0, "Sunfire Torch")
+        .is_empty());
+    crate::support::play::target_opponent(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 18);
+    assert_eq!(s.life(0), life + 2, "the Nighthawk dealt it: lifelink");
 }
 
 mod caves_and_discover {

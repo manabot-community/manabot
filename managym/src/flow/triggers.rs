@@ -15,7 +15,10 @@ use crate::{
     cards::content_pack::default_content_pack,
     flow::{
         combat::AttackTarget,
-        event::{BlockerStatus, CombatPlayerHit, DamageTarget, EventKind, ExiledMove, GameEvent},
+        event::{
+            BlockerStatus, CombatPlayerHit, DamageTarget, DamagedPermanent, EventKind, ExiledMove,
+            GameEvent,
+        },
         functioning_abilities::{trigger_functions_in_hand, StaticSource},
         game::{Game, GameState},
         presentation::{FactId, MoveEnd},
@@ -184,6 +187,50 @@ impl TriggerOwner<'_> {
         self.remembered
             .iter()
             .any(|binding| binding.object == object)
+    }
+}
+
+/// Shared only while matching one event or one simultaneous damage batch.
+#[derive(Default)]
+struct TriggerMatches {
+    training_attackers: Option<BTreeSet<PermanentId>>,
+    damage: Option<HashMap<(ObjectId, PlayerId), Vec<DamageMatch>>>,
+}
+
+struct DamageMatch {
+    condition: TriggerCondition,
+    remembered: Vec<ObjectBinding>,
+    first: Option<usize>,
+}
+
+impl TriggerMatches {
+    /// Identical printed and granted leaves can share a recipient, but each
+    /// still emits its own occurrence. A delayed trigger can bind different
+    /// remembered objects even with the same source and condition.
+    fn first_damage(
+        &mut self,
+        owner: TriggerOwner<'_>,
+        condition: &TriggerCondition,
+        find: impl FnOnce() -> Option<usize>,
+    ) -> Option<usize> {
+        let entries = self
+            .damage
+            .get_or_insert_with(HashMap::new)
+            .entry((owner.object, owner.controller))
+            .or_default();
+        if let Some(found) = entries
+            .iter()
+            .find(|entry| entry.condition == *condition && entry.remembered == owner.remembered)
+        {
+            return found.first;
+        }
+        let first = find();
+        entries.push(DamageMatch {
+            condition: condition.clone(),
+            remembered: owner.remembered.to_vec(),
+            first,
+        });
+        first
     }
 }
 
@@ -1950,12 +1997,13 @@ impl Game {
         }
         // Each damaged permanent's total, and whether all of it was combat
         // damage, in first-damaged order.
-        let mut totals: Vec<(ObjectId, i32, bool)> = Vec::new();
+        let mut totals: Vec<DamagedPermanent> = Vec::new();
         for event in events {
             let GameEvent::DamageDealt {
                 target: DamageTarget::Permanent(permanent),
                 amount,
                 combat,
+                excess,
                 ..
             } = event
             else {
@@ -1964,21 +2012,30 @@ impl Game {
             let Some(object) = self.state.permanents[*permanent].as_ref().map(|p| p.object) else {
                 continue;
             };
-            match totals.iter_mut().find(|(damaged, ..)| *damaged == object) {
-                Some((_, total, all_combat)) => {
-                    *total = total.saturating_add(*amount as i32);
-                    *all_combat &= *combat;
+            match totals.iter_mut().find(|damaged| damaged.object == object) {
+                Some(damaged) => {
+                    damaged.amount = damaged.amount.saturating_add(*amount as i32);
+                    damaged.combat &= *combat;
+                    damaged.excess = damaged.excess.saturating_add(*excess);
                 }
-                None => totals.push((object, *amount as i32, *combat)),
+                None => totals.push(DamagedPermanent {
+                    object,
+                    amount: *amount as i32,
+                    combat: *combat,
+                    excess: *excess,
+                }),
             }
         }
-        for (object, amount, combat) in totals {
+        let batch: Arc<[DamagedPermanent]> = totals.into();
+        let mut matches = TriggerMatches::default();
+        for (index, damaged) in batch.iter().enumerate() {
             let event = GameEvent::PermanentDealtDamage {
-                object,
-                amount,
-                combat,
+                object: damaged.object,
+                amount: damaged.amount,
+                batch: Arc::clone(&batch),
+                index,
             };
-            self.check_triggers_for_event(&event, &sources, None, &[]);
+            self.check_triggers_with_matches(&event, &sources, None, &[], &mut matches);
         }
     }
 
@@ -1988,7 +2045,7 @@ impl Game {
         event: &GameEvent,
         sources: impl IntoIterator<Item = &'a TriggerSourceSnapshot>,
         accepts: impl Fn(&TriggerCondition) -> bool,
-        training_attackers: &mut Option<BTreeSet<PermanentId>>,
+        matches: &mut TriggerMatches,
     ) -> Vec<FiredTrigger<'a>> {
         let mut fired = Vec::new();
         for source in sources {
@@ -2080,7 +2137,7 @@ impl Game {
                     leaf,
                     event,
                     owner,
-                    training_attackers,
+                    matches,
                     &mut |leaf, member, cause| {
                         if !accepts(leaf) || single_trigger && emitted {
                             return;
@@ -2254,6 +2311,23 @@ impl Game {
         before_move: Option<Lookback<'_, '_>>,
         graveyard_arrivals: &[ObjectId],
     ) {
+        self.check_triggers_with_matches(
+            event,
+            sources,
+            before_move,
+            graveyard_arrivals,
+            &mut TriggerMatches::default(),
+        );
+    }
+
+    fn check_triggers_with_matches(
+        &mut self,
+        event: &GameEvent,
+        sources: &[TriggerSourceSnapshot],
+        before_move: Option<Lookback<'_, '_>>,
+        graveyard_arrivals: &[ObjectId],
+        matches: &mut TriggerMatches,
+    ) {
         if self.entry_triggers_suppressed(event) {
             return;
         }
@@ -2266,10 +2340,9 @@ impl Game {
                     None => 0,
                 }) as u64
         });
-        let mut training_attackers = None;
-        self.graveyard_triggers(event, graveyard_arrivals, &mut training_attackers);
+        self.graveyard_triggers(event, graveyard_arrivals, matches);
         self.cast_triggers(event);
-        self.delayed_triggers_for_event(event, &mut training_attackers);
+        self.delayed_triggers_for_event(event, matches);
         let fired = if let Some(before_move) = before_move {
             let looks_back = |leaf: &TriggerCondition| match event {
                 GameEvent::ControlChanged { .. } => matches!(
@@ -2283,26 +2356,18 @@ impl Game {
             };
             let mut fired = match before_move {
                 Lookback::Control(before) => {
-                    self.firing_triggers(event, before, looks_back, &mut training_attackers)
+                    self.firing_triggers(event, before, looks_back, matches)
                 }
-                Lookback::Departure(before) => self.firing_triggers(
-                    event,
-                    before.matching(event),
-                    looks_back,
-                    &mut training_attackers,
-                ),
+                Lookback::Departure(before) => {
+                    self.firing_triggers(event, before.matching(event), looks_back, matches)
+                }
             };
-            fired.extend(self.firing_triggers(
-                event,
-                sources,
-                |leaf| !looks_back(leaf),
-                &mut training_attackers,
-            ));
+            fired.extend(self.firing_triggers(event, sources, |leaf| !looks_back(leaf), matches));
             // Keep occurrence IDs in source and ability order across both views.
             fired.sort_by_key(|trigger| (trigger.source.object, trigger.ability));
             fired
         } else {
-            self.firing_triggers(event, sources, |_| true, &mut training_attackers)
+            self.firing_triggers(event, sources, |_| true, matches)
         };
 
         #[cfg(feature = "benchmark")]
@@ -2416,7 +2481,7 @@ impl Game {
         condition: &TriggerCondition,
         event: &GameEvent,
         owner: TriggerOwner<'_>,
-        training_attackers: &mut Option<BTreeSet<PermanentId>>,
+        matches: &mut TriggerMatches,
         emit: &mut dyn FnMut(&TriggerCondition, TriggerMember, Option<FactId>),
     ) {
         let TriggerOwner {
@@ -2486,7 +2551,7 @@ impl Game {
                             entry_filter: combined_filter,
                             ..owner
                         },
-                        training_attackers,
+                        matches,
                         &mut |leaf, member, cause| {
                             matched = true;
                             emit(leaf, member, cause);
@@ -2587,7 +2652,8 @@ impl Game {
                             attackers.iter().filter(|&&other| defending(other)).count()
                                 >= usize::from(n)
                         }
-                        AttackSize::WithGreaterPower => training_attackers
+                        AttackSize::WithGreaterPower => matches
+                            .training_attackers
                             .get_or_insert_with(|| self.training_attackers(attackers))
                             .contains(&id),
                         AttackSize::TotalPowerAtLeast(n) => *total_power >= n,
@@ -2938,6 +3004,39 @@ impl Game {
                         let cause = self.presentation_simultaneous_cause(fired);
                         emit(condition, TriggerMember::Event, cause);
                     }
+                }
+            }
+            (
+                TriggerCondition::IsDealtDamage {
+                    subject,
+                    kind,
+                    min_amount,
+                    excess_only,
+                    per,
+                },
+                GameEvent::PermanentDealtDamage { batch, index, .. },
+            ) => {
+                let qualifies = |damaged: &DamagedPermanent| {
+                    kind.includes(damaged.combat)
+                        && (!excess_only || damaged.excess > 0)
+                        && min_amount.is_none_or(|min| {
+                            u32::try_from(damaged.amount).is_ok_and(|amount| amount >= min)
+                        })
+                        && self.subject_matches_damage_source(subject, owner, damaged.object)
+                };
+                let fires = match per {
+                    Per::Object => qualifies(&batch[*index]),
+                    Per::Batch if batch.len() == 1 => qualifies(&batch[*index]),
+                    // CR 603.2c. An earlier AnyOf alternative may have matched
+                    // before we first visit this leaf. Start at recipient zero.
+                    Per::Batch => {
+                        matches.first_damage(owner, condition, || batch.iter().position(qualifies))
+                            == Some(*index)
+                    }
+                };
+                if fires {
+                    debug_assert!(condition_event_kinds(condition).contains(event.kind()));
+                    emit(condition, TriggerMember::Event, None);
                 }
             }
             _ if self.trigger_condition_fires(condition, owner, event) => {
@@ -3646,11 +3745,7 @@ impl Game {
     /// Match ordinary events against waiting watchers. `Leaves` matches at
     /// the exact object's battlefield departure instead.
     /// One-shot triggers are removed as they fire (CR 603.7c).
-    fn delayed_triggers_for_event(
-        &mut self,
-        event: &GameEvent,
-        training_attackers: &mut Option<BTreeSet<PermanentId>>,
-    ) {
+    fn delayed_triggers_for_event(&mut self, event: &GameEvent, matches: &mut TriggerMatches) {
         if self.state.delayed_triggers.is_empty() {
             return;
         }
@@ -3709,7 +3804,7 @@ impl Game {
                             entry_filter,
                             remembered: &trigger.remembered,
                         },
-                        training_attackers,
+                        matches,
                         &mut |leaf, member, cause| {
                             fired.push(FiredDelayedTrigger {
                                 cause,
@@ -4330,7 +4425,7 @@ impl Game {
         &mut self,
         event: &GameEvent,
         arrivals: &[ObjectId],
-        training_attackers: &mut Option<BTreeSet<PermanentId>>,
+        matches: &mut TriggerMatches,
     ) {
         if self.state.graveyard_triggers_absent() {
             return;
@@ -4390,7 +4485,7 @@ impl Game {
                             entry_filter,
                             remembered: &[],
                         },
-                        training_attackers,
+                        matches,
                         &mut |leaf, member, cause| {
                             matched.get_or_insert_with(|| {
                                 // The triggering object ("a 1/1 creature you
@@ -4491,7 +4586,7 @@ impl Game {
             };
             let fires = |event: &GameEvent| {
                 !self
-                    .firing_triggers(event, &listeners, |_| true, &mut None)
+                    .firing_triggers(event, &listeners, |_| true, &mut TriggerMatches::default())
                     .is_empty()
             };
             !listeners.is_empty()
@@ -5117,23 +5212,6 @@ impl Game {
                         source_was_on_battlefield,
                         event,
                     )
-            }
-            (
-                TriggerCondition::IsDealtDamage {
-                    subject,
-                    kind,
-                    min_amount,
-                },
-                GameEvent::PermanentDealtDamage {
-                    object,
-                    combat,
-                    amount,
-                },
-            ) => {
-                kind.includes(*combat)
-                    && min_amount
-                        .is_none_or(|min| u32::try_from(*amount).is_ok_and(|amount| amount >= min))
-                    && self.subject_matches_damage_source(subject, owner, *object)
             }
             (
                 TriggerCondition::PlaysExiledWithThis { who },
