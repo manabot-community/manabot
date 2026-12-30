@@ -3327,6 +3327,7 @@ fn run(
                 | ("alpha-library", "result")
                 | ("journey-lands", "pick")
                 | ("otj-jumper", "first" | "second")
+                | ("otj-fblthp", _)
                 | ("otj-bonny", "land")
                 | ("otj-akul", "hand")
                 | ("vessel-grants", "granted")
