@@ -264,6 +264,8 @@ All 33 assigned Oracle IDs map 1-to-1 to `.lf/scratch/batch.tsv`.
 
 ### Slice 4 — `slice-4-explore-replacement-untap-batch` (2 cards + 2 local primitives)
 
+**Pass 5 done (commits 5c74508cdb + next):** `ProposedEvent::Explore`/`EventBinding::Explore`/`ReplacementEffect::ExploreInstead` (policy `EventWord::Explore`, field EXPLORE/EXPLORING_CREATURE), `BecomesUntapped.per`, `Condition::DuringUntapStep`, untap-step events processed inside the Untap step (`tick.rs`) so `While{YourTurn,DuringUntapStep}` reads it. Cards: Twists and Turns // Mycoid Maze, The Millennium Calendar; witnesses `explore_replacement` (5) and `millennium_calendar` (5) in lci.rs. Lib 1809 + catalog/observability/h_l lci pass; rules_tests only fails the oracle-rulings audit (slice 5). Open for slice 5: Twists ETB-explore + landfall-while-6 lands, untap outside untap step =0 witness, trigger orderable vs upkeep trigger, stack-spell AddSubtypes, Slice 3 extra witnesses, rulings, printings refresh, judge_qa_census, Python checks.
+
 - **Primitives** (Shared mechanisms #4, #5):
   1. `ProposedEvent::Explore` + `ReplacementEffect::ExploreInstead` (`managym/state/src/card.rs`, `managym/src/flow/proposed_event.rs`, `resolution.rs`, `functioning_abilities.rs`, `mana/profile.rs`, `ability_description.rs`, `record_vocabulary.rs`, `observability.rs`).
   2. Simultaneous untap-step `GameEvent::Simultaneous` wrapping `untap_all_permanents` + `TriggerCondition::BecomesUntapped.per` + `Condition::DuringUntapStep` (`managym/state/src/ability.rs`, `managym/src/flow/zones.rs`, `triggers.rs`, `statics.rs`, `tick.rs`, `ability_description.rs`, `observability.rs`).
