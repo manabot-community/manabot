@@ -4765,6 +4765,35 @@ mod craft {
         );
     }
 
+    /// CR 712.14a: a copy of a Craft artifact is not a transforming
+    /// double-faced card, so exiled as its own cost it stays in exile.
+    #[test]
+    fn a_non_dfc_copy_stays_in_exile() {
+        use crate::support::play::{cast, pay_rest, resolve_top, spend_colorless};
+        use managym::state::game_object::Target;
+        let mut deck = DECK.to_vec();
+        deck.push("Phyrexian Metamorph");
+        let mut s = crate::support::game::five_color_unfunded_setup(&deck);
+        let idol = s.force_permanent_on_battlefield(1, "Idol of the Deep King");
+        let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+        let ring_card = object(&s, ring);
+        s.set_player_mana_pool(0, "3U");
+        let card = cast(&mut s, "Phyrexian Metamorph");
+        spend_colorless(&mut s);
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(idol)));
+        settle(&mut s);
+        let copy = s.battlefield_permanents_named(0, "Idol of the Deep King")[0];
+        let _ = card;
+        craft(&mut s, copy, 0, "2R", ring_card);
+        assert!(s.game().state.permanents[copy].is_none());
+        assert!(s
+            .battlefield_permanents_named(0, "Sovereign's Macuahuitl")
+            .is_empty());
+        assert!(s.zone_size(0, ZoneType::Exile) >= 2, "copy card and material stay exiled");
+    }
+
     /// The Blade makes each opponent sacrifice; crafting it with a creature
     /// returns Consuming Sepulcher, which drains at the upkeep.
     #[test]
