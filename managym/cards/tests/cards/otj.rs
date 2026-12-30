@@ -11979,6 +11979,37 @@ fn selvala_counts_powers_not_colors_and_uses_no_stack() {
     );
 }
 
+/// Selvala counts each distinct power once, including powers lowered below the printed value.
+#[test]
+fn selvala_counts_distinct_powers_after_shrinking() {
+    for (angel_counters, giant_counters, expected) in [(0, 0, "WW"), (3, 2, "WW"), (3, 1, "WWW")] {
+        let mut s =
+            five_color_unfunded_setup(&["Selvala, Eager Trailblazer", "Hill Giant", "Serra Angel"]);
+        let selvala = s.force_permanent_on_battlefield(0, "Selvala, Eager Trailblazer");
+        clear_summoning_sickness(&mut s, selvala);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+        crate::support::game::set_counters(
+            &mut s,
+            angel,
+            CounterKind::MinusOneMinusOne,
+            angel_counters,
+        );
+        crate::support::game::set_counters(
+            &mut s,
+            giant,
+            CounterKind::MinusOneMinusOne,
+            giant_counters,
+        );
+        s.allow_priority_floats();
+        crate::support::play::tap_for_mana(&mut s, selvala);
+        assert_eq!(
+            s.game().state.players[0].mana_pool,
+            managym::state::mana::Mana::parse(expected)
+        );
+    }
+}
+
 /// Railway Brawler reads the entering creature's power as its trigger resolves.
 #[test]
 fn railway_brawler_reads_power_as_the_trigger_resolves() {
