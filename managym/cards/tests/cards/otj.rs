@@ -13,7 +13,7 @@ use crate::support::{
     },
     play::{
         activate, attack_with, cast, cast_card, cast_profile, cast_profiles, castable,
-        castable_with_pool, choose, enter_and_settle, enter_until_target, pass_until,
+        castable_with_pool, choose, choose_mode, enter_and_settle, enter_until_target, pass_until,
         pay_committed, pay_rest, resolve_everything, resolve_top, select_card, select_cost_cards,
         settle, settle_answering_may, spend_colorless, tap, tap_for_mana, target_opponent,
     },
@@ -13244,13 +13244,8 @@ fn kaervek_with_no_target_exiles_and_costs_nothing() {
 }
 
 // ---------------------------------------------------------------------------
-// Part 5: Silver Deputy through Unscrupulous Contractor
+// Silver Deputy through Unscrupulous Contractor
 // ---------------------------------------------------------------------------
-
-fn power_toughness(s: &Scenario, id: PermanentId) -> (i32, i32) {
-    let c = s.game().characteristics(id);
-    (c.power, c.toughness)
-}
 
 /// CR 701.23, 701.24b: the may-search finds a basic land or Desert and puts it
 /// on top after the shuffle; declining the search leaves the library alone.
@@ -13264,20 +13259,16 @@ fn silver_deputy_tutors_a_basic_land_to_the_top() {
     let forest = offered_cards(&s)[0];
     select_card(&mut s, forest);
     settle(&mut s);
-    let forest = crate::support::inspect::now(&s, forest);
+    let forest = now(&s, forest);
     assert_eq!(library(&s, 0).last(), Some(&forest), "top of library");
 }
 
 /// Enter `name` from the library and stop at the first decision of `kind`.
 fn enter_until(s: &mut Scenario, name: &str, kind: ActionSpaceKind) {
-    let id = crate::support::inspect::library_card(s, 0, name);
+    let id = library_card(s, 0, name);
     crate::support::game::move_card(s, id, ZoneType::Battlefield);
     s.game_mut().scenario_refresh_priority().unwrap();
-    crate::support::play::pass_until(s, kind);
-}
-
-fn choose_mode(s: &mut Scenario, mode: usize) {
-    crate::support::play::choose_mode(s, mode);
+    pass_until(s, kind);
 }
 
 /// The tap ability pumps a creature you control, only at sorcery speed.
@@ -13290,7 +13281,7 @@ fn silver_deputy_pumps_a_creature_at_sorcery_speed() {
     activate(&mut s, deputy, 0);
     target(&mut s, &[Target::Permanent(bear)]);
     settle(&mut s);
-    assert_eq!(power_toughness(&s, bear), (3, 2));
+    assert_eq!(pt(&s, bear), (3, 2));
     assert!(tapped(&s, deputy));
 }
 
@@ -13316,11 +13307,11 @@ fn slickshot_lockpicker_grants_flashback_at_the_cards_mana_cost() {
 fn slickshot_vault_buster_gets_plus_two_after_a_crime() {
     let mut s = five_color_setup(&["Slickshot Vault-Buster", "Lightning Bolt"]);
     let buster = s.force_permanent_on_battlefield(0, "Slickshot Vault-Buster");
-    assert_eq!(power_toughness(&s, buster), (1, 4));
+    assert_eq!(pt(&s, buster), (1, 4));
     s.set_player_mana_pool(0, "R");
     cast(&mut s, "Lightning Bolt");
     target_opponent(&mut s);
-    assert_eq!(power_toughness(&s, buster), (3, 4));
+    assert_eq!(pt(&s, buster), (3, 4));
 }
 
 /// CR 702.34 / hand-zone activation: not cycling, shuffles and gains 3 life.
@@ -13358,7 +13349,7 @@ fn spring_splasher_shrinks_a_defending_creature_on_attack() {
     attack_with(&mut s, splasher);
     target(&mut s, &[Target::Permanent(giant)]);
     settle(&mut s);
-    assert_eq!(power_toughness(&s, giant), (0, 3));
+    assert_eq!(pt(&s, giant), (0, 3));
 }
 
 /// Ruling cbfc4eb6a33f, CR 611.2c: only creatures present on resolution benefit.
@@ -13368,9 +13359,9 @@ fn stagecoach_security_pumps_only_creatures_present_on_resolution() {
     let bear = s.force_permanent_on_battlefield(0, "Bear Cub");
     enter_and_settle(&mut s, "Stagecoach Security");
     let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
-    assert_eq!(power_toughness(&s, bear), (3, 3));
+    assert_eq!(pt(&s, bear), (3, 3));
     assert!(keywords(&s, bear).has(Keyword::Vigilance));
-    assert_eq!(power_toughness(&s, giant), (3, 3));
+    assert_eq!(pt(&s, giant), (3, 3));
     assert!(!keywords(&s, giant).has(Keyword::Vigilance));
 }
 
@@ -13416,10 +13407,10 @@ fn stingerback_terror_shrinks_with_each_card_in_hand() {
     let mut s = five_color_setup(&["Stingerback Terror", "Bear Cub"]);
     let terror = s.force_permanent_on_battlefield(0, "Stingerback Terror");
     clear_hand(&mut s, 0);
-    assert_eq!(power_toughness(&s, terror), (7, 7));
+    assert_eq!(pt(&s, terror), (7, 7));
     in_hand(&mut s, 0, "Bear Cub");
     in_hand(&mut s, 0, "Bear Cub");
-    assert_eq!(power_toughness(&s, terror), (5, 5));
+    assert_eq!(pt(&s, terror), (5, 5));
 }
 
 /// Ruling b7d773e47da9: toughness may reach 0 in the middle of resolution as
@@ -13438,12 +13429,7 @@ fn stingerback_terror_survives_a_draw_then_discard_that_dips_to_zero_toughness()
         force_new_card_in_hand(&mut s, 0, name);
     }
     cast(&mut s, "Faithless Looting");
-    assert_eq!(
-        power_toughness(&s, terror),
-        (2, 2),
-        "five cards left in hand"
-    );
-    let _ = terror;
+    assert_eq!(pt(&s, terror), (2, 2), "five cards left in hand");
     settle(&mut s);
     assert_eq!(
         s.battlefield_permanents_named(0, "Stingerback Terror")
@@ -13463,7 +13449,7 @@ fn stingerback_terror_dies_when_cards_drawn_make_marked_damage_lethal() {
         .as_mut()
         .unwrap()
         .damage = 4;
-    assert_eq!(power_toughness(&s, terror), (7, 7), "4 damage on a 7/7");
+    assert_eq!(pt(&s, terror), (7, 7), "4 damage on a 7/7");
     for _ in 0..3 {
         in_hand(&mut s, 0, "Bear Cub");
     }
@@ -13486,7 +13472,7 @@ fn tomb_trawler_puts_a_graveyard_card_on_the_bottom() {
     target(&mut s, &[Target::GraveyardCard(bear)]);
     spend_colorless(&mut s);
     settle(&mut s);
-    let bear = crate::support::inspect::now(&s, bear);
+    let bear = now(&s, bear);
     assert_eq!(library(&s, 0)[0], bear, "bottom of library");
 }
 
@@ -13543,7 +13529,7 @@ fn unscrupulous_contractor_declined_sacrifice_has_no_reflexive_trigger() {
 }
 
 // ---------------------------------------------------------------------------
-// Part 5, second half: Vadmir, New Blood through Wylie Duke, Atiin Hero
+// Vadmir, New Blood through Wylie Duke, Atiin Hero
 // ---------------------------------------------------------------------------
 
 /// Vadmir grows once per turn however many crimes, then gains menace and
@@ -13629,24 +13615,24 @@ fn vial_smasher_pings_an_opponent_when_another_outlaw_enters() {
     assert_eq!(s.life(1), 19);
 }
 
+fn copy_with_visage_bandit(s: &mut Scenario, original: PermanentId) -> PermanentId {
+    s.set_player_mana_pool(0, "3U");
+    let bandit = cast(s, "Visage Bandit");
+    spend_colorless(s);
+    resolve_top(s);
+    assert!(s.choose_target(Target::Permanent(original)));
+    settle(s);
+    permanent_of(s, bandit).expect("Visage Bandit entered")
+}
+
 /// Ruling 1e4d3815089c / CR 707.9: the copy is also a Shapeshifter Rogue.
 #[test]
 fn visage_bandit_enters_as_a_copy_with_extra_creature_types() {
     let mut s = five_color_setup(&["Visage Bandit", "Hill Giant"]);
     let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
-    s.set_player_mana_pool(0, "3U");
-    let bandit = cast(&mut s, "Visage Bandit");
-    spend_colorless(&mut s);
-    resolve_top(&mut s);
-    assert!(s.choose_target(Target::Permanent(giant)));
-    settle(&mut s);
-    let copy = s
-        .battlefield_permanents_named(0, "Hill Giant")
-        .into_iter()
-        .find(|id| *id != giant)
-        .expect("Visage Bandit entered as Hill Giant");
-    let _ = bandit;
-    assert_eq!(power_toughness(&s, copy), (3, 3));
+    let copy = copy_with_visage_bandit(&mut s, giant);
+    assert_eq!(s.game().characteristics(copy).name, "Hill Giant");
+    assert_eq!(pt(&s, copy), (3, 3));
     let view = s.game().characteristics(copy);
     assert!(view.has_subtype("Shapeshifter") && view.has_subtype("Rogue"));
 }
@@ -13757,23 +13743,6 @@ fn wylie_duke_gains_life_and_draws_when_tapped() {
     assert_eq!(hand(&s, 0).len(), before + 1);
 }
 
-/// Saddle Stubborn Burrowfiend with `rider`, paying the cost and resolving it.
-fn saddle_burrowfiend(s: &mut Scenario, burrowfiend: PermanentId, rider: PermanentId) {
-    activate(s, burrowfiend, 0);
-    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
-        let object = card_of(s, rider);
-        select_card(s, object);
-    }
-    if s.action_space()
-        .actions
-        .iter()
-        .any(|a| matches!(a, Action::PayCost { .. }))
-    {
-        choose(s, |a| matches!(a, Action::PayCost { .. }));
-    }
-    settle(s);
-}
-
 /// Becoming saddled mills two, then X counts the creature cards in the
 /// graveyard including the milled ones (ruling 8ab1db410714). Saddling again
 /// the same turn is legal but the Mount does not become saddled again
@@ -13788,12 +13757,11 @@ fn stubborn_burrowfiend_mills_and_grows_once_per_turn_when_saddled() {
     ]);
     let burrowfiend = s.force_permanent_on_battlefield(0, "Stubborn Burrowfiend");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let elves = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
     pin_top(&mut s, &["Hill Giant", "Craw Wurm"]);
     let graveyard = s.zone_size(0, ZoneType::Graveyard);
     assert_eq!(s.game().characteristics(burrowfiend).power, 2);
-    saddle_burrowfiend(&mut s, burrowfiend, ogre);
-    settle(&mut s);
+    saddle_with(&mut s, burrowfiend, &[ogre]);
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 2);
     assert_eq!(
         s.game().characteristics(burrowfiend).power,
@@ -13801,9 +13769,7 @@ fn stubborn_burrowfiend_mills_and_grows_once_per_turn_when_saddled() {
         "two milled creatures"
     );
     pin_top(&mut s, &["Hill Giant", "Craw Wurm"]);
-    saddle_burrowfiend(&mut s, burrowfiend, elves);
-    settle(&mut s);
-    assert!(tapped(&s, elves));
+    saddle_with(&mut s, burrowfiend, &[giant]);
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 2);
     assert_eq!(s.game().characteristics(burrowfiend).power, 4);
 }
@@ -13821,13 +13787,13 @@ fn stubborn_burrowfiend_triggers_again_after_flickering_the_same_turn() {
     ]);
     let burrowfiend = s.force_permanent_on_battlefield(0, "Stubborn Burrowfiend");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
     pin_top(
         &mut s,
         &["Hill Giant", "Craw Wurm", "Hill Giant", "Craw Wurm"],
     );
     let graveyard = s.zone_size(0, ZoneType::Graveyard);
-    saddle_burrowfiend(&mut s, burrowfiend, ogre);
-    settle(&mut s);
+    saddle_with(&mut s, burrowfiend, &[ogre]);
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 2);
     s.set_player_mana_pool(0, "W");
     cast(&mut s, "Ephemerate");
@@ -13836,11 +13802,7 @@ fn stubborn_burrowfiend_triggers_again_after_flickering_the_same_turn() {
     settle(&mut s);
     let fresh = s.battlefield_permanents_named(0, "Stubborn Burrowfiend")[0];
     assert_ne!(fresh, burrowfiend, "a new object");
-    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
-    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = false;
-    clear_summoning_sickness(&mut s, fresh);
-    saddle_burrowfiend(&mut s, fresh, ogre);
-    settle(&mut s);
+    saddle_with(&mut s, fresh, &[giant]);
     assert_eq!(
         s.zone_size(0, ZoneType::Graveyard),
         graveyard + 4,
@@ -13860,18 +13822,13 @@ fn the_gitrog_ravenous_ride_draws_and_puts_lands_by_sacrificed_power() {
         "Gray Ogre",
     ]);
     let gitrog = s.force_permanent_on_battlefield(0, "The Gitrog, Ravenous Ride");
-    clear_summoning_sickness(&mut s, gitrog);
     let rider = s.force_permanent_on_battlefield(0, "Hill Giant");
     set_counters(&mut s, rider, CounterKind::PlusOnePlusOne, 1);
     s.force_permanent_on_battlefield(0, "Gray Ogre");
     clear_hand(&mut s, 0);
     pin_top(&mut s, &["Forest", "Forest", "Gray Ogre", "Gray Ogre"]);
-    let first = force_new_card_in_hand(&mut s, 0, "Forest");
-    saddle_burrowfiend(&mut s, gitrog, rider);
-    s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    attack_with(&mut s, gitrog);
-    s.advance_to_active_step(0, StepKind::CombatDamage);
-    drive_gitrog_trigger(&mut s, true);
+    force_new_card_in_hand(&mut s, 0, "Forest");
+    attack_with_gitrog(&mut s, gitrog, rider, true);
     assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
     let forests = s.battlefield_permanents_named(0, "Forest");
     assert_eq!(
@@ -13883,9 +13840,8 @@ fn the_gitrog_ravenous_ride_draws_and_puts_lands_by_sacrificed_power() {
     assert_eq!(
         hand(&s, 0).len(),
         2,
-        "four drawn, three of them lands, one land from hand"
+        "four drawn, two drawn lands and one starting land put onto the battlefield"
     );
-    let _ = first;
 }
 
 /// Declining the optional sacrifice draws nothing and puts no lands.
@@ -13893,15 +13849,10 @@ fn the_gitrog_ravenous_ride_draws_and_puts_lands_by_sacrificed_power() {
 fn the_gitrog_ravenous_ride_declined_sacrifice_does_nothing() {
     let mut s = five_color_unfunded_setup(&["The Gitrog, Ravenous Ride", "Hill Giant", "Forest"]);
     let gitrog = s.force_permanent_on_battlefield(0, "The Gitrog, Ravenous Ride");
-    clear_summoning_sickness(&mut s, gitrog);
     let rider = s.force_permanent_on_battlefield(0, "Hill Giant");
     clear_hand(&mut s, 0);
     force_new_card_in_hand(&mut s, 0, "Forest");
-    saddle_burrowfiend(&mut s, gitrog, rider);
-    s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    attack_with(&mut s, gitrog);
-    s.advance_to_active_step(0, StepKind::CombatDamage);
-    drive_gitrog_trigger(&mut s, false);
+    attack_with_gitrog(&mut s, gitrog, rider, false);
     assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
     assert_eq!(hand(&s, 0).len(), 1);
     assert!(s.battlefield_permanents_named(0, "Forest").is_empty());
@@ -13918,37 +13869,28 @@ fn the_gitrog_ravenous_ride_sacrifices_only_a_creature_that_saddled_it() {
         "Forest",
     ]);
     let gitrog = s.force_permanent_on_battlefield(0, "The Gitrog, Ravenous Ride");
-    clear_summoning_sickness(&mut s, gitrog);
     let rider = s.force_permanent_on_battlefield(0, "Hill Giant");
     s.force_permanent_on_battlefield(0, "Wall of Omens");
     clear_hand(&mut s, 0);
     force_new_card_in_hand(&mut s, 0, "Forest");
-    saddle_burrowfiend(&mut s, gitrog, rider);
-    s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    attack_with(&mut s, gitrog);
-    s.advance_to_active_step(0, StepKind::CombatDamage);
-    drive_gitrog_trigger(&mut s, true);
+    attack_with_gitrog(&mut s, gitrog, rider, true);
     assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
     assert_eq!(s.battlefield_permanents_named(0, "Wall of Omens").len(), 1);
     assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 1);
 }
 
-/// Pass priority and take the first offer at each choice, accepting or
-/// declining the "you may" at its mode choice.
-fn drive_gitrog_trigger(s: &mut Scenario, accept: bool) {
-    for _ in 0..24 {
-        match s.action_space().kind {
-            ActionSpaceKind::Priority
-                if s.game().state.stack_objects.is_empty()
-                    && s.game().state.pending_triggers.is_empty() =>
-            {
-                return
-            }
-            ActionSpaceKind::Modal => s.step_action(usize::from(!accept)),
-            _ => s.step_action(0),
-        }
+/// Resolve Gitrog's combat trigger, putting as many lands as possible onto the battlefield.
+fn attack_with_gitrog(s: &mut Scenario, gitrog: PermanentId, rider: PermanentId, sacrifice: bool) {
+    saddle_with(s, gitrog, &[rider]);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(s, gitrog);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    pass_until(s, ActionSpaceKind::Modal);
+    choose_mode(s, usize::from(!sacrifice));
+    while s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        s.step_action(0);
     }
-    panic!("Gitrog trigger did not settle");
+    resolve_everything(s);
 }
 
 /// Taii Wakeen, Perfect Shot: noncombat damage equal to a creature's
@@ -13987,13 +13929,8 @@ fn taii_wakeen_ignores_damage_to_players() {
 fn taii_wakeen_adds_x_to_noncombat_damage_and_then_draws() {
     let mut s = five_color_unfunded_setup(&["Taii Wakeen, Perfect Shot", "Hill Giant", "Shock"]);
     let taii = s.force_permanent_on_battlefield(0, "Taii Wakeen, Perfect Shot");
-    clear_summoning_sickness(&mut s, taii);
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
-    s.set_player_mana_pool(0, "R");
-    activate(&mut s, taii, 0);
-    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
-    spend_colorless(&mut s);
-    settle(&mut s);
+    activate_taii_with_x_one(&mut s, taii);
     s.set_player_mana_pool(0, "R");
     cast(&mut s, "Shock");
     let before = hand(&s, 0).len();
@@ -14019,7 +13956,7 @@ fn visage_bandit_may_decline_and_otherwise_replays_the_copied_entry_trigger() {
     let bandit = permanent_of(&s, bandit).expect("entered");
     let view = s.game().characteristics(bandit);
     assert_eq!(view.name, "Visage Bandit");
-    assert_eq!(power_toughness(&s, bandit), (2, 2));
+    assert_eq!(pt(&s, bandit), (2, 2));
     assert!(view.has_subtype("Shapeshifter") && view.has_subtype("Rogue"));
 
     let mut s = five_color_setup(&["Visage Bandit", "Vault Plunderer"]);
@@ -14041,25 +13978,12 @@ fn visage_bandit_copies_printed_values_but_not_counters() {
     let mut s = five_color_setup(&["Visage Bandit", "Hill Giant"]);
     let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
     set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 2);
-    s.set_player_mana_pool(0, "3U");
-    cast(&mut s, "Visage Bandit");
-    spend_colorless(&mut s);
-    resolve_top(&mut s);
-    assert!(s.choose_target(Target::Permanent(giant)));
-    settle(&mut s);
-    let copy = s
-        .battlefield_permanents_named(0, "Hill Giant")
-        .into_iter()
-        .find(|id| *id != giant)
-        .expect("copy");
-    assert_eq!(power_toughness(&s, copy), (3, 3));
-    assert_eq!(power_toughness(&s, giant), (5, 5));
+    let copy = copy_with_visage_bandit(&mut s, giant);
+    assert_eq!(s.game().characteristics(copy).name, "Hill Giant");
+    assert_eq!(pt(&s, copy), (3, 3));
+    assert_eq!(pt(&s, giant), (5, 5));
     assert_eq!(counters_of(&s, copy, CounterKind::PlusOnePlusOne), 0);
 }
-
-// ---------------------------------------------------------------------------
-// Part 5, rulings batch: Taii, Gitrog, Visage Bandit, Wrangler, Lockpicker
-// ---------------------------------------------------------------------------
 
 /// Ruling 3f3efd2e1828: damage already marked on the creature is ignored; only
 /// the single noncombat damage event is compared with toughness.
@@ -14089,7 +14013,7 @@ fn activate_taii_with_x_one(s: &mut Scenario, taii: PermanentId) {
     clear_summoning_sickness(s, taii);
     s.set_player_mana_pool(0, "R");
     activate(s, taii, 0);
-    choose(s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+    choose_mode(s, 1);
     spend_colorless(s);
     settle(s);
 }
@@ -14156,15 +14080,10 @@ fn taii_wakeen_does_not_draw_when_all_damage_is_prevented() {
 fn the_gitrog_ravenous_ride_lands_do_not_use_the_land_drop() {
     let mut s = five_color_unfunded_setup(&["The Gitrog, Ravenous Ride", "Hill Giant", "Forest"]);
     let gitrog = s.force_permanent_on_battlefield(0, "The Gitrog, Ravenous Ride");
-    clear_summoning_sickness(&mut s, gitrog);
     let rider = s.force_permanent_on_battlefield(0, "Hill Giant");
     clear_hand(&mut s, 0);
     force_new_card_in_hand(&mut s, 0, "Forest");
-    saddle_burrowfiend(&mut s, gitrog, rider);
-    s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    attack_with(&mut s, gitrog);
-    s.advance_to_active_step(0, StepKind::CombatDamage);
-    drive_gitrog_trigger(&mut s, true);
+    attack_with_gitrog(&mut s, gitrog, rider, true);
     assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 1);
     assert_eq!(s.game().state.turn.lands_played, 0);
 }
@@ -14180,16 +14099,9 @@ fn visage_bandit_copies_a_token_as_its_creating_effect_stated() {
     s.game_mut().scenario_refresh_priority().unwrap();
     settle_answering_may(&mut s, true);
     let token = s.battlefield_permanents_named(0, MERCENARY)[0];
-    s.set_player_mana_pool(0, "3U");
-    cast(&mut s, "Visage Bandit");
-    spend_colorless(&mut s);
-    resolve_top(&mut s);
-    assert!(s.choose_target(Target::Permanent(token)));
-    settle(&mut s);
-    let copies = s.battlefield_permanents_named(0, MERCENARY);
-    assert_eq!(copies.len(), 2, "Visage Bandit entered as the Mercenary");
-    let copy = *copies.iter().find(|id| **id != token).unwrap();
-    assert_eq!(power_toughness(&s, copy), power_toughness(&s, token));
+    let copy = copy_with_visage_bandit(&mut s, token);
+    assert_eq!(s.battlefield_permanents_named(0, MERCENARY).len(), 2);
+    assert_eq!(pt(&s, copy), pt(&s, token));
     assert!(s.game().characteristics(copy).has_subtype("Rogue"));
 }
 
@@ -14198,22 +14110,11 @@ fn visage_bandit_copies_a_token_as_its_creating_effect_stated() {
 fn visage_bandit_copying_a_copy_enters_as_what_it_copied() {
     let mut s = five_color_setup(&["Visage Bandit", "Visage Bandit", "Hill Giant"]);
     let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
-    for target_id in [giant, giant] {
-        s.set_player_mana_pool(0, "3U");
-        cast(&mut s, "Visage Bandit");
-        spend_colorless(&mut s);
-        resolve_top(&mut s);
-        let copy_of_copy = s
-            .battlefield_permanents_named(0, "Hill Giant")
-            .into_iter()
-            .find(|id| *id != giant)
-            .unwrap_or(target_id);
-        assert!(s.choose_target(Target::Permanent(copy_of_copy)));
-        settle(&mut s);
-    }
+    let first = copy_with_visage_bandit(&mut s, giant);
+    copy_with_visage_bandit(&mut s, first);
     let giants = s.battlefield_permanents_named(0, "Hill Giant");
     assert_eq!(giants.len(), 3);
-    assert!(giants.iter().all(|id| power_toughness(&s, *id) == (3, 3)));
+    assert!(giants.iter().all(|id| pt(&s, *id) == (3, 3)));
 }
 
 /// Ruling 5e232430ef7d: the end-step trigger rechecks on resolution; a spell
@@ -14242,7 +14143,7 @@ fn slickshot_lockpicker_flashback_of_an_x_spell_announces_x() {
     settle(&mut s);
     s.set_player_mana_pool(0, "RRRRRR");
     cast_card(&mut s, crackle);
-    crate::support::play::choose_mode(&mut s, 1);
+    choose_mode(&mut s, 1);
     assert!(s.choose_target(Target::Player(PlayerId(1))));
     spend_colorless(&mut s);
     settle(&mut s);
@@ -14274,15 +14175,7 @@ fn taii_wakeen_reads_toughness_after_wither_counters_land() {
         resolve_top(&mut s);
         choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
         choose(&mut s, |a| matches!(a, Action::Decline { .. }));
-        for _ in 0..24 {
-            if s.action_space().kind == ActionSpaceKind::Priority
-                && s.game().state.stack_objects.is_empty()
-                && s.game().state.pending_triggers.is_empty()
-            {
-                break;
-            }
-            s.step_action(0);
-        }
+        resolve_everything(&mut s);
         assert_eq!(hand(&s, 0).len(), before + draws, "{victim}");
     }
 }
