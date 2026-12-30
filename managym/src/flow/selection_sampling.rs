@@ -1657,16 +1657,20 @@ impl<'a> View<'a> {
         let mut objects = Vec::with_capacity(size);
         let unpinned = |object: &ObjectId| pinned.binary_search(object).is_err();
         for &zone in zones {
-            // Transient tokens are not cards (CR 111.6).
+            let contents = self.game.state.zones.zone_objects(zone, owner);
+            let check_pins = zone == ZoneType::Library && !pinned.is_empty();
+            // After CR 704.5d–e, neither tokens nor copies remain in these zones.
+            if self.game.state.transients_checked && !check_pins {
+                debug_assert!(contents.iter().all(|&id| self.game.state[id].is_card()));
+                objects.extend(contents.iter().copied());
+                continue;
+            }
             objects.extend(
-                self.game
-                    .state
-                    .zones
-                    .zone_objects(zone, owner)
+                contents
                     .iter()
                     .copied()
                     .filter(|&object| self.game.state[object].is_card())
-                    .filter(|object| zone != ZoneType::Library || unpinned(object)),
+                    .filter(|object| !check_pins || unpinned(object)),
             );
         }
         objects.extend(
