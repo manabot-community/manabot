@@ -360,6 +360,7 @@ fn walk_values(
                     {
                         continue;
                     }
+                    "value" if parent == "Discover" => (value_needs(field), ""),
                     "amount" | "count" | "power" | "toughness" | "generic" | "division"
                     | "look" | "min" | "max" | "max_mana_value" | "exact_mana_value" | "x"
                     | "up_to" | "LifeValue" | "LibraryTop" | "Below" | "TotalAtMost" | "Add"
@@ -1362,6 +1363,7 @@ impl TargetAudit {
                 | Effect::Connive { .. }
                 | Effect::Explore { .. }
                 | Effect::Endure { .. }
+                | Effect::Discover { .. }
                 | Effect::Investigate { .. }
                 | Effect::GiveGift { .. }
                 | Effect::Fabricate { .. }

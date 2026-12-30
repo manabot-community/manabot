@@ -607,6 +607,12 @@ pub enum GameEvent {
         attachment: PermanentId,
         host: PermanentId,
     },
+    /// A player discovered `value` (CR 701.57a–b), after the card was cast or
+    /// put into hand and the rest went to the bottom.
+    Discovered {
+        player: PlayerId,
+        value: u32,
+    },
     Investigated {
         player: PlayerId,
     },
@@ -709,6 +715,7 @@ pub enum EventKind {
     PermanentTurnedFaceUp,
     PermanentAttached,
     DoorUnlocked,
+    Discovered,
     Investigated,
     Foraged,
     CollectedEvidence,
@@ -809,6 +816,7 @@ impl GameEvent {
             GameEvent::ManifestedDread { .. } => EventKind::ManifestedDread,
             GameEvent::Connived { .. } => EventKind::Connived,
             GameEvent::RingTempted { .. } => EventKind::RingTempted,
+            GameEvent::Discovered { .. } => EventKind::Discovered,
             GameEvent::Investigated { .. } => EventKind::Investigated,
             GameEvent::Foraged { .. } => EventKind::Foraged,
             GameEvent::CollectedEvidence { .. } => EventKind::CollectedEvidence,

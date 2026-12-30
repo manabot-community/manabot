@@ -1063,35 +1063,8 @@
             "intervening_if": {"if": "TriggeringSpellManaFrom", "source_relation": "This"},
             "program": [
               {
-                "effect": "ExileUntil",
-                "player": "You",
-                "until": {"Card": {"none_of": [{"card_type": "Land"}]}},
-                "max_mana_value": {
-                  "value": "Property",
-                  "of": "Triggering",
-                  "property": "ManaValue"
-                },
-                "effects": [
-                  {
-                    "effect": "MayCast",
-                    "from": {"Objects": "Selected"},
-                    "mana_value": {
-                      "TotalAtMost": {
-                        "value": "Property",
-                        "of": "Triggering",
-                        "property": "ManaValue"
-                      }
-                    },
-                    "cost": "WithoutPayingManaCost",
-                    "if_none_cast": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
-                  },
-                  {
-                    "effect": "Move",
-                    "library_end": "BottomRandom",
-                    "what": "Unselected",
-                    "to": "Library"
-                  }
-                ]
+                "effect": "Discover",
+                "value": {"value": "Property", "of": "Triggering", "property": "ManaValue"}
               }
             ]
           }
@@ -1316,28 +1289,7 @@
         "zone": "Graveyard",
         "mana_cost": "{5}",
         "restrictions": {"sorcery_timing": true},
-        "effects": [
-          {
-            "effect": "ExileUntil",
-            "player": "You",
-            "until": {"Card": {"none_of": [{"card_type": "Land"}], "max_mana_value": 5}},
-            "effects": [
-              {
-                "effect": "MayCast",
-                "from": {"Objects": "Selected"},
-                "mana_value": {"TotalAtMost": 5},
-                "cost": "WithoutPayingManaCost",
-                "if_none_cast": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
-              },
-              {
-                "effect": "Move",
-                "library_end": "BottomRandom",
-                "what": "Unselected",
-                "to": "Library"
-              }
-            ]
-          }
-        ]
+        "effects": [{"effect": "Discover", "value": 5}]
       }
     ],
     "text_box": "{T}, Sacrifice this artifact: Add one mana of any color.\n{5}, Exile this card from your graveyard: Discover 5. Activate only as a sorcery. (Exile cards from the top of your library until you exile a nonland card with mana value 5 or less. Cast it without paying its mana cost or put it into your hand. Put the rest on the bottom in a random order.)"
@@ -1438,6 +1390,40 @@
       }
     ],
     "text_box": "At the beginning of your end step, if you descended this turn, put a +1/+1 counter on target creature you control. (You descended if a permanent card was put into your graveyard from anywhere.)\n{5}{B}{B}, Sacrifice this enchantment: Create a 4/3 white and black Vampire Demon creature token with flying."
+  },
+  {
+    "key": "lci.caparocti_sunborn",
+    "scryfall_id": "380ed1dc-afa2-4b00-8da6-6177295965b5",
+    "name": "Caparocti Sunborn",
+    "mana_cost": "{2}{W}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {
+                "Tap": [
+                  {
+                    "predicate": {"any_of": [{"card_type": "Artifact"}, {"card_type": "Creature"}]},
+                    "count": 2
+                  },
+                  "Printed"
+                ]
+              },
+              "if_paid": [{"effect": "Discover", "value": 3}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever Caparocti Sunborn attacks, you may tap two untapped artifacts and/or creatures you control. If you do, discover 3. (Exile cards from the top of your library until you exile a nonland card with mana value 3 or less. Cast it without paying its mana cost or put it into your hand. Put the rest on the bottom in a random order.)"
   },
   {
     "key": "lci.captain_storm_cosmium_raider",
@@ -1743,28 +1729,7 @@
       {
         "Triggered": {
           "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
-          "program": [
-            {
-              "effect": "ExileUntil",
-              "player": "You",
-              "until": {"Card": {"none_of": [{"card_type": "Land"}], "max_mana_value": 5}},
-              "effects": [
-                {
-                  "effect": "MayCast",
-                  "from": {"Objects": "Selected"},
-                  "mana_value": {"TotalAtMost": 5},
-                  "cost": "WithoutPayingManaCost",
-                  "if_none_cast": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
-                },
-                {
-                  "effect": "Move",
-                  "library_end": "BottomRandom",
-                  "what": "Unselected",
-                  "to": "Library"
-                }
-              ]
-            }
-          ]
+          "program": [{"effect": "Discover", "value": 5}]
         }
       }
     ],
@@ -2287,6 +2252,28 @@
       }
     ],
     "text_box": "Flying\nDescend 4 — When this creature enters, if there are four or more permanent cards in your graveyard, return up to one target nonland permanent other than this creature to its owner's hand."
+  },
+  {
+    "key": "lci.curator_of_suns_creation",
+    "scryfall_id": "a144d0b3-678d-4f4c-a9b0-22af19f5cf9f",
+    "name": "Curator of Sun's Creation",
+    "mana_cost": "{3}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Artificer"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "OnceEachTurn",
+            "condition": {"when": "Performs", "who": "You", "any_of": ["Discover"]}
+          },
+          "program": [{"effect": "Discover", "value": "TriggeringAmount"}]
+        }
+      }
+    ],
+    "text_box": "Whenever you discover, discover again for the same value. This ability triggers only once each turn."
   },
   {
     "key": "lci.dauntless_dismantler",
@@ -2978,28 +2965,7 @@
       {
         "Triggered": {
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "program": [
-            {
-              "effect": "ExileUntil",
-              "player": "You",
-              "until": {"Card": {"none_of": [{"card_type": "Land"}], "max_mana_value": 3}},
-              "effects": [
-                {
-                  "effect": "MayCast",
-                  "from": {"Objects": "Selected"},
-                  "mana_value": {"TotalAtMost": 3},
-                  "cost": "WithoutPayingManaCost",
-                  "if_none_cast": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
-                },
-                {
-                  "effect": "Move",
-                  "library_end": "BottomRandom",
-                  "what": "Unselected",
-                  "to": "Library"
-                }
-              ]
-            }
-          ]
+          "program": [{"effect": "Discover", "value": 3}]
         }
       }
     ],
@@ -3402,28 +3368,7 @@
         ],
         "mana_cost": "{4}{U}",
         "restrictions": {"sorcery_timing": true},
-        "effects": [
-          {
-            "effect": "ExileUntil",
-            "player": "You",
-            "until": {"Card": {"none_of": [{"card_type": "Land"}], "max_mana_value": 4}},
-            "effects": [
-              {
-                "effect": "MayCast",
-                "from": {"Objects": "Selected"},
-                "mana_value": {"TotalAtMost": 4},
-                "cost": "WithoutPayingManaCost",
-                "if_none_cast": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
-              },
-              {
-                "effect": "Move",
-                "library_end": "BottomRandom",
-                "what": "Unselected",
-                "to": "Library"
-              }
-            ]
-          }
-        ]
+        "effects": [{"effect": "Discover", "value": 4}]
       }
     ],
     "mana_abilities": [{"mana": "{U}"}],
@@ -3444,28 +3389,7 @@
         ],
         "mana_cost": "{4}{W}",
         "restrictions": {"sorcery_timing": true},
-        "effects": [
-          {
-            "effect": "ExileUntil",
-            "player": "You",
-            "until": {"Card": {"none_of": [{"card_type": "Land"}], "max_mana_value": 4}},
-            "effects": [
-              {
-                "effect": "MayCast",
-                "from": {"Objects": "Selected"},
-                "mana_value": {"TotalAtMost": 4},
-                "cost": "WithoutPayingManaCost",
-                "if_none_cast": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
-              },
-              {
-                "effect": "Move",
-                "library_end": "BottomRandom",
-                "what": "Unselected",
-                "to": "Library"
-              }
-            ]
-          }
-        ]
+        "effects": [{"effect": "Discover", "value": 4}]
       }
     ],
     "mana_abilities": [{"mana": "{W}"}],
@@ -3486,28 +3410,7 @@
         ],
         "mana_cost": "{4}{B}",
         "restrictions": {"sorcery_timing": true},
-        "effects": [
-          {
-            "effect": "ExileUntil",
-            "player": "You",
-            "until": {"Card": {"none_of": [{"card_type": "Land"}], "max_mana_value": 4}},
-            "effects": [
-              {
-                "effect": "MayCast",
-                "from": {"Objects": "Selected"},
-                "mana_value": {"TotalAtMost": 4},
-                "cost": "WithoutPayingManaCost",
-                "if_none_cast": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
-              },
-              {
-                "effect": "Move",
-                "library_end": "BottomRandom",
-                "what": "Unselected",
-                "to": "Library"
-              }
-            ]
-          }
-        ]
+        "effects": [{"effect": "Discover", "value": 4}]
       }
     ],
     "mana_abilities": [{"mana": "{B}"}],
@@ -3528,28 +3431,7 @@
         ],
         "mana_cost": "{4}{G}",
         "restrictions": {"sorcery_timing": true},
-        "effects": [
-          {
-            "effect": "ExileUntil",
-            "player": "You",
-            "until": {"Card": {"none_of": [{"card_type": "Land"}], "max_mana_value": 4}},
-            "effects": [
-              {
-                "effect": "MayCast",
-                "from": {"Objects": "Selected"},
-                "mana_value": {"TotalAtMost": 4},
-                "cost": "WithoutPayingManaCost",
-                "if_none_cast": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
-              },
-              {
-                "effect": "Move",
-                "library_end": "BottomRandom",
-                "what": "Unselected",
-                "to": "Library"
-              }
-            ]
-          }
-        ]
+        "effects": [{"effect": "Discover", "value": 4}]
       }
     ],
     "mana_abilities": [{"mana": "{G}"}],
@@ -3570,28 +3452,7 @@
         ],
         "mana_cost": "{4}{R}",
         "restrictions": {"sorcery_timing": true},
-        "effects": [
-          {
-            "effect": "ExileUntil",
-            "player": "You",
-            "until": {"Card": {"none_of": [{"card_type": "Land"}], "max_mana_value": 4}},
-            "effects": [
-              {
-                "effect": "MayCast",
-                "from": {"Objects": "Selected"},
-                "mana_value": {"TotalAtMost": 4},
-                "cost": "WithoutPayingManaCost",
-                "if_none_cast": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
-              },
-              {
-                "effect": "Move",
-                "library_end": "BottomRandom",
-                "what": "Unselected",
-                "to": "Library"
-              }
-            ]
-          }
-        ]
+        "effects": [{"effect": "Discover", "value": 4}]
       }
     ],
     "mana_abilities": [{"mana": "{R}"}],
@@ -5105,28 +4966,7 @@
       {
         "costs": [{"Loyalty": {"Fixed": -3}}],
         "mana_cost": "{0}",
-        "effects": [
-          {
-            "effect": "ExileUntil",
-            "player": "You",
-            "until": {"Card": {"none_of": [{"card_type": "Land"}], "max_mana_value": 4}},
-            "effects": [
-              {
-                "effect": "MayCast",
-                "from": {"Objects": "Selected"},
-                "mana_value": {"TotalAtMost": 4},
-                "cost": "WithoutPayingManaCost",
-                "if_none_cast": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
-              },
-              {
-                "effect": "Move",
-                "library_end": "BottomRandom",
-                "what": "Unselected",
-                "to": "Library"
-              }
-            ]
-          }
-        ]
+        "effects": [{"effect": "Discover", "value": 4}]
       },
       {
         "costs": [{"Loyalty": {"Fixed": -6}}],
@@ -6264,28 +6104,7 @@
         "static": "AttachedHas",
         "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
         "mana_cost": "{8}",
-        "effects": [
-          {
-            "effect": "ExileUntil",
-            "player": "You",
-            "until": {"Card": {"none_of": [{"card_type": "Land"}], "max_mana_value": 10}},
-            "effects": [
-              {
-                "effect": "MayCast",
-                "from": {"Objects": "Selected"},
-                "mana_value": {"TotalAtMost": 10},
-                "cost": "WithoutPayingManaCost",
-                "if_none_cast": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
-              },
-              {
-                "effect": "Move",
-                "library_end": "BottomRandom",
-                "what": "Unselected",
-                "to": "Library"
-              }
-            ]
-          }
-        ]
+        "effects": [{"effect": "Discover", "value": 10}]
       }
     ],
     "text_box": "Equipped creature has reach, \"{2}, {T}: Tap target artifact or creature,\" and \"{8}, {T}: Discover 10.\" (Exile cards from the top of your library until you exile a nonland card with mana value 10 or less. Cast it without paying its mana cost or put it into your hand. Put the rest on the bottom in a random order.)\nEquip {1}"
@@ -7002,28 +6821,7 @@
       {
         "Triggered": {
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "program": [
-            {
-              "effect": "ExileUntil",
-              "player": "You",
-              "until": {"Card": {"none_of": [{"card_type": "Land"}], "max_mana_value": 5}},
-              "effects": [
-                {
-                  "effect": "MayCast",
-                  "from": {"Objects": "Selected"},
-                  "mana_value": {"TotalAtMost": 5},
-                  "cost": "WithoutPayingManaCost",
-                  "if_none_cast": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
-                },
-                {
-                  "effect": "Move",
-                  "library_end": "BottomRandom",
-                  "what": "Unselected",
-                  "to": "Library"
-                }
-              ]
-            }
-          ]
+          "program": [{"effect": "Discover", "value": 5}]
         }
       }
     ],
@@ -7372,28 +7170,7 @@
       {
         "Triggered": {
           "condition": {"when": "LeavesTheBattlefield", "subject": "This", "to": "Graveyard"},
-          "program": [
-            {
-              "effect": "ExileUntil",
-              "player": "You",
-              "until": {"Card": {"none_of": [{"card_type": "Land"}], "max_mana_value": 3}},
-              "effects": [
-                {
-                  "effect": "MayCast",
-                  "from": {"Objects": "Selected"},
-                  "mana_value": {"TotalAtMost": 3},
-                  "cost": "WithoutPayingManaCost",
-                  "if_none_cast": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
-                },
-                {
-                  "effect": "Move",
-                  "library_end": "BottomRandom",
-                  "what": "Unselected",
-                  "to": "Library"
-                }
-              ]
-            }
-          ]
+          "program": [{"effect": "Discover", "value": 3}]
         }
       }
     ],

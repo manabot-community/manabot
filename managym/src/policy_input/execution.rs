@@ -196,6 +196,7 @@ impl Projection<'_> {
                         ("GameEvent::ManifestedDread", player)
                     }
                     GameEvent::Connived { player } => ("GameEvent::Connived", player),
+                    GameEvent::Discovered { player, .. } => ("GameEvent::Discovered", player),
                     GameEvent::Investigated { player } => ("GameEvent::Investigated", player),
                     GameEvent::LibrarySearched { player } => ("GameEvent::LibrarySearched", player),
                     GameEvent::GaveGift { player } => ("GameEvent::GaveGift", player),

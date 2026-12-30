@@ -3515,6 +3515,7 @@ impl Observation {
             | GameEvent::ManifestedDread { .. }
             | GameEvent::Connived { .. }
             | GameEvent::RingTempted { .. }
+            | GameEvent::Discovered { .. }
             | GameEvent::Investigated { .. }
             | GameEvent::Foraged { .. }
             | GameEvent::CollectedEvidence { .. }

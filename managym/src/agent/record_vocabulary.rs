@@ -627,7 +627,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, DamageKind; Any, Combat, Noncombat);
     witnesses!(out, KeywordAction;
         Search, Scry, Surveil, Connive, Waterbend, Earthbend, Firebend, Airbend, Discard,
-        Proliferate, FaceDilemma, Investigate, Forage, CollectEvidence, GiveGift, ManifestDread, SolveCase,
+        Proliferate, FaceDilemma, Discover, Investigate, Forage, CollectEvidence, GiveGift, ManifestDread, SolveCase,
     );
     for kind in Restriction::ALL {
         register_rules(out, &kind);
@@ -1290,6 +1290,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             bearer: None,
         },
     );
+    register_rules(out, &GameEvent::Discovered { player, value: 0 });
     register_rules(out, &GameEvent::Investigated { player });
     register_rules(out, &GameEvent::Foraged { player });
     register_rules(out, &GameEvent::CollectedEvidence { player });

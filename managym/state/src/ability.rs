@@ -2955,6 +2955,8 @@ pub enum KeywordAction {
     Proliferate,
     /// "Whenever you face a dilemma" (CR 700.17).
     FaceDilemma,
+    /// Once per completed discover, even if parts were impossible (CR 701.57b).
+    Discover,
     /// Once per investigation, regardless of the tokens created (CR 701.16a).
     Investigate,
     /// A completed forage: a Food sacrificed or three graveyard cards exiled (CR 701.61a).
@@ -6693,6 +6695,15 @@ pub enum Effect {
         count: EffectValue,
     },
     ManifestDread,
+    /// Discover `value` (CR 701.57a): exile cards from the top of the library
+    /// until a nonland card with mana value `value` or less is exiled, cast it
+    /// without paying its mana cost or put it into hand, then put the rest on
+    /// the bottom in a random order. Completes with `GameEvent::Discovered`
+    /// (CR 701.57b) even when parts were impossible.
+    Discover {
+        #[serde(serialize_with = "serialize_fixed_as_count")]
+        value: EffectValue,
+    },
     /// Put the top card of the controller's library onto the battlefield
     /// face down as a 2/2 creature with ward {2} (CR 701.58a). The permanent
     /// is `Moved` for what follows.
@@ -8690,6 +8701,7 @@ impl Effect {
             | Self::EnterRoom { .. }
             | Self::Repeat { .. }
             | Self::Scry { .. }
+            | Self::Discover { .. }
             | Self::ManifestDread
             | Self::Cloak
             | Self::SeparatePiles { .. }
@@ -8798,6 +8810,7 @@ impl Effect {
             | Self::Endure { count: amount, .. }
             | Self::Fabricate { count: amount, .. }
             | Self::Scry { count: amount }
+            | Self::Discover { value: amount }
             | Self::Surveil { count: amount }
             | Self::RemoveCounters { count: amount, .. }
             | Self::Connive { count: amount, .. }
@@ -9105,6 +9118,7 @@ impl Effect {
             | Self::VentureIntoTheDungeon
             | Self::EnterRoom { .. }
             | Self::Scry { .. }
+            | Self::Discover { .. }
             | Self::ManifestDread
             | Self::Cloak
             | Self::SeparatePiles { .. }
@@ -9312,6 +9326,7 @@ impl Effect {
             | Self::Repeat { .. }
             | Self::OnNthResolutionThisTurn { .. }
             | Self::Scry { .. }
+            | Self::Discover { .. }
             | Self::ManifestDread
             | Self::Cloak
             | Self::SeparatePiles { .. }
@@ -9495,6 +9510,7 @@ impl Effect {
             | Self::Repeat { .. }
             | Self::OnNthResolutionThisTurn { .. }
             | Self::Scry { .. }
+            | Self::Discover { .. }
             | Self::ManifestDread
             | Self::Cloak
             | Self::SeparatePiles { .. }
@@ -9834,6 +9850,7 @@ impl Effect {
             | Self::Repeat { .. }
             | Self::OnNthResolutionThisTurn { .. }
             | Self::Scry { .. }
+            | Self::Discover { .. }
             | Self::Investigate { .. }
             | Self::GiveGift { .. }
             | Self::Proliferate

@@ -437,6 +437,7 @@ impl PlayerTurnHistory {
             KeywordAction::Surveil => self.surveilled,
             // No card asks turn history about these keyword actions.
             KeywordAction::Connive
+            | KeywordAction::Discover
             | KeywordAction::Investigate
             | KeywordAction::Forage
             | KeywordAction::CollectEvidence

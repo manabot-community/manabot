@@ -1724,6 +1724,77 @@ fn trumpeting_carnosaur_discover_bottoms_split_and_casts_only_adventure_front() 
     assert_eq!(zone_of(&s, now(&s, top[1])), Some(ZoneType::Battlefield));
 }
 
+/// XMage `CuratorOfSunsCreationTest`: discover 5 from Carnosaur triggers Curator
+/// once, whose own discover does not trigger it again this turn (CR 701.57b).
+#[test]
+fn curator_of_suns_creation_discovers_again_once_each_turn() {
+    use crate::support::{
+        game::{enter_battlefield, pin_top},
+        inspect::{offered_cards, zone_of},
+        play::{select_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&[
+        "Trumpeting Carnosaur",
+        "Curator of Sun's Creation",
+        "Gray Ogre",
+    ]);
+    enter_battlefield(&mut s, "Curator of Sun's Creation");
+    let top = pin_top(&mut s, &["Gray Ogre", "Gray Ogre", "Gray Ogre"]);
+    enter_battlefield(&mut s, "Trumpeting Carnosaur");
+    for hit in &top[..2] {
+        s.advance_until(
+            |s| s.action_space().kind != ActionSpaceKind::Priority,
+            "offer discover cast".into(),
+        );
+        assert_eq!(offered_cards(&s), [now(&s, *hit)]);
+        select_card(&mut s, *hit);
+    }
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 2);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(zone_of(&s, now(&s, top[2])), Some(ZoneType::Library));
+}
+
+#[test]
+fn caparocti_sunborn_discovers_three_only_if_two_permanents_are_tapped() {
+    use crate::support::{
+        game::{clear_summoning_sickness, pin_top},
+        inspect::zone_of,
+        play::{attack_with, choose, pass_until, resolve_top, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    for pay in [true, false] {
+        let mut s = five_color_setup(&["Caparocti Sunborn", "Gray Ogre", "Disenchant"]);
+        let caparocti = s.force_permanent_on_battlefield(0, "Caparocti Sunborn");
+        clear_summoning_sickness(&mut s, caparocti);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let top = pin_top(&mut s, &["Disenchant"]);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, caparocti);
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        let expected = if pay {
+            for _ in 0..2 {
+                choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+            }
+            ZoneType::Hand
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            ZoneType::Library
+        };
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, top[0])), Some(expected));
+        assert_eq!(
+            s.game().state.permanents[ogre].as_ref().unwrap().tapped,
+            pay
+        );
+    }
+}
+
 mod abuelos_awakening {
     use crate::support::{
         game::{five_color_setup, force_new_card_in_hand, plant_in_graveyard},

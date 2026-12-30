@@ -925,6 +925,7 @@ impl<'a, 'game> Projection<'a, 'game> {
                     | GameEvent::Surveilled { player }
                     | GameEvent::ManifestedDread { player, .. }
                     | GameEvent::Connived { player }
+                    | GameEvent::Discovered { player, .. }
                     | GameEvent::Investigated { player }
                     | GameEvent::GaveGift { player }
                     | GameEvent::LibrarySearched { player } => {
@@ -3451,6 +3452,7 @@ fn completion_event_words(event: &GameEvent) -> &'static str {
         GameEvent::Surveilled { .. } => "surveil",
         GameEvent::ManifestedDread { .. } => "manifest dread",
         GameEvent::Connived { .. } => "connive",
+        GameEvent::Discovered { .. } => "discover",
         GameEvent::Investigated { .. } => "investigate",
         GameEvent::LibrarySearched { .. } => "library search",
         GameEvent::GaveGift { .. } => "gift",

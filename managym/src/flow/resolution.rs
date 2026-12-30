@@ -6222,6 +6222,37 @@ impl Game {
                 frame.select_scope(selected, rest, None, effects.clone());
                 None
             }
+            Effect::Discover { value } => {
+                // CR 701.57a, 107.1b: N is read once; the completion event
+                // follows the cast-or-hand and bottom placement (CR 701.57b).
+                let value = self.effect_value(value, frame).max(0);
+                let player = frame.actor;
+                frame.complete_with_event(GameEvent::Discovered {
+                    player,
+                    value: value as u32,
+                });
+                let nonland = CardPredicate::nonland();
+                let (cards, hit) = self.exile_until(player, |game, top| {
+                    i64::from(game.object_mana_value(top)) <= i64::from(value)
+                        && game.object_matches_predicate(top, &nonland, Asker::Frame(frame))
+                });
+                let before_hit = cards.len() - usize::from(hit.is_some());
+                let passed = cards[..before_hit].to_vec();
+                let mut cast = CastWindow::new(CastFrom::Objects(ObjectSelector::Selected)).free();
+                cast.mana_value = Some(CastManaValue::TotalAtMost(EffectValue::Fixed(value)));
+                cast.if_none_cast = vec![Effect::move_to(ObjectSelector::Selected, ZoneType::Hand)];
+                let mut to_bottom = Effect::move_to(ObjectSelector::Unselected, ZoneType::Library);
+                if let Effect::Move { library_end, .. } = &mut to_bottom {
+                    *library_end = Some(LibraryEnd::BottomRandom);
+                }
+                frame.select_scope(
+                    hit.into_iter().collect(),
+                    passed,
+                    None,
+                    vec![Effect::MayCast(Box::new(cast)), to_bottom],
+                );
+                None
+            }
             Effect::Paradigm => {
                 self.start_paradigm(frame);
                 None

@@ -110,6 +110,7 @@ input_words!(AskTerm {
     Vote => variant("Effect::Vote"),
     SelectCards => variant("Effect::SelectCards"),
     Surveil => variant("Effect::Surveil"),
+    Discover => variant("Effect::Discover"),
     Bottom => variant("LibraryEnd::Bottom"),
     ObjectSelectorChosen => variant("ObjectSelector::Chosen"),
     EntersAsCopy => variant("ReplacementEffect::EntersAsCopy"),
