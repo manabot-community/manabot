@@ -15528,6 +15528,114 @@ mod creatures_part_four {
         assert_eq!(mana_value(0), mana_value(4));
     }
 
+    /// Tenth District Hero's second ability asks only whether it is a
+    /// Detective, however it became one: Glamer Gifter gives it every
+    /// creature type (ruling 41464a4e1cbd).
+    #[test]
+    fn tenth_district_hero_becomes_mileva_as_a_detective_by_any_other_means() {
+        use crate::support::{game::plant_in_graveyard, play::enter_until_target};
+        let mut s = five_color_setup(&["Tenth District Hero", "Glamer Gifter", "Serra Angel"]);
+        let hero = s.force_permanent_on_battlefield(0, "Tenth District Hero");
+        let angel = plant_in_graveyard(&mut s, 0, "Serra Angel");
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "2W");
+        activate(&mut s, hero, 1);
+        pay_evidence_ability(&mut s, &[angel]);
+        assert_eq!(
+            s.game().characteristics(hero).name,
+            "Tenth District Hero",
+            "not a Detective yet, so nothing happens"
+        );
+        let angel = plant_in_graveyard(&mut s, 0, "Serra Angel");
+        enter_until_target(&mut s, "Glamer Gifter");
+        assert!(s.choose_target(Target::Permanent(hero)));
+        settle(&mut s);
+        s.set_player_mana_pool(0, "2W");
+        activate(&mut s, hero, 1);
+        pay_evidence_ability(&mut s, &[angel]);
+        assert_eq!(s.game().characteristics(hero).name, "Mileva, the Stalwart");
+    }
+
+    /// The reduction is read once the spell is on the stack, so a card
+    /// whose toughness counts your hand shrinks as the Pride leaves it
+    /// (ruling bbfc7f00b9d2): with Maro out and `n` cards in hand, the
+    /// Pride costs `12 - n`.
+    #[test]
+    fn the_pride_of_hull_clade_reads_toughness_after_moving_to_the_stack() {
+        use crate::support::{
+            game::move_to_hand,
+            inspect::hand,
+            play::{castable_with_pool, pay_rest},
+        };
+        let mut s = five_color_setup(&["The Pride of Hull Clade", "Maro"]);
+        s.force_permanent_on_battlefield(0, "Maro");
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let card = move_to_hand(&mut s, "The Pride of Hull Clade");
+        let n = hand(&s, 0).len();
+        let pool = |total: usize| format!("{}G", total - 1);
+        assert!(!castable_with_pool(&mut s, &pool(11 - n), card));
+        assert!(castable_with_pool(&mut s, &pool(12 - n), card));
+        crate::support::play::cast_card(&mut s, card);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert!(s
+            .game()
+            .state
+            .permanent_of(crate::support::inspect::now(&s, card))
+            .is_some());
+    }
+
+    /// The total cost is fixed before mana abilities are paid: sacrificing
+    /// a creature to Phyrexian Tower mid-payment does not raise it
+    /// (ruling 3158ea6db89d), and only the payer acts meanwhile (ruling
+    /// bafa51773ad6).
+    #[test]
+    fn the_pride_of_hull_clade_cost_ignores_toughness_lost_to_mana_abilities() {
+        use crate::support::{
+            game::move_to_hand,
+            play::{cast_card, pay_rest},
+        };
+        let mut s = five_color_setup(&["The Pride of Hull Clade", "Hill Giant", "Phyrexian Tower"]);
+        for _ in 0..2 {
+            s.force_permanent_on_battlefield(0, "Hill Giant");
+        }
+        let tower = s.force_permanent_on_battlefield(0, "Phyrexian Tower");
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().mana_payment[0] = ManaPayment::Manual;
+        let card = move_to_hand(&mut s, "The Pride of Hull Clade");
+        s.set_player_mana_pool(0, "2G");
+        cast_card(&mut s, card);
+        // 6 toughness leaves {4}{G}: {2}{G} from the pool, {B}{B} from the Tower.
+        crate::support::play::activate(&mut s, tower, 0);
+        for _ in 0..8 {
+            assert_eq!(
+                s.action_space().player,
+                Some(PlayerId(0)),
+                "only the payer acts"
+            );
+            let pick = s.action_space().actions.iter().position(|a| {
+                matches!(
+                    a,
+                    Action::SelectCard { .. } | Action::ChooseMode { mode: 1, .. }
+                )
+            });
+            match pick {
+                Some(i) => s.step_action(i),
+                None => break,
+            }
+        }
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "The Pride of Hull Clade")
+                .len(),
+            1
+        );
+    }
+
     /// Unyielding Gatekeeper returns nothing, and its former controller
     /// gets the Detective, if you lost control before the ability resolves
     /// (ruling 0c31608c97d2).
@@ -16029,6 +16137,31 @@ mod yarus_and_vannifar {
         settle(&mut s);
         assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
         assert!(s.battlefield_permanents_named(0, "").is_empty());
+    }
+
+    /// A permanent that can't be turned face up still returns face down, as
+    /// a 2/2 without ward (ruling da58c28e45a8): Karlov Watchdog stops
+    /// opponents turning permanents up during its controller's turn.
+    #[test]
+    fn yarus_returns_a_creature_face_down_when_it_cannot_turn_up() {
+        let mut s = board(&[
+            "Yarus, Roar of the Old Gods",
+            "Karlov Watchdog",
+            "Hill Giant",
+            "Lightning Bolt",
+        ]);
+        s.force_permanent_on_battlefield(0, "Yarus, Roar of the Old Gods");
+        s.force_permanent_on_battlefield(1, "Karlov Watchdog");
+        let (_, id) = cloak(&mut s, "Hill Giant");
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        bolt(&mut s, id);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+        let back = s.battlefield_permanents_named(0, "");
+        assert_eq!(back.len(), 1, "back face down");
+        assert_eq!(pt(&s, back[0]), (2, 2));
     }
 
     /// A cloaked instant is not a permanent card: it stays in the graveyard.
