@@ -927,3 +927,39 @@ fn resplendent_angel_makes_an_angel_after_gaining_five_life() {
         s.assert_life(0, if pump { 25 } else { 20 });
     }
 }
+
+/// Resplendent Angel counts life gained across several events, whether or
+/// not it was on the battlefield, and makes only one Angel.
+#[test]
+fn resplendent_angel_sums_separate_life_gains_and_makes_one_angel() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate_first, enter_and_settle, resolve_everything, settle, spend_colorless},
+    };
+    for angel_first in [true, false] {
+        let mut s = five_color_setup(&["Resplendent Angel", "Cat Collector"]);
+        let mut angel = None;
+        if angel_first {
+            angel = Some(s.force_permanent_on_battlefield(0, "Resplendent Angel"));
+        }
+        for _ in 0..2 {
+            enter_and_settle(&mut s, "Cat Collector");
+        }
+        for food in s.battlefield_permanents_named(0, "Food Token") {
+            activate_first(&mut s, food);
+            spend_colorless(&mut s);
+            settle(&mut s);
+        }
+        s.assert_life(0, 26);
+        if angel.is_none() {
+            angel = Some(s.force_permanent_on_battlefield(0, "Resplendent Angel"));
+        }
+        s.advance_to_active_step(0, StepKind::End);
+        resolve_everything(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Angel Token").len(),
+            1,
+            "angel_first={angel_first}"
+        );
+    }
+}

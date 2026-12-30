@@ -5069,6 +5069,32 @@ mod craft {
         );
     }
 
+    /// The Gnome's trigger goes above the craft ability: life and card
+    /// come before the transformed Idol returns.
+    #[test]
+    fn market_gnome_resolves_before_the_crafted_permanent_returns() {
+        let mut s = five_color_unfunded_setup(&GNOME_DECK);
+        let idol = s.force_permanent_on_battlefield(0, "Idol of the Deep King");
+        let gnome = s.force_permanent_on_battlefield(0, "Market Gnome");
+        let gnome_card = card_of(&s, gnome);
+        let (life, hand) = (s.life(0), crate::support::inspect::hand(&s, 0).len());
+        s.set_player_mana_pool(0, "2R");
+        activate(&mut s, idol, 0);
+        select_card(&mut s, gnome_card);
+        crate::support::play::resolve_top(&mut s);
+        assert_eq!(s.life(0), life + 1);
+        assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand + 1);
+        assert!(s
+            .battlefield_permanents_named(0, "Sovereign's Macuahuitl")
+            .is_empty());
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Sovereign's Macuahuitl")
+                .len(),
+            1
+        );
+    }
+
     /// Craft the front of `name` using a Sol Ring as the material and
     /// return the back face's permanent.
     fn crafted(
@@ -8529,6 +8555,42 @@ mod lci_explore_triggers {
         assert_eq!(counters_of(&s, ids[1], CounterKind::PlusOnePlusOne), 1);
         assert_eq!(counters_of(&s, axejaw, CounterKind::PlusOnePlusOne), 1);
     }
+
+    /// CR 701.44a: a creature that left the battlefield before its explore
+    /// still explores, and Cave-Diver and Nicanzil still trigger.
+    #[test]
+    fn a_departed_creature_still_explores_for_the_watchers() {
+        use crate::support::{
+            game::{enter_battlefield, force_new_card_in_hand, pin_library_top},
+            play::{cast_card, resolve_top, spend_colorless},
+        };
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&[
+            "Captain Kathryn Janeway",
+            "Merfolk Cave-Diver",
+            "Nicanzil, Current Conductor",
+            "Gray Ogre",
+            "Lightning Bolt",
+            "Craw Wurm",
+        ]);
+        s.force_permanent_on_battlefield(0, "Captain Kathryn Janeway");
+        let diver = s.force_permanent_on_battlefield(0, "Merfolk Cave-Diver");
+        let nicanzil = s.force_permanent_on_battlefield(0, "Nicanzil, Current Conductor");
+        pin_library_top(&mut s, 0, &["Craw Wurm"]);
+        let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+        let ogre = enter_battlefield(&mut s, "Gray Ogre");
+        let explorer = crate::support::inspect::card_of(&s, ogre);
+        s.pass_priority();
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, explorer), Some(ZoneType::Graveyard));
+        answer_explore(&mut s, true);
+        settle(&mut s);
+        assert_eq!(power(&s, diver), 3);
+        assert_eq!(counters_of(&s, nicanzil, CounterKind::PlusOnePlusOne), 1);
+    }
 }
 
 /// Ojer Taq and Ojer Pakpatiq: a filtered token multiplier, a self-counter
@@ -8712,5 +8774,136 @@ mod lci_ruling_witnesses {
                 "{name}"
             );
         }
+    }
+
+    /// Ojer Kaslem's reveal may put nothing onto the battlefield: every
+    /// revealed card goes to the bottom.
+    #[test]
+    fn ojer_kaslem_may_put_no_cards_onto_the_battlefield() {
+        use crate::support::{
+            game::pin_top,
+            play::{attack_with, choose, pass_until},
+        };
+        use managym::{
+            agent::action::{Action, ActionSpaceKind},
+            flow::turn::StepKind,
+        };
+        let mut s = five_color_setup(&[
+            "Ojer Kaslem, Deepest Growth",
+            "Gray Ogre",
+            "Forest",
+            "Island",
+            "Mountain",
+            "Swamp",
+        ]);
+        let kaslem = s.force_permanent_on_battlefield(0, "Ojer Kaslem, Deepest Growth");
+        crate::support::game::clear_summoning_sickness(&mut s, kaslem);
+        let top = pin_top(
+            &mut s,
+            &["Gray Ogre", "Forest", "Island", "Mountain", "Swamp"],
+        );
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, kaslem);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        for card in top {
+            assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Library));
+        }
+    }
+
+    /// Ojer Taq's extra tokens share the original's "tapped and attacking"
+    /// (Anim Pakal's Gnomes).
+    #[test]
+    fn ojer_taq_triples_tapped_and_attacking_tokens() {
+        use crate::support::play::attack_with;
+        use managym::flow::turn::StepKind;
+        let pakal = "Anim Pakal, Thousandth Moon";
+        let mut s = five_color_setup(&["Ojer Taq, Deepest Foundation", pakal, "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Ojer Taq, Deepest Foundation");
+        s.force_permanent_on_battlefield(0, pakal);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        crate::support::game::clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        settle(&mut s);
+        let gnomes = s.battlefield_permanents_named(0, "Gnome Token");
+        assert_eq!(gnomes.len(), 3);
+        assert!(gnomes
+            .iter()
+            .all(|g| crate::support::inspect::tapped(&s, *g)));
+    }
+
+    /// Palani's Hatcher counts any Egg you control, not only its own tokens.
+    #[test]
+    fn palanis_hatcher_hatches_from_a_nontoken_egg() {
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_setup(&["Palani's Hatcher", "Biolume Egg"]);
+        s.force_permanent_on_battlefield(0, "Palani's Hatcher");
+        s.force_permanent_on_battlefield(0, "Biolume Egg");
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        crate::support::play::resolve_everything(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Dinosaur Token").len(), 1);
+    }
+
+    /// Saheeli's token copy takes no counters or tapped status from the
+    /// original and replays its enters-the-battlefield abilities.
+    #[test]
+    fn saheeli_copy_leaves_battlefield_state_behind_and_replays_enter_abilities() {
+        use crate::support::{
+            inspect::counters_of,
+            play::{activate, tap},
+        };
+        let mut s =
+            five_color_unfunded_setup(&["Saheeli, the Sun's Brilliance", "Oltec Cloud Guard"]);
+        let saheeli = s.force_permanent_on_battlefield(0, "Saheeli, the Sun's Brilliance");
+        crate::support::game::clear_summoning_sickness(&mut s, saheeli);
+        let guard = s.force_permanent_on_battlefield(0, "Oltec Cloud Guard");
+        set_counters(&mut s, guard, CounterKind::PlusOnePlusOne, 2);
+        tap(&mut s, guard);
+        s.set_player_mana_pool(0, "UR");
+        activate(&mut s, saheeli, 0);
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(guard)));
+        settle(&mut s);
+        let copies = s.battlefield_permanents_named(0, "Oltec Cloud Guard");
+        assert_eq!(copies.len(), 2);
+        let copy = *copies.iter().find(|c| **c != guard).unwrap();
+        assert_eq!(counters_of(&s, copy, CounterKind::PlusOnePlusOne), 0);
+        assert!(!crate::support::inspect::tapped(&s, copy));
+        assert_eq!(s.battlefield_permanents_named(0, "Gnome Token").len(), 1);
+    }
+
+    /// Copying a token copies the token's characteristics; copying a Clone
+    /// yields what the Clone copied.
+    #[test]
+    fn saheeli_copies_a_token_and_what_a_clone_copied() {
+        use crate::support::play::{activate, cast_clone_as, enter_and_settle};
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&["Saheeli, the Sun's Brilliance", "Oltec Cloud Guard"]);
+        let saheeli = s.force_permanent_on_battlefield(0, "Saheeli, the Sun's Brilliance");
+        crate::support::game::clear_summoning_sickness(&mut s, saheeli);
+        enter_and_settle(&mut s, "Oltec Cloud Guard");
+        let gnome = s.battlefield_permanents_named(0, "Gnome Token")[0];
+        s.set_player_mana_pool(0, "UR");
+        activate(&mut s, saheeli, 0);
+        assert!(s.choose_target(Target::Permanent(gnome)));
+        settle(&mut s);
+        let gnomes = s.battlefield_permanents_named(0, "Gnome Token");
+        assert_eq!(gnomes.len(), 2);
+        let copy = *gnomes.iter().find(|g| **g != gnome).unwrap();
+        let chars = s.game().characteristics(copy);
+        assert_eq!((chars.power, chars.toughness), (1, 1));
+
+        let mut s = five_color_setup(&["Saheeli, the Sun's Brilliance", "Gray Ogre", "Clone"]);
+        let saheeli = s.force_permanent_on_battlefield(0, "Saheeli, the Sun's Brilliance");
+        crate::support::game::clear_summoning_sickness(&mut s, saheeli);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast_clone_as(&mut s, ogre);
+        let clone = s.battlefield_permanents_named(0, "Gray Ogre")[1];
+        s.set_player_mana_pool(0, "UR");
+        activate(&mut s, saheeli, 0);
+        assert!(s.choose_target(Target::Permanent(clone)));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 3);
     }
 }
