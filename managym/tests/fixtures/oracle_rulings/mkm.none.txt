@@ -55,3 +55,12 @@ mkm.kraul_whipcracker
 mkm.melek_reforged_researcher
 mkm.tomik_wielder_of_law
 mkm.voja_jaws_of_the_conclave
+mkm.rubblebelt_maverick
+mkm.sanctuary_wall
+mkm.sanitation_automaton
+mkm.slimy_dualleech
+mkm.tolsimir_midnight_s_light
+mkm.topiary_panther
+mkm.trostani_three_whispers
+mkm.unscrupulous_agent
+mkm.vengeful_tracker

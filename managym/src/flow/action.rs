@@ -2209,15 +2209,17 @@ impl Game {
                     )
                 });
             // CR 701.40c: the manifest route always uses the printed mana cost.
-            let manifest = printing
-                .mana_cost
-                .as_ref()
-                .filter(|_| permanent.spell_entry.is_none() && printing.types.is_creature());
+            let manifest = printing.mana_cost.as_ref().filter(|_| {
+                permanent.spell_entry.is_none()
+                    && !permanent.plain_face_down_entry
+                    && printing.types.is_creature()
+            });
+            let is_creature = self.characteristics(id).is_creature();
             face_down_cost
                 .into_iter()
                 .chain(manifest.cloned())
-                .map(|cost| ManaCost {
-                    purpose: SpendingContext::TurnFaceUp,
+                .map(move |cost| ManaCost {
+                    purpose: SpendingContext::TurnFaceUp { is_creature },
                     ..cost
                 })
         })

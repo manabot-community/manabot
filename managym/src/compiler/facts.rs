@@ -455,7 +455,9 @@ impl StateReads {
             Condition::SourceTapped => self.facts.include(FactMask::TAPPED),
             Condition::SourceOnBattlefield | Condition::RememberedAttackersAtYou(_) => {}
             Condition::YourTurn => self.history.include(HistoryMask::TURN),
-            Condition::SourceAttacking | Condition::SourceAttackingAlone => self.facts.include(FactMask::COMBAT),
+            Condition::SourceAttacking
+            | Condition::SourceAttackingAlone
+            | Condition::SourceAttackedThisCombat => self.facts.include(FactMask::COMBAT),
             Condition::AttackingYou(predicate) => {
                 self.facts.include(FactMask::COMBAT);
                 self.predicate(predicate);

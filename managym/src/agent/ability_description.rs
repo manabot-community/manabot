@@ -2134,6 +2134,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::SourceOnBattlefield => "this is on the battlefield".into(),
         Condition::SourceAttackingAlone => "it's attacking alone".into(),
         Condition::SourceAttacking => "it's attacking".into(),
+        Condition::SourceAttackedThisCombat => "this attacked this combat".into(),
         Condition::SourceSaddled => "this is saddled".into(),
         Condition::SourceClassLevel(level) => format!("this Class is level {level}"),
         Condition::SourceChosenAnchorWord(word) => format!("{word} was chosen"),
@@ -6666,6 +6667,14 @@ fn modification_sentence(
                 RequiredDefender::Exact(_) => "the chosen defender".into(),
             };
             format!("{subject} {} {target} if able{until}", verb("attacks", "attack"))
+        }
+        Modification::BlockRequirement(attacker) => {
+            use crate::state::effect::RequiredAttacker;
+            let target = match attacker.as_ref() {
+                RequiredAttacker::Object(selector) => selector_description(triggering, selector),
+                RequiredAttacker::Exact(_) => "the chosen attacker".into(),
+            };
+            format!("{subject} {} {target} if able{until}", verb("blocks", "block"))
         }
         Modification::EachCreatureAttacksAndAvoidsController => format!(
             "Each creature attacks each combat if able and attacks a player other than {} if able{until}",

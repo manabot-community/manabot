@@ -109,6 +109,7 @@ fn permanent_fields(permanent: &Permanent) -> Vec<(&'static str, Seen)> {
     let Permanent {
         chosen: _,
         entered_face_down: _,
+        plain_face_down_entry: _,
         transforms: _,
         id: _,
         object: _,
@@ -153,6 +154,10 @@ fn permanent_fields(permanent: &Permanent) -> Vec<(&'static str, Seen)> {
         (
             "control_differs_from_entry",
             Seen::Via("PermanentData.entry_controller_id"),
+        ),
+        (
+            "plain_face_down_entry",
+            Seen::Actions("a plain face-down creature offers no turn-up for its mana cost"),
         ),
         ("transforms", Seen::Via("PermanentData.transforms")),
         ("tapped", Seen::Via("PermanentData.tapped")),
@@ -305,6 +310,9 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
             managym::state::effect::RequiredDefender::Player(
                 managym::state::ability::PlayerSelector::ChosenPlayer,
             ),
+        ))),
+        permanent(Modification::BlockRequirement(Box::new(
+            managym::state::effect::RequiredAttacker::Object(ObjectSelector::Moved),
         ))),
         permanent(Modification::SetEnchant(Box::new(
             managym::state::effect::EnchantCreature::Selected(ObjectSelector::Moved),
@@ -2429,6 +2437,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::SourceTapped => "Condition::SourceTapped",
         Condition::SourceAttackingAlone => "Condition::SourceAttackingAlone",
         Condition::SourceAttacking => "Condition::SourceAttacking",
+        Condition::SourceAttackedThisCombat => "Condition::SourceAttackedThisCombat",
         Condition::SourceSaddled => "Condition::SourceSaddled",
         Condition::TargetCardExiled(_) => "Condition::TargetCardExiled",
         Condition::TriggeringHadCounters => "Condition::TriggeringHadCounters",
@@ -2552,6 +2561,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::SourceTapped,
         Condition::SourceAttackingAlone,
         Condition::SourceAttacking,
+        Condition::SourceAttackedThisCombat,
         Condition::SourceSaddled,
         Condition::SourceMatches(
             CardPredicate::subtype("Scout").with(|fields| fields.modified = true),
