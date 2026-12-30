@@ -8142,7 +8142,7 @@
   },
   {
     "key": "otj.stubborn_burrowfiend",
-    "scryfall_id": "24bc7bd5-f262-45a2-8e94-377fef2ba5d5",
+    "scryfall_id": "6d963eb4-d20b-4d3f-bf5d-c75f7bcb9670",
     "name": "Stubborn Burrowfiend",
     "mana_cost": "{1}{G}",
     "types": ["Creature"],
@@ -8209,13 +8209,13 @@
   },
   {
     "key": "otj.taii_wakeen_perfect_shot",
-    "scryfall_id": "17327d50-be12-423d-9d37-d6bae519f50c",
+    "scryfall_id": "1643af0b-fcbf-4636-8c50-77ec77eaa34d",
     "name": "Taii Wakeen, Perfect Shot",
-    "mana_cost": "{2}{W}{R}",
+    "mana_cost": "{W}{R}",
     "supertypes": ["Legendary"],
     "types": ["Creature"],
-    "subtypes": ["Human", "Soldier"],
-    "power": 3,
+    "subtypes": ["Human", "Mercenary"],
+    "power": 2,
     "toughness": 3,
     "abilities": [
       {
@@ -8351,15 +8351,15 @@
   },
   {
     "key": "otj.the_gitrog_ravenous_ride",
-    "scryfall_id": "7739311a-682b-48a6-8db2-c07f44141751",
+    "scryfall_id": "82512813-8618-483b-a7f0-e6a611d9d487",
     "name": "The Gitrog, Ravenous Ride",
-    "mana_cost": "{1}{B}{G}",
+    "mana_cost": "{3}{B}{G}",
     "supertypes": ["Legendary"],
     "types": ["Creature"],
     "subtypes": ["Frog", "Horror", "Mount"],
     "power": 6,
     "toughness": 5,
-    "keywords": ["trample"],
+    "keywords": ["trample", "haste"],
     "abilities": [
       {
         "Triggered": {
