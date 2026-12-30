@@ -5476,6 +5476,22 @@ mod ruling_witnesses {
         assert_eq!(counters_of(&s, shadows, CounterKind::Dread), 1);
     }
 
+    /// 2023-11-10 ruling: once Grasping Shadows has triggered for a lone attacker, a creature
+    /// entering attacking (Kari Zev's Ragavan, CR 508.4) does not change that ability.
+    #[test]
+    fn grasping_shadows_ignores_a_creature_entering_attacking_after_it_triggered() {
+        let mut s = five_color_setup(&["Grasping Shadows", "Kari Zev, Skyship Raider"]);
+        let shadows = s.force_permanent_on_battlefield(0, "Grasping Shadows");
+        set_counters(&mut s, shadows, CounterKind::Dread, 1);
+        let kari = put_onto_battlefield(&mut s, 0, "Kari Zev, Skyship Raider");
+        clear_summoning_sickness(&mut s, kari);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, kari);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Ragavan").len(), 1);
+        assert_eq!(counters_of(&s, shadows, CounterKind::Dread), 2);
+    }
+
     /// CR 614.1c: Spelunking's replacement overrides a land's own "enters tapped" ability.
     #[test]
     fn spelunking_lets_you_order_it_against_a_land_that_enters_tapped() {
