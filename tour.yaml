@@ -1,15 +1,31 @@
-at: 193894910c0135e6b6afc54c4a577bd90f0fa831
+at: 99d1bcc4173b5f33dd705b4f5452f7a72c6f19b1
 first:
-  - path: managym/cards/data/otj.json
-    why: The 28 card definitions
   - path: managym/state/src/ability.rs
-    why: Ability vocabulary additions
+    why: CastWindow.after_cast and SpellsCastThisTurn.who PlayerSelector
+  - path: managym/state/src/card.rs
+    why: ReplacementEffect::ExileOnResolve.plotted opt-in flag
+  - path: managym/src/flow/decision.rs
+    why: Queue after_cast once on first play; expose Decision::instructions branch 1
+  - path: managym/src/flow/proposed_event.rs
+    why: Carry exile_plotted through CR 616.1 replacement rewrite
+  - path: managym/src/flow/zones.rs
+    why: Plot exiled spell on zone entry
+  - path: managym/src/flow/value.rs
+    why: Sum SpellsCastThisTurn across PlayerSelector seats
   - path: managym/src/flow/
-    why: Engine support for new effects
+    why: Remaining resolution, statics, layer, and interchangeability wiring
+  - path: managym/src/policy_input/
+    why: Project TextTerm::AfterCast onto cast offers only, both card_frames layouts
+  - path: managym/src/agent/
+    why: Natural-language descriptions and runtime vocabulary witnesses
+  - path: managym/cards/data/otj.json
+    why: 27 admitted OTJ creatures (Obeka blocked on turn scheduling)
   - path: managym/cards/tests/cards/otj.rs
-    why: Per-card and ruling witnesses
+    why: Per-card, external-engine, and Oracle ruling witnesses
+  - path: managym/examples/bench_states/otj_creatures.rs
+    why: Four scaling stress recipes for Kambal, Jasper, Kellan, and Lazav
 hide:
   - path: managym/tests/fixtures/
-    why: Scryfall and ruling fixtures
+    why: Scryfall snapshot and 102 Oracle ruling ledger rows
   - path: managym/cards/src/printings/otj.tsv
-    why: Printing rows
+    why: Refreshed OTJ printing metadata rows

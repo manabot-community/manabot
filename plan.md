@@ -288,12 +288,9 @@ _(Pass 2 at `d181edfe7`: all four Pass 1 review targets are met — no blocking 
 
 ## Deferred findings
 
-- `ReplacementEffect::ExileOnResolve` carries three optional modifiers (`counter`, `returns`, `plotted`), and `ability_description.rs:6836` lets `plotted` shadow `returns` if both were set simultaneously. If another resolve-exile outcome is added later, fold `returns`/`plotted` into an optional outcome enum.
-- `managym/tests/fixtures/oracle_rulings/otj.jsonl` row `d53635b3aa73` still links `kambal_copy_is_tapped_without_copying_the_original_untapped_state` while the new counters witness `kambal_copy_ignores_counters_on_the_original_token` sits alongside it in `otj.rs`; repointing or merging them is a minor cleanup.
-- Minor witness polish items (below review-target bar): add a second-batch same-turn check to `kambal_copies_a_batch_of_opponent_tokens_and_drains_once` (`OnceEachTurn` is already exercised on Marauding Sphinx and Lazav), actually cast the plotted spell from exile in `lilah_plotted_spell_is_castable_later_at_sorcery_timing_only` (confirming `cast_from: Hand` does not re-trigger Lilah), and align `kellan_ignores_spells_cast_from_hand`'s doc comment with its body (or add an explicit decline-eligible-permanent land check).
-- New tests in `managym/cards/tests/cards/otj.rs` are appended at the end of the file rather than interleaved in alphabetical card order; keep as-is unless convenient during cleanup.
-- The last 7 rows of `managym/tests/fixtures/oracle_rulings/otj.jsonl` use spaced JSON separators (`": "`, `", "`) rather than compact JSON like earlier rows; normalize if touched.
 - `Obeka, Splitter of Seconds` remains `blocked_on=turn-scheduling:TurnState.additional_phases` (cross-engine turn scheduling, state hashing, experience schema, Observation, PolicyInput, text_observation, and Academy types) for separate code routing.
+
+_(Settled in `compress` `754f0b77d` and `ship-review`: linked Kambal `d53635b3aa73` to `kambal_copy_ignores_counters_on_the_original_token`, added second-batch check to `kambal_copies_a_batch_of_opponent_tokens_and_drains_once`, normalized trailing `otj.jsonl` rows, cleaned `kellan_ignores_spells_cast_from_hand`, and cast the plotted spell from exile in `lilah_plotted_spell_is_castable_later_at_sorcery_timing_only`. Dropped: speculative `ExileOnResolve` outcome enum and alphabetical reordering of `otj.rs`.)_
 
 ## Handoff results
 
