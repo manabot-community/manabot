@@ -618,6 +618,70 @@ fn coupled_counted_tap_reads_counters_removed_by_mana() {
 }
 
 #[test]
+fn shared_taps_count_convoke_or_mana_and_charge_filter_fees() {
+    let mut game = payment_game(
+        351,
+        [
+            ("Island", 36),
+            ("Gilded Goose", 1),
+            ("Three Tree Mascot", 1),
+            ("Chromatic Star", 1),
+            ("Wizard's Rockets", 1),
+        ],
+    );
+    game.keep_opening_hands();
+    for name in [
+        "Island",
+        "Gilded Goose",
+        "Three Tree Mascot",
+        "Chromatic Star",
+        "Wizard's Rockets",
+    ] {
+        put(&mut game, name);
+    }
+    game.create_token("token.food", PAYER).unwrap();
+    let payable = |cost| {
+        game.payable_with_help(
+            PAYER,
+            &Mana::default(),
+            &ManaCost::parse(cost),
+            CostPermissionContext::from_help(Help {
+                convoke: true,
+                ..Default::default()
+            }),
+        )
+    };
+    // The Goose can produce red or convoke, never both. The Mascot
+    // can filter without tapping and then convoke alongside the Goose.
+    let before = game.payment_cache.borrow().coupled.states;
+    assert!(!payable("3R"));
+    assert!(game.payment_cache.borrow().coupled.states <= before + 1);
+    assert!(payable("1RR"));
+    assert!(payable("2R"));
+}
+
+#[test]
+fn shared_taps_keep_a_food_tap_before_sacrifice_and_pending_filter_output() {
+    let mut game = payment_game(
+        351,
+        [("Island", 37), ("Gilded Goose", 2), ("Wizard's Rockets", 1)],
+    );
+    game.keep_opening_hands();
+    put(&mut game, "Gilded Goose");
+    put(&mut game, "Gilded Goose");
+    let rockets = put(&mut game, "Wizard's Rockets");
+    let food = game.create_token("token.food", PAYER).unwrap();
+    let object = game.permanent_object(food).unwrap();
+    game.state[object].mana_abilities.push(ManaAbility {
+        mana: Mana::parse("U"),
+    });
+    // Either Goose may eat the Food after its tap, but only one can.
+    game.begin_mana_activation(PAYER, rockets, 0);
+    assert!(!game.can_announce_mana_x(PAYER, 3));
+    assert!(game.can_announce_mana_x(PAYER, 2));
+}
+
+#[test]
 fn foundry_cannot_start_a_chain_of_paid_filters_without_mana() {
     let mut game = payment_game(
         351,

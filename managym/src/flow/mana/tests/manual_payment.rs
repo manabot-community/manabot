@@ -1593,6 +1593,76 @@ fn ordinary_mana_boards_stay_on_the_pure_solver() {
 }
 
 #[test]
+fn brewmaster_grants_spend_the_pool_before_tapping_a_land() {
+    use crate::flow::trigger::{ExileLink, ExileReturn};
+    use crate::state::ability::AbilitySet;
+
+    let player = PlayerId(0);
+    let mut game = payment_game(
+        343,
+        [
+            ("Mountain", 36),
+            ("Hazel's Brewmaster", 2),
+            ("Shivan Dragon", 2),
+        ],
+    );
+    game.keep_opening_hands();
+    game.scenario_clear_hand(player);
+    game.mana_payment[0] = ManaPayment::Auto;
+    let mountain = game
+        .scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    for _ in 0..2 {
+        let brewer = game
+            .scenario_force_battlefield(player, "Hazel's Brewmaster", true)
+            .unwrap();
+        let source = game.permanent_object(brewer).unwrap();
+        game.scenario_force_card_in_hand(player, "Shivan Dragon")
+            .unwrap();
+        let dragon = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+        let exiled_object = game.move_object(dragon, ZoneType::Exile);
+        let ability_set = AbilitySet::Printed(game.state[source].definition_id);
+        let turn = game.state.turn.turn_number;
+        game.state.exile_links.push(ExileLink {
+            source,
+            ability_set,
+            exiled_object,
+            turn,
+            returns: ExileReturn::Never,
+        });
+    }
+    let food = game.create_token("token.food", player).unwrap();
+    game.state.tap(food);
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("R"), None);
+    game.tick().unwrap();
+    let activate = |ability_index| Action::ActivateAbility {
+        player,
+        permanent: food,
+        ability_index,
+    };
+    let actions = &game.action_space().unwrap().actions;
+    assert!(!actions.contains(&activate(0)));
+    assert!(actions.contains(&activate(1)));
+    assert!(actions.contains(&activate(2)));
+    step_action(&mut game, activate(2)).unwrap();
+    assert_eq!(game.pooled_mana(player), Mana::default());
+    assert!(!game.state.permanents[mountain].as_ref().unwrap().tapped);
+    assert!(
+        matches!(game.state.stack_objects.last(), Some(StackObject::ActivatedAbility(a)) if a.ability_index == 2 && a.source_object == game.permanent_object(food).unwrap())
+    );
+
+    game.state.exile_links.pop();
+    let actions = game.priority_actions(player, false);
+    assert!(!actions.contains(&activate(2)));
+    assert!(actions.contains(&activate(1)));
+    game.produce_mana(player, &ManaCost::parse("R")).unwrap();
+    assert!(game.state.permanents[mountain].as_ref().unwrap().tapped);
+    assert_eq!(game.pooled_mana(player), Mana::parse("R"));
+}
+
+#[test]
 fn coupled_exact_batch_keeps_the_completing_tap_order() {
     let player = PlayerId(0);
     let mut game = payment_game(351, [("Forest", 39), ("Mountain", 1)]);
@@ -3763,6 +3833,68 @@ fn rockets_prism_cast_preserves_source_order_and_replays_the_offered_copy() {
 }
 
 #[test]
+fn rockets_can_refund_every_prism_charge_during_a_cast() {
+    let player = PlayerId(0);
+    let mut game = payment_game(
+        351,
+        [
+            ("Pentad Prism", 20),
+            ("Cosmic Spider-Man", 10),
+            ("Wizard's Rockets", 10),
+        ],
+    );
+    game.keep_opening_hands();
+    game.mana_payment[0] = ManaPayment::Manual;
+    let prism = game
+        .scenario_force_battlefield(player, "Pentad Prism", true)
+        .unwrap();
+    game.state.change_counters(prism, CounterKind::Charge, 5);
+    let rockets = game
+        .scenario_force_battlefield(player, "Wizard's Rockets", true)
+        .unwrap();
+    cast_only_card(&mut game, player, "Cosmic Spider-Man");
+    game.begin_mana_activation(player, rockets, 0);
+
+    let before = game.payment_cache.borrow().coupled.searches;
+    assert_eq!(
+        game.mana_x_actions(player),
+        (0..=5)
+            .map(|mode| Action::ChooseMode { player, mode })
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(game.payment_cache.borrow().coupled.searches, before);
+    assert!(game.can_announce_mana_x(player, 5));
+    assert!(!game.can_announce_mana_x(player, 6));
+
+    // Removing a charge doesn't require tapping the Prism. Even when
+    // every charge is needed, either producer can be used first.
+    assert!(game.tap_permanent(prism, false, None));
+    let other = game
+        .scenario_force_battlefield(player, "Pentad Prism", true)
+        .unwrap();
+    game.state.change_counters(other, CounterKind::Charge, 1);
+    game.state.change_counters(prism, CounterKind::Charge, -1);
+    for x in [0, 5] {
+        let mut fork = game.fork_unobserved();
+        fork.apply_mana_upfront_x(x).unwrap();
+        let before = fork.payment_cache.borrow().coupled.searches;
+        assert_eq!(
+            fork.mana_ability_actions(player, true),
+            [prism, other].map(|permanent| Action::ActivateAbility {
+                player,
+                permanent,
+                ability_index: 0
+            })
+        );
+        assert_eq!(fork.payment_cache.borrow().coupled.searches, before);
+        fork.state.change_counters(prism, CounterKind::Charge, -1);
+        assert!(fork.mana_ability_actions(player, true).is_empty());
+    }
+    game.state.change_counters(prism, CounterKind::Charge, -1);
+    assert!(game.mana_x_actions(player).is_empty());
+}
+
+#[test]
 fn rockets_bounds_nested_filters_and_replays_large_splits() {
     let player = PlayerId(0);
     for (copies, lands, floating, charges) in [
@@ -3800,10 +3932,12 @@ fn rockets_bounds_nested_filters_and_replays_large_splits() {
             game.scenario_force_battlefield(player, "Wizard's Rockets", true)
                 .unwrap();
         }
-        for _ in 0..lands {
-            game.scenario_force_battlefield(player, "Mountain", true)
-                .unwrap();
-        }
+        let mountains: Vec<_> = (0..lands)
+            .map(|_| {
+                game.scenario_force_battlefield(player, "Mountain", true)
+                    .unwrap()
+            })
+            .collect();
         let mut prisms = Vec::new();
         let mut max_x = lands;
         for &count in charges {
@@ -3876,6 +4010,15 @@ fn rockets_bounds_nested_filters_and_replays_large_splits() {
         replay(&mut env, mode(max_x));
         let game = env.fixture_game_mut();
         if prisms.is_empty() {
+            let taps: Vec<_> = game
+                .mana_upfront_actions(player)
+                .into_iter()
+                .filter_map(|action| match action {
+                    Action::TapForMana { permanent, .. } => Some(permanent),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(taps, mountains);
             step_action(game, Action::PayCost { player }).unwrap();
         }
         for (id, &count) in prisms.into_iter().zip(charges) {
