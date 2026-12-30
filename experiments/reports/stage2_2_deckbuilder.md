@@ -1,0 +1,30 @@
+# Stage 2.2 Deckbuilder Sprint: Fixed Stage 2 Basics + Color-Plan + MDLM vs. Zero-Human ExIt+JEPA
+
+Stage 2.2 tests whether fixing Stage 2.1's basic-land allocation saddle point (`ln(5) = 1.609`) and adding explicit learned WUBRG color-plan commitment lets a purely-learned `CatalogTokens` Limited deckbuilder clear Stage 2.1B's `43.0%` zero-human search bar and approach `50%+` against 7-win human builds on `TLA`, `FDN`, and strictly unseen `DFT` — and compares autoregressive BC+ExIt (`plan-bc-exit`), order-invariant Masked-Set Diffusion BC+ExIt (`mdlm-bc-exit`), and zero-human 2-color-core ExIt + Deck-to-Board JEPA (`plan-exit-jepa-zero-human`) at matched Colab compute.
+
+## Mandatory `$0` Pre-GPU Verification Gate (PASSED — 36/36 Checks)
+
+Before renting any GPU, we audited why Stage 2.1 stalled and uncovered a root cause in the frozen pilot encoder: a linear probe on frozen `geo-fast u2500` mean-pooled `CardRulesEncoder` embeddings recovered `is_land` (`R² = 0.85–0.94`) but barely preserved casting mana pips (`R² = 0.19` on `TLA` and unseen `DFT`, `0.33` on `FDN`) because gameplay `BoardEncoder` receives mana costs via separate numeric columns and mean-pools across long text boxes.
+
+We fixed this purely from `CatalogTokens` (zero hand-crafted features, zero card IDs at inference):
+1. **`CatalogTokenConvAttn` side-branch inside `CardRulesEncoder`:** a generic 16-token positional prefix window + two dilated `Conv1d(k=7, d=1,2)` layers + 8-query attention pooling over `CatalogTokens` (`words` initialized at `std=0.1` alongside `[10*numbers, numbers>0]` so `log1p(x)*0.1` integer tokens start at equal scale), concatenated (`+64d`) onto the pretrained 6-layer `geo-fast` encoder.
+2. **Shared `CardColorSyntaxHead` -> fixed `Stage2BasicAllocator` & `ColorPlanHead`:** reads only the clean `CatalogTokenConvAttn` slice (eliminating training-set memorization of `geo-fast` vectors), strictly masks Stage 2 attention/sums to selected nonbasics (`in_deck_nb > 0`, unit-tested to `0.0` sideboard leakage), uses a 1st-order log-linear pip-demand/supply factorization with `basic_loss_weight = 5.0` and `wubrg_symmetry = False`, and feeds learned per-card on-plan/off-plan affinity + residual logit bias into both autoregressive Stage 1 and order-invariant MDLM.
+
+Running `bc-gate --steps 400 --batch-size 32 --eval-pools 32 --device mps --freeze-encoder` strictly on disjoint 5-set training pools (`FIN, SPM, SOS, HOB, TMT`; `35,784` decks, `~85s`/arm, `$0.00`) passed every gate check on held-out `TLA`, `FDN`, and strictly unseen `DFT` (approaching human basic-land entropy `0.754–0.795` nats with `~0.03–0.05` nats KL and zero train-to-unseen-`DFT` overfitting):
+
+| Arm (`400` BC steps, `$0` MPS) | Held-Out Set | `stage2_basic_ce` (`< 0.85`) | `mana_pip_cosine` (`> 0.90`) | `on_color_basic_share` (`>= 90%`) | `stop@40` (`100%`) | `mean_spell_colors` (`2.0–2.5`) | `mean_land_count` (`16–18`) | 26-Way `plan_acc` |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `plan-bc-exit` *(AR)* | `TLA` | **`0.8252`** | **`0.9701`** | **`100.0%`** | `100.0%` | **`2.41`** | **`17.09`** | `75.0%` |
+| `plan-bc-exit` *(AR)* | `FDN` | **`0.8012`** | **`0.9671`** | **`100.0%`** | `100.0%` | **`2.22`** | **`17.09`** | `83.9%` |
+| `plan-bc-exit` *(AR)* | **Unseen `DFT`** | **`0.8313`** | **`0.9618`** | **`99.4%`** | `100.0%` | **`2.31`** | **`17.66`** | `81.2%` |
+| `mdlm-bc-exit` *(MDLM)* | `TLA` | **`0.8294`** | **`0.9774`** | **`100.0%`** | `100.0%` | **`2.44`** | **`17.41`** | `75.0%` |
+| `mdlm-bc-exit` *(MDLM)* | `FDN` | **`0.8084`** | **`0.9717`** | **`100.0%`** | `100.0%` | **`2.22`** | **`17.16`** | `80.6%` |
+| `mdlm-bc-exit` *(MDLM)* | **Unseen `DFT`** | **`0.8309`** | **`0.9705`** | **`99.4%`** | `100.0%` | **`2.19`** | **`17.91`** | `75.0%` |
+
+## Experimental Plan (Finding Pre-Commitment)
+
+- **Incumbent control:** `plan-bc-exit` (Autoregressive Stage 1 + `ColorPlanHead` -> shared fixed `Stage2BasicAllocator`; Phase 1 disjoint-5-set BC kickstart -> Phase 2 ExIt self-play refinement), alongside Phase-1 `bc-kickstart` checkpoints and Stage 2.1B's `43.0%` zero-human search reference on identical pools.
+- **Matched compute clock & seeds:** Three arms (`plan-bc-exit`, `mdlm-bc-exit`, `plan-exit-jepa-zero-human`) × `2` independent training seeds (`94001`, `94002`), matched at `4.0` active GPU hours (`14,400 s`) each on Colab (`colab-g4-s8` preferred with `max_hours=11.9`, `colab-l4-4x-s2` fallback; zero RunPod), holding the game pilot frozen at `big_scene_9set_jace_r2/jace-geometric-fast@40902` (`u2500-ema`, `sha256=d108602d...`).
+- **Strictly disjoint splits & dual independent referees (zero `MSH`):** Train exclusively on `FIN, SPM, SOS, HOB, TMT`; evaluate at `$0` locally on M4 Max MLX `bf16` (`ETUDE_EVAL_WORKERS=1`) across `32` identical held-out pools per set (`TLA`, `FDN`, strictly unseen `DFT`, `4` paired seat/play-draw legs/pool) under **two** independent frozen pilots (`geo-fast u2500` and `tla-pure-rl-s91002`), covering greedy, `T=1.0`, AR local-swap / MDLM multi-card re-masking refinement, direct cross-arm H2H, held-out `V_deck` Pearson `r`/Spearman `ρ`, strictly unseen `DFT` E0 deck belief, and unseen Standard/Cube functional role Macro-F1.
+- **Strongest confound:** Phase-2 ExIt optimizes win rate under frozen `geo-fast u2500` (which trained on `TLA`/`FDN` but never `DFT`), so ExIt could overfit `geo-fast`'s play habits rather than true Limited deck strength; the independent `tla-pure-rl-s91002` referee, strictly unseen `DFT` transfer, and Phase-1 `bc-kickstart` vs Phase-2 ExIt paired deltas separate pilot exploitation from genuine deckbuilding gains. For `plan-exit-jepa-zero-human`, using 2-color-core seeding during ExIt search means gains over Stage 2.1's `exit-jepa` combine the repaired Stage 2/Color-Plan heads with coherent search candidates, while the trained neural builder itself still reads only `CatalogTokens`.
+- **Cost cap:** Hard ceiling **`<= $12.00` (`120 CU`)** on Colab (`6 runs × $1.90 = $11.40` declared cap); all pre-GPU gating and evaluations run at `$0.00` locally on M4 Max.
