@@ -3173,6 +3173,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
     (
         4,
         &[
+            "Abuelo, Ancestral Echo",
             "Anzrag's Rampage",
             "Attack-in-the-Box",
             "Avacyn, Angel of Horror",
