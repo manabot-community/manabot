@@ -11042,3 +11042,73 @@ fn railway_brawler_adds_counters_equal_to_power_of_entering_creatures() {
     assert_eq!(counters_of(&s, giant, CounterKind::PlusOnePlusOne), 3);
     assert_eq!(counters_of(&s, brawler, CounterKind::PlusOnePlusOne), 0);
 }
+
+/// Rattleback Apothecary lets the controller choose menace or lifelink on resolution.
+#[test]
+fn rattleback_apothecary_grants_the_chosen_keyword_on_resolution() {
+    use crate::support::play::{choose_mode, pass_until, resolve_everything};
+    for (mode, keyword) in [(0, Keyword::Menace), (1, Keyword::Lifelink)] {
+        let mut s = five_color_unfunded_setup(&["Rattleback Apothecary", "Lightning Bolt"]);
+        let apothecary = s.force_permanent_on_battlefield(0, "Rattleback Apothecary");
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        choose(&mut s, |a| {
+            matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == apothecary)
+        });
+        // The choice is made as the trigger resolves, not as it is put on the stack.
+        assert!(!keywords(&s, apothecary).has(Keyword::Menace));
+        assert!(!keywords(&s, apothecary).has(Keyword::Lifelink));
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, mode);
+        resolve_everything(&mut s);
+        assert!(keywords(&s, apothecary).has(keyword));
+    }
+}
+
+/// Shackle Slinger taps an untapped creature and stuns a tapped one on the second spell.
+#[test]
+fn shackle_slinger_taps_or_stuns_on_the_second_spell() {
+    use crate::support::play::{pass_until, resolve_everything};
+    for already_tapped in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Shackle Slinger", "Hill Giant", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Shackle Slinger");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        if already_tapped {
+            s.game_mut().state.permanents[giant].as_mut().unwrap().tapped = true;
+        }
+        bolt_face(&mut s);
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        choose(&mut s, |a| {
+            matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == giant)
+        });
+        resolve_everything(&mut s);
+        assert!(tapped(&s, giant));
+        assert_eq!(counters_of(&s, giant, CounterKind::Stun), i32::from(already_tapped));
+    }
+}
+
+/// Shepherd of the Clouds returns a cheap permanent card to hand, or to the battlefield with a Mount.
+#[test]
+fn shepherd_of_the_clouds_returns_to_the_battlefield_with_a_mount() {
+    for mount in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Shepherd of the Clouds", "Sol Ring", "Bridled Bighorn"]);
+        if mount {
+            s.force_permanent_on_battlefield(0, "Bridled Bighorn");
+        }
+        let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+        enter_until_target(&mut s, "Shepherd of the Clouds");
+        choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, now(&s, ring)),
+            Some(if mount { ZoneType::Battlefield } else { ZoneType::Hand })
+        );
+    }
+}
