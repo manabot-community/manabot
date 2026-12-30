@@ -10296,6 +10296,53 @@ fn ertha_jo_copy_may_retarget() {
     s.assert_life(1, 19);
 }
 
+/// Ertha Jo ruling (CR 707.10, 602.2b): the copy of an activated ability whose
+/// cost sacrificed a creature reuses that creature's power and does not
+/// sacrifice another, so Altar of Dementia mills 3 twice and Ertha Jo lives.
+#[test]
+fn ertha_jo_copy_reuses_the_sacrificed_creatures_power_without_a_second_sacrifice() {
+    use crate::support::{
+        inspect::library,
+        play::{select_card, target_opponent},
+    };
+    let mut s = five_color_setup(&[
+        "Ertha Jo, Frontier Mentor",
+        "Altar of Dementia",
+        "Hill Giant",
+    ]);
+    let ertha = s.force_permanent_on_battlefield(0, "Ertha Jo, Frontier Mentor");
+    let altar = s.force_permanent_on_battlefield(0, "Altar of Dementia");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let giant_card = card_of(&s, giant);
+    let before = library(&s, 1).len();
+    activate(&mut s, altar, 0);
+    target_opponent(&mut s);
+    select_card(&mut s, giant_card);
+    for _ in 0..30 {
+        if s.game().state.stack_objects.is_empty() {
+            break;
+        }
+        let actions = &s.action_space().actions;
+        let index = actions
+            .iter()
+            .position(|a| matches!(a, Action::Decline { .. }))
+            .or_else(|| {
+                actions
+                    .iter()
+                    .position(|a| matches!(a, Action::PassPriority { .. }))
+            })
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    assert_eq!(library(&s, 1).len(), before - 6, "3 milled by each of two");
+    assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Graveyard));
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Ertha Jo, Frontier Mentor"),
+        [ertha],
+        "no second sacrifice"
+    );
+}
+
 /// The `granted` flag of each `Action::Plot` on offer, in offer order.
 fn plot_offers(s: &Scenario) -> Vec<bool> {
     s.action_space()
@@ -10510,14 +10557,14 @@ fn fblthp_controller_sees_the_top_card_without_priority() {
 fn fblthp_hides_the_next_top_card_until_a_manual_plot_payment_finishes() {
     let mut s = five_color_unfunded_setup(&[
         "Fblthp, Lost on the Range",
-        "Lightning Bolt",
         "Gray Ogre",
+        "Lightning Bolt",
         "Mountain",
     ]);
     s.force_permanent_on_battlefield(0, "Fblthp, Lost on the Range");
-    let cards = pin_top(&mut s, &["Lightning Bolt", "Gray Ogre"]);
-    let (bolt, bears) = (cards[0], cards[1]);
-    s.set_player_mana_pool(0, "R");
+    let cards = pin_top(&mut s, &["Gray Ogre", "Lightning Bolt"]);
+    let (ogre, bears) = (cards[0], cards[1]);
+    s.set_player_mana_pool(0, "RRGG");
     s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Manual;
     s.game_mut().scenario_refresh_priority().unwrap();
     let sees = |s: &Scenario, viewer: usize, object: ObjectId| {
@@ -10532,27 +10579,26 @@ fn fblthp_hides_the_next_top_card_until_a_manual_plot_payment_finishes() {
             .chain(&observation.opponent_cards)
             .any(|c| c.id == id && c.zone == ZoneType::Library)
     };
-    assert!(sees(&s, 0, bolt));
+    assert!(sees(&s, 0, ogre));
     assert!(!sees(&s, 0, bears));
     let index = s
         .action_space()
         .actions
         .iter()
-        .position(|a| matches!(a, Action::Plot { object, .. } if *object == bolt))
+        .position(|a| matches!(a, Action::Plot { object, .. } if *object == ogre))
         .expect("plot offer");
     s.step_action(index);
-    if zone_of(&s, bolt) != Some(ZoneType::Exile) {
-        assert!(
-            s.game().state.suspended_decision.is_some() || s.game().pending_choice.is_some(),
-            "payment is still pending"
-        );
-        for viewer in [0, 1] {
-            assert!(!sees(&s, viewer, bears), "hidden mid-payment for {viewer}");
-        }
-        crate::support::play::pay_rest(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Library));
+    assert!(
+        s.game().state.suspended_decision.is_some() || s.game().pending_choice.is_some(),
+        "payment is still pending"
+    );
+    for viewer in [0, 1] {
+        assert!(!sees(&s, viewer, bears), "hidden mid-payment for {viewer}");
     }
-    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
-    assert_eq!(pool(&s, 0), 0);
+    crate::support::play::pay_rest(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    assert_eq!(pool(&s, 0), 1);
     assert!(sees(&s, 0, bears), "visible once the plot completes");
     assert!(!sees(&s, 1, bears));
 }
