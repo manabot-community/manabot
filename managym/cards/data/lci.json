@@ -3920,6 +3920,128 @@
     }
   },
   {
+    "key": "lci.ojer_pakpatiq_deepest_epoch",
+    "scryfall_id": "a9d71007-bc04-4dff-ad3f-e2c0b5b4400e",
+    "name": "Ojer Pakpatiq, Deepest Epoch",
+    "mana_cost": "{2}{U}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["God"],
+    "power": 4,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": "This",
+              "to": "Battlefield",
+              "tapped": true,
+              "transformed": true,
+              "under": "Owner",
+              "with_counters": [{"kind": "time", "count": 3}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": {"SpellsYouControl": {"card_types_any": ["Instant"]}},
+        "keywords": ["rebound"]
+      }
+    ],
+    "text_box": "Flying\nWhenever you cast an instant spell from your hand, it gains rebound. (Exile it as it resolves. At the beginning of your next upkeep, you may cast it from exile without paying its mana cost.)\nWhen Ojer Pakpatiq dies, return it to the battlefield tapped and transformed under its owner's control with three time counters on it.",
+    "back_face": {
+      "name": "Temple of Cyclical Time",
+      "types": ["Land"],
+      "activated_abilities": [
+        {
+          "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+          "mana_cost": "{0}",
+          "effects": [
+            {"effect": "AddMana", "mana": "{U}"},
+            {"effect": "RemoveCounters", "from": "This", "count": 1, "chosen": "time"}
+          ]
+        },
+        {
+          "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+          "mana_cost": "{2}{U}",
+          "restrictions": {
+            "sorcery_timing": true,
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "Property", "of": "This", "property": {"Counters": "time"}},
+              "op": "Eq",
+              "right": 0
+            }
+          },
+          "effects": [{"effect": "Transform", "what": "This"}]
+        }
+      ],
+      "text_box": "(Transforms from Ojer Pakpatiq, Deepest Epoch.)\n{T}: Add {U}. Remove a time counter from this land.\n{2}{U}, {T}: Transform this land. Activate only if it has no time counters on it and only as a sorcery."
+    }
+  },
+  {
+    "key": "lci.ojer_taq_deepest_foundation",
+    "scryfall_id": "1ca79dd4-67fc-496c-96fc-489b039c4932",
+    "name": "Ojer Taq, Deepest Foundation",
+    "mana_cost": "{4}{W}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["God"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": "This",
+              "to": "Battlefield",
+              "tapped": true,
+              "transformed": true,
+              "under": "Owner"
+            }
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "MultiplyTokens", "predicate": {"card_types_any": ["Creature"]}, "multiplier": 3}
+    ],
+    "text_box": "Vigilance\nIf one or more creature tokens would be created under your control, three times that many of those tokens are created instead.\nWhen Ojer Taq dies, return it to the battlefield tapped and transformed under its owner's control.",
+    "back_face": {
+      "name": "Temple of Civilization",
+      "types": ["Land"],
+      "activated_abilities": [
+        {
+          "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+          "mana_cost": "{2}{W}",
+          "restrictions": {
+            "sorcery_timing": true,
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "AttackedThisTurn"},
+              "op": "Ge",
+              "right": 3
+            }
+          },
+          "effects": [{"effect": "Transform", "what": "This"}]
+        }
+      ],
+      "mana_abilities": [{"mana": "{W}"}],
+      "text_box": "(Transforms from Ojer Taq, Deepest Foundation.)\n{T}: Add {W}.\n{2}{W}, {T}: Transform this land. Activate only if you attacked with three or more creatures this turn and only as a sorcery."
+    }
+  },
+  {
     "key": "lci.oltec_archaeologists",
     "scryfall_id": "57c21561-2213-4524-89a6-30a305843e5a",
     "name": "Oltec Archaeologists",

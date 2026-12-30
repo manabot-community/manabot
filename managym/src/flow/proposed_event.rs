@@ -2535,8 +2535,12 @@ fn duplicate_fold_key(
         }),
         (
             ProposedEvent::CreateTokens { .. },
-            ReplacementEffect::MultiplyTokens { multiplier, .. },
-        ) => Some(DuplicateFoldKey::Tokens((*multiplier).max(0))),
+            ReplacementEffect::MultiplyTokens {
+                multiplier,
+                predicate,
+                ..
+            },
+        ) if predicate.is_default() => Some(DuplicateFoldKey::Tokens((*multiplier).max(0))),
         (
             event,
             ReplacementEffect::ModifyCounters {
@@ -6033,8 +6037,25 @@ impl Game {
                 ..
             } if *count > 0 => {
                 let applies = |source, you, effect: &ReplacementEffect| match effect {
-                    ReplacementEffect::MultiplyTokens { controlled_by, .. } => {
+                    ReplacementEffect::MultiplyTokens {
+                        controlled_by,
+                        predicate,
+                        ..
+                    } => {
                         controlled_by.includes(you, *controller)
+                            && (predicate.is_default()
+                                || self.with_predicate_source(
+                                    Asker::Source(source),
+                                    predicate,
+                                    |source| {
+                                        definition.matches(predicate, source)
+                                            || added.as_deref().into_iter().flatten().any(
+                                                |(extra, n)| {
+                                                    *n > 0 && extra.matches(predicate, source)
+                                                },
+                                            )
+                                    },
+                                ))
                     }
                     _ if you != *controller => false,
                     ReplacementEffect::ReplaceTokenCreation {
@@ -7586,12 +7607,32 @@ impl Game {
                 }
             }
             (
-                ProposedEvent::CreateTokens { count, added, .. },
-                ReplacementEffect::MultiplyTokens { multiplier, .. },
+                ProposedEvent::CreateTokens {
+                    definition,
+                    count,
+                    added,
+                    ..
+                },
+                ReplacementEffect::MultiplyTokens {
+                    multiplier,
+                    predicate,
+                    ..
+                },
             ) => {
-                *count = count.saturating_mul(*multiplier).max(0);
-                for (_, extra) in added.as_deref_mut().into_iter().flatten() {
-                    *extra = extra.saturating_mul(*multiplier).max(0);
+                let asker = Asker::Source(candidate.identity.source);
+                let matching = |source: &TokenSource| {
+                    predicate.is_default()
+                        || self.with_predicate_source(asker, predicate, |p| {
+                            source.matches(predicate, p)
+                        })
+                };
+                if matching(definition) {
+                    *count = count.saturating_mul(*multiplier).max(0);
+                }
+                for (source, extra) in added.as_deref_mut().into_iter().flatten() {
+                    if matching(source) {
+                        *extra = extra.saturating_mul(*multiplier).max(0);
+                    }
                 }
             }
             (
@@ -10407,6 +10448,7 @@ mod tests {
                 optional: true,
             },
             ReplacementEffect::MultiplyTokens {
+                predicate: Default::default(),
                 controlled_by: Actor::You,
                 multiplier: 2,
             },
@@ -10428,6 +10470,7 @@ mod tests {
     fn token_multipliers_fold_equal_and_keep_non_commuting_adds() {
         use crate::state::predicate::CardPredicate;
         let multiply = |multiplier| ReplacementEffect::MultiplyTokens {
+            predicate: Default::default(),
             controlled_by: Actor::You,
             multiplier,
         };
@@ -10631,6 +10674,7 @@ mod tests {
         let (_, batch) = token_fixture(vec![]);
         let event = batch.events[0].event.clone();
         let multiply = || ReplacementEffect::MultiplyTokens {
+            predicate: Default::default(),
             controlled_by: Actor::You,
             multiplier: 2,
         };

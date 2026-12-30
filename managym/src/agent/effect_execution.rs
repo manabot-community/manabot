@@ -4082,6 +4082,7 @@ mod tests {
             let id = game.permanent_object(land).unwrap();
             game.state[id].replacement_effects = vec![ReplacementEffect::MultiplyTokens {
                 controlled_by: Actor::You,
+                predicate: CardPredicate::default(),
                 multiplier,
             }];
         }

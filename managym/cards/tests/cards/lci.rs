@@ -5016,12 +5016,7 @@ mod craft {
         );
     }
 
-    const GNOME_DECK: [&str; 4] = [
-        "Idol of the Deep King",
-        "Market Gnome",
-        "Mox Jet",
-        "Island",
-    ];
+    const GNOME_DECK: [&str; 4] = ["Idol of the Deep King", "Market Gnome", "Mox Jet", "Island"];
 
     /// CR 702.167a: a Market Gnome exiled as a craft material triggers its
     /// own "while you're activating a craft ability" ability, not its dies ability.
@@ -5059,13 +5054,19 @@ mod craft {
         let card = card_of(&s, gnome);
         let (life, hand) = (s.life(0), crate::support::inspect::hand(&s, 0).len());
         move_and_settle(&mut s, card, ZoneType::Exile);
-        assert_eq!((s.life(0), crate::support::inspect::hand(&s, 0).len()), (life, hand));
+        assert_eq!(
+            (s.life(0), crate::support::inspect::hand(&s, 0).len()),
+            (life, hand)
+        );
 
         let idol = s.force_permanent_on_battlefield(0, "Idol of the Deep King");
         let in_graveyard = plant_in_graveyard(&mut s, 0, "Market Gnome");
         craft(&mut s, idol, 0, "2R", in_graveyard);
         assert_eq!(zone_of(&s, now(&s, in_graveyard)), Some(ZoneType::Exile));
-        assert_eq!((s.life(0), crate::support::inspect::hand(&s, 0).len()), (life, hand));
+        assert_eq!(
+            (s.life(0), crate::support::inspect::hand(&s, 0).len()),
+            (life, hand)
+        );
     }
 
     /// Craft the front of `name` using a Sol Ring as the material and
@@ -8527,5 +8528,113 @@ mod lci_explore_triggers {
         assert_eq!(power(&s, ids[0]), 3);
         assert_eq!(counters_of(&s, ids[1], CounterKind::PlusOnePlusOne), 1);
         assert_eq!(counters_of(&s, axejaw, CounterKind::PlusOnePlusOne), 1);
+    }
+}
+
+/// Ojer Taq and Ojer Pakpatiq: a filtered token multiplier, a self-counter
+/// mana ability, and rebound granted to instants.
+mod lci_creatures_5 {
+    use crate::support::{
+        game::{five_color_setup, five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{counters_of, tapped, zone_of},
+        play::{bolt, cast_card, enter_and_settle, settle, tap_for_mana, target_opponent},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{permanent::CounterKind, zone::ZoneType},
+    };
+
+    const TAQ: &str = "Ojer Taq, Deepest Foundation";
+    const PAKPATIQ: &str = "Ojer Pakpatiq, Deepest Epoch";
+
+    /// CR 614.1a: three times as many creature tokens are created.
+    #[test]
+    fn ojer_taq_triples_creature_tokens() {
+        let mut s = five_color_setup(&[TAQ, "Oltec Cloud Guard", "Palani's Hatcher"]);
+        s.force_permanent_on_battlefield(0, TAQ);
+        enter_and_settle(&mut s, "Oltec Cloud Guard");
+        assert_eq!(s.battlefield_permanents_named(0, "Gnome Token").len(), 3);
+        enter_and_settle(&mut s, "Palani's Hatcher");
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Dinosaur Egg Token")
+                .len(),
+            6
+        );
+    }
+
+    /// Noncreature tokens are not creature tokens.
+    #[test]
+    fn ojer_taq_leaves_treasures_alone() {
+        let mut s = five_color_setup(&[TAQ, "Plundering Pirate"]);
+        s.force_permanent_on_battlefield(0, TAQ);
+        enter_and_settle(&mut s, "Plundering Pirate");
+        assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    }
+
+    /// "Under your control": an opponent's tokens are not tripled.
+    #[test]
+    fn ojer_taq_ignores_the_opponents_tokens() {
+        let mut s = five_color_setup(&[TAQ, "Oltec Cloud Guard"]);
+        s.force_permanent_on_battlefield(1, TAQ);
+        enter_and_settle(&mut s, "Oltec Cloud Guard");
+        assert_eq!(s.battlefield_permanents_named(0, "Gnome Token").len(), 1);
+    }
+
+    /// Dying, Taq returns tapped and transformed as Temple of Civilization.
+    #[test]
+    fn ojer_taq_returns_as_a_temple_when_it_dies() {
+        let mut s = five_color_setup(&[TAQ, "Lightning Bolt"]);
+        let taq = s.force_permanent_on_battlefield(0, TAQ);
+        bolt(&mut s, taq);
+        bolt(&mut s, taq);
+        settle(&mut s);
+        let temple = s.battlefield_permanents_named(0, "Temple of Civilization");
+        assert_eq!(temple.len(), 1);
+        assert!(tapped(&s, temple[0]));
+    }
+
+    /// Dying, Pakpatiq returns with three time counters; each tap for {U}
+    /// removes one off the stack, and an empty Temple still adds mana (CR 609.3).
+    #[test]
+    fn ojer_pakpatiq_returns_as_a_temple_that_burns_time_counters() {
+        let mut s = five_color_unfunded_setup(&[PAKPATIQ, "Lightning Bolt", "Opt"]);
+        let pak = s.force_permanent_on_battlefield(0, PAKPATIQ);
+        bolt(&mut s, pak);
+        settle(&mut s);
+        let temple = s.battlefield_permanents_named(0, "Temple of Cyclical Time");
+        assert_eq!(temple.len(), 1);
+        let temple = temple[0];
+        assert!(tapped(&s, temple));
+        assert_eq!(counters_of(&s, temple, CounterKind::Time), 3);
+        // Each Opt is paid by tapping the Temple, which removes a counter
+        // inline (CR 605.3b); at zero the Temple still makes {U} (CR 609.3).
+        for (stacked, remaining) in [(1, 2), (2, 1), (3, 0), (4, 0)] {
+            s.game_mut().state.permanents[temple]
+                .as_mut()
+                .unwrap()
+                .untap();
+            s.game_mut().scenario_refresh_priority().unwrap();
+            let opt = force_new_card_in_hand(&mut s, 0, "Opt");
+            cast_card(&mut s, opt);
+            tap_for_mana(&mut s, temple);
+            assert_eq!(counters_of(&s, temple, CounterKind::Time), remaining);
+            assert_eq!(s.game().state.stack_objects.len(), stacked);
+        }
+    }
+
+    /// An instant cast from hand gains rebound: it is exiled as it resolves.
+    #[test]
+    fn ojer_pakpatiq_gives_instants_rebound() {
+        let mut s = five_color_setup(&[PAKPATIQ, "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, PAKPATIQ);
+        let card = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, card);
+        target_opponent(&mut s);
+        settle(&mut s);
+        s.assert_life(1, 17);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, card)),
+            Some(ZoneType::Exile)
+        );
     }
 }

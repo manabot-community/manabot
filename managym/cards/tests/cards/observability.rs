@@ -450,6 +450,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (
             true,
             Modification::replacement(ReplacementEffect::MultiplyTokens {
+                predicate: Default::default(),
                 multiplier: 2,
                 controlled_by: Actor::You,
             }),

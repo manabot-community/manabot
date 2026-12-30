@@ -2205,6 +2205,11 @@ pub enum ReplacementEffect {
         #[author(default = Actor::You)]
         #[serde(skip_serializing_if = "Actor::is_you")]
         controlled_by: Actor,
+        /// Only matching tokens are multiplied ("creature tokens"); default
+        /// is every token.
+        #[author(default)]
+        #[serde(default, skip_serializing_if = "CardPredicate::is_default")]
+        predicate: CardPredicate,
         multiplier: i32,
     },
     /// "If one or more tokens that are creatures would be created under your
@@ -2344,6 +2349,11 @@ fn is_mana_suffix_effect(effect: &Effect) -> bool {
         | Effect::WhenYouDo { .. }
         | Effect::PutCounters {
             on: ObjectSelector::This,
+            ..
+        }
+        // CR 605.1a, 605.3b: Temple of Cyclical Time removes its own time counter inline.
+        | Effect::RemoveCounters {
+            from: ObjectSelector::This,
             ..
         }
         // CR 605.3b: the suffix runs inline, so a land that sacrifices itself
@@ -2509,6 +2519,7 @@ fn mana_ability_follows_cr_605_1a_not_what_the_payment_engine_runs() {
         vec![PaymentCost::Exile {
             what: ObjectSelector::Zone(ZoneType::Library),
             linked: false,
+            craft: false,
         }],
         vec![mana],
     );

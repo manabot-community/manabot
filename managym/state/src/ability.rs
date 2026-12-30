@@ -11714,6 +11714,7 @@ mod tests {
             PaymentCost::Exile {
                 what: ObjectSelector::This,
                 linked: false,
+                craft: false,
             },
             PaymentCost::RemoveCounters {
                 from: ObjectSelector::This,

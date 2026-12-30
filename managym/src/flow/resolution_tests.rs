@@ -7222,6 +7222,7 @@ fn retained_creation_precedes_allocation_and_preserves_copy_entry_terms() {
             .unwrap();
         let object = game.state.permanents[id].as_ref().unwrap().object;
         game.state[object].replacement_effects = vec![ReplacementEffect::MultiplyTokens {
+            predicate: Default::default(),
             controlled_by: Actor::You,
             multiplier,
         }];
@@ -9703,6 +9704,7 @@ fn a_departed_manifests_token_copy_captures_through_replacement_pauses() {
             .unwrap();
         let object = game.state.permanents[id].as_ref().unwrap().object;
         game.state[object].replacement_effects = vec![ReplacementEffect::MultiplyTokens {
+            predicate: Default::default(),
             controlled_by: Actor::You,
             multiplier,
         }];
@@ -12591,6 +12593,7 @@ fn reflexive_trigger_counts_committed_matching_tokens_and_rechecks_its_condition
         (None, true, true, 1),
         (
             Some(ReplacementEffect::MultiplyTokens {
+                predicate: Default::default(),
                 controlled_by: Actor::You,
                 multiplier: 2,
             }),
