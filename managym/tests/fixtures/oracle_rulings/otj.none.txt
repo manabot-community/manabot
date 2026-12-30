@@ -24,6 +24,14 @@ otj.akul_the_unrepentant
 otj.ambush_gigapede
 otj.ankle_biter
 otj.daring_thunder_thief
+otj.patient_naturalist
+otj.peerless_ropemaster
+otj.prickly_pair
+otj.prosperity_tycoon
+otj.raucous_entertainer
+otj.reckless_lackey
+otj.redrock_sentinel
+otj.rooftop_assassin
 otj.jolene_plundering_pugilist
 otj.miriam_herd_whisperer
 otj.nezumi_linkbreaker

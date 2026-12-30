@@ -4855,3 +4855,60 @@ fn forage_availability_tracks_reserved_food_and_partial_exile() {
     assert!(payable(&game, 1, &partial));
     assert!(payable(&game, 0, &spent));
 }
+
+#[test]
+fn roxanne_keeps_token_payment_order_across_a_treasure_sacrifice() {
+    let mut game = payment_game(
+        47,
+        [
+            ("Roxanne, Starfall Savant", 1),
+            ("Gray Ogre", 1),
+            ("Forest", 38),
+        ],
+    );
+    game.keep_opening_hands();
+    game.mana_payment[0] = ManaPayment::Manual;
+    let roxanne = put(&mut game, "Roxanne, Starfall Savant");
+    let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
+    let tokens = ["token.meteorite", "token.treasure"]
+        .repeat(3)
+        .into_iter()
+        .map(|key| game.create_token(key, PAYER).unwrap())
+        .collect::<Vec<_>>();
+    // Start after entry triggers, with only the middle Meteorite named by an effect.
+    game.state.pending_events_mut().clear();
+    game.apply_continuous(
+        Some(game.live_permanent(roxanne).object),
+        PAYER,
+        [game.affected_permanent(tokens[2]).unwrap()],
+        Modification::Restriction(Restriction::CantBeSacrificed),
+        EffectDuration::WhileSourceOnBattlefield,
+    );
+    game.scenario_refresh_priority().unwrap();
+    assert!(game.interchangeable_permanents(tokens[1], tokens[5]));
+    assert!(!game.interchangeable_permanents(tokens[0], tokens[2]));
+    game.step(cast_offer(&game, spell).unwrap()).unwrap();
+
+    let activations = |game: &Game| {
+        let (_, payment, _) = game.paying().unwrap();
+        game.compute_announced_mana_actions(PAYER, payment, None)
+            .into_iter()
+            .filter_map(|action| match action {
+                Action::ActivateAbility { permanent, .. } => Some(permanent),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(activations(&game), tokens);
+    step_action(&mut game, activate(tokens[1], 0)).unwrap();
+    choose_mana(&mut game, "R");
+    assert!(game.permanent_object(tokens[1]).is_none());
+    assert_eq!(
+        activations(&game),
+        [tokens[0], tokens[2], tokens[3], tokens[4], tokens[5]]
+    );
+    step_action(&mut game, activate(tokens[0], 0)).unwrap();
+    choose_mana(&mut game, "R");
+    finish_payment(&mut game);
+    assert_eq!(game.state.stack_objects.len(), 1);
+}

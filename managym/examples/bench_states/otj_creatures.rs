@@ -9,6 +9,26 @@ use managym::state::{mana::Mana, player::ManaPayment};
 
 pub(super) const STATES: &[State] = &[
     State::new(
+        "otj-roxanne-tokens",
+        "Roxanne pays for Gray Ogre with N Meteorites and Treasures",
+    ),
+    State::new(
+        "otj-selvala-powers",
+        "Selvala pays for Gray Ogre beside N creatures with mixed powers",
+    ),
+    State::new(
+        "otj-prairie-counters",
+        "N Prairie Dog activations and Doubling Season on N Entertainer recipients",
+    ),
+    State::new(
+        "otj-possum-saddlers",
+        "Rambling Possum can return any of N saddlers",
+    ),
+    State::new(
+        "otj-brawler-batch",
+        "Dread Summons creates N Zombies under Railway Brawler",
+    ),
+    State::new(
         "otj-kambal-batch",
         "Kambal copies N opposing Dread Summons Zombies, then drains once",
     ),
@@ -97,6 +117,30 @@ const WALKERS: [&str; 6] = [
 
 pub(super) fn seats(name: &str, n: usize, [us, them]: &mut [Seat; 2]) {
     match name {
+        "otj-roxanne-tokens" => {
+            us.add("Roxanne, Starfall Savant", 1);
+            us.cycle(&["token.meteorite", "token.treasure"], n);
+            us.hand.push("Gray Ogre".into());
+        }
+        "otj-selvala-powers" => {
+            us.add("Selvala, Eager Trailblazer", 1);
+            us.cycle(
+                &[
+                    "Gray Ogre",
+                    "Hill Giant",
+                    "token.mercenary_1_1_r",
+                    "Hill Giant",
+                ],
+                n,
+            );
+            us.hand.push("Gray Ogre".into());
+        }
+        "otj-prairie-counters" => {
+            us.add("Prairie Dog", 1);
+            us.add("Doubling Season", 1);
+            us.add("Raucous Entertainer", 1);
+            us.entered = vec!["Hill Giant".into(); n];
+        }
         "otj-ghired" => {
             us.add("Ghired, Mirror of the Wilds", 1);
             us.add("Gray Ogre", n);
@@ -106,9 +150,11 @@ pub(super) fn seats(name: &str, n: usize, [us, them]: &mut [Seat; 2]) {
             us.add("Ertha Jo, Frontier Mentor", 1);
             us.tokens = vec!["token.mercenary_1_1_r".into(); n];
         }
-        "otj-geralf" | "otj-summons" | "otj-kambal-batch" => {
+        "otj-brawler-batch" | "otj-geralf" | "otj-summons" | "otj-kambal-batch" => {
             us.add(
-                if name == "otj-geralf" {
+                if name == "otj-brawler-batch" {
+                    "Railway Brawler"
+                } else if name == "otj-geralf" {
                     "Geralf, the Fleshwright"
                 } else {
                     "Gray Ogre"
@@ -171,9 +217,11 @@ pub(super) fn seats(name: &str, n: usize, [us, them]: &mut [Seat; 2]) {
             us.hand = vec!["Pacifism".into(); n];
             them.add("Bear Cub", n);
         }
-        "otj-fortune" | "otj-beaver" => {
+        "otj-possum-saddlers" | "otj-fortune" | "otj-beaver" => {
             us.add(
-                if name == "otj-fortune" {
+                if name == "otj-possum-saddlers" {
+                    "Rambling Possum"
+                } else if name == "otj-fortune" {
                     "Fortune, Loyal Steed"
                 } else {
                     "Giant Beaver"
@@ -254,6 +302,12 @@ pub(super) fn prepare(r: &Recipe, e: &mut Env) {
     let game = e.fixture_game_mut();
     game.mana_payment = [ManaPayment::Auto; 2];
     let state = &mut *game.state;
+    if r.state == "otj-prairie-counters" {
+        for _ in 0..r.size {
+            state.players[0].mana_pool.add(&Mana::parse("WWWWW"), None);
+        }
+        state.players[0].mana_pool.add(&Mana::parse("1"), None);
+    }
     for (i, p) in state.permanents.iter_mut().flatten().enumerate() {
         let kind = match state.objects[p.object.slot()].name.as_str() {
             "Gray Ogre" | "Wind Drake" | "Boggart Brute" => CounterKind::PlusOnePlusOne,
@@ -265,7 +319,7 @@ pub(super) fn prepare(r: &Recipe, e: &mut Env) {
         p.change_counters(kind, i as i32 + 1);
     }
     match r.state.as_str() {
-        "otj-geralf" | "otj-summons" | "otj-kambal-batch" => state.players[0]
+        "otj-brawler-batch" | "otj-geralf" | "otj-summons" | "otj-kambal-batch" => state.players[0]
             .mana_pool
             .add(&Mana::parse(&format!("{}BB", r.size)), None),
         "otj-fblthp" | "otj-eriette" => {
@@ -340,6 +394,63 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
     let mut points = vec![("priority".into(), root.fork().unwrap())];
     let mut record = |label: &str, e: &Env| points.push((label.into(), e.fork().unwrap()));
     match r.state.as_str() {
+        "otj-roxanne-tokens" | "otj-selvala-powers" => {
+            let mut manual = root.fork().unwrap();
+            manual.fixture_game_mut().mana_payment[0] = ManaPayment::Manual;
+            record("manual", &manual);
+            cast(&mut manual, "Gray Ogre");
+            record("payment", &manual);
+        }
+        "otj-prairie-counters" => {
+            let mut e = root.fork().unwrap();
+            let dog = permanent(&mut e, "Prairie Dog");
+            let bard = permanent(&mut e, "Raucous Entertainer");
+            for _ in 0..r.size {
+                choose(
+                    &mut e,
+                    |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == dog),
+                );
+                e = settle(e);
+            }
+            choose(
+                &mut e,
+                |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == bard),
+            );
+            let e = before_resolution(e, false);
+            record("resolution", &e);
+            let mut e = follow(&e, &[("resolve", 0)]);
+            assert_eq!(e.action_count().unwrap(), 2);
+            record("ordering", &e);
+            // A +1 before doubling can leave another ordering decision on the same creature.
+            for _ in 0..r.size * r.size {
+                assert!(matches!(
+                    e.fixture_game_mut()
+                        .state
+                        .suspended_decision
+                        .as_ref()
+                        .map(|s| &s.decision),
+                    Some(managym::flow::decision::Decision::OrderReplacement { .. })
+                ));
+                let mut next = e.fork().unwrap();
+                next.step(0).unwrap();
+                if next.action_space_kind() == Some(Kind::Priority) {
+                    record("commit", &e);
+                    e = next;
+                    break;
+                }
+                e = next;
+            }
+            assert_eq!(
+                e.fixture_game_mut()
+                    .state
+                    .permanents
+                    .iter()
+                    .flatten()
+                    .filter(|p| p.counter_count(CounterKind::PlusOnePlusOne) > 0)
+                    .count(),
+                r.size
+            );
+        }
         "otj-jasper-exile" => {
             let mut main = until(root.fork().unwrap(), "Jasper main phase", |e| {
                 let g = e.fixture_game_mut();
@@ -411,7 +522,7 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
                 record("resolution", &before_resolution(e, false));
             }
         }
-        "otj-geralf" | "otj-summons" | "otj-kambal-batch" => {
+        "otj-brawler-batch" | "otj-geralf" | "otj-summons" | "otj-kambal-batch" => {
             let mut e = root.fork().unwrap();
             cast(&mut e, "Dread Summons");
             choose(
@@ -432,7 +543,7 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
                 record("resolution-trigger", &copy);
                 choose(&mut copy, |a| matches!(a, Action::PassPriority { .. }));
                 assert_eq!(hob::battlefield_named(&mut copy, 1, "Zombie"), r.size);
-            } else if r.state == "otj-geralf" {
+            } else if r.state != "otj-summons" {
                 record("triggers", &e);
                 let last = until(e, "last Zombie trigger", |e| {
                     let g = e.fixture_game_mut();
@@ -512,7 +623,7 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
             let hand = advance_to(e, Kind::LookAndSelect);
             record("hand", &hand);
         }
-        "otj-calamity" | "otj-felidar" | "otj-fortune" | "otj-beaver" => {
+        "otj-calamity" | "otj-felidar" | "otj-possum-saddlers" | "otj-fortune" | "otj-beaver" => {
             let mut e = follow(root, &[("activate", 0)]);
             record("saddle", &e);
             let calamity = r.state == "otj-calamity";
@@ -523,12 +634,17 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
                 choose(&mut e, |a| matches!(a, Action::PayCost { .. }));
             }
             let mut ready = settle(e);
-            if matches!(r.state.as_str(), "otj-fortune" | "otj-beaver") {
+            if matches!(
+                r.state.as_str(),
+                "otj-possum-saddlers" | "otj-fortune" | "otj-beaver"
+            ) {
                 assert_eq!(
                     ready.fixture_game_mut().state.turn.saddled_this_turn.len(),
                     r.size
                 );
-                let name = if r.state == "otj-fortune" {
+                let name = if r.state == "otj-possum-saddlers" {
+                    "Rambling Possum"
+                } else if r.state == "otj-fortune" {
                     "Fortune, Loyal Steed"
                 } else {
                     "Giant Beaver"
@@ -541,7 +657,11 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
                     &mut e,
                     |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == id),
                 );
-                if r.state == "otj-fortune" {
+                if r.state == "otj-possum-saddlers" {
+                    e = before_resolution(e, false);
+                    record("resolution", &e);
+                    e = advance_to(e, Kind::LookAndSelect);
+                } else if r.state == "otj-fortune" {
                     e = until(e, "end of combat", |e| {
                         let g = e.fixture_game_mut();
                         g.state.turn.current_step_kind() == StepKind::EndOfCombat
