@@ -30,6 +30,29 @@
     "text_box": "Return target artifact or non-Aura enchantment card from your graveyard to the battlefield with X additional +1/+1 counters on it. It's a 1/1 Spirit creature with flying in addition to its other types."
   },
   {
+    "key": "lci.acrobatic_leap",
+    "scryfall_id": "47f82d84-03ad-42dd-80ce-f0ac5e353e46",
+    "name": "Acrobatic Leap",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": 1, "toughness": 3}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {"AddKeywords": ["flying"]},
+        "duration": "EndOfTurn"
+      },
+      {"effect": "Untap", "what": "Target"}
+    ],
+    "text_box": "Target creature gets +1/+3 and gains flying until end of turn. Untap it."
+  },
+  {
     "key": "lci.amalia_benavides_aguirre",
     "scryfall_id": "9acf80a5-f2ca-45b4-aca8-fbc690e35401",
     "name": "Amalia Benavides Aguirre",
@@ -75,6 +98,38 @@
     "text_box": "Ward—Pay 3 life.\nWhenever you gain life, Amalia Benavides Aguirre explores. Then destroy all other creatures if its power is exactly 20. (To have this creature explore, reveal the top card of your library. Put that card into your hand if it's a land. Otherwise, put a +1/+1 counter on this creature, then put the card back or put it into your graveyard.)"
   },
   {
+    "key": "lci.ancestors_aid",
+    "scryfall_id": "e90d5b7d-e27d-42d6-ba7a-d4a6b0dd8549",
+    "name": "Ancestors' Aid",
+    "mana_cost": "{1}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {"AddKeywords": ["first_strike"]},
+        "duration": "EndOfTurn"
+      },
+      {"effect": "CreateToken", "token": "token.treasure", "count": 1}
+    ],
+    "text_box": "Target creature gets +2/+0 and gains first strike until end of turn.\nCreate a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
+    "key": "lci.ancestral_reminiscence",
+    "scryfall_id": "625690d3-7131-45de-adea-9c927241e661",
+    "name": "Ancestral Reminiscence",
+    "mana_cost": "{3}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "DrawCards", "count": 3}, {"effect": "Discard"}],
+    "text_box": "Draw three cards, then discard a card."
+  },
+  {
     "key": "lci.anim_pakal_thousandth_moon",
     "scryfall_id": "868856b7-8875-43c1-8249-0f8fb2c8319b",
     "name": "Anim Pakal, Thousandth Moon",
@@ -115,6 +170,24 @@
       }
     ],
     "text_box": "Whenever you attack with one or more non-Gnome creatures, put a +1/+1 counter on Anim Pakal, then create X 1/1 colorless Gnome artifact creature tokens that are tapped and attacking, where X is the number of +1/+1 counters on Anim Pakal."
+  },
+  {
+    "key": "lci.another_chance",
+    "scryfall_id": "20d9eb9f-2fcc-49f0-99c1-bad748239466",
+    "name": "Another Chance",
+    "mana_cost": "{2}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "May", "effects": [{"effect": "MillCards", "count": 2}]},
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Graveyard"},
+        "predicate": {"card_type": "Creature"},
+        "max": 2,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+      }
+    ],
+    "text_box": "You may mill two cards. Then return up to two creature cards from your graveyard to your hand. (To mill two cards, put the top two cards of your library into your graveyard.)"
   },
   {
     "key": "lci.bat_colony",
@@ -277,6 +350,26 @@
       }
     ],
     "text_box": "Flying, first strike\nAt the beginning of your upkeep, exile the top two cards of your library. You may play them this turn. If you exiled a land card this way, create a 3/1 red Dinosaur creature token. If you exiled a nonland card this way, create a Treasure token."
+  },
+  {
+    "key": "lci.brackish_blunder",
+    "scryfall_id": "dea3d0f4-76f5-416f-93ba-8b003b967816",
+    "name": "Brackish Blunder",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "to": "Hand"
+      },
+      {
+        "effect": "If",
+        "condition": {"if": "TargetMatches", "predicate": {"tapped": true}},
+        "then": [{"effect": "CreateToken", "token": "token.map", "count": 1}]
+      }
+    ],
+    "text_box": "Return target creature to its owner's hand. If it was tapped, create a Map token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Target creature you control explores. Activate only as a sorcery.\")"
   },
   {
     "key": "lci.braided_net",
@@ -1020,6 +1113,26 @@
     "text_box": "Skeletons you control get +1/+0 and have haste.\nWhen this enchantment enters, create a 2/2 black Skeleton Pirate creature token.\nAt the beginning of your end step, if you descended this turn, you may pay 1 life. If you do, return this enchantment to its owner's hand. (You descended if a permanent card was put into your graveyard from anywhere.)"
   },
   {
+    "key": "lci.cosmium_blast",
+    "scryfall_id": "193d1eac-ede7-4f75-9c74-05133b215f93",
+    "name": "Cosmium Blast",
+    "mana_cost": "{1}{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 4,
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "in_combat": true,
+          "card_type": "Creature"
+        }
+      }
+    ],
+    "text_box": "Cosmium Blast deals 4 damage to target attacking or blocking creature."
+  },
+  {
     "key": "lci.deconstruction_hammer",
     "scryfall_id": "0c7ba382-18c4-4833-b3d2-bd469ae2ad77",
     "name": "Deconstruction Hammer",
@@ -1352,6 +1465,51 @@
       ],
       "text_box": "Equipped creature gets +3/+0 and has \"Whenever this creature attacks, you may sacrifice an artifact other than Dire Blunderbuss. When you do, this creature deals damage equal to its power to target creature.\"\nEquip {1}"
     }
+  },
+  {
+    "key": "lci.disturbed_slumber",
+    "scryfall_id": "4404b8d6-3673-4d82-b9ed-d28e9b54e1f6",
+    "name": "Disturbed Slumber",
+    "mana_cost": "{1}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "You"},
+          "card_type": "Land"
+        },
+        "modification": "BecomeCreature",
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {"AddSubtypes": ["Dinosaur"]},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {"SetBasePt": {"power": 4, "toughness": 4}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {"AddKeywords": ["reach", "haste"]},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {"Restriction": "MustBeBlocked"},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Until end of turn, target land you control becomes a 4/4 Dinosaur creature with reach and haste. It's still a land. It must be blocked this turn if able."
   },
   {
     "key": "lci.dowsing_device",
@@ -1787,6 +1945,65 @@
       }
     ],
     "text_box": "{T}: Add {W}. Spend this mana only to cast an artifact spell or activate an ability of an artifact source.\n{2}{W}, {T}, Exile one or more other artifacts you control with total mana value X: Return target artifact card with mana value X or less from your graveyard to the battlefield. Activate only as a sorcery."
+  },
+  {
+    "key": "lci.family_reunion",
+    "scryfall_id": "5c2cfbdc-8d40-4abb-afca-6c6d8e36185b",
+    "name": "Family Reunion",
+    "mana_cost": "{1}{W}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ],
+          [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"AddKeywords": ["hexproof"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Creatures you control get +1/+1 until end of turn.\n• Creatures you control gain hexproof until end of turn. (They can't be the targets of spells or abilities your opponents control.)"
+  },
+  {
+    "key": "lci.fanatical_offering",
+    "scryfall_id": "d896dd52-b134-4b55-ab91-ccb05ecc50f4",
+    "name": "Fanatical Offering",
+    "mana_cost": "{1}{B}",
+    "types": ["Instant"],
+    "additional_costs": [
+      {"Pay": {"cost": "Sacrifice", "predicate": {"card_types_any": ["Artifact", "Creature"]}}}
+    ],
+    "spell_effects": [
+      {"effect": "DrawCards", "count": 2},
+      {"effect": "CreateToken", "token": "token.map", "count": 1}
+    ],
+    "text_box": "As an additional cost to cast this spell, sacrifice an artifact or creature.\nDraw two cards and create a Map token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Target creature you control explores. Activate only as a sorcery.\")"
   },
   {
     "key": "lci.forgotten_monument",
@@ -2405,6 +2622,52 @@
     }
   },
   {
+    "key": "lci.huatlis_final_strike",
+    "scryfall_id": "1247a5fa-b50a-4ab1-96ca-dbeb45bd0b56",
+    "name": "Huatli's Final Strike",
+    "mana_cost": "{2}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"ClauseTarget": 0},
+        "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "DealDamage",
+        "amount": {"value": "Property", "of": {"ClauseTarget": 0}, "property": "Power"},
+        "what": {"ClauseTarget": 1},
+        "by": {"ClauseTarget": 0}
+      }
+    ],
+    "text_box": "Target creature you control gets +1/+0 until end of turn. It deals damage equal to its power to target creature an opponent controls."
+  },
+  {
     "key": "lci.hunters_blowgun",
     "scryfall_id": "3348abe7-6aa3-47f7-8203-a15f75007e33",
     "name": "Hunter's Blowgun",
@@ -2570,6 +2833,28 @@
     }
   },
   {
+    "key": "lci.in_the_presence_of_ages",
+    "scryfall_id": "97b1be22-3177-49af-bb06-42497d717c21",
+    "name": "In the Presence of Ages",
+    "mana_cost": "{2}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "Reveal", "what": {"LibraryTop": 4}},
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": 4},
+        "slots": [{"card_type": "Creature"}, {"card_type": "Land"}],
+        "max": 2,
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Hand"},
+          {"effect": "Move", "what": "Unselected", "to": "Graveyard"}
+        ],
+        "if_declined": [{"effect": "Move", "what": "Unselected", "to": "Graveyard"}]
+      }
+    ],
+    "text_box": "Reveal the top four cards of your library. You may put a creature card and/or a land card from among them into your hand. Put the rest into your graveyard."
+  },
+  {
     "key": "lci.inti_seneschal_of_the_sun",
     "scryfall_id": "fa7a55aa-ae61-4933-b7a4-dcc55dac6fcd",
     "name": "Inti, Seneschal of the Sun",
@@ -2650,6 +2935,68 @@
       }
     ],
     "text_box": "Whenever you attack, you may discard a card. When you do, put a +1/+1 counter on target attacking creature. It gains trample until end of turn.\nWhenever you discard one or more cards, exile the top card of your library. You may play that card until your next end step."
+  },
+  {
+    "key": "lci.join_the_dead",
+    "scryfall_id": "b5bf6c25-a7d7-40b6-aa19-f852d348967f",
+    "name": "Join the Dead",
+    "mana_cost": "{1}{B}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Graveyard"],
+                    "whose": {"owned_by": "You"},
+                    "card_types_any": [
+                      "Artifact",
+                      "Battle",
+                      "Creature",
+                      "Enchantment",
+                      "Land",
+                      "Planeswalker"
+                    ]
+                  }
+                }
+              },
+              "op": "Ge",
+              "right": 4
+            },
+            "then": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"ModifyPt": {"power": -10, "toughness": -10}},
+                "duration": "EndOfTurn"
+              }
+            ],
+            "otherwise": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"ModifyPt": {"power": -5, "toughness": -5}},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Target creature gets -5/-5 until end of turn.\nDescend 4 — That creature gets -10/-10 until end of turn instead if there are four or more permanent cards in your graveyard."
   },
   {
     "key": "lci.kitesail_larcenist",
@@ -3426,6 +3773,23 @@
     "text_box": "{1}, {T}, Sacrifice this artifact: Look at the top two cards of your library. Put one of those cards into your hand and the other into your graveyard."
   },
   {
+    "key": "lci.out_of_air",
+    "scryfall_id": "c263db55-fcac-4b49-b626-7c8092accfcd",
+    "name": "Out of Air",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Instant"],
+    "spell_effects": [{"effect": "Counter", "what": {"select": "Target", "zones": ["Stack"]}}],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "target": {"Matching": {"predicate": {"card_type": "Creature"}}},
+        "change": {"Reduce": {"amount": {"Generic": 2}}}
+      }
+    ],
+    "text_box": "This spell costs {2} less to cast if it targets a creature spell.\nCounter target spell."
+  },
+  {
     "key": "lci.petrify",
     "scryfall_id": "bbc5f28f-6361-455f-ac82-260a70e59316",
     "name": "Petrify",
@@ -3739,6 +4103,29 @@
     "text_box": "Whenever this creature attacks while you don't control another Dinosaur, put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)"
   },
   {
+    "key": "lci.quicksand_whirlpool",
+    "scryfall_id": "a74ddccb-ebbd-4fad-a9b6-6b9e9bafae31",
+    "name": "Quicksand Whirlpool",
+    "mana_cost": "{5}{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "to": "Exile"
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "target": {"Matching": {"predicate": {"tapped": true, "card_type": "Creature"}}},
+        "change": {"Reduce": {"amount": {"Generic": 3}}}
+      }
+    ],
+    "text_box": "This spell costs {3} less to cast if it targets a tapped creature.\nExile target creature."
+  },
+  {
     "key": "lci.quintorius_kand",
     "scryfall_id": "03c80368-0fe6-481a-bee0-7d9f65afb233",
     "name": "Quintorius Kand",
@@ -3814,6 +4201,38 @@
       }
     ],
     "text_box": "Whenever you cast a spell from exile, Quintorius Kand deals 2 damage to each opponent and you gain 2 life.\n+1: Create a 3/2 red and white Spirit creature token.\n−3: Discover 4.\n−6: Exile any number of target cards from your graveyard. Add {R} for each card exiled this way. You may play those cards this turn."
+  },
+  {
+    "key": "lci.relics_roar",
+    "scryfall_id": "35096eb3-ad7b-4b6e-b799-cb4cc447883e",
+    "name": "Relic's Roar",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Artifact", "Creature"]
+        },
+        "modification": {"AddTypes": ["Artifact", "Creature"]},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {"AddSubtypes": ["Dinosaur"]},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {"SetBasePt": {"power": 4, "toughness": 3}},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Until end of turn, target artifact or creature becomes a Dinosaur artifact creature with base power and toughness 4/3 in addition to its other types."
   },
   {
     "key": "lci.restless_anchorage",
@@ -4655,6 +5074,28 @@
       }
     ],
     "text_box": "Flying\nWhen this creature enters, create a Map token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Target creature you control explores. Activate only as a sorcery.\")"
+  },
+  {
+    "key": "lci.staggering_size",
+    "scryfall_id": "e34c4946-6c21-4ae1-9595-35933d38da52",
+    "name": "Staggering Size",
+    "mana_cost": "{1}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": 3, "toughness": 3}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {"AddKeywords": ["trample"]},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Target creature gets +3/+3 and gains trample until end of turn."
   },
   {
     "key": "lci.stalactite_stalker",
@@ -5816,6 +6257,21 @@
       ],
       "text_box": "(Transforms from Twists and Turns.)\n{T}: Add {G}.\n{3}{G}, {T}: Look at the top four cards of your library. You may reveal a creature card from among them and put that card into your hand. Put the rest on the bottom of your library in a random order."
     }
+  },
+  {
+    "key": "lci.unlucky_drop",
+    "scryfall_id": "76ebb2df-8891-434e-9cd0-f25b848cb754",
+    "name": "Unlucky Drop",
+    "mana_cost": "{3}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "OwnerPutsIntoLibrary",
+        "target": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Creature"]},
+        "top": true
+      }
+    ],
+    "text_box": "Target artifact or creature's owner puts it on their choice of the top or bottom of their library."
   },
   {
     "key": "lci.volatile_fault",
