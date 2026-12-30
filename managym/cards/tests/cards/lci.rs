@@ -8170,6 +8170,19 @@ mod craft_artifacts_and_adventure {
         }
     }
 
+    /// With no card to reveal, nothing is "put into the graveyard this way",
+    /// so there is no optional choice to make.
+    #[test]
+    fn kellan_attacking_with_an_empty_library_offers_no_choice() {
+        let mut s = five_color_setup(&["Kellan, Daring Traveler"]);
+        for object in crate::support::inspect::library(&s, 0) {
+            s.game_mut().move_object(object, ZoneType::Graveyard);
+        }
+        attack_with_kellan(&mut s);
+        resolve_everything(&mut s);
+        assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
+    }
+
     /// Journey On makes one Map, or two if an opponent controls an artifact.
     #[test]
     fn journey_on_counts_opponents_who_control_an_artifact() {
@@ -8238,6 +8251,29 @@ mod explore_and_dinosaurs {
         settle(&mut s);
         let spelunker = s.battlefield_permanents_named(0, "Jadelight Spelunker")[0];
         assert_eq!(counters(&s, spelunker), 2);
+    }
+
+    /// CR 107.3m + CR 608.2h: the X of the cast spell still counts when the
+    /// Spelunker leaves before its enters trigger resolves; the explores use
+    /// last-known information, so each land still reaches the hand.
+    #[test]
+    fn jadelight_spelunker_removed_before_its_trigger_resolves_still_explores_x_times() {
+        let mut s = five_color_unfunded_setup(&["Jadelight Spelunker", "Forest"]);
+        let ids = pin_library_top(&mut s, 0, &["Forest", "Forest"]);
+        let card = move_to_hand(&mut s, "Jadelight Spelunker");
+        s.set_player_mana_pool(0, "2G");
+        cast_card(&mut s, card);
+        choose_mode(&mut s, 2);
+        pay_rest(&mut s);
+        crate::support::play::resolve_top(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Jadelight Spelunker").len(), 1);
+        assert_eq!(s.game().state.stack_objects.len(), 1, "enters trigger waits");
+        let id = now(&s, card);
+        s.game_mut().move_object(id, ZoneType::Graveyard);
+        settle(&mut s);
+        for id in ids {
+            assert_eq!(zone_of(&s, now(&s, id)), Some(ZoneType::Hand));
+        }
     }
 
     /// X = 0 (put onto the battlefield, not cast) explores zero times.

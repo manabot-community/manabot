@@ -1784,15 +1784,7 @@ impl Game {
                     .as_ref()
                     .map_or(0, |p| self.state.turn.crewers_of(p.object)) as i32,
             ),
-            // CR 107.3m: an X chosen for the spell is still its value for the
-            // permanent's enters abilities; a permanent put onto the
-            // battlefield has none.
-            ObjectProperty::AnnouncedX => PropertyValue::Number(
-                self.live_permanent(id)
-                    .spell_entry
-                    .as_ref()
-                    .map_or(0, |entry| i32::from(entry.x)),
-            ),
+            ObjectProperty::AnnouncedX => PropertyValue::Number(0),
             ObjectProperty::UnlockedDoors => {
                 PropertyValue::Number(Self::unlocked_doors(&self.live_permanent(id).designations))
             }
