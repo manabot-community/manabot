@@ -54,6 +54,7 @@ pub(super) enum PaymentCandidate {
     ActivateCard(ObjectId, usize),
     /// A permanent selected for a tap or sacrifice cost.
     Chosen(PermanentId),
+    ManaExile(ObjectId),
     EvidenceCard(ObjectId),
     PayEvidence,
     HelpTap(PermanentId, TapPayment),
@@ -631,7 +632,12 @@ impl<'a> CoupledPayment<'a> {
                     | Decision::OrderReplacement { .. }
                     | Decision::ManaSpend { .. }
             )
-        ) {
+        ) && !fork
+            .state
+            .suspended_decision
+            .as_ref()
+            .is_some_and(SuspendedResolution::selecting_mana_exile)
+        {
             *fork.state.suspended_decision_mut() = None;
         }
         if pool != fork.pooled_mana(self.player) {
@@ -925,6 +931,10 @@ impl CoupledSearch<'_, '_> {
             }
             PaymentCandidate::Produce(permanent, ManaActivationKind::FixedTap) => {
                 game.produce_fixed_tap(player, permanent).ok()?;
+            }
+            PaymentCandidate::ManaExile(object) => {
+                let caller = game.state.suspended_decision_mut().take()?;
+                game.apply_card_selection(caller, object).ok()?;
             }
             PaymentCandidate::EvidenceCard(object) => game
                 .apply_mana_evidence(&Action::SelectCard { player, object })
@@ -1296,6 +1306,22 @@ impl CoupledSearch<'_, '_> {
                 return None;
             }
             match &suspended.decision {
+                decision @ Decision::SelectObjects { .. } if suspended.selecting_mana_exile() => {
+                    let mut seen = FastHashSet::default();
+                    let by_value = self.payment.evidence_by_value(game);
+                    return game.available_selections(decision).find_map(|object| {
+                        if self.reserved_graveyard.contains(&object)
+                            || by_value && !seen.insert(game.object_mana_value(object))
+                        {
+                            return None;
+                        }
+                        self.after(
+                            fork_for_payment(game),
+                            obligations,
+                            PaymentCandidate::ManaExile(object),
+                        )
+                    });
+                }
                 Decision::ManaChoice {
                     choices,
                     production,

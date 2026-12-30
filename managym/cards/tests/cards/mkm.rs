@@ -16523,3 +16523,229 @@ mod gossip_and_yarus_witnesses {
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
     }
 }
+
+mod cryptex {
+    use super::*;
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_unfunded_setup, force_new_card_in_hand, pin_top,
+            plant_in_graveyard,
+        },
+        inspect::{can_cast, counters_of, hand, has_action, now},
+        play::{cast_card, choose_mode, pay_rest},
+    };
+    use managym::state::stack_object::StackObject;
+
+    fn board() -> (Scenario, PermanentId) {
+        let mut s = five_color_unfunded_setup(&[
+            "Cryptex",
+            "Gray Ogre",
+            "Runeclaw Bear",
+            "Raging Goblin",
+            "Craw Wurm",
+            "Surveillance Monitor",
+            "Chalk Outline",
+            "Release to Memory",
+            "Molt Tender",
+        ]);
+        let source = s.force_permanent_on_battlefield(0, "Cryptex");
+        (s, source)
+    }
+
+    fn selectable(s: &Scenario, id: ObjectId) -> bool {
+        has_action(
+            s,
+            |a| matches!(a, Action::SelectCard { object, .. } if *object == id),
+        )
+    }
+
+    #[test]
+    fn needs_three_mana_value_in_your_own_graveyard() {
+        let (mut s, source) = board();
+        s.allow_priority_floats();
+        plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        assert!(!offers_ability(&mut s, source, 0));
+        plant_in_graveyard(&mut s, 0, "Forest");
+        assert!(!offers_ability(&mut s, source, 0));
+        plant_in_graveyard(&mut s, 0, "Runeclaw Bear");
+        assert!(!offers_ability(&mut s, source, 0));
+        plant_in_graveyard(&mut s, 0, "Raging Goblin");
+        assert!(offers_ability(&mut s, source, 0));
+    }
+
+    #[test]
+    fn mana_and_unlock_counter_resolve_without_the_stack() {
+        for color in 0..5 {
+            let (mut s, source) = board();
+            s.allow_priority_floats();
+            let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+            let extra = plant_in_graveyard(&mut s, 0, "Runeclaw Bear");
+            activate(&mut s, source, 0);
+            select_card(&mut s, ogre);
+            assert!(has_action(&s, |a| matches!(a, Action::PayCost { .. })));
+            select_card(&mut s, extra);
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+            choose_mode(&mut s, color);
+            assert!(s.game().state.stack_objects.is_empty());
+            assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+            assert_eq!(zone_of(&s, extra), Some(ZoneType::Exile));
+            assert_eq!(counters_of(&s, source, CounterKind::Unlock), 1);
+            let pool = &s.game().state.players[0].mana_pool;
+            assert_eq!(pool.total(), 1);
+            assert_eq!(pool.unit_color(0), color as u8);
+        }
+    }
+
+    #[test]
+    fn opponent_cannot_remove_evidence_during_casting() {
+        for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+            let (mut s, source) = board();
+            s.game_mut().mana_payment = [payment; 2];
+            s.force_permanent_on_battlefield(0, "Surveillance Monitor");
+            s.force_permanent_on_battlefield(0, "Chalk Outline");
+            let hate = force_new_card_in_hand(&mut s, 1, "Release to Memory");
+            s.set_player_mana_pool(1, "3W");
+            let bear = plant_in_graveyard(&mut s, 0, "Runeclaw Bear");
+            let goblin = plant_in_graveyard(&mut s, 0, "Raging Goblin");
+            let spell = force_new_card_in_hand(&mut s, 0, "Raging Goblin");
+            cast_card(&mut s, spell);
+            if payment == ManaPayment::Manual {
+                activate(&mut s, source, 0);
+            }
+            for card in [bear, goblin] {
+                assert_eq!(s.action_space().player, Some(PlayerId(0)));
+                assert_eq!(s.game().state.stack_objects.len(), 1);
+                assert_eq!(zone_of(&s, bear), Some(ZoneType::Graveyard));
+                select_card(&mut s, card);
+            }
+            if payment == ManaPayment::Manual {
+                choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+                assert_eq!(s.game().state.stack_objects.len(), 1);
+                choose_mode(&mut s, 3);
+            }
+            assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+            while s.action_space().kind == ActionSpaceKind::OrderTriggers {
+                s.step_action(0);
+            }
+            let stack = &s.game().state.stack_objects;
+            assert_eq!(stack.len(), 3);
+            assert!(matches!(stack[0], StackObject::Spell(_)));
+            s.pass_priority();
+            assert!(can_cast(&s, hate));
+            for card in [bear, goblin] {
+                assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+            }
+            settle(&mut s);
+            for token in ["Detective Token", "Clue Token", "Thopter Token"] {
+                assert_eq!(s.battlefield_permanents_named(0, token).len(), 1);
+            }
+        }
+    }
+
+    #[test]
+    fn two_cryptexes_need_disjoint_evidence() {
+        for cards in [
+            &["Runeclaw Bear"; 3][..],
+            &["Craw Wurm"],
+            &["Gray Ogre", "Runeclaw Bear", "Raging Goblin"],
+        ] {
+            let (mut s, first) = board();
+            let second = s.force_permanent_on_battlefield(0, "Cryptex");
+            let fuel: Vec<_> = cards
+                .iter()
+                .map(|name| plant_in_graveyard(&mut s, 0, name))
+                .collect();
+            let spell = force_new_card_in_hand(&mut s, 0, "Runeclaw Bear");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            if cards[0] != "Gray Ogre" {
+                assert!(!can_cast(&s, spell));
+                continue;
+            }
+            cast_card(&mut s, spell);
+            activate(&mut s, first, 0);
+            select_card(&mut s, fuel[1]);
+            assert!(!selectable(&s, fuel[0]));
+            select_card(&mut s, fuel[2]);
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+            choose_mode(&mut s, 4);
+            activate(&mut s, second, 0);
+            pay_rest(&mut s);
+            for source in [first, second] {
+                assert_eq!(counters_of(&s, source, CounterKind::Unlock), 1);
+            }
+            assert!(fuel
+                .iter()
+                .all(|id| zone_of(&s, *id) == Some(ZoneType::Exile)));
+        }
+    }
+
+    #[test]
+    fn molt_tender_and_cryptex_preserve_each_others_payment() {
+        for tender_first in [true, false] {
+            let (mut s, source) = board();
+            let tender = s.force_permanent_on_battlefield(0, "Molt Tender");
+            clear_summoning_sickness(&mut s, tender);
+            let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+            let forest = plant_in_graveyard(&mut s, 0, "Forest");
+            let spell = force_new_card_in_hand(&mut s, 0, "Runeclaw Bear");
+            cast_card(&mut s, spell);
+            if tender_first {
+                activate(&mut s, tender, 1);
+                assert!(!selectable(&s, ogre));
+            } else {
+                activate(&mut s, source, 0);
+                assert!(!selectable(&s, forest));
+            }
+            pay_rest(&mut s);
+            assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+            assert_eq!(zone_of(&s, forest), Some(ZoneType::Exile));
+            assert_eq!(counters_of(&s, source, CounterKind::Unlock), 1);
+        }
+    }
+
+    #[test]
+    fn delve_and_outer_evidence_need_separate_cards() {
+        let mut s = five_color_unfunded_setup(&[
+            "Cryptex",
+            "Polygraph Orb",
+            "Treasure Cruise",
+            "Gray Ogre",
+        ]);
+        s.force_permanent_on_battlefield(0, "Cryptex");
+        let orb = s.force_permanent_on_battlefield(0, "Polygraph Orb");
+        let cruise = force_new_card_in_hand(&mut s, 0, "Treasure Cruise");
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        s.set_player_mana_pool(0, "6");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, cruise));
+        plant_in_graveyard(&mut s, 0, "Forest");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, cruise));
+        s.set_player_mana_pool(0, "1");
+        assert!(!offers_ability(&mut s, orb, 0));
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        assert!(offers_ability(&mut s, orb, 0));
+    }
+
+    #[test]
+    fn five_unlock_counters_allow_sacrifice_to_surveil_then_draw() {
+        let (mut s, source) = board();
+        let artifact = card_of(&s, source);
+        set_counters(&mut s, source, CounterKind::Unlock, 4);
+        assert!(!offers_ability(&mut s, source, 1));
+        set_counters(&mut s, source, CounterKind::Unlock, 5);
+        let top = pin_top(&mut s, &["Forest", "Island", "Mountain", "Swamp"]);
+        activate(&mut s, source, 1);
+        assert_eq!(zone_of(&s, artifact), Some(ZoneType::Graveyard));
+        resolve_top(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        assert!(top[..3].iter().all(|&id| selectable(&s, id)));
+        assert!(!selectable(&s, top[3]));
+        select_card(&mut s, top[1]);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        select_card(&mut s, top[2]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Graveyard));
+        assert_eq!(hand(&s, 0), [2, 0, 3].map(|i| now(&s, top[i])));
+    }
+}

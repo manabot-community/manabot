@@ -9125,6 +9125,54 @@ impl Game {
         })
     }
 
+    // Count-based exiles still use the ordinary card selection frame. When
+    // a later ability needs evidence, the particular card spent matters.
+    pub(super) fn mana_exile_payable(
+        &self,
+        player: PlayerId,
+    ) -> impl FnMut(&ObjectId) -> bool + '_ {
+        let payment = (self.has_payment_obligations(player)
+            && self
+                .shared_payment_sources(player)
+                .activation_facts
+                .collect_evidence)
+            .then(|| {
+                let model = PaymentModel::current(self, player, None);
+                let owed = self.payment_obligations_for(player, &model);
+                (
+                    model,
+                    self.pooled_mana(player),
+                    owed,
+                    self.reserved_graveyard_exiles(),
+                )
+            });
+        let mut classes = FastHashMap::default();
+        move |&id| {
+            let Some((model, pool, owed, reserved)) = &payment else {
+                return true;
+            };
+            if reserved.contains(&id) {
+                return false;
+            }
+            let probe = || {
+                model
+                    .problem(pool, owed)
+                    .step_is_legal(PaymentCandidate::ManaExile(id))
+            };
+            if model
+                .coupled
+                .as_ref()
+                .is_some_and(|payment| payment.evidence_by_value(self))
+            {
+                *classes
+                    .entry(self.object_mana_value(id))
+                    .or_insert_with(probe)
+            } else {
+                probe()
+            }
+        }
+    }
+
     pub(super) fn mana_evidence_actions(
         &self,
         player: PlayerId,
