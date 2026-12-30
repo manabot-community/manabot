@@ -1,0 +1,11 @@
+<h1>QA — OTJ 7 (27 admitted cards)</h1>
+<h2>Scenario</h2>
+<p>12 seeded full games through the built Python extension (<code>managym.Env</code>). Each seat ran 8 random batch cards (2 copies each) plus basic lands, with uniformly random legal actions, capped at 4000 steps.</p>
+<h2>Result</h2>
+<p>All 12 games finished (74–238 steps). No exceptions and no stuck or illegal actions. No fixes were needed.</p>
+<h2>Not reached</h2>
+<ul>
+<li>Obeka, Splitter of Seconds is blocked on turn scheduling (<code>TurnState.additional_phases</code>), so it was left out.</li>
+<li>Random play rarely exercises targeted interactions. The Rust <code>otj::</code> witnesses cover those (506 pass at 754f0b77d).</li>
+<li>The extension <code>.so</code> (04:04) is 32 s older than the last engine commit (04:05). The commit time may only reflect when it was committed. HEAD added only benchmark recipes.</li>
+</ul>
