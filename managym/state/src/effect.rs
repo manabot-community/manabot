@@ -103,6 +103,25 @@ pub enum RequiredDefender {
     Exact(crate::game_object::AttackTarget),
 }
 
+/// CR 509.1c. Resolution locks the attacker to its exact identity.
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+pub enum RequiredAttacker {
+    /// "blocks [that attacker] this combat if able": the object the selector
+    /// picks as the effect resolves.
+    Object(crate::ability::ObjectSelector),
+    #[author(runtime)]
+    Exact(#[serde(serialize_with = "super::game_object::exact")] crate::game_object::ObjectId),
+}
+
 /// What a continuous effect changes. `N` is the type of its P/T amounts:
 /// `EffectValue` for a static ability (read in its layer, CR 613.4) or a
 /// resolving instruction (locked as it resolves, CR 608.2h), and `i32` for
@@ -417,6 +436,8 @@ pub enum Modification<N = i32> {
     /// The affected player may look at face-down creatures their opponents
     /// control (CR 708.5).
     LookAtOpponentFaceDownCreatures,
+    /// CR 509.1c: the affected creature blocks this attacker this combat if able.
+    BlockRequirement(Box<RequiredAttacker>),
 }
 
 impl Modification<EffectValue> {
@@ -442,6 +463,16 @@ impl<N> Modification<N> {
         match defender.as_ref() {
             RequiredDefender::Exact(target) => Some(*target),
             RequiredDefender::Player(_) | RequiredDefender::Object(_) => None,
+        }
+    }
+
+    pub fn required_attacker(&self) -> Option<crate::game_object::ObjectId> {
+        let Self::BlockRequirement(attacker) = self else {
+            return None;
+        };
+        match attacker.as_ref() {
+            RequiredAttacker::Exact(attacker) => Some(*attacker),
+            RequiredAttacker::Object(_) => None,
         }
     }
 
@@ -500,6 +531,7 @@ impl<N> Modification<N> {
             | Self::SourcesDamageCantBePrevented { .. }
             | Self::NothingCanBeCountered
             | Self::AttackRequirement(_)
+            | Self::BlockRequirement(_)
             | Self::EachCreatureAttacksAndAvoidsController
             | Self::CreaturesAttackEachCombat
             | Self::AttackTax(_)
@@ -609,6 +641,7 @@ impl<N> Modification<N> {
             | Self::SourcesDamageCantBePrevented { .. }
             | Self::NothingCanBeCountered
             | Self::AttackRequirement(_)
+            | Self::BlockRequirement(_)
             | Self::EachCreatureAttacksAndAvoidsController
             | Self::CreaturesAttackEachCombat
             | Self::AttackTax(_)
@@ -728,6 +761,7 @@ impl<N> Modification<N> {
             Self::NoManaCost => Modification::NoManaCost,
             Self::GrantActivated(ability) => Modification::GrantActivated(ability.clone()),
             Self::AttackRequirement(defender) => Modification::AttackRequirement(defender.clone()),
+            Self::BlockRequirement(attacker) => Modification::BlockRequirement(attacker.clone()),
             Self::SetEnchant(enchant) => Modification::SetEnchant(enchant.clone()),
             Self::GrantTriggered(ability) => Modification::GrantTriggered(ability.clone()),
             Self::GrantStatic(ability) => Modification::GrantStatic(ability.clone()),
@@ -1564,6 +1598,7 @@ struct EffectRecordsInner {
     has_added_subtypes: bool,
     has_copy: bool,
     has_attack_requirement: bool,
+    has_block_requirement: bool,
     has_attack_tax: bool,
     has_card_ability: bool,
     has_replacement: bool,
@@ -1609,6 +1644,7 @@ impl EffectRecordsInner {
             Modification::AttackRequirement(_) | Modification::CreaturesAttackEachCombat => {
                 self.has_attack_requirement = true
             }
+            Modification::BlockRequirement(_) => self.has_block_requirement = true,
             Modification::AttackTax(_) => self.has_attack_tax = true,
             Modification::Copy(_) => self.has_copy = true,
             Modification::GrantActivated(ref ability)
@@ -1666,6 +1702,7 @@ impl EffectRecordsInner {
         self.has_added_subtypes = false;
         self.has_copy = false;
         self.has_attack_requirement = false;
+        self.has_block_requirement = false;
         self.has_attack_tax = false;
         self.has_card_ability = false;
         self.has_replacement = false;
@@ -1864,6 +1901,13 @@ impl EffectRecords {
         self.inner
             .as_deref()
             .is_some_and(|inner| inner.has_attack_requirement)
+    }
+
+    #[inline]
+    pub fn has_block_requirement(&self) -> bool {
+        self.inner
+            .as_deref()
+            .is_some_and(|inner| inner.has_block_requirement)
     }
 
     /// Activated abilities granted to this card that function outside the

@@ -15875,3 +15875,75 @@ fn one_last_job_attach_choice_is_acting_seat_only_and_fork_stable() {
         check_sampled_views(&open, viewer);
     }
 }
+
+/// Tolsimir's required block becomes a `Blocks` edge once declared, in both
+/// card-frame layouts, and the edge disappears with its departed attacker.
+#[test]
+fn tolsimir_required_block_projects_a_blocks_edge_until_the_attacker_departs() {
+    let (active, other) = (PlayerId(0), PlayerId(1));
+    let mut game = priority_fixture(&["Tolsimir, Midnight's Light", "Gray Ogre"]);
+    let tolsimir = game
+        .scenario_force_battlefield(active, "Tolsimir, Midnight's Light", true)
+        .unwrap();
+    let voja = game.create_token("token.voja_fenstalker", active).unwrap();
+    game.state.clear_summoning_sickness(voja);
+    let ogre = game
+        .scenario_force_battlefield(other, "Gray Ogre", true)
+        .unwrap();
+    game.scenario_refresh_priority().unwrap();
+
+    for _ in 0..80 {
+        if game
+            .state
+            .combat
+            .as_ref()
+            .is_some_and(|c| c.attacker_to_blockers.values().any(|b| !b.is_empty()))
+        {
+            break;
+        }
+        let actions = &game.action_space().unwrap().actions;
+        let slot = actions
+            .iter()
+            .position(|a| match a {
+                Action::DeclareAttacker {
+                    permanent, attack, ..
+                } => (*permanent == tolsimir || *permanent == voja) == attack.is_some(),
+                Action::ChooseTarget {
+                    target: Target::Permanent(id),
+                    ..
+                } => *id == ogre,
+                Action::DeclareBlocker { attacker, .. } => *attacker == Some(voja),
+                Action::ChooseTrigger { .. } => true,
+                _ => pass_priority(a),
+            })
+            .unwrap_or_else(|| panic!("{actions:?}"));
+        game.step(slot).unwrap();
+    }
+    let combat = game.state.combat.as_ref().expect("in combat");
+    assert_eq!(combat.attacker_to_blockers.get(&voja), Some(&vec![ogre]));
+
+    let blocks = variant("Edge::Blocks");
+    for card_frames in [false, true] {
+        let input = admitted_input(&game, card_frames);
+        assert_eq!(
+            input
+                .edges
+                .iter()
+                .filter(|edge| edge.kind == blocks)
+                .count(),
+            2,
+            "declared block plus the requirement effect, frames={card_frames}"
+        );
+    }
+
+    let object = game.permanent_object(voja).unwrap();
+    game.remove_permanent_from_combat(voja);
+    game.move_object(object, ZoneType::Graveyard);
+    for card_frames in [false, true] {
+        let input = admitted_input(&game, card_frames);
+        assert!(
+            input.edges.iter().all(|edge| edge.kind != blocks),
+            "departed attacker keeps no edge, frames={card_frames}"
+        );
+    }
+}

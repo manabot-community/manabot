@@ -286,9 +286,13 @@ pub(crate) enum EntryFace {
     /// A modal double-faced card played or cast as its back face enters
     /// with that face up (CR 712.9, 712.10). It never transforms.
     ModalBack,
-    /// A face-down nameless 2/2 creature (CR 708.2a): a manifest
-    /// (CR 701.40a) or a resolving face-down morph spell (CR 702.37c).
+    /// A face-down nameless 2/2 creature (CR 708.2a) that no manifest, cloak
+    /// or disguise made: a resolving face-down morph spell (CR 702.37c) or an
+    /// effect that puts a card onto the battlefield face down.
     FaceDown,
+    /// A manifested card (CR 701.40a): a face-down 2/2 creature that turns up
+    /// for its mana cost if it is a creature card (CR 701.40b).
+    Manifested,
     /// A face-down 2/2 creature with ward {2}: a cloaked card (CR 701.58a) or a
     /// resolving face-down disguise spell (CR 702.168a).
     Cloaked,
@@ -300,7 +304,7 @@ pub(crate) enum EntryFace {
 impl EntryFace {
     /// Entering as a nameless face-down 2/2 (CR 708.2a).
     pub(crate) fn is_face_down(self) -> bool {
-        matches!(self, Self::FaceDown | Self::Cloaked)
+        matches!(self, Self::FaceDown | Self::Manifested | Self::Cloaked)
     }
 
     /// The face a permanent spell or land shows when it resolves or is played
@@ -383,7 +387,7 @@ impl ZoneEntry {
 
     pub(super) fn manifested(controller: PlayerId) -> Self {
         Self {
-            face: EntryFace::FaceDown,
+            face: EntryFace::Manifested,
             controller: Some(controller),
             ..Default::default()
         }
@@ -5229,7 +5233,10 @@ impl Game {
             .become_copy_of_values(source, faces, exceptions);
         if !matches!(
             entry.face,
-            EntryFace::FaceDown | EntryFace::Cloaked | EntryFace::Melded { .. }
+            EntryFace::FaceDown
+                | EntryFace::Manifested
+                | EntryFace::Cloaked
+                | EntryFace::Melded { .. }
         ) {
             entry.face = EntryFace::Front;
         }

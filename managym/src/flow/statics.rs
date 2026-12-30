@@ -4098,6 +4098,12 @@ impl Game {
             Condition::SourceAttacking => {
                 source_permanent().is_some_and(|permanent| permanent.attacking)
             }
+            Condition::SourceAttackedThisCombat => source.is_some_and(|object| {
+                self.state
+                    .combat
+                    .as_ref()
+                    .is_some_and(|combat| combat.attacked.contains(&object))
+            }),
             Condition::SourceOnBattlefield => source_permanent().is_some(),
             Condition::SourceSuspended => source.is_some_and(|object| self.is_suspended(object)),
             Condition::SourceTapped => source_permanent()

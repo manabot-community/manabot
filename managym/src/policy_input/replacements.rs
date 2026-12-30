@@ -240,7 +240,8 @@ impl Projection<'_> {
             EntryFace::Melded { result, .. } => {
                 terms.push((TokenKind::DefinitionRef as u16, result.0 as i32))
             }
-            EntryFace::Front | EntryFace::FaceDown | EntryFace::Cloaked => {}
+            EntryFace::Front | EntryFace::FaceDown | EntryFace::Manifested | EntryFace::Cloaked => {
+            }
         }
         for counter in entry.counters.iter() {
             terms.extend(program(&counter)?);
