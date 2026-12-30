@@ -1,0 +1,318 @@
+<header>
+  <h1>Concept &amp; Card Review — OTJ 7 (<code>cccb11</code>, Pass 1)</h1>
+  <p>
+    <strong>Area &amp; setup:</strong> 28 assigned <em>Outlaws of Thunder Junction</em> creatures (part 3 of 5; 27 authored in
+    <code>managym/cards/data/otj.json</code>, 1 blocked on cross-engine turn scheduling: Obeka, Splitter of Seconds) plus two
+    shared engine extensions (<code>CastWindow.if_cast</code> and <code>ReplacementEffect::ExileOnResolve.plotted</code>),
+    serving single-authority rules execution for local Academy play and graph-policy training on <code>mini-heart</code>
+    (serialized native locks, <code>CARGO_BUILD_JOBS=1</code>).
+  </p>
+</header>
+
+<section>
+  <h2>Domain vs. code concepts</h2>
+  <p>
+    Twenty-five of the 27 authored cards compose cleanly from existing primitives with exact Scryfall Oracle text and P/T matches,
+    and <code>ReplacementEffect::ExileOnResolve.plotted</code> reuses Feather/Goliath Daydreamer's single CR 608.2n / 614.1a
+    owner cleanly through <code>ZoneEntry.exile_plotted</code> into <code>Game::become_plotted</code> (preserving CR 616.1
+    competing-replacement order). Two conceptual mismatches and one batch of weak/missing witnesses block advancing:
+  </p>
+  <ol>
+    <li>
+      <strong><code>CastWindow.if_cast</code> drops its follow-up from active consumers and reuses a retired token name</strong>
+      (<em>this work</em>). At Kaervek's <code>CastDuringResolution</code> decision, neither <code>Decision::instructions()</code>
+      nor <code>policy_input::choices</code> projects <code>offer.if_cast</code>, so Observation, Experience, Academy,
+      <code>text_observation</code>, and <code>PolicyInput</code> cannot tell that casting Kaervek's copy costs 2 life while
+      declining does not. Meanwhile <code>(Field, "if_cast", None)</code> is already retired in
+      <code>managym/src/cards/token_renames.rs</code>, violating <code>manabot/AGENTS.md</code>'s no-reuse rule for checkpoint binding.
+    </li>
+    <li>
+      <strong><code>otj.magebane_lizard</code> splits one CR 603.2 trigger into two per-actor triggers</strong>
+      (<em>this work</em>). Because <code>EffectValue::SpellsCastThisTurn.who</code> is typed <code>Actor</code> instead of
+      <code>PlayerSelector</code> (unlike <code>DamageSourcesThisTurn { who: PlayerSelector }</code> right above it),
+      Magebane Lizard duplicates its single <em>"Whenever a player casts a noncreature spell"</em> trigger into separate
+      <code>You</code> and <code>Opponent</code> abilities.
+    </li>
+    <li>
+      <strong>Missing external-engine / Oracle witnesses, a dirtied unrelated test, and a formatting break</strong>
+      (<em>this work</em>). <code>cargo fmt --check</code> fails on <code>managym/state/src/ability.rs</code>;
+      <code>colossal_rattlewurm_fetches_a_desert_from_the_graveyard</code> has a leftover dead <code>if</code> wrapper and
+      <code>lazav_exiles_from_a_graveyard_and_becomes_a_copy</code> leaves debug <code>println!</code>s; and Lilah, Kambal,
+      Kaervek, Jasper, Lazav, and Kellan miss key positive/negative/XMage/CR 616.1 witnesses.
+    </li>
+  </ol>
+</section>
+
+<section>
+  <h2>Noun inventory verdict</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Noun / field</th>
+        <th>CR rule</th>
+        <th>Verdict</th>
+        <th>Rationale</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>CastWindow.if_cast</code> / <code>CastOffer.if_cast</code></td>
+        <td>CR 608.2g, 601.2i ("If you do")</td>
+        <td><strong>Rename &amp; project</strong> (<em>this work</em>)</td>
+        <td>
+          Distinct behavior from <code>if_none_cast</code> and needed for resolution-cast follow-ups, but <code>"if_cast"</code>
+          collides with retired <code>(Field, "if_cast", None)</code> in <code>token_renames.rs:1040</code>. Rename to a fresh
+          field (e.g. <code>after_cast</code>) and project through <code>Decision::instructions()</code>,
+          <code>policy_input::choices</code>, and <code>observability.rs</code>.
+        </td>
+      </tr>
+      <tr>
+        <td><code>CastOffer.cast_any</code></td>
+        <td>CR 608.2g window latch</td>
+        <td><strong>Keep</strong></td>
+        <td>Minimal omit-when-false runtime latch distinguishing cast vs. decline on window close; zero wire cost when unused.</td>
+      </tr>
+      <tr>
+        <td><code>ReplacementEffect::ExileOnResolve.plotted</code> &amp; <code>ZoneEntry.exile_plotted</code></td>
+        <td>CR 608.2n, 614.1a, 702.170a</td>
+        <td><strong>Keep</strong></td>
+        <td>
+          Extends the single CR 608.2n resolved-spell exile owner (shared with Feather and Goliath Daydreamer) without creating a
+          parallel replacement variant; preserves CR 616.1 replacement ordering and omits cleanly on wire when false.
+        </td>
+      </tr>
+      <tr>
+        <td>Two triggers on <code>otj.magebane_lizard</code></td>
+        <td>CR 603.2 (single trigger)</td>
+        <td><strong>Delete split</strong> (<em>this work</em>)</td>
+        <td>
+          Artifact of <code>SpellsCastThisTurn.who: Actor</code>. Widen <code>SpellsCastThisTurn.who</code> to
+          <code>PlayerSelector</code> (matching <code>DamageSourcesThisTurn</code>) so Magebane Lizard is one
+          <code>who: AnyPlayer</code> trigger reading <code>TriggeringPlayer</code>.
+        </td>
+      </tr>
+      <tr>
+        <td><code>TurnState.additional_phases</code> (Obeka)</td>
+        <td>CR 500.8, 500.9</td>
+        <td><strong>Blocked / separate outcome</strong></td>
+        <td>
+          Properly recorded as <code>blocked_on=turn-scheduling:TurnState.additional_phases</code> in
+          <code>.lf/scratch/batch.tsv</code> per <code>card-batch.md</code> step 3 (cross-engine turn scheduler + experience/schema
+          refactor). Keep blocked; do not add a partial hack here.
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>Biggest mismatch &amp; recommendation</h2>
+  <p>
+    <strong>Mismatch 1 — Unprojected <code>CastWindow.if_cast</code> + retired token reuse:</strong>
+    <code>CastWindow.if_cast</code> reuses a retired field name in <code>token_renames.rs</code> and stops at
+    <code>close_cast_window</code>, leaving <code>Decision::instructions()</code> and <code>policy_input::choices</code> blind to
+    Kaervek's 2-life penalty at decision time.
+  </p>
+
+  <lf-component name="before-after">
+    <div slot="before">
+      <h4>Current branch (retired name + omitted from Decision/PolicyInput)</h4>
+      <lf-diff path="managym/state/src/ability.rs" lines="5428-5438"></lf-diff>
+      <lf-file path="managym/src/cards/token_renames.rs" lines="1038-1046"></lf-file>
+      <lf-file path="managym/src/flow/decision.rs" lines="2144-2152"></lf-file>
+      <lf-file path="managym/src/policy_input/choices.rs" lines="575-592"></lf-file>
+    </div>
+    <div slot="after">
+      <h4>Recommended (fresh field name + full consumer projection)</h4>
+      <pre><code>// managym/state/src/ability.rs (CastWindow)
+#[serde(default, skip_serializing_if = "Vec::is_empty")]
+pub after_cast: Vec&lt;Effect&gt;,
+
+// managym/src/flow/decision.rs (Decision::instructions)
+(Self::CastDuringResolution { offer, .. }, 0) =&gt; (Declined, &amp;offer.if_none_cast),
+(Self::CastDuringResolution { offer, .. }, 1) =&gt; (Accepted, &amp;offer.after_cast),
+
+// managym/src/policy_input/choices.rs (CastDuringResolution offer)
+// Symmetric with decline + if_none_cast: when !offer.after_cast.is_empty()
+// &amp;&amp; !offer.cast_any, append effect_program(&amp;offer.after_cast)? to each cast
+// offer so the policy scores the 2-life follow-up against declining.</code></pre>
+    </div>
+  </lf-component>
+
+  <p>
+    <strong>Mismatch 2 — Two-trigger split on Magebane Lizard:</strong>
+    <code>DamageSourcesThisTurn</code> right above <code>SpellsCastThisTurn</code> already uses <code>PlayerSelector</code>.
+    Widening <code>SpellsCastThisTurn.who</code> eliminates the two-trigger duplication in one local change (only two existing
+    catalog cards reference <code>SpellsCastThisTurn</code>, both with <code>"who": "You"</code>).
+  </p>
+
+  <lf-component name="before-after">
+    <div slot="before">
+      <h4>Current branch (two separate triggers for one CR 603.2 ability)</h4>
+      <lf-file path="managym/state/src/ability.rs" lines="3929-3943"></lf-file>
+      <lf-diff path="managym/cards/data/otj.json" lines="5504-5546"></lf-diff>
+    </div>
+    <div slot="after">
+      <h4>Recommended (one trigger reading <code>PlayerSelector::TriggeringPlayer</code>)</h4>
+      <pre><code>// managym/state/src/ability.rs
+SpellsCastThisTurn {
+    who: PlayerSelector,
+    #[author(default = Box::&lt;CardPredicate&gt;::default())]
+    predicate: Box&lt;CardPredicate&gt;,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    another: bool,
+}
+
+// managym/cards/data/otj.json (otj.magebane_lizard — single Triggered ability)
+"condition": { "when": "Casts", "who": "AnyPlayer", "predicate": {"none_of": [{"card_type": "Creature"}]} },
+"program": [{
+  "effect": "DealDamage",
+  "amount": {
+    "value": "SpellsCastThisTurn",
+    "who": "TriggeringPlayer",
+    "predicate": {"none_of": [{"card_type": "Creature"}]}
+  },
+  "what": {"Players": "TriggeringPlayer"}
+}]</code></pre>
+    </div>
+  </lf-component>
+</section>
+
+<section>
+  <h2>Cross-consumer &amp; handoff check results (at <code>c3f651ca7</code>)</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Check</th>
+        <th>Status</th>
+        <th>Evidence</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>cargo fmt --manifest-path managym/Cargo.toml --all -- --check</code></td>
+        <td><strong>FAIL (exit 1)</strong></td>
+        <td>Diff at <code>managym/state/src/ability.rs:8966</code> (line length on <code>find_child_effect</code>).</td>
+      </tr>
+      <tr>
+        <td><code>coverage.py report --batch .lf/scratch/batch.tsv</code></td>
+        <td>PASS (exit 0)</td>
+        <td>27/27 unblocked ready across slices 1–3; 1 blocked (Obeka — <code>turn-scheduling:TurnState.additional_phases</code>); Problems: None.</td>
+      </tr>
+      <tr>
+        <td><code>rulings_census.py --set otj</code></td>
+        <td>PASS (exit 0)</td>
+        <td>220 OTJ cards: 894 tested, 0 ignored, 1 needs (pre-existing), 49 out-of-scope; 0 missing, 0 stale.</td>
+      </tr>
+      <tr>
+        <td><code>judge_qa_census.py check</code></td>
+        <td>PASS (exit 0)</td>
+        <td>70 in-scope mined; 0 missing, 0 stale.</td>
+      </tr>
+      <tr>
+        <td><code>public_api.py check</code> &amp; <code>test_public_api_contract.py</code></td>
+        <td>PASS</td>
+        <td>23 passed; <code>0.4.x</code> public API unchanged.</td>
+      </tr>
+      <tr>
+        <td>Rust <code>printings::</code>, <code>catalog</code>, <code>observability</code>, <code>token_renames</code></td>
+        <td>PASS</td>
+        <td>4 printings, 68 catalog, 123 observability, 26 token_renames passed.</td>
+      </tr>
+      <tr>
+        <td>Python infra, text_observation, model readings/pilots/resolution-casts/checkpoint-binding</td>
+        <td>PASS</td>
+        <td>108 infra/text + 7 readings/pilot + 22 admission/resolution/replacements + 36 checkpoint/catalog + 43 binding passed.</td>
+      </tr>
+      <tr>
+        <td><code>scripts/card_tests.py</code></td>
+        <td>Env gap (exit 101)</td>
+        <td><code>cargo-nextest</code> not installed on <code>mini-heart</code> (CI validates).</td>
+      </tr>
+      <tr>
+        <td><code>conformance_tests</code>, <code>rules_tests</code> (<code>oracle_rulings</code>, <code>mechanic_rulings</code>, <code>cr_citations</code>), <code>state_edit</code></td>
+        <td><strong>Owed in next pass</strong></td>
+        <td>Not recorded in <code>plan.md</code> Pass 12; blocked on shared native lock during review. Must run and record in <code>## Handoff results</code> after fixes.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>Findings &amp; review targets</h2>
+  <ul>
+    <li>
+      <strong>[This work] Rename <code>CastWindow.if_cast</code> -&gt; <code>after_cast</code> and project through every active consumer:</strong>
+      avoid retired <code>(Field, "if_cast", None)</code> in <code>token_renames.rs:1040</code>; yield
+      <code>(Accepted, &amp;offer.after_cast)</code> in <code>Decision::instructions()</code>; project
+      <code>offer.after_cast</code> on cast offers in <code>managym/src/policy_input/choices.rs</code>; add an
+      <code>observability.rs</code> witness and a <code>PolicyInput</code> test (both <code>card_frames</code> layouts) verifying
+      Kaervek's cast offer carries lose-2-life while decline does not.
+    </li>
+    <li>
+      <strong>[This work] Unify <code>SpellsCastThisTurn.who</code> to <code>PlayerSelector</code> and collapse <code>otj.magebane_lizard</code> to one trigger:</strong>
+      replace <code>who: Actor</code> with <code>who: PlayerSelector</code> (updating <code>context_reads</code>, <code>needs</code>,
+      <code>value.rs</code>, <code>statics.rs</code>, <code>ability_description.rs</code>) and author Magebane Lizard as a single
+      <code>Casts { who: AnyPlayer }</code> trigger.
+    </li>
+    <li>
+      <strong>[This work] Close weak/missing card &amp; ruling witnesses against XMage, Phase, and Oracle rulings:</strong>
+      <ul>
+        <li>
+          <strong>Lilah:</strong> assert the exiled multicolored instant actually <em>became plotted</em> (cannot cast same turn;
+          castable free at sorcery timing on a later turn, NOT at instant speed, and casting from exile does not re-trigger Lilah);
+          add a CR 616.1 competing replacement test with <code>Rest in Peace</code> chosen first (exiled without becoming plotted).
+        </li>
+        <li>
+          <strong>Kambal:</strong> fix ruling <code data-no-check>d53635b3aa73</code> witness so the opponent's token actually has
+          +1/+1 counters (e.g. cast a spell before <code>Outlaw Stitcher</code> so theirs is 4/4 with 2 counters while Kambal's
+          tapped copy is 2/2 with 0 counters); add XMage's multi-token simultaneous batch + single drain + once-each-turn test
+          (e.g. opponent casts <code>Lingering Souls</code> for 2 tokens -&gt; Kambal creates 2 tapped copies, drains 1 not 2, and a
+          second opponent token batch that turn does not trigger Kambal's copy ability).
+        </li>
+        <li>
+          <strong>Kaervek:</strong> add XMage's Adventure scenario (exile <code>Conceited Witch</code> or <code>Murderous Rider</code>
+          from graveyard, cast the Adventure side from exile, lose 2 life immediately, exiled copy ceases to exist), a creature copy
+          becoming a token (CR 111.12), and choosing 0 targets ("up to one").
+        </li>
+        <li>
+          <strong>Laughing Jasper Flint:</strong> test ruling <code data-no-check>7034546a4cbe</code> on an opponent-owned non-outlaw
+          creature <em>entering the battlefield under your control</em> (cast from exile via Jasper) being a Mercenary on entry, and
+          finish <code>laughing_jasper_flint_exiles_one_card_per_outlaw_and_casts_it_with_any_mana</code> by actually casting an
+          exiled colored spell with off-color/colorless mana and asserting an exiled land cannot be played.
+        </li>
+        <li>
+          <strong>Lazav &amp; Kellan:</strong> strengthen Lazav (revert at end of turn, once-each-turn cap, noncreature exile offers
+          no copy, remove debug <code>println!</code>s) and Kellan (casting from hand does not trigger; declining an eligible
+          permanent still offers putting a land onto the battlefield).
+        </li>
+      </ul>
+    </li>
+    <li>
+      <strong>[This work] Hygiene &amp; handoff verification:</strong>
+      run <code>cargo fmt</code>; revert the accidental dead <code>if</code> edit in
+      <code>colossal_rattlewurm_fetches_a_desert_from_the_graveyard</code> (<code>otj.rs:6836</code>); rebuild the native
+      extension and run &amp; record all remaining card-batch handoff checks (<code>conformance_tests</code>,
+      <code>rules_tests oracle_rulings / mechanic_rulings / cr_citations</code>, <code>state_edit</code>, <code>clippy</code>,
+      <code>otj::</code>, <code>coverage.py --batch</code>, <code>rulings_census.py</code>, <code>judge_qa_census.py</code>,
+      <code>test_input_readings.py</code>, <code>test_text_observation.py</code>) under <code>## Handoff results</code> in
+      <code>plan.md</code>.
+    </li>
+    <li>
+      <strong>[Separate outcome — blocked] Obeka, Splitter of Seconds (<code>TurnState.additional_phases</code>):</strong>
+      cross-engine turn scheduling, state hashing, experience schema, Observation, PolicyInput, text observation, and Academy
+      types. Already properly marked <code>blocked_on=turn-scheduling:TurnState.additional_phases</code> in
+      <code>.lf/scratch/batch.tsv</code>.
+    </li>
+    <li>
+      <strong>[Note — deferred to ship-review]</strong>
+      (1) <code>ReplacementEffect::ExileOnResolve</code> now carries three modifier fields (<code>counter</code>,
+      <code>returns</code>, <code>plotted</code>), and <code>ability_description.rs:6836</code> lets <code>plotted</code> shadow
+      <code>returns</code> if both were ever true; folding <code>returns</code>/<code>plotted</code> into an optional
+      <code>ExileOnResolveOutcome</code> enum is a clean future polish once another variant appears.
+      (2) New tests in <code>otj.rs</code> are appended at EOF rather than interleaved alphabetically; acceptable for this PR,
+      note for future cleanup.
+      (3) <code>otj.jsonl</code> trailing 7 rows use spaced JSON punctuation vs. compact JSON on earlier rows.
+    </li>
+  </ul>
+</section>

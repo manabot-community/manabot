@@ -277,6 +277,35 @@ All 107 WotC rulings from Scryfall across the 28 assigned cards are in-scope (0 
 4. **`otj-lazav-graveyards`** — **Lazav, Familiar Stranger**, step: `resolve-trigger` / `SelectCards`. Growth axis: `N` total cards across both graveyards -> untargeted `SelectCards` candidate enumeration over `Each { zones: [Graveyard] }`.
 5. **`otj-obeka-phases`** — **Obeka, Splitter of Seconds**, step: `observe` / `advance-step`. Growth axis: `N` pending additional upkeep-only beginning phases (and interleaved extra combats) in `TurnState.additional_phases` -> `ScheduleView`, `PolicyInput` runtime facts, and `Observation` projection cost per decision.
 
+## Review targets
+
+_(Added by `card-review` pass 1 at `c3f651ca7`. Replace once met.)_
+
+1. **Rename `CastWindow.if_cast` -> `after_cast` and project through every active consumer:**
+   - `(Field, "if_cast", None)` is already a retired token in `managym/src/cards/token_renames.rs:1040`, violating `manabot/AGENTS.md`'s no-reuse rule. Rename `CastWindow.if_cast` (and `CastOffer.if_cast`) to `after_cast` (verified absent from `token_renames.rs`), and update `otj.kaervek_the_punisher` in `managym/cards/data/otj.json` plus `definitions.rs`, `ability.rs`, `decision.rs`, `resolution.rs`, `interchangeable.rs`, and `ability_description.rs`.
+   - Yield `(Accepted, &offer.after_cast)` as branch `1` for `Decision::CastDuringResolution` in `Decision::instructions()` (`managym/src/flow/decision.rs:2147`) so `effect_execution.rs` (Observation/Experience/text_observation/Academy) and `policy_input/execution.rs` retain and bind Kaervek's `"If you do, you lose 2 life"` branch.
+   - Project `offer.after_cast` onto cast offers in `managym/src/policy_input/choices.rs` (when `!offer.after_cast.is_empty() && !offer.cast_any`, symmetric with `offer.if_none_cast` on `Decline`), add a `CastWindow` witness with non-empty `after_cast` to `managym/cards/tests/cards/observability.rs`, and add a `PolicyInput` test (both `card_frames` settings) proving Kaervek's cast offer carries the lose-2-life program while `Decline` does not.
+2. **Unify `SpellsCastThisTurn.who` to `PlayerSelector` and collapse `otj.magebane_lizard` to one triggered ability:**
+   - Change `EffectValue::SpellsCastThisTurn.who` from `Actor` to `PlayerSelector` (`managym/state/src/ability.rs:3933`, matching `DamageSourcesThisTurn` at line 3930; update `context_reads()`, `needs()`, `managym/src/flow/value.rs`, `managym/src/flow/statics.rs`, `managym/src/flow/resolution.rs`, `managym/src/flow/layers.rs`, and `managym/src/agent/ability_description.rs` + its unit tests). Existing catalog callers (`mkm.json:1836`, `otj.json:8162`) both use `"who": "You"`, which deserializes unchanged.
+   - Replace the two per-actor triggers on `otj.magebane_lizard` in `managym/cards/data/otj.json` with one `Casts { who: AnyPlayer, predicate: noncreature }` trigger whose damage amount is `SpellsCastThisTurn { who: TriggeringPlayer, predicate: noncreature }`.
+3. **Close missing/weak external-engine and Oracle ruling witnesses in `managym/cards/tests/cards/otj.rs`:**
+   - **Lilah, Undefeated Slickshot:** verify the exiled multicolored instant actually *became plotted* (not castable same turn; castable free at sorcery timing on a later turn, NOT at instant speed, and casting from exile does not re-trigger Lilah); add a CR 616.1 competing replacement witness with `Rest in Peace` chosen first (exiled without becoming plotted).
+   - **Kambal, Profiteering Mayor:** fix the `d53635b3aa73` witness (`kambal_copy_is_tapped_without_copying_the_original_untapped_state`) so the opponent's token actually has +1/+1 counters (e.g. cast a spell before `Outlaw Stitcher` so theirs is 4/4 with 2 counters while Kambal's tapped copy is 2/2 with 0 counters); add XMage's multi-token simultaneous batch + single drain + once-each-turn test (e.g. opponent casts `Lingering Souls` creating 2 tokens -> Kambal creates 2 tapped copies, drains 1 life not 2, and a second opponent token batch in the same turn does not trigger Kambal's copy ability).
+   - **Kaervek, the Punisher:** add XMage's Adventure witness (`Conceited Witch` or `Murderous Rider` exiled from graveyard, cast Adventure side from exile, lose 2 life immediately, exiled copy ceases to exist), a creature copy becoming a token (CR 111.12), and choosing 0 targets ("up to one").
+   - **Laughing Jasper Flint:** witness ruling `7034546a4cbe` with an opponent-owned non-outlaw creature *entering the battlefield under your control* (cast from exile via Jasper) being a Mercenary on entry, and complete `laughing_jasper_flint_exiles_one_card_per_outlaw_and_casts_it_with_any_mana` by actually casting an exiled colored spell with off-color/colorless mana and verifying an exiled land cannot be played.
+   - **Lazav & Kellan:** add Lazav EOT revert, once-each-turn cap, and noncreature-exile no-copy checks (and remove debug `println!` calls at `otj.rs:11343-11345`); add Kellan negative test for casting from hand (no trigger) and declining an eligible permanent to put a land onto the battlefield.
+4. **Restore hygiene and complete & record all card-batch handoff checks:**
+   - Run `cargo fmt --manifest-path managym/Cargo.toml --all` (fixes `managym/state/src/ability.rs:8966`).
+   - Revert the accidental dead `if` edit in `colossal_rattlewurm_fetches_a_desert_from_the_graveyard` (`managym/cards/tests/cards/otj.rs:6836`).
+   - Rebuild the native extension under locks and run & record every card-batch handoff check (including `conformance_tests`, `rules_tests oracle_rulings / mechanic_rulings / cr_citations`, `state_edit`, `printings::`, `catalog`, `observability`, `otj::`, `clippy --workspace --all-targets`, `coverage.py report --batch .lf/scratch/batch.tsv`, `rulings_census.py --set otj`, `judge_qa_census.py check`, `public_api.py check`, and Python infra/text_observation/model tests) with commit SHA and matched counts under `## Handoff results`.
+
+## Deferred findings
+
+- `ReplacementEffect::ExileOnResolve` carries three optional modifiers (`counter`, `returns`, `plotted`), and `ability_description.rs:6836` lets `plotted` shadow `returns` if both were set simultaneously. If another resolve-exile outcome is added later, fold `returns`/`plotted` into an optional outcome enum.
+- New tests in `managym/cards/tests/cards/otj.rs` are appended at the end of the file rather than interleaved in alphabetical card order; keep as-is unless convenient during cleanup.
+- The last 7 rows of `managym/tests/fixtures/oracle_rulings/otj.jsonl` use spaced JSON separators (`": "`, `", "`) rather than compact JSON like earlier rows; normalize if touched.
+- `Obeka, Splitter of Seconds` remains `blocked_on=turn-scheduling:TurnState.additional_phases` (cross-engine turn scheduling, state hashing, experience schema, Observation, PolicyInput, text_observation, and Academy types) for separate code routing.
+
 ## Handoff results
 
 _(To be filled by `card-implement` with tested commit and exact matched check counts.)_
