@@ -4641,7 +4641,9 @@ mod the_enigma_jewel {
         s.game_mut().scenario_refresh_priority().unwrap();
         craft(&mut s, jewel);
         assert!(locus(&s).is_some(), "Locus returns transformed");
-        assert!(s.battlefield_permanents_named(0, "Treasure Token").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "Treasure Token")
+            .is_empty());
         for object in elves {
             let object = now(&s, object);
             assert_eq!(s.game().state.zones.zone_of(object), Some(ZoneType::Exile));

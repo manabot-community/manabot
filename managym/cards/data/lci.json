@@ -315,7 +315,7 @@
         }
       ],
       "mana_abilities": [{"mana": "{R}"}],
-      "text_box": "{T}: Add {R}.\nWhenever you cast a permanent spell using mana produced by Tecutlan, the Searing Rift, discover X, where X is that spell's mana value."
+      "text_box": "{T}: Add {R}.\nWhenever you cast a permanent spell using mana produced by Tecutlan, discover X, where X is that spell's mana value."
     }
   },
   {

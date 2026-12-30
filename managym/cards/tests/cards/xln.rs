@@ -1701,7 +1701,12 @@ mod growing_rites {
             .any(|id| s.game().characteristics(id).name == "Itlimoc, Cradle of the Sun")
     }
 
-    fn rites_with_creatures(count: usize) -> (crate::support::game::Scenario, Vec<managym::state::game_object::PermanentId>) {
+    fn rites_with_creatures(
+        count: usize,
+    ) -> (
+        crate::support::game::Scenario,
+        Vec<managym::state::game_object::PermanentId>,
+    ) {
         let mut s = five_color_setup(&["Growing Rites of Itlimoc", "Gray Ogre", "Forest"]);
         crate::support::game::move_from_library(
             &mut s,

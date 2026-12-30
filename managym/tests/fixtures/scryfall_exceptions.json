@@ -113,12 +113,12 @@
     "power": {
       "engine": "0",
       "scryfall": "*",
-      "reason": "Creator-set X/X token: The Skullspore Nexus sets its base size from the greatest power among creatures you control (CR 111.3, not a CDA); Scryfall prints */* with no CDA text."
+      "reason": "Creator-set X/X token: The Skullspore Nexus sets its base size from the total power of the dying nontoken creatures (CR 111.3, not a CDA); Scryfall prints */* with no CDA text."
     },
     "toughness": {
       "engine": "0",
       "scryfall": "*",
-      "reason": "Creator-set X/X token: The Skullspore Nexus sets its base size from the greatest power among creatures you control (CR 111.3, not a CDA); Scryfall prints */* with no CDA text."
+      "reason": "Creator-set X/X token: The Skullspore Nexus sets its base size from the total power of the dying nontoken creatures (CR 111.3, not a CDA); Scryfall prints */* with no CDA text."
     }
   }
 }
