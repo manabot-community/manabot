@@ -8565,7 +8565,11 @@ fn hardbristle_bandit_untaps_before_the_crime_spell_resolves() {
     let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
     cast_card(&mut s, bolt);
     target(&mut s, &[Target::Player(PlayerId(1))]);
-    assert_eq!(s.game().state.stack_objects.len(), 2, "bolt and the trigger");
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2,
+        "bolt and the trigger"
+    );
     resolve_top(&mut s);
     assert!(!tapped(&s, bandit), "the trigger resolved first");
     s.assert_life(1, 20);
