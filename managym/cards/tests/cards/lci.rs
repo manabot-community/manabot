@@ -8147,6 +8147,65 @@ mod craft_artifacts_and_adventure {
         assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 3);
     }
 
+    /// CR 601.2d: the targets and the division are fixed as the trigger goes
+    /// on the stack; with two targets the first takes 1 or 2 of the three
+    /// counters, and with three targets each takes one.
+    #[test]
+    fn jade_seedstones_divides_counters_over_two_or_three_targets() {
+        use crate::support::play::choose_mode;
+        let mut s = five_color_setup(&["Jade Seedstones", "Gray Ogre"]);
+        let first = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let second = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        enter_until_target(&mut s, "Jade Seedstones");
+        assert!(s.choose_target(Target::Permanent(first)));
+        assert!(s.choose_target(Target::Permanent(second)));
+        assert_eq!(s.action_space().actions.len(), 2, "1 or 2 for the first");
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        let mut got = [
+            counters_of(&s, first, CounterKind::PlusOnePlusOne),
+            counters_of(&s, second, CounterKind::PlusOnePlusOne),
+        ];
+        got.sort();
+        assert_eq!(got, [1, 2]);
+    }
+
+    /// Counters assigned to a target that became illegal are lost, not
+    /// redirected (ruling b1cf7ee837b7); three targets get one counter each.
+    #[test]
+    fn jade_seedstones_loses_the_share_of_an_illegal_target() {
+        use crate::support::play::choose_mode;
+        let mut s = five_color_setup(&["Jade Seedstones", "Gray Ogre"]);
+        let first = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let second = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let first_card = s.game().state.permanents[first].as_ref().unwrap().object;
+        enter_until_target(&mut s, "Jade Seedstones");
+        assert!(s.choose_target(Target::Permanent(first)));
+        assert!(s.choose_target(Target::Permanent(second)));
+        choose_mode(&mut s, 1);
+        move_card(&mut s, first_card, ZoneType::Graveyard);
+        settle(&mut s);
+        let kind = CounterKind::PlusOnePlusOne;
+        assert_eq!(
+            counters_of(&s, second, kind),
+            2,
+            "the first's share is lost"
+        );
+
+        let mut s = five_color_setup(&["Jade Seedstones", "Gray Ogre"]);
+        let ogres: Vec<_> = (0..3)
+            .map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"))
+            .collect();
+        enter_until_target(&mut s, "Jade Seedstones");
+        for ogre in &ogres {
+            assert!(s.choose_target(Target::Permanent(*ogre)));
+        }
+        settle(&mut s);
+        for ogre in ogres {
+            assert_eq!(counters_of(&s, ogre, kind), 1);
+        }
+    }
+
     /// Jadeheart Attendant gains life equal to the exiled material's mana
     /// value; a creature on the battlefield works as well as a card in the
     /// graveyard.
@@ -8249,6 +8308,26 @@ mod craft_artifacts_and_adventure {
         attack_with_kellan(&mut s);
         resolve_everything(&mut s);
         assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
+    }
+
+    /// Edgewall Innkeeper draws when Kellan is cast as a creature, because
+    /// Kellan has an Adventure, even though Journey On was never cast
+    /// (ruling 130e7324a97d).
+    #[test]
+    fn edgewall_innkeeper_draws_for_kellan_cast_as_a_creature() {
+        use crate::support::game::response_priority_setup;
+        let mut s = response_priority_setup(&["Edgewall Innkeeper", "Kellan, Daring Traveler"]);
+        s.force_permanent_on_battlefield(0, "Edgewall Innkeeper");
+        s.set_player_mana_pool(0, "1W");
+        let kellan = move_to_hand(&mut s, "Kellan, Daring Traveler");
+        let before = s.zone_size(0, ZoneType::Hand);
+        cast_profile(&mut s, kellan, SpellProfile::Front);
+        settle(&mut s);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            before,
+            "Kellan left, one card drawn"
+        );
     }
 
     /// Journey On makes one Map, or two if an opponent controls an artifact.
@@ -8416,6 +8495,34 @@ mod explore_and_dinosaurs {
         }
     }
 
+    /// Ruling ae459ef21da6: a Dinosaur source is a Dinosaur in any zone, so
+    /// the Lorekeeper's mana pays for Trumpeting Carnosaur's hand ability
+    /// ({2}{R}, discard); two Forests alone cannot.
+    #[test]
+    fn ixallis_lorekeeper_mana_pays_for_a_dinosaur_cards_ability_in_hand() {
+        for (keeper, expected) in [(true, true), (false, false)] {
+            let mut s = five_color_unfunded_setup(&[
+                "Ixalli's Lorekeeper",
+                "Trumpeting Carnosaur",
+                "Forest",
+                "Gray Ogre",
+            ]);
+            if keeper {
+                let k = s.force_permanent_on_battlefield(0, "Ixalli's Lorekeeper");
+                clear_summoning_sickness(&mut s, k);
+            }
+            s.force_permanent_on_battlefield(0, "Forest");
+            s.force_permanent_on_battlefield(0, "Forest");
+            s.force_permanent_on_battlefield(1, "Gray Ogre");
+            let carnosaur = move_to_hand(&mut s, "Trumpeting Carnosaur");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            let offered = s.action_space().actions.iter().any(|a| {
+                matches!(a, managym::agent::action::Action::ActivateCardAbility { object, .. } if *object == carnosaur)
+            });
+            assert_eq!(offered, expected, "keeper: {keeper}");
+        }
+    }
+
     /// CR 701.44a, 707.2: explores, then may copy another creature you
     /// control until end of turn; the +1/+1 counter and nothing else stays.
     #[test]
@@ -8436,6 +8543,71 @@ mod explore_and_dinosaurs {
         assert_eq!((copy.power, copy.toughness), (2 + 1, 2 + 1));
         s.advance_to_active_step(1, StepKind::Main);
         assert_eq!(s.game().characteristics(echo).name, "Deepfathom Echo");
+    }
+
+    /// Ruling 38d33becdc74: copying a creature that is itself a copy yields
+    /// what that creature copied. Two Echoes trigger together; the second
+    /// copies the first after it became a Gray Ogre.
+    #[test]
+    fn deepfathom_echo_copying_a_copy_yields_what_the_donor_copied() {
+        let mut s = five_color_setup(&["Deepfathom Echo", "Gray Ogre", "Craw Wurm"]);
+        let first = s.force_permanent_on_battlefield(0, "Deepfathom Echo");
+        let second = s.force_permanent_on_battlefield(0, "Deepfathom Echo");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        pin_top(&mut s, &["Craw Wurm"]);
+        answer_explore(&mut s, false);
+        let ogre_card = permanent_card(&s, ogre);
+        select_card(&mut s, ogre_card);
+        answer_explore(&mut s, false);
+        let copied_echo = [first, second]
+            .into_iter()
+            .find(|id| s.game().characteristics(*id).name == "Gray Ogre")
+            .expect("one Echo copied the Ogre");
+        let other = if copied_echo == first { second } else { first };
+        let donor_card = permanent_card(&s, copied_echo);
+        select_card(&mut s, donor_card);
+        settle(&mut s);
+        let copy = s.game().characteristics(other);
+        assert_eq!(copy.name, "Gray Ogre", "copies what the donor copied");
+        let own = counters(&s, other);
+        assert_eq!(
+            (copy.power, copy.toughness),
+            (2 + own as i32, 2 + own as i32),
+            "{own} counters"
+        );
+        assert_eq!(counters(&s, copied_echo), 1);
+    }
+
+    /// Ruling a865db4d9af5: copying a creature token copies its original
+    /// characteristics but the Echo does not become a token.
+    #[test]
+    fn deepfathom_echo_copying_a_token_does_not_become_a_token() {
+        use managym::state::game_object::PlayerId;
+        let mut s = five_color_setup(&["Deepfathom Echo", "Craw Wurm"]);
+        let echo = s.force_permanent_on_battlefield(0, "Deepfathom Echo");
+        s.advance_to_active_step(1, StepKind::Main);
+        let token = s
+            .game_mut()
+            .create_token("token.ally", PlayerId(0))
+            .unwrap();
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        pin_top(&mut s, &["Craw Wurm"]);
+        answer_explore(&mut s, false);
+        let token_card = permanent_card(&s, token);
+        select_card(&mut s, token_card);
+        settle(&mut s);
+        let copy = s.game().characteristics(echo);
+        assert_eq!(copy.name, "Ally Token");
+        assert_eq!((copy.power, copy.toughness), (2, 2));
+        let echo_card = permanent_card(&s, echo);
+        move_card(&mut s, echo_card, ZoneType::Graveyard);
+        assert_eq!(
+            zone_of(&s, now(&s, echo_card)),
+            Some(ZoneType::Graveyard),
+            "still a card, not a token that ceases to exist"
+        );
     }
 
     fn permanent_card(s: &Scenario, id: PermanentId) -> ObjectId {
@@ -8501,7 +8673,11 @@ mod explore_and_dinosaurs {
         settle(&mut s);
         assert_eq!(zone_of(&s, now(&s, dreadmaw)), Some(ZoneType::Battlefield));
         assert_eq!(zone_of(&s, now(&s, raptor)), Some(ZoneType::Battlefield));
-        assert_eq!(crate::support::inspect::hand(&s, 0).len(), 2, "Ghalta + Raptor");
+        assert_eq!(
+            crate::support::inspect::hand(&s, 0).len(),
+            2,
+            "Ghalta + Raptor"
+        );
     }
 
     fn enter_and_settle_trigger(s: &mut Scenario, name: &str) {
