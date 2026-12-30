@@ -31,7 +31,10 @@ use crate::{
             BlockRestriction, CardDefId, GraveyardMover, Keyword, Keywords, ReplacementEffect,
             ReplacementZone, Restriction, Skipped, StaticAbility,
         },
-        effect::{Affected, ContinuousEffect, EffectDuration, MaxHandSize, Modification},
+        effect::{
+            Affected, ContinuousEffect, EffectDuration, MaxHandSize, Modification,
+            PlayerEffectRecord,
+        },
         game_object::{AttachmentTarget, ObjectId, PermanentId, PermanentVec, PlayerId, Timestamp},
         mana::Color,
         permanent::Permanent,
@@ -131,6 +134,25 @@ impl Game {
                 .filter(|affected| match *affected {
                     Affected::Object(object) => present_permanent(object)
                         .is_some_and(|permanent| permanent.counter_count(kind) > 0),
+                    _ => false,
+                })
+                .collect(),
+            // CR 611.2b: and for a permanent that isn't tapped.
+            EffectDuration::WhileAffectedTapped => affected
+                .into_iter()
+                .filter(|affected| match *affected {
+                    Affected::Object(object) => {
+                        present_permanent(object).is_some_and(|permanent| permanent.tapped)
+                    }
+                    _ => false,
+                })
+                .collect(),
+            // CR 611.2b: likewise for a designation.
+            EffectDuration::WhileAffectedHasDesignation(designation) => affected
+                .into_iter()
+                .filter(|affected| match *affected {
+                    Affected::Object(object) => present_permanent(object)
+                        .is_some_and(|permanent| permanent.has_designation(designation)),
                     _ => false,
                 })
                 .collect(),
@@ -672,8 +694,9 @@ impl Game {
 
     /// Whether `player` may play their next creature card with flash timing.
     pub(crate) fn has_next_creature_cast_flash(&self, player: PlayerId, is_land: bool) -> bool {
-        self.player_effects(player)
-            .any(|effect| effect.modification == Modification::NextCreatureCastFlash)
+        self.state
+            .effects
+            .has_player_effect(player, PlayerEffectRecord::NextCreatureCastFlash)
             || (!is_land
                 && self
                     .state
@@ -772,8 +795,9 @@ impl Game {
 
     /// Whether `player`'s life total can't change (CR 119.7).
     pub fn life_total_cant_change(&self, player: PlayerId) -> bool {
-        self.player_effects(player)
-            .any(|effect| effect.modification == Modification::LifeTotalCantChange)
+        self.state
+            .effects
+            .has_player_effect(player, PlayerEffectRecord::LifeTotalCantChange)
     }
 
     /// Whether `player` has protection from `source` (CR 702.16b, 702.16j-k).
@@ -971,7 +995,11 @@ impl Game {
     }
 
     fn library_for_life(&self, player: PlayerId) -> Option<u32> {
-        self.player_has(player, &Modification::ExileLibraryInsteadOfPayLife)
+        (self
+            .state
+            .effects
+            .has_player_effect(player, PlayerEffectRecord::ExileLibraryInsteadOfPayLife)
+            || self.static_player_rules(player, &Modification::ExileLibraryInsteadOfPayLife) > 0)
             .then(|| self.state.zones.size(ZoneType::Library, player) as u32)
     }
 
@@ -1046,7 +1074,7 @@ impl Game {
             | EffectDuration::WhileSourceTapped => {
                 effect.source_object.is_some_and(|id| objects.contains(&id))
             }
-            EffectDuration::WhileAffectedHasCounter(_) => {
+            EffectDuration::WhileAffectedHasCounter(_) | EffectDuration::WhileAffectedTapped => {
                 matches!(effect.affected, Affected::Object(id) if objects.contains(&id))
             }
             _ => false,
@@ -1207,6 +1235,14 @@ impl Game {
             })
             .collect();
         self.state.effects.begin_controllers_next_turn(&due);
+    }
+
+    /// CR 611.2a, 513.1a: the next end step begins, ending every "until the
+    /// next end step" record before its beginning-of-end-step triggers look.
+    pub(crate) fn end_next_end_step_effects(&mut self) {
+        if self.end_effects(|effect| effect.duration == EffectDuration::UntilNextEndStep) {
+            self.refresh_control();
+        }
     }
 
     /// `player`'s turn begins: their "until your next turn" records and

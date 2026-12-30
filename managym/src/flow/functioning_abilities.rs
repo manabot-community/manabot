@@ -154,6 +154,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::Miracle(_)
         | StaticAbility::Plot(_)
         | StaticAbility::Morph(_)
+        | StaticAbility::Disguise(_)
         | StaticAbility::Suspend { .. } => FunctionZones::InZone(ZoneType::Hand),
         StaticAbility::CostModification(modifier)
             if matches!(
@@ -188,7 +189,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::Reconfigure
         | StaticAbility::RevealLibraryTop
         | StaticAbility::LookAtLibraryTop
-        | StaticAbility::LookAtOpponentFaceDownCreatures
+        | StaticAbility::PlotLibraryTop
         | StaticAbility::AttachedHas(_)
         | StaticAbility::AttachedSetsCharacteristics(_)
         | StaticAbility::KeywordGrant(_)
@@ -197,6 +198,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::ActivateAbilitiesAsThoughHaste(_)
         | StaticAbility::CreatureRule { .. }
         | StaticAbility::AttackTax { .. }
+        | StaticAbility::BlockTax { .. }
         | StaticAbility::SuppressEntersTriggers(_)
         | StaticAbility::IgnoreHexproof(_)
         | StaticAbility::SuppressWardTriggers(_)
@@ -205,6 +207,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::TriggersAdditionalTime(_)
         | StaticAbility::TriggeredGrant(_)
         | StaticAbility::UntapsDuringOtherUntapSteps
+        | StaticAbility::UntapsPermanentsDuringOtherUntapSteps(_)
         | StaticAbility::MayNotUntap
         | StaticAbility::UntapLimit { .. }
         | StaticAbility::MayExertAsAttacks { .. }
@@ -233,6 +236,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
             ..
         } => FunctionZones::InZone(ZoneType::Hand),
         TriggerCondition::YouCycleThis => FunctionZones::AllZones,
+        TriggerCondition::BecomesPlotted => FunctionZones::InZone(ZoneType::Exile),
         TriggerCondition::WasCast { condition }
         | TriggerCondition::WasCreated { condition }
         | TriggerCondition::OnceEachTurn { condition, .. }
@@ -380,6 +384,7 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         | ReplacementEffect::UnspentManaBecomesRed
         | ReplacementEffect::MultiplyTappedMana { .. }
         | ReplacementEffect::AsTransforms(_)
+        | ReplacementEffect::TurnedFaceUpWithCounters { .. }
         | ReplacementEffect::ModifyCounters { .. }
         | ReplacementEffect::AddTokens { .. }
         | ReplacementEffect::ReplaceTokenCreation { .. }
@@ -988,6 +993,8 @@ mod tests {
                     source: CardPredicate::creature(),
                     exhaust_only: false,
                     nonmana_only: false,
+                    targets: managym_state::ability::SpellTargetFilter::Any,
+                    any_zone: false,
                 }),
             },
             intervening_if: None,

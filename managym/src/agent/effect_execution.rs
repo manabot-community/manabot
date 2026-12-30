@@ -163,6 +163,7 @@ execution_fields! {
     CAST_FROM_HAND, "cast from hand", 385_969_815;
     CAST_FROM_GRAVEYARD, "cast from graveyard", 874_320_271;
     EXILE_INSTANTS_AND_SORCERIES, "exile instants and sorceries", 2_124_639_223;
+    BOTTOM_OF_LIBRARY_INSTEAD_OF_GRAVEYARD, "bottom of library instead of graveyard", 294_263_828;
     CAST_FROM_LIBRARY, "cast from library", 1_085_385_024;
     CAST_PREDICATE, "cast predicate", 1_373_304_680;
     CAST_OWNER, "cast owner", 303_808_930;
@@ -920,6 +921,7 @@ impl<'a, 'game> Projection<'a, 'game> {
                     GameEvent::Scried { player }
                     | GameEvent::Proliferated { player }
                     | GameEvent::Surveilled { player }
+                    | GameEvent::ManifestedDread { player, .. }
                     | GameEvent::Connived { player }
                     | GameEvent::Investigated { player }
                     | GameEvent::GaveGift { player }
@@ -943,7 +945,12 @@ impl<'a, 'game> Projection<'a, 'game> {
         // A standalone root frame returning to priority retains nothing.
         match completion {
             RootCompletion::Priority => {}
-            RootCompletion::TurnFaceUp(object) => self.object_id(field::TURN_FACE_UP, *object),
+            RootCompletion::TurnFaceUp { object, x, .. } => {
+                self.object_id(field::TURN_FACE_UP, *object);
+                if *x > 0 {
+                    self.field(field::X, x);
+                }
+            }
             RootCompletion::UnlockDoor { object, .. } => {
                 self.object_id(field::UNLOCK_DOOR, *object)
             }
@@ -2020,7 +2027,7 @@ pub(crate) fn contribution_phrase(
         Toward::Bargain => " to bargain",
         Toward::Casualty => " for casualty",
         Toward::Forage => " to forage",
-        Toward::GraveyardExile => " from your graveyard",
+        Toward::GraveyardExile | Toward::LinkedGraveyardExile => " from your graveyard",
         Toward::Station => " to station",
         Toward::LinkedExile => " to be exiled with this",
         Toward::Conspire => " to conspire",
@@ -2048,7 +2055,12 @@ pub(crate) fn contribution_phrase(
         format!("{object}, {how}{toward} when the payment completes")
     } else if paid.how == How::Exiled
         && pending
-        && game.state.zones.zone_of(paid.object) == Some(crate::state::zone::ZoneType::Graveyard)
+        && matches!(
+            game.state.zones.zone_of(paid.object),
+            Some(
+                crate::state::zone::ZoneType::Graveyard | crate::state::zone::ZoneType::Battlefield
+            )
+        )
     {
         format!("{object}, chosen for exile{toward}")
     } else {
@@ -3333,6 +3345,11 @@ fn project_decision(out: &mut Projection<'_, '_>, decision: &Decision) -> Result
             if offer.leave_stack == crate::state::permission::LeaveStack::ExileInsteadOfGraveyard {
                 out.field(field::EXILE_INSTANTS_AND_SORCERIES, &true);
             }
+            if offer.leave_stack
+                == crate::state::permission::LeaveStack::BottomOfLibraryInsteadOfGraveyard
+            {
+                out.field(field::BOTTOM_OF_LIBRARY_INSTEAD_OF_GRAVEYARD, &true);
+            }
             for limit in [offer.below, offer.budget].into_iter().flatten() {
                 out.field(field::SPELL_MANA_VALUE_LIMIT, &limit);
             }
@@ -3414,6 +3431,7 @@ fn completion_event_words(event: &GameEvent) -> &'static str {
         GameEvent::Scried { .. } => "scry",
         GameEvent::Proliferated { .. } => "proliferate",
         GameEvent::Surveilled { .. } => "surveil",
+        GameEvent::ManifestedDread { .. } => "manifest dread",
         GameEvent::Connived { .. } => "connive",
         GameEvent::Investigated { .. } => "investigate",
         GameEvent::LibrarySearched { .. } => "library search",
@@ -3678,6 +3696,7 @@ mod tests {
             (Toward::Delve, " to delve"),
             (Toward::Forage, " to forage"),
             (Toward::GraveyardExile, " from your graveyard"),
+            (Toward::LinkedGraveyardExile, " from your graveyard"),
         ] {
             let mut game = mountain_game(7);
             let player = PlayerId(0);
@@ -4372,6 +4391,7 @@ mod tests {
                     help: Default::default(),
                 }],
                 receipt,
+                evidence_batches: Vec::new(),
             }),
         });
 

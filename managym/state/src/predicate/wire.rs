@@ -124,6 +124,10 @@ pub struct CardPredicate {
     /// Has no abilities after continuous effects are applied (CR 113.12, 613.1f).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub no_abilities: bool,
+    /// Has the disguise ability (CR 702.168a) after continuous effects, so a
+    /// creature that lost all abilities does not match.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub has_disguise: bool,
     /// A face-up card with this keyword ability that plays it ("card with
     /// flashback", "card with warp"). Only cards outside the battlefield can
     /// match.
@@ -137,6 +141,11 @@ pub struct CardPredicate {
     /// Even mana value includes zero and uses the chosen X on the stack (CR 202.3e).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub even_mana_value: bool,
+    /// "that doesn't have a name" (CR 201.2a): face-down permanents (CR 708.2a)
+    /// and face-up copies of them (CR 707.2) have an empty name. Not `face_down`:
+    /// a face-up copy has no name yet is not face down.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_name: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub supertype: Option<Supertype>,
     /// At least one alternative must match ("artifact or Lesson").
@@ -194,6 +203,10 @@ pub struct CardPredicate {
     /// that crewed the asking Vehicle this turn, as these exact appearances.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub crewed_source_this_turn: bool,
+    /// "that saddled it this turn" (CR 702.171c): the permanent is a creature
+    /// that saddled the asking Mount this turn, as these exact appearances.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub saddled_source_this_turn: bool,
     /// "Equipped" (CR 301.5c): a battlefield permanent with an Equipment
     /// attached to it. Only battlefield permanents carry attachments.
     #[serde(skip_serializing_if = "std::ops::Not::not")]

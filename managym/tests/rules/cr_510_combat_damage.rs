@@ -651,9 +651,9 @@ fn zilortha_resumes_at_the_declining_attacker_before_splitting_damage() {
         .unwrap()
         .instruction
         .starts_with("Waiting"));
-    let snapshot = s.snapshot();
+    let before = s.clone();
     let (expected, decline) = command(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
-    s.restore(&snapshot);
+    s = before;
     s.game_mut().execute_semantic_command(&decline).unwrap();
     assert_eq!(witness(s.game()), witness(expected.game()));
     assert_eq!(s.life(1), life);

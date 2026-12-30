@@ -246,27 +246,33 @@ impl<'a> View<'a> {
     }
 
     pub(crate) fn reference(&self, object: ObjectId) -> VisibleReference {
-        let (game, viewer) = (self.game, self.viewer);
-        if game.state.live(object).is_none() {
-            if let Some(card) = game.state.card_id(object).filter(|card| {
-                let owner = game.state.cards[*card].owner;
-                game.outside_game_card(owner, object).is_some()
-                    && (owner == viewer || game.revealed_outside_game().contains(&object))
-            }) {
-                let card = &game.state.cards[card];
-                return VisibleReference {
-                    object: Some(card.public_id.0 as i32),
-                    definition: Some(card.definition.0),
-                    player: None,
-                };
-            }
-            return VisibleReference {
-                definition: game
+        self.live_reference(object)
+            .unwrap_or_else(|| VisibleReference {
+                definition: self
+                    .game
                     .object_lki(object)
                     .and_then(|lki| lki.definition_id.catalog_id())
                     .map(|id| id.0),
                 ..VisibleReference::default()
-            };
+            })
+    }
+
+    /// Only departed objects need last known information. A hidden live object
+    /// has an empty reference so it never falls through to departure history.
+    pub(crate) fn live_reference(&self, object: ObjectId) -> Option<VisibleReference> {
+        let (game, viewer) = (self.game, self.viewer);
+        if game.state.live(object).is_none() {
+            let card = game.state.card_id(object).filter(|card| {
+                let owner = game.state.cards[*card].owner;
+                game.outside_game_card(owner, object).is_some()
+                    && (owner == viewer || game.revealed_outside_game().contains(&object))
+            })?;
+            let card = &game.state.cards[card];
+            return Some(VisibleReference {
+                object: Some(card.public_id.0 as i32),
+                definition: Some(card.definition.0),
+                player: None,
+            });
         }
         let record = &game.state[object];
         let zone = game.state.zones.zone_of(object);
@@ -285,7 +291,7 @@ impl<'a> View<'a> {
             _ => false,
         };
         if !visible && self.public().binary_search(&object).is_err() {
-            return VisibleReference::default();
+            return Some(VisibleReference::default());
         }
         let permanent = game
             .state
@@ -298,7 +304,7 @@ impl<'a> View<'a> {
         } else {
             None
         };
-        VisibleReference {
+        Some(VisibleReference {
             object: Some(
                 permanent
                     .map(|p| p.id)
@@ -321,12 +327,12 @@ impl<'a> View<'a> {
                 )
                 .map(|id| id.0),
             player: None,
-        }
+        })
     }
 
     /// Use the observed object ID (including a face-down alias) for a visible focus row.
     pub(crate) fn focus_id(&self, object: ObjectId) -> Option<PublicId> {
-        self.reference(object)
+        self.live_reference(object)?
             .object
             .map(|_| self.game.observed_object_id(object))
     }
@@ -462,6 +468,9 @@ impl<'a> View<'a> {
     }
 
     pub(super) fn reveals_opponent_hand(&self) -> bool {
+        if !self.game.may_have_board_feature(BoardFeature::Visibility) {
+            return false;
+        }
         self.game
             .player_has(self.viewer, &Modification::SeesOpponentsHands)
             || self.game.player_has(
@@ -492,13 +501,13 @@ impl<'a> View<'a> {
         if !self.game.may_have_board_feature(BoardFeature::Visibility) {
             return false;
         }
-        let may_look = self.game.with_layer_board(|board| {
-            (0..self.game.state.players.len()).any(|seat| {
-                let seat = PlayerId(seat);
-                seat != permanent.controller
-                    && self.shares(seat)
-                    && board.play_rules[seat.0].look_at_opponent_face_down_creatures
-            })
+        let may_look = (0..self.game.state.players.len()).any(|seat| {
+            let seat = PlayerId(seat);
+            seat != permanent.controller
+                && self.shares(seat)
+                && self
+                    .game
+                    .player_has(seat, &Modification::LookAtOpponentFaceDownCreatures)
         });
         may_look
             && self
@@ -525,8 +534,11 @@ impl<'a> View<'a> {
         // Announcing the special action shows the creature and its cost
         // before the controller chooses which mana to spend.
         let showing = self.game.state.suspended_decision.as_ref().is_some_and(|pending| {
-            matches!(pending.execution.root, super::decision::RootCompletion::TurnFaceUp(id) if id == permanent.object)
-        });
+            matches!(pending.execution.root, super::decision::RootCompletion::TurnFaceUp { object, .. } if object == permanent.object)
+        }) || matches!(
+            self.game.pending_choice,
+            Some(super::game::PendingChoice::TurnFaceUpX { object, .. }) if object == permanent.object
+        );
         (showing
             || self.shares(permanent.controller)
             || self.looks_at_opponent_face_down_creature(permanent))

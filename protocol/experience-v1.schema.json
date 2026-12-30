@@ -1323,6 +1323,12 @@
             "minimum": 0
           }
         },
+        "crewers_this_turn": {
+          "description": "Creatures that crewed it this turn (CR 702.122a), departed crewers\nincluded, when a card reads it.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "damage": {
           "type": "integer",
           "format": "int32"
@@ -1573,6 +1579,14 @@
             "$ref": "#/$defs/RestrictionView"
           }
         },
+        "saddled_mounts": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          }
+        },
         "summoning_sick": {
           "type": "boolean"
         },
@@ -1763,6 +1777,12 @@
               }
             ]
           }
+        },
+        "damage_sources_this_turn": {
+          "description": "Distinct sources that dealt damage this turn (CR 120.2, 608.2h);\npresent only while a card in the game reads it.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
         },
         "effects": {
           "description": "Continuous effects on this player, in timestamp order.",
@@ -1993,6 +2013,12 @@
         },
         "spells_cast": {
           "description": "Spells this player cast this turn.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "spells_cast_from_hand": {
+          "description": "Spells this player cast this turn from their hand (CR 601.2a); zero unless a\ncard in the game reads it.",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
@@ -2294,7 +2320,8 @@
         "cant_be_sacrificed",
         "cant_be_beamed_up",
         "cant_block_alone",
-        "cant_turn_face_up"
+        "cant_turn_face_up",
+        "cant_become_suspected"
       ]
     },
     "PlayerControlView": {
@@ -2339,6 +2366,18 @@
       "description": "What one player has done this turn, for conditions that read turn history\n(\"if you attacked this turn\", \"your second card each turn\"). The owner of\nevery such fact: the turn reset, the state hash and the policy's player\nrow all read this struct.",
       "type": "object",
       "properties": {
+        "artifacts_died": {
+          "description": "Artifacts put into a graveyard from the battlefield under this\nplayer's control, tokens included (CR 700.4), by last known\ninformation (CR 608.2h).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "artifacts_sacrificed": {
+          "description": "Artifact permanents this player sacrificed (CR 701.21a), by last known\ninformation (CR 608.2h).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "attacked": {
           "description": "Declared one or more attackers (raid; CR 508.1). Creatures put onto\nthe battlefield attacking were never declared and do not count.",
           "type": "boolean"
@@ -2397,6 +2436,12 @@
           "format": "uint32",
           "minimum": 0
         },
+        "creature_cards_put_into_graveyard": {
+          "description": "Creature cards put into this player's graveyard from anywhere, tokens\nexcluded (CR 111.7, 400.7).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "creatures_died": {
           "type": "integer",
           "format": "uint32",
@@ -2410,6 +2455,12 @@
         },
         "creatures_left": {
           "description": "Creatures that left the battlefield under this player's control, to\nany zone (CR 400.7).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "crimes_committed": {
+          "description": "Crimes this player committed (CR 700.13), one per qualifying spell or\nability however many targets qualify.",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
@@ -2440,6 +2491,12 @@
         },
         "exhaust_abilities_activated": {
           "description": "Exhaust activations this player has begun this turn (CR 702.177b).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "face_down_permanents_entered": {
+          "description": "Permanents that entered face down under this player's control\n(CR 708.2).",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
@@ -2523,6 +2580,12 @@
         },
         "permanents_sacrificed": {
           "description": "Permanents this player sacrificed (CR 701.21).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "permanents_turned_face_up": {
+          "description": "Permanents this player turned face up (CR 708.8).",
           "type": "integer",
           "format": "uint32",
           "minimum": 0

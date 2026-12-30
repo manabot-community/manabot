@@ -1114,7 +1114,7 @@ mod tests {
             frame,
             Some(Decision::ChoosePaymentX {
                 player: actor,
-                unit: None,
+                kind: crate::flow::decision::PaymentXKind::Mana,
                 if_declined: Vec::new(),
                 min: 0,
                 max: None,
@@ -1176,7 +1176,9 @@ mod tests {
         let alias = game.spell_on_stack(spell).unwrap().id.0 as i32;
         for viewer in [controller, game.next_player(controller)] {
             assert_eq!(game.view_for_seat(viewer).reference(forest), before);
-            let reference = game.view_for_seat(viewer).reference(spell);
+            let view = game.view_for_seat(viewer);
+            let reference = view.reference(spell);
+            assert_eq!(view.live_reference(spell), Some(reference));
             assert_eq!(reference.object, Some(alias));
             assert_eq!(
                 reference.definition,
@@ -1201,17 +1203,16 @@ mod tests {
             .scenario_force_battlefield(PlayerId(0), "Gray Ogre", true)
             .unwrap();
         let reference = game.permanent_object(permanent).unwrap();
-        assert!(game
-            .view_for_seat(PlayerId(0))
-            .reference(reference)
-            .object
-            .is_some());
+        let before = game.view_for_seat(PlayerId(0)).reference(reference);
+        assert!(before.object.is_some() && before.definition.is_some());
         let object_id = game.move_object(reference, ZoneType::Hand);
-        assert!(game
-            .view_for_seat(PlayerId(0))
-            .reference(reference)
-            .object
-            .is_none());
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let view = game.view_for_seat(viewer);
+            assert_eq!(view.focus_id(reference), None);
+            let departed = view.reference(reference);
+            assert_eq!(departed.object, None);
+            assert_eq!(departed.definition, before.definition);
+        }
         assert!(game
             .view_for_seat(PlayerId(0))
             .target(Target::StackSpell(object_id))
@@ -1379,7 +1380,7 @@ mod tests {
             )),
             Decision::ChoosePaymentX {
                 player,
-                unit: None,
+                kind: crate::flow::decision::PaymentXKind::Mana,
                 if_declined: Vec::new(),
                 min: 0,
                 max: None,
@@ -1451,6 +1452,7 @@ mod tests {
                 origin: crate::flow::decision::SelectionOrigin::Other,
                 may: false,
                 distinct_names: false,
+                distinct_powers: false,
                 player,
                 from: None,
                 pool: vec![],
@@ -1469,6 +1471,7 @@ mod tests {
                 origin: crate::flow::decision::SelectionOrigin::Other,
                 may: false,
                 distinct_names: false,
+                distinct_powers: false,
                 player,
                 from: None,
                 pool: vec![],

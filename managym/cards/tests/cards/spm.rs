@@ -7702,6 +7702,7 @@ fn maximum_carnage_does_not_force_creatures_that_cannot_attack_or_pay() {
         Modification::GrantStatic(Box::new(StaticAbility::AttackTax {
             cost: ManaCost::parse("{1}"),
             condition: None,
+            include_planeswalkers: false,
         })),
     );
     let life = s.game().state.players[0].life;
@@ -7756,6 +7757,7 @@ fn maximum_carnage_allows_a_planeswalker_attack_when_the_player_is_taxed() {
         Modification::GrantStatic(Box::new(StaticAbility::AttackTax {
             cost: ManaCost::parse("{1}"),
             condition: None,
+            include_planeswalkers: false,
         })),
     );
     s.advance_to_active_step(0, StepKind::DeclareAttackers);

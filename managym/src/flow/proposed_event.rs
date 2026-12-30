@@ -192,6 +192,10 @@ pub(crate) struct ZoneEntry {
         serialize_with = "crate::state::game_object::exact"
     )]
     pub attached_to: Option<crate::state::game_object::AttachmentTarget>,
+    /// Battlefield: "attached to a creature you control" chosen as it enters
+    /// (CR 303.4f, 301.5c), among the permanents this clause names.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attach_choice: Option<Arc<crate::state::ability::ObjectClause>>,
     /// How a card leaving a library relates to remembered library order.
     #[serde(flatten)]
     pub library_departure: LibraryDeparture,
@@ -287,9 +291,10 @@ pub(crate) enum EntryFace {
     /// with that face up (CR 712.9, 712.10). It never transforms.
     ModalBack,
     /// A face-down nameless 2/2 creature (CR 708.2a): a manifest
-    /// (CR 701.40a) or a resolving face-down spell (CR 702.37c).
+    /// (CR 701.40a) or a resolving face-down morph spell (CR 702.37c).
     FaceDown,
-    /// A face-down 2/2 creature with ward {2}: a cloaked card (CR 701.58a).
+    /// A face-down 2/2 creature with ward {2}: a cloaked card (CR 701.58a) or a
+    /// resolving face-down disguise spell (CR 702.168a).
     Cloaked,
     /// This card and `partner` enter melded as the `result` card
     /// (CR 701.42a, 713.6).
@@ -312,6 +317,8 @@ impl EntryFace {
         match profile {
             SpellProfile::BackFace if card.retained_base().1.modal_back => Self::ModalBack,
             SpellProfile::BackFace => Self::Transformed,
+            // CR 702.168a: a face-down disguise permanent has ward {2}.
+            SpellProfile::FaceDown if card.retained_base().1.disguise().is_some() => Self::Cloaked,
             SpellProfile::FaceDown => Self::FaceDown,
             _ => Self::Front,
         }
@@ -1345,15 +1352,22 @@ impl ReplacementCandidate {
                 kind,
                 count,
                 tapped_if,
+                extra_counters,
                 ..
             } => {
                 let count = describe_value(count);
+                let extra: String = extra_counters
+                    .iter()
+                    .map(|(kind, count)| {
+                        format!(" and {} {} counters", describe_value(count), counter_description(*kind))
+                    })
+                    .collect();
                 let tapped = tapped_if.as_deref().map_or_else(String::new, |condition| {
                     format!(" and enter tapped if {}", condition_text("it", condition))
                 });
                 let noun = if count == "1" { "counter" } else { "counters" };
                 format!(
-                    "Enter with {count} {} {noun}{tapped}",
+                    "Enter with {count} {} {noun}{extra}{tapped}",
                     counter_description(*kind)
                 )
             }
@@ -1420,6 +1434,9 @@ impl ReplacementCandidate {
                 )
             }
             ReplacementEffect::AsTransforms(_) => "As this transforms".into(),
+            ReplacementEffect::TurnedFaceUpWithCounters { .. } => {
+                "Put counters as this is turned face up".into()
+            }
             ReplacementEffect::AsEntersMove { how, .. } => match how {
                 How::Sacrificed => "Sacrifice permanents as this enters".into(),
                 _ => "Exile cards as this enters".into(),
@@ -3647,23 +3664,39 @@ impl Game {
                     }
                 }
                 if let Some((object_id, controller)) = pending.sacrifice {
-                    let was_food = self.recorded_object_matches_predicate(
-                        object_id,
-                        &CardPredicate::subtype("Food"),
-                        Asker::Rules,
-                    );
-                    let facts: &[PlayerHistoryFact] = if was_food {
-                        &[
-                            PlayerHistoryFact::PermanentsSacrificed,
-                            PlayerHistoryFact::FoodsSacrificed,
-                        ]
-                    } else {
-                        &[PlayerHistoryFact::PermanentsSacrificed]
-                    };
-                    let history = self.state.record_players(controller, facts);
+                    let (was_food, was_artifact) =
+                        if let Some(id) = self.state.permanent_of(object_id) {
+                            self.with_layer_board(|board| {
+                                let view = board.view(id);
+                                (view.has_subtype("Food"), view.types.is_artifact())
+                            })
+                        } else if let Some(lki) = self.object_lki(object_id) {
+                            let facts = &lki.battlefield;
+                            (
+                                facts.subtypes.iter().any(|s| s == "Food"),
+                                facts.types.is_artifact(),
+                            )
+                        } else {
+                            let face = self.state.source_base(object_id).1;
+                            (face.has_subtype("Food"), face.types.is_artifact())
+                        };
+                    let mut facts = [PlayerHistoryFact::PermanentsSacrificed; 3];
+                    let mut recorded = 1;
+                    if was_food {
+                        facts[recorded] = PlayerHistoryFact::FoodsSacrificed;
+                        recorded += 1;
+                    }
+                    if was_artifact {
+                        facts[recorded] = PlayerHistoryFact::ArtifactsSacrificed;
+                        recorded += 1;
+                    }
+                    let history = self.state.record_players(controller, &facts[..recorded]);
                     super::turn::saturating_bump(&mut history.permanents_sacrificed, 1);
                     if was_food {
                         super::turn::saturating_bump(&mut history.foods_sacrificed, 1);
+                    }
+                    if was_artifact {
+                        super::turn::saturating_bump(&mut history.artifacts_sacrificed, 1);
                     }
                     self.emit(GameEvent::PermanentSacrificed {
                         object_id,
@@ -3734,6 +3767,11 @@ impl Game {
             }
         }
         let known_creature = self.plain_attacking_tokens(batch);
+        let hidden_batch = !shuffle_moved
+            && batch.events.len() > 1
+            && self.record_viewer_history
+            && !departing.iter().any(|(_, reveals)| *reveals)
+            && self.plain_face_down_moves(batch);
         let mut recorded = [false; 2];
         for (pending, (departing_lki, reveals_departure)) in batch.events.iter().zip(departing) {
             let event = &pending.event;
@@ -3762,7 +3800,7 @@ impl Game {
                         && (*to == ZoneType::Hand
                             || (*to == ZoneType::Library && end == Some(LibraryEnd::BottomRandom)))
                 );
-            if !returning {
+            if !returning && !hidden_batch {
                 recorded = [false; 2];
             }
             // "When damage is prevented this way" (CR 603.12).
@@ -3889,19 +3927,20 @@ impl Game {
                     || entry.shuffle_library == Some(true))
                 .then(|| card.retained_base().0)
                 .and_then(CardDefId::catalog_id);
-                if returning
-                    && card.is_card()
-                    && match to {
-                        ZoneType::Hand => !self
-                            .view_for_seat(PlayerId(1 - owner.0))
-                            .sees_entire_hand(owner),
-                        // An empty library can expose the arrival as a public top.
-                        ZoneType::Library => {
-                            self.state.zones.size(ZoneType::Library, owner) > 0
-                                && !self.is_face_down_in_exile(*object_id)
+                if hidden_batch
+                    || returning
+                        && card.is_card()
+                        && match to {
+                            ZoneType::Hand => !self
+                                .view_for_seat(PlayerId(1 - owner.0))
+                                .sees_entire_hand(owner),
+                            // An empty library can expose the arrival as a public top.
+                            ZoneType::Library => {
+                                self.state.zones.size(ZoneType::Library, owner) > 0
+                                    && !self.is_face_down_in_exile(*object_id)
+                            }
+                            _ => false,
                         }
-                        _ => false,
-                    }
                 {
                     context.decklist_recorded = recorded[owner.0];
                     recorded[owner.0] = true;
@@ -4476,6 +4515,7 @@ impl Game {
             max,
             may: false,
             distinct_names: false,
+            distinct_powers: false,
             effects: Vec::new(),
             if_declined: Vec::new(),
             walk: None,
@@ -4661,6 +4701,52 @@ impl Game {
                 && controller == self.active_player())
     }
 
+    // CR 406.3, 708.5: hiding cards can only reduce the opponent's evidence
+    // unless they can inspect an arrival or another rule changes visibility.
+    // In a uniform batch the first departure then captures each owner's maximum.
+    fn plain_face_down_moves(&self, batch: &EventBatch) -> bool {
+        let ProposedEvent::ZoneMove {
+            to: destination, ..
+        } = &batch.events[0].event
+        else {
+            return false;
+        };
+        batch.events.iter().all(|pending| {
+            let ProposedEvent::ZoneMove {
+                object_id,
+                from,
+                to,
+                entry,
+            } = &pending.event
+            else {
+                return false;
+            };
+            if to != destination
+                || !entry.is_face_down()
+                || pending.suppressed
+                || !pending.applied.is_empty()
+                || pending.extras().counter_removal.is_some()
+                || entry.shuffle_library.is_some()
+                || entry.entry_modifications.is_some()
+                || entry.entry_copy
+                || !self.state.zones.is_latest(*object_id)
+            {
+                return false;
+            }
+            let card = self.state.entry_object(*object_id);
+            card.is_card()
+                && match (from, to) {
+                    (Some(ZoneType::Battlefield), ZoneType::Exile) => entry.face_down,
+                    (Some(ZoneType::Exile), ZoneType::Battlefield) => {
+                        entry.face.is_face_down()
+                            && entry.controller.is_none_or(|holder| holder == card.owner)
+                            && self.decision_controller(card.owner) == card.owner
+                    }
+                    _ => false,
+                }
+        }) && !self.may_change_visibility_during_moves()
+    }
+
     // Check the same type invariant as EnteringPermanent::unmodified_types
     // before the first insertion invalidates the board. No member can add
     // a layer effect or change another member's type during commit.
@@ -4811,10 +4897,8 @@ impl Game {
         (!defenders.is_empty()).then_some((player, defenders))
     }
 
-    /// CR 303.4f–g: an Aura put onto the battlefield without a specified
-    /// attachment chooses among the legal permanents or players as it
-    /// enters. It isn't cast, so hexproof and shroud don't apply; protection
-    /// does (CR 303.4d, 702.16c).
+    /// CR 303.4f–g, 301.5c: an entering attachment chooses a legal host
+    /// without targeting. Protection applies, hexproof and shroud do not.
     fn enter_attached_choice(&self, pending: &mut EventNode, defer: bool) -> Option<Decision> {
         let ProposedEvent::ZoneMove {
             object_id,
@@ -4826,29 +4910,50 @@ impl Game {
             return None;
         };
         let face = self.battlefield_entry_face(object_id, entry)?;
-        if !face.has_subtype("Aura") {
-            return None;
+        let aura = face.has_subtype("Aura");
+        let constraint = entry.attach_choice.as_deref();
+        if !aura {
+            if constraint.is_none() || entry.attached_to.is_some() || !face.has_subtype("Equipment")
+            {
+                return None;
+            }
+            // CR 702.151a: only Reconfigure lets a creature Equipment attach.
+            if face.types.is_creature()
+                && !face
+                    .statics
+                    .iter()
+                    .any(|a| matches!(a, StaticAbility::Reconfigure))
+            {
+                return None;
+            }
         }
         let player = self.entry_controller(object_id, entry);
+        let source = self.face_targeting_source(player, face);
         let enchant = face.enchant().filter(|_| !face.types.is_creature());
-        let aura = self.face_targeting_source(player, face);
-        let can_enchant = |id: PermanentId, spec: &crate::state::ability::TargetSpec| {
-            spec.permanent_clause().is_some_and(|clause| {
-                self.permanent_matches_clause(id, clause, player, Asker::Source(object_id))
-                    && !self.protected_from(id, &aura)
-            })
+        let matches_clause = |id, clause| {
+            self.permanent_matches_clause(id, clause, player, Asker::Source(object_id))
+        };
+        let legal_host = |id| {
+            let eligible = if aura {
+                enchant
+                    .and_then(|spec| spec.permanent_clause())
+                    .is_some_and(|clause| matches_clause(id, clause))
+            } else {
+                self.layer_view(id).is_creature()
+            };
+            eligible && !self.protected_from(id, &source)
         };
         if let Some(attachment) = entry.attached_to {
             // CR 303.4g: an Aura that can't enchant the stated object or
             // player stays where it is.
             let legal = enchant.is_some_and(|spec| match attachment {
                 AttachmentTarget::Player(seat) => {
-                    self.can_enchant_player(PlayerId(seat as usize), spec, &aura)
+                    self.can_enchant_player(PlayerId(seat as usize), spec, &source)
                 }
                 AttachmentTarget::Permanent(host) => self
                     .lookup_current_permanent(host)
                     .ok()
-                    .is_some_and(|id| can_enchant(id, spec)),
+                    .is_some_and(legal_host),
                 AttachmentTarget::Card(card) => {
                     self.matches_graveyard_card(card, spec, player, Asker::Source(object_id))
                 }
@@ -4858,22 +4963,24 @@ impl Game {
             }
             return None;
         }
-        let Some(spec) = enchant else {
-            pending.suppressed = true;
-            return None;
-        };
+        // A specified permanent clause rules out players and graveyard cards.
+        let unrestricted = enchant.filter(|_| constraint.is_none());
         let seats = [self.active_player(), self.non_active_player()];
         let players = seats
             .into_iter()
-            .filter(|&seat| self.can_enchant_player(seat, spec, &aura))
+            .filter(|&seat| {
+                unrestricted.is_some_and(|spec| self.can_enchant_player(seat, spec, &source))
+            })
             .map(Target::Player);
         let permanents = seats
             .into_iter()
             .flat_map(|seat| self.iter_battlefield_permanents(seat))
-            .filter(|&id| can_enchant(id, spec))
+            .filter(|&id| {
+                constraint.is_none_or(|clause| matches_clause(id, clause)) && legal_host(id)
+            })
             .map(Target::Permanent);
-        let cards = spec
-            .accepts_zone(ZoneType::Graveyard)
+        let cards = unrestricted
+            .is_some_and(|spec| spec.accepts_zone(ZoneType::Graveyard))
             .then_some(seats)
             .into_iter()
             .flatten()
@@ -4885,12 +4992,15 @@ impl Game {
                     .copied()
             })
             .filter(|&card| {
-                self.matches_graveyard_card(card, spec, player, Asker::Source(object_id))
+                unrestricted.is_some_and(|spec| {
+                    self.matches_graveyard_card(card, spec, player, Asker::Source(object_id))
+                })
             })
             .map(Target::GraveyardCard);
         let mut hosts = players.chain(permanents).chain(cards);
         let Some(first) = hosts.next() else {
-            pending.suppressed = true;
+            // An Aura stays put. Equipment enters unattached.
+            pending.suppressed |= aura;
             return None;
         };
         // Suppression (including the stack fallback) must happen this round.
@@ -5577,6 +5687,25 @@ impl Game {
                 ));
             }
             use crate::state::permission::LeaveStack;
+            if graveyard
+                && spell
+                    .is_some_and(|s| s.leave_stack == LeaveStack::BottomOfLibraryInsteadOfGraveyard)
+            {
+                out.push(ReplacementCandidate::rule(
+                    object,
+                    &face.replacement_effects,
+                    1,
+                    ReplacementEffect::GraveyardInstead {
+                        what: GraveyardMover::This,
+                        to: ReplacementZone::OwnerLibrary {
+                            end: Some(LibraryEnd::Bottom),
+                            reveal: false,
+                        },
+                        counter: None,
+                        linked: false,
+                    },
+                ));
+            }
             if spell.is_some_and(|s| {
                 s.leave_stack == LeaveStack::Exile
                     || graveyard && s.leave_stack == LeaveStack::ExileInsteadOfGraveyard
@@ -6605,6 +6734,7 @@ impl Game {
                                 EffectValue::Fixed(count)
                             },
                             condition: None,
+                            extra_counters: Vec::new(),
                         },
                     ));
                 }
@@ -7544,6 +7674,7 @@ impl Game {
                     kind,
                     count,
                     tapped_if,
+                    extra_counters,
                     ..
                 },
             ) => {
@@ -7567,6 +7698,10 @@ impl Game {
                     _ => Asker::Frame(&frame),
                 };
                 let amount = self.effect_value_in(count, &frame, None, asker);
+                let extra: Vec<_> = extra_counters
+                    .iter()
+                    .map(|(kind, count)| (*kind, self.effect_value_in(count, &frame, None, asker)))
+                    .collect();
                 if let Some(condition) = tapped_if {
                     entry.tapped |= self.entry_condition(
                         Some(condition),
@@ -7577,6 +7712,9 @@ impl Game {
                     );
                 }
                 entry.counters.change(*kind, amount.max(0));
+                for (kind, amount) in extra {
+                    entry.counters.change(kind, amount.max(0));
+                }
             }
             (ProposedEvent::Draw { .. }, ReplacementEffect::DrawInstead { effects, .. })
             | (ProposedEvent::Connive { .. }, ReplacementEffect::ConniveInstead { effects, .. }) => {
@@ -8793,6 +8931,7 @@ mod tests {
                 kind: CounterKind::PlusOnePlusOne,
                 count: controlled_creatures.clone(),
                 condition: Some(Condition::at_least(controlled_creatures, 1)),
+                extra_counters: Vec::new(),
             },
             ReplacementEffect::EntersAsCopy {
                 tapped: false,

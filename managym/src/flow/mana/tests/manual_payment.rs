@@ -73,6 +73,7 @@ fn announce_activation(game: &mut Game, player: PlayerId, source: PermanentId) {
         owed: game.cost_components(player, &operation).unwrap(),
         operation,
         receipt: Default::default(),
+        evidence_batches: Vec::new(),
     };
     game.pending_choice = Some(PendingChoice::Pay {
         player,
@@ -2333,6 +2334,7 @@ fn mana_sacrifice_cost_commits_before_counting_output() {
         let amount = ObjectSelector::each_you_control(CardPredicate::creature()).count();
         let output = if chosen_color {
             Effect::AddOneColorManaValue {
+                expiry: Default::default(),
                 spend_effect: None,
                 amount,
                 chosen_color: true,

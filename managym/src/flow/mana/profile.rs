@@ -1,11 +1,12 @@
 //! Board facts that determine whether a frozen payment model is sufficient.
 
 use super::*;
-use crate::compiler::facts::mana_ability_reads;
+use crate::compiler::facts::{mana_ability_reads, mana_parts_reads};
 use crate::flow::history_reads::HistoryMask;
 use crate::flow::layers::{fixed_entry_mana, seed_statics};
 use crate::state::card::{
-    DamageTransform, Keyword, Keywords, PrintedCharacteristics, StaticAbility, TriggeredManaAbility,
+    is_static_mana_output, DamageTransform, Keyword, Keywords, PrintedCharacteristics,
+    StaticAbility, TriggeredManaAbility,
 };
 use crate::state::{
     ability::Condition,
@@ -40,6 +41,7 @@ impl PaymentMask {
     pub(in crate::flow) const SKIP_REPLACEMENTS: Self = Self(1 << 9);
     /// A payment rule inspects keywords or abilities.
     const READS_KEYWORDS: Self = Self(1 << 10);
+    const DYNAMIC_ACTIVATIONS: Self = Self(1 << 11);
 
     pub(in crate::flow) fn has(self, mask: Self) -> bool {
         self.0 & mask.0 != 0
@@ -173,18 +175,28 @@ impl PaymentProfileBuilder {
         self.reads.merge_state(reads);
     }
 
+    pub(in crate::flow) fn has_dynamic_activations(&self) -> bool {
+        self.flags.has(PaymentMask::DYNAMIC_ACTIVATIONS)
+    }
+
     fn add_activation(&mut self, ability: &ActivatedAbilityDefinition) {
-        let Some(reads) = mana_ability_reads(ability) else {
+        let parts = ability.mana_parts();
+        let dynamic = parts.is_some_and(|(output, _)| !is_static_mana_output(output));
+        self.flags.include_if(
+            PaymentMask::DYNAMIC_ACTIVATIONS,
+            dynamic || activation_cost_is_dynamic(ability),
+        );
+        let Some((output, suffix)) = parts else {
             return;
         };
-        if ability_reads_board(ability) {
+        if dynamic || availability_reads_board(ability) {
             self.flags.include(PaymentMask::STATEFUL_ABILITIES);
             self.flags.include_if(
                 PaymentMask::UNTRACKED_ABILITIES,
-                departure_reads(ability).is_none(),
+                !suffix.is_empty() || output_departure_reads(ability, output).is_none(),
             );
         }
-        self.add_reads(reads);
+        self.add_reads(mana_parts_reads(ability, output, suffix));
     }
 
     pub(in crate::flow) fn add_static(&mut self, ability: &StaticAbility) {
@@ -285,7 +297,8 @@ impl PaymentProfileBuilder {
                     CostSubject::This
                     | CostSubject::Spells { .. }
                     | CostSubject::Plot
-                    | CostSubject::Unlock => return None,
+                    | CostSubject::Unlock
+                    | CostSubject::ThisDisguise => return None,
                 };
                 if matches!(modifier.change, CostChange::Loyalty(_)) {
                     return None;
@@ -306,8 +319,10 @@ impl PaymentProfileBuilder {
                     rule.unless.is_some() || !static_scope_reads_only_types(&rule.scope),
                 );
             }
-            HasActivatedAbilitiesOf { predicate, .. } => {
-                reads.inherited_abilities(predicate);
+            HasActivatedAbilitiesOf {
+                source, predicate, ..
+            } => {
+                reads.inherited_abilities(*source, predicate);
                 profile.flags.note_non_pt_write(true);
             }
             AttachedHas(ability) => {
@@ -350,6 +365,7 @@ impl PaymentProfileBuilder {
             | Plot(_)
             | Dredge(_)
             | Morph(_)
+            | Disguise(_)
             | Suspend { .. }
             | Ward(_)
             | Toxic(_)
@@ -358,11 +374,12 @@ impl PaymentProfileBuilder {
             | Fading(_)
             | Reconfigure
             | LookAtLibraryTop
-            | LookAtOpponentFaceDownCreatures
+            | PlotLibraryTop
             | RevealLibraryTop
             | Restriction(_)
             | CreatureRule { .. }
             | AttackTax { .. }
+            | BlockTax { .. }
             | SuppressEntersTriggers(_)
             | IgnoreHexproof(_)
             | SuppressWardTriggers(_)
@@ -371,6 +388,7 @@ impl PaymentProfileBuilder {
             | OffBattlefieldCharacteristics { .. }
             | TriggeredGrant(_)
             | UntapsDuringOtherUntapSteps
+            | UntapsPermanentsDuringOtherUntapSteps(_)
             | MayNotUntap
             | UntapLimit { .. }
             | MayExertAsAttacks { .. }
@@ -539,6 +557,7 @@ impl PaymentProfileBuilder {
             | CantCastOrActivateNonmana
             | HandRevealed
             | SeesOpponentsHands
+            | LookAtOpponentFaceDownCreatures
             | ControlledWhileSearchingLibrary
             | SearchedCardsExiled
             | SpendAnyManaToCast(_)
@@ -632,6 +651,7 @@ impl PaymentProfileBuilder {
             | ReplacementEffect::EntersWithCounters { .. }
             | ReplacementEffect::UnspentManaBecomesRed
             | ReplacementEffect::AsTransforms(_)
+            | ReplacementEffect::TurnedFaceUpWithCounters { .. }
             | ReplacementEffect::MultiplyTokens { .. }
             | ReplacementEffect::AddTokens { .. }
             | ReplacementEffect::ReplaceTokenCreation { .. }
@@ -755,9 +775,19 @@ impl ActivationFacts {
 
 /// Read the original definition before dynamic output is priced on this board.
 fn ability_reads_board(ability: &ActivatedAbilityDefinition) -> bool {
-    ability.has_dynamic_mana_output()
-        || ability.restrictions.condition.is_some()
-        || cost_reads_board(ability)
+    ability.has_dynamic_mana_output() || availability_reads_board(ability)
+}
+
+pub(in crate::flow) fn activation_cost_is_dynamic(ability: &ActivatedAbilityDefinition) -> bool {
+    ability.restrictions.power_up
+        || ability
+            .cost_modifications
+            .iter()
+            .any(|modifier| modifier.target.is_none())
+}
+
+fn availability_reads_board(ability: &ActivatedAbilityDefinition) -> bool {
+    ability.restrictions.condition.is_some() || cost_reads_board(ability)
 }
 
 fn cost_reads_board(ability: &ActivatedAbilityDefinition) -> bool {
@@ -780,6 +810,13 @@ fn departure_reads(
     let (output, []) = ability.mana_parts()? else {
         return None;
     };
+    output_departure_reads(ability, output)
+}
+
+fn output_departure_reads<'a>(
+    ability: &'a ActivatedAbilityDefinition,
+    output: &'a Effect,
+) -> Option<SmallVec<[DepartureRead<'a>; 2]>> {
     if cost_reads_board(ability) {
         return None;
     }
@@ -810,7 +847,7 @@ fn departure_reads(
         // Food Chain reads only the mana value of its own paid cost.
         Effect::AddOneColorManaValue { amount, .. } if value_reads_only_paid_mana_value(amount) => {
         }
-        _ if ability.has_dynamic_mana_output() => return None,
+        _ if !is_static_mana_output(output) => return None,
         _ => {}
     }
     if let Some(condition) = &ability.restrictions.condition {
@@ -938,6 +975,37 @@ impl Game {
                 .iter()
                 .any(|effect| effect.source_object == Some(object))
     }
+}
+
+#[cfg(test)]
+#[test]
+fn dynamic_activation_prices_are_separate_from_conditional_mana_availability() {
+    let mut ability = ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![Effect::add_mana(Mana::parse("G"))].into(),
+        ..Default::default()
+    };
+    ability.restrictions.condition = Some(Box::new(Condition::SourceMatches(
+        CardPredicate::creature(),
+    )));
+    let mut profile = PaymentProfileBuilder::default();
+    profile.add_activation(&ability);
+    assert!(profile.flags.has(PaymentMask::STATEFUL_ABILITIES));
+    assert!(!profile.has_dynamic_activations());
+
+    ability.effects = vec![Effect::AddManaPerColor {
+        predicate: Box::new(CardPredicate::creature()),
+    }]
+    .into();
+    profile.add_activation(&ability);
+    assert!(profile.has_dynamic_activations());
+
+    let mut nonmana = ActivatedAbilityDefinition::default();
+    nonmana.restrictions.power_up = true;
+    let mut profile = PaymentProfileBuilder::default();
+    profile.add_activation(&nonmana);
+    assert!(profile.has_dynamic_activations());
+    assert!(!profile.flags.has(PaymentMask::STATEFUL_ABILITIES));
 }
 
 #[cfg(test)]

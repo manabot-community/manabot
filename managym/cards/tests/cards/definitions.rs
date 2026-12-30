@@ -243,7 +243,9 @@ fn walk_values(
                         "PlayerHas"
                         | "CastSpellsAsThoughFlash"
                         | "TriggersAdditionalTime"
-                        | "UntapLimit",
+                        | "UntapLimit"
+                        | "AttackTax"
+                        | "BlockTax",
                         "condition",
                     ) => Needs::SOURCE,
                     (
@@ -261,7 +263,8 @@ fn walk_values(
                     (_, "EntersWithCounters" | "EntersTappedUnless" | "AsEntersMove") => {
                         Needs::RESOLUTION
                     }
-                    (_, "ModifyDamage") | ("CreatureRule", "condition") => Needs::SOURCE,
+                    (_, "ModifyDamage" | "TurnedFaceUpWithCounters")
+                    | ("CreatureRule", "condition") => Needs::SOURCE,
                     // A static hand size is read while its source functions (CR 604.2).
                     (_, "SetTo") => Needs::SOURCE,
                     (_, "Continuous" | "KeywordGrant") => {
@@ -348,6 +351,13 @@ fn walk_values(
                         if field != "X" {
                             found.push(child);
                         }
+                        continue;
+                    }
+                    // CR 601.2c, f: the evidence total reads the announced targets.
+                    "CollectEvidenceValue"
+                        if path.contains("/additional_costs/")
+                            && field["Property"]["of"] == "AllTargets" =>
+                    {
                         continue;
                     }
                     "amount" | "count" | "power" | "toughness" | "generic" | "division"
@@ -592,6 +602,7 @@ fn only_zone_selections_store_the_predicate_without_its_source() {
     let select = |from| Effect::SelectObjects {
         from,
         distinct_names: false,
+        distinct_powers: false,
         random: false,
         may: false,
         predicate: Box::new(CardPredicate::namesake()),
@@ -1298,6 +1309,7 @@ impl TargetAudit {
                 | Effect::TurnFaceUp { .. }
                 | Effect::Monstrosity { .. }
                 | Effect::Suspect { .. }
+                | Effect::Unsuspect { .. }
                 | Effect::PhaseOut { .. }
                 | Effect::Untap { .. }
                 | Effect::RemoveAllCounters { .. }
@@ -2401,7 +2413,8 @@ fn every_authored_subtype_has_a_category() {
 fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<String> {
     fn supported(modifier: &Value, own_ability: bool) -> bool {
         let subject = &modifier["subject"];
-        let own = subject == "This";
+        // ThisDisguise is priced when turning the card face up (CR 702.168a).
+        let own = subject == "This" || subject == "ThisDisguise";
         // Plotting (CR 702.170a) and unlocking (CR 709.5e) are priced by generic
         // reductions and taxes.
         let special_action = subject == "Plot" || subject == "Unlock";
@@ -2434,8 +2447,11 @@ fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<St
                 && matching
                 && increase.get("Generic").is_some()
                 && target.is_some_and(|target| target["Matching"].get("per").is_none());
+            // Strive: the spell's own tax repeats per target beyond the first.
+            let beyond_first = own && target.is_some_and(|target| target == "BeyondFirst");
             return !own_ability
                 && (targeted
+                    || beyond_first
                     || (target.is_none()
                         && (own || special_action || spells || activated.is_some())));
         }
@@ -2566,6 +2582,7 @@ fn own_player_zone_selectors_must_use_the_frame_free_variants() {
     let from = |from| Effect::SelectObjects {
         may: false,
         distinct_names: false,
+        distinct_powers: false,
         random: false,
         from,
         predicate: Box::new(CardPredicate::default()),
@@ -2737,6 +2754,7 @@ fn conditional_replacements_wrap_only_ambient_ones() {
                             | ReplacementEffect::DrawInstead { .. }
                             | ReplacementEffect::ModifyDraw { .. }
                             | ReplacementEffect::ReplaceTokenCreation { .. }
+                            | ReplacementEffect::AddTokens { .. }
                     ),
                     "{}: no reader unwraps ActiveIf around {effect:?}",
                     card.name
@@ -3151,6 +3169,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
     (
         4,
         &[
+            "Anzrag's Rampage",
             "Attack-in-the-Box",
             "Avacyn, Angel of Horror",
             "Avenger of the Fallen",
@@ -3158,6 +3177,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Biolume Egg",
             "Blastoneuron",
             "Bone-Cairn Butcher",
+            "Calamity, Galloping Inferno",
             "Charming Prince",
             "Chrome Dome",
             "Cityscape Leveler",
@@ -3198,6 +3218,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Morningtide's Light",
             "Mystifying Maze",
             "Nightblade Brigade",
+            "Niko, Light of Hope",
             "Nine-Lives Familiar",
             "Old Hob, Alleycat Blues",
             "Otherworldly Journey",
@@ -3205,6 +3226,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Phelia, Exuberant Shepherd",
             "Phyrexian Dragon Engine",
             "Priest of Fell Rites",
+            "Push // Pull",
             "Push the Limit",
             "Random Encounter",
             "Reflection of Kiki-Jiki",
@@ -3257,6 +3279,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Flamehold Grappler",
             "Gadwick's First Duel",
             "Glimpse of Nature",
+            "Jace Reawakened",
             "Jeong Jeong, the Deserter",
             "Loki Laufeyson",
             "Pigment Wrangler",
@@ -3304,6 +3327,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Esper Terra",
             "Esper Terra",
             "Foggy Swamp Visions",
+            "Harried Dronesmith",
             "Mardu Siegebreaker",
             "Necropotence",
             "The Eternal Wanderer",
@@ -3325,10 +3349,12 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Flitterwing Nuisance",
             "Flitterwing Nuisance",
             "Forth Eorlingas!",
+            "Fortune, Loyal Steed",
             "Full Throttle",
             "Garruk, Curse Breaker",
             "Geist of Saint Traft",
             "Gnawing Crescendo",
+            "Great Train Heist",
             "Hunter's Insight",
             "Jace, Reality Sculptor",
             "Kari Zev, Skyship Raider",
@@ -3337,6 +3363,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Lyra, Tolarian Archangel",
             "Mana Drain",
             "Mana Sculpt",
+            "Mistway Spy",
             "Mysterio, Master of Illusion",
             "Necromancy",
             "Okoye, Mighty and Adored",

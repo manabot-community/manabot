@@ -477,6 +477,7 @@ impl Game {
                     .record_player(active, PlayerHistoryFact::EndSteps);
                 super::turn::saturating_bump(&mut history.end_steps, 1);
                 self.expire_end_step_cast_grants(active);
+                self.end_next_end_step_effects();
             }
             _ => {}
         }
@@ -631,7 +632,7 @@ impl Game {
                 }
                 if self.state.combat.as_ref().is_some_and(|combat| {
                     combat.attackers_to_declare.is_empty() && !combat.attack_tax_charged
-                }) && self.charge_attack_tax(active)
+                }) && self.charge_declaration_tax(DeclarationKind::Attackers)
                 {
                     return Ok(self.suspended_decision_action_space());
                 }
@@ -711,6 +712,12 @@ impl Game {
             }
             StepKind::DeclareBlockers => {
                 let defending = self.non_active_player();
+                if self.state.combat.as_ref().is_some_and(|combat| {
+                    combat.blockers_to_declare.is_empty() && !combat.block_tax_charged
+                }) && self.charge_declaration_tax(DeclarationKind::Blockers)
+                {
+                    return Ok(self.suspended_decision_action_space());
+                }
                 let Some(blocker) = self.state.next_declarer(DeclarationKind::Blockers) else {
                     self.state.finish_declaration(DeclarationKind::Blockers);
                     let mut assignments = Vec::new();

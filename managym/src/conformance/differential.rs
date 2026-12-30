@@ -12,6 +12,7 @@ use crate::{
     },
     state::{
         ability::DayNight,
+        card::CardType,
         game_object::{ObjectId, PermanentId, PlayerId},
         permanent::CounterKind,
         predicate::{CardPredicate, GraveyardArrival},
@@ -259,6 +260,8 @@ impl HistoryFold {
                             && game.state.objects[object_id.slot()].is_card()
                             && to == ZoneType::Graveyard,
                     );
+                    history.artifacts_died +=
+                        u16::from(lki.was_artifact() && to == ZoneType::Graveyard);
                     partner = lki.meld_partner;
                 }
                 self.turn.entry_seen[controller.0] |= to == ZoneType::Battlefield;
@@ -290,6 +293,11 @@ impl HistoryFold {
                             && from.is_some_and(|zone| zone != to)
                             && game.state.objects[object_id.slot()].types.is_permanent(),
                     );
+                    history[owner.0].creature_cards_put_into_graveyard += u16::from(
+                        card.is_card()
+                            && from.is_some_and(|zone| zone != to)
+                            && game.state.objects[object_id.slot()].types.is_creature(),
+                    );
                     self.graveyard.push((
                         object_id,
                         GraveyardArrival::from_move(from, discarded || madness_fallback),
@@ -306,6 +314,7 @@ impl HistoryFold {
                 amount,
                 combat,
                 only_target: _,
+                excess: _,
             } => {
                 if amount == 0 {
                     return Err("zero DamageDealt".into());
@@ -396,6 +405,12 @@ impl HistoryFold {
                     Asker::Rules,
                 );
                 history[controller.0].foods_sacrificed += u16::from(was_food);
+                let was_artifact = game.recorded_object_matches_predicate(
+                    object_id,
+                    &CardPredicate::card_type(CardType::Artifact),
+                    Asker::Rules,
+                );
+                history[controller.0].artifacts_sacrificed += u16::from(was_artifact);
             }
             GameEvent::LoyaltyAbilityActivated { player, .. } => {
                 history[player.0].loyalty_abilities_activated += 1
@@ -627,7 +642,15 @@ impl TurnHistory {
                 creatures_left: actual.creatures_left,
                 creatures_exiled: actual.creatures_exiled,
                 foods_sacrificed: actual.foods_sacrificed,
+                artifacts_sacrificed: actual.artifacts_sacrificed,
                 descended: actual.descended,
+                artifacts_died: actual.artifacts_died,
+                creature_cards_put_into_graveyard: actual.creature_cards_put_into_graveyard,
+                // Trigger-only GameEvent::CrimeCommitted is not in game.state.events.
+                crimes_committed: 0,
+                // Face-down entry and turn-face-up are not in the ledger.
+                face_down_permanents_entered: 0,
+                permanents_turned_face_up: 0,
                 land_entered: false,
                 plus_one_counters_put_on_creatures: 0,
                 counters_put_on_creatures: 0,
@@ -809,12 +832,14 @@ mod tests {
                     combat: false,
                     amount: 2,
                     colors: Color::White.bit(),
+                    source: None,
                 },
                 RecordedDamageDealt {
                     controller: PlayerId(1),
                     combat: true,
                     amount: 2,
                     colors: Color::Green.bit(),
+                    source: None,
                 },
             ]
         );
@@ -892,6 +917,7 @@ mod tests {
                 g.state.turn.damage_pairs = DamageHistory::default()
             }),
             ("turn.damage_dealt_this_turn", |g| {
+                let source = g.permanent_object(PermanentId(0)).unwrap();
                 g.state
                     .turn
                     .push_damage_dealt(crate::flow::turn::RecordedDamageDealt {
@@ -899,6 +925,7 @@ mod tests {
                         combat: false,
                         amount: 99,
                         colors: 0,
+                        source: Some(source),
                     })
             }),
             ("turn.combat_hit_sources", |g| {
@@ -1020,6 +1047,7 @@ mod tests {
                     amount: 0,
                     combat: false,
                     only_target: false,
+                    excess: 0,
                 },
                 "zero DamageDealt",
             ),

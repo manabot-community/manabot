@@ -192,6 +192,9 @@ impl Projection<'_> {
                     GameEvent::Scried { player } => ("GameEvent::Scried", player),
                     GameEvent::Proliferated { player } => ("GameEvent::Proliferated", player),
                     GameEvent::Surveilled { player } => ("GameEvent::Surveilled", player),
+                    GameEvent::ManifestedDread { player, .. } => {
+                        ("GameEvent::ManifestedDread", player)
+                    }
                     GameEvent::Connived { player } => ("GameEvent::Connived", player),
                     GameEvent::Investigated { player } => ("GameEvent::Investigated", player),
                     GameEvent::LibrarySearched { player } => ("GameEvent::LibrarySearched", player),
@@ -215,7 +218,7 @@ impl Projection<'_> {
                     super::designation_term(door.designation()).word(),
                 ]);
             }
-            (_, Some(RootCompletion::TurnFaceUp(_))) => {
+            (_, Some(RootCompletion::TurnFaceUp { .. })) => {
                 self.nodes[node]
                     .programs
                     .push(vec![EventWord::TurnsFaceUp.word()]);

@@ -1509,7 +1509,10 @@ fn build(recipe: &Recipe) -> Env {
     if recipe.state == "pentad-prisms" {
         setup.mana_floats[0] = ManaFloats::Usable;
     }
-    if recipe.state == "relic-lumberjack-auto" {
+    if matches!(
+        recipe.state.as_str(),
+        "relic-lumberjack-auto" | "otj-lands-auto"
+    ) {
         setup.mana_payment[0] = managym::state::player::ManaPayment::Auto;
     }
     if matches!(
@@ -3323,11 +3326,20 @@ fn run(
                 | ("woe-end" | "woe-farsight" | "woe-rowan", "pick" | "order")
                 | ("alpha-library", "result")
                 | ("journey-lands", "pick")
+                | ("otj-jumper", "first" | "second")
+                | ("otj-fblthp", _)
+                | ("otj-bonny", "land")
+                | ("otj-akul", "hand")
                 | ("vessel-grants", "granted")
                 | ("kastral-birds", "pick")
+                | (
+                    "mkm-etrata" | "mkm-disguise" | "mkm-tokens" | "mkm-branch" | "mkm-hide",
+                    _
+                )
         );
         let split = recipe.state == "relic-charges" && matches!(checkpoint, "colors" | "last");
         let both_layouts = split
+            || recipe.state == "otj-calamity"
             || blb_sorceries::STATES.iter().any(|s| s.name == recipe.state)
             || selection
             || matches!(
@@ -3335,6 +3347,7 @@ fn run(
                 "trawler-triggers"
                     | "valiant-history"
                     | "footage-manifests"
+                    | "mkm-laundry"
                     | "doomsday-exile"
                     | "transformation-zones"
             );
@@ -3385,7 +3398,7 @@ fn run(
                 && !recipe.state.starts_with("kuruk-waterbend")
                 && !matches!(
                     recipe.state.as_str(),
-                    "fin_exile_play_grants" | "explore-lands"
+                    "fin_exile_play_grants" | "explore-lands" | "mkm-cases"
                 ))
         {
             continue;
@@ -3411,6 +3424,21 @@ fn run(
             | ("journey-lands", "pick", "step:choice") => actions(&mut probe)
                 .iter()
                 .position(|a| matches!(a, Action::SelectCard { .. })),
+            (_, "turn-up", "step:choice") => actions(&mut probe)
+                .iter()
+                .position(|a| matches!(a, Action::TurnFaceUp { .. })),
+            ("mkm-incinerator" | "mkm-incinerator-auto", "x", "step:choice") => actions(&mut probe)
+                .iter()
+                .rposition(|a| matches!(a, Action::ChooseMode { .. })),
+            ("mkm-doppelgang" | "mkm-vindicator", "x", "step:choice") => actions(&mut probe)
+                .iter()
+                .position(|a| matches!(a, Action::ChooseMode { mode, .. } if *mode == recipe.size)),
+            ("mkm-necropsy" | "mkm-incinerator", "evidence", "step:choice") => actions(&mut probe)
+                .iter()
+                .position(|a| matches!(a, Action::SelectCard { .. })),
+            ("mkm-necropsy", _, "step:choice") => actions(&mut probe)
+                .iter()
+                .position(|a| matches!(a, Action::ChooseTarget { .. })),
             ("ruins-mine", "x", "step:choice") => actions(&mut probe).iter().position(
                 |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == recipe.size + 1),
             ),
@@ -3543,10 +3571,37 @@ fn run(
             continue;
         }
         let batch = (checkpoint == "resolve-batch" && layer == "step:resolve").then(|| {
-            if recipe.state == "woe-hylda" {
+            if matches!(
+                recipe.state.as_str(),
+                "otj-round" | "otj-round-plain" | "otj-carnage"
+            ) {
+                otj_instants::selection_path(&mut probe, index.unwrap(), recipe)
+            } else if recipe.state == "woe-hylda" {
                 woe_creatures::hylda_path(&mut root.fork().unwrap(), recipe.size)
             } else if matches!(recipe.state.as_str(), "miasma-discard" | "role-model-wipe") {
                 dsk_creatures::target_path(root, recipe.size)
+            } else if matches!(recipe.state.as_str(), "mkm-kylox" | "mkm-buzzcrusher") {
+                // Stop at the free cast offer or finish both basic land searches.
+                let picks = if recipe.state == "mkm-kylox" {
+                    recipe.size
+                } else {
+                    6
+                };
+                let mut path = vec![index.unwrap() as i64];
+                for _ in 0..picks {
+                    probe.step(*path.last().unwrap()).unwrap();
+                    let next = actions(&mut probe)
+                        .iter()
+                        .position(|a| {
+                            matches!(
+                                a,
+                                Action::SelectCard { .. } | Action::ChooseMode { mode: 0, .. }
+                            )
+                        })
+                        .unwrap();
+                    path.push(next as i64);
+                }
+                path
             } else if recipe.state == "mindskinner-order" {
                 // Choose the first replacement for each attacking source.
                 let mut path = vec![index.unwrap() as i64];
@@ -3995,8 +4050,10 @@ mod tests {
             env.step(resolve as i64).unwrap();
             let counts = benchmark_layers::snapshot();
             assert_eq!(counts.triggers_found, 2 * size as u64);
-            // Three visits per move, the full death batch and one batch observer.
-            assert_eq!(counts.trigger_sources, 4 * size as u64 + 2);
+            // Each move visits its departing Hero once and the Meathook twice
+            // (before and after the move).
+            // None of these listeners watches a batch event.
+            assert_eq!(counts.trigger_sources, 3 * size as u64);
             for (player, count) in [(PlayerId(0), size + size / 2), (PlayerId(1), size / 2)] {
                 let offered = actions(&mut env);
                 assert_eq!(offered.len(), count);

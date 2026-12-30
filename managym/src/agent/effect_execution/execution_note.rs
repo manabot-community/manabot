@@ -519,6 +519,12 @@ impl ExecutionNote for CastChoices {
             LeaveStack::ExileInsteadOfGraveyard => {
                 facts.push("exiled instead of going to a graveyard".into());
             }
+            LeaveStack::BottomOfLibraryInsteadOfGraveyard => {
+                facts.push(
+                    "put on the bottom of its owner's library instead of going to a graveyard"
+                        .into(),
+                );
+            }
         }
         if facts.is_empty() {
             "normal".into()
@@ -573,6 +579,14 @@ impl ExecutionNote for CostComponent {
             Self::SacrificePower { power } => {
                 format!("sacrifice creatures with total power {power}")
             }
+            Self::ExileTotalManaValue {
+                predicate,
+                another,
+                owed,
+            } => format!(
+                "exile {} with total mana value {owed} more",
+                counted(1, *another, predicate)
+            ),
             Self::Tap(cost, toward) => format!(
                 "tap {} untapped{}",
                 counted(cost.count, cost.another, &cost.predicate),
@@ -667,7 +681,9 @@ impl ExecutionNote for CostComponent {
                 color.note(),
                 predicate.note()
             ),
-            Self::CollectEvidence { min_value, value } => {
+            Self::CollectEvidence {
+                min_value, value, ..
+            } => {
                 format!("collect evidence {min_value} ({value} mana value so far)")
             }
             Self::ExileFromGraveyardCardTypes {
@@ -744,10 +760,11 @@ impl ExecutionNote for CostComponent {
             }
             Self::Loyalty(amount) => format!("loyalty {amount:+}"),
             Self::Source(how) => format!("{} this", paid_object_verb(*how)).to_ascii_lowercase(),
-            Self::ExileGrantor(_) => {
-                format!("exile {}", paid_object_name(&ObjectSelector::Grantor))
-            }
-            Self::TapGrantor(_) => format!("tap {}", paid_object_name(&ObjectSelector::Grantor)),
+            Self::Grantor(_, how) => format!(
+                "{} {}",
+                paid_object_verb(*how).to_ascii_lowercase(),
+                paid_object_name(&ObjectSelector::Grantor)
+            ),
         }
     }
 }

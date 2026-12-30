@@ -486,6 +486,9 @@ pub enum TriggeredManaOutput {
     /// Growth). The engine resolves it to `Fixed` from the source's entry
     /// choice when the trigger is read; unresolved it adds nothing.
     ChosenColor,
+    /// "adds an additional one mana of any color" (Buried in the Garden):
+    /// the tapping player chooses among the five colors (CR 106.12a).
+    AnyColor,
 }
 
 impl TriggeredManaOutput {
@@ -497,6 +500,13 @@ impl TriggeredManaOutput {
         }
         match self {
             Self::ChosenColor => smallvec::SmallVec::new(),
+            Self::AnyColor => (0..5)
+                .map(|slot| {
+                    let mut mana = Mana::default();
+                    mana.mana[slot] = 1;
+                    mana
+                })
+                .collect(),
             Self::Fixed(mana) => smallvec::smallvec![mana.clone()],
             Self::FixedIfProduced {
                 produced: wanted,
@@ -1097,6 +1107,9 @@ pub enum Restriction {
     /// source's controller and their planeswalkers are not legal defenders,
     /// though battles they protect still are.
     CantAttackYouOrPlaneswalkers,
+    /// "Can't become suspected" (CR 101.2, 701.60a): an instruction to
+    /// suspect it does nothing.
+    CantBecomeSuspected,
 }
 
 impl Restriction {
@@ -1127,6 +1140,7 @@ impl Restriction {
         Self::CantBlockAlone,
         Self::CantTurnFaceUp,
         Self::CantAttackYouOrPlaneswalkers,
+        Self::CantBecomeSuspected,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -2119,6 +2133,11 @@ pub enum ReplacementEffect {
         tapped_if: Option<Box<Condition>>,
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,
+        /// Further counter kinds placed by this same replacement effect
+        /// (CR 614.1c): "enters with two +1/+1 counters and a lifelink counter".
+        #[author(default)]
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        extra_counters: Vec<(CounterKind, EffectValue)>,
     },
     /// While this permanent is on the battlefield, unspent mana its
     /// controller would lose as a step or phase ends becomes red instead
@@ -2277,6 +2296,13 @@ pub enum ReplacementEffect {
     EnterOrZone {
         cost: super::ability::PaymentCost,
         otherwise: ZoneType,
+    },
+    /// "As this permanent is turned face up, put `count` `kind` counters on
+    /// it" (CR 614.1c, 708.8, 122.6): part of the turn-up, so nothing uses the
+    /// stack. `count` reads the board with this permanent as the source.
+    TurnedFaceUpWithCounters {
+        kind: CounterKind,
+        count: EffectValue,
     },
 }
 
@@ -2492,6 +2518,7 @@ pub fn materialize_one_color_mana(
     restriction: Option<&crate::mana::ManaRestriction>,
     spend_effect: Option<&crate::mana::SpendEffect>,
     chosen: Option<&crate::permanent::ValueChoice>,
+    expiry: crate::mana::ManaExpiry,
 ) -> Effect {
     use crate::{mana::ManaClass, permanent::ValueChoice};
     let amount = amount.max(0) as usize;
@@ -2502,7 +2529,7 @@ pub fn materialize_one_color_mana(
     let output = |color: Color| {
         let mut amounts = [0; 6];
         amounts[color as usize] = amount.min(u8::MAX as usize) as u8;
-        if restriction.is_none() && spend_effect.is_none() {
+        if restriction.is_none() && spend_effect.is_none() && expiry.is_step() {
             return Mana {
                 mana: amounts,
                 ..Mana::default()
@@ -2510,6 +2537,7 @@ pub fn materialize_one_color_mana(
         }
         Mana::of_class(
             ManaClass {
+                expiry,
                 restriction: restriction.clone(),
                 effect: spend_effect.cloned(),
                 ..ManaClass::default()
@@ -2619,7 +2647,7 @@ pub fn mana_output_choices(effect: &Effect) -> Option<Vec<Mana>> {
 }
 
 /// Whether `effect` has concrete fixed mana outputs (`mana_choices` is `Some`).
-fn is_static_mana_output(effect: &Effect) -> bool {
+pub fn is_static_mana_output(effect: &Effect) -> bool {
     fixed_mana_output(effect).is_some()
         || matches!(
             effect,
@@ -2850,6 +2878,7 @@ impl ActivatedAbilityDefinition {
                 cost,
                 PaymentCost::SacrificeX(_)
                     | PaymentCost::SacrificeManaValueX(_)
+                    | PaymentCost::ExileTotalManaValueX { .. }
                     | PaymentCost::TapX(_)
                     | PaymentCost::ExileFromGraveyardX { .. }
                     | PaymentCost::DiscardX
@@ -2864,6 +2893,15 @@ impl ActivatedAbilityDefinition {
         self.costs
             .iter()
             .any(|cost| matches!(cost, PaymentCost::SacrificeManaValueX(_)))
+    }
+
+    /// The permanents whose total mana value an announced X is, if the
+    /// ability exiles them (CR 107.1c): X is any sum a nonempty subset makes.
+    pub fn exile_total_mana_value_x(&self) -> Option<(&CardPredicate, bool)> {
+        self.costs.iter().find_map(|cost| match cost {
+            PaymentCost::ExileTotalManaValueX { predicate, another } => Some((predicate, *another)),
+            _ => None,
+        })
     }
 
     /// The permanents an announced X may tap, if the ability taps X.
@@ -2931,6 +2969,13 @@ impl ActivatedAbilityDefinition {
                         w.max_mana_value = Some(count);
                     });
                     *cost = PaymentCost::Sacrifice(sacrifice);
+                }
+                PaymentCost::ExileTotalManaValueX { predicate, another } => {
+                    *cost = PaymentCost::ExileTotalManaValue {
+                        predicate: predicate.clone(),
+                        another: *another,
+                        total: count,
+                    };
                 }
                 PaymentCost::TapX(tap) => {
                     let mut tap = tap.clone();
@@ -3082,6 +3127,9 @@ impl ActivatedAbilityDefinition {
                     PaymentCost::ExileFromGraveyardSymbols { .. }
                         | PaymentCost::ExileFromGraveyardCardTypes { .. }
                         | PaymentCost::CollectEvidence(_)
+                        | PaymentCost::CollectEvidenceLinked(_)
+                        | PaymentCost::CollectEvidenceValue(_)
+                        | PaymentCost::CollectEvidenceX
                 )
             })
             && *predicate == CardPredicate::default())
@@ -3127,6 +3175,7 @@ impl ActivatedAbilityDefinition {
                 chosen_color,
                 restriction,
                 spend_effect,
+                expiry,
             },
             _,
         )) = self.mana_parts()
@@ -3139,6 +3188,7 @@ impl ActivatedAbilityDefinition {
             restriction.as_ref(),
             spend_effect.as_ref(),
             chosen,
+            *expiry,
         );
         if let Some(effects) = self.effects.effects_mut() {
             effects[0] = output;
@@ -3317,18 +3367,19 @@ impl ActivatedAbilityDefinition {
         })
     }
 
-    /// Whether part of the cost is paid by the permanent that granted this
-    /// ability (exiling or tapping it), which the activation then names.
-    pub fn has_grantor_cost(&self) -> bool {
-        self.costs.iter().any(|cost| {
-            matches!(
-                cost,
-                PaymentCost::Object {
-                    what: ObjectSelector::Grantor,
-                    ..
-                }
-            )
+    /// Costs naming the permanent that granted this ability (CR 109.2).
+    pub fn grantor_costs(&self) -> impl Iterator<Item = How> + '_ {
+        self.costs.iter().filter_map(|cost| match cost {
+            PaymentCost::Object {
+                what: ObjectSelector::Grantor,
+                how,
+            } => Some(*how),
+            _ => None,
         })
+    }
+
+    pub fn has_grantor_cost(&self) -> bool {
+        self.grantor_costs().next().is_some()
     }
 
     /// Whether a cost does `how` to the object `what` names.
@@ -3374,17 +3425,6 @@ impl ActivatedAbilityDefinition {
     /// "Exert this permanent" (CR 701.43a): it skips its controller's next untap step.
     pub fn exerts_source(&self) -> bool {
         self.pays_with(&ObjectSelector::This, How::Exerted)
-    }
-
-    /// "Exile [the permanent granting this ability]".
-    pub fn exiles_grantor(&self) -> bool {
-        self.pays_with(&ObjectSelector::Grantor, How::Exiled)
-    }
-
-    /// "Tap [the permanent granting this ability]" (Fishing Pole); the
-    /// grantor must be untapped.
-    pub fn taps_grantor(&self) -> bool {
-        self.pays_with(&ObjectSelector::Grantor, How::Tapped)
     }
 
     /// Discard this card (cycling, CR 702.29); only hand abilities do.
@@ -4212,6 +4252,16 @@ pub enum InheritedAbilitySource {
     ExiledWithSource,
     /// The cards in the graveyards of these players (CR 404).
     Graveyard(crate::ability::Actor),
+    /// The permanents these players control (CR 613.1f). With `different_name`,
+    /// only those that don't share the source's name (CR 201.2a).
+    Battlefield {
+        #[author(default = Actor::You)]
+        #[serde(skip_serializing_if = "Actor::is_you")]
+        who: crate::ability::Actor,
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        different_name: bool,
+    },
 }
 
 /// CR 701.6: matching spells controlled by these players can't be countered.
@@ -4413,9 +4463,9 @@ pub enum StaticAbility {
     },
     /// "You may look at the top card of your library any time" (CR 401.2).
     LookAtLibraryTop,
-    /// "You may look at face-down creatures your opponents control any
-    /// time" (CR 708.5).
-    LookAtOpponentFaceDownCreatures,
+    /// "Each nonland card in your library has plot. Its plot cost is equal to
+    /// its mana cost" while on top (CR 702.170f).
+    PlotLibraryTop,
     /// Both players see the top card of this permanent's controller's library.
     RevealLibraryTop,
     /// "Equipped creature has \"...\"": an activated ability the creature
@@ -4446,6 +4496,19 @@ pub enum StaticAbility {
     /// (CR 506.2). Paying it is optional, so it exempts the attack from
     /// attack requirements.
     AttackTax {
+        cost: ManaCost,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        condition: Option<Condition>,
+        /// "...you or planeswalkers you control": also taxes attacks on the
+        /// controller's planeswalkers (CR 508.1d); battles stay untaxed.
+        #[author(default)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        include_planeswalkers: bool,
+    },
+    /// "Creatures can't block unless their controller pays [cost] for each of
+    /// those creatures" (CR 509.1c, 509.1d): a cost to block, paid by the
+    /// defending player once per blocking creature.
+    BlockTax {
         cost: ManaCost,
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,
@@ -4486,7 +4549,12 @@ pub enum StaticAbility {
     TriggeredGrant(StaticTriggeredGrant),
     /// "Untap this during each other player's untap step" (CR 502.3): it
     /// untaps in its controller's opponents' untap steps as well as theirs.
+    // compatibility: remove in 0.5.0 (merge into `UntapsPermanentsDuringOtherUntapSteps` with `StaticScope::This`)
     UntapsDuringOtherUntapSteps,
+    /// "Untap each [predicate] you control during each other player's untap
+    /// step" (CR 502.3, Prop Room). The static lives on the source, so losing
+    /// its abilities stops the untap, unlike a granted ability on the matches.
+    UntapsPermanentsDuringOtherUntapSteps(StaticScope),
     /// "You may choose not to untap this during your untap step" (CR 502.3):
     /// asked of its controller each untap step it is tapped.
     MayNotUntap,
@@ -4592,6 +4660,10 @@ pub enum StaticAbility {
     /// optional attack cost. A creature enlists at most once per instance of
     /// the ability (CR 702.154d).
     Enlist,
+    /// Disguise [cost] (CR 702.168a): the card may be cast face down for {3}
+    /// as a 2/2 creature with ward {2}, and turned face up for this cost.
+    /// The card may be a land (CR 702.168b).
+    Disguise(ManaCost),
 }
 
 /// CR 702.139a–c: the condition checks only the starting deck.
@@ -4812,7 +4884,7 @@ impl StaticAbility {
             | Self::Miracle(_)
             | Self::Suspend { .. }
             | Self::LookAtLibraryTop
-            | Self::LookAtOpponentFaceDownCreatures
+            | Self::PlotLibraryTop
             | Self::RevealLibraryTop
             | Self::AttachedSetsCharacteristics(_)
             | Self::KeywordGrant(_)
@@ -4820,11 +4892,13 @@ impl StaticAbility {
             | Self::TypeGrant(_)
             | Self::CreatureRule { .. }
             | Self::AttackTax { .. }
+            | Self::BlockTax { .. }
             | Self::SuppressEntersTriggers(_)
             | Self::IgnoreHexproof(_)
             | Self::SuppressWardTriggers(_)
             | Self::TriggersAdditionalTime(_)
             | Self::UntapsDuringOtherUntapSteps
+            | Self::UntapsPermanentsDuringOtherUntapSteps(_)
             | Self::MayNotUntap
             | Self::UntapLimit { .. }
             | Self::MayExertAsAttacks { .. }
@@ -4832,6 +4906,7 @@ impl StaticAbility {
             | Self::CardsInHandHaveMiracle { .. }
             | Self::SpellsHaveAlternative { .. }
             | Self::Morph(_)
+            | Self::Disguise(_)
             | Self::FlashWithCleanupSacrifice
             | Self::Plot(_)
             | Self::Dredge(_)
@@ -6015,7 +6090,7 @@ impl PrintedCharacteristics {
     /// The spell profiles, skipping the morph scan when `may_morph` is false
     /// (no card in the match has morph).
     pub fn cast_profiles(&self, may_morph: bool) -> impl Iterator<Item = SpellProfile> {
-        debug_assert!(may_morph || self.morph().is_none());
+        debug_assert!(may_morph || self.face_down_cost().is_none());
         let split = self.split_halves().is_some();
         std::iter::once(if split {
             SpellProfile::SplitLeft
@@ -6026,7 +6101,7 @@ impl PrintedCharacteristics {
         .chain(self.inset.as_ref().and_then(InsetSpell::casting_profile))
         .chain(
             may_morph
-                .then(|| self.morph().map(|_| SpellProfile::FaceDown))
+                .then(|| self.face_down_cost().map(|_| SpellProfile::FaceDown))
                 .flatten(),
         )
         .chain(self.casts_back_face().then_some(SpellProfile::BackFace))
@@ -6037,7 +6112,9 @@ impl PrintedCharacteristics {
         self.statics.iter().any(|ability| {
             matches!(
                 ability,
-                StaticAbility::Morph(_) | StaticAbility::Suspend { .. }
+                StaticAbility::Morph(_)
+                    | StaticAbility::Disguise(_)
+                    | StaticAbility::Suspend { .. }
             )
         })
     }
@@ -6051,7 +6128,7 @@ impl PrintedCharacteristics {
             };
         }
         if profile == SpellProfile::FaceDown {
-            return self.morph().map(|_| Self::face_down());
+            return self.face_down_cost().map(|_| self.cast_face_down_face());
         }
         self.inset
             .as_ref()
@@ -6643,13 +6720,37 @@ impl PrintedCharacteristics {
             })
     }
 
-    /// The morph cost (CR 702.37a): the card may be cast face down, and the
-    /// permanent turned face up for this cost.
+    /// The morph cost (CR 702.37a): the card may be cast face down as a plain
+    /// 2/2 and turned face up for this cost.
     pub fn morph(&self) -> Option<&ManaCost> {
         self.statics.iter().find_map(|ability| match ability {
             StaticAbility::Morph(cost) => Some(cost),
             _ => None,
         })
+    }
+
+    /// The disguise cost (CR 702.168a): the card may be cast face down as a
+    /// 2/2 with ward {2} and turned face up for this cost.
+    pub fn disguise(&self) -> Option<&ManaCost> {
+        self.statics.iter().find_map(|ability| match ability {
+            StaticAbility::Disguise(cost) => Some(cost),
+            _ => None,
+        })
+    }
+
+    /// The morph or disguise cost (CR 702.37a, 702.168a).
+    pub fn face_down_cost(&self) -> Option<&ManaCost> {
+        self.morph().or_else(|| self.disguise())
+    }
+
+    /// What this card shows when cast face down: disguise adds ward {2}
+    /// (CR 702.168a). A manifested card never does (CR 701.40a).
+    pub fn cast_face_down_face(&self) -> &'static Arc<Self> {
+        if self.disguise().is_some() {
+            Self::cloaked()
+        } else {
+            Self::face_down()
+        }
     }
 
     /// What a face-down spell or permanent shows: a 2/2 creature with no

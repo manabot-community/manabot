@@ -2865,6 +2865,9 @@
           "crewed_vehicles": {
             "kind": "attribute"
           },
+          "crewers_this_turn": {
+            "kind": "attribute"
+          },
           "damage": {
             "kind": "attribute"
           },
@@ -3000,6 +3003,9 @@
           "remaining_activated_abilities": {
             "kind": "attribute"
           },
+          "saddled_mounts": {
+            "kind": "attribute"
+          },
           "tapped": {
             "kind": "attribute"
           },
@@ -3085,6 +3091,9 @@
             "kind": "attribute"
           },
           "damage_dealt_this_turn": {
+            "kind": "attribute"
+          },
+          "damage_sources_this_turn": {
             "kind": "attribute"
           },
           "effects": {
@@ -3177,6 +3186,9 @@
           "spells_cast": {
             "kind": "attribute"
           },
+          "spells_cast_from_hand": {
+            "kind": "attribute"
+          },
           "spells_cast_last_turn": {
             "kind": "attribute"
           },
@@ -3224,6 +3236,12 @@
       "PlayerTurnHistory": {
         "kind": "class",
         "members": {
+          "artifacts_died": {
+            "kind": "attribute"
+          },
+          "artifacts_sacrificed": {
+            "kind": "attribute"
+          },
           "attacked": {
             "kind": "attribute"
           },
@@ -3254,6 +3272,9 @@
           "counters_put_on_creatures": {
             "kind": "attribute"
           },
+          "creature_cards_put_into_graveyard": {
+            "kind": "attribute"
+          },
           "creatures_died": {
             "kind": "attribute"
           },
@@ -3261,6 +3282,9 @@
             "kind": "attribute"
           },
           "creatures_left": {
+            "kind": "attribute"
+          },
+          "crimes_committed": {
             "kind": "attribute"
           },
           "descended": {
@@ -3276,6 +3300,9 @@
             "kind": "attribute"
           },
           "exhaust_abilities_activated": {
+            "kind": "attribute"
+          },
+          "face_down_permanents_entered": {
             "kind": "attribute"
           },
           "flipped_coin": {
@@ -3321,6 +3348,9 @@
             "kind": "attribute"
           },
           "permanents_sacrificed": {
+            "kind": "attribute"
+          },
+          "permanents_turned_face_up": {
             "kind": "attribute"
           },
           "plays_outside_hand": {

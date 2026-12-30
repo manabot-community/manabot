@@ -220,6 +220,7 @@ fn announced_payment_owes_life_after_mana_across_nested_callers() {
         owed: game.cost_components(player, &operation).unwrap(),
         operation,
         receipt: Default::default(),
+        evidence_batches: Vec::new(),
     };
     assert_eq!(game.payment_help(player, &payment).waterbend, 1);
     assert_eq!(
@@ -683,6 +684,115 @@ fn forests(count: usize) -> PaymentModel<'static> {
                 .collect::<Vec<_>>(),
         ),
         life: life_budget(20),
+    }
+}
+
+#[test]
+fn exile_reservations_keep_the_first_ordered_sacrifice_witness() {
+    use super::ExileMana;
+
+    let mut ability = tapping_ability(vec![Mana::parse("W"), Mana::parse("U")]);
+    ability.source_departure = Some(How::Sacrificed);
+    let mut model = forests(0);
+    model.sources = Arc::new(
+        [7, 1, 4, 2, 9]
+            .into_iter()
+            .map(|id| source(id, None, vec![ability.clone()]))
+            .collect(),
+    );
+    // Source and grantor have already been reserved by departure_model.
+    model = model
+        .reserving_sacrifice(PermanentId(1))
+        .reserving_sacrifice(PermanentId(2));
+    let pool = Mana::default();
+    for cost in ["U", "WU", "UUU"] {
+        let obligations = [pay(cost)];
+        let ExileMana::Shared { sources, mut path } =
+            ExileMana::for_sacrifices(&model, &pool, &obligations, PermanentId(4))
+        else {
+            panic!("expected one search for identical sacrifices");
+        };
+        assert_eq!(path.is_some(), cost != "UUU");
+        for id in [4, 9, 7, 4].map(PermanentId) {
+            if let Some(steps) = &mut path {
+                ExileMana::bind(&sources, steps, id);
+            }
+            assert_eq!(
+                path,
+                model.reserving_sacrifice(id).search(
+                    pool.clone(),
+                    obligations.to_vec(),
+                    SourcePolicy::All
+                ),
+                "{cost} reserving {id:?}"
+            );
+        }
+    }
+
+    let individual = |model: &PaymentModel| {
+        assert!(matches!(
+            ExileMana::for_sacrifices(model, &pool, &[pay("U")], PermanentId(7)),
+            ExileMana::Individual
+        ));
+    };
+    let mut mixed = model.clone();
+    Arc::make_mut(&mut mixed.sources)[2].untapped = false;
+    individual(&mixed);
+    let mut mixed = model.clone();
+    Arc::make_mut(&mut mixed.sources)[2].abilities[0].outputs = vec![Mana::parse("W")].into();
+    individual(&mixed);
+    for source in Arc::make_mut(&mut model.sources) {
+        for ability in &mut source.abilities {
+            ability.chosen = Some(ChosenObjects {
+                how: How::Sacrificed,
+                remaining: 1,
+                candidates: vec![PermanentId(7)].into(),
+            });
+        }
+    }
+    individual(&model);
+}
+
+#[test]
+fn exile_totals_match_nonempty_subsets_before_and_after_each_pick() {
+    let model = forests(0);
+    for values in [
+        &[][..],
+        &[0],
+        &[2, 3, 3],
+        &[0, 1, 63, 64, 127, 128],
+        &[128, 127, 129, 255],
+        &[1, 2, 64, 64, 124],
+    ] {
+        let candidates: Vec<_> = values
+            .iter()
+            .enumerate()
+            .map(|(i, &value)| (PermanentId(i), value))
+            .collect();
+        for pick in std::iter::once(None).chain(candidates.iter().map(|&(id, _)| Some(id))) {
+            let mut expected = [false; 256];
+            for subset in 1usize..1 << candidates.len() {
+                if pick.is_some_and(|id| subset & (1 << id.0) == 0) {
+                    continue;
+                }
+                let residual: usize = candidates
+                    .iter()
+                    .filter(|&&(id, _)| Some(id) != pick && subset & (1 << id.0) != 0)
+                    .map(|&(_, value)| usize::from(value))
+                    .sum();
+                if residual <= 255 {
+                    expected[residual] = true;
+                }
+            }
+            let totals = super::ExileTotals::new(&candidates, 0..=u8::MAX, pick, |_| false);
+            for owed in 0..=u8::MAX {
+                assert_eq!(
+                    totals.payable(&model, owed, &|_| true),
+                    expected[usize::from(owed)],
+                    "{values:?} after {pick:?}, owing {owed}"
+                );
+            }
+        }
     }
 }
 
@@ -3096,6 +3206,7 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
         owed: game.cost_components(player, &operation).unwrap(),
         operation,
         receipt: Default::default(),
+        evidence_batches: Vec::new(),
     };
     game.pending_choice = Some(PendingChoice::Pay {
         player,
@@ -3182,6 +3293,7 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
         owed: convoke_game.cost_components(player, &op).unwrap(),
         operation: op,
         receipt: Default::default(),
+        evidence_batches: Vec::new(),
     };
     convoke_game.pending_choice = Some(PendingChoice::Pay {
         player,
@@ -3277,6 +3389,7 @@ fn indexed_filter_fees_and_useful_tap_offers_preserve_exact_semantics() {
         owed: game.cost_components(player, &op).unwrap(),
         operation: op,
         receipt: Default::default(),
+        evidence_batches: Vec::new(),
     };
     game.pending_choice = Some(PendingChoice::Pay {
         player,

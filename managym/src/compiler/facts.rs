@@ -12,7 +12,7 @@ use crate::{
             Condition, Effect, EffectValue, Except, ManaTypeSource, ObjectProperty, ObjectSelector,
             PlayerQuantity,
         },
-        card::{ActivatedAbilityDefinition, StaticScope},
+        card::{ActivatedAbilityDefinition, InheritedAbilitySource, StaticScope},
         cost_modification::{CostModification, CostTarget},
         effect::Modification,
         predicate::{CardPredicate, PredicateDomain as D},
@@ -178,7 +178,18 @@ impl StateReads {
         }
     }
 
-    pub(crate) fn inherited_abilities(&mut self, predicate: &CardPredicate) {
+    pub(crate) fn inherited_abilities(
+        &mut self,
+        source: InheritedAbilitySource,
+        predicate: &CardPredicate,
+    ) {
+        if let InheritedAbilitySource::Battlefield { different_name, .. } = source {
+            // Donors' layered abilities, controllers and (CR 201.2a) names.
+            let name = if different_name { NAME } else { 0 };
+            self.facts.include_fields(ABILITIES | CONTROL | name);
+            self.selector_predicate(predicate, false);
+            return;
+        }
         self.facts.include(FactMask::GRAVEYARD);
         self.selector_predicate(predicate, true);
     }
@@ -326,6 +337,7 @@ impl StateReads {
             EffectValue::PermanentsEnteredThisTurn { predicate, .. }
             | EffectValue::AttackedThisTurn(predicate)
             | EffectValue::AttackedThisTurnBy { predicate, .. }
+            | EffectValue::SpellsCastThisTurn { predicate, .. }
             | EffectValue::CreaturesDiedThisTurn { predicate, .. } => self.predicate(predicate),
             EffectValue::Devotion { .. } => self.facts.include_fields(CONTROL),
             EffectValue::Player { quantity, .. } => match quantity {
@@ -346,7 +358,7 @@ impl StateReads {
                 PlayerQuantity::TurnsTaken | PlayerQuantity::ExtraTurnsBegun => {
                     self.history.include(HistoryMask::TURN)
                 }
-                PlayerQuantity::StartingLife => {}
+                PlayerQuantity::StartingLife | PlayerQuantity::Count => {}
             },
             _ => {}
         }
@@ -355,7 +367,7 @@ impl StateReads {
     fn property(&mut self, property: ObjectProperty, changes_on_delve: bool) {
         let fields = match property {
             ObjectProperty::Power | ObjectProperty::Toughness => POWER,
-            ObjectProperty::Colors => COLORS,
+            ObjectProperty::Colors | ObjectProperty::ColorCombination => COLORS,
             ObjectProperty::BasicLandTypes | ObjectProperty::Subtypes(_) => SUBTYPES,
             ObjectProperty::CardTypes => CARD_TYPES,
             ObjectProperty::Keywords(_) => KEYWORDS | ABILITIES,
@@ -365,10 +377,15 @@ impl StateReads {
             | ObjectProperty::ManaValue
             | ObjectProperty::ManaSpent
             | ObjectProperty::AnnouncedX
+            | ObjectProperty::UnlockedDoors
             | ObjectProperty::ManaSymbols(_)
             | ObjectProperty::ColorsSpent => 0,
             ObjectProperty::DamageDealtThisTurn => {
                 self.history.include(HistoryMask::DAMAGE_RECEIVED_AMOUNT);
+                0
+            }
+            ObjectProperty::CrewersThisTurn => {
+                self.history.include(HistoryMask::CREWED);
                 0
             }
         };
@@ -481,7 +498,7 @@ impl StateReads {
             Condition::AnyGraveyardAtLeast { .. } => self.facts.include(FactMask::GRAVEYARD),
             Condition::ObjectsShareColor { of }
             | Condition::ObjectsShareName { of }
-            | Condition::ObjectsShareCardType { of } => {
+            | Condition::ObjectsShareCardType { of, .. } => {
                 let field = match condition {
                     Condition::ObjectsShareColor { .. } => COLORS,
                     Condition::ObjectsShareName { .. } => NAME,
@@ -533,6 +550,7 @@ impl StateReads {
             | Condition::TargetCardExiled { .. }
             | Condition::Moved { .. }
             | Condition::WonFlip { .. }
+            | Condition::Suspected
             | Condition::CountersPut { .. } => {}
         }
     }
@@ -586,6 +604,15 @@ impl StateReads {
 /// Reads by a mana ability are evaluated at its actual payment step, outside
 /// the layer plans that build its source's characteristics.
 pub(crate) fn mana_ability_reads(ability: &ActivatedAbilityDefinition) -> Option<StateReads> {
+    let (output, suffix) = ability.mana_parts()?;
+    Some(mana_parts_reads(ability, output, suffix))
+}
+
+pub(crate) fn mana_parts_reads(
+    ability: &ActivatedAbilityDefinition,
+    output: &Effect,
+    suffix: &[Effect],
+) -> StateReads {
     fn effect_reads(reads: &mut StateReads, effect: &Effect) {
         match effect {
             Effect::If {
@@ -657,7 +684,6 @@ pub(crate) fn mana_ability_reads(ability: &ActivatedAbilityDefinition) -> Option
             _ => {}
         }
     }
-    let (output, suffix) = ability.mana_parts()?;
     let mut reads = StateReads::default();
     if let Some(condition) = &ability.restrictions.condition {
         reads.condition(condition);
@@ -679,7 +705,7 @@ pub(crate) fn mana_ability_reads(ability: &ActivatedAbilityDefinition) -> Option
             effect_reads(&mut reads, effect);
         }
     }
-    Some(reads)
+    reads
 }
 
 #[test]

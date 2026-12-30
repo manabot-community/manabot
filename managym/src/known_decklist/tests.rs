@@ -434,6 +434,7 @@ fn known_decklist_keeps_selected_cards_revealed_then_shuffled_in_one_resolution(
         vec![Effect::SelectObjects {
             may: false,
             distinct_names: false,
+            distinct_powers: false,
             random: false,
             from: ObjectSelector::LibraryTop(Box::new(2.into())),
             predicate: Box::new(CardPredicate::default()),
@@ -501,6 +502,7 @@ fn known_decklist_keeps_a_viewers_temporary_opponent_library_inspection() {
         origin: SelectionOrigin::Library,
         may: false,
         distinct_names: false,
+        distinct_powers: false,
         player: VIEWER,
         from: Some(SelectionDomain::Zone(std::sync::Arc::new(ZoneSelection {
             owner: OWNER,
@@ -713,6 +715,88 @@ fn known_decklist_keeps_a_printing_after_its_capture_expires() {
     game.refresh_priority_actions(VIEWER);
     assert!(game.view_for_seat(VIEWER).known_captures().next().is_none());
     assert_eq!(main(&game), counts(&[("Island", 1)]));
+}
+
+#[test]
+fn simultaneous_cloaks_keep_evidence_learned_between_arrivals() {
+    for (holder, permanent, visible) in [
+        (OWNER, None, false),
+        (VIEWER, None, true),
+        (OWNER, Some("Found Footage"), true),
+        (OWNER, Some("Authority of the Consuls"), false),
+    ] {
+        let mut setup = GameSetup::from(vec![
+            PlayerConfig::new(
+                "viewer",
+                counts(&[
+                    ("Forest", 28),
+                    ("Found Footage", 1),
+                    ("Authority of the Consuls", 1),
+                ]),
+            ),
+            PlayerConfig::new("owner", counts(&[("Island", 30)])),
+        ]);
+        setup.decklists = DecklistDisclosure::Closed.into();
+        let mut game = Game::new(setup, 7, false);
+        game.keep_opening_hands();
+        if let Some(name) = permanent {
+            game.scenario_force_battlefield(VIEWER, name, true).unwrap();
+            game.scenario_refresh_priority().unwrap();
+        }
+        let cards = [(); 2].map(|_| {
+            let top = game.library_from_top(OWNER).next().unwrap();
+            exile_card(&mut game, top, true)
+        });
+        assert!(main(&game).is_empty());
+        let mut single = game.clone();
+        for card in cards {
+            single.cloak(card, holder);
+        }
+        let moves = cards.map(|card| {
+            game.zone_move_proposal(
+                card,
+                ZoneType::Battlefield,
+                ZoneEntry {
+                    controller: Some(holder),
+                    face: EntryFace::Cloaked,
+                    ..Default::default()
+                },
+            )
+        });
+        let batch = game.event_batch(EventBinding::None, moves);
+        game.complete_immediate_batch(batch).unwrap();
+
+        // Before refresh only the second departure can have recorded the first
+        // cloak. A live view alone would conceal a missing ledger update.
+        for seat in [OWNER, VIEWER] {
+            let seen = |g: &Game| {
+                g.seen
+                    .as_ref()
+                    .map(|ledger| ledger[seat.0].main.clone())
+                    .unwrap_or_default()
+            };
+            assert_eq!(seen(&game), seen(&single), "{holder:?} {permanent:?}");
+        }
+        assert_eq!(
+            main(&game),
+            if visible {
+                counts(&[("Island", 2)])
+            } else {
+                counts(&[])
+            }
+        );
+        if permanent == Some("Authority of the Consuls") {
+            assert_eq!(
+                game.state
+                    .permanents
+                    .iter()
+                    .flatten()
+                    .filter(|p| p.controller == OWNER && p.tapped)
+                    .count(),
+                2
+            );
+        }
+    }
 }
 
 #[test]
@@ -1039,6 +1123,7 @@ fn hypothesize_decklist_keeps_known_captures_without_revealing_unknown_backings(
         vec![Effect::SelectObjects {
             may: false,
             distinct_names: false,
+            distinct_powers: false,
             random: false,
             from: ObjectSelector::Zone(ZoneType::Library),
             predicate: Box::new(CardPredicate::default()),
@@ -1170,6 +1255,7 @@ fn hypothesize_decklist_keeps_the_exact_offers_over_an_exposed_opponent_hand() {
                 origin: SelectionOrigin::Hand,
                 may: false,
                 distinct_names: false,
+                distinct_powers: false,
                 player: VIEWER,
                 from: Some(SelectionDomain::Zone(std::sync::Arc::new(ZoneSelection {
                     owner: OWNER,

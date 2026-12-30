@@ -320,7 +320,15 @@ class PlayerTurnHistoryView(ProtocolModel):
     creatures_left: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     creatures_exiled: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     foods_sacrificed: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    artifacts_sacrificed: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     descended: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    face_down_permanents_entered: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    permanents_turned_face_up: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    artifacts_died: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    creature_cards_put_into_graveyard: UInt32 = Field(
+        default=0, exclude_if=lambda value: not value
+    )
+    crimes_committed: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     proliferated: bool = Field(default=False, exclude_if=lambda value: not value)
     counters_put_on_creatures: UInt32 = Field(
         default=0, exclude_if=lambda value: not value
@@ -470,6 +478,7 @@ class PermanentRestriction(str, Enum):
     CANT_BE_BEAMED_UP = "cant_be_beamed_up"
     CANT_BLOCK_ALONE = "cant_block_alone"
     CANT_TURN_FACE_UP = "cant_turn_face_up"
+    CANT_BECOME_SUSPECTED = "cant_become_suspected"
 
 
 class RestrictionView(ProtocolModel):
@@ -635,6 +644,9 @@ class LegacyPermanentView(ProtocolModel):
     crewed_vehicles: list[UInt32] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
+    saddled_mounts: list[UInt32] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
     chosen_permanents: list[UInt32] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
@@ -657,6 +669,7 @@ class LegacyPermanentView(ProtocolModel):
     damage_received_this_turn: UInt32 = Field(
         default=0, exclude_if=lambda value: not value
     )
+    crewers_this_turn: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     has_dealt_damage: bool = Field(default=False, exclude_if=lambda value: not value)
     has_dealt_damage_this_turn: bool = Field(
         default=False, exclude_if=lambda value: not value
@@ -735,6 +748,9 @@ class LegacyPlayerView(ProtocolModel):
     damage_dealt_this_turn: list[tuple[bool, UInt32, UInt32]] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
+    damage_sources_this_turn: UInt32 = Field(
+        default=0, exclude_if=lambda value: not value
+    )
     hand_only_until: UInt32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
@@ -802,6 +818,7 @@ class LegacyPlayerView(ProtocolModel):
         default=0, exclude_if=lambda value: not value
     )
     spells_cast: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    spells_cast_from_hand: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     spells_cast_last_turn: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     extra_turns: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     extra_turns_begun: UInt32 = Field(default=0, exclude_if=lambda value: not value)

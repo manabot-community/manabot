@@ -54,6 +54,37 @@ dsk.walk_in_closet	52e77cc3-f8e9-4a20-811b-fe1e46a96ad7	pdsk	dsk
 dsk.get_out	b2f3c27e-b646-4449-901a-8b809cdfa84e	-	dsk
 dsk.leyline_of_resonance	f69574dd-097f-4908-9cab-344b0eb39c62	pdsk	dsk
 dsk.turn_inside_out	be0a3925-8e0d-4ef6-85cb-c9f5eef6b4bb	-	dsk
+dsk.abandoned_campground	0eec9984-cd11-4a52-9234-469c6a5fb9aa	-	dsk
+dsk.bleeding_woods	47b6d2ae-d3d7-41eb-9172-2076eb8d028d	-	dsk
+dsk.dazzling_theater	c46a02db-13d6-477f-9da0-822599470168	pdsk plst	dsk
+dsk.defiled_crypt	f97de425-c7ab-4688-8606-159370d179ee	-	dsk
+dsk.derelict_attic	993b7b94-ed06-422d-9c7e-52a74ce9d045	-	dsk
+dsk.dollmakers_shop	e633412b-e36b-4ec5-b0d0-7cb24c7503f4	pdsk	dsk
+dsk.etched_cornfield	6ccca5c2-66c3-495a-8d9e-1a9805569e52	-	dsk
+dsk.funeral_room	a39d541e-86c1-4595-a2e9-f107def5bbc6	pdsk	dsk
+dsk.glassworks	4122720b-cad9-4ebb-b458-be71411c21e3	-	dsk
+dsk.grand_entryway	f7574379-d10e-4bbf-b0b1-13feee753d8b	-	dsk
+dsk.greenhouse	a341eb75-e6a0-468b-8c83-61102249c648	-	dsk
+dsk.lakeside_shack	c56cd2ec-5907-4282-9162-d93b7dfd63b5	-	dsk
+dsk.marina_vendrells_grimoire	096eac52-00c2-4439-b2f3-ff555d15ec88	pdsk	dsk
+dsk.meat_locker	897eef47-3e99-4a5f-8a3e-ddb06bc95e9a	-	dsk
+dsk.meathook_massacre_ii	68957dca-df5c-4051-af22-407cb7e47200	pdsk	dsk
+dsk.mirror_room	e7a1c21b-5966-4ce0-a925-0b3cb3c3db00	pdsk	dsk
+dsk.moldering_gym	34d0d070-fcaf-410e-a002-012cbe104fb7	-	dsk
+dsk.murky_sewer	c2cdefeb-3176-4faf-be54-a62d31f777a5	-	dsk
+dsk.neglected_manor	c8c632ab-14ec-44e1-ac00-81d48336320d	-	dsk
+dsk.painters_studio	2af01e09-f233-4675-89cd-470816471c62	plst	dsk
+dsk.peculiar_lighthouse	d55f7e20-11c6-44e2-8a21-dca67d3dbc68	-	dsk
+dsk.raucous_carnival	24a97436-ba61-4ebc-a560-a6c027ccfdf3	-	dsk
+dsk.razortrap_gorge	8f69bd3a-244e-42d8-bfac-5a426f4b54b4	-	dsk
+dsk.restricted_office	b36286fa-4007-4276-af9c-d8f0da9e94d1	pdsk	dsk
+dsk.smoky_lounge	4f70b0ee-c24c-45fa-b878-9ba69266344f	-	dsk
+dsk.strangled_cemetery	3a5b3405-a1e3-4aad-ab4e-1b8db2d1f3a8	-	dsk
+dsk.surgical_suite	68bb76af-f933-430a-a66a-fe4a7d6be4e0	-	dsk
+dsk.the_rollercrusher_ride	aed1f0cd-8df8-415f-afd6-ccfd12234334	pdsk	dsk
+dsk.the_tale_of_tamiyo	98a13f7b-ebe7-4a90-a0b9-95dccfff7fa6	pdsk	dsk
+dsk.ticket_booth	4d01b62b-b924-4da5-8ff5-b2f29d7f19b2	-	dsk
+dsk.underwater_tunnel	2b46394e-d337-4b1a-88e6-7fdac2ee4ac4	-	dsk
 dsk.baseball_bat	9b5a3765-943b-4925-b008-fc734b2934f7	-	dsk
 dsk.bear_trap	f7afb2c3-50ee-40f5-8b14-32f80c2bacd0	-	dsk
 dsk.bottomless_pool	b9ac4856-5cdb-479f-b0f5-7fa0b232a5ff	-	dsk
@@ -227,3 +258,8 @@ dsk.wickerfolk_thresher	fa6d7d68-34e3-4ff6-ae6c-36848974555a	-	dsk
 dsk.wildfire_wickerfolk	50c7b13d-f217-45de-837c-49f934840368	-	dsk
 dsk.winter_misanthropic_guide	5a9baafb-bffd-4e28-bbe1-b4154cd86bf3	pdsk	dsk
 dsk.zimone_all_questioning	6c044dd1-8938-4d62-a7b2-e2298de08f70	pdsk soc	dsk
+dsk.marvin_murderous_mimic	22f0dbbb-9d8d-42bc-8903-fc0b65e00952	pdsk	dsk
+dsk.niko_light_of_hope	f153e369-1d5b-4d8b-a2f6-d93b849cabb5	pdsk	dsk
+dsk.oblivious_bookworm	300fd0a2-23e6-4da9-bfaa-ad626097d5b5	-	dsk
+dsk.paranormal_analyst	8cbe71d3-b77b-49a7-9c51-ed308011b8b0	-	dsk
+dsk.rip_spawn_hunter	c027f369-e445-46a8-94ad-93396321295a	pdsk	dsk
