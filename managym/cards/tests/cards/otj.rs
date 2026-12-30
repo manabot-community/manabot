@@ -8647,3 +8647,150 @@ fn hollow_marauder_discount_keeps_mana_value_seven() {
     let spell = top_spell(&s).object;
     assert_eq!(s.game().state[spell].mana_value_with_x(0), 7);
 }
+
+/// Intrepid Stablemaster ruling: the two restricted mana may pay for two
+/// different Mount or Vehicle spells.
+#[test]
+fn intrepid_stablemaster_mana_pays_for_two_different_mount_or_vehicle_spells() {
+    let mut s = five_color_unfunded_setup(&[
+        "Intrepid Stablemaster",
+        "Brightfield Glider",
+        "Voyager Glidecar",
+    ]);
+    let master = s.force_permanent_on_battlefield(0, "Intrepid Stablemaster");
+    clear_summoning_sickness(&mut s, master);
+    let glider = in_hand(&mut s, 0, "Brightfield Glider");
+    let glidecar = in_hand(&mut s, 0, "Voyager Glidecar");
+    cast_card(&mut s, glider);
+    choose(&mut s, |a| matches!(a, Action::ActivateAbility { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, glider), Some(ZoneType::Battlefield));
+    assert_eq!(pool(&s, 0), 1, "one restricted mana is left over");
+    assert!(
+        castable(&mut s, glidecar),
+        "the leftover pays for a Vehicle"
+    );
+    cast_card(&mut s, glidecar);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, glidecar), Some(ZoneType::Battlefield));
+    assert_eq!(pool(&s, 0), 0);
+}
+
+/// Fblthp ruling: its controller sees the top card of their library at any
+/// time, including while the opponent has priority; the opponent never does.
+#[test]
+fn fblthp_controller_sees_the_top_card_without_priority() {
+    let (s, top) = fblthp_setup("Lightning Bolt", "");
+    let sees = |s: &Scenario, player: usize| {
+        let id = s.game().state[top].id.0 as i32;
+        let observation = managym::agent::observation::Observation::for_player(
+            s.game(),
+            managym::state::game_object::PlayerId(player),
+        );
+        observation
+            .agent_cards
+            .iter()
+            .chain(&observation.opponent_cards)
+            .any(|c| c.id == id && c.zone == ZoneType::Library)
+    };
+    assert!(sees(&s, 0));
+    assert!(!sees(&s, 1));
+    let mut theirs = s.clone();
+    theirs.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(theirs.action_space().player, Some(PlayerId(1)));
+    assert!(sees(&theirs, 0), "no priority needed");
+    assert!(!sees(&theirs, 1));
+}
+
+/// Fortune ruling: a token saddler exiled by the delayed trigger does not
+/// return to the battlefield, while Fortune itself does.
+#[test]
+fn fortune_exiles_a_token_saddler_for_good() {
+    let mut s = five_color_unfunded_setup(&["Fortune, Loyal Steed", "Hellspur Posse Boss"]);
+    enter_and_settle(&mut s, "Hellspur Posse Boss");
+    let token = s.battlefield_permanents_named(0, MERCENARY)[0];
+    let token_card = card_of(&s, token);
+    let fortune = s.force_permanent_on_battlefield(0, "Fortune, Loyal Steed");
+    clear_summoning_sickness(&mut s, fortune);
+    let fortune_card = card_of(&s, fortune);
+    saddle_with(&mut s, fortune, &[token]);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, fortune);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    resolve_top(&mut s);
+    select_card(&mut s, token_card);
+    settle(&mut s);
+    assert!(permanent_of(&s, fortune_card).is_some(), "Fortune returns");
+    assert!(permanent_of(&s, token_card).is_none(), "the token is gone");
+}
+
+/// Ertha Jo ruling: a copy of an ability linked to a second ability is linked
+/// to it too, so both exiled cards return when Parallax Wave leaves.
+#[test]
+fn ertha_jo_copy_of_a_linked_ability_returns_with_the_original_exile() {
+    let mut s = five_color_setup(&[
+        "Ertha Jo, Frontier Mentor",
+        "Parallax Wave",
+        "Bear Cub",
+        "Gray Ogre",
+        "Disenchant",
+    ]);
+    s.force_permanent_on_battlefield(0, "Ertha Jo, Frontier Mentor");
+    enter_and_settle(&mut s, "Parallax Wave");
+    let wave = s.battlefield_permanents_named(0, "Parallax Wave")[0];
+    let cub = s.force_permanent_on_battlefield(1, "Bear Cub");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let (cub_card, ogre_card) = (card_of(&s, cub), card_of(&s, ogre));
+    activate(&mut s, wave, 0);
+    target(&mut s, &[Target::Permanent(cub)]);
+    for _ in 0..30 {
+        if s.game().state.stack_objects.is_empty() {
+            break;
+        }
+        let actions = &s.action_space().actions;
+        let index = actions
+            .iter()
+            .position(|a| {
+                matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == ogre)
+            })
+            .or_else(|| {
+                actions
+                    .iter()
+                    .position(|a| matches!(a, Action::Decline { .. }))
+            })
+            .or_else(|| {
+                actions
+                    .iter()
+                    .position(|a| matches!(a, Action::PassPriority { .. }))
+            })
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    assert_eq!(zone_of(&s, cub_card), Some(ZoneType::Exile));
+    assert_eq!(
+        zone_of(&s, ogre_card),
+        Some(ZoneType::Exile),
+        "the copy exiled too"
+    );
+    let wave_card = card_of(&s, wave);
+    s.set_player_mana_pool(0, "1W");
+    let disenchant = in_hand(&mut s, 0, "Disenchant");
+    cast_card(&mut s, disenchant);
+    target(&mut s, &[Target::Permanent(wave)]);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        (
+            zone_of(&s, cub_card),
+            zone_of(&s, ogre_card),
+            zone_of(&s, wave_card)
+        ),
+        (
+            Some(ZoneType::Battlefield),
+            Some(ZoneType::Battlefield),
+            Some(ZoneType::Graveyard)
+        )
+    );
+}
