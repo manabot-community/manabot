@@ -10705,7 +10705,6 @@ fn paid_exile_uses_exiled_card_or_battlefield_lki_for_all_reads() {
         let mut cost = CostComponent::Exile {
             what: ObjectSelector::Selected,
             linked: false,
-            craft: false,
         };
         let mut spent = PaymentReceipt::default();
         if from == ZoneType::Battlefield {
