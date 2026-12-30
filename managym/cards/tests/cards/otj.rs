@@ -8794,3 +8794,60 @@ fn ertha_jo_copy_of_a_linked_ability_returns_with_the_original_exile() {
         )
     );
 }
+
+/// Ertha Jo ruling (CR 707.10, 608.2d): choices made as an ability resolves are
+/// not made when it is copied, so the copy and the original each ask for their
+/// own discard. Spymaster's Vault connives X = 1 after a creature died.
+#[test]
+fn ertha_jo_copy_and_original_make_separate_resolution_choices() {
+    use crate::support::game::move_card;
+    let mut s = five_color_unfunded_setup(&[
+        "Ertha Jo, Frontier Mentor",
+        "Spymaster's Vault",
+        "Hill Giant",
+        "Elixir",
+        "Swamp",
+        "Island",
+        "Plains",
+    ]);
+    s.force_permanent_on_battlefield(0, "Ertha Jo, Frontier Mentor");
+    let vault = s.force_permanent_on_battlefield(0, "Spymaster's Vault");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_summoning_sickness(&mut s, vault);
+    let giant_object = s.game().state.permanents[giant].as_ref().unwrap().object;
+    move_card(&mut s, giant_object, ZoneType::Graveyard);
+    let ertha = s.battlefield_permanents_named(0, "Ertha Jo, Frontier Mentor")[0];
+    for name in ["Swamp", "Island"] {
+        force_new_card_in_hand(&mut s, 0, name);
+    }
+    pin_top(&mut s, &["Elixir", "Plains"]);
+    s.set_player_mana_pool(0, "B");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, vault, 0);
+    target(&mut s, &[Target::Permanent(ertha)]);
+    spend_colorless(&mut s);
+    let mut discard_choices = 0;
+    for _ in 0..40 {
+        if s.game().state.stack_objects.is_empty() && discard_choices > 0 {
+            break;
+        }
+        let kind = s.action_space().kind;
+        if kind == ActionSpaceKind::Discard {
+            discard_choices += 1;
+            s.step_action(0);
+            continue;
+        }
+        let actions = &s.action_space().actions;
+        let index = actions
+            .iter()
+            .position(|a| matches!(a, Action::Decline { .. }))
+            .or_else(|| {
+                actions
+                    .iter()
+                    .position(|a| matches!(a, Action::PassPriority { .. }))
+            })
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    assert_eq!(discard_choices, 2, "copy and original each choose a discard");
+}
