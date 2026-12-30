@@ -1155,10 +1155,7 @@ impl<'game> Projection<'game> {
             });
         }
 
-        if let Some(min_value) = activation
-            .collect_evidence
-            .filter(|_| activation.mana_cost.mana_value == 0)
-        {
+        if let Some(min_value) = suspended.decision.mana_evidence_threshold() {
             return self.component_offers(
                 &CostComponent::CollectEvidence {
                     min_value,

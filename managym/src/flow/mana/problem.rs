@@ -112,9 +112,8 @@ impl<'a> PaymentModel<'a> {
                 .next()
                 .is_some(),
         );
-        // Delve and graveyard-exile costs read the cards a mana ability would
-        // exile, and the coupled search does not simulate that exile: neither
-        // shares the graveyard with one.
+        // Coupled search and delve account for individual cards. The count
+        // matcher must not spend those cards a second time.
         let help = help.live(game, player);
         if model.coupled.is_some() || help.delve.is_some() {
             model.life.graveyard = 0;

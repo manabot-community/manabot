@@ -2076,9 +2076,18 @@ fn order_next(cards: &mut [ObjectId], next: &mut usize, object: ObjectId) -> boo
 }
 
 impl Decision {
-    pub(crate) fn choosing_mana_evidence(&self) -> bool {
-        matches!(self, Self::ManaUpfront { activation, tap_remaining: 0, departure_remaining: 0, .. }
-            if !activation.needs_x() && activation.mana_cost.mana_value == 0 && activation.collect_evidence.is_some())
+    pub(crate) fn mana_evidence_threshold(&self) -> Option<u16> {
+        match self {
+            Self::ManaUpfront {
+                activation,
+                tap_remaining: 0,
+                departure_remaining: 0,
+                ..
+            } if !activation.needs_x() && activation.mana_cost.mana_value == 0 => {
+                activation.collect_evidence
+            }
+            _ => None,
+        }
     }
 
     pub(super) fn select_one(
@@ -4237,7 +4246,7 @@ impl Game {
                         ActionSpaceKind::LookAndSelect,
                         self.mana_chosen_cost_actions(*player, None),
                     )
-                } else if suspended.decision.choosing_mana_evidence() {
+                } else if suspended.decision.mana_evidence_threshold().is_some() {
                     (
                         ActionSpaceKind::LookAndSelect,
                         self.mana_evidence_actions(*player, activation, None),
@@ -5083,7 +5092,7 @@ impl Game {
                     player, activation, ..
                 },
                 action,
-            ) if decision.choosing_mana_evidence() => {
+            ) if decision.mana_evidence_threshold().is_some() => {
                 if !self
                     .mana_evidence_actions(*player, activation, Some(action))
                     .contains(action)

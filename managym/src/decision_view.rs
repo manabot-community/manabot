@@ -797,7 +797,7 @@ impl View<'_> {
                     *departure_remaining
                 };
                 suspended.count = (remaining > 0).then_some(remaining);
-                if !decision.choosing_mana_evidence() {
+                if decision.mana_evidence_threshold().is_none() {
                     suspended.cost = Some(activation.mana_cost.clone());
                 }
             }

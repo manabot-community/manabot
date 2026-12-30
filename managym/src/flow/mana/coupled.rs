@@ -17,8 +17,7 @@ pub(super) struct CoupledPayment<'a> {
     pub(super) reservations: Vec<SourceReservation>,
     help: HelpSource<'a>,
     pub(super) hand: Option<HandMana>,
-    /// Graveyard cards the cost exiles after its mana that the mana
-    /// abilities must put there first (CR 601.2g-h).
+    /// Graveyard cost that must remain payable after mana abilities (CR 601.2g-h).
     pub(super) graveyard: Option<GraveyardExile>,
     tapped_return: Option<TappedReturn>,
 }
@@ -1412,10 +1411,7 @@ impl CoupledSearch<'_, '_> {
                         let (model, _) = self.reserved_model(game, obligations, help);
                         return self.choose_object(game, obligations, &model, &choice);
                     }
-                    if let Some(min) = activation
-                        .collect_evidence
-                        .filter(|_| activation.mana_cost.mana_value == 0)
-                    {
+                    if let Some(min) = suspended.decision.mana_evidence_threshold() {
                         return self.collect_evidence(game, obligations, activation, min);
                     }
                     if self.policy.allows_life() && self.prefix_taps.is_none() {
@@ -2155,7 +2151,10 @@ impl CoupledSearch<'_, '_> {
                 return path;
             }
         }
-        let cards = || game.available_evidence(player, activation, &self.reserved_graveyard);
+        let cards = || {
+            game.available_evidence(player, activation)
+                .filter(|id| !self.reserved_graveyard.contains(id))
+        };
         if !game.has_evidence(cards(), min, value) {
             return None;
         }

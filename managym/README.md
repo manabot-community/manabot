@@ -1745,12 +1745,11 @@ counted tap cost, eligible members of the same class share one check, and
 each tap can pay the counted cost or produce mana. Taps like Molt Tender's
 share the graveyard cards left after reserved exiles. If a permanent can
 also tap for free and the exile abilities pay different sets of pips, the
-engine checks the competing uses by exact search. Mana abilities with
-`CollectEvidence(N)` (such as Cryptex) route through coupled search rather than
-count-based matching so disjoint mana-value packing is exact, pruning
-interchangeable graveyard cards by mana value (and card identity when a rule or
-outer predicate inspects the graveyard). Priority windows and
-exact search forks share each player's unreserved sources and their index.
+engine checks the competing uses by exact search.
+[Collect-evidence mana abilities](../docs/engine.md#collect-evidence-mana-abilities)
+also require exact search because each card can pay only one cost.
+Priority windows and exact search forks share each player's unreserved
+sources and their index.
 On a board where every mana ability requires tapping its source, the scan
 also counts the most each permanent can contribute in mana or a waterbend
 tap. An independent payment that exceeds this total plus the ordinary mana
@@ -2558,29 +2557,19 @@ Wizard's Rockets, finishes casting the spell, and puts the draw trigger on the
 stack above it. Deliberate priority activations still leave both `X` and color
 picks to the player under `mana_payment="auto"`.
 
-With Cryptex on the battlefield and a graveyard holding a mana-value 1 card, a
-mana-value 2 card, and a mana-value 3 card, activating Cryptex opens
-`Decision::ManaUpfront` to choose graveyard cards (`Exile <Name> to pay`)
-until their total mana value is at least 3:
+Cryptex asks you to choose graveyard cards with total mana value at least 3
+(`Exile <Name> to pay`). Exiling the chosen cards together puts an unlock
+counter on Cryptex and lets you produce one mana of any color.
 
-- Under `mana_payment="manual"`, once the selected cards reach mana value 3,
-  both `Finish exiling cards` (`PayCost`) and any remaining unreserved
-  graveyard cards (optional overshoot, CR 701.59a) are offered. Finishing
-  exiles the batch simultaneously, puts an unlock counter on Cryptex, and
-  opens the color choice (`ManaChoice`).
-- Under `mana_payment="auto"`, when Cryptex is needed to fund a spell, the
-  automatic payer activates Cryptex, pauses so the player chooses which
-  graveyard cards to exile, commits `PayCost` automatically as soon as the
-  total mana value reaches 3 (matching `Decision::Payment` for collect
-  evidence), and selects the needed mana color automatically. Deliberate
-  priority activations under `mana_payment="auto"` still pause for graveyard
-  card selection up to the threshold and leave the color choice to the player.
-- Joint graveyard obligations stay exact across multiple bills: with two
-  Cryptexes and three mana-value 2 cards in the graveyard, only one Cryptex
-  can contribute mana toward a cost (no single card can split across two
-  `CollectEvidence(3)` activations); with mana values `[3, 2, 1]`, both can
-  fund a two-mana spell, and any pick that would starve the second Cryptex,
-  Molt Tender, delve, or an outer collect-evidence cost is omitted.
+- With `mana_payment="manual"`, once you reach 3 you can choose
+  `Finish exiling cards` or select more eligible cards before choosing a color.
+- With `mana_payment="auto"`, the payer can activate Cryptex for a spell.
+  You choose the cards. The payer finishes at 3 or more and picks the needed
+  color. When you activate Cryptex at priority, you still choose the color.
+
+Two Cryptexes can fund a two-mana spell with graveyard mana values `[3, 2, 1]`.
+If you pick the 2 first, the game saves the 3 for the second activation.
+With `[2, 2, 2]`, each activation needs two cards, so only one can be paid.
 
 These choices are on by default for every consumer. They do not expose undo,
 or production at priority unless a seat

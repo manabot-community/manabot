@@ -6028,7 +6028,7 @@ impl Game {
                     None
                 });
             }
-            Some(decision) if decision.choosing_mana_evidence() => {
+            Some(decision) if decision.mana_evidence_threshold().is_some() => {
                 return Ok(space
                     .actions
                     .iter()
@@ -8965,7 +8965,7 @@ impl Game {
         if activation.needs_x()
             || tap_remaining > 0
             || departure_remaining > 0
-            || suspended.decision.choosing_mana_evidence()
+            || suspended.decision.mana_evidence_threshold().is_some()
         {
             return Ok(());
         }
@@ -9118,11 +9118,9 @@ impl Game {
         &'a self,
         player: PlayerId,
         activation: &'a ManaUpfrontActivation,
-        reserved: &'a [ObjectId],
     ) -> impl Iterator<Item = ObjectId> + 'a {
-        self.graveyard_objects(player).filter(move |id| {
-            !reserved.contains(id) && !activation.evidence_cards().any(|chosen| chosen == *id)
-        })
+        self.graveyard_objects(player)
+            .filter(move |id| !activation.evidence_cards().any(|chosen| chosen == *id))
     }
 
     // Count-based exiles still use the ordinary card selection frame. When
@@ -9131,45 +9129,42 @@ impl Game {
         &self,
         player: PlayerId,
     ) -> impl FnMut(&ObjectId) -> bool + '_ {
-        let payment = (self.has_payment_obligations(player)
+        let mut check = (self.has_payment_obligations(player)
             && self
                 .shared_payment_sources(player)
                 .activation_facts
                 .collect_evidence)
-            .then(|| {
-                let model = PaymentModel::current(self, player, None);
-                let owed = self.payment_obligations_for(player, &model);
-                (
-                    model,
-                    self.pooled_mana(player),
-                    owed,
-                    self.reserved_graveyard_exiles(),
-                )
-            });
+            .then(|| self.mana_exile_filter(player));
+        move |&object| {
+            check
+                .as_mut()
+                .is_none_or(|payable| payable(PaymentCandidate::ManaExile(object)))
+        }
+    }
+
+    fn mana_exile_filter(&self, player: PlayerId) -> impl FnMut(PaymentCandidate) -> bool + '_ {
+        let model = PaymentModel::current(self, player, None);
+        let pool = self.pooled_mana(player);
+        let owed = self.payment_obligations_for(player, &model);
+        let reserved = self.reserved_graveyard_exiles();
+        let by_value = model
+            .coupled
+            .as_ref()
+            .is_some_and(|payment| payment.evidence_by_value(self));
         let mut classes = FastHashMap::default();
-        move |&id| {
-            let Some((model, pool, owed, reserved)) = &payment else {
-                return true;
-            };
-            if reserved.contains(&id) {
-                return false;
+        move |step| {
+            let problem = model.problem(&pool, &owed);
+            if let PaymentCandidate::ManaExile(id) | PaymentCandidate::EvidenceCard(id) = step {
+                if reserved.contains(&id) {
+                    return false;
+                }
+                if by_value {
+                    return *classes
+                        .entry(self.object_mana_value(id))
+                        .or_insert_with(|| problem.step_is_legal(step));
+                }
             }
-            let probe = || {
-                model
-                    .problem(pool, owed)
-                    .step_is_legal(PaymentCandidate::ManaExile(id))
-            };
-            if model
-                .coupled
-                .as_ref()
-                .is_some_and(|payment| payment.evidence_by_value(self))
-            {
-                *classes
-                    .entry(self.object_mana_value(id))
-                    .or_insert_with(probe)
-            } else {
-                probe()
-            }
+            problem.step_is_legal(step)
         }
     }
 
@@ -9179,42 +9174,22 @@ impl Game {
         activation: &ManaUpfrontActivation,
         selected: Option<&Action>,
     ) -> Vec<Action> {
-        let Some(min) = activation.collect_evidence else {
-            return vec![];
-        };
-        let model = PaymentModel::current(self, player, None);
-        let pool = self.pooled_mana(player);
-        let owed = self.payment_obligations_for(player, &model);
-        let problem = model.problem(&pool, &owed);
+        let mut payable = self.mana_exile_filter(player);
         let mut actions = Vec::new();
-        let reserved = self.reserved_graveyard_exiles();
-        let mut classes = FastHashMap::default();
-        let by_value = selected.is_none()
-            && model
-                .coupled
-                .as_ref()
-                .is_some_and(|payment| payment.evidence_by_value(self));
-        for object in self.available_evidence(player, activation, &reserved) {
+        for object in self.available_evidence(player, activation) {
             let action = Action::SelectCard { player, object };
-            if selected.is_some_and(|pick| *pick != action) {
-                continue;
-            }
-            let probe = || problem.step_is_legal(PaymentCandidate::EvidenceCard(object));
-            let legal = if by_value {
-                *classes
-                    .entry(self.object_mana_value(object))
-                    .or_insert_with(probe)
-            } else {
-                probe()
-            };
-            if legal {
+            if selected.is_none_or(|pick| *pick == action)
+                && payable(PaymentCandidate::EvidenceCard(object))
+            {
                 actions.push(action);
             }
         }
         let pay = Action::PayCost { player };
         if selected.is_none_or(|pick| *pick == pay)
-            && self.mana_evidence_value(activation) >= min
-            && problem.step_is_legal(PaymentCandidate::PayEvidence)
+            && activation
+                .collect_evidence
+                .is_some_and(|min| self.mana_evidence_value(activation) >= min)
+            && payable(PaymentCandidate::PayEvidence)
         {
             actions.push(pay);
         }
