@@ -12087,3 +12087,25 @@ fn lilah_does_not_plot_a_spell_that_exiles_itself() {
         "exiled but not plotted, so not castable for free"
     );
 }
+
+/// Ruling d53635b3aa73: the copy of the opponent's token has none of the
+/// original's counters.
+#[test]
+fn kambal_copy_ignores_counters_on_the_original_token() {
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Kambal, Profiteering Mayor", "Outlaw Stitcher"]);
+    s.force_permanent_on_battlefield(0, "Kambal, Profiteering Mayor");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "3U");
+    let stitcher = force_new_card_in_hand(&mut s, 1, "Outlaw Stitcher");
+    cast_card(&mut s, stitcher);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    let theirs = s.battlefield_permanents_named(1, "Zombie Rogue Token")[0];
+    set_counters(&mut s, theirs, CounterKind::PlusOnePlusOne, 2);
+    settle(&mut s);
+    let mine = s.battlefield_permanents_named(0, "Zombie Rogue Token")[0];
+    assert_eq!(counters(&s, mine), 0);
+    assert_eq!(pt(&s, mine), (2, 2));
+}
