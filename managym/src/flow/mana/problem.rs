@@ -575,49 +575,6 @@ impl<'a> PaymentProblem<'a> {
         })
     }
 
-    pub(super) fn choose_auto_taps(
-        &self,
-        game: &Game,
-        player: PlayerId,
-        cost: &ManaCost,
-    ) -> Result<Vec<AutomaticTap>, AgentError> {
-        let model = self.model;
-        let path = self.witness();
-        if model.coupled.is_some() {
-            // A later source may depend on an earlier tap. Execute the witness in order.
-            let path = path.ok_or_else(|| AgentError("not enough exact automatic mana".into()))?;
-            return path
-                .into_iter()
-                .take_while(|step| !matches!(step, PaymentStep::Spend))
-                .map(|step| match step {
-                    PaymentStep::Fixed(source) => Ok(AutomaticTap::fixed(source)),
-                    _ => Err(AgentError("unexpected step in fixed mana witness".into())),
-                })
-                .collect();
-        }
-        let Some(path) = path else {
-            return game
-                .automatic_choice_taps(player, cost, model)
-                .ok_or_else(|| AgentError("not enough automatic mana".into()));
-        };
-        // The witness proved the cost payable; the choice selects
-        // which fixed sources pay it. Only the payer's own hand and
-        // permanents are read.
-        let choice = model.choose_taps(
-            self.pool,
-            cost,
-            &game.saved_obligations(player),
-            &path,
-            || game.source_reluctance(model),
-            || game.payment_followups(player, cost, model),
-        );
-        Ok(choice
-            .taps
-            .into_iter()
-            .map(|index| AutomaticTap::fixed(model.sources[index].permanent))
-            .collect())
-    }
-
     fn fixed_payable(&self) -> Option<bool> {
         let model = self.model;
         if self.counted.is_some()

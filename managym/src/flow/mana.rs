@@ -7486,17 +7486,27 @@ impl Game {
         };
         // With no mana or life owed there is no competition for payment
         // sources.
-        let owes_no_sources = cost.mana_value == 0
-            && ability.life_cost() == 0
-            && self.pending_choice.is_none()
-            && self.state.suspended_decision.is_none();
+        let at_priority = self.pending_choice.is_none() && self.state.suspended_decision.is_none();
+        let owes_no_sources = at_priority && cost.mana_value == 0 && ability.life_cost() == 0;
         if !ability.announces_x() && !ability.waterbend && ability.costs.iter().all(held_by_model) {
             // The offer already checked its tap, counters and crew.
             if owes_no_sources {
                 return true;
             }
-            let operation = Operation::activation(source, ability_index, ability, i32::from(x));
-            return self.can_pay_announced_activation(player, cost, &operation);
+            let payable = || {
+                let operation = Operation::activation(source, ability_index, ability, i32::from(x));
+                self.can_pay_announced_activation(player, cost, &operation)
+            };
+            // CR 602.2b, 601.2g–h. The priced mana is the entire bill.
+            // Spending from the pool needs no source or grantor reservation.
+            if at_priority
+                && ability.costs.is_empty()
+                && self.state.players[player.0].mana_pool.mana().can_pay(cost)
+            {
+                debug_assert!(payable());
+                return true;
+            }
+            return payable();
         }
         let mut ability = Cow::Borrowed(ability);
         if let Some(cost) = deferred_cost {
@@ -9430,13 +9440,65 @@ impl Game {
         cost: &ManaCost,
     ) -> Result<Vec<AutomaticTap>, AgentError> {
         let model = PaymentModel::current(self, player, None);
-        let obligations = Obligation::mana_and_life(cost, self.payment_life_owed(player));
         let model = model.exact_tap_model().unwrap_or(model);
-        let pool = self.pooled_mana(player);
-        model
-            .problem(&pool, &obligations)
+        let pool = self.state.players[player.0].mana_pool.mana();
+        let life = self.payment_life_owed(player);
+        let fixed_prefix = |path: &[PaymentStep]| {
+            path.iter()
+                .take_while(|step| !matches!(step, PaymentStep::Spend))
+                .map(|step| match step {
+                    PaymentStep::Fixed(source) => Ok(AutomaticTap::fixed(*source)),
+                    _ => Err(AgentError("unexpected step in fixed mana witness".into())),
+                })
+                .collect()
+        };
+        // CR 601.2g–h, 602.2b. With no other obligation and no
+        // coupled effects, a funded pool spends before any fixed tap.
+        // There is no source choice for the autotapper to improve.
+        if model.coupled.is_none() && life.amount == 0 && pool.can_pay(cost) {
+            let path = [PaymentStep::Spend];
+            debug_assert_eq!(
+                model
+                    .problem(pool, &Obligation::mana_and_life(cost, life))
+                    .with_policy(SourcePolicy::FixedOnly)
+                    .projected_plan()
+                    .as_deref(),
+                Some(path.as_slice())
+            );
+            #[cfg(feature = "benchmark")]
+            crate::benchmark_payments::record_witness(&path);
+            return fixed_prefix(&path);
+        }
+        let path = model
+            .problem(pool, &Obligation::mana_and_life(cost, life))
             .with_policy(SourcePolicy::FixedOnly)
-            .choose_auto_taps(self, player, cost)
+            .witness();
+        if model.coupled.is_some() {
+            // A later source may depend on an earlier tap. Execute the witness in order.
+            let path = path.ok_or_else(|| AgentError("not enough exact automatic mana".into()))?;
+            return fixed_prefix(&path);
+        }
+        let Some(path) = path else {
+            return self
+                .automatic_choice_taps(player, cost, &model)
+                .ok_or_else(|| AgentError("not enough automatic mana".into()));
+        };
+        // The witness proved the cost payable; the choice selects
+        // which fixed sources pay it. Only the payer's own hand and
+        // permanents are read.
+        let choice = model.choose_taps(
+            pool,
+            cost,
+            &self.saved_obligations(player),
+            &path,
+            || self.source_reluctance(&model),
+            || self.payment_followups(player, cost, &model),
+        );
+        Ok(choice
+            .taps
+            .into_iter()
+            .map(|index| AutomaticTap::fixed(model.sources[index].permanent))
+            .collect())
     }
 
     /// If fixed sources cannot fund a payment, let the existing witness

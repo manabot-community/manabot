@@ -1593,6 +1593,76 @@ fn ordinary_mana_boards_stay_on_the_pure_solver() {
 }
 
 #[test]
+fn brewmaster_grants_spend_the_pool_before_tapping_a_land() {
+    use crate::flow::trigger::{ExileLink, ExileReturn};
+    use crate::state::ability::AbilitySet;
+
+    let player = PlayerId(0);
+    let mut game = payment_game(
+        343,
+        [
+            ("Mountain", 36),
+            ("Hazel's Brewmaster", 2),
+            ("Shivan Dragon", 2),
+        ],
+    );
+    game.keep_opening_hands();
+    game.scenario_clear_hand(player);
+    game.mana_payment[0] = ManaPayment::Auto;
+    let mountain = game
+        .scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    for _ in 0..2 {
+        let brewer = game
+            .scenario_force_battlefield(player, "Hazel's Brewmaster", true)
+            .unwrap();
+        let source = game.permanent_object(brewer).unwrap();
+        game.scenario_force_card_in_hand(player, "Shivan Dragon")
+            .unwrap();
+        let dragon = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+        let exiled_object = game.move_object(dragon, ZoneType::Exile);
+        let ability_set = AbilitySet::Printed(game.state[source].definition_id);
+        let turn = game.state.turn.turn_number;
+        game.state.exile_links.push(ExileLink {
+            source,
+            ability_set,
+            exiled_object,
+            turn,
+            returns: ExileReturn::Never,
+        });
+    }
+    let food = game.create_token("token.food", player).unwrap();
+    game.state.tap(food);
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("R"), None);
+    game.tick().unwrap();
+    let activate = |ability_index| Action::ActivateAbility {
+        player,
+        permanent: food,
+        ability_index,
+    };
+    let actions = &game.action_space().unwrap().actions;
+    assert!(!actions.contains(&activate(0)));
+    assert!(actions.contains(&activate(1)));
+    assert!(actions.contains(&activate(2)));
+    step_action(&mut game, activate(2)).unwrap();
+    assert_eq!(game.pooled_mana(player), Mana::default());
+    assert!(!game.state.permanents[mountain].as_ref().unwrap().tapped);
+    assert!(
+        matches!(game.state.stack_objects.last(), Some(StackObject::ActivatedAbility(a)) if a.ability_index == 2 && a.source_object == game.permanent_object(food).unwrap())
+    );
+
+    game.state.exile_links.pop();
+    let actions = game.priority_actions(player, false);
+    assert!(!actions.contains(&activate(2)));
+    assert!(actions.contains(&activate(1)));
+    game.produce_mana(player, &ManaCost::parse("R")).unwrap();
+    assert!(game.state.permanents[mountain].as_ref().unwrap().tapped);
+    assert_eq!(game.pooled_mana(player), Mana::parse("R"));
+}
+
+#[test]
 fn coupled_exact_batch_keeps_the_completing_tap_order() {
     let player = PlayerId(0);
     let mut game = payment_game(351, [("Forest", 39), ("Mountain", 1)]);
