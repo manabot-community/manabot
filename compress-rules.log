@@ -1,0 +1,11 @@
+
+running 6 tests
+test rules::cr_citations::cr_citations_read_lists_ranges_and_wrapped_comments ... ok
+test rules::cr_citations::cr_citations_reject_a_rule_that_moved ... ok
+test rules::cr_citations::cr_citations_are_valid ... ok
+test rules::mechanic_rulings_ledger::mechanic_rulings_reject_unknown_fields ... ok
+test rules::mechanic_rulings_ledger::mechanic_rulings_ledger_is_valid ... ok
+test rules::oracle_rulings_ledger::oracle_rulings_ledger_is_valid ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 550 filtered out; finished in 2.07s
+

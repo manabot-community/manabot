@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept &amp; Card Review — OTJ 7 (cccb11, Pass 1)</title>
+<title>Concept &amp; Card Review — OTJ 7 (cccb11, Pass 2)</title>
 <style>
 /* Written by scripts/theme_catalogue.py from Loopflow Light and Loopflow Dark. Do not edit.
  * Override individual properties in .lf/theme.css. */
@@ -1152,48 +1152,103 @@ button.lf-mark-number {
 <body>
 <main class="lf-page">
 <header>
-  <h1>Concept &amp; Card Review — OTJ 7 (<code>cccb11</code>, Pass 1)</h1>
+  <h1>Concept &amp; Card Review — OTJ 7 (<code>cccb11</code>, Pass 2)</h1>
   <p>
     <strong>Area &amp; setup:</strong> 28 assigned <em>Outlaws of Thunder Junction</em> creatures (part 3 of 5; 27 authored in
-    <code>managym/cards/data/otj.json</code>, 1 blocked on cross-engine turn scheduling: Obeka, Splitter of Seconds) plus two
-    shared engine extensions (<code>CastWindow.if_cast</code> and <code>ReplacementEffect::ExileOnResolve.plotted</code>),
-    serving single-authority rules execution for local Academy play and graph-policy training on <code>mini-heart</code>
-    (serialized native locks, <code>CARGO_BUILD_JOBS=1</code>).
+    <code>managym/cards/data/otj.json</code>, 1 blocked on cross-engine turn scheduling: Obeka, Splitter of Seconds) plus three
+    shared engine changes (<code>CastWindow.after_cast</code>, <code>ReplacementEffect::ExileOnResolve.plotted</code>, and
+    <code>EffectValue::SpellsCastThisTurn.who: PlayerSelector</code>), serving single-authority rules execution for local Academy
+    play and graph-policy training on <code>mini-heart</code> (serialized native locks, <code>CARGO_BUILD_JOBS=1</code>).
   </p>
 </header>
 
 <section>
+  <h2>Review targets (from Pass 1 — all met at <code>d181edfe7</code>)</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Target</th>
+        <th>Status</th>
+        <th>Evidence at <code>d181edfe7</code></th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>1. Rename <code>CastWindow.if_cast</code> -&gt; <code>after_cast</code> &amp; project through every active consumer</td>
+        <td><strong>Met</strong></td>
+        <td>
+          Renamed across <code>ability.rs</code>, <code>decision.rs</code>, <code>resolution.rs</code>,
+          <code>interchangeable.rs</code>, <code>ability_description.rs</code>, <code>definitions.rs</code>, and
+          <code>otj.kaervek_the_punisher</code> (<code>"after_cast"</code> verified absent from <code>token_renames.rs</code>).
+          <code>Decision::instructions()</code> yields <code>(Accepted, &amp;offer.after_cast)</code> as branch 1;
+          <code>policy_input/choices.rs</code> appends <code>TextTerm::AfterCast</code> to cast offers only;
+          <code>observability.rs</code> includes a <code>CastWindow</code> witness; and
+          <code>policy_input::tests::cast_window_after_cast_projects_onto_the_cast_offer_only</code> passes under both
+          <code>card_frames</code> layouts (<code>false</code> and <code>true</code>).
+        </td>
+      </tr>
+      <tr>
+        <td>2. Unify <code>SpellsCastThisTurn.who</code> to <code>PlayerSelector</code> &amp; collapse <code>otj.magebane_lizard</code></td>
+        <td><strong>Met</strong></td>
+        <td>
+          <code>EffectValue::SpellsCastThisTurn.who</code> now uses <code>PlayerSelector</code> (matching
+          <code>DamageSourcesThisTurn</code>), with updated <code>context_reads()</code>, <code>needs()</code>,
+          <code>value.rs</code>, <code>layers.rs</code>, <code>resolution.rs</code>, <code>statics.rs</code>, and
+          <code>ability_description.rs</code>. <code>otj.magebane_lizard</code> is now one
+          <code>Casts { who: AnyPlayer, predicate: noncreature }</code> trigger reading <code>TriggeringPlayer</code>.
+        </td>
+      </tr>
+      <tr>
+        <td>3. Close missing/weak external-engine &amp; Oracle ruling witnesses in <code>otj.rs</code></td>
+        <td><strong>Met</strong></td>
+        <td>
+          Added Lilah plotted sorcery-only timing + CR 616.1 <code>Rest in Peace</code> ordering (both orders verified), Kambal
+          counters-not-copied + <code>Lingering Souls</code> multi-token batch &amp; single drain, Kaervek XMage Adventure-side
+          from exile + CR 111.12 creature-copy token + zero-target decline, Laughing Jasper Flint off-color colorless mana cast
+          entering as Mercenary + exiled land unplayable, Lazav EOT revert / once-each-turn / noncreature no-copy (debug
+          <code>println!</code>s removed), and Kellan cast-from-hand negative.
+        </td>
+      </tr>
+      <tr>
+        <td>4. Hygiene &amp; complete card-batch handoff checks</td>
+        <td><strong>Met</strong></td>
+        <td>
+          <code>cargo fmt --all -- --check</code> exits 0; accidental <code>colossal_rattlewurm_fetches_a_desert_from_the_graveyard</code>
+          edit reverted; extension rebuilt under both locks; full Rust &amp; Python handoff results recorded at
+          <code>d181edfe7</code> in <code>.lf/scratch/plan.md</code> and cross-verified below.
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
   <h2>Domain vs. code concepts</h2>
   <p>
-    Twenty-five of the 27 authored cards compose cleanly from existing primitives with exact Scryfall Oracle text and P/T matches,
-    and <code>ReplacementEffect::ExileOnResolve.plotted</code> reuses Feather/Goliath Daydreamer's single CR 608.2n / 614.1a
-    owner cleanly through <code>ZoneEntry.exile_plotted</code> into <code>Game::become_plotted</code> (preserving CR 616.1
-    competing-replacement order). Two conceptual mismatches and one batch of weak/missing witnesses block advancing:
+    Domain concepts and code representations now align cleanly across all 27 authored cards and the three shared engine changes:
   </p>
-  <ol>
+  <ul>
     <li>
-      <strong><code>CastWindow.if_cast</code> drops its follow-up from active consumers and reuses a retired token name</strong>
-      (<em>this work</em>). At Kaervek's <code>CastDuringResolution</code> decision, neither <code>Decision::instructions()</code>
-      nor <code>policy_input::choices</code> projects <code>offer.if_cast</code>, so Observation, Experience, Academy,
-      <code>text_observation</code>, and <code>PolicyInput</code> cannot tell that casting Kaervek's copy costs 2 life while
-      declining does not. Meanwhile <code>(Field, "if_cast", None)</code> is already retired in
-      <code>managym/src/cards/token_renames.rs</code>, violating <code>manabot/AGENTS.md</code>'s no-reuse rule for checkpoint binding.
+      <strong>Resolution-cast follow-ups (CR 608.2g, 601.2i):</strong> <code>CastWindow.after_cast</code> /
+      <code>CastOffer.after_cast</code> + <code>cast_any</code> mirror <code>if_none_cast</code> cleanly, flow through
+      <code>Decision::instructions()</code> into <code>effect_execution.rs</code> (Observation, Experience,
+      <code>text_observation</code>, Academy) and <code>policy_input/execution.rs</code>, and project onto cast offers only via
+      <code>TextTerm::AfterCast</code> in <code>policy_input/choices.rs</code>. Zero impact on existing cards, digests, or
+      pinned pilot inputs.
     </li>
     <li>
-      <strong><code>otj.magebane_lizard</code> splits one CR 603.2 trigger into two per-actor triggers</strong>
-      (<em>this work</em>). Because <code>EffectValue::SpellsCastThisTurn.who</code> is typed <code>Actor</code> instead of
-      <code>PlayerSelector</code> (unlike <code>DamageSourcesThisTurn { who: PlayerSelector }</code> right above it),
-      Magebane Lizard duplicates its single <em>"Whenever a player casts a noncreature spell"</em> trigger into separate
-      <code>You</code> and <code>Opponent</code> abilities.
+      <strong>Resolved-spell exile-and-plot replacement (CR 608.2n, 614.1a, 616.1, 702.170a):</strong>
+      <code>ReplacementEffect::ExileOnResolve.plotted</code> extends the single existing resolved-spell exile owner (shared with
+      Feather and Goliath Daydreamer) through <code>ZoneEntry.exile_plotted</code> into <code>Game::become_plotted</code>,
+      preserving CR 616.1 competing replacement ordering (proven against <code>Rest in Peace</code>).
     </li>
     <li>
-      <strong>Missing external-engine / Oracle witnesses, a dirtied unrelated test, and a formatting break</strong>
-      (<em>this work</em>). <code>cargo fmt --check</code> fails on <code>managym/state/src/ability.rs</code>;
-      <code>colossal_rattlewurm_fetches_a_desert_from_the_graveyard</code> has a leftover dead <code>if</code> wrapper and
-      <code>lazav_exiles_from_a_graveyard_and_becomes_a_copy</code> leaves debug <code>println!</code>s; and Lilah, Kambal,
-      Kaervek, Jasper, Lazav, and Kellan miss key positive/negative/XMage/CR 616.1 witnesses.
+      <strong>Per-player spell count (CR 601.2i, 603.2):</strong> widening <code>EffectValue::SpellsCastThisTurn.who</code> from
+      <code>Actor</code> to <code>PlayerSelector</code> closes the trigger-duplication split on <code>otj.magebane_lizard</code>
+      and brings it in line with <code>DamageSourcesThisTurn</code> without changing wire encoding for existing
+      <code>"who": "You"</code> callers.
     </li>
-  </ol>
+  </ul>
 </section>
 
 <section>
@@ -1209,14 +1264,12 @@ button.lf-mark-number {
     </thead>
     <tbody>
       <tr>
-        <td><code>CastWindow.if_cast</code> / <code>CastOffer.if_cast</code></td>
+        <td><code>CastWindow.after_cast</code> / <code>CastOffer.after_cast</code> &amp; <code>TextTerm::AfterCast</code></td>
         <td>CR 608.2g, 601.2i ("If you do")</td>
-        <td><strong>Rename &amp; project</strong> (<em>this work</em>)</td>
+        <td><strong>Keep</strong></td>
         <td>
-          Distinct behavior from <code>if_none_cast</code> and needed for resolution-cast follow-ups, but <code>"if_cast"</code>
-          collides with retired <code>(Field, "if_cast", None)</code> in <code>token_renames.rs:1040</code>. Rename to a fresh
-          field (e.g. <code>after_cast</code>) and project through <code>Decision::instructions()</code>,
-          <code>policy_input::choices</code>, and <code>observability.rs</code>.
+          Fresh field name (no collision with retired <code>if_cast</code> in <code>token_renames.rs</code>), distinct behavior
+          from <code>if_none_cast</code>, omit-when-empty on wire, and projected through every active consumer.
         </td>
       </tr>
       <tr>
@@ -1230,18 +1283,17 @@ button.lf-mark-number {
         <td>CR 608.2n, 614.1a, 702.170a</td>
         <td><strong>Keep</strong></td>
         <td>
-          Extends the single CR 608.2n resolved-spell exile owner (shared with Feather and Goliath Daydreamer) without creating a
-          parallel replacement variant; preserves CR 616.1 replacement ordering and omits cleanly on wire when false.
+          Extends the single CR 608.2n resolved-spell exile owner without creating a parallel replacement variant; preserves
+          CR 616.1 ordering and omits on wire when false.
         </td>
       </tr>
       <tr>
-        <td>Two triggers on <code>otj.magebane_lizard</code></td>
-        <td>CR 603.2 (single trigger)</td>
-        <td><strong>Delete split</strong> (<em>this work</em>)</td>
+        <td><code>EffectValue::SpellsCastThisTurn.who: PlayerSelector</code></td>
+        <td>CR 601.2i, 603.2</td>
+        <td><strong>Keep</strong></td>
         <td>
-          Artifact of <code>SpellsCastThisTurn.who: Actor</code>. Widen <code>SpellsCastThisTurn.who</code> to
-          <code>PlayerSelector</code> (matching <code>DamageSourcesThisTurn</code>) so Magebane Lizard is one
-          <code>who: AnyPlayer</code> trigger reading <code>TriggeringPlayer</code>.
+          Matches <code>DamageSourcesThisTurn.who</code>, supports <code>TriggeringPlayer</code>, and eliminated the two-trigger
+          split on <code>otj.magebane_lizard</code>.
         </td>
       </tr>
       <tr>
@@ -1250,8 +1302,7 @@ button.lf-mark-number {
         <td><strong>Blocked / separate outcome</strong></td>
         <td>
           Properly recorded as <code>blocked_on=turn-scheduling:TurnState.additional_phases</code> in
-          <code>.lf/scratch/batch.tsv</code> per <code>card-batch.md</code> step 3 (cross-engine turn scheduler + experience/schema
-          refactor). Keep blocked; do not add a partial hack here.
+          <code>.lf/scratch/batch.tsv</code> (cross-engine turn scheduler + experience/schema/observation/Academy refactor).
         </td>
       </tr>
     </tbody>
@@ -1259,116 +1310,80 @@ button.lf-mark-number {
 </section>
 
 <section>
-  <h2>Biggest mismatch &amp; recommendation</h2>
+  <h2>Pass 1 -&gt; Pass 2 resolution</h2>
   <p>
-    <strong>Mismatch 1 — Unprojected <code>CastWindow.if_cast</code> + retired token reuse:</strong>
-    <code>CastWindow.if_cast</code> reuses a retired field name in <code>token_renames.rs</code> and stops at
-    <code>close_cast_window</code>, leaving <code>Decision::instructions()</code> and <code>policy_input::choices</code> blind to
-    Kaervek's 2-life penalty at decision time.
+    Both conceptual mismatches flagged in Pass 1 are closed at <code>d181edfe7</code>:
+    <code>CastWindow.after_cast</code> now projects cleanly across <code>Decision::instructions()</code> and
+    <code>policy_input::choices</code>, and <code>otj.magebane_lizard</code> uses one trigger over
+    <code>SpellsCastThisTurn { who: TriggeringPlayer }</code>.
   </p>
 
   <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-      <h4>Current branch (retired name + omitted from Decision/PolicyInput)</h4>
-      <div class="lf-codeblock" data-path="managym/state/src/ability.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/state/src/ability.rs</span><span class="lf-codeblock-range">:5428-5438</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -5428,6 +5428,10 @@ pub struct CastWindow {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5428" data-line="5428"><td class="lf-ln lf-ln-old">5428</td><td class="lf-ln lf-ln-new">5428</td><td class="lf-sign"> </td><td>    /// (&quot;If you don&#39;t [cast it], ...&quot;).</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5429" data-line="5429"><td class="lf-ln lf-ln-old">5429</td><td class="lf-ln lf-ln-new">5429</td><td class="lf-sign"> </td><td>    #[serde(skip_serializing_if = &quot;Vec::is_empty&quot;)]</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5430" data-line="5430"><td class="lf-ln lf-ln-old">5430</td><td class="lf-ln lf-ln-new">5430</td><td class="lf-sign"> </td><td>    pub if_none_cast: Vec&lt;Effect&gt;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="5431"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5431</td><td class="lf-sign">+</td><td>    /// Instructions that run once the window closes after a spell was cast</td></tr>
-<tr class="lf-add lf-code-row" data-line="5432"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5432</td><td class="lf-sign">+</td><td>    /// (&quot;If you do&quot;, CR 608.2g, 601.2i).</td></tr>
-<tr class="lf-add lf-code-row" data-line="5433"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5433</td><td class="lf-sign">+</td><td>    #[serde(default, skip_serializing_if = &quot;Vec::is_empty&quot;)]</td></tr>
-<tr class="lf-add lf-code-row" data-line="5434"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5434</td><td class="lf-sign">+</td><td>    pub if_cast: Vec&lt;Effect&gt;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5431" data-line="5435"><td class="lf-ln lf-ln-old">5431</td><td class="lf-ln lf-ln-new">5435</td><td class="lf-sign"> </td><td>    /// &quot;Mana of any type can be spent to cast that spell&quot; (CR 609.4b).</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5432" data-line="5436"><td class="lf-ln lf-ln-old">5432</td><td class="lf-ln lf-ln-new">5436</td><td class="lf-sign"> </td><td>    #[serde(skip_serializing_if = &quot;Option::is_none&quot;)]</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5433" data-line="5437"><td class="lf-ln lf-ln-old">5433</td><td class="lf-ln lf-ln-new">5437</td><td class="lf-sign"> </td><td>    pub spending: Option&lt;ManaSpending&gt;,</td></tr>
-</tbody></table></div></div>
-      <div class="lf-codeblock" data-path="managym/src/cards/token_renames.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/cards/token_renames.rs</span><span class="lf-codeblock-range">:1038-1046</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1038"><td class="lf-ln lf-ln-single">1038</td><td>    (Field, &quot;abilities&quot;, None),</td></tr>
-<tr class="lf-code-row" data-line="1039"><td class="lf-ln lf-ln-single">1039</td><td>    (Field, &quot;controller_only&quot;, None),</td></tr>
-<tr class="lf-code-row" data-line="1040"><td class="lf-ln lf-ln-single">1040</td><td>    (Field, &quot;if_cast&quot;, None),</td></tr>
-<tr class="lf-code-row" data-line="1041"><td class="lf-ln lf-ln-single">1041</td><td>    (Field, &quot;recipient_by&quot;, None),</td></tr>
-<tr class="lf-code-row" data-line="1042"><td class="lf-ln lf-ln-single">1042</td><td>    (Field, &quot;opponent_picks&quot;, None),</td></tr>
-<tr class="lf-code-row" data-line="1043"><td class="lf-ln lf-ln-single">1043</td><td>    (Field, &quot;picks&quot;, None),</td></tr>
-<tr class="lf-code-row" data-line="1044"><td class="lf-ln lf-ln-single">1044</td><td>    (Field, &quot;restricted&quot;, None),</td></tr>
-<tr class="lf-code-row" data-line="1045"><td class="lf-ln lf-ln-single">1045</td><td>    (Field, &quot;spells&quot;, None),</td></tr>
-<tr class="lf-code-row" data-line="1046"><td class="lf-ln lf-ln-single">1046</td><td>    (Variant, &quot;Effect::EachPlayerSacrificesCreatures&quot;, None),</td></tr>
-</tbody></table></div></div>
-      <div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/decision.rs</span><span class="lf-codeblock-range">:2144-2152</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="2144"><td class="lf-ln lf-ln-single">2144</td><td>                    SpendCompletion::Resolution(progress) =&gt; (Paid, &amp;progress.if_paid),</td></tr>
-<tr class="lf-code-row" data-line="2145"><td class="lf-ln lf-ln-single">2145</td><td>                    _ =&gt; return None,</td></tr>
-<tr class="lf-code-row" data-line="2146"><td class="lf-ln lf-ln-single">2146</td><td>                },</td></tr>
-<tr class="lf-code-row" data-line="2147"><td class="lf-ln lf-ln-single">2147</td><td>                (Self::CastDuringResolution { offer, .. }, 0) =&gt; (Declined, &amp;offer.if_none_cast),</td></tr>
-<tr class="lf-code-row" data-line="2148"><td class="lf-ln lf-ln-single">2148</td><td>                (Self::ChooseOption { options, .. }, index) =&gt; (Mode(index), options.get(index)?),</td></tr>
-<tr class="lf-code-row" data-line="2149"><td class="lf-ln lf-ln-single">2149</td><td>                _ =&gt; return None,</td></tr>
-<tr class="lf-code-row" data-line="2150"><td class="lf-ln lf-ln-single">2150</td><td>            };</td></tr>
-<tr class="lf-code-row" data-line="2151"><td class="lf-ln lf-ln-single">2151</td><td>            Some(branch)</td></tr>
-<tr class="lf-code-row" data-line="2152"><td class="lf-ln lf-ln-single">2152</td><td>        })</td></tr>
-</tbody></table></div></div>
-      <div class="lf-codeblock" data-path="managym/src/policy_input/choices.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/policy_input/choices.rs</span><span class="lf-codeblock-range">:575-592</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="575"><td class="lf-ln lf-ln-single">575</td><td>            }</td></tr>
-<tr class="lf-code-row" data-line="576"><td class="lf-ln lf-ln-single">576</td><td>        };</td></tr>
-<tr class="lf-code-row" data-line="577"><td class="lf-ln lf-ln-single">577</td><td>        if !offer.if_none_cast.is_empty() {</td></tr>
-<tr class="lf-code-row" data-line="578"><td class="lf-ln lf-ln-single">578</td><td>            decline.extend(effect_program(&amp;offer.if_none_cast)?);</td></tr>
-<tr class="lf-code-row" data-line="579"><td class="lf-ln lf-ln-single">579</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="580"><td class="lf-ln lf-ln-single">580</td><td>        let decline = literal(Some(TextTerm::Decline.word()), decline);</td></tr>
-<tr class="lf-code-row" data-line="581"><td class="lf-ln lf-ln-single">581</td><td>        let game = self.view.game;</td></tr>
-<tr class="lf-code-row" data-line="582"><td class="lf-ln lf-ln-single">582</td><td>        self.offers(actions, |view, action| match action {</td></tr>
-<tr class="lf-code-row" data-line="583"><td class="lf-ln lf-ln-single">583</td><td>            Action::SelectCard { object, .. } | Action::CastSpell { object, .. } =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="584"><td class="lf-ln lf-ln-single">584</td><td>                let player = action.player();</td></tr>
-<tr class="lf-code-row" data-line="585"><td class="lf-ln lf-ln-single">585</td><td>                let profile = action.spell_profile();</td></tr>
-<tr class="lf-code-row" data-line="586"><td class="lf-ln lf-ln-single">586</td><td>                let cast = offer</td></tr>
-<tr class="lf-code-row" data-line="587"><td class="lf-ln lf-ln-single">587</td><td>                    .cast_choices(&amp;game.state[*object], profile)</td></tr>
-<tr class="lf-code-row" data-line="588"><td class="lf-ln lf-ln-single">588</td><td>                    .ok_or_else(|| unsupported(action))?;</td></tr>
-<tr class="lf-code-row" data-line="589"><td class="lf-ln lf-ln-single">589</td><td>                let free = cast.alternative == Some(crate::flow::game::CastAlternative::Free);</td></tr>
-<tr class="lf-code-row" data-line="590"><td class="lf-ln lf-ln-single">590</td><td>                let role = if free {</td></tr>
-<tr class="lf-code-row" data-line="591"><td class="lf-ln lf-ln-single">591</td><td>                    Some(TextTerm::Free.word())</td></tr>
-<tr class="lf-code-row" data-line="592"><td class="lf-ln lf-ln-single">592</td><td>                } else {</td></tr>
-</tbody></table></div></div>
+      <h4>Pass 1 (at <code>c3f651ca7</code>)</h4>
+      <pre><code>// Retired token name + unprojected follow-up
+pub if_cast: Vec&lt;Effect&gt;,          // collided with token_renames.rs:1040
+// Decision::instructions() omitted branch 1
+// policy_input/choices.rs omitted cast-offer follow-up
+
+// Magebane Lizard split into 2 triggers (who: You / who: Opponent)
+SpellsCastThisTurn { who: Actor, .. }</code></pre>
     
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-      <h4>Recommended (fresh field name + full consumer projection)</h4>
-      <pre><code>// managym/state/src/ability.rs (CastWindow)
-#[serde(default, skip_serializing_if = "Vec::is_empty")]
-pub after_cast: Vec&lt;Effect&gt;,
-
-// managym/src/flow/decision.rs (Decision::instructions)
-(Self::CastDuringResolution { offer, .. }, 0) =&gt; (Declined, &amp;offer.if_none_cast),
-(Self::CastDuringResolution { offer, .. }, 1) =&gt; (Accepted, &amp;offer.after_cast),
-
-// managym/src/policy_input/choices.rs (CastDuringResolution offer)
-// Symmetric with decline + if_none_cast: when !offer.after_cast.is_empty()
-// &amp;&amp; !offer.cast_any, append effect_program(&amp;offer.after_cast)? to each cast
-// offer so the policy scores the 2-life follow-up against declining.</code></pre>
-    
-  </div>
-</div>
-
-
-  <p>
-    <strong>Mismatch 2 — Two-trigger split on Magebane Lizard:</strong>
-    <code>DamageSourcesThisTurn</code> right above <code>SpellsCastThisTurn</code> already uses <code>PlayerSelector</code>.
-    Widening <code>SpellsCastThisTurn.who</code> eliminates the two-trigger duplication in one local change (only two existing
-    catalog cards reference <code>SpellsCastThisTurn</code>, both with <code>"who": "You"</code>).
-  </p>
-
-  <div class="lf-before-after">
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">Before</div>
-    
-      <h4>Current branch (two separate triggers for one CR 603.2 ability)</h4>
-      <div class="lf-codeblock" data-path="managym/state/src/ability.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/state/src/ability.rs</span><span class="lf-codeblock-range">:3929-3943</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="3929"><td class="lf-ln lf-ln-single">3929</td><td>    /// (CR 400.7) and counts again.</td></tr>
-<tr class="lf-code-row" data-line="3930"><td class="lf-ln lf-ln-single">3930</td><td>    DamageSourcesThisTurn { who: PlayerSelector },</td></tr>
+      <h4>Pass 2 (at <code>d181edfe7</code>)</h4>
+      <div class="lf-codeblock" data-path="managym/state/src/ability.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/state/src/ability.rs</span><span class="lf-codeblock-range">:5428-5438</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="5428"><td class="lf-ln lf-ln-single">5428</td><td>    /// (&quot;If you don&#39;t [cast it], ...&quot;).</td></tr>
+<tr class="lf-code-row" data-line="5429"><td class="lf-ln lf-ln-single">5429</td><td>    #[serde(skip_serializing_if = &quot;Vec::is_empty&quot;)]</td></tr>
+<tr class="lf-code-row" data-line="5430"><td class="lf-ln lf-ln-single">5430</td><td>    pub if_none_cast: Vec&lt;Effect&gt;,</td></tr>
+<tr class="lf-code-row" data-line="5431"><td class="lf-ln lf-ln-single">5431</td><td>    /// Instructions that run once the window closes after a spell was cast</td></tr>
+<tr class="lf-code-row" data-line="5432"><td class="lf-ln lf-ln-single">5432</td><td>    /// (&quot;If you do&quot;, CR 608.2g, 601.2i).</td></tr>
+<tr class="lf-code-row" data-line="5433"><td class="lf-ln lf-ln-single">5433</td><td>    #[serde(default, skip_serializing_if = &quot;Vec::is_empty&quot;)]</td></tr>
+<tr class="lf-code-row" data-line="5434"><td class="lf-ln lf-ln-single">5434</td><td>    pub after_cast: Vec&lt;Effect&gt;,</td></tr>
+<tr class="lf-code-row" data-line="5435"><td class="lf-ln lf-ln-single">5435</td><td>    /// &quot;Mana of any type can be spent to cast that spell&quot; (CR 609.4b).</td></tr>
+<tr class="lf-code-row" data-line="5436"><td class="lf-ln lf-ln-single">5436</td><td>    #[serde(skip_serializing_if = &quot;Option::is_none&quot;)]</td></tr>
+<tr class="lf-code-row" data-line="5437"><td class="lf-ln lf-ln-single">5437</td><td>    pub spending: Option&lt;ManaSpending&gt;,</td></tr>
+<tr class="lf-code-row" data-line="5438"><td class="lf-ln lf-ln-single">5438</td><td>    /// Land cards offered may be played instead (CR 305.2): only by their</td></tr>
+</tbody></table></div></div>
+      <div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/decision.rs</span><span class="lf-codeblock-range">:2144-2156</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="2144"><td class="lf-ln lf-ln-single">2144</td><td>                    SpendCompletion::Resolution(progress) =&gt; (Paid, &amp;progress.if_paid),</td></tr>
+<tr class="lf-code-row" data-line="2145"><td class="lf-ln lf-ln-single">2145</td><td>                    _ =&gt; return None,</td></tr>
+<tr class="lf-code-row" data-line="2146"><td class="lf-ln lf-ln-single">2146</td><td>                },</td></tr>
+<tr class="lf-code-row" data-line="2147"><td class="lf-ln lf-ln-single">2147</td><td>                (Self::CastDuringResolution { offer, .. }, 0) =&gt; (Declined, &amp;offer.if_none_cast),</td></tr>
+<tr class="lf-code-row" data-line="2148"><td class="lf-ln lf-ln-single">2148</td><td>                (Self::CastDuringResolution { offer, .. }, 1)</td></tr>
+<tr class="lf-code-row" data-line="2149"><td class="lf-ln lf-ln-single">2149</td><td>                    if !offer.cast_any &amp;&amp; !offer.after_cast.is_empty() =&gt;</td></tr>
+<tr class="lf-code-row" data-line="2150"><td class="lf-ln lf-ln-single">2150</td><td>                {</td></tr>
+<tr class="lf-code-row" data-line="2151"><td class="lf-ln lf-ln-single">2151</td><td>                    (Accepted, &amp;offer.after_cast)</td></tr>
+<tr class="lf-code-row" data-line="2152"><td class="lf-ln lf-ln-single">2152</td><td>                }</td></tr>
+<tr class="lf-code-row" data-line="2153"><td class="lf-ln lf-ln-single">2153</td><td>                (Self::ChooseOption { options, .. }, index) =&gt; (Mode(index), options.get(index)?),</td></tr>
+<tr class="lf-code-row" data-line="2154"><td class="lf-ln lf-ln-single">2154</td><td>                _ =&gt; return None,</td></tr>
+<tr class="lf-code-row" data-line="2155"><td class="lf-ln lf-ln-single">2155</td><td>            };</td></tr>
+<tr class="lf-code-row" data-line="2156"><td class="lf-ln lf-ln-single">2156</td><td>            Some(branch)</td></tr>
+</tbody></table></div></div>
+      <div class="lf-codeblock" data-path="managym/src/policy_input/choices.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/policy_input/choices.rs</span><span class="lf-codeblock-range">:612-624</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="612"><td class="lf-ln lf-ln-single">612</td><td>                        literal(Some(TextTerm::PayCost.word()), pips(&amp;cost)?),</td></tr>
+<tr class="lf-code-row" data-line="613"><td class="lf-ln lf-ln-single">613</td><td>                    );</td></tr>
+<tr class="lf-code-row" data-line="614"><td class="lf-ln lf-ln-single">614</td><td>                }</td></tr>
+<tr class="lf-code-row" data-line="615"><td class="lf-ln lf-ln-single">615</td><td>                if !offer.after_cast.is_empty() &amp;&amp; !offer.cast_any {</td></tr>
+<tr class="lf-code-row" data-line="616"><td class="lf-ln lf-ln-single">616</td><td>                    append_term(</td></tr>
+<tr class="lf-code-row" data-line="617"><td class="lf-ln lf-ln-single">617</td><td>                        &amp;mut operands,</td></tr>
+<tr class="lf-code-row" data-line="618"><td class="lf-ln lf-ln-single">618</td><td>                        literal(</td></tr>
+<tr class="lf-code-row" data-line="619"><td class="lf-ln lf-ln-single">619</td><td>                            Some(TextTerm::AfterCast.word()),</td></tr>
+<tr class="lf-code-row" data-line="620"><td class="lf-ln lf-ln-single">620</td><td>                            effect_program(&amp;offer.after_cast)?,</td></tr>
+<tr class="lf-code-row" data-line="621"><td class="lf-ln lf-ln-single">621</td><td>                        ),</td></tr>
+<tr class="lf-code-row" data-line="622"><td class="lf-ln lf-ln-single">622</td><td>                    );</td></tr>
+<tr class="lf-code-row" data-line="623"><td class="lf-ln lf-ln-single">623</td><td>                }</td></tr>
+<tr class="lf-code-row" data-line="624"><td class="lf-ln lf-ln-single">624</td><td>                if cast.leave_stack == LeaveStack::ExileInsteadOfGraveyard {</td></tr>
+</tbody></table></div></div>
+      <div class="lf-codeblock" data-path="managym/state/src/ability.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/state/src/ability.rs</span><span class="lf-codeblock-range">:3931-3942</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
 <tr class="lf-code-row" data-line="3931"><td class="lf-ln lf-ln-single">3931</td><td>    /// Matching spells `who` cast this turn, read as cast (CR 601.2i); copies</td></tr>
 <tr class="lf-code-row" data-line="3932"><td class="lf-ln lf-ln-single">3932</td><td>    /// are never cast (CR 707.10).</td></tr>
 <tr class="lf-code-row" data-line="3933"><td class="lf-ln lf-ln-single">3933</td><td>    SpellsCastThisTurn {</td></tr>
-<tr class="lf-code-row" data-line="3934"><td class="lf-ln lf-ln-single">3934</td><td>        who: Actor,</td></tr>
+<tr class="lf-code-row" data-line="3934"><td class="lf-ln lf-ln-single">3934</td><td>        who: PlayerSelector,</td></tr>
 <tr class="lf-code-row" data-line="3935"><td class="lf-ln lf-ln-single">3935</td><td>        #[author(default = Box::&lt;CardPredicate&gt;::default())]</td></tr>
 <tr class="lf-code-row" data-line="3936"><td class="lf-ln lf-ln-single">3936</td><td>        predicate: Box&lt;CardPredicate&gt;,</td></tr>
 <tr class="lf-code-row" data-line="3937"><td class="lf-ln lf-ln-single">3937</td><td>        /// &quot;other spells&quot;: the ability&#39;s source spell is not counted</td></tr>
@@ -1377,87 +1392,7 @@ pub after_cast: Vec&lt;Effect&gt;,
 <tr class="lf-code-row" data-line="3940"><td class="lf-ln lf-ln-single">3940</td><td>        #[serde(default, skip_serializing_if = &quot;std::ops::Not::not&quot;)]</td></tr>
 <tr class="lf-code-row" data-line="3941"><td class="lf-ln lf-ln-single">3941</td><td>        another: bool,</td></tr>
 <tr class="lf-code-row" data-line="3942"><td class="lf-ln lf-ln-single">3942</td><td>    },</td></tr>
-<tr class="lf-code-row" data-line="3943"><td class="lf-ln lf-ln-single">3943</td><td>}</td></tr>
 </tbody></table></div></div>
-      <div class="lf-codeblock" data-path="managym/cards/data/otj.json"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/cards/data/otj.json</span><span class="lf-codeblock-range">:5504-5546</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -4971,6 +5492,59 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="5504"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5504</td><td class="lf-sign">+</td><td>    &quot;abilities&quot;: [</td></tr>
-<tr class="lf-add lf-code-row" data-line="5505"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5505</td><td class="lf-sign">+</td><td>      {</td></tr>
-<tr class="lf-add lf-code-row" data-line="5506"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5506</td><td class="lf-sign">+</td><td>        &quot;Triggered&quot;: {</td></tr>
-<tr class="lf-add lf-code-row" data-line="5507"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5507</td><td class="lf-sign">+</td><td>          &quot;condition&quot;: {</td></tr>
-<tr class="lf-add lf-code-row" data-line="5508"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5508</td><td class="lf-sign">+</td><td>            &quot;when&quot;: &quot;Casts&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="5509"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5509</td><td class="lf-sign">+</td><td>            &quot;who&quot;: &quot;You&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="5510"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5510</td><td class="lf-sign">+</td><td>            &quot;predicate&quot;: {&quot;none_of&quot;: [{&quot;card_type&quot;: &quot;Creature&quot;}]}</td></tr>
-<tr class="lf-add lf-code-row" data-line="5511"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5511</td><td class="lf-sign">+</td><td>          },</td></tr>
-<tr class="lf-add lf-code-row" data-line="5512"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5512</td><td class="lf-sign">+</td><td>          &quot;program&quot;: [</td></tr>
-<tr class="lf-add lf-code-row" data-line="5513"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5513</td><td class="lf-sign">+</td><td>            {</td></tr>
-<tr class="lf-add lf-code-row" data-line="5514"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5514</td><td class="lf-sign">+</td><td>              &quot;effect&quot;: &quot;DealDamage&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="5515"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5515</td><td class="lf-sign">+</td><td>              &quot;amount&quot;: {</td></tr>
-<tr class="lf-add lf-code-row" data-line="5516"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5516</td><td class="lf-sign">+</td><td>                &quot;value&quot;: &quot;SpellsCastThisTurn&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="5517"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5517</td><td class="lf-sign">+</td><td>                &quot;who&quot;: &quot;You&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="5518"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5518</td><td class="lf-sign">+</td><td>                &quot;predicate&quot;: {&quot;none_of&quot;: [{&quot;card_type&quot;: &quot;Creature&quot;}]}</td></tr>
-<tr class="lf-add lf-code-row" data-line="5519"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5519</td><td class="lf-sign">+</td><td>              },</td></tr>
-<tr class="lf-add lf-code-row" data-line="5520"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5520</td><td class="lf-sign">+</td><td>              &quot;what&quot;: {&quot;Players&quot;: &quot;TriggeringPlayer&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="5521"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5521</td><td class="lf-sign">+</td><td>            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="5522"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5522</td><td class="lf-sign">+</td><td>          ]</td></tr>
-<tr class="lf-add lf-code-row" data-line="5523"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5523</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="5524"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5524</td><td class="lf-sign">+</td><td>      },</td></tr>
-<tr class="lf-add lf-code-row" data-line="5525"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5525</td><td class="lf-sign">+</td><td>      {</td></tr>
-<tr class="lf-add lf-code-row" data-line="5526"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5526</td><td class="lf-sign">+</td><td>        &quot;Triggered&quot;: {</td></tr>
-<tr class="lf-add lf-code-row" data-line="5527"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5527</td><td class="lf-sign">+</td><td>          &quot;condition&quot;: {</td></tr>
-<tr class="lf-add lf-code-row" data-line="5528"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5528</td><td class="lf-sign">+</td><td>            &quot;when&quot;: &quot;Casts&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="5529"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5529</td><td class="lf-sign">+</td><td>            &quot;who&quot;: &quot;Opponent&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="5530"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5530</td><td class="lf-sign">+</td><td>            &quot;predicate&quot;: {&quot;none_of&quot;: [{&quot;card_type&quot;: &quot;Creature&quot;}]}</td></tr>
-<tr class="lf-add lf-code-row" data-line="5531"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5531</td><td class="lf-sign">+</td><td>          },</td></tr>
-<tr class="lf-add lf-code-row" data-line="5532"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5532</td><td class="lf-sign">+</td><td>          &quot;program&quot;: [</td></tr>
-<tr class="lf-add lf-code-row" data-line="5533"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5533</td><td class="lf-sign">+</td><td>            {</td></tr>
-<tr class="lf-add lf-code-row" data-line="5534"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5534</td><td class="lf-sign">+</td><td>              &quot;effect&quot;: &quot;DealDamage&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="5535"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5535</td><td class="lf-sign">+</td><td>              &quot;amount&quot;: {</td></tr>
-<tr class="lf-add lf-code-row" data-line="5536"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5536</td><td class="lf-sign">+</td><td>                &quot;value&quot;: &quot;SpellsCastThisTurn&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="5537"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5537</td><td class="lf-sign">+</td><td>                &quot;who&quot;: &quot;Opponent&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="5538"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5538</td><td class="lf-sign">+</td><td>                &quot;predicate&quot;: {&quot;none_of&quot;: [{&quot;card_type&quot;: &quot;Creature&quot;}]}</td></tr>
-<tr class="lf-add lf-code-row" data-line="5539"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5539</td><td class="lf-sign">+</td><td>              },</td></tr>
-<tr class="lf-add lf-code-row" data-line="5540"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5540</td><td class="lf-sign">+</td><td>              &quot;what&quot;: {&quot;Players&quot;: &quot;TriggeringPlayer&quot;}</td></tr>
-<tr class="lf-add lf-code-row" data-line="5541"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5541</td><td class="lf-sign">+</td><td>            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="5542"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5542</td><td class="lf-sign">+</td><td>          ]</td></tr>
-<tr class="lf-add lf-code-row" data-line="5543"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5543</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="5544"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5544</td><td class="lf-sign">+</td><td>      }</td></tr>
-<tr class="lf-add lf-code-row" data-line="5545"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5545</td><td class="lf-sign">+</td><td>    ],</td></tr>
-<tr class="lf-add lf-code-row" data-line="5546"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5546</td><td class="lf-sign">+</td><td>    &quot;text_box&quot;: &quot;Whenever a player casts a noncreature spell, this creature deals damage to that player equal to the number of noncreature spells they&#39;ve cast this turn.&quot;</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -5517,6 +6523,69 @@</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5517" data-line="6523"><td class="lf-ln lf-ln-old">5517</td><td class="lf-ln lf-ln-new">6523</td><td class="lf-sign"> </td><td>    &quot;statics&quot;: [{&quot;Plot&quot;: &quot;{2}{G}&quot;}],</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5518" data-line="6524"><td class="lf-ln lf-ln-old">5518</td><td class="lf-ln lf-ln-new">6524</td><td class="lf-sign"> </td><td>    &quot;text_box&quot;: &quot;When this creature enters, add one mana of any color.\nWhenever another creature you control with power 4 or greater enters, draw a card.\nPlot {2}{G} (You may pay {2}{G} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)&quot;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5519" data-line="6525"><td class="lf-ln lf-ln-old">5519</td><td class="lf-ln lf-ln-new">6525</td><td class="lf-sign"> </td><td>  },</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5520" data-line="6589"><td class="lf-ln lf-ln-old">5520</td><td class="lf-ln lf-ln-new">6589</td><td class="lf-sign"> </td><td>  {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5521" data-line="6590"><td class="lf-ln lf-ln-old">5521</td><td class="lf-ln lf-ln-new">6590</td><td class="lf-sign"> </td><td>    &quot;key&quot;: &quot;otj.outlaws_fury&quot;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="5522" data-line="6591"><td class="lf-ln lf-ln-old">5522</td><td class="lf-ln lf-ln-new">6591</td><td class="lf-sign"> </td><td>    &quot;scryfall_id&quot;: &quot;f7502b9c-b759-499a-8e94-22f87f5eb142&quot;,</td></tr>
-</tbody></table></div></div>
-    
-  </div>
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">After</div>
-    
-      <h4>Recommended (one trigger reading <code>PlayerSelector::TriggeringPlayer</code>)</h4>
-      <pre><code>// managym/state/src/ability.rs
-SpellsCastThisTurn {
-    who: PlayerSelector,
-    #[author(default = Box::&lt;CardPredicate&gt;::default())]
-    predicate: Box&lt;CardPredicate&gt;,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    another: bool,
-}
-
-// managym/cards/data/otj.json (otj.magebane_lizard — single Triggered ability)
-"condition": { "when": "Casts", "who": "AnyPlayer", "predicate": {"none_of": [{"card_type": "Creature"}]} },
-"program": [{
-  "effect": "DealDamage",
-  "amount": {
-    "value": "SpellsCastThisTurn",
-    "who": "TriggeringPlayer",
-    "predicate": {"none_of": [{"card_type": "Creature"}]}
-  },
-  "what": {"Players": "TriggeringPlayer"}
-}]</code></pre>
     
   </div>
 </div>
@@ -1465,7 +1400,7 @@ SpellsCastThisTurn {
 </section>
 
 <section>
-  <h2>Cross-consumer &amp; handoff check results (at <code>c3f651ca7</code>)</h2>
+  <h2>Cross-consumer &amp; handoff check results (at <code>d181edfe7</code>)</h2>
   <table>
     <thead>
       <tr>
@@ -1477,133 +1412,91 @@ SpellsCastThisTurn {
     <tbody>
       <tr>
         <td><code>cargo fmt --manifest-path managym/Cargo.toml --all -- --check</code></td>
-        <td><strong>FAIL (exit 1)</strong></td>
-        <td>Diff at <code>managym/state/src/ability.rs:8966</code> (line length on <code>find_child_effect</code>).</td>
+        <td><strong>PASS</strong></td>
+        <td>Exit 0, clean working tree.</td>
       </tr>
       <tr>
         <td><code>coverage.py report --batch .lf/scratch/batch.tsv</code></td>
-        <td>PASS (exit 0)</td>
-        <td>27/27 unblocked ready across slices 1–3; 1 blocked (Obeka — <code>turn-scheduling:TurnState.additional_phases</code>); Problems: None.</td>
+        <td><strong>PASS</strong></td>
+        <td>27/27 unblocked admitted &amp; ready (slices 1–3); 1 blocked (Obeka — <code>turn-scheduling:TurnState.additional_phases</code>); Problems: None.</td>
       </tr>
       <tr>
         <td><code>rulings_census.py --set otj</code></td>
-        <td>PASS (exit 0)</td>
-        <td>220 OTJ cards: 894 tested, 0 ignored, 1 needs (pre-existing), 49 out-of-scope; 0 missing, 0 stale.</td>
+        <td><strong>PASS</strong></td>
+        <td>220 OTJ cards: 894 tested, 0 ignored, 1 pre-existing <code>needs</code> (Annie Joins Up), 49 out-of-scope; 0 missing, 0 stale.</td>
       </tr>
       <tr>
         <td><code>judge_qa_census.py check</code></td>
-        <td>PASS (exit 0)</td>
-        <td>70 in-scope mined; 0 missing, 0 stale.</td>
+        <td><strong>PASS</strong></td>
+        <td>70 in-scope mined (66 tested, 1 blocked, 3 out-of-scope); 0 missing, 0 stale.</td>
       </tr>
       <tr>
-        <td><code>public_api.py check</code> &amp; <code>test_public_api_contract.py</code></td>
-        <td>PASS</td>
-        <td>23 passed; <code>0.4.x</code> public API unchanged.</td>
+        <td><code>public_api.py check</code></td>
+        <td><strong>PASS</strong></td>
+        <td>Matches <code>tests/public_api.json</code> (<code>0.4.x</code> contract preserved).</td>
       </tr>
       <tr>
-        <td>Rust <code>printings::</code>, <code>catalog</code>, <code>observability</code>, <code>token_renames</code></td>
-        <td>PASS</td>
-        <td>4 printings, 68 catalog, 123 observability, 26 token_renames passed.</td>
+        <td><code>policy_input::tests::cast_window_after_cast_projects_onto_the_cast_offer_only</code></td>
+        <td><strong>PASS</strong></td>
+        <td>1 passed (0.33s), covers both <code>card_frames = false</code> and <code>true</code>.</td>
       </tr>
       <tr>
-        <td>Python infra, text_observation, model readings/pilots/resolution-casts/checkpoint-binding</td>
-        <td>PASS</td>
-        <td>108 infra/text + 7 readings/pilot + 22 admission/resolution/replacements + 36 checkpoint/catalog + 43 binding passed.</td>
+        <td>Python infra, public API contract, text observation, and model suites</td>
+        <td><strong>PASS</strong></td>
+        <td>
+          365 passed (<code>test_check_scryfall.py</code>, <code>test_card_coverage_audit.py</code>,
+          <code>test_public_api_contract.py</code>, <code>test_text_observation.py -k "not slow"</code>) + 10 passed
+          (<code>test_input_readings.py</code>, <code>test_admission.py</code>, <code>test_pinned_pilot.py</code>).
+        </td>
+      </tr>
+      <tr>
+        <td>Rust handoff suite (recorded in <code>plan.md</code> at <code>d181edfe7</code>)</td>
+        <td><strong>PASS</strong></td>
+        <td>
+          <code>catalog</code> 68, <code>printings::</code> 4, <code>observability</code> 123, <code>otj::</code> 511,
+          <code>conformance_tests</code> 6, <code>rules_tests</code> (<code>oracle_rulings</code> 1,
+          <code>mechanic_rulings</code> 2, <code>cr_citations</code> 3), <code>state_edit</code> 29,
+          <code>clippy --workspace --all-targets</code> 0 errors.
+        </td>
       </tr>
       <tr>
         <td><code>scripts/card_tests.py</code></td>
-        <td>Env gap (exit 101)</td>
-        <td><code>cargo-nextest</code> not installed on <code>mini-heart</code> (CI validates).</td>
-      </tr>
-      <tr>
-        <td><code>conformance_tests</code>, <code>rules_tests</code> (<code>oracle_rulings</code>, <code>mechanic_rulings</code>, <code>cr_citations</code>), <code>state_edit</code></td>
-        <td><strong>Owed in next pass</strong></td>
-        <td>Not recorded in <code>plan.md</code> Pass 12; blocked on shared native lock during review. Must run and record in <code>## Handoff results</code> after fixes.</td>
+        <td>Deferred to CI</td>
+        <td><code>cargo-nextest</code> is not installed on <code>mini-heart</code>.</td>
       </tr>
     </tbody>
   </table>
 </section>
 
 <section>
-  <h2>Findings &amp; review targets</h2>
+  <h2>Findings &amp; notes (non-blocking)</h2>
   <ul>
-    <li>
-      <strong>[This work] Rename <code>CastWindow.if_cast</code> -&gt; <code>after_cast</code> and project through every active consumer:</strong>
-      avoid retired <code>(Field, "if_cast", None)</code> in <code>token_renames.rs:1040</code>; yield
-      <code>(Accepted, &amp;offer.after_cast)</code> in <code>Decision::instructions()</code>; project
-      <code>offer.after_cast</code> on cast offers in <code>managym/src/policy_input/choices.rs</code>; add an
-      <code>observability.rs</code> witness and a <code>PolicyInput</code> test (both <code>card_frames</code> layouts) verifying
-      Kaervek's cast offer carries lose-2-life while decline does not.
-    </li>
-    <li>
-      <strong>[This work] Unify <code>SpellsCastThisTurn.who</code> to <code>PlayerSelector</code> and collapse <code>otj.magebane_lizard</code> to one trigger:</strong>
-      replace <code>who: Actor</code> with <code>who: PlayerSelector</code> (updating <code>context_reads</code>, <code>needs</code>,
-      <code>value.rs</code>, <code>statics.rs</code>, <code>ability_description.rs</code>) and author Magebane Lizard as a single
-      <code>Casts { who: AnyPlayer }</code> trigger.
-    </li>
-    <li>
-      <strong>[This work] Close weak/missing card &amp; ruling witnesses against XMage, Phase, and Oracle rulings:</strong>
-      <ul>
-        <li>
-          <strong>Lilah:</strong> assert the exiled multicolored instant actually <em>became plotted</em> (cannot cast same turn;
-          castable free at sorcery timing on a later turn, NOT at instant speed, and casting from exile does not re-trigger Lilah);
-          add a CR 616.1 competing replacement test with <code>Rest in Peace</code> chosen first (exiled without becoming plotted).
-        </li>
-        <li>
-          <strong>Kambal:</strong> fix ruling <code data-no-check>d53635b3aa73</code> witness so the opponent's token actually has
-          +1/+1 counters (e.g. cast a spell before <code>Outlaw Stitcher</code> so theirs is 4/4 with 2 counters while Kambal's
-          tapped copy is 2/2 with 0 counters); add XMage's multi-token simultaneous batch + single drain + once-each-turn test
-          (e.g. opponent casts <code>Lingering Souls</code> for 2 tokens -&gt; Kambal creates 2 tapped copies, drains 1 not 2, and a
-          second opponent token batch that turn does not trigger Kambal's copy ability).
-        </li>
-        <li>
-          <strong>Kaervek:</strong> add XMage's Adventure scenario (exile <code>Conceited Witch</code> or <code>Murderous Rider</code>
-          from graveyard, cast the Adventure side from exile, lose 2 life immediately, exiled copy ceases to exist), a creature copy
-          becoming a token (CR 111.12), and choosing 0 targets ("up to one").
-        </li>
-        <li>
-          <strong>Laughing Jasper Flint:</strong> test ruling <code data-no-check>7034546a4cbe</code> on an opponent-owned non-outlaw
-          creature <em>entering the battlefield under your control</em> (cast from exile via Jasper) being a Mercenary on entry, and
-          finish <code>laughing_jasper_flint_exiles_one_card_per_outlaw_and_casts_it_with_any_mana</code> by actually casting an
-          exiled colored spell with off-color/colorless mana and asserting an exiled land cannot be played.
-        </li>
-        <li>
-          <strong>Lazav &amp; Kellan:</strong> strengthen Lazav (revert at end of turn, once-each-turn cap, noncreature exile offers
-          no copy, remove debug <code>println!</code>s) and Kellan (casting from hand does not trigger; declining an eligible
-          permanent still offers putting a land onto the battlefield).
-        </li>
-      </ul>
-    </li>
-    <li>
-      <strong>[This work] Hygiene &amp; handoff verification:</strong>
-      run <code>cargo fmt</code>; revert the accidental dead <code>if</code> edit in
-      <code>colossal_rattlewurm_fetches_a_desert_from_the_graveyard</code> (<code>otj.rs:6836</code>); rebuild the native
-      extension and run &amp; record all remaining card-batch handoff checks (<code>conformance_tests</code>,
-      <code>rules_tests oracle_rulings / mechanic_rulings / cr_citations</code>, <code>state_edit</code>, <code>clippy</code>,
-      <code>otj::</code>, <code>coverage.py --batch</code>, <code>rulings_census.py</code>, <code>judge_qa_census.py</code>,
-      <code>test_input_readings.py</code>, <code>test_text_observation.py</code>) under <code>## Handoff results</code> in
-      <code>plan.md</code>.
-    </li>
     <li>
       <strong>[Separate outcome — blocked] Obeka, Splitter of Seconds (<code>TurnState.additional_phases</code>):</strong>
       cross-engine turn scheduling, state hashing, experience schema, Observation, PolicyInput, text observation, and Academy
-      types. Already properly marked <code>blocked_on=turn-scheduling:TurnState.additional_phases</code> in
-      <code>.lf/scratch/batch.tsv</code>.
+      types. Properly recorded as <code>blocked_on=turn-scheduling:TurnState.additional_phases</code> in
+      <code>.lf/scratch/batch.tsv</code> (cost: dedicated cross-engine Task).
     </li>
     <li>
       <strong>[Note — deferred to ship-review]</strong>
-      (1) <code>ReplacementEffect::ExileOnResolve</code> now carries three modifier fields (<code>counter</code>,
-      <code>returns</code>, <code>plotted</code>), and <code>ability_description.rs:6836</code> lets <code>plotted</code> shadow
-      <code>returns</code> if both were ever true; folding <code>returns</code>/<code>plotted</code> into an optional
-      <code>ExileOnResolveOutcome</code> enum is a clean future polish once another variant appears.
-      (2) New tests in <code>otj.rs</code> are appended at EOF rather than interleaved alphabetically; acceptable for this PR,
-      note for future cleanup.
-      (3) <code>otj.jsonl</code> trailing 7 rows use spaced JSON punctuation vs. compact JSON on earlier rows.
+      (1) <code>otj.jsonl</code> row <code data-no-check>d53635b3aa73</code> still names
+      <code>kambal_copy_is_tapped_without_copying_the_original_untapped_state</code> while the new counters witness
+      <code>kambal_copy_ignores_counters_on_the_original_token</code> sits alongside it in <code>otj.rs</code>; pointing the
+      row at the counters witness (or combining them) is a neat cleanup.
+      (2) Three minor witness polish items: a second opponent token batch in the same turn for Kambal's once-each-turn cap
+      (<code>OnceEachTurn</code> is already covered on Marauding Sphinx &amp; Lazav), actually casting the plotted spell from
+      exile in <code>lilah_plotted_spell_is_castable_later_at_sorcery_timing_only</code> to exercise <code>cast_from: Hand</code>
+      directly, and trimming or completing the second clause of <code>kellan_ignores_spells_cast_from_hand</code>'s doc comment.
+      (3) <code>ReplacementEffect::ExileOnResolve</code> carries three modifier bools/options (<code>counter</code>,
+      <code>returns</code>, <code>plotted</code>); fold <code>returns</code>/<code>plotted</code> into an optional outcome enum
+      if another resolve-exile outcome is added later.
+      (4) New tests in <code>otj.rs</code> are appended at EOF and the trailing 7 rows of <code>otj.jsonl</code> use spaced
+      JSON punctuation.
     </li>
   </ul>
 </section>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"cccb11"},"steer":{"kind":"work","work_id":"cccb1158-3250-8aae-9b41-45396c667700"},"operations":[],"images":[],"base":"2ca0226377","head":"c3f651ca7","path":".lf/scratch/concept-review.html","build_id":"c1a70c6220e1f106","controls":[],"protocol":{"revision":60,"min_revision":60}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"cccb11"},"steer":{"kind":"work","work_id":"cccb1158-3250-8aae-9b41-45396c667700"},"operations":[],"images":[],"base":"1eec2727e6026a1660a013ee22f239fa4c2f2999","head":"d181edfe7","path":".lf/scratch/concept-review.html","build_id":"5202ee15bd63c486","controls":[],"protocol":{"revision":60,"min_revision":60}}</script>
 <script>
 (function () {
   "use strict";

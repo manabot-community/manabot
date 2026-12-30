@@ -1,0 +1,6 @@
+rulings snapshot: 2026-12-30T10:00:34.672+00:00
+scope: otj (220 cards: 181 with 944 rulings, 39 with none)
+ledger rows: 894 tested, 0 ignored, 1 needs, 49 out-of-scope
+missing rulings: 0
+missing zero-ruling cards: 0
+stale rows: 0
