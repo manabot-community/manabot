@@ -12305,3 +12305,99 @@ fn shepherd_of_the_clouds_attaches_a_returned_aura_to_a_hexproof_host() {
         "hexproof does not stop an Aura that does not target"
     );
 }
+
+/// Prairie Dog's activation is a player-scoped replacement: its holder's `Observation` lists it, and the opponent's lists it too (it is public).
+#[test]
+fn prairie_dog_replacement_is_projected_in_observation() {
+    use managym::agent::observation::Observation;
+    let mut s = five_color_unfunded_setup(&["Prairie Dog"]);
+    let dog = s.force_permanent_on_battlefield(0, "Prairie Dog");
+    let before = Observation::for_player(s.game(), PlayerId(0));
+    assert!(before.agent.effects.is_empty());
+    s.set_player_mana_pool(0, "4W");
+    activate(&mut s, dog, 0);
+    settle(&mut s);
+    for (viewer, mine) in [(PlayerId(0), true), (PlayerId(1), false)] {
+        let observation = Observation::for_player(s.game(), viewer);
+        let effects = if mine {
+            &observation.agent.effects
+        } else {
+            &observation.opponent.effects
+        };
+        assert_eq!(effects.len(), 1, "viewer {viewer:?}");
+        assert_eq!(effects[0].modification, "ModifyCounters");
+    }
+}
+
+/// Servant of the Stinger's tutor puts the unrevealed card in hand: the opponent's `Observation` never shows it.
+#[test]
+fn servant_of_the_stinger_tutored_card_is_hidden_from_the_opponent() {
+    use crate::support::play::resolve_everything;
+    use managym::agent::observation::Observation;
+    let mut s =
+        five_color_unfunded_setup(&["Servant of the Stinger", "Lightning Bolt", "Sol Ring"]);
+    let servant = s.force_permanent_on_battlefield(0, "Servant of the Stinger");
+    clear_summoning_sickness(&mut s, servant);
+    bolt_face(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, servant);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    for _ in 0..40 {
+        match s.action_space().kind {
+            ActionSpaceKind::Modal => choose_mode_first(&mut s),
+            ActionSpaceKind::LookAndSelect => {
+                let ring = crate::support::inspect::library_card(&s, 0, "Sol Ring");
+                select_card(&mut s, ring);
+            }
+            ActionSpaceKind::Priority
+                if s.game().state.stack_objects.is_empty()
+                    && s.game().state.pending_triggers.is_empty() =>
+            {
+                break
+            }
+            _ => s.pass_priority(),
+        }
+    }
+    resolve_everything(&mut s);
+    let ring = hand(&s, 0)
+        .into_iter()
+        .find(|c| s.game().state[*c].name == "Sol Ring")
+        .expect("tutored");
+    let id = s.game().state[ring].id.0 as i32;
+    let owner = Observation::for_player(s.game(), PlayerId(0));
+    let opponent = Observation::for_player(s.game(), PlayerId(1));
+    assert!(owner.agent_cards.iter().any(|c| c.id == id));
+    assert!(opponent.opponent_cards.iter().all(|c| c.id != id));
+}
+
+/// Cold snapshot/restore plus a recorded Command replay reproduces Selvala's payment, and a fork stays isolated from its parent.
+#[test]
+fn selvala_payment_replays_from_a_snapshot_and_forks_stay_isolated() {
+    use crate::support::{game::move_to_hand, play::selection_command};
+    let mut s = five_color_unfunded_setup(&[
+        "Selvala, Eager Trailblazer",
+        "Hill Giant",
+        "Gray Ogre",
+        "Altar's Reap",
+    ]);
+    let selvala = s.force_permanent_on_battlefield(0, "Selvala, Eager Trailblazer");
+    clear_summoning_sickness(&mut s, selvala);
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.allow_priority_floats();
+    let reap = move_to_hand(&mut s, "Altar's Reap");
+    cast_card(&mut s, reap);
+    let ogre_object = s.game().permanent_object(ogre).expect("ogre object");
+    let start = s.snapshot();
+    let fork = s.clone();
+    let digest = start.state_digest();
+    let command = selection_command(&s, ogre_object);
+    s.game_mut().execute_semantic_command(&command).unwrap();
+    let after = s.snapshot();
+    s.restore(&start);
+    assert_eq!(s.snapshot().state_digest(), digest);
+    s.game_mut().execute_semantic_command(&command).unwrap();
+    assert_eq!(s.snapshot().state_digest(), after.state_digest());
+    assert_eq!(fork.snapshot().state_digest(), start.state_digest());
+    assert!(fork.game().state.permanents[ogre].is_some());
+}
