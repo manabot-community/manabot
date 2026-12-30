@@ -13512,6 +13512,23 @@ fn unscrupulous_contractor_sacrifices_then_a_player_draws_two_and_loses_two() {
     assert!(s.game().state.permanents[bear].is_none());
 }
 
+/// Declining the optional sacrifice queues no reflexive trigger: no target is
+/// asked for, nobody draws or loses life, and the creature stays.
+#[test]
+fn unscrupulous_contractor_declined_sacrifice_has_no_reflexive_trigger() {
+    let mut s = five_color_setup(&["Unscrupulous Contractor", "Bear Cub"]);
+    let bear = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let before = (hand(&s, 0).len(), hand(&s, 1).len());
+    enter_until(&mut s, "Unscrupulous Contractor", ActionSpaceKind::Modal);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!((hand(&s, 0).len(), hand(&s, 1).len()), before);
+    assert_eq!((s.life(0), s.life(1)), (20, 20));
+    assert!(s.game().state.permanents[bear].is_some());
+}
+
 // ---------------------------------------------------------------------------
 // Part 5, second half: Vadmir, New Blood through Wylie Duke, Atiin Hero
 // ---------------------------------------------------------------------------
@@ -13565,6 +13582,22 @@ fn vengeful_townsfolk_grows_when_another_creature_you_control_dies() {
     s.game_mut().scenario_refresh_priority().unwrap();
     settle_answering_may(&mut s, true);
     assert_eq!(counters_of(&s, folk, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// "One or more" is one batch: two creatures dying together from one sweeper
+/// put exactly one counter (CR 603.2c).
+#[test]
+fn vengeful_townsfolk_gets_one_counter_when_two_creatures_die_together() {
+    let mut s = five_color_setup(&["Vengeful Townsfolk", "Bear Cub", "Pyroclasm"]);
+    let folk = s.force_permanent_on_battlefield(0, "Vengeful Townsfolk");
+    s.force_permanent_on_battlefield(0, "Bear Cub");
+    s.force_permanent_on_battlefield(1, "Bear Cub");
+    s.force_permanent_on_battlefield(0, "Bear Cub");
+    cast(&mut s, "Pyroclasm");
+    settle_answering_may(&mut s, true);
+    assert_eq!(s.battlefield_permanents_named(0, "Bear Cub").len(), 0);
+    assert_eq!(s.battlefield_permanents_named(1, "Bear Cub").len(), 0);
+    assert_eq!(counters(&s, folk), 1, "one batch, one counter");
 }
 
 /// Rulings e9c89040d673, dfd13ebabf80: any other outlaw you control pings once;
@@ -13638,6 +13671,25 @@ fn vraska_the_silencer_returns_a_dying_creature_as_a_tapped_treasure() {
             assert_eq!(zone_of(&s, bear_card), Some(ZoneType::Graveyard));
         }
     }
+}
+
+/// CR 205.1a, 613.1d: the returned card keeps its supertypes and abilities but
+/// loses creature types.
+#[test]
+fn vraska_the_silencer_treasure_keeps_legend_and_printed_abilities() {
+    let mut s = five_color_setup(&["Vraska, the Silencer", "Thalia, Guardian of Thraben"]);
+    s.force_permanent_on_battlefield(0, "Vraska, the Silencer");
+    let thalia = s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    let thalia_card = card_of(&s, thalia);
+    s.set_player_mana_pool(0, "1");
+    crate::support::game::move_card(&mut s, thalia_card, ZoneType::Graveyard);
+    settle_answering_may(&mut s, true);
+    let treasure = permanent_of(&s, thalia_card).expect("returned");
+    let c = s.game().characteristics(treasure);
+    assert!(c.is_legendary, "supertypes survive a type change");
+    assert!(!c.is_creature() && !c.has_subtype("Human") && !c.has_subtype("Soldier"));
+    assert!(c.has_subtype("Treasure"));
+    assert!(keywords(&s, treasure).has(Keyword::FirstStrike));
 }
 
 #[test]
