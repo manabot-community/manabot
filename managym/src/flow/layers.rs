@@ -732,6 +732,7 @@ struct SourcePlan {
     cda: bool,
     layers: u16,
     scope: StaticScope,
+    local_type_read: bool,
     creature_subtypes: Option<Box<CreatureSubtypeMatch>>,
     condition: Option<Condition>,
     parts: Vec<(Layer, Operation)>,
@@ -791,6 +792,7 @@ impl SourcePlan {
             cda: false,
             layers: 0,
             scope: StaticScope::This,
+            local_type_read: false,
             creature_subtypes: None,
             condition: None,
             parts: Vec::new(),
@@ -838,6 +840,16 @@ impl SourcePlan {
     fn summarize(mut self) -> Self {
         let mut reads = StateReads::default();
         reads.scope(&self.scope, self.condition.as_ref());
+        // CR 205.3d: subtype eligibility on This reads only its own types.
+        // An AttachedTo condition can independently read the host's types.
+        self.local_type_read = matches!(self.scope, StaticScope::This)
+            && reads.facts.fields() & CARD_TYPES == 0
+            && self.parts.iter().all(|(_, op)| {
+                matches!(
+                    op,
+                    Operation::Modify(Modification::RemoveTypes(_) | Modification::AddSubtypes(_))
+                )
+            });
         let mut layers = 0u16;
         for (part_layer, operation) in &self.parts {
             layers |= part_layer.bit();
@@ -3144,7 +3156,15 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 return false;
             }
             let writer = &nodes[pending[b]];
-            if a == b || read_fields(node) & writes[b] == 0 || node.cda(seeds) != writer.cda(seeds)
+            let overlap = read_fields(node) & writes[b];
+            if a == b || overlap == 0 || node.cda(seeds) != writer.cda(seeds) {
+                return false;
+            }
+            if overlap == CARD_TYPES
+                && node.plan(seeds).is_some_and(|plan| plan.local_type_read)
+                && !instructions[ranges[b].clone()]
+                    .iter()
+                    .any(|i| Some(i.target) == node.source_permanent())
             {
                 return false;
             }
@@ -3182,6 +3202,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             && layer == Layer::Type
             && pending.iter().enumerate().all(|(slot, &index)| {
                 match nodes[index].resolved_modification() {
+                    Some(Modification::BecomeCreature) => true,
                     Some(Modification::AddTypes(types)) => types.as_slice() == [CardType::Creature],
                     Some(Modification::AddSubtypes(types)) => {
                         ranges[slot].is_empty() && types.iter().all(|s| s.is_creature_type())
@@ -5032,7 +5053,9 @@ fn build_source_plan(
         StaticAbility::TypeGrant(g) => {
             plan.scope = g.scope.clone();
             plan.condition = g.condition.clone();
-            add(Layer::Type, Modification::AddTypes(g.types.clone()));
+            if !g.types.is_empty() {
+                add(Layer::Type, Modification::AddTypes(g.types.clone()));
+            }
             add(Layer::Type, Modification::AddSubtypes(g.subtypes.clone()));
         }
         StaticAbility::KeywordGrant(g) => {
