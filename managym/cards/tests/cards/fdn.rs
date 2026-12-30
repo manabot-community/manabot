@@ -3908,6 +3908,7 @@ fn an_untap_trigger_loop_draws_when_the_trigger_untaps_its_source() {
             intervening_if: None,
             condition: TriggerCondition::BecomesUntapped {
                 subject: TriggerSubject::This,
+                per: managym::state::ability::Per::Object,
             },
             program: vec![
                 Effect::Tap {

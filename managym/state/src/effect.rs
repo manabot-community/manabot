@@ -1561,6 +1561,7 @@ struct EffectRecordsInner {
     player_effect_bits: [u8; 2],
     spell_cost_bits: [u8; 2],
     has_additional_trigger: bool,
+    has_added_subtypes: bool,
     has_copy: bool,
     has_attack_requirement: bool,
     has_attack_tax: bool,
@@ -1604,6 +1605,7 @@ impl EffectRecordsInner {
         }
         match record.modification {
             Modification::TriggersAdditionalTime => self.has_additional_trigger = true,
+            Modification::AddSubtypes(_) => self.has_added_subtypes = true,
             Modification::AttackRequirement(_) | Modification::CreaturesAttackEachCombat => {
                 self.has_attack_requirement = true
             }
@@ -1661,6 +1663,7 @@ impl EffectRecordsInner {
         self.player_effect_bits = [0; 2];
         self.spell_cost_bits = [0; 2];
         self.has_additional_trigger = false;
+        self.has_added_subtypes = false;
         self.has_copy = false;
         self.has_attack_requirement = false;
         self.has_attack_tax = false;
@@ -1834,6 +1837,13 @@ impl EffectRecords {
                 Modification::Copy(values) => Some((values.as_ref(), record.timestamp)),
                 _ => None,
             })
+    }
+
+    #[inline]
+    pub fn has_added_subtypes(&self) -> bool {
+        self.inner
+            .as_deref()
+            .is_some_and(|inner| inner.has_added_subtypes)
     }
 
     pub fn has_card_ability(&self) -> bool {
@@ -2125,6 +2135,28 @@ mod effect_records_tests {
             duration,
             source_object: None,
         }
+    }
+
+    #[test]
+    fn added_subtypes_follow_the_spell_until_its_grant_ends() {
+        let player = PlayerId(0);
+        let spell = ObjectId::in_slot(1, 0);
+        let other = ObjectId::in_slot(2, 0);
+        let mut effects = EffectRecords::default();
+        effects.push(record(Affected::Object(other), EffectDuration::Indefinite));
+        assert!(!effects.has_added_subtypes());
+
+        effects.push(ContinuousEffect {
+            modification: Modification::AddSubtypes(vec!["Vampire".into()]),
+            ..record(Affected::NextSpell(player), EffectDuration::EndOfTurn)
+        });
+        assert!(effects.has_added_subtypes());
+        effects.bind_next_spell(player, spell, Default::default());
+        assert!(effects.has_added_subtypes());
+
+        effects.retain(|effect| !effect.affects_object(spell));
+        assert_eq!(effects.on_count(other), 1);
+        assert!(!effects.has_added_subtypes());
     }
 
     #[test]

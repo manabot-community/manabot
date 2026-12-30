@@ -198,6 +198,11 @@ pub enum CounterKind {
     Loot,
     /// No rules meaning of its own; Braided Net removes one to tap a permanent.
     Net,
+    /// No rules meaning of its own; Brass's Tunnel-Grinder counts it.
+    Bore,
+    /// No rules meaning of its own; Grasping Shadows counts it and Shadows'
+    /// Lair removes it.
+    Dread,
 }
 
 impl CounterKind {
@@ -291,6 +296,8 @@ impl CounterKind {
             CounterKind::Impostor => "impostor",
             CounterKind::Loot => "loot",
             CounterKind::Net => "net",
+            CounterKind::Bore => "bore",
+            CounterKind::Dread => "dread",
         }
     }
 
@@ -329,7 +336,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 87] = [
+    pub const ALL: [CounterKind; 89] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -417,6 +424,8 @@ impl CounterKind {
         CounterKind::Impostor,
         CounterKind::Loot,
         CounterKind::Net,
+        CounterKind::Bore,
+        CounterKind::Dread,
     ];
 }
 

@@ -573,7 +573,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, Toward;
         Printed, Waterbend, Crew, Alternative, Convoke, Improvise, Delve, Bargain,
         Forage, Saddle, Station, GraveyardExile, Teamwork, LinkedExile, Casualty, Conspire,
-        Harmonize, BeamMeUp, Ninjutsu, Emerge, HandExile, LinkedGraveyardExile,
+        Harmonize, BeamMeUp, Ninjutsu, Emerge, HandExile, LinkedGraveyardExile, Craft,
     );
     register_rules(
         out,
@@ -800,6 +800,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ThisWay,
         Surveil,
         Connive,
+        Explore,
         Countered { by: None, exiled: Vec::new() },
         Destroyed,
         OwnSacrifices,
@@ -875,6 +876,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
         CollectEvidence { min_value: 6, value: 2, linked: false },
         ExileFromGraveyardCardTypes { predicate: creature(), min_types: 4, types: Default::default() },
+        Craft { predicate: creature(), min: 1, chosen: 1 },
         Mana { cost: ManaCost::parse("{1}"), help },
         RemoveCounters {
             from: this.clone(),
@@ -945,6 +947,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ExileTotalManaValueX { predicate: creature(), another: true },
         ExileTotalManaValue { predicate: creature(), another: true, total: 3 },
         ExileFromGraveyardCardTypes { predicate: creature(), min_types: 4 },
+        Craft { predicate: creature(), min: 1 },
         GenericMana(Box::new(EffectValue::Fixed(1))),
     );
     register_rules(
@@ -1064,6 +1067,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         EntersPrepared,
         DrawInstead { who: Actor::You, except_first_in_draw_step: true, effects: vec![] },
         ConniveInstead { whose, predicate: creature(), effects: vec![] },
+        ExploreInstead { whose, predicate: creature(), effects: vec![] },
         ModifyLifeGain { who: Actor::You, multiplier: 1, additional: 1 },
         ModifyMill { who: Actor::Opponent, multiplier: 1, additional: 4 },
         ModifyDraw { who: Actor::You, additional: 1 },
@@ -1299,6 +1303,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &Condition::Always);
     register_rules(out, &Condition::DuringMainPhase);
     register_rules(out, &Condition::DuringEndStep);
+    register_rules(out, &Condition::DuringUntapStep);
     register_rules(out, &ObjectSelector::NextSpellYouCast);
     register_rules(out, &ObjectSelector::NextSpellOfType(CardType::Creature));
     register_rules(

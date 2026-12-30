@@ -112,6 +112,8 @@ execution_fields! {
     X, "X", 1_416_018_423;
     CONNIVE_COUNT, "connive count", 1_145_485_783;
     CONNIVE, "connive", 811_026_396;
+    EXPLORE, "explore", 854_752_432;
+    EXPLORING_CREATURE, "exploring creature", 466_709_480;
     POWER_AS_IT_LEFT_THE_GRAVEYARD, "power as it left the graveyard", 1_515_549_180;
     TOUGHNESS_AS_IT_LEFT_THE_GRAVEYARD, "toughness as it left the graveyard", 2_061_292_433;
     CONNIVING_CREATURE, "conniving creature", 1_509_130_976;
@@ -1603,6 +1605,20 @@ impl<'a, 'game> Projection<'a, 'game> {
                         format!("Pending: player {} mills {count} {noun}.", player.0)
                     });
                 }
+                ProposedEvent::Explore {
+                    explorer,
+                    controller,
+                } => {
+                    self.object(field::EXPLORING_CREATURE, *explorer);
+                    self.field(field::EXPLORE, &controller);
+                    let visible = self.visible;
+                    self.summary(|| {
+                        format!(
+                            "Pending: {} explores.",
+                            Self::label(visible.reference(*explorer))
+                        )
+                    });
+                }
                 ProposedEvent::Connive {
                     count,
                     conniver,
@@ -2023,6 +2039,7 @@ pub(crate) fn contribution_phrase(
         Toward::Convoke => " to convoke",
         Toward::Improvise => " to improvise",
         Toward::Teamwork => " to teamwork",
+        Toward::Craft => " to craft",
         Toward::Delve => " to delve",
         Toward::Bargain => " to bargain",
         Toward::Casualty => " for casualty",

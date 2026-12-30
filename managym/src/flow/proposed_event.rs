@@ -634,6 +634,14 @@ pub(crate) enum ProposedEvent {
         conniver: ObjectId,
         controller: PlayerId,
     },
+    /// A creature explores (CR 701.44a), proposed so a "would explore"
+    /// replacement can apply (CR 614.1a). Its binding runs the reveal and its
+    /// consequences when nothing replaced it. `controller` is the creature's
+    /// controller, or its last known one.
+    Explore {
+        explorer: ObjectId,
+        controller: PlayerId,
+    },
     /// `player` mills `count` cards (CR 701.17a), proposed so a "would mill"
     /// replacement can apply (CR 614.1a). It never commits: once every mill
     /// in the batch has finished its replacements it expands into
@@ -897,6 +905,16 @@ impl serde::Serialize for ProposedEvent {
                     variant.serialize_field("count", count)?;
                 }
                 variant.serialize_field("conniver", &RecordedExact(&Some(*conniver)))?;
+                variant.serialize_field("controller", controller)?;
+                variant.end()
+            }
+            Self::Explore {
+                explorer,
+                controller,
+            } => {
+                let mut variant =
+                    serializer.serialize_struct_variant("ProposedEvent", 13, "Explore", 2)?;
+                variant.serialize_field("explorer", &RecordedExact(&Some(*explorer)))?;
                 variant.serialize_field("controller", controller)?;
                 variant.end()
             }
@@ -1270,6 +1288,7 @@ impl ReplacementCandidate {
             }
             ReplacementEffect::DrawInstead { .. } => "Replace the draw".into(),
             ReplacementEffect::ConniveInstead { .. } => "Replace the connive".into(),
+            ReplacementEffect::ExploreInstead { .. } => "Replace the explore".into(),
             ReplacementEffect::ExileIfWouldDie { .. } => "Exile instead of dying".into(),
             ReplacementEffect::EntersPrepared => "Enter prepared".into(),
             ReplacementEffect::EnterZoneInstead { to, .. } => format!(
@@ -1613,8 +1632,14 @@ impl EventNode {
     ) -> Rewrite<Q> {
         let mut frame = Frame::new(controller, effects);
         frame.bind_source(Some(source), Some(source));
-        if let ProposedEvent::Connive { conniver, .. } = self.event {
-            frame.remember_exact(conniver);
+        if let ProposedEvent::Connive {
+            conniver: object, ..
+        }
+        | ProposedEvent::Explore {
+            explorer: object, ..
+        } = self.event
+        {
+            frame.remember_exact(object);
         }
         frame.env_mut().applied_replacements = Some(self.applied.to_vec());
         self.extras.get_or_insert_default().instead = Some(Box::new(frame));
@@ -2168,6 +2193,9 @@ pub(crate) enum EventBinding {
     /// One creature's connive: the event's replacement instructions run
     /// instead, or else the connive instructions themselves.
     Connive,
+    /// One creature's explore: the event's replacement instructions run
+    /// instead, or else the explore instructions themselves.
+    Explore,
 }
 
 impl EventBinding {
@@ -5321,7 +5349,8 @@ impl Game {
             | ProposedEvent::Draw { player, .. }
             | ProposedEvent::BeginTurn(NextTurn { player, .. })
             | ProposedEvent::Mill { player, .. } => *player,
-            ProposedEvent::Connive { controller, .. } => *controller,
+            ProposedEvent::Connive { controller, .. }
+            | ProposedEvent::Explore { controller, .. } => *controller,
             ProposedEvent::Destroy { target, .. }
             | ProposedEvent::Sacrifice { target }
             | ProposedEvent::CounterChange { target, .. } => {
@@ -5483,7 +5512,8 @@ impl Game {
                 .current_zone_move(*object_id, *from, *to, entry)
                 .is_some(),
             ProposedEvent::Draw { player, .. } => self.state.players.get(player.0).is_some(),
-            ProposedEvent::Connive { controller, .. } => {
+            ProposedEvent::Connive { controller, .. }
+            | ProposedEvent::Explore { controller, .. } => {
                 self.state.players.get(controller.0).is_some()
             }
             ProposedEvent::BeginTurn(next) => self.state.turn.peek_next_turn() == *next,
@@ -6082,6 +6112,23 @@ impl Game {
                     } if whose.matches(source_controller, *controller, || self.object_owner(*conniver))
                         && self.recorded_object_matches_predicate(
                             *conniver,
+                            predicate,
+                            Asker::Source(source),
+                        ))
+                })
+                .collect(),
+            ProposedEvent::Explore {
+                explorer,
+                controller,
+            } => self
+                .matching_replacements(None, |source, source_controller, effect| {
+                    matches!(effect, ReplacementEffect::ExploreInstead {
+                        whose,
+                        predicate,
+                        ..
+                    } if whose.matches(source_controller, *controller, || self.object_owner(*explorer))
+                        && self.recorded_object_matches_predicate(
+                            *explorer,
                             predicate,
                             Asker::Source(source),
                         ))
@@ -7681,7 +7728,8 @@ impl Game {
                 }
             }
             (ProposedEvent::Draw { .. }, ReplacementEffect::DrawInstead { effects, .. })
-            | (ProposedEvent::Connive { .. }, ReplacementEffect::ConniveInstead { effects, .. }) => {
+            | (ProposedEvent::Connive { .. }, ReplacementEffect::ConniveInstead { effects, .. })
+            | (ProposedEvent::Explore { .. }, ReplacementEffect::ExploreInstead { effects, .. }) => {
                 let source = candidate.source();
                 let controller = self.source_controller(source).unwrap_or(PlayerId(0));
                 return pending.replace_with(source, controller, effects.clone());
@@ -7771,7 +7819,7 @@ impl Game {
             ProposedEvent::Draw { player, draw_step } => {
                 return EventResult::from_transition(self.commit_draw(player, draw_step));
             }
-            ProposedEvent::Connive { .. } => true,
+            ProposedEvent::Connive { .. } | ProposedEvent::Explore { .. } => true,
             ProposedEvent::BeginTurn(_) => {
                 self.advance_to_next_step();
                 false

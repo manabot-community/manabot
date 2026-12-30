@@ -192,6 +192,10 @@ fn resolution_cost(component: &CostComponent) -> Result<PaymentCost, PolicyInput
             predicate: predicate.clone(),
             min_types: *min_types,
         }),
+        CostComponent::Craft { predicate, min, .. } => Ok(PaymentCost::Craft {
+            predicate: predicate.clone(),
+            min: *min,
+        }),
         CostComponent::Forage { .. } => Ok(PaymentCost::Forage),
         CostComponent::Behold {
             predicate,
@@ -833,6 +837,18 @@ impl<'game> Projection<'game> {
                 types: Default::default(),
             })?;
             self.remaining = Some(i32::from(min_types.saturating_sub(types.len() as u8)));
+        } else if let CostComponent::Craft {
+            predicate,
+            min,
+            chosen,
+        } = component
+        {
+            self.ask_text = program(&CostComponent::Craft {
+                predicate: predicate.clone(),
+                min: *min,
+                chosen: 0,
+            })?;
+            self.remaining = Some(i32::from(min.saturating_sub(*chosen)));
         } else if let CostComponent::ExileFromHand { remaining, .. } = component {
             self.remaining = (*remaining > 1).then_some(i32::from(*remaining));
             self.ask_term = Some(AskTerm::ExileFromHand);
@@ -885,6 +901,7 @@ impl<'game> Projection<'game> {
                     CostComponent::ExileFromGraveyardSymbols { .. }
                         | CostComponent::CollectEvidence { .. }
                         | CostComponent::ExileFromGraveyardCardTypes { .. }
+                        | CostComponent::Craft { .. }
                         | CostComponent::SacrificePower { .. }
                 ) =>
             {
@@ -2739,6 +2756,7 @@ impl<'game> Projection<'game> {
                     | CostComponent::ExileFromGraveyardSymbols { .. }
                     | CostComponent::CollectEvidence { .. }
                     | CostComponent::ExileFromGraveyardCardTypes { .. }
+                    | CostComponent::Craft { .. }
                     | CostComponent::Unattach(_)
                     | CostComponent::SacrificePower { .. }
                     | CostComponent::ExileTotalManaValue { .. }

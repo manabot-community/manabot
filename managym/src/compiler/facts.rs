@@ -369,7 +369,7 @@ impl StateReads {
             ObjectProperty::Power | ObjectProperty::Toughness => POWER,
             ObjectProperty::Colors | ObjectProperty::ColorCombination => COLORS,
             ObjectProperty::BasicLandTypes | ObjectProperty::Subtypes(_) => SUBTYPES,
-            ObjectProperty::CardTypes => CARD_TYPES,
+            ObjectProperty::CardTypes | ObjectProperty::PermanentTypes => CARD_TYPES,
             ObjectProperty::Keywords(_) => KEYWORDS | ABILITIES,
             ObjectProperty::Counters(_)
             | ObjectProperty::TotalCounters
@@ -512,7 +512,8 @@ impl StateReads {
             Condition::DuringCombat
             | Condition::BeforeCombatDamage
             | Condition::DuringMainPhase
-            | Condition::DuringEndStep => {
+            | Condition::DuringEndStep
+            | Condition::DuringUntapStep => {
                 self.facts.include(FactMask::STEP)
             }
             // Global and resolution-context conditions: no layer

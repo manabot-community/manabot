@@ -786,9 +786,15 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 ),
             }
         }
-        TriggerCondition::BecomesUntapped { subject } => {
-            format!("When {} becomes untapped", subject_description(subject, attached))
-        }
+        TriggerCondition::BecomesUntapped { subject, per } => match per {
+            Per::Object => {
+                format!("When {} becomes untapped", subject_description(subject, attached))
+            }
+            Per::Batch => format!(
+                "Whenever {} become untapped",
+                one_or_more(subject, "permanents", attached)
+            ),
+        },
         TriggerCondition::TappedForMana { subject } => {
             format!("When {} is tapped for mana", subject_description(subject, attached))
         }
@@ -1731,6 +1737,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         ),
         Condition::DuringMainPhase => "during a main phase".into(),
         Condition::DuringEndStep => "during an end step".into(),
+        Condition::DuringUntapStep => "during an untap step".into(),
         Condition::FirstOfTurn(TurnOccurrence::CombatPhase) => {
             "it's the first combat phase of the turn".into()
         }
@@ -2296,6 +2303,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         has_adventure,
         no_abilities,
         has_disguise,
+        has_activated_ability,
         play_keyword,
         cast_with,
         even_mana_value,
@@ -2556,6 +2564,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if *has_disguise {
         terms.push("with disguise".into());
+    }
+    if *has_activated_ability {
+        terms.push("with an activated ability".into());
     }
     if *has_adventure {
         terms.push("that has an Adventure".into());
@@ -3631,12 +3642,14 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 ObjectProperty::TotalCounters => "number of counters".into(),
                 ObjectProperty::CounterKinds => "kinds of counters".into(),
                 ObjectProperty::CardTypes => "card types".into(),
+                ObjectProperty::PermanentTypes => "permanent types".into(),
             };
             let is_set = matches!(
                 property,
                 ObjectProperty::Colors
                     | ObjectProperty::BasicLandTypes
                     | ObjectProperty::CardTypes
+                    | ObjectProperty::PermanentTypes
                     | ObjectProperty::Keywords(_)
                     | ObjectProperty::Subtypes(_)
                     | ObjectProperty::CounterKinds
@@ -4128,6 +4141,10 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
             "any number of {} exiled from your graveyard with {min_types} or more card types among them",
             predicate_description(predicate, "cards"),
         ),
+        PaymentCost::Craft { predicate, min } => format!(
+            "craft with {min} or more {}",
+            predicate_description(predicate, "cards"),
+        ),
         // Read after "pays" and "You may pay": the amount only.
         PaymentCost::Discard => "a discarded card".into(),
         PaymentCost::DiscardAtRandom => "a card discarded at random".into(),
@@ -4420,6 +4437,10 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
             min_types,
         } => format!(
             "Exile any number of {} from your graveyard with {min_types} or more card types among them",
+            predicate_description(predicate, "cards"),
+        ),
+        PaymentCost::Craft { predicate, min } => format!(
+            "Craft with {min} or more {}",
             predicate_description(predicate, "cards"),
         ),
         PaymentCost::Behold {
@@ -4936,6 +4957,11 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             }
         },
         Prepare { what } => format!("Prepare {}", selector_description(triggering, what)),
+        LinkExiled { what, to } => format!(
+            "Link {} to {}",
+            selector_description(triggering, what),
+            selector_description(triggering, to)
+        ),
         Unprepare { what } => format!("Unprepare {}", selector_description(triggering, what)),
         SetClassLevel(level) => format!("Level {level}"),
         Monstrosity { what, amount } => format!(
@@ -5913,6 +5939,7 @@ fn target_unit_description(property: ObjectProperty) -> String {
         ObjectProperty::CounterKinds => "kind of counter on".into(),
         ObjectProperty::ManaSpent => "mana spent to cast".into(),
         ObjectProperty::CardTypes => "card type of".into(),
+        ObjectProperty::PermanentTypes => "permanent type of".into(),
         ObjectProperty::Keywords(_) => "keyword ability of".into(),
         ObjectProperty::ColorsSpent => "color of mana spent to cast".into(),
         ObjectProperty::ManaSymbols(color) => {
@@ -6994,6 +7021,7 @@ pub(crate) fn toward_words(toward: Toward) -> &'static str {
         Toward::Station => "station",
         Toward::GraveyardExile => "graveyard exile",
         Toward::Teamwork => "teamwork",
+        Toward::Craft => "craft",
         Toward::LinkedExile => "linked exile",
         Toward::LinkedGraveyardExile => "linked graveyard exile",
         Toward::Casualty => "casualty",

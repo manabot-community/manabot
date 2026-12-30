@@ -335,6 +335,7 @@ fn cr_603_7a_delayed_untap_waits_for_a_later_untap() {
         ogre,
         DelayedEvent::Whenever(Box::new(TriggerCondition::BecomesUntapped {
             subject: TriggerSubject::This,
+            per: managym::state::ability::Per::Object,
         })),
         vec![Effect::gain_life(1)],
     );
