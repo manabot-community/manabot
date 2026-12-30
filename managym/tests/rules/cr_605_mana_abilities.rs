@@ -102,6 +102,7 @@ fn watch_nonmana_activations(s: &mut Scenario, source: PermanentId) {
                 source: CardPredicate::default(),
                 exhaust_only: false,
                 nonmana_only: true,
+                any_zone: false,
             },
             intervening_if: None,
             program: vec![Effect::gain_life(1)].into(),
