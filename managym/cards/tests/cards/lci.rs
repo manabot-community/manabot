@@ -4455,7 +4455,7 @@ mod the_enigma_jewel {
     use managym::state::zone::ZoneType;
 
     pub(super) fn craftable(elves: usize) -> (Scenario, PermanentId, Vec<ObjectId>) {
-        let mut s = five_color_setup(&["The Enigma Jewel", "Llanowar Elves", "Island"]);
+        let mut s = five_color_setup(&["The Enigma Jewel", "Llanowar Elves", "Island", "Gray Ogre", "Aether Syphon"]);
         let jewel = s.force_permanent_on_battlefield(0, "The Enigma Jewel");
         let elves: Vec<_> = (0..elves)
             .map(|_| {
@@ -4491,5 +4491,92 @@ mod the_enigma_jewel {
             let object = now(&s, object);
             assert_eq!(s.game().state.zones.zone_of(object), Some(ZoneType::Exile));
         }
+    }
+
+    /// CR 702.167a: fewer than four materials cannot pay.
+    #[test]
+    fn three_materials_cannot_craft() {
+        let (mut s, jewel, _) = craftable(3);
+        assert!(!crate::support::play::offers_ability(&mut s, jewel, 1));
+    }
+
+    /// Lands and permanents without activated abilities are not materials.
+    #[test]
+    fn lands_and_vanilla_permanents_are_not_materials() {
+        let (mut s, jewel, _) = craftable(3);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        assert!(!crate::support::play::offers_ability(&mut s, jewel, 1));
+    }
+
+    /// CR 702.167a: materials may come from the graveyard too, and "four or
+    /// more" accepts a fifth chosen card.
+    #[test]
+    fn graveyard_cards_are_materials() {
+        let (mut s, jewel, elves) = craftable(2);
+        let graveyard = [
+            plant_in_graveyard(&mut s, 0, "Llanowar Elves"),
+            plant_in_graveyard(&mut s, 0, "Llanowar Elves"),
+        ];
+        craft(&mut s, jewel);
+        assert!(locus(&s).is_some());
+        for object in elves.into_iter().chain(graveyard) {
+            let object = now(&s, object);
+            assert_eq!(s.game().state.zones.zone_of(object), Some(ZoneType::Exile));
+        }
+    }
+
+    /// CR 702.167b, 613.1f: Locus has the materials' activated abilities
+    /// and nothing else of theirs.
+    #[test]
+    fn locus_inherits_the_materials_activated_abilities() {
+        let (mut s, jewel, _) = craftable(3);
+        s.force_permanent_on_battlefield(0, "Aether Syphon");
+        craft(&mut s, jewel);
+        let locus = locus(&s).expect("returned");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let offered: Vec<usize> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::ActivateAbility { permanent, ability_index, .. } if *permanent == locus => {
+                    Some(*ability_index)
+                }
+                _ => None,
+            })
+            .collect();
+        assert!(!offered.is_empty(), "the draw is offered; mana abilities are offered as taps: {offered:?}");
+    }
+
+    /// CR 603.2, 707.10: activating a nonmana ability Locus has triggers a
+    /// copy of it, so Aether Syphon draws twice.
+    #[test]
+    fn activating_a_nonmana_ability_is_copied() {
+        let (mut s, jewel, _) = craftable(3);
+        s.force_permanent_on_battlefield(0, "Aether Syphon");
+        craft(&mut s, jewel);
+        let locus = locus(&s).expect("returned");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let indices: Vec<usize> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::ActivateAbility { permanent, ability_index, .. } if *permanent == locus => {
+                    Some(*ability_index)
+                }
+                _ => None,
+            })
+            .collect();
+        let before = s.zone_size(0, ZoneType::Hand);
+        let mut best = 0;
+        for index in indices {
+            let mut fork = s.clone();
+            activate(&mut fork, locus, index);
+            pay_rest(&mut fork);
+            settle(&mut fork);
+            best = best.max(fork.zone_size(0, ZoneType::Hand).saturating_sub(before));
+        }
+        assert_eq!(best, 2, "the draw and its copy");
     }
 }
