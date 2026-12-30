@@ -449,3 +449,6 @@ Witnesses + ledger rows for Volatile Fault indestructible, Skullspore +X/+0 doub
 
 ### Slice 5 pass 24
 Tomb of Aclazotz timing witness + 3 Tarrian's Journal ledger rows (Vampire/no-choice reuse graveyard_doors_and_nexus test). Remaining: Spelunking (2), Skullspore cost-timing (2), Enigma Jewel (13), Everflowing Well (5), Belligerent, Millennium Calendar, The Core, Grasping Shadows entering-attacking, Growing Rites (3, xln.rs). Handoff checks deferred.
+
+### Slice 5 pass 25
+Spelunking order-choice (engine offers Modal ChooseMode 0/1 on PlayLand) + already-tapped witnesses and 2 ledger rows; 0 stale. Remaining: Skullspore cost-timing (2), Everflowing Well (5), Belligerent, Millennium Calendar, The Core (payment-driven), Grasping Shadows entering-attacking, Growing Rites (3, xln.rs), Enigma Jewel (13). Note: move_card of a tapland under Spelunking leaves it in hand (pending order choice); use PlayLand + ChooseMode. Handoff checks deferred.
