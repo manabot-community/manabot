@@ -374,10 +374,12 @@ impl PaymentProfileBuilder {
             | Fading(_)
             | Reconfigure
             | LookAtLibraryTop
+            | PlotLibraryTop
             | RevealLibraryTop
             | Restriction(_)
             | CreatureRule { .. }
             | AttackTax { .. }
+            | BlockTax { .. }
             | SuppressEntersTriggers(_)
             | IgnoreHexproof(_)
             | SuppressWardTriggers(_)
@@ -640,6 +642,7 @@ impl PaymentProfileBuilder {
             | ReplacementEffect::ModifyMill { .. }
             | ReplacementEffect::ModifyDraw { .. }
             | ReplacementEffect::ConniveInstead { .. }
+            | ReplacementEffect::ExploreInstead { .. }
             | ReplacementEffect::EntersPrepared
             | ReplacementEffect::EntersTapped { .. }
             | ReplacementEffect::EntersAttacking { .. }

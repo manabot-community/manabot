@@ -192,6 +192,10 @@ pub enum SourceRelation {
     /// The asking source itself ("her", "this permanent", CR 109.1): the
     /// exact appearance that carries the ability.
     This,
+    /// Any object but the permanent that granted the asking ability ("an
+    /// artifact other than Dire Blunderbuss", CR 109.2, 201.5b). An ability
+    /// no permanent granted excludes nothing.
+    OtherThanGrantor,
     /// Power at most the asking source's current power (Earthshaker Khenra:
     /// "power less than or equal to Earthshaker Khenra's power"; CR 608.2b
     /// rechecks it on resolution). Read like `PowerGreaterThanSource`.
@@ -260,6 +264,9 @@ pub struct PredicateSource<'a> {
     /// The object the asking source is attached to, as it last was when the
     /// source has left (CR 608.2h), read by `SourceRelation::Attached`.
     pub attached: Option<ObjectId>,
+    /// The permanent that granted the asking ability (CR 109.2), read by
+    /// `SourceRelation::OtherThanGrantor`.
+    pub grantor: Option<ObjectId>,
 }
 
 /// Turn history belongs to the candidate's current graveyard appearance.
@@ -382,6 +389,7 @@ domains!(
     DAMAGE_DEALT,
     COUNTERS_PUT,
     CREWED,
+    SADDLED,
     ATTACKS,
     ENTRY,
     FROM_GRAVEYARD_MOVE,
@@ -417,16 +425,16 @@ macro_rules! flags {
         pub enum FastFlag { $($flag),* }
         impl FastFlag {
             const ALL: &[Self] = &[$(Self::$flag),*];
-            fn pack(w: &WirePredicate, domain: &mut PredicateDomain) -> u32 {
+            fn pack(w: &WirePredicate, domain: &mut PredicateDomain) -> u64 {
                 let mut bits = 0;
                 $(if w.$field {
-                    bits |= 1 << Self::$flag as u32;
+                    bits |= 1u64 << Self::$flag as u32;
                     $(domain.0 |= PredicateDomain::$read.0;)+
                 })*
                 bits
             }
-            fn unpack(bits: u32, w: &mut WirePredicate) {
-                $(w.$field = bits & (1 << Self::$flag as u32) != 0;)*
+            fn unpack(bits: u64, w: &mut WirePredicate) {
+                $(w.$field = bits & (1u64 << Self::$flag as u32) != 0;)*
             }
         }
     }
@@ -451,6 +459,7 @@ flags! {
     Adventure => has_adventure: ADVENTURE,
     NoAbilities => no_abilities: ABILITIES | KEYWORDS,
     Disguise => has_disguise: ABILITIES,
+    HasActivatedAbility => has_activated_ability: ABILITIES,
     EvenManaValue => even_mana_value: MANA_VALUE,
     NoName => no_name: NAME,
     ToughnessGreaterThanPower => toughness_greater_than_power: PT,
@@ -458,6 +467,7 @@ flags! {
     WasDealtDamageThisTurn => was_dealt_damage_this_turn: DAMAGE_TAKEN,
     HasDealtDamageThisTurn => has_dealt_damage_this_turn: DAMAGE_DEALT,
     Crewed => crewed_source_this_turn: SOURCE | CREWED,
+    Saddled => saddled_source_this_turn: SOURCE | SADDLED,
     Equipped => equipped: EQUIPPED,
     Enchanted => enchanted: ENCHANTED,
     EnchantedByYou => enchanted_by_you: ENCHANTED | CONTROL | SOURCE,
@@ -467,7 +477,7 @@ flags! {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FastLeafMask {
-    flags: u32,
+    flags: u64,
     pub card_type: Option<CardType>,
     pub types_any: CardTypeSet,
     pub colors: u8,
@@ -577,7 +587,7 @@ relations! {
     Namesake, ChosenColor, ChosenSubtype, ChosenCardType, ChosenName, ExiledWithSourceName,
     SharesCardTypeWithExiledWithSource, SharesNoLandTypeWithYourLands,
     NamesakeOfLegendaryYouControl, NamesakeOfTokenYouControl, NamesakeOfRoomYouControl,
-    Other, This, Attached, BlockedBySource, SharesColorWithSource,
+    Other, OtherThanGrantor, This, Attached, BlockedBySource, SharesColorWithSource,
     SharesNameWithAnotherPermanentYouControl, ManaValueAtMostYourLands;
     ChosenParity => (ManaValue, Eq, ChosenParity),
     ManaValueAtMostSourcePower => (ManaValue, Le, SourcePower),
@@ -622,7 +632,7 @@ impl PredicateNode {
                         ChosenCardType => D::TYPES,
                         ChosenSubtype | SharesNoLandTypeWithYourLands => D::SUBTYPES,
                         ChosenColor | SharesColorWithSource => D::COLORS,
-                        Other | This => D::default(),
+                        Other | OtherThanGrantor | This => D::default(),
                         Attached => D::ATTACHMENT,
                         BlockedBySource => D::COMBAT,
                         ManaValueAtMostYourLands => D::MANA_VALUE | D::TYPES | D::CONTROL,
@@ -641,7 +651,7 @@ impl PredicateNode {
 
 impl FastLeafMask {
     pub fn has(&self, flag: FastFlag) -> bool {
-        self.flags & (1 << flag as u32) != 0
+        self.flags & (1u64 << flag as u32) != 0
     }
 
     #[inline]
@@ -1241,6 +1251,12 @@ impl PredicateTarget for PrintedTarget<'_> {
             FaceDown => self.face_down,
             Adventure => self.face.has_adventure(),
             NoAbilities => !self.face.has_abilities(),
+            HasActivatedAbility => {
+                !self.face.activated_abilities.is_empty()
+                    || !self.face.mana_abilities.is_empty()
+                    || (self.face.types.is_land()
+                        && crate::subtype::has_basic_land_type(&self.face.subtypes))
+            }
             Disguise => self
                 .face
                 .statics
@@ -1256,6 +1272,9 @@ impl RelKind {
         let name = t.name();
         match self {
             Self::Other => source.object.is_none_or(|own| t.object() != Some(own)),
+            Self::OtherThanGrantor => source
+                .grantor
+                .is_none_or(|grantor| t.object() != Some(grantor)),
             Self::This => t.object().is_some() && t.object() == source.object,
             Self::Attached => t.object().is_some() && t.object() == source.attached,
             Self::BlockedBySource => source
@@ -1549,6 +1568,7 @@ mod tests {
             mana_spent: Some(3),
             colors: 0,
             attached: None,
+            grantor: None,
         };
         for (relation, expected) in [
             (R::PowerGreaterThanSource, false),
@@ -1605,6 +1625,7 @@ mod tests {
             mana_spent: None,
             colors: 0,
             attached: None,
+            grantor: None,
         };
         let predicate = CardPredicate::default()
             .with_source(SourceRelation::ChosenColor)
@@ -1769,6 +1790,7 @@ mod tests {
             mana_spent: None,
             colors: 0,
             attached: None,
+            grantor: None,
         });
         let printing = PrintedCharacteristics::default();
         let matches = |p: CardPredicate| {
@@ -1887,6 +1909,7 @@ mod tests {
             mana_spent: None,
             colors: 0,
             attached: None,
+            grantor: None,
         };
         CardPredicate::default()
             .with_source(SourceRelation::SharesNoLandTypeWithYourLands)
@@ -1915,6 +1938,7 @@ mod tests {
             mana_spent: None,
             colors: 0,
             attached: None,
+            grantor: None,
         };
         let this = CardPredicate::default().with_source(SourceRelation::This);
         let other = CardPredicate::default().with_source(SourceRelation::Other);
@@ -1982,6 +2006,7 @@ mod tests {
             mana_spent: None,
             colors: 0,
             attached: None,
+            grantor: None,
         })));
         if !cfg!(debug_assertions) {
             assert!(!matches(&predicate, ObjectKind::Card, false));

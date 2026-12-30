@@ -843,6 +843,8 @@ impl Game {
                 self.end_effects(|effect| {
                     effect.duration == EffectDuration::WhileSourceTapped
                         && effect.source_object == Some(object)
+                        || effect.duration == EffectDuration::WhileAffectedTapped
+                            && effect.affects_object(object)
                 });
             }
             self.emit(GameEvent::PermanentUntapped {

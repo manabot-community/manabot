@@ -189,6 +189,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::Reconfigure
         | StaticAbility::RevealLibraryTop
         | StaticAbility::LookAtLibraryTop
+        | StaticAbility::PlotLibraryTop
         | StaticAbility::AttachedHas(_)
         | StaticAbility::AttachedSetsCharacteristics(_)
         | StaticAbility::KeywordGrant(_)
@@ -197,6 +198,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::ActivateAbilitiesAsThoughHaste(_)
         | StaticAbility::CreatureRule { .. }
         | StaticAbility::AttackTax { .. }
+        | StaticAbility::BlockTax { .. }
         | StaticAbility::SuppressEntersTriggers(_)
         | StaticAbility::IgnoreHexproof(_)
         | StaticAbility::SuppressWardTriggers(_)
@@ -234,6 +236,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
             ..
         } => FunctionZones::InZone(ZoneType::Hand),
         TriggerCondition::YouCycleThis => FunctionZones::AllZones,
+        TriggerCondition::BecomesPlotted => FunctionZones::InZone(ZoneType::Exile),
         TriggerCondition::WasCast { condition }
         | TriggerCondition::WasCreated { condition }
         | TriggerCondition::OnceEachTurn { condition, .. }
@@ -312,9 +315,9 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
             FunctionZones::InZone(ZoneType::Hand)
         }
         ReplacementEffect::DiscardedInstead { yours: true, .. } => FunctionZones::Default,
-        ReplacementEffect::DrawInstead { .. } | ReplacementEffect::ConniveInstead { .. } => {
-            FunctionZones::Default
-        }
+        ReplacementEffect::DrawInstead { .. }
+        | ReplacementEffect::ConniveInstead { .. }
+        | ReplacementEffect::ExploreInstead { .. } => FunctionZones::Default,
         ReplacementEffect::Regenerate
         | ReplacementEffect::ShieldDestruction
         | ReplacementEffect::DestroyInstead { .. } => FunctionZones::Default,
@@ -990,6 +993,8 @@ mod tests {
                     source: CardPredicate::creature(),
                     exhaust_only: false,
                     nonmana_only: false,
+                    targets: managym_state::ability::SpellTargetFilter::Any,
+                    any_zone: false,
                 }),
             },
             intervening_if: None,

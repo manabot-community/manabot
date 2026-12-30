@@ -604,6 +604,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             damage_received_this_turn,
             attacks_this_turn: _, // per-object count compared in `same_permanent_state_cheap`
             crewed_this_turn,
+            saddled_this_turn,
             counters_put_this_turn: _, // per-object entries compared in `post_census_permanents_equivalent` for readers
             targeted_this_turn: _, // per-object entries compared beside `counters_put_this_turn`
             ability_uses_this_turn,
@@ -694,6 +695,12 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                 self.mark_object(vehicle);
             }
         }
+        if reads.reads(HistoryMask::SADDLED) {
+            for &(saddler, mount) in saddled_this_turn {
+                self.mark_object(saddler);
+                self.mark_object(mount);
+            }
+        }
         // A permanent's own spent activations are state of that permanent:
         // `same_permanent_state_cheap` compares them, so twins that used the
         // same ability still fold.
@@ -734,6 +741,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             detached_declarers: _,   // already excluded from declaration candidates
             attack_tax_charged: _,   // the pending payment is the decision itself
             enlist_asked: _,         // the pending enlist choice is the decision itself
+            block_tax_charged: _,    // the pending payment is the decision itself
         } = combat;
         for &id in first_strikers {
             self.mark_permanent(id);
@@ -1178,9 +1186,9 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                     self.mark_object(card);
                 }
             }
-            GameEvent::Voted { object, .. } | GameEvent::CardCycled { object, .. } => {
-                self.mark_object(*object)
-            }
+            GameEvent::Voted { object, .. }
+            | GameEvent::CardCycled { object, .. }
+            | GameEvent::CardPlotted { object, .. } => self.mark_object(*object),
             GameEvent::CrewsOrSaddles {
                 creature, target, ..
             } => {
@@ -1217,6 +1225,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                 amount: _,
                 combat: _,
                 only_target: _,
+                excess: _,
             } => {
                 self.mark_opt_object(*source);
                 match target {
@@ -1353,7 +1362,8 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             GameEvent::PermanentDealtDamage {
                 object,
                 amount: _,
-                combat: _,
+                batch: _,
+                index: _,
             } => self.mark_object(*object),
             GameEvent::ExiledCardPlayed { player: _, exiled } => self.mark_object(*exiled),
             GameEvent::LandPlayed { land, .. } => self.mark_object(*land),
@@ -1570,6 +1580,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             | CostComponent::ExileFromGraveyardSymbols { .. }
             | CostComponent::CollectEvidence { .. }
             | CostComponent::ExileFromGraveyardCardTypes { .. }
+            | CostComponent::Craft { .. }
             | CostComponent::Reveal(_)
             | CostComponent::Life(_)
             | CostComponent::LifeForMana(_)
@@ -1582,6 +1593,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             | CostComponent::DiscardHand
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
+            | CostComponent::ExileTotalManaValue { .. }
             | CostComponent::Exile { .. }
             | CostComponent::Behold { .. }
             | CostComponent::BeholdChosenType { .. }
@@ -1606,7 +1618,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             CostComponent::RemoveCounters { choosing_from, .. } => {
                 self.mark_opt_object(*choosing_from)
             }
-            CostComponent::ExileGrantor(object) | CostComponent::TapGrantor(object) => {
+            CostComponent::Grantor(object, _) => {
                 self.mark_object(*object);
             }
         }
@@ -1923,7 +1935,12 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                 ProposedEvent::BeginTurn(_)
                 | ProposedEvent::Draw { .. }
                 | ProposedEvent::Mill { .. } => {}
-                ProposedEvent::Connive { conniver, .. } => self.mark_object(*conniver),
+                ProposedEvent::Connive {
+                    conniver: object, ..
+                }
+                | ProposedEvent::Explore {
+                    explorer: object, ..
+                } => self.mark_object(*object),
             }
             if let Some((object, _)) = sacrifice {
                 self.mark_object(*object);
@@ -1951,6 +1968,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             | EventBinding::Created { .. }
             | EventBinding::Amass
             | EventBinding::Connive
+            | EventBinding::Explore
             | EventBinding::Draw { .. } => {}
             EventBinding::Countered { by, exiled } => {
                 self.mark_opt_object(*by);
@@ -2984,6 +3002,7 @@ enum ActionShell {
     },
     Plot {
         player: PlayerId,
+        granted: bool,
     },
     Foretell {
         player: PlayerId,
@@ -3092,9 +3111,13 @@ fn decompose_foldable_action(action: &Action) -> Option<(ActionShell, FoldSubjec
             ActionShell::Suspend { player },
             FoldSubject::ZoneCard(object, Some(ZoneType::Hand)),
         )),
-        Action::Plot { player, object } => Some((
-            ActionShell::Plot { player },
-            FoldSubject::ZoneCard(object, Some(ZoneType::Hand)),
+        Action::Plot {
+            player,
+            object,
+            granted,
+        } => Some((
+            ActionShell::Plot { player, granted },
+            FoldSubject::ZoneCard(object, None),
         )),
         Action::Foretell { player, object } => Some((
             ActionShell::Foretell { player },

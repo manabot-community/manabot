@@ -243,7 +243,9 @@ fn walk_values(
                         "PlayerHas"
                         | "CastSpellsAsThoughFlash"
                         | "TriggersAdditionalTime"
-                        | "UntapLimit",
+                        | "UntapLimit"
+                        | "AttackTax"
+                        | "BlockTax",
                         "condition",
                     ) => Needs::SOURCE,
                     (
@@ -1298,6 +1300,7 @@ impl TargetAudit {
                 | Effect::Tap { .. }
                 | Effect::Prepare { .. }
                 | Effect::Unprepare { .. }
+                | Effect::LinkExiled { .. }
                 | Effect::Unattach { .. }
                 | Effect::SetClassLevel(_)
                 | Effect::ChooseRingBearer { .. }
@@ -3175,6 +3178,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Biolume Egg",
             "Blastoneuron",
             "Bone-Cairn Butcher",
+            "Calamity, Galloping Inferno",
             "Charming Prince",
             "Chrome Dome",
             "Cityscape Leveler",
@@ -3346,6 +3350,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Flitterwing Nuisance",
             "Flitterwing Nuisance",
             "Forth Eorlingas!",
+            "Fortune, Loyal Steed",
             "Full Throttle",
             "Garruk, Curse Breaker",
             "Geist of Saint Traft",

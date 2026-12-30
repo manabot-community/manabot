@@ -21,6 +21,7 @@ use crate::{
     cards::content_pack::spell_face,
     flow::{
         decision::{Frame, SpendCompletion},
+        event::GameEvent,
         game::{CastChoices, Game},
         knowledge::Announcement,
         proposed_event::ZoneEntry,
@@ -455,13 +456,17 @@ impl Game {
     }
 
     /// CR 702.170a: priority during the caster's main phase, with an empty stack.
-    pub(super) fn plot(&mut self, player: PlayerId, object: ObjectId) -> Result<(), AgentError> {
+    pub(super) fn plot(
+        &mut self,
+        player: PlayerId,
+        object: ObjectId,
+        granted: bool,
+    ) -> Result<(), AgentError> {
         let cost = self
-            .plot_cost(player, object)
+            .plot_cost(player, object, granted)
             .filter(|cost| {
                 self.state.priority.holder == player
                     && self.can_cast_sorceries(player)
-                    && self.state.zones.contains(object, ZoneType::Hand, player)
                     && self.can_pay_mana_cost(player, cost)
             })
             .ok_or_else(|| AgentError("card cannot be plotted now".into()))?;
@@ -508,6 +513,8 @@ impl Game {
             keyword: Some(PlayKeyword::Plot),
             ..grant
         });
+        let owner = self.state[object].owner;
+        self.emit_trigger_event(GameEvent::CardPlotted { object, owner });
     }
 
     /// Whether `player` may suspend `card` now (CR 702.62a, 116.2f): a card

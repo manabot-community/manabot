@@ -19,6 +19,92 @@ use crate::{
 };
 use GameEvent as E;
 
+fn trigger(condition: C) -> TriggeredAbility {
+    TriggeredAbility {
+        condition,
+        intervening_if: None,
+        program: vec![].into(),
+    }
+}
+
+#[test]
+fn recipient_damage_keeps_first_matches_in_damage_then_ability_order() {
+    use crate::state::{ability::ObjectSelector, effect::Modification};
+
+    let (mut game, _, _, Target::Permanent(mine), _) = target_authority_tests::fixture() else {
+        unreachable!()
+    };
+    let [theirs, last] = std::array::from_fn(|_| {
+        game.scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+            .unwrap()
+    });
+    let [a, b] = [mine, theirs].map(|id| game.permanent_object(id).unwrap());
+    let damage = |per, min_amount| C::IsDealtDamage {
+        subject: TriggerSubject::matching(Actor::Opponent, CardPredicate::default(), false),
+        kind: DamageKind::Noncombat,
+        min_amount,
+        excess_only: true,
+        per,
+    };
+    let trigger = |condition| TriggeredAbility {
+        condition,
+        intervening_if: None,
+        program: vec![Effect::tap(ObjectSelector::Triggering)].into(),
+    };
+    let batch = damage(Per::Batch, None);
+    game.state[b].abilities = vec![trigger(batch.clone())];
+    game.state[a].abilities = vec![
+        trigger(batch.clone()),
+        trigger(damage(Per::Object, None)),
+        trigger(damage(Per::Batch, Some(6))),
+        trigger(C::AnyOf(vec![damage(Per::Batch, Some(4)), batch.clone()])),
+    ];
+    game.state[a].statics = vec![StaticAbility::continuous(
+        StaticScope::This,
+        None,
+        vec![Modification::GrantTriggered(Box::new(trigger(batch)))],
+    )];
+    let hit = |target, amount, combat| E::DamageDealt {
+        source: None,
+        target: DamageTarget::Permanent(target),
+        amount,
+        combat,
+        only_target: false,
+        excess: 1,
+    };
+    let events = [
+        hit(mine, 3, false),
+        hit(theirs, 2, true),
+        hit(last, 6, false),
+        hit(theirs, 2, false),
+    ];
+    for _ in 0..2 {
+        let start = game.state.pending_triggers.len();
+        game.check_recipient_damage_triggers(&events);
+        let fired = &game.state.pending_triggers[start..];
+        assert_eq!(
+            fired
+                .iter()
+                .map(|t| (
+                    t.source_object(),
+                    t.inline.is_none().then_some(t.ability_index),
+                    t.context,
+                    t.triggering_amount,
+                ))
+                .collect::<Vec<_>>(),
+            [
+                (Some(b), Some(0), Some(Target::Permanent(mine)), 3),
+                (Some(a), Some(0), Some(Target::Permanent(theirs)), 4),
+                (Some(a), Some(1), Some(Target::Permanent(theirs)), 4),
+                (Some(a), Some(3), Some(Target::Permanent(theirs)), 4),
+                (Some(a), None, Some(Target::Permanent(theirs)), 4),
+                (Some(a), Some(1), Some(Target::Permanent(last)), 6),
+                (Some(a), Some(2), Some(Target::Permanent(last)), 6),
+            ]
+        );
+    }
+}
+
 #[test]
 fn door_unlocks_keep_granted_triggers_local_and_observers_in_order() {
     use crate::state::{effect::Modification, permanent::RoomDoor};
@@ -30,11 +116,6 @@ fn door_unlocks_keep_granted_triggers_local_and_observers_in_order() {
     });
     let [printed, watcher, granted] =
         [first, observer, last].map(|id| game.permanent_object(id).unwrap());
-    let trigger = |condition| TriggeredAbility {
-        condition,
-        intervening_if: None,
-        program: vec![].into(),
-    };
     let door = RoomDoor::Left;
     let own = trigger(C::UnlocksDoor { door });
     game.state[printed].abilities = vec![own.clone()];
@@ -61,7 +142,8 @@ fn door_unlocks_keep_granted_triggers_local_and_observers_in_order() {
                 sources.iter().map(|s| s.object).collect::<Vec<_>>(),
                 expected
             );
-            let fired = game.firing_triggers(&event, &sources, |_| true, &mut None);
+            let fired =
+                game.firing_triggers(&event, &sources, |_| true, &mut TriggerMatches::default());
             assert!(fired.iter().map(|t| t.source.object).eq(expected
                 .into_iter()
                 .filter(|&id| fully_unlocked || id != watcher)));
@@ -139,17 +221,13 @@ fn becomes_tapped_reads_the_player_who_tapped() {
     let object = game.permanent_object(permanent).unwrap();
     let fires = |wanted: Actor, by: Option<PlayerId>| {
         let mut game = game.fork_unobserved();
-        game.state[object].abilities = vec![TriggeredAbility {
-            condition: C::BecomesTapped {
-                subject: This,
-                toward: None,
-                per: Per::Object,
-                first_this_turn: false,
-                by: wanted,
-            },
-            intervening_if: None,
-            program: vec![].into(),
-        }];
+        game.state[object].abilities = vec![trigger(C::BecomesTapped {
+            subject: This,
+            toward: None,
+            per: Per::Object,
+            first_this_turn: false,
+            by: wanted,
+        })];
         let event = E::PermanentTapped {
             permanent,
             for_mana: false,
@@ -159,7 +237,7 @@ fn becomes_tapped_reads_the_player_who_tapped() {
         };
         let sources = game.trigger_ability_sources(&event);
         !game
-            .firing_triggers(&event, &sources, |_| true, &mut None)
+            .firing_triggers(&event, &sources, |_| true, &mut TriggerMatches::default())
             .is_empty()
     };
     let (you, them) = (PlayerId(0), PlayerId(1));
@@ -212,11 +290,7 @@ fn coarse_filter_admits_trigger_occurrences() {
 
     let check = |condition: C, event: E| {
         let mut game = game.fork_unobserved();
-        game.state[object].abilities = vec![TriggeredAbility {
-            condition: condition.clone(),
-            intervening_if: None,
-            program: vec![].into(),
-        }];
+        game.state[object].abilities = vec![trigger(condition.clone())];
         assert!(
             condition_event_kinds(&condition).contains(event.kind()),
             "{condition:?} missed {event:?}"
@@ -232,7 +306,7 @@ fn coarse_filter_admits_trigger_occurrences() {
             "missing source for {condition:?}"
         );
         assert_eq!(
-            game.firing_triggers(&event, &sources, |_| true, &mut None)
+            game.firing_triggers(&event, &sources, |_| true, &mut TriggerMatches::default())
                 .len(),
             1,
             "{condition:?} on {event:?}"
@@ -265,7 +339,7 @@ fn coarse_filter_admits_trigger_occurrences() {
             });
         }
         let waiting = game.state.pending_triggers.len();
-        game.delayed_triggers_for_event(&event, &mut None);
+        game.delayed_triggers_for_event(&event, &mut TriggerMatches::default());
         assert_eq!(
             game.state.pending_triggers.len(),
             waiting + 2,
@@ -307,11 +381,7 @@ fn coarse_filter_admits_trigger_occurrences() {
         per: Per::Object,
     };
     let mut death_only = game.fork_unobserved();
-    death_only.state[object].abilities = vec![TriggeredAbility {
-        condition: dies.clone(),
-        intervening_if: None,
-        program: vec![].into(),
-    }];
+    death_only.state[object].abilities = vec![trigger(dies.clone())];
     assert!(death_only
         .trigger_ability_sources(&entry)
         .iter()
@@ -615,6 +685,8 @@ fn coarse_filter_admits_trigger_occurrences() {
             source: predicate(),
             exhaust_only: false,
             nonmana_only: false,
+            targets: SpellTargetFilter::Any,
+            any_zone: false,
         },
         E::AbilityActivated {
             player,
@@ -729,11 +801,19 @@ fn coarse_filter_admits_trigger_occurrences() {
             subject: This,
             kind: DamageKind::Any,
             min_amount: None,
+            excess_only: false,
+            per: Per::Object,
         },
         E::PermanentDealtDamage {
             object,
             amount: 1,
-            combat: false,
+            batch: Arc::from([DamagedPermanent {
+                object,
+                amount: 1,
+                combat: false,
+                excess: 0,
+            }]),
+            index: 0,
         },
     );
 
@@ -746,7 +826,10 @@ fn coarse_filter_admits_trigger_occurrences() {
     };
     check(C::TappedForMana { subject: This }, tap.clone());
     check(
-        C::BecomesUntapped { subject: This },
+        C::BecomesUntapped {
+            subject: This,
+            per: Per::Object,
+        },
         E::PermanentUntapped { permanent },
     );
 
@@ -842,6 +925,7 @@ fn coarse_filter_admits_trigger_occurrences() {
                 amount: 2,
                 combat: false,
                 only_target: false,
+                excess: 0,
             }),
         );
     }
@@ -930,11 +1014,6 @@ fn coarse_filter_admits_cast_graveyard_and_state_triggers() {
     else {
         unreachable!()
     };
-    let ability = |condition| TriggeredAbility {
-        condition,
-        intervening_if: None,
-        program: vec![].into(),
-    };
     let cast = E::SpellCast {
         object_id: bolt,
         targets: vec![],
@@ -943,7 +1022,7 @@ fn coarse_filter_admits_cast_graveyard_and_state_triggers() {
         spend_after: 1,
     };
     assert!(condition_event_kinds(&C::YouCastThis).contains(cast.kind()));
-    game.state[bolt].abilities = vec![ability(C::YouCastThis)];
+    game.state[bolt].abilities = vec![trigger(C::YouCastThis)];
     game.cast_triggers(&cast);
     assert_eq!(game.state.pending_triggers.len(), 1);
 
@@ -955,15 +1034,15 @@ fn coarse_filter_admits_cast_graveyard_and_state_triggers() {
         condition: Box::new(C::beginning_of(TurnStep::Upkeep, Actor::AnyPlayer)),
     };
     assert!(condition_event_kinds(&graveyard).contains(upkeep.kind()));
-    game.state[buried].abilities = vec![ability(graveyard)];
+    game.state[buried].abilities = vec![trigger(graveyard)];
     game.graveyard_event_kinds(|_, _| true);
     assert!(game.state.graveyard_triggers_absent());
     let buried = game.move_object(buried, ZoneType::Graveyard);
     assert!(!game.state.graveyard_triggers_absent());
-    game.graveyard_triggers(&upkeep, &[], &mut None);
+    game.graveyard_triggers(&upkeep, &[], &mut TriggerMatches::default());
     assert_eq!(game.state.pending_triggers.len(), 2);
 
-    game.state[buried].abilities = vec![ability(C::YouCycleThis)];
+    game.state[buried].abilities = vec![trigger(C::YouCycleThis)];
     let cycle = E::CardCycled {
         player: PlayerId(0),
         object: buried,
@@ -972,13 +1051,13 @@ fn coarse_filter_admits_cast_graveyard_and_state_triggers() {
     assert!(condition_event_kinds(&C::YouCycleThis).contains(cycle.kind()));
     let sources = game.trigger_ability_sources(&cycle);
     assert_eq!(
-        game.firing_triggers(&cycle, &sources, |_| true, &mut None)
+        game.firing_triggers(&cycle, &sources, |_| true, &mut TriggerMatches::default())
             .len(),
         1
     );
 
     let object = game.permanent_object(permanent).unwrap();
-    game.state[object].abilities = vec![ability(C::State(Condition::YourTurn))];
+    game.state[object].abilities = vec![trigger(C::State(Condition::YourTurn))];
     assert!(game
         .possible_trigger_kinds()
         .intersects(EventMask::STATE_TRIGGER));
@@ -1014,19 +1093,63 @@ fn turning_up_an_ordinary_manifest_skips_trigger_matching() {
 }
 
 #[test]
+fn ordinary_casts_and_draws_skip_battlefield_move_listeners() {
+    let (mut game, object, ..) = target_authority_tests::fixture();
+    let player = PlayerId(0);
+    let id = game.create_token("token.pest_1_1_bg", player).unwrap();
+    let listener = game.permanent_object(id).unwrap();
+    game.state[listener].abilities = vec![trigger(C::dies(This))];
+    let watcher = game.create_token("token.pest_1_1_bg", player).unwrap();
+    let watcher = game.permanent_object(watcher).unwrap();
+    game.state[watcher].abilities = vec![trigger(C::PutIntoGraveyard {
+        whose: Actor::AnyPlayer,
+        predicate: CardPredicate::default(),
+        except_from: None,
+        per: Per::Object,
+    })];
+    let movement = |from, to, discarded| E::CardMoved {
+        object_id: object,
+        from: Some(from),
+        to,
+        departed: None,
+        discarded,
+        madness_fallback: false,
+        controller: player,
+        face_down: false,
+        public_source: true,
+        visible: true,
+    };
+    let listeners =
+        |from, to, discarded| game.trigger_ability_sources(&movement(from, to, discarded));
+    use ZoneType::{Exile, Graveyard, Hand, Library, Stack};
+    assert!(listeners(Hand, Stack, false).is_empty());
+    assert!(listeners(Library, Hand, false).is_empty());
+    assert!(!listeners(Hand, Exile, true).is_empty());
+    let sources = listeners(Stack, Graveyard, false);
+    assert_eq!(sources.len(), 1);
+    assert_eq!(sources[0].object, watcher);
+    assert_eq!(
+        game.firing_triggers(
+            &movement(Stack, Graveyard, false),
+            &sources,
+            |_| true,
+            &mut TriggerMatches::default()
+        )
+        .len(),
+        1
+    );
+}
+
+#[test]
 fn departure_candidates_keep_observers_in_order_and_match_exact_appearances() {
     let (mut game, ..) = target_authority_tests::fixture();
     let player = PlayerId(0);
-    let [first, victim, survivor, batch, last] = std::array::from_fn(|_| {
+    let objects = std::array::from_fn(|_| {
         let id = game.create_token("token.pest_1_1_bg", player).unwrap();
         game.permanent_object(id).unwrap()
     });
+    let [first, aura, victim, survivor, batch, second, other, last, detached] = objects;
     let any = TriggerSubject::any(CardPredicate::creature());
-    let trigger = |condition| TriggeredAbility {
-        condition,
-        intervening_if: None,
-        program: vec![].into(),
-    };
     let dies = |subject| trigger(C::dies(subject));
     game.state[survivor].abilities = vec![
         dies(This),
@@ -1050,10 +1173,19 @@ fn departure_candidates_keep_observers_in_order_and_match_exact_appearances() {
         }),
     ];
     game.state[first].abilities = vec![dies(TriggerSubject::ThisOr(Box::new(any.clone())))];
+    game.state[detached].abilities = vec![dies(TriggerSubject::Attached)];
     game.state[last].abilities = vec![dies(This), dies(any.clone())];
+    for (listener, host) in [(aura, victim), (second, victim), (other, survivor)] {
+        game.state[listener].abilities = vec![dies(TriggerSubject::Attached)];
+        let id = game.state.permanent_of(listener).unwrap();
+        game.state.permanents[id].as_mut().unwrap().attached_to =
+            Some(crate::state::game_object::AttachmentTarget::Permanent(host));
+    }
     let mut before = game.snapshot_trigger_sources();
-    before.retain(|s| [first, victim, survivor, batch, last].contains(&s.object));
+    before.retain(|s| objects.contains(&s.object));
     let arrival = game.move_object(victim, ZoneType::Graveyard);
+    game.move_object(aura, ZoneType::Graveyard);
+    let returned = game.move_object(arrival, ZoneType::Battlefield);
     let event = |departed| E::CardMoved {
         object_id: arrival,
         from: Some(ZoneType::Battlefield),
@@ -1072,22 +1204,25 @@ fn departure_candidates_keep_observers_in_order_and_match_exact_appearances() {
             .map(|s| s.object)
             .collect::<Vec<_>>()
     };
-    assert_eq!(candidates(&before, victim), [first, victim, batch, last]);
-    assert_eq!(candidates(&before, arrival), [first, batch, last]);
+    assert_eq!(
+        candidates(&before, victim),
+        [first, aura, victim, batch, second, last]
+    );
+    assert_eq!(candidates(&before, returned), [first, batch, last]);
 
     assert_eq!(
         candidates(&before, survivor),
-        [first, survivor, batch, last]
+        [first, survivor, batch, other, last]
     );
     let simultaneous = E::Simultaneous {
-        events: vec![event(victim)],
+        events: vec![event(victim), event(aura)],
     };
     assert_eq!(
         DepartureSources::new(&game, &before)
             .matching(&simultaneous)
             .map(|s| s.object)
             .collect::<Vec<_>>(),
-        [first, batch, last]
+        [batch]
     );
 
     // A granted observer on a self-death source still sees another death.
@@ -1096,8 +1231,58 @@ fn departure_candidates_keep_observers_in_order_and_match_exact_appearances() {
         Box::new([EffectiveTrigger::printed(1, dies(any))]);
     assert_eq!(
         candidates(&before, victim),
-        [first, victim, survivor, batch, last]
+        [first, aura, victim, survivor, batch, second, last]
     );
+}
+
+#[test]
+fn sacrifice_observer_sees_food_and_filters_but_only_the_departing_filter_draws() {
+    use crate::{flow::proposed_event::ProposedEvent, state::player::PlayerConfig};
+    let deck = std::collections::BTreeMap::from([
+        ("Mountain".to_owned(), 24),
+        ("Chromatic Star".to_owned(), 4),
+        ("Wizard's Rockets".to_owned(), 4),
+    ]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("a", deck.clone()),
+            PlayerConfig::new("b", deck),
+        ],
+        42,
+        false,
+    );
+    game.keep_opening_hands();
+    let player = PlayerId(0);
+    let [observer, star, rockets] =
+        ["Mountain", "Chromatic Star", "Wizard's Rockets"].map(|name| {
+            let id = game.scenario_force_battlefield(player, name, true).unwrap();
+            game.permanent_object(id).unwrap()
+        });
+    let food = game.create_token("token.food", player).unwrap();
+    let food = game.permanent_object(food).unwrap();
+    game.state[observer].abilities = vec![trigger(C::Sacrificed {
+        subject: TriggerSubject::any(CardPredicate::card_type(CardType::Artifact)),
+        per: Per::Object,
+    })];
+    for target in [food, star, rockets] {
+        let start = game.state.pending_triggers.len();
+        assert!(game
+            .apply_immediate_event(ProposedEvent::Sacrifice { target })
+            .unwrap());
+        game.process_game_events();
+        let fired: Vec<_> = game
+            .state
+            .pending_triggers
+            .iter()
+            .skip(start)
+            .map(|trigger| trigger.source_identity.unwrap().object())
+            .collect();
+        if target == food {
+            assert_eq!(fired, [observer]);
+        } else {
+            assert_eq!(fired, [observer, target]);
+        }
+    }
 }
 
 #[test]

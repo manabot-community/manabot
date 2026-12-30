@@ -2048,6 +2048,16 @@ pub enum ReplacementEffect {
         predicate: CardPredicate,
         effects: Vec<Effect>,
     },
+    /// "If a creature matching [whose] would explore, [effects] instead"
+    /// (CR 614.1a, 701.44a). The effects run as the source's controller with
+    /// the exploring creature remembered; the explore inside them is the
+    /// creature's own, which this replacement cannot apply to again (CR 614.5).
+    ExploreInstead {
+        #[serde(skip_serializing_if = "Whose::is_any")]
+        whose: Whose,
+        predicate: CardPredicate,
+        effects: Vec<Effect>,
+    },
     /// "As this creature transforms into [this face], ..." (CR 614.1c): part
     /// of the transform of a permanent already on the battlefield, read from
     /// the face it turns to. Nothing uses the stack, and a permanent entering
@@ -2133,6 +2143,11 @@ pub enum ReplacementEffect {
         tapped_if: Option<Box<Condition>>,
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,
+        /// Further counter kinds placed by this same replacement effect
+        /// (CR 614.1c): "enters with two +1/+1 counters and a lifelink counter".
+        #[author(default)]
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        extra_counters: Vec<(CounterKind, EffectValue)>,
     },
     /// While this permanent is on the battlefield, unspent mana its
     /// controller would lose as a step or phase ends becomes red instead
@@ -2873,6 +2888,7 @@ impl ActivatedAbilityDefinition {
                 cost,
                 PaymentCost::SacrificeX(_)
                     | PaymentCost::SacrificeManaValueX(_)
+                    | PaymentCost::ExileTotalManaValueX { .. }
                     | PaymentCost::TapX(_)
                     | PaymentCost::ExileFromGraveyardX { .. }
                     | PaymentCost::DiscardX
@@ -2887,6 +2903,15 @@ impl ActivatedAbilityDefinition {
         self.costs
             .iter()
             .any(|cost| matches!(cost, PaymentCost::SacrificeManaValueX(_)))
+    }
+
+    /// The permanents whose total mana value an announced X is, if the
+    /// ability exiles them (CR 107.1c): X is any sum a nonempty subset makes.
+    pub fn exile_total_mana_value_x(&self) -> Option<(&CardPredicate, bool)> {
+        self.costs.iter().find_map(|cost| match cost {
+            PaymentCost::ExileTotalManaValueX { predicate, another } => Some((predicate, *another)),
+            _ => None,
+        })
     }
 
     /// The permanents an announced X may tap, if the ability taps X.
@@ -2954,6 +2979,13 @@ impl ActivatedAbilityDefinition {
                         w.max_mana_value = Some(count);
                     });
                     *cost = PaymentCost::Sacrifice(sacrifice);
+                }
+                PaymentCost::ExileTotalManaValueX { predicate, another } => {
+                    *cost = PaymentCost::ExileTotalManaValue {
+                        predicate: predicate.clone(),
+                        another: *another,
+                        total: count,
+                    };
                 }
                 PaymentCost::TapX(tap) => {
                     let mut tap = tap.clone();
@@ -3104,6 +3136,7 @@ impl ActivatedAbilityDefinition {
                     cost,
                     PaymentCost::ExileFromGraveyardSymbols { .. }
                         | PaymentCost::ExileFromGraveyardCardTypes { .. }
+                        | PaymentCost::Craft { .. }
                         | PaymentCost::CollectEvidence(_)
                         | PaymentCost::CollectEvidenceLinked(_)
                         | PaymentCost::CollectEvidenceValue(_)
@@ -3345,18 +3378,19 @@ impl ActivatedAbilityDefinition {
         })
     }
 
-    /// Whether part of the cost is paid by the permanent that granted this
-    /// ability (exiling or tapping it), which the activation then names.
-    pub fn has_grantor_cost(&self) -> bool {
-        self.costs.iter().any(|cost| {
-            matches!(
-                cost,
-                PaymentCost::Object {
-                    what: ObjectSelector::Grantor,
-                    ..
-                }
-            )
+    /// Costs naming the permanent that granted this ability (CR 109.2).
+    pub fn grantor_costs(&self) -> impl Iterator<Item = How> + '_ {
+        self.costs.iter().filter_map(|cost| match cost {
+            PaymentCost::Object {
+                what: ObjectSelector::Grantor,
+                how,
+            } => Some(*how),
+            _ => None,
         })
+    }
+
+    pub fn has_grantor_cost(&self) -> bool {
+        self.grantor_costs().next().is_some()
     }
 
     /// Whether a cost does `how` to the object `what` names.
@@ -3402,17 +3436,6 @@ impl ActivatedAbilityDefinition {
     /// "Exert this permanent" (CR 701.43a): it skips its controller's next untap step.
     pub fn exerts_source(&self) -> bool {
         self.pays_with(&ObjectSelector::This, How::Exerted)
-    }
-
-    /// "Exile [the permanent granting this ability]".
-    pub fn exiles_grantor(&self) -> bool {
-        self.pays_with(&ObjectSelector::Grantor, How::Exiled)
-    }
-
-    /// "Tap [the permanent granting this ability]" (Fishing Pole); the
-    /// grantor must be untapped.
-    pub fn taps_grantor(&self) -> bool {
-        self.pays_with(&ObjectSelector::Grantor, How::Tapped)
     }
 
     /// Discard this card (cycling, CR 702.29); only hand abilities do.
@@ -4409,6 +4432,12 @@ pub enum StaticAbility {
         #[author(default = StaticScope::This)]
         #[serde(skip_serializing_if = "StaticScope::is_this")]
         scope: StaticScope,
+        /// "You may activate each of those abilities only once each turn"
+        /// (CR 602.5b): every inherited activation, mana abilities included,
+        /// is limited per donor card.
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        once_each_turn: bool,
     },
     /// A blocking restriction on the creatures in scope (CR 509.1b).
     BlockRestriction(StaticBlockRestriction),
@@ -4451,6 +4480,9 @@ pub enum StaticAbility {
     },
     /// "You may look at the top card of your library any time" (CR 401.2).
     LookAtLibraryTop,
+    /// "Each nonland card in your library has plot. Its plot cost is equal to
+    /// its mana cost" while on top (CR 702.170f).
+    PlotLibraryTop,
     /// Both players see the top card of this permanent's controller's library.
     RevealLibraryTop,
     /// "Equipped creature has \"...\"": an activated ability the creature
@@ -4481,6 +4513,19 @@ pub enum StaticAbility {
     /// (CR 506.2). Paying it is optional, so it exempts the attack from
     /// attack requirements.
     AttackTax {
+        cost: ManaCost,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        condition: Option<Condition>,
+        /// "...you or planeswalkers you control": also taxes attacks on the
+        /// controller's planeswalkers (CR 508.1d); battles stay untaxed.
+        #[author(default)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        include_planeswalkers: bool,
+    },
+    /// "Creatures can't block unless their controller pays [cost] for each of
+    /// those creatures" (CR 509.1c, 509.1d): a cost to block, paid by the
+    /// defending player once per blocking creature.
+    BlockTax {
         cost: ManaCost,
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,
@@ -4856,6 +4901,7 @@ impl StaticAbility {
             | Self::Miracle(_)
             | Self::Suspend { .. }
             | Self::LookAtLibraryTop
+            | Self::PlotLibraryTop
             | Self::RevealLibraryTop
             | Self::AttachedSetsCharacteristics(_)
             | Self::KeywordGrant(_)
@@ -4863,6 +4909,7 @@ impl StaticAbility {
             | Self::TypeGrant(_)
             | Self::CreatureRule { .. }
             | Self::AttackTax { .. }
+            | Self::BlockTax { .. }
             | Self::SuppressEntersTriggers(_)
             | Self::IgnoreHexproof(_)
             | Self::SuppressWardTriggers(_)

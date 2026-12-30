@@ -3326,6 +3326,10 @@ fn run(
                 | ("woe-end" | "woe-farsight" | "woe-rowan", "pick" | "order")
                 | ("alpha-library", "result")
                 | ("journey-lands", "pick")
+                | ("otj-jumper", "first" | "second")
+                | ("otj-fblthp", _)
+                | ("otj-bonny", "land")
+                | ("otj-akul", "hand")
                 | ("vessel-grants", "granted")
                 | ("kastral-birds", "pick")
                 | (
@@ -3335,6 +3339,7 @@ fn run(
         );
         let split = recipe.state == "relic-charges" && matches!(checkpoint, "colors" | "last");
         let both_layouts = split
+            || recipe.state == "otj-calamity"
             || blb_sorceries::STATES.iter().any(|s| s.name == recipe.state)
             || selection
             || matches!(
@@ -4035,8 +4040,10 @@ mod tests {
             env.step(resolve as i64).unwrap();
             let counts = benchmark_layers::snapshot();
             assert_eq!(counts.triggers_found, 2 * size as u64);
-            // Three visits per move, the full death batch and one batch observer.
-            assert_eq!(counts.trigger_sources, 4 * size as u64 + 2);
+            // Each move visits its departing Hero once and the Meathook twice
+            // (before and after the move).
+            // None of these listeners watches a batch event.
+            assert_eq!(counts.trigger_sources, 3 * size as u64);
             for (player, count) in [(PlayerId(0), size + size / 2), (PlayerId(1), size / 2)] {
                 let offered = actions(&mut env);
                 assert_eq!(offered.len(), count);

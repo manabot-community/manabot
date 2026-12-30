@@ -128,6 +128,11 @@ pub struct CardPredicate {
     /// creature that lost all abilities does not match.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub has_disguise: bool,
+    /// Has an activated ability (CR 602.1), mana abilities included
+    /// (CR 605.1a), after continuous effects on the battlefield and as
+    /// printed elsewhere.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub has_activated_ability: bool,
     /// A face-up card with this keyword ability that plays it ("card with
     /// flashback", "card with warp"). Only cards outside the battlefield can
     /// match.
@@ -203,6 +208,10 @@ pub struct CardPredicate {
     /// that crewed the asking Vehicle this turn, as these exact appearances.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub crewed_source_this_turn: bool,
+    /// "that saddled it this turn" (CR 702.171c): the permanent is a creature
+    /// that saddled the asking Mount this turn, as these exact appearances.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub saddled_source_this_turn: bool,
     /// "Equipped" (CR 301.5c): a battlefield permanent with an Equipment
     /// attached to it. Only battlefield permanents carry attachments.
     #[serde(skip_serializing_if = "std::ops::Not::not")]

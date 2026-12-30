@@ -3423,6 +3423,8 @@ impl Game {
                             // saddles the permanent.
                             if toward == Toward::Crew {
                                 self.state.record_crew(object, ability.source_object);
+                            } else {
+                                self.state.record_saddle(object, ability.source_object);
                             }
                             if let Some(creature) = self.state.permanent_of(object) {
                                 self.emit_trigger_event(GameEvent::CrewsOrSaddles {
@@ -3963,6 +3965,45 @@ impl Game {
                             count: count.into(),
                         },
                         counters,
+                    ]
+                    .into();
+                }
+            }
+            EventBinding::Explore => {
+                let Some(pending) = batch.events.into_first() else {
+                    return;
+                };
+                if let Some(instead) = pending.extras.and_then(|extras| extras.instead) {
+                    frame.push(*instead, ReturnAction::Return);
+                } else {
+                    // The child scope already binds this explorer and its controller.
+                    let top = || ObjectSelector::LibraryTop(Box::new(1.into()));
+                    frame.program = vec![
+                        Effect::Reveal { what: top() },
+                        Effect::If {
+                            condition: Box::new(
+                                Condition::CardsThisWayMatch(CardPredicate::land()),
+                            ),
+                            then: vec![Effect::move_to(top(), ZoneType::Hand)],
+                            otherwise: vec![
+                                Effect::put_counters(
+                                    ObjectSelector::Remembered,
+                                    CounterKind::PlusOnePlusOne,
+                                    1,
+                                ),
+                                Effect::select_cards(
+                                    top(),
+                                    CardPredicate::default(),
+                                    0,
+                                    1.into(),
+                                    vec![Effect::move_to(
+                                        ObjectSelector::Selected,
+                                        ZoneType::Graveyard,
+                                    )],
+                                    Vec::new(),
+                                ),
+                            ],
+                        },
                     ]
                     .into();
                 }

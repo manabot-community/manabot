@@ -977,6 +977,7 @@ mod tests {
                 kind: CounterKind::PlusOnePlusOne,
                 count: count.into(),
                 condition: None,
+                extra_counters: Vec::new(),
             }));
         let mut event = tokens(player, 1);
         let ProposedEvent::CreateTokens { entry, .. } = &mut event else {

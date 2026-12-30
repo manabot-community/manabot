@@ -5822,6 +5822,8 @@ fn gogo_copies_x_divided_shares_and_the_sacrificed_creatures_power() {
                     source: CardPredicate::subtype("Ogre"),
                     exhaust_only: false,
                     nonmana_only: false,
+                    targets: managym_state::ability::SpellTargetFilter::Any,
+                    any_zone: false,
                 },
                 intervening_if: None,
                 program: vec![Effect::draw_cards(1.into())].into(),
@@ -10516,6 +10518,7 @@ fn fin_permanent_copies_replay_entry_but_not_the_donors_x_or_battlefield_state()
                 kind: CounterKind::Charge,
                 count: 2.into(),
                 condition: None,
+                extra_counters: Vec::new(),
             });
         fixture.abilities = vec![TriggeredAbility::enters(vec![Effect::draw_cards(1.into())])];
         s.set_player_mana_pool(0, "4G");

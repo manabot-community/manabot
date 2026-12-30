@@ -1184,6 +1184,56 @@ fn input_names_escape_on_the_graveyard_cast_offer() {
         .any(|part| part == escape));
 }
 
+/// Fblthp offers the top card's printed and granted Plot prices as two
+/// library-top offers under either card-frame layout.
+#[test]
+fn input_projects_library_top_plot_offers_at_each_price() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Fblthp, Lost on the Range", "Djinn of Fool's Fall"]);
+    game.scenario_force_battlefield(player, "Fblthp, Lost on the Range", true)
+        .unwrap();
+    let djinn = hand_card(&mut game, player, "Djinn of Fool's Fall");
+    let djinn = game.move_object(djinn, ZoneType::Library);
+    assert_eq!(game.state.zones.top(ZoneType::Library, player), Some(djinn));
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("4U"), None);
+    game.scenario_refresh_priority().unwrap();
+    let actions = game.action_space().unwrap().actions.clone();
+    let plots: Vec<_> = actions
+        .iter()
+        .enumerate()
+        .filter_map(|(slot, action)| match action {
+            Action::Plot {
+                object, granted, ..
+            } if *object == djinn => Some((slot, *granted)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        plots
+            .iter()
+            .map(|(_, granted)| *granted)
+            .collect::<Vec<_>>(),
+        [false, true]
+    );
+    for card_frames in [false, true] {
+        let input = admitted_input(&game, card_frames);
+        let projected: Vec<_> = offers(&input)
+            .filter(|offer| {
+                offer
+                    .offered
+                    .is_some_and(|slot| plots.iter().any(|(plot, _)| *plot == slot))
+            })
+            .collect();
+        assert_eq!(projected.len(), 2, "frames={card_frames}");
+        assert_ne!(
+            projected[0].literal, projected[1].literal,
+            "printed and granted prices read differently, frames={card_frames}"
+        );
+    }
+}
+
 #[test]
 fn input_reads_lone_flashback_offers_and_the_announced_spell() {
     for (name, mana, iroh, role) in [
@@ -6247,6 +6297,57 @@ fn input_projects_crewers_this_turn_when_the_roster_reads_it() {
                 assert_eq!(carriers, usize::from(reads), "reader present: {reads}");
             }
         }
+    }
+}
+
+/// CR 702.171c: the Mounts a creature saddled this turn reach the model as an
+/// edge only when a card in the game reads it (Giant Beaver), under both frame
+/// layouts, never mix up with crew, and always reach the observation.
+/// A departed Mount drops out of the model input.
+#[test]
+fn input_projects_saddled_mounts_when_the_roster_reads_it() {
+    let player = PlayerId(0);
+    for reads in [false, true] {
+        let mut names = vec!["Gray Ogre", "Gray Ogre"];
+        if reads {
+            names.push("Giant Beaver");
+        }
+        let mut game = priority_fixture_with_decklists(&names, DecklistMode::Open);
+        let mount = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let saddler = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let (mount, saddler) = (
+            game.permanent_object(mount).unwrap(),
+            game.permanent_object(saddler).unwrap(),
+        );
+        game.state.turn.record_saddle(saddler, mount);
+        game.state.turn.record_saddle(saddler, mount);
+        game.scenario_refresh_priority().unwrap();
+        assert!(game.state.turn.saddled_by(saddler, mount));
+        assert!(!game.state.turn.crewed_by(saddler, mount));
+        let obs = Observation::for_player(&game, player);
+        let rows: Vec<_> = obs
+            .agent_permanents
+            .iter()
+            .map(|row| row.saddled_mounts.len())
+            .collect();
+        assert_eq!(rows.iter().sum::<usize>(), 1, "{rows:?}");
+        for card_frames in [false, true] {
+            let input = admitted_input(&game, card_frames);
+            assert_eq!(
+                answers(&input, "saddled").count(),
+                usize::from(reads),
+                "reader present: {reads}"
+            );
+            assert_eq!(answers(&input, "crewed").count(), 0);
+        }
+        game.move_object(mount, ZoneType::Graveyard);
+        game.scenario_refresh_priority().unwrap();
+        let departed = project(&game).unwrap().admit().unwrap();
+        assert_eq!(answers(&departed, "saddled").count(), 0);
     }
 }
 

@@ -417,6 +417,7 @@ coverage!(PERMANENT, PermanentData {
     combat_damage_to_players => Edge(EdgeKind::Answers),
     damaged_permanents => Edge(EdgeKind::Answers),
     crewed_vehicles => Edge(EdgeKind::Answers),
+    saddled_mounts => Edge(EdgeKind::Answers),
     chosen_permanents => Edge(EdgeKind::Answers),
     ability_resolutions => Term(TextTerm::AbilityResolved),
     activation_resolutions => Term(TextTerm::AbilityResolved),
@@ -623,6 +624,7 @@ fn every_object_history_bit_maps_to_a_input_fact() {
                 ]
             }
             HistoryMask::CREWED => vec![AnswerLabel::Crewed.word(), CrewersThisTurn.word()],
+            HistoryMask::SADDLED => vec![AnswerLabel::Saddled.word()],
             HistoryMask::GRAVEYARD_ARRIVAL => {
                 vec![
                     PutIntoGraveyardThisTurn.word(),

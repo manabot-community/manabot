@@ -6,7 +6,7 @@ use super::{
     statics::{Asker, LayerBoard},
 };
 use crate::state::{
-    ability::{clause_requirements, EffectValue, TargetRequirement},
+    ability::{clause_requirements, EffectValue, PaymentCost, TargetRequirement},
     card::{ActivatedAbilityDefinition, PrintedCharacteristics, SpellProfile, StaticAbility},
     cost_modification::{
         CastOrigin, CostChange, CostModification, CostSubject, CostTarget, ManaAmount,
@@ -955,13 +955,43 @@ impl Game {
             })
     }
 
-    pub(crate) fn plot_cost(&self, player: PlayerId, object: ObjectId) -> Option<ManaCost> {
-        let cost = self.state.object(object).ok()?.plot()?;
-        let board = self.layer_board();
-        Some(self.price_special_action(
-            cost.clone(),
-            &board.play_rules[player.0].plot_cost_modifiers,
-        ))
+    /// The priced cost to plot `object` (CR 702.170a): its printed plot cost
+    /// from hand or the top of the library, or when `granted` its mana cost
+    /// from the top of the library (CR 702.170f; `{X}` is 0, CR 107.3b).
+    pub(crate) fn plot_cost(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        granted: bool,
+    ) -> Option<ManaCost> {
+        let record = self.state.object(object).ok()?;
+        let printed = if granted {
+            None
+        } else {
+            // Priority checks every candidate. Reject non-plot cards before scanning the hand.
+            let cost = record.plot()?;
+            if self.state.zones.contains(object, ZoneType::Hand, player) {
+                // Doc Aurlock only discounts plots from hand.
+                let board = self.layer_board();
+                return Some(self.price_special_action(
+                    cost.clone(),
+                    &board.play_rules[player.0].plot_cost_modifiers,
+                ));
+            }
+            Some(cost)
+        };
+        if record.types.is_land()
+            || self.state.zones.top(ZoneType::Library, player) != Some(object)
+            || !self.layer_board().play_rules[player.0].plot_library_top
+        {
+            return None;
+        }
+        if let Some(cost) = printed {
+            return Some(cost.clone());
+        }
+        let mut cost = record.mana_cost.clone()?;
+        cost.x = 0;
+        Some(cost)
     }
 
     // CR 702.168e: read disguise modifiers from the face-up printing.
@@ -1148,10 +1178,12 @@ impl Game {
             .any(|modifier| modifier.target.is_some())
             || ability.equip
                 && self.with_layer_board(|board| {
-                    board.play_rules[player.0]
-                        .activation_cost_modifiers
+                    let modifiers = &board.play_rules[player.0].activation_cost_modifiers;
+                    modifiers
                         .iter()
                         .any(|source| source.modifier.target.is_some())
+                        || !modifiers.is_empty()
+                            && ability.costs.iter().any(PaymentCost::has_mana_branch)
                 })
     }
 
@@ -1199,6 +1231,24 @@ impl Game {
                 Some(source.object),
                 None,
             )
+    }
+
+    /// CR 601.2f, 702.6a. The mana branch of an alternative activation cost
+    /// takes the battlefield's untargeted modifiers (Firion's equip
+    /// reduction) before the target-priced ones.
+    pub(crate) fn price_activation_branch(
+        &self,
+        player: PlayerId,
+        object: Option<ObjectId>,
+        ability: &ActivatedAbilityDefinition,
+        targets: impl Iterator<Item = Target> + Clone,
+        cost: ManaCost,
+    ) -> ManaCost {
+        let cost = match object.and_then(|object| self.state.permanent_of(object)) {
+            Some(id) => self.price_activation_cost(&self.layer_board(), id, ability, cost),
+            None => cost,
+        };
+        self.price_activation_targets(player, object, ability, targets, cost)
     }
 
     /// The printed and battlefield prices are already fixed. Target choices

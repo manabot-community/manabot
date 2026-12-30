@@ -1143,11 +1143,24 @@ impl ValueEnv for GameValueEnv<'_> {
         })
     }
 
-    fn entered_permanents(&self, predicate: &CardPredicate, another: bool) -> usize {
+    fn triggering_object(&self) -> Option<ObjectId> {
+        self.game
+            .select_triggering(self.triggering?.target)
+            .into_iter()
+            .next()
+    }
+
+    fn entered_permanents(
+        &self,
+        predicate: &CardPredicate,
+        another: bool,
+        except: Option<ObjectId>,
+    ) -> usize {
         self.game.matching_entries(
             self.controller,
             self.source,
             another,
+            except,
             predicate,
             |object, entered_as| match entered_as {
                 Some(lki) => self.game.lki_matches_predicate(lki, predicate, self.asker),
@@ -1209,7 +1222,7 @@ impl ValueEnv for GameValueEnv<'_> {
         }
         if let EffectValue::ManaSpentToCast { .. } | EffectValue::ColorsSpentToCast = value {
             return Some(match self.frame {
-                Some(frame) => spent_to_cast(&frame.env.spent, value),
+                Some(frame) => self.game.spent_to_cast(&frame.env.spent, value, self.asker),
                 None => self.game.source_spent_to_cast(self.source?, value),
             });
         }
@@ -1722,6 +1735,9 @@ impl Game {
                         Some(PropertyValue::color_combination(&spell.colors))
                     }
                     ObjectProperty::CardTypes => Some(PropertyValue::card_types(&printing().types)),
+                    ObjectProperty::PermanentTypes => {
+                        Some(PropertyValue::permanent_types(&printing().types))
+                    }
                     ObjectProperty::Keywords(listed) => {
                         Some(PropertyValue::keywords(printing().keywords, listed))
                     }
@@ -1796,6 +1812,7 @@ impl Game {
                 color,
             )),
             ObjectProperty::CardTypes => PropertyValue::card_types(&view().types),
+            ObjectProperty::PermanentTypes => PropertyValue::permanent_types(&view().types),
             ObjectProperty::Keywords(listed) => {
                 let view = view();
                 PropertyValue::keywords(view.keyword_abilities(&view.static_abilities), listed)
@@ -1860,6 +1877,9 @@ impl Game {
             | ObjectProperty::ColorsSpent
             | ObjectProperty::ManaSymbols(_) => PropertyValue::Number(0),
             ObjectProperty::CardTypes => PropertyValue::card_types(&lki.battlefield.types),
+            ObjectProperty::PermanentTypes => {
+                PropertyValue::permanent_types(&lki.battlefield.types)
+            }
             ObjectProperty::Keywords(listed) => PropertyValue::keywords(lki.keywords, listed),
             ObjectProperty::Colors => PropertyValue::colors(&lki.battlefield.colors),
             ObjectProperty::ColorCombination => {
@@ -1975,6 +1995,7 @@ impl Game {
                 PropertyValue::Number(Self::symbols_in(&card.mana_cost, color))
             }
             ObjectProperty::CardTypes => PropertyValue::card_types(&card.types),
+            ObjectProperty::PermanentTypes => PropertyValue::permanent_types(&card.types),
             ObjectProperty::Keywords(listed) => PropertyValue::keywords(card.keywords, listed),
             ObjectProperty::Colors => PropertyValue::colors(&card.colors()),
             ObjectProperty::ColorCombination => PropertyValue::color_combination(&card.colors()),
@@ -2787,6 +2808,12 @@ impl Game {
             attacked: occurrence.attacked,
             ability_key,
             ability_face: ability_key.and(triggered.source_definition_id),
+            // A granted trigger reads its grantor while that permanent is
+            // still on the battlefield (CR 109.2, 400.7).
+            grantor: occurrence
+                .acquired
+                .and_then(crate::state::ability::GrantKey::grantor)
+                .and_then(|grantor| self.permanent_object(grantor)),
             acquired: occurrence.acquired,
             ..FrameEnv::new(occurrence.controller)
         };
@@ -3801,6 +3828,22 @@ impl Game {
         Some(modification)
     }
 
+    /// CR 611.2b: "for as long as that Aura is attached to it" follows the
+    /// attachment the trigger remembered, not the ability's source; from here
+    /// it is an ordinary `WhileAttached` record on that attachment.
+    fn attachment_bound_duration(
+        &self,
+        frame: &Frame,
+        duration: EffectDuration,
+    ) -> Option<(Option<ObjectId>, EffectDuration)> {
+        if duration != EffectDuration::WhileRememberedAttached {
+            return Some((frame.source_ref(), duration));
+        }
+        // No remembered Aura: the effect never began, so it must not bind to the source.
+        let aura = frame.scope().remembered.first()?.object;
+        Some((Some(aura), EffectDuration::WhileAttached))
+    }
+
     fn apply_continuous_in_frame(
         &mut self,
         frame: &Frame,
@@ -3808,7 +3851,10 @@ impl Game {
         modification: Modification,
         duration: EffectDuration,
     ) {
-        let mut source_object = frame.source_ref();
+        let Some((mut source_object, duration)) = self.attachment_bound_duration(frame, duration)
+        else {
+            return;
+        };
         if duration == EffectDuration::UntilSourceCastFromExile {
             source_object = source_object
                 .filter(|source| self.state.zones.zone_of(*source) == Some(ZoneType::Exile));
@@ -4680,6 +4726,24 @@ impl Game {
                         self.prepare(id);
                     } else {
                         self.unprepare(self.live_permanent(id).object);
+                    }
+                }
+                None
+            }
+            Effect::LinkExiled { what, to } => {
+                // PaidToward already names the exile arrivals. Tokens that
+                // ceased to exist and cards that moved again cannot be linked.
+                let mut exiled = self.select(what, frame);
+                exiled.retain(|&object| self.state.zones.zone_of(object) == Some(ZoneType::Exile));
+                for host in self.select(to, frame) {
+                    let link = self.linked_to_printed(host);
+                    for &card in &exiled {
+                        self.state.link_exile(
+                            link.creator,
+                            link.set,
+                            card,
+                            crate::flow::trigger::ExileReturn::Never,
+                        );
                     }
                 }
                 None
@@ -5847,6 +5911,7 @@ impl Game {
                     }
                     return None;
                 }
+                let (source_object, duration) = self.attachment_bound_duration(frame, *duration)?;
                 let mut affected = Vec::new();
                 for id in permanents {
                     let permanent = self.live_permanent(id);
@@ -5857,11 +5922,11 @@ impl Game {
                 }
                 self.record_continuous(
                     frame.source(),
-                    frame.source_ref(),
+                    source_object,
                     player,
                     affected,
                     Modification::Control,
-                    *duration,
+                    duration,
                 );
                 frame.results_mut().moved.retain(|&object| {
                     self.state
@@ -6971,46 +7036,23 @@ impl Game {
                         )
                     })
                     .collect();
-                if explorers.is_empty() {
-                    return None;
-                }
                 explorers.sort_by_key(|&(player, _)| player != active);
-                let top = || ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(1)));
-                let steps = vec![
-                    Effect::Reveal { what: top() },
-                    Effect::If {
-                        condition: Box::new(Condition::CardsThisWayMatch(
-                            CardPredicate::card_type(CardType::Land),
-                        )),
-                        then: vec![Effect::move_to(top(), ZoneType::Hand)],
-                        otherwise: vec![
-                            Effect::put_counters(
-                                ObjectSelector::Remembered,
-                                CounterKind::PlusOnePlusOne,
-                                EffectValue::Fixed(1),
-                            ),
-                            Effect::select_cards(
-                                top(),
-                                CardPredicate::default(),
-                                0,
-                                EffectValue::Fixed(1),
-                                vec![Effect::move_to(
-                                    ObjectSelector::Selected,
-                                    ZoneType::Graveyard,
-                                )],
-                                Vec::new(),
-                            ),
-                        ],
-                    },
-                ];
                 // Each explorer resolves in its own scope, which names only
                 // that explorer, so the counter lands by identity and the
                 // enclosing scope's remembered objects survive. Scopes nest
                 // from the last explorer outward, so the first runs first.
                 for &(player, explorer) in explorers.iter().rev() {
-                    let mut child = frame.child_scope(steps.clone());
+                    let mut child = frame.child_scope(Vec::new());
                     child.remember_exact(explorer);
                     child.actor = player;
+                    child.batch = Some(self.event_with_inherited_replacements(
+                        &child,
+                        EventBinding::Explore,
+                        Some(ProposedEvent::Explore {
+                            explorer,
+                            controller: player,
+                        }),
+                    ));
                     frame.push(child, ReturnAction::Return);
                 }
                 None
@@ -7072,9 +7114,10 @@ impl Game {
                     }
                 };
                 let base_pt = base_pt.as_deref().map(|(power, toughness)| {
+                    // CR 107.1b: a negative size is zero.
                     (
-                        self.effect_value(power, frame),
-                        self.effect_value(toughness, frame),
+                        self.effect_value(power, frame).max(0),
+                        self.effect_value(toughness, frame).max(0),
                     )
                 });
                 // CR 509.3g: the named creature must still be attacking;
@@ -8767,7 +8810,16 @@ impl Game {
                 .contributions()
                 .iter()
                 .filter(|paid| paid.toward == *toward)
-                .filter_map(|paid| self.paid_appearance(paid.object, paid.how))
+                // A cost-exiled permanent is named by the card it became in
+                // exile, not by its departed appearance (CR 400.7).
+                .filter_map(|paid| {
+                    if paid.how == How::Exiled {
+                        if let Some(arrival) = self.exile_arrival(paid.object) {
+                            return Some(arrival);
+                        }
+                    }
+                    self.paid_appearance(paid.object, paid.how)
+                })
                 .collect(),
             ObjectSelector::Remembered | ObjectSelector::TriggeringDamageRecipient => frame
                 .scope()
@@ -9087,7 +9139,18 @@ impl Game {
         match frame.source_ref() {
             Some(source) => match self.live_source_object(source) {
                 Some(object) => vec![object],
-                None if frame.env.follows_departure => self.departure_arrivals(source).collect(),
+                // CR 702.167a: a source exiled to pay its own cost ("exile
+                // this artifact: return this card transformed") is the card
+                // now in exile.
+                None if frame.env.follows_departure
+                    || frame
+                        .env
+                        .spent
+                        .referred_as(How::Exiled)
+                        .any(|paid| paid == source) =>
+                {
+                    self.departure_arrivals(source).collect()
+                }
                 None => Vec::new(),
             },
             None => frame
@@ -9275,6 +9338,13 @@ impl Game {
             .collect()
     }
 
+    fn exile_arrival(&self, object: ObjectId) -> Option<ObjectId> {
+        self.state
+            .zones
+            .successor(object)
+            .filter(|&id| self.state.zones.zone_of(id) == Some(ZoneType::Exile))
+    }
+
     /// The paying appearance's battlefield LKI (CR 608.2h), the exiled
     /// card an "exile a card" cost made (CR 400.7j), or the paying
     /// appearance while it remains.
@@ -9286,12 +9356,7 @@ impl Game {
             return Some(object);
         }
         if how == How::Exiled {
-            if let Some(exiled) = self
-                .state
-                .zones
-                .successor(object)
-                .filter(|exiled| self.state.zones.zone_of(*exiled) == Some(ZoneType::Exile))
-            {
+            if let Some(exiled) = self.exile_arrival(object) {
                 return Some(exiled);
             }
         }
@@ -9935,23 +10000,35 @@ impl Game {
 #[path = "resolution_tests.rs"]
 mod resolution_tests;
 
-/// Read `ManaSpentToCast`/`ColorsSpentToCast` from a spell's payment.
-pub(super) fn spent_to_cast(
-    spent: &crate::state::payment::PaymentReceipt,
-    value: &EffectValue,
-) -> i32 {
-    match value {
-        EffectValue::ManaSpentToCast { color: None } => i32::from(spent.total()),
-        EffectValue::ManaSpentToCast { color: Some(color) } => spent
-            .mana()
-            .iter()
-            .filter(|unit| unit.color == *color as u8)
-            .count() as i32,
-        _ => i32::from(spent.colors()),
-    }
-}
-
 impl Game {
+    /// Read `ManaSpentToCast`/`ColorsSpentToCast` from a spell's payment.
+    pub(super) fn spent_to_cast(
+        &self,
+        spent: &crate::state::payment::PaymentReceipt,
+        value: &EffectValue,
+        asker: Asker<'_>,
+    ) -> i32 {
+        match value {
+            EffectValue::ManaSpentToCast {
+                color: None,
+                from: None,
+            } => i32::from(spent.total()),
+            EffectValue::ManaSpentToCast { color, from } => spent
+                .mana()
+                .iter()
+                .filter(|unit| color.is_none_or(|color| unit.color == color as u8))
+                .filter(|unit| {
+                    from.as_deref().is_none_or(|predicate| {
+                        unit.source.is_some_and(|origin| {
+                            self.recorded_object_matches_predicate(origin.object, predicate, asker)
+                        })
+                    })
+                })
+                .count() as i32,
+            _ => i32::from(spent.colors()),
+        }
+    }
+
     /// CR 603.4, 400.7d: without a frame (an intervening "if" or a static),
     /// read what was spent on the spell the source permanent came from. A
     /// copy of a spell was never paid for (CR 707.10), so it spent nothing.
@@ -9961,6 +10038,6 @@ impl Game {
             .state
             .spell_entry(source)
             .map_or(&none, |entry| entry.payment.as_ref().unwrap_or(&none));
-        spent_to_cast(spent, value)
+        self.spent_to_cast(spent, value, Asker::Source(source))
     }
 }

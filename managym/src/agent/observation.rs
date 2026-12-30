@@ -2795,6 +2795,14 @@ impl Observation {
                     .filter_map(|vehicle| game.state.permanent_of(vehicle));
                 sorted_public_ids(game, ids)
             },
+            saddled_mounts: if turn.saddled_this_turn.is_empty() {
+                Vec::new()
+            } else {
+                let ids = turn
+                    .saddled_mounts(permanent.object)
+                    .filter_map(|mount| game.state.permanent_of(mount));
+                sorted_public_ids(game, ids)
+            },
             chosen_permanents: if let Some(ValueChoice::Objects(objects)) =
                 permanent.chosen.as_deref()
             {
@@ -3506,6 +3514,7 @@ impl Observation {
             | GameEvent::AttackersUnblocked { .. }
             | GameEvent::BlocksAssigned(_)
             | GameEvent::CardCycled { .. }
+            | GameEvent::CardPlotted { .. }
             | GameEvent::CrewsOrSaddles { .. }
             | GameEvent::StepStarted { .. } => Vec::new(),
         }

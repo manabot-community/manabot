@@ -588,6 +588,9 @@ impl Game {
                 self.untap_all_permanents(active);
                 self.end_controllers_next_untap_step(active);
                 self.untap_during_other_untap_steps(active);
+                // CR 502.4, 503.1a: triggers read the untap step they fired in,
+                // then wait on the stack for the upkeep's priority.
+                self.process_game_events();
                 None
             }
             StepKind::Main => {
@@ -632,7 +635,7 @@ impl Game {
                 }
                 if self.state.combat.as_ref().is_some_and(|combat| {
                     combat.attackers_to_declare.is_empty() && !combat.attack_tax_charged
-                }) && self.charge_attack_tax(active)
+                }) && self.charge_declaration_tax(DeclarationKind::Attackers)
                 {
                     return Ok(self.suspended_decision_action_space());
                 }
@@ -712,6 +715,12 @@ impl Game {
             }
             StepKind::DeclareBlockers => {
                 let defending = self.non_active_player();
+                if self.state.combat.as_ref().is_some_and(|combat| {
+                    combat.blockers_to_declare.is_empty() && !combat.block_tax_charged
+                }) && self.charge_declaration_tax(DeclarationKind::Blockers)
+                {
+                    return Ok(self.suspended_decision_action_space());
+                }
                 let Some(blocker) = self.state.next_declarer(DeclarationKind::Blockers) else {
                     self.state.finish_declaration(DeclarationKind::Blockers);
                     let mut assignments = Vec::new();
