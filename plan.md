@@ -452,3 +452,6 @@ Tomb of Aclazotz timing witness + 3 Tarrian's Journal ledger rows (Vampire/no-ch
 
 ### Slice 5 pass 25
 Spelunking order-choice (engine offers Modal ChooseMode 0/1 on PlayLand) + already-tapped witnesses and 2 ledger rows; 0 stale. Remaining: Skullspore cost-timing (2), Everflowing Well (5), Belligerent, Millennium Calendar, The Core (payment-driven), Grasping Shadows entering-attacking, Growing Rites (3, xln.rs), Enigma Jewel (13). Note: move_card of a tapland under Spelunking leaves it in hand (pending order choice); use PlayLand + ChooseMode. Handoff checks deferred.
+
+### Slice 5 pass 26
+Added `the_skullspore_nexus_costs_less_by_the_greatest_power_you_control` (passes; general reduction, no ledger rows: the two timing rulings need a power-changing mana source and are still open). Remaining: Skullspore cost-timing (2), Everflowing Well (5), Belligerent, Millennium Calendar countered-retrigger, The Core, Grasping Shadows entering-attacking, Growing Rites (3, xln.rs), Enigma Jewel (13). Handoff checks deferred.
