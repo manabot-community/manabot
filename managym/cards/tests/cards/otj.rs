@@ -11456,3 +11456,134 @@ fn magebane_lizard_counts_noncreature_spells_including_the_trigger() {
         assert_eq!(s.life(0), expected, "damage equals noncreature spells cast so far");
     }
 }
+
+fn lizard_bolt(s: &mut Scenario, caster: usize) {
+    let bolt = force_new_card_in_hand(s, caster, "Lightning Bolt");
+    cast_card(s, bolt);
+    target(s, &[Target::Player(PlayerId(1 - caster))]);
+    spend_colorless(s);
+    while s.action_space().kind == managym::agent::action::ActionSpaceKind::OrderTriggers {
+        s.step_action(0);
+    }
+}
+
+/// Magebane Lizard hurts whichever player casts, counting that player's own
+/// noncreature spells (Oracle ruling: "a player").
+#[test]
+fn magebane_lizard_damages_an_opponent_caster_by_their_own_count() {
+    let mut s = five_color_setup(&["Magebane Lizard", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Magebane Lizard");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "RR");
+    lizard_bolt(&mut s, 1);
+    settle(&mut s);
+    assert_eq!(s.life(1), 20 - 1, "the Lizard's trigger dealt 1 to the caster");
+    assert_eq!(s.life(0), 20 - 3, "the Bolt still resolved");
+}
+
+/// The trigger resolves before the spell that caused it (CR 603.3b), so it
+/// does not depend on that spell resolving.
+#[test]
+fn magebane_lizard_trigger_resolves_while_the_spell_is_still_on_the_stack() {
+    let mut s = five_color_setup(&["Magebane Lizard", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Magebane Lizard");
+    s.set_player_mana_pool(0, "RR");
+    lizard_bolt(&mut s, 0);
+    resolve_top(&mut s);
+    assert_eq!(s.life(0), 19);
+    assert_eq!(s.life(1), 20, "the Bolt is still waiting beneath the trigger");
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+}
+
+/// Spells cast before the Lizard entered still count toward its total.
+#[test]
+fn magebane_lizard_counts_noncreature_spells_cast_before_it_entered() {
+    let mut s = five_color_setup(&["Magebane Lizard", "Lightning Bolt"]);
+    s.set_player_mana_pool(0, "RRRR");
+    lizard_bolt(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(s.life(0), 20);
+    s.force_permanent_on_battlefield(0, "Magebane Lizard");
+    lizard_bolt(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(s.life(0), 18, "the earlier Bolt makes this the second spell");
+}
+
+/// Marchesa with exactly one card in library puts it into hand (CR 701.20/
+/// "look at the top two cards" with only one card available).
+#[test]
+fn marchesa_with_a_one_card_library_takes_that_card() {
+    let mut s = five_color_setup(&["Marchesa, Dealer of Death", "Disenchant", "Sol Ring", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Marchesa, Dealer of Death");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    cast(&mut s, "Disenchant");
+    target(&mut s, &[Target::Permanent(ring)]);
+    spend_colorless(&mut s);
+    crate::support::game::shorten_library(&mut s, 0, 1);
+    let only = crate::support::inspect::library_top(&s, 0);
+    for _ in 0..60 {
+        match s.action_space().kind {
+            ActionSpaceKind::Priority
+                if s.game().state.stack_objects.is_empty()
+                    && s.game().state.pending_triggers.is_empty() =>
+            {
+                break
+            }
+            ActionSpaceKind::PayOrNot => choose(&mut s, |a| matches!(a, Action::PayCost { .. })),
+            ActionSpaceKind::LookAndSelect => select_card(&mut s, only),
+            ActionSpaceKind::Modal => crate::support::play::choose_mode(&mut s, 0),
+            ActionSpaceKind::ChooseTarget | ActionSpaceKind::OrderTriggers => s.step_action(0),
+            _ => s.pass_priority(),
+        }
+    }
+    assert_eq!(zone_of(&s, only), Some(ZoneType::Hand));
+}
+
+/// A crime committed after blockers are declared does not unblock Brigand.
+#[test]
+fn nimble_brigand_stays_blocked_when_a_crime_follows_the_block() {
+    use crate::support::play::{attack_with, pass_until};
+    let mut s = five_color_setup(&["Nimble Brigand", "Disenchant", "Sol Ring", "Gray Ogre"]);
+    let brigand = s.force_permanent_on_battlefield(0, "Nimble Brigand");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, brigand);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, brigand);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    choose(&mut s, |a| {
+        matches!(a, Action::DeclareBlocker { blocker, attacker: Some(t), .. }
+            if *blocker == ogre && *t == brigand)
+    });
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    s.set_player_mana_pool(0, "1W");
+    cast(&mut s, "Disenchant");
+    target(&mut s, &[Target::Permanent(ring)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    assert_eq!(s.life(1), 20, "a blocked creature deals no damage to the player");
+}
+
+/// Spells cast before Kraum, Malcolm, or Iron-Fist Pulverizer entered still
+/// count: the next spell is the second one (CR 603.2).
+#[test]
+fn second_spell_triggers_count_spells_cast_before_they_entered() {
+    let mut s = five_color_setup(&[
+        "Kraum, Violent Cacophony",
+        "Malcolm, the Eyes",
+        "Iron-Fist Pulverizer",
+        "Bear Cub",
+    ]);
+    cast_bear_cub(&mut s);
+    let kraum = s.force_permanent_on_battlefield(0, "Kraum, Violent Cacophony");
+    s.force_permanent_on_battlefield(0, "Malcolm, the Eyes");
+    s.force_permanent_on_battlefield(0, "Iron-Fist Pulverizer");
+    cast(&mut s, "Bear Cub");
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(counters(&s, kraum), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    s.assert_life(1, 18);
+}
