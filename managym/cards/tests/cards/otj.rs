@@ -11587,3 +11587,44 @@ fn second_spell_triggers_count_spells_cast_before_they_entered() {
     assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
     s.assert_life(1, 18);
 }
+
+/// Ruling 2024-04-12: Lilah's exile applies only to a spell that resolves; a
+/// countered Lightning Helix goes to the graveyard unplotted.
+#[test]
+fn lilah_does_not_plot_a_countered_spell() {
+    let mut s = five_color_setup(&["Lilah, Undefeated Slickshot", "Lightning Helix", "Counterspell"]);
+    s.force_permanent_on_battlefield(0, "Lilah, Undefeated Slickshot");
+    s.set_player_mana_pool(0, "RWR");
+    let helix = force_new_card_in_hand(&mut s, 0, "Lightning Helix");
+    cast_card(&mut s, helix);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    while s.action_space().kind == managym::agent::action::ActionSpaceKind::OrderTriggers {
+        s.step_action(0);
+    }
+    let spell = top_spell(&s).object;
+    s.pass_priority();
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, helix), Some(ZoneType::Graveyard));
+    assert_eq!(s.life(1), 20);
+}
+
+/// Ruling 2024-04-12: Jem rechecks on resolution, so a spell cast from hand
+/// in response to the end-step trigger stops the draw.
+#[test]
+fn jem_lightfoote_rechecks_when_the_trigger_resolves() {
+    let mut s = five_color_setup(&["Jem Lightfoote, Sky Explorer", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Jem Lightfoote, Sky Explorer");
+    s.advance_to_active_step(0, StepKind::End);
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    let before = hand(&s, 0).len();
+    cast_card(&mut s, bolt);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before - 1, "bolt left the hand; no card drawn");
+}
