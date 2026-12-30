@@ -4601,4 +4601,21 @@ mod ruling_witnesses {
         settle(&mut s);
         assert_eq!(counters_of(&s, shadows, CounterKind::Dread), 2);
     }
+
+    #[test]
+    fn deeproot_pilgrimage_triggers_once_for_merfolk_tapped_together() {
+        let mut s = five_color_setup(&["Deeproot Pilgrimage", "Hullbreacher"]);
+        s.force_permanent_on_battlefield(0, "Deeproot Pilgrimage");
+        let merfolk: Vec<_> = (0..2)
+            .map(|_| {
+                let id = s.force_permanent_on_battlefield(0, "Hullbreacher");
+                clear_summoning_sickness(&mut s, id);
+                id
+            })
+            .collect();
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        crate::support::play::attack_with_group(&mut s, &merfolk);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Merfolk Token").len(), 1);
+    }
 }
