@@ -5093,6 +5093,53 @@ mod the_enigma_jewel {
         );
     }
 
+    /// Ruling 21e14e6da2fb (CR 707.10): choices made as the ability resolves
+    /// are made separately by the original and by the copy. Strix Lookout
+    /// loots, so each of the two resolutions asks its own discard.
+    #[test]
+    fn the_copy_makes_its_own_resolution_choices() {
+        let (mut s, locus, _) = locus_from(&["Strix Lookout"], &["Gray Ogre", "Island"]);
+        activate(&mut s, locus, 0);
+        pay_rest(&mut s);
+        let mut discards = 0;
+        for _ in 0..40 {
+            match s.action_space().kind {
+                ActionSpaceKind::Priority
+                    if s.game().state.stack_objects.is_empty()
+                        && s.game().state.pending_triggers.is_empty() =>
+                {
+                    break
+                }
+                ActionSpaceKind::Priority => s.pass_priority(),
+                ActionSpaceKind::Discard => {
+                    discards += 1;
+                    s.step_action(0);
+                }
+                _ => s.step_action(0),
+            }
+        }
+        assert_eq!(discards, 2, "one discard choice per resolution");
+    }
+
+    /// Ruling eb8289fc26c3: a copy of an ability with X has the same X. Berta
+    /// makes a Fractal with X counters; the copy makes a second one with X.
+    #[test]
+    fn a_copy_of_an_x_ability_has_the_same_x() {
+        use crate::support::play::choose_mode;
+        let (mut s, locus, _) = locus_from(&["Berta, Wise Extrapolator"], &[]);
+        activate(&mut s, locus, 0);
+        if s.action_space().kind == ActionSpaceKind::Modal {
+            choose_mode(&mut s, 2);
+        }
+        pay_rest(&mut s);
+        settle(&mut s);
+        let fractals: Vec<_> = s.battlefield_permanents_named(0, "Fractal Token");
+        assert_eq!(fractals.len(), 2, "the ability and its copy each make one");
+        for f in fractals {
+            assert_eq!(s.game().characteristics(f).power, 2, "same X for the copy");
+        }
+    }
+
     /// Locus with two Goblin Bombardments and two Elves, plus Ogres to sacrifice.
     fn bombardment_locus() -> (Scenario, PermanentId, Vec<usize>) {
         let mut s = five_color_setup(&[
