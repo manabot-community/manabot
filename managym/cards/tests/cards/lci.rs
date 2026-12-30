@@ -8307,6 +8307,7 @@ fn two_bloodletters_of_aclazotz_quadruple_life_loss() {
 /// Slice-4 Oracle ruling witnesses for the LCI creature batch.
 mod slice4_rulings {
     use super::*;
+    use crate::support::game::set_counters;
 
     /// A player who controls only one creature as the ability resolves sacrifices it.
     #[test]
@@ -8337,5 +8338,56 @@ mod slice4_rulings {
         let t = s.force_permanent_on_battlefield(0, "Bedrock Tortoise");
         let ch = s.game().characteristics(t);
         assert_eq!((ch.power, ch.toughness), (0, 6));
+    }
+
+    /// Any two untapped creatures or artifacts pay, including the Gemguard
+    /// itself and creatures that have not been controlled since the turn began.
+    #[test]
+    fn adaptive_gemguard_may_tap_itself_and_a_summoning_sick_creature() {
+        let mut s = five_color_setup(&["Adaptive Gemguard", "Gray Ogre"]);
+        let g = s.force_permanent_on_battlefield(0, "Adaptive Gemguard");
+        let o = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.allow_priority_floats();
+        activate(&mut s, g, 0);
+        settle(&mut s);
+        drain_to_priority(&mut s);
+        assert_eq!(counters_of(&s, g, CounterKind::PlusOnePlusOne), 1);
+        assert!(tapped(&s, g) && tapped(&s, o));
+    }
+
+    /// "Another Dinosaur" is checked on resolution; the Kincaller is not its own.
+    #[test]
+    fn armored_kincaller_gains_nothing_without_another_dinosaur() {
+        let mut s = five_color_setup(&["Armored Kincaller"]);
+        let before = s.life(0);
+        enter_and_settle(&mut s, "Armored Kincaller");
+        drain_to_priority(&mut s);
+        assert_eq!(s.life(0), before);
+    }
+
+    /// Counters modify the new base power whenever they were put on.
+    #[test]
+    fn belligerent_yearling_counters_apply_to_the_new_base_power() {
+        let mut s = five_color_setup(&["Belligerent Yearling", "Armored Kincaller"]);
+        let y = s.force_permanent_on_battlefield(0, "Belligerent Yearling");
+        set_counters(&mut s, y, CounterKind::PlusOnePlusOne, 2);
+        enter_and_settle(&mut s, "Armored Kincaller");
+        drain_to_priority(&mut s);
+        let k = s.battlefield_permanents_named(0, "Armored Kincaller")[0];
+        let base = s.game().characteristics(k).power;
+        assert_eq!(s.game().characteristics(y).power, base + 2);
+    }
+
+    /// Only permanent cards count as descents; an instant does not.
+    #[test]
+    fn broodrage_mycoid_ignores_a_nonpermanent_card_in_the_graveyard() {
+        use crate::support::game::move_from_library;
+        let mut s = five_color_setup(&["Broodrage Mycoid", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Broodrage Mycoid");
+        s.advance_to_active_step(0, StepKind::Main);
+        move_from_library(&mut s, 0, "Lightning Bolt", ZoneType::Graveyard);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Fungus Token").is_empty());
     }
 }
