@@ -8141,6 +8141,73 @@
     "text_box": "Flash\nEnchant artifact or creature\nWhen this Aura enters, tap enchanted permanent.\nEnchanted permanent loses all abilities and doesn't untap during its controller's untap step."
   },
   {
+    "key": "otj.stubborn_burrowfiend",
+    "scryfall_id": "24bc7bd5-f262-45a2-8e94-377fef2ba5d5",
+    "name": "Stubborn Burrowfiend",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Badger", "Beast", "Mount"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BecomesSaddled", "subject": "This"},
+          "program": [
+            {"effect": "MillCards", "count": 2},
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {
+                "ModifyPt": {
+                  "power": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Graveyard"],
+                        "whose": {"owned_by": "You"},
+                        "card_type": "Creature"
+                      }
+                    }
+                  },
+                  "toughness": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Graveyard"],
+                        "whose": {"owned_by": "You"},
+                        "card_type": "Creature"
+                      }
+                    }
+                  }
+                }
+              },
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "TapPower", "power": 2, "toward": "Saddle"}],
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "Saddled",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever this creature becomes saddled for the first time each turn, mill two cards, then this creature gets +X/+X until end of turn, where X is the number of creature cards in your graveyard.\nSaddle 2 (Tap any number of other creatures you control with total power 2 or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery.)"
+  },
+  {
     "key": "otj.take_for_a_ride",
     "scryfall_id": "c8e2ff9c-0e98-46f9-a33c-739388c5f3d0",
     "name": "Take for a Ride",

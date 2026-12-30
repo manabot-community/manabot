@@ -742,6 +742,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventMask {
         }
         TriggerCondition::BecomesClassLevel(_) => EventMask::of(EventKind::ClassLevelGained),
         TriggerCondition::BecomesMonstrous { .. } => EventMask::of(EventKind::BecameMonstrous),
+        TriggerCondition::BecomesSaddled { .. } => EventMask::of(EventKind::PermanentSaddled),
         TriggerCondition::Enlists { .. } => EventMask::of(EventKind::CreatureEnlisted),
         TriggerCondition::LastCounterRemoved { .. } => EventMask::of(EventKind::LastCounterRemoved),
         condition if condition.is_state() => EventMask::STATE_TRIGGER,
@@ -5578,6 +5579,10 @@ impl Game {
             (
                 TriggerCondition::BecomesMonstrous { subject },
                 GameEvent::BecameMonstrous { permanent, .. },
+            ) => self.subject_matches_permanent(subject, owner, *permanent),
+            (
+                TriggerCondition::BecomesSaddled { subject },
+                GameEvent::PermanentSaddled { permanent },
             ) => self.subject_matches_permanent(subject, owner, *permanent),
             (
                 TriggerCondition::Enlists { subject },

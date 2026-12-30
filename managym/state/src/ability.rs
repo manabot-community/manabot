@@ -934,6 +934,10 @@ pub enum TriggerCondition {
     /// "Whenever [subject] becomes monstrous" (CR 701.37); the trigger's X is
     /// the monstrosity amount (CR 701.37c).
     BecomesMonstrous { subject: TriggerSubject },
+    /// "Whenever [subject] becomes saddled" (CR 702.171b): a Mount that was
+    /// not saddled becomes so. One already saddled does not become saddled
+    /// again, so "for the first time each turn" is this same event.
+    BecomesSaddled { subject: TriggerSubject },
     /// "Whenever [subject] enlists a creature" (CR 702.154c): the attacker
     /// tapped a nonattacking creature to pay its enlist cost.
     Enlists { subject: TriggerSubject },
@@ -11372,6 +11376,7 @@ impl TriggerCondition {
             | Self::Blocks { .. }
             | Self::BecomesBlocked { .. }
             | Self::BecomesMonstrous { .. }
+            | Self::BecomesSaddled { .. }
             | Self::Enlists { .. }
             | Self::BecomesTapped { .. }
             | Self::BecomesUntapped { .. }

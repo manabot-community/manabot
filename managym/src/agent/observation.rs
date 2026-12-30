@@ -3505,6 +3505,7 @@ impl Observation {
             | GameEvent::LastCounterRemoved { .. }
             | GameEvent::ClassLevelGained { .. }
             | GameEvent::BecameMonstrous { .. }
+            | GameEvent::PermanentSaddled { .. }
             | GameEvent::CreatureEnlisted { .. }
             | GameEvent::Scried { .. }
             | GameEvent::Proliferated { .. }

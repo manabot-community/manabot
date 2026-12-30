@@ -834,6 +834,9 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
         TriggerCondition::BecomesMonstrous { subject } => {
             format!("When {} becomes monstrous", subject_description(subject, attached))
         }
+        TriggerCondition::BecomesSaddled { subject } => {
+            format!("Whenever {} becomes saddled", subject_description(subject, attached))
+        }
         TriggerCondition::Enlists { subject } => {
             format!("Whenever {} enlists a creature", subject_description(subject, attached))
         }

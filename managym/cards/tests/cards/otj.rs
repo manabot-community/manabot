@@ -12490,3 +12490,54 @@ fn wylie_duke_gains_life_and_draws_when_tapped() {
     assert_eq!(s.life(0), 21);
     assert_eq!(hand(&s, 0).len(), before + 1);
 }
+
+/// Saddle Stubborn Burrowfiend with `rider`, paying the cost and resolving it.
+fn saddle_burrowfiend(s: &mut Scenario, burrowfiend: PermanentId, rider: PermanentId) {
+    activate(s, burrowfiend, 0);
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        let object = card_of(s, rider);
+        select_card(s, object);
+    }
+    if s.action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::PayCost { .. }))
+    {
+        choose(s, |a| matches!(a, Action::PayCost { .. }));
+    }
+    settle(s);
+}
+
+/// Becoming saddled mills two, then X counts the creature cards in the
+/// graveyard including the milled ones (ruling 8ab1db410714). Saddling again
+/// the same turn is legal but the Mount does not become saddled again
+/// (CR 702.171b), so it neither mills nor grows again.
+#[test]
+fn stubborn_burrowfiend_mills_and_grows_once_per_turn_when_saddled() {
+    let mut s = five_color_unfunded_setup(&[
+        "Stubborn Burrowfiend",
+        "Gray Ogre",
+        "Hill Giant",
+        "Craw Wurm",
+    ]);
+    let burrowfiend = s.force_permanent_on_battlefield(0, "Stubborn Burrowfiend");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let elves = s.force_permanent_on_battlefield(0, "Hill Giant");
+    pin_top(&mut s, &["Hill Giant", "Craw Wurm"]);
+    let graveyard = s.zone_size(0, ZoneType::Graveyard);
+    assert_eq!(s.game().characteristics(burrowfiend).power, 2);
+    saddle_burrowfiend(&mut s, burrowfiend, ogre);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 2);
+    assert_eq!(
+        s.game().characteristics(burrowfiend).power,
+        4,
+        "two milled creatures"
+    );
+    pin_top(&mut s, &["Hill Giant", "Craw Wurm"]);
+    saddle_burrowfiend(&mut s, burrowfiend, elves);
+    settle(&mut s);
+    assert!(tapped(&s, elves));
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 2);
+    assert_eq!(s.game().characteristics(burrowfiend).power, 4);
+}

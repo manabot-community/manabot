@@ -1305,6 +1305,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             | GameEvent::CountersPut { permanent, .. }
             | GameEvent::ClassLevelGained { permanent, .. }
             | GameEvent::BecameMonstrous { permanent, .. }
+            | GameEvent::PermanentSaddled { permanent }
             | GameEvent::LastCounterRemoved { permanent, .. } => self.mark_permanent(*permanent),
             GameEvent::CreatureEnlisted { attacker, enlisted } => {
                 self.mark_permanent(*attacker);

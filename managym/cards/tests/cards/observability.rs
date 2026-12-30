@@ -1948,6 +1948,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::BecomesTapped { .. } => "TriggerCondition::BecomesTapped",
         TriggerCondition::BecomesClassLevel(_) => "TriggerCondition::BecomesClassLevel",
         TriggerCondition::BecomesMonstrous { .. } => "TriggerCondition::BecomesMonstrous",
+        TriggerCondition::BecomesSaddled { .. } => "TriggerCondition::BecomesSaddled",
         TriggerCondition::Enlists { .. } => "TriggerCondition::Enlists",
         TriggerCondition::BecomesUntapped { .. } => "TriggerCondition::BecomesUntapped",
         TriggerCondition::TappedForMana { .. } => "TriggerCondition::TappedForMana",
@@ -2296,6 +2297,9 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         },
         TriggerCondition::BecomesClassLevel(2),
         TriggerCondition::BecomesMonstrous {
+            subject: TriggerSubject::This,
+        },
+        TriggerCondition::BecomesSaddled {
             subject: TriggerSubject::This,
         },
         TriggerCondition::Enlists {
