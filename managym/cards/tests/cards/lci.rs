@@ -5010,6 +5010,17 @@ mod craft {
             !offers_ability(&mut s, chariot, 0),
             "only one other untapped artifact"
         );
+        activate(&mut s, chariot, 1);
+        settle(&mut s);
+        assert!(tapped(&s, wurm), "the crew creature is tapped");
+        assert!(
+            s.game()
+                .characteristics(chariot)
+                .types
+                .types
+                .contains(&CardType::Creature),
+            "crewed Vehicle is an artifact creature"
+        );
     }
 
     #[test]
