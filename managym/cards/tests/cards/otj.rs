@@ -11834,6 +11834,58 @@ fn laughing_jasper_flint_exiled_creature_follows_normal_timing() {
     assert!(castable(&mut s, top[0]), "castable in the main phase");
 }
 
+/// Rulings 2024-04-12: an exiled opponent spell may be cast with mana of any
+/// type (colorless for a {G} pip), and the creature enters under your control
+/// already a Mercenary (an outlaw).
+#[test]
+fn laughing_jasper_flint_casts_exiled_spell_with_off_color_mana_as_a_mercenary() {
+    use crate::support::game::pin_library_top;
+    let mut s = five_color_setup(&["Laughing Jasper Flint", "Bear Cub"]);
+    s.force_permanent_on_battlefield(0, "Laughing Jasper Flint");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    let top = pin_library_top(&mut s, 1, &["Bear Cub"]);
+    target_opponent(&mut s);
+    resolve_top(&mut s);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "2");
+    assert!(castable(&mut s, top[0]), "colorless pays the {{G}} pip");
+    cast_card(&mut s, top[0]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Battlefield));
+    let bear = (0..s.game().state.permanents.len())
+        .map(PermanentId)
+        .find(|&id| {
+            s.game().state.permanents[id]
+                .as_ref()
+                .is_some_and(|p| p.controller.0 == 0 && s.game().state[p.object].name == "Bear Cub")
+        })
+        .expect("bear entered under your control");
+    assert!(s
+        .game()
+        .characteristics(bear)
+        .subtypes
+        .iter()
+        .any(|t| t == "Mercenary"));
+}
+
+/// Ruling 2024-04-12: exiled lands cannot be played.
+#[test]
+fn laughing_jasper_flint_exiled_land_cannot_be_played() {
+    use crate::support::game::pin_library_top;
+    let mut s = five_color_setup(&["Laughing Jasper Flint", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Laughing Jasper Flint");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    let top = pin_library_top(&mut s, 1, &["Forest"]);
+    target_opponent(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!can_play_land(&s, top[0]));
+}
+
 /// Ruling 2024-04-12: X is counted as the trigger resolves, so removing an
 /// outlaw in response exiles fewer cards.
 #[test]
@@ -11889,6 +11941,24 @@ fn kellan_puts_a_land_without_using_the_land_drop_when_no_permanent_spell_fits()
     settle(&mut s);
     assert_eq!(zone_of(&s, forest), Some(ZoneType::Battlefield));
     assert!(can_play_land(&s, spare), "land drop is still available");
+}
+
+/// Kellan does not trigger on a spell cast from hand, and declining the free
+/// permanent cast lets you put a land onto the battlefield instead.
+#[test]
+fn kellan_ignores_spells_cast_from_hand() {
+    let mut s = five_color_setup(&["Kellan, the Kid", "Lightning Bolt", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Kellan, the Kid");
+    let forest = move_to_hand(&mut s, "Forest");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Hand));
+    assert_eq!(s.life(1), 17);
 }
 
 /// Ruling 2024-04-12: a permanent spell with {X} is cast with X = 0, and its
