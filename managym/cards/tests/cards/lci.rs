@@ -4845,7 +4845,10 @@ mod ruling_witnesses {
         resolve_everything(&mut s);
         assert!(can_cast(&s, ogre));
         s.advance_to_active_step(0, managym::flow::turn::StepKind::BeginningOfCombat);
-        assert!(!can_cast(&s, ogre), "creature spells still need a main phase");
+        assert!(
+            !can_cast(&s, ogre),
+            "creature spells still need a main phase"
+        );
     }
 
     /// A counterspell may target a spell that can't be countered; the spell survives.
@@ -4890,6 +4893,59 @@ mod ruling_witnesses {
         crate::support::play::attack_with_group(&mut s, &ogres);
         settle(&mut s);
         assert_eq!(counters_of(&s, shadows, CounterKind::Dread), 1);
+    }
+
+    /// CR 614.1c: Spelunking's replacement overrides a land's own "enters tapped" ability.
+    #[test]
+    fn spelunking_lets_you_order_it_against_a_land_that_enters_tapped() {
+        use crate::support::{
+            game::force_new_card_in_hand,
+            inspect::{permanent, permanent_of},
+            play::settle,
+        };
+        use managym::agent::action::Action;
+        let tapped_after = |mode: usize| {
+            let mut s = five_color_setup(&["Spelunking", "Gruul Guildgate"]);
+            s.force_permanent_on_battlefield(0, "Spelunking");
+            let gate = force_new_card_in_hand(&mut s, 0, "Gruul Guildgate");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            let i = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::PlayLand { object, .. } if *object == gate))
+                .expect("play land offered");
+            s.step_action(i);
+            let i = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::ChooseMode { mode: m, .. } if *m == mode))
+                .expect("replacement order offered");
+            s.step_action(i);
+            settle(&mut s);
+            let gate = permanent_of(&s, gate).expect("land entered");
+            permanent(&s, gate).tapped
+        };
+        assert_ne!(tapped_after(0), tapped_after(1));
+    }
+
+    /// A land that entered tapped before Spelunking was on the battlefield stays tapped.
+    #[test]
+    fn spelunking_does_not_untap_a_land_that_already_entered_tapped() {
+        use crate::support::{
+            game::{force_new_card_in_hand, move_card},
+            inspect::{permanent, permanent_of},
+        };
+        use managym::state::zone::ZoneType;
+        let mut s = five_color_setup(&["Spelunking", "Gruul Guildgate"]);
+        let gate = force_new_card_in_hand(&mut s, 0, "Gruul Guildgate");
+        let gate = move_card(&mut s, gate, ZoneType::Battlefield);
+        settle(&mut s);
+        let gate = permanent_of(&s, gate).expect("land entered");
+        assert!(permanent(&s, gate).tapped);
+        s.force_permanent_on_battlefield(0, "Spelunking");
+        assert!(permanent(&s, gate).tapped);
     }
 
     /// CR 613.4c: counters apply on top of the 5/4 base set by Zoetic Glyph.
