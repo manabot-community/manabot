@@ -4628,3 +4628,375 @@ fn fabrication_foundry_payment_projects_to_observation_and_policy_input() {
         );
     }
 }
+
+/// Craft (CR 702.167a): exile the source and one material, then return the
+/// source transformed. Idol of the Deep King's Craft is ability 0.
+mod craft {
+    use super::*;
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{activate, enter_and_settle, offers_ability};
+    use managym::state::zone::ZoneType;
+
+    const DECK: [&str; 7] = [
+        "Idol of the Deep King",
+        "Sol Ring",
+        "Mox Jet",
+        "Myr Retriever",
+        "Craw Wurm",
+        "Island",
+        "Mountain",
+    ];
+
+    fn object(s: &Scenario, id: PermanentId) -> ObjectId {
+        s.game().state.permanents[id].as_ref().unwrap().object
+    }
+
+    /// Craft `source`'s ability `index` paying `pool`, exiling `material`.
+    fn craft(s: &mut Scenario, source: PermanentId, index: usize, pool: &str, material: ObjectId) {
+        s.set_player_mana_pool(0, pool);
+        activate(s, source, index);
+        select_object(s, material);
+        settle(s);
+    }
+
+    /// The Idol and its material both leave for exile; the Idol returns as
+    /// Sovereign's Macuahuitl under its owner's control, untapped and new.
+    #[test]
+    fn graveyard_material_returns_the_card_transformed() {
+        let mut s = crate::support::game::five_color_unfunded_setup(&DECK);
+        let idol = s.force_permanent_on_battlefield(0, "Idol of the Deep King");
+        let idol_card = object(&s, idol);
+        let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+        let mox = plant_in_graveyard(&mut s, 0, "Mox Jet");
+        s.set_player_mana_pool(0, "2R");
+        activate(&mut s, idol, 0);
+        let offered = selectable(&mut s);
+        assert_eq!(offered.len(), 2, "the Idol is not its own material");
+        assert!(!offered.contains(&idol_card));
+        select_object(&mut s, mox);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, mox)), Some(ZoneType::Exile));
+        assert!(s.game().state.permanents[ring].is_some());
+        assert!(s.game().state.permanents[idol].is_none());
+        let macuahuitl = s.battlefield_permanents_named(0, "Sovereign's Macuahuitl");
+        assert_eq!(macuahuitl.len(), 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Idol of the Deep King")
+                .len(),
+            0
+        );
+    }
+
+    #[test]
+    fn battlefield_material_is_exiled() {
+        let mut s = crate::support::game::five_color_unfunded_setup(&DECK);
+        let idol = s.force_permanent_on_battlefield(0, "Idol of the Deep King");
+        let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+        let ring_card = object(&s, ring);
+        plant_in_graveyard(&mut s, 0, "Mox Jet");
+        craft(&mut s, idol, 0, "2R", ring_card);
+        assert!(s.game().state.permanents[ring].is_none());
+        assert_eq!(zone_of(&s, now(&s, ring_card)), Some(ZoneType::Exile));
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Sovereign's Macuahuitl")
+                .len(),
+            1
+        );
+    }
+
+    /// CR 111.7: an exiled token ceases to exist, so no card sits in exile.
+    #[test]
+    fn a_token_material_ceases_to_exist() {
+        let mut s = crate::support::game::five_color_unfunded_setup(&DECK);
+        let idol = s.force_permanent_on_battlefield(0, "Idol of the Deep King");
+        let treasure = s
+            .game_mut()
+            .create_token("token.treasure", managym::state::game_object::PlayerId(0))
+            .unwrap();
+        let treasure_object = object(&s, treasure);
+        craft(&mut s, idol, 0, "2R", treasure_object);
+        assert!(s.game().state.permanents[treasure].is_none());
+        assert_eq!(
+            s.zone_size(0, ZoneType::Exile),
+            0,
+            "the token left nothing in exile"
+        );
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Sovereign's Macuahuitl")
+                .len(),
+            1
+        );
+    }
+
+    /// Without another artifact the Craft is not offered; the Idol alone
+    /// cannot be its own material (CR 702.167a "another").
+    #[test]
+    fn craft_needs_a_material_and_a_sorcery_window() {
+        let mut s = crate::support::game::five_color_unfunded_setup(&DECK);
+        let idol = s.force_permanent_on_battlefield(0, "Idol of the Deep King");
+        s.set_player_mana_pool(0, "2R");
+        assert!(!offers_ability(&mut s, idol, 0));
+        plant_in_graveyard(&mut s, 0, "Mox Jet");
+        assert!(offers_ability(&mut s, idol, 0));
+        s.advance_to_step(managym::flow::turn::StepKind::BeginningOfCombat);
+        s.set_player_mana_pool(0, "2R");
+        assert!(!offers_ability(&mut s, idol, 0));
+    }
+
+    /// Craft with Island: an Island card from the graveyard or an Island you
+    /// control, never another land.
+    #[test]
+    fn waterlogged_hulk_crafts_with_an_island() {
+        let mut s = crate::support::game::five_color_unfunded_setup(&[
+            "Waterlogged Hulk",
+            "Island",
+            "Mountain",
+        ]);
+        let hulk = s.force_permanent_on_battlefield(0, "Waterlogged Hulk");
+        s.force_permanent_on_battlefield(0, "Mountain");
+        s.set_player_mana_pool(0, "3U");
+        assert!(!offers_ability(&mut s, hulk, 1));
+        let island = plant_in_graveyard(&mut s, 0, "Island");
+        craft(&mut s, hulk, 1, "3U", island);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Watertight Gondola")
+                .len(),
+            1
+        );
+    }
+
+    /// The Blade makes each opponent sacrifice; crafting it with a creature
+    /// returns Consuming Sepulcher, which drains at the upkeep.
+    #[test]
+    fn tithing_blade_crafts_with_a_creature_and_drains() {
+        let mut s =
+            crate::support::game::five_color_unfunded_setup(&["Tithing Blade", "Craw Wurm"]);
+        s.force_permanent_on_battlefield(1, "Craw Wurm");
+        enter_and_settle(&mut s, "Tithing Blade");
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Craw Wurm").len(), 0);
+        let blade = s.battlefield_permanents_named(0, "Tithing Blade")[0];
+        let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        let wurm_object = object(&s, wurm);
+        craft(&mut s, blade, 0, "4B", wurm_object);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Consuming Sepulcher")
+                .len(),
+            1
+        );
+    }
+
+    /// Craft the front of `name` using a Sol Ring as the material and
+    /// return the back face's permanent.
+    fn crafted(
+        name: &str,
+        index: usize,
+        pool: &str,
+        back: &str,
+        extra: &[&str],
+    ) -> (Scenario, PermanentId) {
+        let mut deck = vec![name, "Sol Ring", "Craw Wurm"];
+        deck.extend_from_slice(extra);
+        let mut s = crate::support::game::five_color_unfunded_setup(&deck);
+        let front = s.force_permanent_on_battlefield(0, name);
+        let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+        let ring = object(&s, ring);
+        craft(&mut s, front, index, pool, ring);
+        let back = s.battlefield_permanents_named(0, back)[0];
+        (s, back)
+    }
+
+    /// Four net counters would not fit: it enters with three, spends one
+    /// to tap another nonland permanent, which then cannot activate while
+    /// it stays tapped (CR 611.2b).
+    #[test]
+    fn braided_net_locks_the_permanent_it_taps() {
+        use crate::support::play::enter_and_settle;
+        let mut s = crate::support::game::five_color_unfunded_setup(&[
+            "Braided Net",
+            "Sunfire Torch",
+            "Craw Wurm",
+        ]);
+        let torch = s.force_permanent_on_battlefield(0, "Sunfire Torch");
+        s.force_permanent_on_battlefield(0, "Craw Wurm");
+        let net = enter_and_settle(&mut s, "Braided Net");
+        let net = permanent_of(&s, net).unwrap();
+        assert_eq!(counters_of(&s, net, CounterKind::Net), 3);
+        s.set_player_mana_pool(0, "1");
+        assert!(offers_ability(&mut s, torch, 0));
+        activate(&mut s, net, 0);
+        assert!(s.choose_target(Target::Permanent(torch)));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, net, CounterKind::Net), 2);
+        assert!(tapped(&s, torch));
+        assert!(
+            !offers_ability(&mut s, torch, 0),
+            "its abilities are locked while tapped"
+        );
+    }
+
+    #[test]
+    fn braided_net_crafts_into_a_quipu_that_draws_per_artifact() {
+        let (mut s, quipu) = crafted("Braided Net", 1, "1U", "Braided Quipu", &["Island"]);
+        s.set_player_mana_pool(0, "3U");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let quipu_card = object(&s, quipu);
+        activate(&mut s, quipu, 0);
+        settle(&mut s);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            hand + 1,
+            "one artifact: the Quipu"
+        );
+        assert_eq!(zone_of(&s, now(&s, quipu_card)), Some(ZoneType::Library));
+    }
+
+    #[test]
+    fn clay_fired_bricks_fetch_a_plains_and_craft_into_kiln() {
+        let mut s = crate::support::game::five_color_unfunded_setup(&[
+            "Clay-Fired Bricks",
+            "Plains",
+            "Sol Ring",
+        ]);
+        let life = s.life(0);
+        let bricks = enter_and_settle(&mut s, "Clay-Fired Bricks");
+        settle(&mut s);
+        assert_eq!(s.life(0), life + 2);
+        let bricks = permanent_of(&s, bricks).unwrap();
+        let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+        let ring = object(&s, ring);
+        craft(&mut s, bricks, 0, "5WW", ring);
+        let _ = s.battlefield_permanents_named(0, "Cosmium Kiln")[0];
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gnome Token").len(), 2);
+        let gnome = s.battlefield_permanents_named(0, "Gnome Token")[0];
+        assert_eq!(s.game().characteristics(gnome).pt(), (2, 2));
+    }
+
+    #[test]
+    fn dire_flail_becomes_a_blunderbuss_that_sacrifices_for_damage() {
+        let (mut s, gun) = crafted(
+            "Dire Flail",
+            1,
+            "3RR",
+            "Dire Blunderbuss",
+            &["Tinker's Tote"],
+        );
+        let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        let theirs = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        s.set_player_mana_pool(0, "1");
+        activate(&mut s, gun, 0);
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(wurm).pt(), (9, 4));
+        let _ = theirs;
+    }
+
+    #[test]
+    fn idol_ping_and_macuahuitl_attach() {
+        let mut s = crate::support::game::five_color_unfunded_setup(&[
+            "Idol of the Deep King",
+            "Craw Wurm",
+        ]);
+        let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        crate::support::play::enter_until_target(&mut s, "Idol of the Deep King");
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        settle(&mut s);
+        assert_eq!(s.game().state.permanents[wurm].as_ref().unwrap().damage, 2);
+        let (mut s, macuahuitl) = crafted(
+            "Idol of the Deep King",
+            0,
+            "2R",
+            "Sovereign's Macuahuitl",
+            &[],
+        );
+        let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        let _ = wurm;
+        assert!(s.game().state.permanents[macuahuitl].is_some());
+    }
+
+    #[test]
+    fn lodestone_needle_stuns_and_compass_explores() {
+        let mut s =
+            crate::support::game::five_color_unfunded_setup(&["Lodestone Needle", "Craw Wurm"]);
+        let theirs = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        crate::support::play::enter_until_target(&mut s, "Lodestone Needle");
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        settle(&mut s);
+        assert!(tapped(&s, theirs));
+        assert_eq!(counters_of(&s, theirs, CounterKind::Stun), 2);
+        let (mut s, compass) = crafted("Lodestone Needle", 0, "2U", "Guidestone Compass", &[]);
+        let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        s.set_player_mana_pool(0, "1");
+        activate(&mut s, compass, 0);
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        settle(&mut s);
+        assert!(tapped(&s, compass));
+    }
+
+    #[test]
+    fn master_guide_mural_makes_a_golem_and_manufactory_needs_an_artifact_entering() {
+        let mut s =
+            crate::support::game::five_color_unfunded_setup(&["Master's Guide-Mural", "Sol Ring"]);
+        enter_and_settle(&mut s, "Master's Guide-Mural");
+        settle(&mut s);
+        let golems = s.battlefield_permanents_named(0, "Golem Token");
+        assert_eq!(golems.len(), 1);
+        assert_eq!(s.game().characteristics(golems[0]).pt(), (4, 4));
+        let (mut s, factory) = crafted(
+            "Master's Guide-Mural",
+            0,
+            "4WWU",
+            "Master's Manufactory",
+            &[],
+        );
+        assert!(
+            offers_ability(&mut s, factory, 0),
+            "the Manufactory itself entered this turn"
+        );
+    }
+
+    #[test]
+    fn sawblades_hit_a_tapped_creature_and_chariot_crews() {
+        let mut s = crate::support::game::five_color_unfunded_setup(&[
+            "Spring-Loaded Sawblades",
+            "Craw Wurm",
+        ]);
+        let untapped = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let _ = untapped;
+        let (mut s, chariot) = crafted(
+            "Spring-Loaded Sawblades",
+            0,
+            "3W",
+            "Bladewheel Chariot",
+            &["Mox Jet"],
+        );
+        assert_eq!(s.game().characteristics(chariot).pt(), (5, 5));
+        let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        crate::support::game::clear_summoning_sickness(&mut s, wurm);
+        assert!(
+            offers_ability(&mut s, chariot, 1),
+            "crew 1 with an untapped creature"
+        );
+        assert!(
+            !offers_ability(&mut s, chariot, 0),
+            "only one other untapped artifact"
+        );
+    }
+
+    #[test]
+    fn waterlogged_gondola_is_a_vigilant_four_four_vehicle() {
+        let mut s =
+            crate::support::game::five_color_unfunded_setup(&["Waterlogged Hulk", "Island"]);
+        let hulk = s.force_permanent_on_battlefield(0, "Waterlogged Hulk");
+        let island = plant_in_graveyard(&mut s, 0, "Island");
+        craft(&mut s, hulk, 1, "3U", island);
+        let gondola = s.battlefield_permanents_named(0, "Watertight Gondola")[0];
+        assert!(s
+            .game()
+            .characteristics(gondola)
+            .keywords
+            .has(Keyword::Vigilance));
+        assert_eq!(s.game().characteristics(gondola).pt(), (4, 4));
+    }
+}

@@ -9093,7 +9093,18 @@ impl Game {
         match frame.source_ref() {
             Some(source) => match self.live_source_object(source) {
                 Some(object) => vec![object],
-                None if frame.env.follows_departure => self.departure_arrivals(source).collect(),
+                // CR 702.167a: a source exiled to pay its own cost ("exile
+                // this artifact: return this card transformed") is the card
+                // now in exile.
+                None if frame.env.follows_departure
+                    || frame
+                        .env
+                        .spent
+                        .referred_as(How::Exiled)
+                        .any(|paid| paid == source) =>
+                {
+                    self.departure_arrivals(source).collect()
+                }
                 None => Vec::new(),
             },
             None => frame
