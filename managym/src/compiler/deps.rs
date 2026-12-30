@@ -229,6 +229,7 @@ pub(super) fn predicate_history(reads: &mut HistoryMask, p: &CardPredicate) {
         (D::DAMAGE_DEALT, HistoryMask::DAMAGE_DEALT),
         (D::COUNTERS_PUT, HistoryMask::COUNTERS_PUT),
         (D::CREWED, HistoryMask::CREWED),
+        (D::SADDLED, HistoryMask::SADDLED),
         (D::ATTACKS, HistoryMask::ATTACKS),
         (D::ENTRY, HistoryMask::ENTRY),
         (D::FROM_GRAVEYARD_MOVE, HistoryMask::GRAVEYARD_ARRIVAL),

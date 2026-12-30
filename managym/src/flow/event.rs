@@ -562,6 +562,12 @@ pub enum GameEvent {
         #[serde(skip_serializing_if = "crate::state::is_zero")]
         x: u8,
     },
+    /// A card in exile became plotted (CR 702.170a).
+    CardPlotted {
+        #[serde(serialize_with = "crate::state::game_object::exact")]
+        object: ObjectId,
+        owner: PlayerId,
+    },
     /// The same permanent with its face revealed (CR 708.8).
     PermanentTurnedFaceUp {
         permanent: PermanentId,
@@ -676,6 +682,7 @@ pub enum EventKind {
     CardsDiscarded,
     BlocksAssigned,
     CardCycled,
+    CardPlotted,
     PermanentTransformed,
     ControlChanged,
     CrewsOrSaddles,
@@ -768,6 +775,7 @@ impl GameEvent {
             GameEvent::AttackersDeclared { .. } => EventKind::AttackersDeclared,
             GameEvent::CombatAttackersDeclared { .. } => EventKind::CombatAttackersDeclared,
             GameEvent::CardCycled { .. } => EventKind::CardCycled,
+            GameEvent::CardPlotted { .. } => EventKind::CardPlotted,
             GameEvent::BlocksAssigned(_) => EventKind::BlocksAssigned,
             GameEvent::AttackersUnblocked { .. } => EventKind::AttackersUnblocked,
             GameEvent::BlockersDeclared { .. } => EventKind::BlockersDeclared,

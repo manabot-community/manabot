@@ -3003,6 +3003,9 @@
           "remaining_activated_abilities": {
             "kind": "attribute"
           },
+          "saddled_mounts": {
+            "kind": "attribute"
+          },
           "tapped": {
             "kind": "attribute"
           },
@@ -3272,9 +3275,6 @@
           "creature_cards_put_into_graveyard": {
             "kind": "attribute"
           },
-          "crimes_committed": {
-            "kind": "attribute"
-          },
           "creatures_died": {
             "kind": "attribute"
           },
@@ -3282,6 +3282,9 @@
             "kind": "attribute"
           },
           "creatures_left": {
+            "kind": "attribute"
+          },
+          "crimes_committed": {
             "kind": "attribute"
           },
           "descended": {

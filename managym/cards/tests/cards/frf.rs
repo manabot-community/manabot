@@ -169,6 +169,7 @@ fn flamewake_phoenix_is_not_forced_to_attack_when_tapped_or_taxed() {
                 Modification::GrantStatic(Box::new(StaticAbility::AttackTax {
                     cost: ManaCost::parse("{1}"),
                     condition: None,
+                    include_planeswalkers: false,
                 })),
             );
             // The alternative attacker has enough mana for us to decline paying for Phoenix.

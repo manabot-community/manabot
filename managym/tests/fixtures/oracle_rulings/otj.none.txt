@@ -15,3 +15,7 @@ otj.map_the_frontier
 otj.deserts_due
 otj.neutralize_the_guards
 otj.trick_shot
+otj.akul_the_unrepentant
+otj.ambush_gigapede
+otj.ankle_biter
+otj.daring_thunder_thief

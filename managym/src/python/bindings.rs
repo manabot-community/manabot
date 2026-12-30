@@ -2454,6 +2454,10 @@ impl PyPermanent {
         self.data.crewed_vehicles.clone()
     }
     #[getter]
+    fn saddled_mounts(&self) -> Vec<i32> {
+        self.data.saddled_mounts.clone()
+    }
+    #[getter]
     fn chosen_permanents(&self) -> Vec<i32> {
         self.data.chosen_permanents.clone()
     }

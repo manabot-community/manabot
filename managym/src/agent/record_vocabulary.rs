@@ -1322,6 +1322,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     );
     register_rules(out, &crate::state::ability::SpellTargetFilter::Single);
     register_rules(out, &TriggerCondition::YouCycleThis);
+    register_rules(out, &TriggerCondition::BecomesPlotted);
     register_rules(
         out,
         &TriggerCondition::BecomesAttached {

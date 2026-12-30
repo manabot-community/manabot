@@ -1252,6 +1252,8 @@ pub(super) struct WirePermanentData {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub crewed_vehicles: Vec<i32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub saddled_mounts: Vec<i32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub chosen_permanents: Vec<i32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ability_resolutions: Vec<(usize, u32)>,
@@ -1497,6 +1499,7 @@ impl TryFrom<WirePermanentData> for PermanentData {
             combat_damage_to_players: w.combat_damage_to_players,
             damaged_permanents: w.damaged_permanents,
             crewed_vehicles: w.crewed_vehicles,
+            saddled_mounts: w.saddled_mounts,
             chosen_permanents: w.chosen_permanents,
             ability_resolutions: w.ability_resolutions,
             activation_resolutions: w.activation_resolutions,
@@ -1622,6 +1625,7 @@ impl Serialize for PermanentData {
             combat_damage_to_players: self.combat_damage_to_players.clone(),
             damaged_permanents: self.damaged_permanents.clone(),
             crewed_vehicles: self.crewed_vehicles.clone(),
+            saddled_mounts: self.saddled_mounts.clone(),
             chosen_permanents: self.chosen_permanents.clone(),
             ability_resolutions: self.ability_resolutions.clone(),
             activation_resolutions: self.activation_resolutions.clone(),
