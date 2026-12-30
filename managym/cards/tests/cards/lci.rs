@@ -8847,6 +8847,64 @@ mod lci_creatures_5 {
             Some(ZoneType::Exile)
         );
     }
+
+    /// CR 702.88a: a rebounded instant is cast from exile at the next upkeep
+    /// and then goes to the graveyard without rebounding again.
+    #[test]
+    fn ojer_pakpatiq_rebound_casts_at_upkeep_then_graveyard() {
+        use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+        let mut s = five_color_setup(&[PAKPATIQ, "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, PAKPATIQ);
+        let card = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, card);
+        target_opponent(&mut s);
+        settle(&mut s);
+        s.assert_life(1, 17);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        for _ in 0..4 {
+            if s.action_space().kind != ActionSpaceKind::Priority {
+                break;
+            }
+            s.pass_priority();
+        }
+        crate::support::play::choose(&mut s, |a| {
+            matches!(a, managym::agent::action::Action::SelectCard { .. })
+        });
+        target_opponent(&mut s);
+        settle(&mut s);
+        s.assert_life(1, 14);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, card)),
+            Some(ZoneType::Graveyard)
+        );
+    }
+
+    /// Only instants gain rebound: a sorcery goes to the graveyard.
+    #[test]
+    fn ojer_pakpatiq_does_not_give_sorceries_rebound() {
+        let mut s = five_color_setup(&[PAKPATIQ, "Divination"]);
+        s.force_permanent_on_battlefield(0, PAKPATIQ);
+        let card = force_new_card_in_hand(&mut s, 0, "Divination");
+        cast_card(&mut s, card);
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, card)),
+            Some(ZoneType::Graveyard)
+        );
+    }
+
+    /// Taq multiplies only creature tokens: Pirate's Treasure stays single
+    /// while Chatterfang's Squirrels (creature tokens) are tripled.
+    #[test]
+    fn ojer_taq_and_chatterfang_leave_a_pirate_treasure_single() {
+        let mut s = five_color_setup(&[TAQ, "Chatterfang, Squirrel General", "Plundering Pirate"]);
+        s.force_permanent_on_battlefield(0, TAQ);
+        s.force_permanent_on_battlefield(0, "Chatterfang, Squirrel General");
+        enter_and_settle(&mut s, "Plundering Pirate");
+        assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Squirrel Token").len(), 3);
+    }
 }
 
 /// Oracle rulings witnesses: finality counters (CR 122.1g) and Mineshaft

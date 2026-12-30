@@ -3706,6 +3706,7 @@ fn run(
                                 discarded: false,
                                 madness_fallback: false,
                                 public_source: false,
+                                craft_material: false,
                                 visible: true,
                             },
                         );
