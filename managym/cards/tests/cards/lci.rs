@@ -3932,6 +3932,35 @@ mod enchantments_and_flips {
         assert!(is_named(&s, "Tecutlan, the Searing Rift"));
     }
 
+    /// Ruling b7272774b4ec: a permanent spell cast with Tecutlan mana counts its
+    /// chosen X toward the mana value Tecutlan's trigger reads (CR 202.3e).
+    #[test]
+    fn tecutlan_trigger_reads_the_chosen_x_of_the_permanent_spell() {
+        let mut s = crate::support::game::five_color_unfunded_setup(&[
+            "Brass's Tunnel-Grinder",
+            "Stonecoil Serpent",
+            "Lightning Bolt",
+        ]);
+        let grinder = s.force_permanent_on_battlefield(0, "Brass's Tunnel-Grinder");
+        s.game_mut()
+            .transform_permanent(grinder, managym::flow::zones::TransformCause::Instruction);
+        crate::support::game::clear_summoning_sickness(&mut s, grinder);
+        let bolt = crate::support::game::pin_top(&mut s, &["Lightning Bolt"])[0];
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Manual;
+        s.allow_priority_floats();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        tap_for_mana(&mut s, grinder);
+        crate::support::play::cast(&mut s, "Stonecoil Serpent");
+        crate::support::play::choose_mode(&mut s, 1);
+        settle(&mut s);
+        // With X = 1 the Bolt (mana value 1) is within reach of the trigger.
+        let zone = crate::support::inspect::zone_of(&s, crate::support::inspect::now(&s, bolt));
+        assert!(
+            !matches!(zone, Some(ZoneType::Library | ZoneType::Exile)),
+            "Bolt should have been cast, found in {zone:?}"
+        );
+    }
+
     #[test]
     fn deeproot_pilgrimage_makes_a_hexproof_merfolk_for_tapped_nontoken_merfolk() {
         let mut s = five_color_setup(&["Deeproot Pilgrimage", "Hullbreacher"]);
