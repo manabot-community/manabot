@@ -15926,7 +15926,11 @@ fn tolsimir_required_block_projects_a_blocks_edge_until_the_attacker_departs() {
     for card_frames in [false, true] {
         let input = admitted_input(&game, card_frames);
         assert_eq!(
-            input.edges.iter().filter(|edge| edge.kind == blocks).count(),
+            input
+                .edges
+                .iter()
+                .filter(|edge| edge.kind == blocks)
+                .count(),
             2,
             "declared block plus the requirement effect, frames={card_frames}"
         );
