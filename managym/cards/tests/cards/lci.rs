@@ -8720,6 +8720,19 @@ mod lci_creatures_5 {
         );
     }
 
+    /// CR 616.1: Taq triples the Gnome and Chatterfang adds a Squirrel per token
+    /// in the event, whichever replacement the controller applies first; both
+    /// orders end at three Gnomes and three Squirrels.
+    #[test]
+    fn ojer_taq_and_chatterfang_share_one_token_event() {
+        let mut s = five_color_setup(&[TAQ, "Chatterfang, Squirrel General", "Oltec Cloud Guard"]);
+        s.force_permanent_on_battlefield(0, TAQ);
+        s.force_permanent_on_battlefield(0, "Chatterfang, Squirrel General");
+        enter_and_settle(&mut s, "Oltec Cloud Guard");
+        assert_eq!(s.battlefield_permanents_named(0, "Gnome Token").len(), 3);
+        assert_eq!(s.battlefield_permanents_named(0, "Squirrel Token").len(), 3);
+    }
+
     /// Noncreature tokens are not creature tokens.
     #[test]
     fn ojer_taq_leaves_treasures_alone() {
@@ -8778,6 +8791,26 @@ mod lci_creatures_5 {
             assert_eq!(counters_of(&s, temple, CounterKind::Time), remaining);
             assert_eq!(s.game().state.stack_objects.len(), stacked);
         }
+    }
+
+    /// CR 603.4 / 608.2: the cast trigger is independent of its source, so
+    /// Pakpatiq leaving before the instant resolves still leaves it with rebound.
+    #[test]
+    fn ojer_pakpatiq_gone_before_resolution_still_grants_rebound() {
+        use crate::support::play::move_and_settle;
+        let mut s = five_color_setup(&[PAKPATIQ, "Lightning Bolt"]);
+        let pak = s.force_permanent_on_battlefield(0, PAKPATIQ);
+        let card = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, card);
+        target_opponent(&mut s);
+        let object = crate::support::inspect::card_of(&s, pak);
+        move_and_settle(&mut s, object, ZoneType::Graveyard);
+        settle(&mut s);
+        s.assert_life(1, 17);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, card)),
+            Some(ZoneType::Exile)
+        );
     }
 
     /// An instant cast from hand gains rebound: it is exiled as it resolves.
