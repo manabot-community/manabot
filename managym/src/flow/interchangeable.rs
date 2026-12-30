@@ -2021,6 +2021,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             cast_from: _,
             resolving_adventure: _,
             resolved_spell: _,
+            craft_material: _,
             adventure_player: _,
             rebound: _,
             exile_return,

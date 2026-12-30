@@ -4790,6 +4790,7 @@ fn fabrication_foundry_payment_projects_to_observation_and_policy_input() {
 /// source transformed. Idol of the Deep King's Craft is ability 0.
 mod craft {
     use super::*;
+    use crate::support::play::move_and_settle;
 
     const DECK: [&str; 7] = [
         "Idol of the Deep King",
@@ -5013,6 +5014,58 @@ mod craft {
                 .len(),
             1
         );
+    }
+
+    const GNOME_DECK: [&str; 4] = [
+        "Idol of the Deep King",
+        "Market Gnome",
+        "Mox Jet",
+        "Island",
+    ];
+
+    /// CR 702.167a: a Market Gnome exiled as a craft material triggers its
+    /// own "while you're activating a craft ability" ability, not its dies ability.
+    #[test]
+    fn market_gnome_exiled_as_a_craft_material_gains_life_and_draws() {
+        let mut s = five_color_unfunded_setup(&GNOME_DECK);
+        let idol = s.force_permanent_on_battlefield(0, "Idol of the Deep King");
+        let gnome = s.force_permanent_on_battlefield(0, "Market Gnome");
+        let gnome_card = card_of(&s, gnome);
+        let (life, hand) = (s.life(0), crate::support::inspect::hand(&s, 0).len());
+        craft(&mut s, idol, 0, "2R", gnome_card);
+        assert_eq!(zone_of(&s, now(&s, gnome_card)), Some(ZoneType::Exile));
+        assert_eq!(s.life(0), life + 1);
+        assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand + 1);
+    }
+
+    /// Dying is not exile: a Gnome that dies uses the other ability once.
+    #[test]
+    fn market_gnome_dying_gains_life_and_draws_once() {
+        let mut s = five_color_unfunded_setup(&GNOME_DECK);
+        let gnome = s.force_permanent_on_battlefield(0, "Market Gnome");
+        let card = card_of(&s, gnome);
+        let (life, hand) = (s.life(0), crate::support::inspect::hand(&s, 0).len());
+        move_and_settle(&mut s, card, ZoneType::Graveyard);
+        assert_eq!(s.life(0), life + 1);
+        assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand + 1);
+    }
+
+    /// Exile outside craft payment (a plain move from the battlefield) and
+    /// exile of a graveyard Gnome as a material do not trigger it.
+    #[test]
+    fn market_gnome_ignores_exile_outside_craft_payment() {
+        let mut s = five_color_unfunded_setup(&GNOME_DECK);
+        let gnome = s.force_permanent_on_battlefield(0, "Market Gnome");
+        let card = card_of(&s, gnome);
+        let (life, hand) = (s.life(0), crate::support::inspect::hand(&s, 0).len());
+        move_and_settle(&mut s, card, ZoneType::Exile);
+        assert_eq!((s.life(0), crate::support::inspect::hand(&s, 0).len()), (life, hand));
+
+        let idol = s.force_permanent_on_battlefield(0, "Idol of the Deep King");
+        let in_graveyard = plant_in_graveyard(&mut s, 0, "Market Gnome");
+        craft(&mut s, idol, 0, "2R", in_graveyard);
+        assert_eq!(zone_of(&s, now(&s, in_graveyard)), Some(ZoneType::Exile));
+        assert_eq!((s.life(0), crate::support::inspect::hand(&s, 0).len()), (life, hand));
     }
 
     /// Craft the front of `name` using a Sol Ring as the material and

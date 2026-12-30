@@ -2342,6 +2342,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             to: None,
             except_to: None,
             per: managym::state::ability::Per::Object,
+            while_activating_craft: false,
         },
         TriggerCondition::While {
             holds: Condition::YourTurn,

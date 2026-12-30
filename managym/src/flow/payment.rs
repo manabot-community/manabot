@@ -196,6 +196,9 @@ pub enum CostComponent {
         what: ObjectSelector,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         linked: bool,
+        /// CR 702.167a: the exiled permanents are craft materials.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        craft: bool,
     },
     /// Behold `remaining` more distinct matching cards (CR 701.4a); with
     /// `exile`, each is exiled and linked to the spell's permanent.
@@ -693,9 +696,14 @@ impl CostComponent {
             PaymentCost::ReturnToHand(cost) => {
                 vec![Self::ReturnToHand(cost.clone(), Toward::Printed)]
             }
-            PaymentCost::Exile { what, linked } => vec![Self::Exile {
+            PaymentCost::Exile {
+                what,
+                linked,
+                craft,
+            } => vec![Self::Exile {
                 what: what.clone(),
                 linked: *linked,
+                craft: *craft,
             }],
             PaymentCost::RemoveCounters {
                 from,
@@ -4695,10 +4703,15 @@ impl Game {
                 // Like a sacrifice, a permanent chosen for exile leaves only
                 // once mana abilities are done, so it may tap for this cost
                 // first (CR 601.2g-h).
-                if let (CostComponent::Exile { linked, .. }, Some(_)) = (&component, permanent) {
-                    payment
-                        .receipt
-                        .contribute(object, How::Exiled, exile_toward(*linked));
+                if let (CostComponent::Exile { linked, craft, .. }, Some(_)) =
+                    (&component, permanent)
+                {
+                    let toward = if *craft {
+                        Toward::Craft
+                    } else {
+                        exile_toward(*linked)
+                    };
+                    payment.receipt.contribute(object, How::Exiled, toward);
                     payment.owed.remove(0);
                 } else if self.pay_cost_object(
                     player,
@@ -5220,7 +5233,11 @@ impl Game {
             }
             let object = paid.object;
             if self.state.permanent_of(object).is_some() {
-                events.push(self.zone_move_proposal(object, ZoneType::Exile, Default::default()));
+                let entry = ZoneEntry {
+                    craft_material: paid.toward == Toward::Craft,
+                    ..Default::default()
+                };
+                events.push(self.zone_move_proposal(object, ZoneType::Exile, entry));
             } else if self.object_lki(object).is_some() {
                 // A card exiled from a graveyard moved when chosen; only a
                 // permanent with last-known information left after choice.

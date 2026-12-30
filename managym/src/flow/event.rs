@@ -153,6 +153,10 @@ pub enum GameEvent {
         /// such as Mayhem find this graveyard arrival).
         #[serde(skip)]
         madness_fallback: bool,
+        /// CR 702.167a: the permanent was exiled as a craft material while
+        /// its controller activated a craft ability.
+        #[serde(skip)]
+        craft_material: bool,
         /// The card arrived face down: its identity is not public.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         face_down: bool,

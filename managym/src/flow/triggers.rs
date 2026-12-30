@@ -5180,7 +5180,11 @@ impl Game {
                 }
                 | TriggerCondition::LeavesTheBattlefield { subject, .. },
                 GameEvent::CardMoved {
-                    from, to, departed, ..
+                    from,
+                    to,
+                    departed,
+                    craft_material,
+                    ..
                 },
             ) => {
                 let matches_move = match condition {
@@ -5195,9 +5199,11 @@ impl Game {
                     TriggerCondition::LeavesTheBattlefield {
                         to: dest,
                         except_to,
+                        while_activating_craft,
                         ..
                     } => {
-                        departed.is_some()
+                        (!*while_activating_craft || *craft_material)
+                            && departed.is_some()
                             && *from == Some(ZoneType::Battlefield)
                             && *to != ZoneType::Battlefield
                             && dest.is_none_or(|dest| dest == *to)

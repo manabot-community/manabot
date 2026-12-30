@@ -2159,6 +2159,7 @@ impl Game {
         }
         // CR 400.7k requires a zone change. Re-exile creates a new object
         // within the same zone (CR 406.7).
+        let craft_material = entry.craft_material;
         let madness_fallback =
             entry.madness == Some(MadnessMove::Fallback) && old_zone != Some(to_zone);
         if to_zone == ZoneType::Graveyard {
@@ -2421,6 +2422,7 @@ impl Game {
             controller: event_controller,
             discarded: discard.is_some(),
             madness_fallback,
+            craft_material,
             face_down: entry_face_down,
             public_source,
             visible,
@@ -2474,6 +2476,7 @@ impl Game {
                     controller: event_controller,
                     discarded: false,
                     madness_fallback: false,
+                    craft_material: false,
                     face_down: false,
                     public_source,
                     visible: true,

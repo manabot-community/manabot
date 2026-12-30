@@ -359,6 +359,7 @@ fn coarse_filter_admits_trigger_occurrences() {
         departed,
         discarded,
         madness_fallback: false,
+        craft_material: false,
         controller: player,
         face_down: false,
         public_source: true,
@@ -476,6 +477,7 @@ fn coarse_filter_admits_trigger_occurrences() {
             to: None,
             except_to: None,
             per: managym_state::ability::Per::Object,
+            while_activating_craft: false,
         },
         death.clone(),
     );
@@ -1114,6 +1116,7 @@ fn ordinary_casts_and_draws_skip_battlefield_move_listeners() {
         departed: None,
         discarded,
         madness_fallback: false,
+        craft_material: false,
         controller: player,
         face_down: false,
         public_source: true,
@@ -1170,6 +1173,7 @@ fn departure_candidates_keep_observers_in_order_and_match_exact_appearances() {
             to: None,
             except_to: None,
             per: Per::Batch,
+            while_activating_craft: false,
         }),
     ];
     game.state[first].abilities = vec![dies(TriggerSubject::ThisOr(Box::new(any.clone())))];
@@ -1193,6 +1197,7 @@ fn departure_candidates_keep_observers_in_order_and_match_exact_appearances() {
         departed: Some(departed),
         discarded: false,
         madness_fallback: false,
+        craft_material: false,
         controller: player,
         face_down: false,
         public_source: true,

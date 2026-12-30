@@ -136,6 +136,11 @@ pub(crate) struct ZoneEntry {
     pub profile: SpellProfile,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub prepared: bool,
+    /// CR 702.167a: the exiled permanent is a craft material its controller
+    /// pays as they activate Craft ("exiled while you're activating a craft
+    /// ability").
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub craft_material: bool,
     /// Shuffle the owner's library after the batch, revealing this card first
     /// when requested. A replaced mill can shuffle without a zone change.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -459,6 +464,7 @@ impl ZoneEntry {
                 rebound: self.rebound,
                 exile_return: self.exile_return,
                 exile_plotted: self.exile_plotted,
+                craft_material: self.craft_material,
                 face_down: self.face_down,
                 counters: self.counters.clone(),
                 ..Self::default()

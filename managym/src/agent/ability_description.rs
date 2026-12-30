@@ -855,12 +855,15 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
         ),
         TriggerCondition::NthCounter { kind, nth } => format!("When the number of {} counters on this reaches {}", kind.name(), nth),
         TriggerCondition::Chapter { chapter } => format!("Chapter {}", roman(*chapter)),
-        TriggerCondition::LeavesTheBattlefield { subject, to, except_to, per } => {
+        TriggerCondition::LeavesTheBattlefield { subject, to, except_to, per, while_activating_craft } => {
             let mut suffix = to.map_or_else(String::new, |zone| format!(" and is put into {}", zone_phrase(zone)));
             if except_to == &Some(ZoneType::Graveyard) {
                 suffix.push_str(" without dying");
             } else if let Some(zone) = except_to {
                 suffix.push_str(&format!(" without being put into {}", zone_phrase(*zone)));
+            }
+            if *while_activating_craft {
+                suffix.push_str(" while you're activating a craft ability");
             }
             match per {
                 Per::Object => format!(

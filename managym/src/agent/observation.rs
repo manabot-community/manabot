@@ -5344,6 +5344,7 @@ mod tests {
                     controller: owner,
                     discarded: false,
                     madness_fallback: false,
+                    craft_material: false,
                     face_down,
                     public_source: false,
                     visible: false,

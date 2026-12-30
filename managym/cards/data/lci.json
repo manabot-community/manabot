@@ -333,7 +333,8 @@
                   {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Artifact"}
                 ]
               }
-            }
+            },
+            "craft": true
           }
         ],
         "mana_cost": "{1}{U}",
@@ -844,7 +845,8 @@
                   {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Artifact"}
                 ]
               }
-            }
+            },
+            "craft": true
           }
         ],
         "mana_cost": "{5}{W}{W}",
@@ -1238,7 +1240,8 @@
                   {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Artifact"}
                 ]
               }
-            }
+            },
+            "craft": true
           }
         ],
         "mana_cost": "{3}{R}{R}",
@@ -2496,7 +2499,8 @@
                   {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Artifact"}
                 ]
               }
-            }
+            },
+            "craft": true
           }
         ],
         "mana_cost": "{2}{R}",
@@ -2861,7 +2865,8 @@
                   {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Artifact"}
                 ]
               }
-            }
+            },
+            "craft": true
           }
         ],
         "mana_cost": "{2}{U}",
@@ -3227,6 +3232,36 @@
     "text_box": "Ward {3} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {3}.)\nIslandcycling {2} ({2}, Discard this card: Search your library for an Island card, reveal it, put it into your hand, then shuffle.)"
   },
   {
+    "key": "lci.market_gnome",
+    "scryfall_id": "36dafcd6-ce4e-4a27-bd8c-fa1a3bffc99e",
+    "name": "Market Gnome",
+    "mana_cost": "{W}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Gnome"],
+    "power": 0,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "GainLife", "amount": 1}, {"effect": "DrawCards", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "LeavesTheBattlefield",
+            "subject": "This",
+            "to": "Exile",
+            "while_activating_craft": true
+          },
+          "program": [{"effect": "GainLife", "amount": 1}, {"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When this creature dies, you gain 1 life and draw a card.\nWhen this creature is exiled from the battlefield while you're activating a craft ability, you gain 1 life and draw a card."
+  },
+  {
     "key": "lci.masters_guide_mural",
     "scryfall_id": "f7a41343-7cdb-49aa-a9d1-7460195355d8",
     "name": "Master's Guide-Mural",
@@ -3261,7 +3296,8 @@
                   {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Artifact"}
                 ]
               }
-            }
+            },
+            "craft": true
           }
         ],
         "mana_cost": "{4}{W}{W}{U}",
@@ -5817,7 +5853,8 @@
                   {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Artifact"}
                 ]
               }
-            }
+            },
+            "craft": true
           }
         ],
         "mana_cost": "{3}{W}",
@@ -6856,7 +6893,8 @@
                   {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Creature"}
                 ]
               }
-            }
+            },
+            "craft": true
           }
         ],
         "mana_cost": "{4}{B}",
@@ -7183,7 +7221,8 @@
                   {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "subtype": "Island"}
                 ]
               }
-            }
+            },
+            "craft": true
           }
         ],
         "mana_cost": "{3}{U}",
