@@ -1133,6 +1133,11 @@ pub enum TriggerCondition {
         /// use the stack.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         nonmana_only: bool,
+        /// "activates an ability" of any card, not just a permanent: hand,
+        /// graveyard and exile activations count too (CR 602.2).
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        any_zone: bool,
     },
     /// "Whenever [who] loses life" (CR 119.3): once per committed decrease
     /// of a life total, damage included; prevented or replaced loss that

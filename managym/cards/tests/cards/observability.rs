@@ -2070,6 +2070,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             source: CardPredicate::creature(),
             exhaust_only: true,
             nonmana_only: false,
+            any_zone: false,
         },
         TriggerCondition::Dies {
             subject: TriggerSubject::another(CardPredicate::creature()),
@@ -3318,11 +3319,13 @@ fn static_witnesses() -> Vec<StaticAbility> {
             source: InheritedAbilitySource::ExiledWithSource,
             predicate: creature(),
             scope: StaticScope::This,
+            once_each_turn: false,
         },
         StaticAbility::HasActivatedAbilitiesOf {
             source: InheritedAbilitySource::Graveyard(Actor::You),
             predicate: CardPredicate::subtype("Elf"),
             scope: StaticScope::This,
+            once_each_turn: false,
         },
         StaticAbility::BlockRestriction(StaticBlockRestriction {
             scope: StaticScope::Attached,

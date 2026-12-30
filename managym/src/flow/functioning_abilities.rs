@@ -990,6 +990,7 @@ mod tests {
                     source: CardPredicate::creature(),
                     exhaust_only: false,
                     nonmana_only: false,
+                    any_zone: false,
                 }),
             },
             intervening_if: None,

@@ -4419,6 +4419,12 @@ pub enum StaticAbility {
         #[author(default = StaticScope::This)]
         #[serde(skip_serializing_if = "StaticScope::is_this")]
         scope: StaticScope,
+        /// "You may activate each of those abilities only once each turn"
+        /// (CR 602.5b): every inherited activation, mana abilities included,
+        /// is limited per donor card.
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        once_each_turn: bool,
     },
     /// A blocking restriction on the creatures in scope (CR 509.1b).
     BlockRestriction(StaticBlockRestriction),

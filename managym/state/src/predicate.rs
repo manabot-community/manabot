@@ -451,6 +451,7 @@ flags! {
     Adventure => has_adventure: ADVENTURE,
     NoAbilities => no_abilities: ABILITIES | KEYWORDS,
     Disguise => has_disguise: ABILITIES,
+    HasActivatedAbility => has_activated_ability: ABILITIES,
     EvenManaValue => even_mana_value: MANA_VALUE,
     NoName => no_name: NAME,
     ToughnessGreaterThanPower => toughness_greater_than_power: PT,
@@ -1241,6 +1242,12 @@ impl PredicateTarget for PrintedTarget<'_> {
             FaceDown => self.face_down,
             Adventure => self.face.has_adventure(),
             NoAbilities => !self.face.has_abilities(),
+            HasActivatedAbility => {
+                !self.face.activated_abilities.is_empty()
+                    || !self.face.mana_abilities.is_empty()
+                    || (self.face.types.is_land()
+                        && crate::subtype::has_basic_land_type(&self.face.subtypes))
+            }
             Disguise => self
                 .face
                 .statics

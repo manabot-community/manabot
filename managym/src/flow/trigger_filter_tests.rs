@@ -615,6 +615,7 @@ fn coarse_filter_admits_trigger_occurrences() {
             source: predicate(),
             exhaust_only: false,
             nonmana_only: false,
+            any_zone: false,
         },
         E::AbilityActivated {
             player,

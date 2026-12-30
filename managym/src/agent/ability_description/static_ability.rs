@@ -211,6 +211,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             source,
             predicate,
             scope,
+            once_each_turn,
         } => {
             let cards = predicate_description(predicate, "cards");
             let place = match source {
@@ -238,11 +239,21 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
                 } else {
                     ""
                 };
+                let limit = if *once_each_turn {
+                    ". You may activate each of those abilities only once each turn"
+                } else {
+                    ""
+                };
                 return format!(
-                    "{subject} has all activated abilities of all {cards}{controlled}{named}"
+                    "{subject} has all activated abilities of all {cards}{controlled}{named}{limit}"
                 );
             }
-            format!("{subject} has all activated abilities of all {cards} {place}")
+            let limit = if *once_each_turn {
+                ". You may activate each of those abilities only once each turn"
+            } else {
+                ""
+            };
+            format!("{subject} has all activated abilities of all {cards} {place}{limit}")
         }
         StaticAbility::BlockRestriction(rule) => {
             let (subject, affected) = scope_subject(&rule.scope);

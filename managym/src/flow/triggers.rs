@@ -5611,6 +5611,7 @@ impl Game {
                     source,
                     exhaust_only,
                     nonmana_only,
+                    any_zone,
                 },
                 GameEvent::AbilityActivated {
                     player,
@@ -5623,13 +5624,14 @@ impl Game {
                 who.includes(source_controller, *player)
                     && (*exhaust || !exhaust_only)
                     && (stack_ability.is_some() || !nonmana_only)
-                    && match self.object_lki(*activated) {
-                        Some(lki) => self.lki_matches_predicate(lki, source, asker),
-                        None => {
-                            self.state.permanent_of(*activated).is_some()
-                                && self.object_matches_predicate(*activated, source, asker)
-                        }
-                    }
+                    && ((*any_zone && source.is_default())
+                        || match self.object_lki(*activated) {
+                            Some(lki) => self.lki_matches_predicate(lki, source, asker),
+                            None => {
+                                self.state.permanent_of(*activated).is_some()
+                                    && self.object_matches_predicate(*activated, source, asker)
+                            }
+                        })
             }
             (
                 TriggerCondition::BeginningOf {

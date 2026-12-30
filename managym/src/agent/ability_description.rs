@@ -841,17 +841,24 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             source,
             exhaust_only,
             nonmana_only,
-        } => format!(
-            "Whenever {} {} of {}",
-            actor_does(*who, "activate", "activates"),
-            match (*exhaust_only, *nonmana_only) {
+            any_zone,
+        } => {
+            let ability = match (*exhaust_only, *nonmana_only) {
                 (true, true) => "an exhaust ability that isn't a mana ability",
                 (true, false) => "an exhaust ability",
                 (false, true) => "an ability that isn't a mana ability",
                 (false, false) => "an ability",
-            },
-            with_indefinite_article(&predicate_description(source, "permanent"))
-        ),
+            };
+            let who = actor_does(*who, "activate", "activates");
+            if *any_zone && source.is_default() {
+                format!("Whenever {who} {ability}")
+            } else {
+                format!(
+                    "Whenever {who} {ability} of {}",
+                    with_indefinite_article(&predicate_description(source, "permanent"))
+                )
+            }
+        }
         TriggerCondition::CopiesSpell { who, predicate } => format!(
             "Whenever {} {}",
             match who {
@@ -2258,6 +2265,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         has_adventure,
         no_abilities,
         has_disguise,
+        has_activated_ability,
         play_keyword,
         cast_with,
         even_mana_value,
@@ -2511,6 +2519,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if *has_disguise {
         terms.push("with disguise".into());
+    }
+    if *has_activated_ability {
+        terms.push("with an activated ability".into());
     }
     if *has_adventure {
         terms.push("that has an Adventure".into());
@@ -8194,6 +8205,7 @@ mod tests {
                     source: CardPredicate::creature(),
                     exhaust_only: false,
                     nonmana_only: false,
+                any_zone: false,
                 },
                 "Whenever you activate an ability of a creature",
             ),
