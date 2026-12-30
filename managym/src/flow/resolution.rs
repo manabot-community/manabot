@@ -3837,11 +3837,10 @@ impl Game {
         modification: Modification,
         duration: EffectDuration,
     ) {
-        let Some((source_object, duration)) = self.attachment_bound_duration(frame, duration)
+        let Some((mut source_object, duration)) = self.attachment_bound_duration(frame, duration)
         else {
             return;
         };
-        let mut source_object = source_object;
         if duration == EffectDuration::UntilSourceCastFromExile {
             source_object = source_object
                 .filter(|source| self.state.zones.zone_of(*source) == Some(ZoneType::Exile));
@@ -5880,6 +5879,7 @@ impl Game {
                     }
                     return None;
                 }
+                let (source_object, duration) = self.attachment_bound_duration(frame, *duration)?;
                 let mut affected = Vec::new();
                 for id in permanents {
                     let permanent = self.live_permanent(id);
@@ -5888,11 +5888,6 @@ impl Game {
                         frame.results_mut().moved.push(permanent.object);
                     }
                 }
-                let Some((source_object, duration)) =
-                    self.attachment_bound_duration(frame, *duration)
-                else {
-                    return None;
-                };
                 self.record_continuous(
                     frame.source(),
                     source_object,

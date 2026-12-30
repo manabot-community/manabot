@@ -1837,29 +1837,6 @@ impl Game {
                 .has(crate::state::card::Keyword::HiddenAgenda)
     }
 
-    /// Offers `Action::Plot` when `player` could pay for it at sorcery timing (CR 702.170a).
-    fn offer_plot(
-        &self,
-        player: PlayerId,
-        object: ObjectId,
-        granted: bool,
-        sorcery_timing: bool,
-        plots: &mut Vec<Action>,
-    ) {
-        if sorcery_timing
-            && self.state.priority.holder == player
-            && self
-                .plot_cost(player, object, granted)
-                .is_some_and(|cost| self.can_pay_mana_cost(player, &cost))
-        {
-            plots.push(Action::Plot {
-                player,
-                object,
-                granted,
-            });
-        }
-    }
-
     pub(super) fn priority_actions(&self, player: PlayerId, skip_forced_pass: bool) -> Vec<Action> {
         let mode = self.mana_float_mode(player);
         let board = self.layer_board();
@@ -1895,6 +1872,16 @@ impl Game {
         let mut foretells = Vec::new();
         let mut plots = Vec::new();
         let sorcery_timing = self.can_cast_sorceries(player);
+        let can_plot = sorcery_timing && self.state.priority.holder == player;
+        let mut offer_plot = |object, granted, cost: Option<&ManaCost>| {
+            if cost.is_some_and(|cost| self.can_pay_mana_cost(player, cost)) {
+                plots.push(Action::Plot {
+                    player,
+                    object,
+                    granted,
+                });
+            }
+        };
         let grants = &self.state.cast_permissions.grants;
         let mut graveyard_grants = false;
         let mut exile = ExilePlays::default();
@@ -1977,7 +1964,13 @@ impl Game {
                         if self.can_foretell_from_hand(player, object) {
                             foretells.push(Action::Foretell { player, object });
                         }
-                        self.offer_plot(player, object, false, sorcery_timing, &mut plots);
+                        if can_plot {
+                            offer_plot(
+                                object,
+                                false,
+                                self.plot_cost(player, object, false).as_ref(),
+                            );
+                        }
                     }
                     if holder == player
                         && ((scavenge_grants > 0 && definition.types.is_creature())
@@ -2004,12 +1997,14 @@ impl Game {
                 }
             }
         }
-        if rules.plot_library_top {
+        if can_plot && rules.plot_library_top {
             if let Some(object) = self.state.zones.top(ZoneType::Library, player) {
-                self.offer_plot(player, object, false, sorcery_timing, &mut plots);
-                // CR 702.170f: a printed plot cost equal to the granted one is one choice.
-                if self.plot_cost(player, object, true) != self.plot_cost(player, object, false) {
-                    self.offer_plot(player, object, true, sorcery_timing, &mut plots);
+                let printed = self.plot_cost(player, object, false);
+                let granted = self.plot_cost(player, object, true);
+                offer_plot(object, false, printed.as_ref());
+                // CR 702.170f: equal prices give one choice.
+                if granted != printed {
+                    offer_plot(object, true, granted.as_ref());
                 }
             }
         }

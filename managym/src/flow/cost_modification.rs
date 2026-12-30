@@ -964,33 +964,27 @@ impl Game {
         object: ObjectId,
         granted: bool,
     ) -> Option<ManaCost> {
-        let board = self.layer_board();
-        let rules = &board.play_rules[player.0];
         let record = self.state.object(object).ok()?;
-        let on_top = self.state.zones.top(ZoneType::Library, player) == Some(object);
-        let in_hand = self.state.zones.contains(object, ZoneType::Hand, player);
-        let library_top = on_top && rules.plot_library_top && !record.types.is_land();
-        let cost = if granted {
-            if !library_top {
-                return None;
-            }
-            let mut cost = record.mana_cost.clone()?;
-            cost.x = 0;
-            cost
-        } else {
-            if !(in_hand || library_top) {
-                return None;
-            }
-            record.plot()?.clone()
-        };
-        // Doc Aurlock reduces "plotting cards from your hand"; a library-top
-        // plot (Fblthp) is not that action.
-        let modifiers = if in_hand {
-            rules.plot_cost_modifiers.as_slice()
-        } else {
-            &[]
-        };
-        Some(self.price_special_action(cost, modifiers))
+        if !granted && self.state.zones.contains(object, ZoneType::Hand, player) {
+            // Doc Aurlock only discounts plots from hand.
+            let cost = record.plot()?.clone();
+            let board = self.layer_board();
+            return Some(
+                self.price_special_action(cost, &board.play_rules[player.0].plot_cost_modifiers),
+            );
+        }
+        if record.types.is_land()
+            || self.state.zones.top(ZoneType::Library, player) != Some(object)
+            || !self.layer_board().play_rules[player.0].plot_library_top
+        {
+            return None;
+        }
+        if !granted {
+            return record.plot().cloned();
+        }
+        let mut cost = record.mana_cost.clone()?;
+        cost.x = 0;
+        Some(cost)
     }
 
     // CR 702.168e: read disguise modifiers from the face-up printing.

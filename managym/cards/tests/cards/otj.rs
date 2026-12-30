@@ -9850,25 +9850,16 @@ fn giant_beaver_attacking_unsaddled_does_not_trigger() {
     assert_eq!(counters(&s, beaver), 0);
 }
 
-/// The engine object id behind a permanent, new for each appearance (CR 400.7).
-fn appearance(s: &Scenario, permanent: PermanentId) -> ObjectId {
-    s.game().state.permanents[permanent]
-        .as_ref()
-        .expect("permanent is live")
-        .object
-}
-
-/// Saddle Fortune with a lone Llanowar Elves, attack, and stop at end of combat.
-fn fortune_attacks_saddled(s: &mut Scenario) -> (PermanentId, PermanentId, ObjectId, ObjectId) {
+/// Stop after Fortune's attack trigger resolves, before end of combat.
+fn fortune_attacks_saddled(s: &mut Scenario) -> (ObjectId, ObjectId) {
     let fortune = s.force_permanent_on_battlefield(0, "Fortune, Loyal Steed");
     let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
     clear_summoning_sickness(s, fortune);
-    let (fortune_card, elves_card) = (card_of(s, fortune), card_of(s, elves));
     saddle_with(s, fortune, &[elves]);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(s, fortune);
     settle(s);
-    (fortune, elves, fortune_card, elves_card)
+    (card_of(s, fortune), card_of(s, elves))
 }
 
 /// Fortune, Loyal Steed: at end of combat it and the saddler are exiled and
@@ -9876,16 +9867,15 @@ fn fortune_attacks_saddled(s: &mut Scenario) -> (PermanentId, PermanentId, Objec
 #[test]
 fn fortune_flickers_itself_and_a_saddler_at_end_of_combat() {
     let mut s = five_color_unfunded_setup(&["Fortune, Loyal Steed", "Llanowar Elves"]);
-    let (fortune, elves, fortune_card, elves_card) = fortune_attacks_saddled(&mut s);
-    let (old_fortune, old_elves) = (appearance(&s, fortune), appearance(&s, elves));
+    let (fortune_card, elves_card) = fortune_attacks_saddled(&mut s);
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     resolve_top(&mut s);
     select_card(&mut s, elves_card);
     settle(&mut s);
     let fortune_now = permanent_of(&s, fortune_card).expect("Fortune returned");
     let elves_now = permanent_of(&s, elves_card).expect("the saddler returned");
-    assert_ne!(appearance(&s, fortune_now), old_fortune);
-    assert_ne!(appearance(&s, elves_now), old_elves);
+    assert_ne!(card_of(&s, fortune_now), fortune_card);
+    assert_ne!(card_of(&s, elves_now), elves_card);
     assert!(!tapped(&s, fortune_now));
     assert!(!tapped(&s, elves_now));
 }
@@ -9897,8 +9887,8 @@ fn fortune_flickers_itself_and_a_saddler_at_end_of_combat() {
 fn fortune_blinked_during_combat_is_not_exiled_at_end_of_combat() {
     let mut s =
         five_color_unfunded_setup(&["Fortune, Loyal Steed", "Llanowar Elves", "Ephemerate"]);
-    let (fortune, elves, fortune_card, elves_card) = fortune_attacks_saddled(&mut s);
-    let (old_elves, old_fortune) = (appearance(&s, elves), appearance(&s, fortune));
+    let (fortune_card, elves_card) = fortune_attacks_saddled(&mut s);
+    let fortune = permanent_of(&s, fortune_card).unwrap();
     s.set_player_mana_pool(0, "W");
     let ephemerate = in_hand(&mut s, 0, "Ephemerate");
     cast_card(&mut s, ephemerate);
@@ -9906,33 +9896,32 @@ fn fortune_blinked_during_combat_is_not_exiled_at_end_of_combat() {
     pay_rest(&mut s);
     settle(&mut s);
     let blinked = permanent_of(&s, fortune_card).expect("Fortune returned from Ephemerate");
-    assert_ne!(appearance(&s, blinked), old_fortune);
-    let new_appearance = appearance(&s, blinked);
+    assert_ne!(card_of(&s, blinked), fortune_card);
+    let new_appearance = card_of(&s, blinked);
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     resolve_top(&mut s);
     select_card(&mut s, elves_card);
     settle(&mut s);
     let fortune_now = permanent_of(&s, fortune_card).expect("new Fortune stays");
-    assert_eq!(appearance(&s, fortune_now), new_appearance, "not exiled");
+    assert_eq!(card_of(&s, fortune_now), new_appearance, "not exiled");
     let elves_now = permanent_of(&s, elves_card).expect("the saddler returned");
-    assert_ne!(appearance(&s, elves_now), old_elves);
+    assert_ne!(card_of(&s, elves_now), elves_card);
 }
 
 /// Choosing no saddler still flickers Fortune alone.
 #[test]
 fn fortune_may_choose_no_saddler() {
     let mut s = five_color_unfunded_setup(&["Fortune, Loyal Steed", "Llanowar Elves"]);
-    let (fortune, elves, fortune_card, elves_card) = fortune_attacks_saddled(&mut s);
-    let (old_fortune, old_elves) = (appearance(&s, fortune), appearance(&s, elves));
+    let (fortune_card, elves_card) = fortune_attacks_saddled(&mut s);
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     resolve_top(&mut s);
     choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     settle(&mut s);
     let fortune_now = permanent_of(&s, fortune_card).expect("Fortune returned");
-    assert_ne!(appearance(&s, fortune_now), old_fortune);
+    assert_ne!(card_of(&s, fortune_now), fortune_card);
     assert_eq!(
-        appearance(&s, permanent_of(&s, elves_card).unwrap()),
-        old_elves
+        card_of(&s, permanent_of(&s, elves_card).unwrap()),
+        elves_card
     );
     assert!(tapped(&s, permanent_of(&s, elves_card).unwrap()));
 }
@@ -9949,7 +9938,6 @@ fn fortune_that_died_in_combat_still_returns_the_saddler() {
     let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
     clear_summoning_sickness(&mut s, fortune);
     let (fortune_card, elves_card) = (card_of(&s, fortune), card_of(&s, elves));
-    let old_elves = appearance(&s, elves);
     saddle_with(&mut s, fortune, &[elves]);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, fortune);
@@ -9964,8 +9952,8 @@ fn fortune_that_died_in_combat_still_returns_the_saddler() {
     settle(&mut s);
     assert_eq!(zone_of(&s, fortune_card), Some(ZoneType::Graveyard));
     assert_ne!(
-        appearance(&s, permanent_of(&s, elves_card).unwrap()),
-        old_elves
+        card_of(&s, permanent_of(&s, elves_card).unwrap()),
+        elves_card
     );
 }
 
@@ -10087,7 +10075,7 @@ fn geralf_counts_a_zombie_that_entered_and_left_this_turn() {
     cast(&mut s, "Gray Ogre");
     settle(&mut s);
     let first = s.battlefield_permanents_named(0, "Zombie Rogue Token")[0];
-    let id = appearance(&s, first);
+    let id = card_of(&s, first);
     crate::support::game::move_card(&mut s, id, ZoneType::Graveyard);
     s.game_mut().scenario_refresh_priority().unwrap();
     settle(&mut s);
@@ -10253,21 +10241,10 @@ fn eriette_does_nothing_when_the_aura_leaves_before_the_trigger_resolves() {
     assert_eq!(controller_of(&s, cub), PlayerId(1));
 }
 
-/// Drain the stack, declining every optional retarget of a copy.
-fn resolve_declining_retargets(s: &mut Scenario) {
-    for _ in 0..30 {
-        if s.game().state.stack_objects.is_empty() {
-            break;
-        }
-        let index = s
-            .action_space()
-            .actions
-            .iter()
-            .position(|a| matches!(a, Action::Decline { .. }))
-            .unwrap_or(0);
-        s.step_action(index);
-    }
-    assert!(s.game().state.stack_objects.is_empty());
+fn retarget_copy(s: &mut Scenario, target: Target) {
+    crate::support::play::pass_until(s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(target));
+    settle(s);
 }
 
 /// Ertha Jo copies an activated ability that targets a player (CR 707.10);
@@ -10281,12 +10258,11 @@ fn ertha_jo_copies_an_activation_that_targets_a_player_once() {
     clear_summoning_sickness(&mut s, firebrand);
     activate(&mut s, firebrand, 0);
     target(&mut s, &[Target::Player(PlayerId(1))]);
-    resolve_declining_retargets(&mut s);
+    settle(&mut s);
     s.assert_life(1, 18);
 }
 
-/// A copy may choose a new legal target: the opponent's creature, rather than
-/// the activation's original target.
+/// The copy may target the controller while the original hits the opponent.
 #[test]
 fn ertha_jo_copy_may_retarget() {
     let mut s = five_color_setup(&["Ertha Jo, Frontier Mentor", "Fanatical Firebrand"]);
@@ -10295,31 +10271,7 @@ fn ertha_jo_copy_may_retarget() {
     clear_summoning_sickness(&mut s, firebrand);
     activate(&mut s, firebrand, 0);
     target(&mut s, &[Target::Player(PlayerId(1))]);
-    // Resolve Ertha's trigger, then retarget the copy at the controller.
-    for _ in 0..30 {
-        if s.game().state.stack_objects.is_empty() {
-            break;
-        }
-        let actions = &s.action_space().actions;
-        let index = actions
-            .iter()
-            .position(|a| {
-                matches!(
-                    a,
-                    Action::ChooseTarget {
-                        target: Target::Player(PlayerId(0)),
-                        ..
-                    }
-                )
-            })
-            .or_else(|| {
-                actions
-                    .iter()
-                    .position(|a| matches!(a, Action::Decline { .. }))
-            })
-            .unwrap_or(0);
-        s.step_action(index);
-    }
+    retarget_copy(&mut s, Target::Player(PlayerId(0)));
     s.assert_life(0, 19);
     s.assert_life(1, 19);
 }
@@ -10329,10 +10281,6 @@ fn ertha_jo_copy_may_retarget() {
 /// sacrifice another, so Altar of Dementia mills 3 twice and Ertha Jo lives.
 #[test]
 fn ertha_jo_copy_reuses_the_sacrificed_creatures_power_without_a_second_sacrifice() {
-    use crate::support::{
-        inspect::library,
-        play::{select_card, target_opponent},
-    };
     let mut s = five_color_setup(&[
         "Ertha Jo, Frontier Mentor",
         "Altar of Dementia",
@@ -10346,22 +10294,7 @@ fn ertha_jo_copy_reuses_the_sacrificed_creatures_power_without_a_second_sacrific
     activate(&mut s, altar, 0);
     target_opponent(&mut s);
     select_card(&mut s, giant_card);
-    for _ in 0..30 {
-        if s.game().state.stack_objects.is_empty() {
-            break;
-        }
-        let actions = &s.action_space().actions;
-        let index = actions
-            .iter()
-            .position(|a| matches!(a, Action::Decline { .. }))
-            .or_else(|| {
-                actions
-                    .iter()
-                    .position(|a| matches!(a, Action::PassPriority { .. }))
-            })
-            .unwrap_or(0);
-        s.step_action(index);
-    }
+    settle(&mut s);
     assert_eq!(library(&s, 1).len(), before - 6, "3 milled by each of two");
     assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Graveyard));
     assert_eq!(
@@ -10383,22 +10316,7 @@ fn ertha_jo_enters_with_a_mercenary_whose_activation_is_copied() {
     let base = s.game().characteristics(elves).power;
     activate(&mut s, mercenary, 0);
     target(&mut s, &[Target::Permanent(elves)]);
-    for _ in 0..30 {
-        if s.game().state.stack_objects.is_empty() {
-            break;
-        }
-        let actions = &s.action_space().actions;
-        let index = actions
-            .iter()
-            .position(|a| matches!(a, Action::Decline { .. }))
-            .or_else(|| {
-                actions
-                    .iter()
-                    .position(|a| matches!(a, Action::PassPriority { .. }))
-            })
-            .unwrap_or(0);
-        s.step_action(index);
-    }
+    settle(&mut s);
     assert_eq!(s.game().characteristics(elves).power, base + 2);
 }
 
@@ -10421,21 +10339,7 @@ fn ertha_jo_copies_a_channel_ability_activated_from_hand() {
     crate::support::play::activate_card(&mut s, turtle, 1);
     target(&mut s, &[Target::Permanent(cub)]);
     pay_rest(&mut s);
-    for _ in 0..30 {
-        if s.game().state.stack_objects.is_empty() {
-            break;
-        }
-        let actions = &s.action_space().actions;
-        let index = actions
-            .iter()
-            .position(|a| {
-                matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == ogre)
-            })
-            .or_else(|| actions.iter().position(|a| matches!(a, Action::Decline { .. })))
-            .or_else(|| actions.iter().position(|a| matches!(a, Action::PassPriority { .. })))
-            .unwrap_or(0);
-        s.step_action(index);
-    }
+    retarget_copy(&mut s, Target::Permanent(ogre));
     assert_eq!(zone_of(&s, cub_card), Some(ZoneType::Hand));
     assert_eq!(
         zone_of(&s, ogre_card),
@@ -10630,30 +10534,28 @@ fn intrepid_stablemaster_mana_pays_for_two_different_mount_or_vehicle_spells() {
     assert_eq!(pool(&s, 0), 0);
 }
 
+fn sees_in_library(s: &Scenario, viewer: usize, object: ObjectId) -> bool {
+    let id = s.game().state[object].id.0 as i32;
+    let observation =
+        managym::agent::observation::Observation::for_player(s.game(), PlayerId(viewer));
+    observation
+        .agent_cards
+        .iter()
+        .chain(&observation.opponent_cards)
+        .any(|card| card.id == id && card.zone == ZoneType::Library)
+}
+
 /// Fblthp ruling: its controller sees the top card of their library at any
 /// time, including while the opponent has priority; the opponent never does.
 #[test]
 fn fblthp_controller_sees_the_top_card_without_priority() {
-    let (s, top) = fblthp_setup("Lightning Bolt", "");
-    let sees = |s: &Scenario, player: usize| {
-        let id = s.game().state[top].id.0 as i32;
-        let observation = managym::agent::observation::Observation::for_player(
-            s.game(),
-            managym::state::game_object::PlayerId(player),
-        );
-        observation
-            .agent_cards
-            .iter()
-            .chain(&observation.opponent_cards)
-            .any(|c| c.id == id && c.zone == ZoneType::Library)
-    };
-    assert!(sees(&s, 0));
-    assert!(!sees(&s, 1));
-    let mut theirs = s.clone();
-    theirs.advance_to_active_step(1, StepKind::Main);
-    assert_eq!(theirs.action_space().player, Some(PlayerId(1)));
-    assert!(sees(&theirs, 0), "no priority needed");
-    assert!(!sees(&theirs, 1));
+    let (mut s, top) = fblthp_setup("Lightning Bolt", "");
+    assert!(sees_in_library(&s, 0, top));
+    assert!(!sees_in_library(&s, 1, top));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert!(sees_in_library(&s, 0, top), "no priority needed");
+    assert!(!sees_in_library(&s, 1, top));
 }
 
 /// Plot the top card with Fblthp's grant, asserting it is exiled and the pool
@@ -10664,13 +10566,10 @@ fn fblthp_plot_top_for(top: &str, pool_text: &str, doc: bool) {
         s.force_permanent_on_battlefield(0, "Doc Aurlock, Grizzled Genius");
         s.game_mut().scenario_refresh_priority().unwrap();
     }
-    let index = s
-        .action_space()
-        .actions
-        .iter()
-        .position(|a| matches!(a, Action::Plot { object, granted: true, .. } if *object == card))
-        .unwrap_or_else(|| panic!("{top} offers a granted plot for {pool_text}"));
-    s.step_action(index);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::Plot { object, granted: true, .. } if *object == card),
+    );
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile), "{top} plotted");
     assert_eq!(pool(&s, 0), 0, "{top} paid exactly {pool_text}");
 }
@@ -10718,44 +10617,35 @@ fn fblthp_hides_the_next_top_card_until_a_manual_plot_payment_finishes() {
     ]);
     s.force_permanent_on_battlefield(0, "Fblthp, Lost on the Range");
     let cards = pin_top(&mut s, &["Gray Ogre", "Lightning Bolt"]);
-    let (ogre, bears) = (cards[0], cards[1]);
+    let (ogre, bolt) = (cards[0], cards[1]);
     s.set_player_mana_pool(0, "RRGG");
     s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Manual;
     s.game_mut().scenario_refresh_priority().unwrap();
-    let sees = |s: &Scenario, viewer: usize, object: ObjectId| {
-        let id = s.game().state[object].id.0 as i32;
-        let observation = managym::agent::observation::Observation::for_player(
-            s.game(),
-            managym::state::game_object::PlayerId(viewer),
-        );
-        observation
-            .agent_cards
-            .iter()
-            .chain(&observation.opponent_cards)
-            .any(|c| c.id == id && c.zone == ZoneType::Library)
-    };
-    assert!(sees(&s, 0, ogre));
-    assert!(!sees(&s, 0, bears));
-    let index = s
-        .action_space()
-        .actions
-        .iter()
-        .position(|a| matches!(a, Action::Plot { object, .. } if *object == ogre))
-        .expect("plot offer");
-    s.step_action(index);
+    assert!(sees_in_library(&s, 0, ogre));
+    assert!(!sees_in_library(&s, 0, bolt));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::Plot { object, .. } if *object == ogre),
+    );
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Library));
     assert!(
         s.game().state.suspended_decision.is_some() || s.game().pending_choice.is_some(),
         "payment is still pending"
     );
     for viewer in [0, 1] {
-        assert!(!sees(&s, viewer, bears), "hidden mid-payment for {viewer}");
+        assert!(
+            !sees_in_library(&s, viewer, bolt),
+            "hidden mid-payment for {viewer}"
+        );
     }
-    crate::support::play::pay_rest(&mut s);
+    pay_rest(&mut s);
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
     assert_eq!(pool(&s, 0), 1);
-    assert!(sees(&s, 0, bears), "visible once the plot completes");
-    assert!(!sees(&s, 1, bears));
+    assert!(
+        sees_in_library(&s, 0, bolt),
+        "visible once the plot completes"
+    );
+    assert!(!sees_in_library(&s, 1, bolt));
 }
 
 /// Fortune ruling: a token saddler exiled by the delayed trigger does not
@@ -10800,29 +10690,7 @@ fn ertha_jo_copy_of_a_linked_ability_returns_with_the_original_exile() {
     let (cub_card, ogre_card) = (card_of(&s, cub), card_of(&s, ogre));
     activate(&mut s, wave, 0);
     target(&mut s, &[Target::Permanent(cub)]);
-    for _ in 0..30 {
-        if s.game().state.stack_objects.is_empty() {
-            break;
-        }
-        let actions = &s.action_space().actions;
-        let index = actions
-            .iter()
-            .position(|a| {
-                matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == ogre)
-            })
-            .or_else(|| {
-                actions
-                    .iter()
-                    .position(|a| matches!(a, Action::Decline { .. }))
-            })
-            .or_else(|| {
-                actions
-                    .iter()
-                    .position(|a| matches!(a, Action::PassPriority { .. }))
-            })
-            .unwrap_or(0);
-        s.step_action(index);
-    }
+    retarget_copy(&mut s, Target::Permanent(ogre));
     assert_eq!(zone_of(&s, cub_card), Some(ZoneType::Exile));
     assert_eq!(
         zone_of(&s, ogre_card),

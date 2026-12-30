@@ -587,20 +587,11 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             host_mana_value_at_most_attachment,
         } => {
             let mut text = format!(
-                "Whenever {} becomes attached to a permanent",
-                subject_description(subject, attached)
+                "Whenever {} becomes attached to a {}{}",
+                subject_description(subject, attached),
+                predicate_description(host, "permanent"),
+                whose_description(*host_whose, false)
             );
-            if !host_whose.is_any() || !host.is_default() {
-                text = text.replacen(
-                    "a permanent",
-                    &format!(
-                        "a {}{}",
-                        predicate_description(host, "permanent"),
-                        whose_description(*host_whose, false)
-                    ),
-                    1,
-                );
-            }
             if *host_mana_value_at_most_attachment {
                 text.push_str(" with mana value at most its mana value");
             }
@@ -943,19 +934,14 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 spell
             };
             let spell = format!("{spell}{}", spell_targets_suffix(targets));
-            match nth {
-                None if min_nth.is_some() => format!(
-                    "Whenever {} {} {} or later {spell} each turn",
-                    actor_does(*who, "cast", "casts"),
-                    actor_possessive(*who),
-                    ordinal(min_nth.unwrap_or(1)),
-                ),
-                None => format!("Whenever {} a {spell}", actor_does(*who, "cast", "casts")),
+            let casts = actor_does(*who, "cast", "casts");
+            match nth.or(*min_nth) {
+                None => format!("Whenever {casts} a {spell}"),
                 Some(n) => format!(
-                    "Whenever {} {} {} {spell} each turn",
-                    actor_does(*who, "cast", "casts"),
+                    "Whenever {casts} {} {}{} {spell} each turn",
                     actor_possessive(*who),
-                    ordinal(*n),
+                    ordinal(n),
+                    if nth.is_none() { " or later" } else { "" },
                 ),
             }
         }
