@@ -8365,4 +8365,19 @@ mod instants_and_sorceries_two {
         assert!(hand_has(&s, now(&s, dead)));
         assert!(hand_has(&s, now(&s, top[0])));
     }
+    /// CR 608.2b: with its only target gone, Daring Discovery fizzles and
+    /// does not discover.
+    #[test]
+    fn daring_discovery_fizzles_without_discovering_when_every_target_is_illegal() {
+        let mut s = five_color_setup(&["Daring Discovery", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        let top = pin_top(&mut s, &["Gray Ogre"]);
+        cast(&mut s, "Daring Discovery");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        move_card(&mut s, ogre_card, ZoneType::Graveyard);
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Library));
+    }
 }
