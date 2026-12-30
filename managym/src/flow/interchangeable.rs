@@ -1557,7 +1557,8 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
 
     fn walk_cost_component(&mut self, component: &CostComponent) {
         match component {
-            CostComponent::TapPower { selected, .. } => {
+            CostComponent::TapPower { selected, .. }
+            | CostComponent::ExileTotalManaValue { selected, .. } => {
                 for &object in selected {
                     self.mark_object(object);
                 }

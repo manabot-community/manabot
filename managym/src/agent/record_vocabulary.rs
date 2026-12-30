@@ -847,6 +847,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, CostComponent;
         TapPower { power: 4, toward, selected: vec![] },
         SacrificePower { power: 12 },
+        ExileTotalManaValue { predicate: Box::new(creature()), another: true, owed: 3, selected: vec![] },
         Tap(tap(), toward),
         Discard,
         AnyOf(vec![vec![CostComponent::Life(1)]]),
@@ -941,6 +942,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         CollectEvidenceLinked(6),
         CollectEvidenceValue(Box::new(EffectValue::Fixed(1))),
         CollectEvidenceX,
+        ExileTotalManaValueX { predicate: creature(), another: true },
+        ExileTotalManaValue { predicate: creature(), another: true, total: 3 },
         ExileFromGraveyardCardTypes { predicate: creature(), min_types: 4 },
         GenericMana(Box::new(EffectValue::Fixed(1))),
     );

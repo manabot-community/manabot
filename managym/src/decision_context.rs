@@ -782,8 +782,12 @@ impl Game {
                 },
             })
             .collect();
-        if let Some((_, _, CostComponent::TapPower { selected, .. })) =
-            self.paying().filter(|_| mana_activation.is_none())
+        if let Some((
+            _,
+            _,
+            CostComponent::TapPower { selected, .. }
+            | CostComponent::ExileTotalManaValue { selected, .. },
+        )) = self.paying().filter(|_| mana_activation.is_none())
         {
             view.paid.extend(selected.iter().filter_map(|&selected| {
                 let object = self.paid_object(selected, visible)?;
@@ -1024,6 +1028,10 @@ impl Game {
                 | CostComponent::Grantor(..) => {
                     unreachable!("paid as the payment completes, after its mana")
                 }
+                CostComponent::ExileTotalManaValue { .. } => (
+                    "additional_cost",
+                    "Choose permanents to exile. When their total mana value is exactly what the ability's X announced, you can finish. They are exiled together when you finish.",
+                ),
                 CostComponent::SacrificePower { .. } => (
                     "additional_cost",
                     "Choose creatures to sacrifice. When their total power is enough, you can finish or choose more. They are sacrificed together when you finish.",

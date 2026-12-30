@@ -837,6 +837,9 @@ impl Game {
                     | CostComponent::ExileFromGraveyardCardTypes { .. } => {
                         Some("Finish exiling cards".into())
                     }
+                    CostComponent::ExileTotalManaValue { .. } => {
+                        Some("Finish exiling permanents".into())
+                    }
                     _ => None,
                 },
                 None => match &self.state.suspended_decision.as_ref()?.decision {
@@ -923,6 +926,7 @@ impl Game {
                         ..
                     } => Some(format!("Tap {name} for teamwork")),
                     CostComponent::TapPower { .. } => Some(format!("Tap {name} to crew")),
+                    CostComponent::ExileTotalManaValue { .. } => Some(format!("Exile {name} to pay")),
                     CostComponent::Tap(_, Toward::Station) => {
                         Some(format!("Tap {name} to station"))
                     }
@@ -3037,6 +3041,19 @@ impl Game {
                 if *power <= 0 {
                     actions.push(Action::PayCost { player });
                 }
+                (ActionSpaceKind::LookAndSelect, actions, Vec::new())
+            }
+            CostComponent::ExileTotalManaValue { owed, .. } => {
+                let mut actions = select(permanents(
+                    self.exile_total_choices(player, payment)
+                        .into_iter()
+                        .filter_map(|object| self.state.permanent_of(object))
+                        .collect(),
+                ));
+                if self.exile_total_complete(payment) {
+                    actions.push(Action::PayCost { player });
+                }
+                let _ = owed;
                 (ActionSpaceKind::LookAndSelect, actions, Vec::new())
             }
             CostComponent::Tap(cost, toward) => (

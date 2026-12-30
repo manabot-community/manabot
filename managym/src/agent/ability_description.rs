@@ -4070,6 +4070,14 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
             format!("collect evidence equal to {}", describe_value(value))
         }
         PaymentCost::CollectEvidenceX => "collect evidence X".into(),
+        PaymentCost::ExileTotalManaValueX { predicate, another } => format!(
+            "{} with total mana value X exiled",
+            predicate_description(predicate, if *another { "other permanents" } else { "permanents" })
+        ),
+        PaymentCost::ExileTotalManaValue { predicate, another, total } => format!(
+            "{} with total mana value {total} exiled",
+            predicate_description(predicate, if *another { "other permanents" } else { "permanents" })
+        ),
         PaymentCost::ExileFromGraveyardCardTypes {
             predicate,
             min_types,
@@ -4356,6 +4364,14 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
             format!("collect evidence equal to {}", describe_value(value))
         }
         PaymentCost::CollectEvidenceX => "collect evidence X".into(),
+        PaymentCost::ExileTotalManaValueX { predicate, another } => format!(
+            "Exile one or more {} you control with total mana value X",
+            predicate_description(predicate, if *another { "other permanents" } else { "permanents" })
+        ),
+        PaymentCost::ExileTotalManaValue { predicate, another, total } => format!(
+            "Exile one or more {} you control with total mana value {total}",
+            predicate_description(predicate, if *another { "other permanents" } else { "permanents" })
+        ),
         PaymentCost::ExileFromGraveyardCardTypes {
             predicate,
             min_types,

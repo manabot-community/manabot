@@ -579,6 +579,16 @@ impl ExecutionNote for CostComponent {
             Self::SacrificePower { power } => {
                 format!("sacrifice creatures with total power {power}")
             }
+            Self::ExileTotalManaValue {
+                predicate,
+                another,
+                owed,
+                // Chosen permanents are their own visible references.
+                selected: _,
+            } => format!(
+                "exile {} with total mana value {owed} more",
+                counted(1, *another, predicate)
+            ),
             Self::Tap(cost, toward) => format!(
                 "tap {} untapped{}",
                 counted(cost.count, cost.another, &cost.predicate),

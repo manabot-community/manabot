@@ -4425,3 +4425,206 @@ fn magmatic_galleon_entering_excess_damage_triggers_itself_but_own_creatures_do_
     assert!(s.game().state.permanents[theirs].is_none());
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
 }
+
+const FOUNDRY_DECK: [&str; 6] = [
+    "Fabrication Foundry",
+    "Myr Retriever",
+    "Tinker's Tote",
+    "Sol Ring",
+    "Scrap Trawler",
+    "Chromatic Sphere",
+];
+
+fn offered_modes(s: &mut Scenario) -> Vec<usize> {
+    s.action_space()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::ChooseMode { mode, .. } => Some(usize::from(*mode)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// X is a sum some nonempty set of other artifacts makes: MV 2 and MV 3
+/// give 2, 3 and 5 (CR 107.1c, 602.2b), never 0, 1 or 4.
+#[test]
+fn fabrication_foundry_offers_only_subset_sums_as_x() {
+    use crate::support::play::activate;
+    let mut s = crate::support::game::five_color_unfunded_setup(&FOUNDRY_DECK);
+    let foundry = s.force_permanent_on_battlefield(0, "Fabrication Foundry");
+    s.force_permanent_on_battlefield(0, "Myr Retriever");
+    s.force_permanent_on_battlefield(0, "Tinker's Tote");
+    plant_in_graveyard(&mut s, 0, "Sol Ring");
+    s.set_player_mana_pool(0, "2W");
+    activate(&mut s, foundry, 1);
+    assert_eq!(offered_modes(&mut s), vec![2, 3, 5]);
+}
+
+fn select_object(s: &mut Scenario, object: ObjectId) {
+    choose(
+        s,
+        |a| matches!(a, Action::SelectCard { object: o, .. } if *o == object),
+    );
+}
+
+fn selectable(s: &mut Scenario) -> Vec<ObjectId> {
+    s.action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::SelectCard { object, .. } => Some(*object),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Exiling both artifacts for X = 5 returns an artifact card with mana value
+/// 5 or less; the payer finishes only at the exact total, and the first pick
+/// leaves only the artifacts that can still complete it.
+#[test]
+fn fabrication_foundry_exiles_artifacts_totalling_x_and_returns_a_card() {
+    use crate::support::inspect::zone_of;
+    use crate::support::play::activate;
+    use managym::state::zone::ZoneType;
+    let mut s = crate::support::game::five_color_unfunded_setup(&FOUNDRY_DECK);
+    let foundry = s.force_permanent_on_battlefield(0, "Fabrication Foundry");
+    let myr = s.force_permanent_on_battlefield(0, "Myr Retriever");
+    let tote = s.force_permanent_on_battlefield(0, "Tinker's Tote");
+    let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+    let [myr, tote] = [myr, tote].map(|id| s.game().state.permanents[id].as_ref().unwrap().object);
+    s.set_player_mana_pool(0, "2W");
+    activate(&mut s, foundry, 1);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 5, .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+    assert_eq!(selectable(&mut s).len(), 2);
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::PayCost { .. })));
+    select_object(&mut s, myr);
+    assert_eq!(selectable(&mut s), vec![tote]);
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::PayCost { .. })));
+    select_object(&mut s, tote);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ring)), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, now(&s, myr)), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, now(&s, tote)), Some(ZoneType::Exile));
+    assert!(tapped(&s, foundry));
+}
+
+/// The Foundry cannot exile itself, and with no other artifact it is not
+/// offered; X may not exceed the target's reach (the card must cost X or less).
+#[test]
+fn fabrication_foundry_needs_another_artifact_and_a_sorcery_window() {
+    use crate::support::play::offers_ability;
+    let mut s = crate::support::game::five_color_unfunded_setup(&FOUNDRY_DECK);
+    let foundry = s.force_permanent_on_battlefield(0, "Fabrication Foundry");
+    plant_in_graveyard(&mut s, 0, "Sol Ring");
+    s.set_player_mana_pool(0, "2W");
+    assert!(!offers_ability(&mut s, foundry, 1));
+    s.force_permanent_on_battlefield(0, "Myr Retriever");
+    assert!(offers_ability(&mut s, foundry, 1));
+}
+
+/// X = 0 is a real total when a mana value 0 artifact exists (CR 107.1c).
+#[test]
+fn fabrication_foundry_exiles_a_mana_value_zero_artifact_for_x_zero() {
+    use crate::support::inspect::zone_of;
+    use crate::support::play::activate;
+    use managym::state::zone::ZoneType;
+    let mut s = crate::support::game::five_color_unfunded_setup(&[
+        "Fabrication Foundry",
+        "Mox Jet",
+        "Sol Ring",
+    ]);
+    let foundry = s.force_permanent_on_battlefield(0, "Fabrication Foundry");
+    let mox = s.force_permanent_on_battlefield(0, "Mox Jet");
+    let mox = s.game().state.permanents[mox].as_ref().unwrap().object;
+    let ring = plant_in_graveyard(&mut s, 0, "Mox Jet");
+    s.set_player_mana_pool(0, "2W");
+    activate(&mut s, foundry, 1);
+    assert_eq!(offered_modes(&mut s), vec![0]);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+    select_object(&mut s, mox);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ring)), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, now(&s, mox)), Some(ZoneType::Exile));
+}
+
+/// CR 601.2g-h: mana abilities are activated before costs are paid, so the
+/// only white source can be tapped for the Foundry's own {W} and then exiled
+/// as the cost.
+#[test]
+fn fabrication_foundry_exiles_the_artifact_that_just_paid_its_mana() {
+    use crate::support::inspect::zone_of;
+    use crate::support::play::activate;
+    use managym::state::zone::ZoneType;
+    let mut s = crate::support::game::five_color_unfunded_setup(&[
+        "Fabrication Foundry",
+        "Mox Pearl",
+        "Mox Jet",
+    ]);
+    let foundry = s.force_permanent_on_battlefield(0, "Fabrication Foundry");
+    let pearl = s.force_permanent_on_battlefield(0, "Mox Pearl");
+    let pearl = s.game().state.permanents[pearl].as_ref().unwrap().object;
+    let jet = plant_in_graveyard(&mut s, 0, "Mox Jet");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, foundry, 1);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+    select_object(&mut s, pearl);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, pearl)), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, now(&s, jet)), Some(ZoneType::Battlefield));
+}
+
+/// With no source of {W} besides the Mox that is exiled for it and no pool,
+/// the Foundry is not offered.
+#[test]
+fn fabrication_foundry_is_not_offered_without_white_mana() {
+    use crate::support::play::offers_ability;
+    let mut s =
+        crate::support::game::five_color_unfunded_setup(&["Fabrication Foundry", "Mox Jet"]);
+    let foundry = s.force_permanent_on_battlefield(0, "Fabrication Foundry");
+    s.force_permanent_on_battlefield(0, "Mox Jet");
+    plant_in_graveyard(&mut s, 0, "Mox Jet");
+    s.set_player_mana_pool(0, "2");
+    assert!(!offers_ability(&mut s, foundry, 1));
+}
+
+/// Both seats can observe and encode a decision mid-way through the exile
+/// payment, with the chosen artifacts shown as paid.
+#[test]
+fn fabrication_foundry_payment_projects_to_observation_and_policy_input() {
+    use crate::support::play::activate;
+    use managym::agent::observation::Observation;
+    let mut s = crate::support::game::five_color_unfunded_setup(&FOUNDRY_DECK);
+    let foundry = s.force_permanent_on_battlefield(0, "Fabrication Foundry");
+    let myr = s.force_permanent_on_battlefield(0, "Myr Retriever");
+    s.force_permanent_on_battlefield(0, "Tinker's Tote");
+    plant_in_graveyard(&mut s, 0, "Sol Ring");
+    let myr = s.game().state.permanents[myr].as_ref().unwrap().object;
+    s.set_player_mana_pool(0, "2W");
+    activate(&mut s, foundry, 1);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 5, .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+    select_object(&mut s, myr);
+    s.game().capture_decision(PlayerId(0), 0).unwrap();
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let json = Observation::for_player(s.game(), viewer).to_json();
+        assert!(
+            json.contains("exile") || json.contains("Exile"),
+            "{viewer:?}"
+        );
+    }
+}

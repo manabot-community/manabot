@@ -1017,6 +1017,65 @@
     "text_box": "This artifact enters with two +1/+1 counters on it.\nWhenever a creature you control with a +1/+1 counter on it dies, put a +1/+1 counter on this artifact.\n{T}: Move a +1/+1 counter from this artifact onto target creature. Activate only as a sorcery."
   },
   {
+    "key": "lci.fabrication_foundry",
+    "scryfall_id": "323a05ee-8296-41c0-94ab-00913d9d84f1",
+    "name": "Fabrication Foundry",
+    "mana_cost": "{1}{W}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddMana",
+            "mana": {
+              "mana": "",
+              "classes": [
+                [
+                  {
+                    "restriction": {
+                      "Only": [
+                        {"Spell": {"card_type": "Artifact"}},
+                        {"Activated": {"source": {"card_type": "Artifact"}}}
+                      ]
+                    }
+                  },
+                  "{W}"
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "ExileTotalManaValueX", "predicate": {"card_type": "Artifact"}, "another": true}
+        ],
+        "mana_cost": "{2}{W}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_type": "Artifact"
+              },
+              "min": 1,
+              "max": 1,
+              "max_mana_value": "X"
+            },
+            "effects": [{"effect": "Move", "what": "Targets", "to": "Battlefield"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Add {W}. Spend this mana only to cast an artifact spell or activate an ability of an artifact source.\n{2}{W}, {T}, Exile one or more other artifacts you control with total mana value X: Return target artifact card with mana value X or less from your graveyard to the battlefield. Activate only as a sorcery."
+  },
+  {
     "key": "lci.get_lost",
     "scryfall_id": "522aa72b-2b8c-484c-872b-f082101cee35",
     "name": "Get Lost",

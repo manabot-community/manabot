@@ -175,6 +175,16 @@ pub enum CostComponent {
     SacrificePower {
         power: i64,
     },
+    /// Exile one or more permanents with total mana value `owed` more
+    /// (CR 107.1c, 602.2b). Each choice lowers `owed` by its mana value; the
+    /// payer finishes once it is 0, and the `selected` permanents wait on the
+    /// receipt and are exiled together when the payment completes.
+    ExileTotalManaValue {
+        predicate: Box<CardPredicate>,
+        another: bool,
+        owed: i64,
+        selected: Vec<ObjectId>,
+    },
     /// "Tap N untapped [predicate] you control"; `count` is what is still
     /// owed, and the second value is the part of the cost the taps pay. A
     /// station tap is another creature than the source (CR 702.184a).
@@ -748,6 +758,10 @@ impl CostComponent {
                 selected: Vec::new(),
             }],
             PaymentCost::TapPower { .. } => Vec::new(),
+            // Announced X chooses the exiled permanents (`Game::cost_components`).
+            PaymentCost::ExileTotalManaValueX { .. } | PaymentCost::ExileTotalManaValue { .. } => {
+                Vec::new()
+            }
             PaymentCost::SacrificePower { power } => vec![Self::SacrificePower {
                 power: i64::from(*power),
             }],
@@ -3929,6 +3943,23 @@ impl Game {
                         selected: Vec::new(),
                     });
                 }
+                if let Some((predicate, another, total)) =
+                    ability.costs.iter().find_map(|cost| match cost {
+                        PaymentCost::ExileTotalManaValue {
+                            predicate,
+                            another,
+                            total,
+                        } => Some((predicate, *another, *total)),
+                        _ => None,
+                    })
+                {
+                    owed.push(CostComponent::ExileTotalManaValue {
+                        predicate: Box::new(predicate.clone()),
+                        another,
+                        owed: i64::from(total),
+                        selected: Vec::new(),
+                    });
+                }
                 if let Some((cost, toward)) = ability.chosen_tap() {
                     owed.push(CostComponent::Tap(cost, toward));
                 }
@@ -4472,6 +4503,27 @@ impl Game {
                     selected,
                 };
             }
+            CostComponent::ExileTotalManaValue {
+                predicate,
+                another,
+                owed,
+                mut selected,
+            } => {
+                if !self.exile_total_choices(player, &payment).contains(&object) {
+                    return Err(AgentError("permanent cannot pay this exile cost".into()));
+                }
+                payment
+                    .receipt
+                    .contribute(object, How::Exiled, Toward::Printed);
+                let owed = owed - i64::from(self.object_mana_value(object));
+                selected.push(object);
+                payment.owed[0] = CostComponent::ExileTotalManaValue {
+                    predicate,
+                    another,
+                    owed,
+                    selected,
+                };
+            }
             CostComponent::SacrificePower { .. } => {
                 return Err(AgentError(
                     "a power sacrifice is paid only while resolving".into(),
@@ -4792,6 +4844,16 @@ impl Game {
         let payment = self.pending_payment(player)?;
         match &payment.owed[0] {
             CostComponent::Mana { .. } => self.finish_mana_payment(player),
+            CostComponent::ExileTotalManaValue { .. } => {
+                if !self.exile_total_complete(payment) {
+                    return Err(AgentError(
+                        "the exiled permanents' total mana value must equal X".into(),
+                    ));
+                }
+                let mut payment = payment.clone();
+                payment.owed.remove(0);
+                self.advance_payment(player, payment)
+            }
             CostComponent::TapPower { power, .. } => {
                 if *power > 0 {
                     return Err(AgentError("more power is owed".into()));
@@ -5522,6 +5584,60 @@ impl Game {
             })
     }
 
+    /// The permanents `payment`'s pending exile-by-total-mana-value cost may
+    /// still choose, each with its mana value.
+    fn exile_total_candidates(&self, player: PlayerId, payment: &Payment) -> Vec<(ObjectId, i64)> {
+        let Some(CostComponent::ExileTotalManaValue {
+            predicate, another, ..
+        }) = payment.owed.first()
+        else {
+            return Vec::new();
+        };
+        let source = self.payment_source_object(&payment.operation);
+        let claimed = self.claimed_departures(source, &payment.receipt, &payment.owed[1..]);
+        self.cost_candidates(player, How::Exiled, predicate, Asker::if_present(source))
+            .filter(|id| !claimed.contains(id))
+            .filter_map(|id| self.permanent_object(id))
+            .filter(|&object| !(*another && Some(object) == source))
+            .map(|object| (object, i64::from(self.object_mana_value(object))))
+            .collect()
+    }
+
+    /// Permanents whose exile keeps the pending total reachable: choosing
+    /// one must leave a subset of the rest that makes up what is then owed,
+    /// so no choice dead-ends (CR 107.1c, 602.2b).
+    pub(crate) fn exile_total_choices(&self, player: PlayerId, payment: &Payment) -> Vec<ObjectId> {
+        let Some(CostComponent::ExileTotalManaValue { owed, .. }) = payment.owed.first() else {
+            return Vec::new();
+        };
+        let candidates = self.exile_total_candidates(player, payment);
+        candidates
+            .iter()
+            .enumerate()
+            .filter(|&(index, &(_, value))| {
+                value <= *owed
+                    && subset_sum_reachable(
+                        candidates
+                            .iter()
+                            .enumerate()
+                            .filter(|&(other, _)| other != index)
+                            .map(|(_, &(_, value))| value),
+                        *owed - value,
+                    )
+            })
+            .map(|(_, &(object, _))| object)
+            .collect()
+    }
+
+    /// Whether the pending exile-by-total-mana-value cost has chosen at
+    /// least one permanent and exactly its announced total.
+    pub(crate) fn exile_total_complete(&self, payment: &Payment) -> bool {
+        matches!(
+            payment.owed.first(),
+            Some(CostComponent::ExileTotalManaValue { owed: 0, selected, .. }) if !selected.is_empty()
+        )
+    }
+
     fn sacrifice_power(&self, id: PermanentId) -> Option<i64> {
         if !self.can_be_sacrificed(id) {
             return None;
@@ -6106,4 +6222,22 @@ mod tests {
             matching.label()
         );
     }
+}
+
+/// Whether some subset of `values` (possibly empty) sums to `target`.
+pub(crate) fn subset_sum_reachable(values: impl IntoIterator<Item = i64>, target: i64) -> bool {
+    let Ok(target) = usize::try_from(target) else {
+        return false;
+    };
+    let mut reachable = vec![false; target + 1];
+    reachable[0] = true;
+    for value in values {
+        let Ok(value) = usize::try_from(value) else {
+            continue;
+        };
+        for sum in (value..=target).rev() {
+            reachable[sum] |= reachable[sum - value];
+        }
+    }
+    reachable[target]
 }

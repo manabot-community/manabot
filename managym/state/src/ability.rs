@@ -4099,6 +4099,21 @@ pub enum PaymentCost {
     /// controller announces X, then exiles cards with total mana value X or
     /// greater; X is 0 or more and is read by the effects that follow.
     CollectEvidenceX,
+    /// "Exile one or more [predicate] you control with total mana value X"
+    /// (CR 107.1c, 602.2b): the announced X is the sum of the chosen
+    /// permanents' mana values, so only sums some subset can make are
+    /// announceable. Fixed to `ExileTotalManaValue` once X is announced.
+    ExileTotalManaValueX {
+        predicate: CardPredicate,
+        another: bool,
+    },
+    /// The announced form of `ExileTotalManaValueX`: one or more permanents
+    /// chosen with total mana value `total` (CR 107.1c).
+    ExileTotalManaValue {
+        predicate: CardPredicate,
+        another: bool,
+        total: u8,
+    },
     /// Generic mana evaluated when a resolution payment is offered (CR 608.2h).
     GenericMana(Box<EffectValue>),
     /// "Remove [value] [kind] counters from [from]", read when the resolving
@@ -4121,7 +4136,10 @@ impl PaymentCost {
             Self::Mana(cost) => cost.x > 0,
             Self::Waterbend { x, .. } => *x > 0,
             Self::LifeValue(value) => matches!(**value, EffectValue::X),
-            Self::BlightX { .. } | Self::SacrificeX(_) | Self::SacrificePowerX(_) => true,
+            Self::BlightX { .. }
+            | Self::SacrificeX(_)
+            | Self::SacrificePowerX(_)
+            | Self::ExileTotalManaValueX { .. } => true,
             Self::AnyOf(parts) | Self::All(parts) => parts.iter().any(Self::announces_x),
             _ => false,
         }
@@ -4176,6 +4194,8 @@ impl PaymentCost {
             | Self::CollectEvidence(_)
             | Self::CollectEvidenceValue(_)
             | Self::CollectEvidenceX
+            | Self::ExileTotalManaValueX { .. }
+            | Self::ExileTotalManaValue { .. }
             | Self::CollectEvidenceLinked(_) => false,
         }
     }
@@ -4355,6 +4375,8 @@ impl PaymentCost {
             | Self::CollectEvidence(_)
             | Self::CollectEvidenceValue(_)
             | Self::CollectEvidenceX
+            | Self::ExileTotalManaValueX { .. }
+            | Self::ExileTotalManaValue { .. }
             | Self::CollectEvidenceLinked(_)
             | Self::ExileFromGraveyardX { .. }
             | Self::DiscardX
@@ -8061,6 +8083,10 @@ impl PaymentCost {
             | Self::ReturnToHand(cost) => {
                 ContextMask::SOURCE_OBJECT.when(cost.another || cost.attached_to_source)
             }
+            Self::ExileTotalManaValueX { another, .. }
+            | Self::ExileTotalManaValue { another, .. } => {
+                ContextMask::SOURCE_OBJECT.when(*another)
+            }
             Self::AddCounters { .. } | Self::Loyalty(_) | Self::TapPower { .. } => {
                 ContextMask::SOURCE_OBJECT
             }
@@ -8146,6 +8172,8 @@ impl PaymentCost {
             | Self::CollectEvidence(_)
             | Self::CollectEvidenceValue(_)
             | Self::CollectEvidenceX
+            | Self::ExileTotalManaValueX { .. }
+            | Self::ExileTotalManaValue { .. }
             | Self::CollectEvidenceLinked(_) => false,
         }
     }
