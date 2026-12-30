@@ -1,0 +1,15 @@
+at: a5c31cc4e889af9d1b73503c91a957b3ba58f818
+first:
+  - path: managym/state/src/
+    why: new ability, card and predicate data model
+  - path: managym/src/flow/
+    why: saddle, block tax, trigger engine logic
+  - path: managym/cards/src/
+    why: the 28 card definitions
+  - path: managym/cards/tests/cards/
+    why: per-card rules witnesses
+hide:
+  - path: managym/tests/fixtures/
+    why: generated Scryfall and ruling fixtures
+  - path: protocol/experience-v1.schema.json
+    why: regenerated schema
