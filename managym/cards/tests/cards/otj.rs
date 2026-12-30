@@ -11407,6 +11407,17 @@ fn prairie_dog_grows_only_without_a_spell_cast_from_hand() {
     }
 }
 
+/// Prairie Dog's end-step condition is rechecked on resolution: a spell cast from hand in response fizzles the counter.
+#[test]
+fn prairie_dog_rechecks_no_spell_cast_when_its_trigger_resolves() {
+    let mut s = five_color_unfunded_setup(&["Prairie Dog", "Lightning Bolt"]);
+    let dog = s.force_permanent_on_battlefield(0, "Prairie Dog");
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(s.game().state.stack_objects.len(), 1, "the end-step trigger");
+    bolt_face(&mut s);
+    assert_eq!(counters_of(&s, dog, CounterKind::PlusOnePlusOne), 0);
+}
+
 /// Prairie Dog's activation adds one counter to each placement this turn, once per activation.
 #[test]
 fn prairie_dog_activations_stack_on_entry_counters() {
@@ -11555,6 +11566,29 @@ fn resilient_roadrunner_evades_creatures_without_haste() {
         });
         assert_eq!(can_block, !activated);
     }
+}
+
+/// Once {3} is paid, Resilient Roadrunner can still be blocked by a creature with haste.
+#[test]
+fn resilient_roadrunner_can_be_blocked_by_a_haste_creature() {
+    use crate::support::play::{pass_until, resolve_everything};
+    let mut s = five_color_setup(&["Resilient Roadrunner", "Reckless Lackey"]);
+    let runner = s.force_permanent_on_battlefield(0, "Resilient Roadrunner");
+    clear_summoning_sickness(&mut s, runner);
+    s.force_permanent_on_battlefield(1, "Reckless Lackey");
+    s.set_player_mana_pool(0, "RRR");
+    activate(&mut s, runner, 0);
+    resolve_everything(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, runner);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    assert!(s.action_space().actions.iter().any(|a| matches!(
+        a,
+        Action::DeclareBlocker {
+            attacker: Some(_),
+            ..
+        }
+    )));
 }
 
 /// Rooftop Assassin destroys only an opponent's creature dealt damage this turn.
