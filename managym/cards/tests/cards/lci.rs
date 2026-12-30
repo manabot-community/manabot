@@ -8119,6 +8119,24 @@ mod instants_part_one {
         );
     }
 
+    /// CR 120.3, 702.2: the pumped creature is the damage source, so its
+    /// deathtouch kills a larger creature with only 2 damage.
+    #[test]
+    fn huatlis_final_strike_damage_comes_from_the_pumped_creature() {
+        let mut s = five_color_setup(&["Huatli's Final Strike", "Typhoid Rats", "Craw Wurm"]);
+        let mine = s.force_permanent_on_battlefield(0, "Typhoid Rats");
+        let theirs = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let spell = force_new_card_in_hand(&mut s, 0, "Huatli's Final Strike");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(mine)));
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(pt(&s, mine), (2, 1));
+        assert!(s.game().state.permanents[theirs].is_none());
+        assert_eq!(count(&s, 1, "Craw Wurm"), 0);
+    }
+
     /// Ruling c143ae6ebdcc: take a creature, a land, both, or neither; the
     /// rest go to the graveyard.
     #[test]
