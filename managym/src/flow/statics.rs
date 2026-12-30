@@ -1690,7 +1690,9 @@ impl Game {
     #[inline]
     pub(crate) fn has_off_battlefield_creature_types(&self) -> bool {
         self.may_have_board_feature(BoardFeature::OffBattlefieldCreatureTypes)
-            || self.stack_spell_has_added_subtypes()
+            || (!self.state.effects.is_empty()
+                && !self.state.stack_objects.is_empty()
+                && self.stack_spell_has_added_subtypes())
     }
 
     /// A spell cast under a permission that adds creature types (The Tomb of
@@ -2487,12 +2489,19 @@ impl Game {
         let reads_arrival = predicate.reads(PredicateDomain::GRAVEYARD_ARRIVAL);
         let reads_warped = predicate.reads(PredicateDomain::WARPED);
         let reads_subtypes = predicate.reads(PredicateDomain::SUBTYPES);
+        let global_types = reads_subtypes && creature_types.iter().any(|types| !types.is_empty());
+        let check_types = global_types || (reads_subtypes && !self.state.effects.is_empty());
         move |id| {
             let object = &self.state[id];
             let hidden = self.is_face_down_in_exile(id);
-            let added_subtypes = if reads_subtypes && !hidden {
-                let player = self.spell_controller(id).unwrap_or(object.owner);
-                self.added_creature_types(id, &creature_types[player.0])
+            let added_subtypes = if check_types && !hidden {
+                let global = if global_types {
+                    let player = self.spell_controller(id).unwrap_or(object.owner);
+                    creature_types[player.0].as_slice()
+                } else {
+                    &[]
+                };
+                self.added_creature_types(id, global)
             } else {
                 Cow::Borrowed(&[][..])
             };
@@ -2555,15 +2564,15 @@ impl Game {
     }
 
     fn added_spell_types(&self, object: ObjectId, caster: Option<PlayerId>) -> Vec<SubtypeId> {
+        if !self.may_have_board_feature(BoardFeature::OffBattlefieldCreatureTypes) {
+            return self.added_creature_types(object, &[]).into_owned();
+        }
         let controller = self.spell_controller(object).or(caster).unwrap_or_else(|| {
             self.state
                 .objects
                 .provenance(object)
                 .map_or_else(|| self.state[object].owner, |(_, owner, _)| owner)
         });
-        if !self.may_have_board_feature(BoardFeature::OffBattlefieldCreatureTypes) {
-            return self.added_creature_types(object, &[]).into_owned();
-        }
         self.with_layer_board(|board| {
             self.added_creature_types(object, &board.off_battlefield_creature_types[controller.0])
                 .into_owned()
@@ -5117,6 +5126,59 @@ mod cache_tests {
         game.phase_out([holder]);
         assert_eq!(game.global_added_colors(), 0);
         assert_eq!(game.source_color_bits(spell), colors);
+    }
+
+    #[test]
+    fn tomb_spell_subtypes_stack_with_the_casters_global_types() {
+        let players =
+            ["a", "b"].map(|name| PlayerConfig::new(name, [("Gray Ogre".into(), 20)].into()));
+        let mut game = Game::new(Vec::from(players), 708, false);
+        game.keep_opening_hands();
+        let caster = PlayerId(0);
+        let [other, tomb] = [PlayerId(1), caster].map(|owner| {
+            let hand = game.state.zones.top(ZoneType::Hand, owner).unwrap();
+            game.announce_spell_on_stack(caster, hand, Default::default())
+                .unwrap()
+                .0
+        });
+        let has = |game: &Game, spell, subtype: &str| {
+            game.object_matches_predicate(spell, &CardPredicate::subtype(subtype), Asker::Rules)
+        };
+        assert!(!game.has_off_battlefield_creature_types());
+        assert!(has(&game, tomb, "Ogre"));
+        // The Tomb of Aclazotz binds its grant to this spell (CR 400.7a).
+        game.push_object_effect(
+            tomb,
+            caster,
+            Modification::AddSubtypes(vec!["Vampire".into()]),
+        );
+        assert!(game.has_off_battlefield_creature_types());
+        assert!(has(&game, tomb, "Vampire"));
+        assert!(!has(&game, other, "Vampire"));
+
+        let holder = game.create_token("token.soldier", caster).unwrap();
+        let source = game.permanent_object(holder).unwrap();
+        game.state[source].statics = vec![StaticAbility::continuous(
+            StaticScope::YourCreaturesAndCreatureCards,
+            None,
+            vec![Modification::AddSubtypes(vec!["Ally".into()])],
+        )];
+        assert!(has(&game, other, "Ally"));
+        assert!(!has(&game, other, "Vampire"));
+        for subtype in ["Ogre", "Ally", "Vampire"] {
+            assert!(has(&game, tomb, subtype));
+        }
+        game.push_object_effect(tomb, caster, Modification::AddSubtypes(vec!["Ally".into()]));
+        assert_eq!(
+            game.effective_off_battlefield_subtypes(tomb).unwrap(),
+            ["Ogre", "Ally", "Vampire"]
+        );
+
+        game.phase_out([holder]);
+        assert!(game.has_off_battlefield_creature_types());
+        game.move_object(tomb, ZoneType::Graveyard);
+        assert!(!game.has_off_battlefield_creature_types());
+        assert!(!has(&game, other, "Vampire"));
     }
 
     #[test]
