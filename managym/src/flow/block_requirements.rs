@@ -6,7 +6,7 @@ use crate::state::{
     game_object::PermanentId,
 };
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
 struct BlockRequirements {
     first: usize,
     each: usize,
@@ -427,7 +427,7 @@ fn general_best_choices(
     let mut counts = counts.to_vec();
     let committed = counts.iter().sum::<usize>();
     let mut blocked = vec![None; rules.len()];
-    maximizing_block_choices(options, |choice| {
+    let mut remaining = |choice: Option<usize>| {
         let choice_edges = match choice {
             Some(i) => {
                 counts[i] += 1;
@@ -461,17 +461,29 @@ fn general_best_choices(
             }
         } else {
             solve(choice_edges, 0)
-        }
-        .map(|score| {
-            let gain = choice
-                .zip(pairs)
-                .map_or(0, |(i, pairs)| pair_count(&pairs.current, i));
-            score + gain + usize::from(choice.is_some()) * current_reward
-        });
+        };
         if let Some(i) = choice {
             counts[i] -= 1;
         }
         bound
+    };
+
+    // For an unlimited, ungrouped attacker without rewards, another block
+    // changes neither slots nor score. Only the current pair gain can differ.
+    let mut shared_bound = None;
+    maximizing_block_choices(options, |choice| {
+        let bound = match (choice, pairs) {
+            (Some(i), Some(_)) if rules[i] == BlockRequirements::default() => {
+                *shared_bound.get_or_insert_with(|| remaining(choice))
+            }
+            _ => remaining(choice),
+        };
+        bound.map(|score| {
+            let gain = choice
+                .zip(pairs)
+                .map_or(0, |(i, pairs)| pair_count(&pairs.current, i));
+            score + gain + usize::from(choice.is_some()) * current_reward
+        })
     })
 }
 
@@ -1614,7 +1626,7 @@ mod tests {
                         .chain([None])
                         .collect();
                     for pairs in &pair_sets {
-                        for current in [vec![], vec![(0, 1)], vec![(1, 2)]] {
+                        for current in [vec![], vec![(0, 1)], vec![(1, 2)], vec![(0, 1), (1, 2)]] {
                             for alone in [0, 1, 3, 4 | 1, 8 | 2] {
                                 let company = (alone != 0).then(|| Company {
                                     committed: counts != [0, 0] && alone & 8 != 0,
