@@ -11542,3 +11542,239 @@ fn selvala_makes_mercenaries_and_taps_for_distinct_powers() {
         managym::state::mana::Mana::parse("WWW")
     );
 }
+
+// ---------------------------------------------------------------------------
+// Ruling witnesses for creatures part 4.
+// ---------------------------------------------------------------------------
+
+/// Spells cast before Razzle-Dazzler or Shackle Slinger entered count toward "second spell".
+#[test]
+fn second_spell_triggers_count_spells_cast_before_the_creature_entered() {
+    let mut s = five_color_unfunded_setup(&["Razzle-Dazzler", "Lightning Bolt"]);
+    bolt_face(&mut s);
+    let dazzler = s.force_permanent_on_battlefield(0, "Razzle-Dazzler");
+    bolt_face(&mut s);
+    assert_eq!(counters_of(&s, dazzler, CounterKind::PlusOnePlusOne), 1);
+
+    let mut s = five_color_unfunded_setup(&["Shackle Slinger", "Hill Giant", "Lightning Bolt"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    bolt_face(&mut s);
+    s.force_permanent_on_battlefield(0, "Shackle Slinger");
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    spend_colorless(&mut s);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == giant),
+    );
+    crate::support::play::resolve_everything(&mut s);
+    assert!(tapped(&s, giant));
+}
+
+/// Drive an attacker through an opposing block and then cast a spell or activate with the given pool.
+fn block_attacker_then(s: &mut Scenario, attacker: PermanentId) {
+    use crate::support::play::pass_until;
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(s, attacker);
+    pass_until(s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+}
+
+/// Once Razzle-Dazzler is blocked, its second-spell trigger does not unblock it.
+#[test]
+fn razzle_dazzler_stays_blocked_after_its_second_spell() {
+    let mut s = five_color_setup(&["Razzle-Dazzler", "Hill Giant", "Lightning Bolt"]);
+    let dazzler = s.force_permanent_on_battlefield(0, "Razzle-Dazzler");
+    clear_summoning_sickness(&mut s, dazzler);
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    spend_colorless(&mut s);
+    crate::support::play::resolve_everything(&mut s);
+    block_attacker_then(&mut s, dazzler);
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    spend_colorless(&mut s);
+    crate::support::play::resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, dazzler, CounterKind::PlusOnePlusOne), 1);
+    let life = s.life(1);
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(s.life(1), life, "the blocked attacker dealt no damage to the player");
+}
+
+/// Activating Resilient Roadrunner after it is blocked does not unblock it.
+#[test]
+fn resilient_roadrunner_stays_blocked_when_activated_after_blockers() {
+    use crate::support::play::resolve_everything;
+    let mut s = five_color_setup(&["Resilient Roadrunner", "Hill Giant"]);
+    let runner = s.force_permanent_on_battlefield(0, "Resilient Roadrunner");
+    clear_summoning_sickness(&mut s, runner);
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    block_attacker_then(&mut s, runner);
+    s.set_player_mana_pool(0, "RRR");
+    activate(&mut s, runner, 0);
+    resolve_everything(&mut s);
+    let life = s.life(1);
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(s.life(1), life, "the blocked attacker dealt no damage to the player");
+}
+
+/// Rodeo Pyromancers adds no mana on the turn it was cast, and its trigger uses the stack.
+#[test]
+fn rodeo_pyromancers_trigger_uses_the_stack_and_skips_its_own_turn() {
+    use crate::support::play::resolve_top;
+    let mut s = five_color_unfunded_setup(&["Rodeo Pyromancers", "Lightning Bolt"]);
+    s.set_player_mana_pool(0, "3R");
+    cast(&mut s, "Rodeo Pyromancers");
+    spend_colorless(&mut s);
+    crate::support::play::resolve_everything(&mut s);
+    bolt_face(&mut s);
+    let second = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    assert!(!castable(&mut s, second), "no mana on the turn it was cast");
+
+    let mut s = five_color_unfunded_setup(&["Rodeo Pyromancers", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Rodeo Pyromancers");
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    spend_colorless(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 2, "the bolt and the trigger");
+    assert_eq!(s.game().state.players[0].mana_pool, managym::state::mana::Mana::parse(""));
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool, managym::state::mana::Mana::parse("RR"));
+}
+
+/// Roxanne triggers on tapping an artifact token for mana, not on tapping a nontoken artifact.
+#[test]
+fn roxanne_triggers_only_for_an_artifact_token_tapped_for_mana() {
+    let mut s = five_color_unfunded_setup(&["Roxanne, Starfall Savant", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Roxanne, Starfall Savant");
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    s.allow_priority_floats();
+    crate::support::play::tap_for_mana(&mut s, ring);
+    assert_eq!(
+        s.game().state.players[0].mana_pool,
+        managym::state::mana::Mana::parse("CC"),
+        "Sol Ring is not a token, so Roxanne adds nothing"
+    );
+}
+
+/// Ruthless Lawbringer's target is chosen only after the sacrifice, and the destroy ability can be responded to.
+#[test]
+fn ruthless_lawbringer_chooses_its_target_after_the_sacrifice() {
+    let mut s = five_color_unfunded_setup(&["Ruthless Lawbringer", "Hill Giant"]);
+    let fodder = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let fodder_card = card_of(&s, fodder);
+    let target = s.force_permanent_on_battlefield(1, "Hill Giant");
+    enter_until_choice(&mut s, "Ruthless Lawbringer");
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, fodder_card);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(target)));
+    assert_eq!(s.game().state.stack_objects.len(), 1, "the reflexive ability is on the stack");
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1, "it can be responded to");
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+}
+
+/// Scalestorm Summoner checks for power 4 on resolution, so a response can enable it.
+#[test]
+fn scalestorm_summoner_trigger_checks_power_on_resolution() {
+    let mut s = five_color_setup(&["Scalestorm Summoner", "Hill Giant"]);
+    let summoner = s.force_permanent_on_battlefield(0, "Scalestorm Summoner");
+    clear_summoning_sickness(&mut s, summoner);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, summoner);
+    assert!(!s.game().state.stack_objects.is_empty(), "the trigger does not need a big creature");
+    crate::support::game::set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 1);
+    crate::support::play::resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Dinosaur Token").len(), 1);
+}
+
+/// Selvala's mana ability uses no stack, counts distinct powers, and ignores colors.
+#[test]
+fn selvala_counts_powers_not_colors_and_uses_no_stack() {
+    let mut s = five_color_unfunded_setup(&["Selvala, Eager Trailblazer", "Hill Giant", "Serra Angel"]);
+    let selvala = s.force_permanent_on_battlefield(0, "Selvala, Eager Trailblazer");
+    clear_summoning_sickness(&mut s, selvala);
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(0, "Serra Angel");
+    s.allow_priority_floats();
+    crate::support::play::tap_for_mana(&mut s, selvala);
+    assert!(s.game().state.stack_objects.is_empty());
+    // Powers 4 (Selvala and the white Angel) and 3 (the red Giant): two distinct values.
+    assert_eq!(
+        s.game().state.players[0].mana_pool,
+        managym::state::mana::Mana::parse("WW")
+    );
+}
+
+/// Railway Brawler reads the entering creature's power as its trigger resolves.
+#[test]
+fn railway_brawler_reads_power_as_the_trigger_resolves() {
+    let mut s = five_color_unfunded_setup(&["Railway Brawler", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Railway Brawler");
+    let id = crate::support::inspect::library_card(&mut s, 0, "Hill Giant");
+    crate::support::game::move_card(&mut s, id, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let giant = s.battlefield_permanents_named(0, "Hill Giant")[0];
+    if !s.game().state.pending_triggers.is_empty() {
+        s.pass_priority();
+    }
+    assert!(!s.game().state.stack_objects.is_empty());
+    crate::support::game::set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 1);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, giant, CounterKind::PlusOnePlusOne), 5, "1 existing + power 4 at resolution");
+}
+
+/// Sheriff of Safe Passage ignores creatures entering at the same time.
+#[test]
+fn sheriff_of_safe_passage_ignores_creatures_entering_with_it() {
+    let mut s = five_color_unfunded_setup(&["Rise of the Dark Realms", "Sheriff of Safe Passage", "Hill Giant"]);
+    plant_in_graveyard(&mut s, 0, "Sheriff of Safe Passage");
+    plant_in_graveyard(&mut s, 0, "Hill Giant");
+    s.set_player_mana_pool(0, "BBBBBBBBB");
+    cast(&mut s, "Rise of the Dark Realms");
+    spend_colorless(&mut s);
+    crate::support::play::resolve_everything(&mut s);
+    let sheriff = s.battlefield_permanents_named(0, "Sheriff of Safe Passage")[0];
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+    assert_eq!(counters_of(&s, sheriff, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// Shepherd of the Clouds returns an Aura to the battlefield attached to a hexproof permanent it does not target.
+#[test]
+fn shepherd_of_the_clouds_attaches_a_returned_aura_to_a_hexproof_host() {
+    let mut s = five_color_unfunded_setup(&[
+        "Shepherd of the Clouds",
+        "Pacifism",
+        "Bridled Bighorn",
+        "Slippery Bogle",
+    ]);
+    s.force_permanent_on_battlefield(0, "Bridled Bighorn");
+    let bogle = s.force_permanent_on_battlefield(1, "Slippery Bogle");
+    let pacifism = plant_in_graveyard(&mut s, 0, "Pacifism");
+    enter_until_target(&mut s, "Shepherd of the Clouds");
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(offered_targets(&s).contains(&Target::Permanent(bogle)));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == bogle),
+    );
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, pacifism)), Some(ZoneType::Battlefield));
+    let aura = permanent_of(&s, now(&s, pacifism)).expect("on the battlefield");
+    let host = s.game().state.permanents[aura].as_ref().unwrap().attached_to;
+    assert_eq!(
+        host,
+        Some(managym::state::game_object::AttachmentTarget::Permanent(card_of(&s, bogle))),
+        "hexproof does not stop an Aura that does not target"
+    );
+}
