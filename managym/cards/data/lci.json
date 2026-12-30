@@ -426,10 +426,10 @@
                   {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Artifact"}
                 ]
               }
-            },
-            "craft": true
+            }
           }
         ],
+        "craft": true,
         "mana_cost": "{1}{U}",
         "restrictions": {"sorcery_timing": true},
         "effects": [
@@ -938,10 +938,10 @@
                   {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Artifact"}
                 ]
               }
-            },
-            "craft": true
+            }
           }
         ],
+        "craft": true,
         "mana_cost": "{5}{W}{W}",
         "restrictions": {"sorcery_timing": true},
         "effects": [
@@ -1353,10 +1353,10 @@
                   {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Artifact"}
                 ]
               }
-            },
-            "craft": true
+            }
           }
         ],
+        "craft": true,
         "mana_cost": "{3}{R}{R}",
         "restrictions": {"sorcery_timing": true},
         "effects": [
@@ -2798,10 +2798,10 @@
                   {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Artifact"}
                 ]
               }
-            },
-            "craft": true
+            }
           }
         ],
+        "craft": true,
         "mana_cost": "{2}{R}",
         "restrictions": {"sorcery_timing": true},
         "effects": [
@@ -3248,10 +3248,10 @@
                   {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Artifact"}
                 ]
               }
-            },
-            "craft": true
+            }
           }
         ],
+        "craft": true,
         "mana_cost": "{2}{U}",
         "restrictions": {"sorcery_timing": true},
         "effects": [
@@ -3679,10 +3679,10 @@
                   {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Artifact"}
                 ]
               }
-            },
-            "craft": true
+            }
           }
         ],
+        "craft": true,
         "mana_cost": "{4}{W}{W}{U}",
         "restrictions": {"sorcery_timing": true},
         "effects": [
@@ -4558,6 +4558,7 @@
             }
           }
         ],
+        "craft": true,
         "mana_cost": "{2}{W}",
         "restrictions": {"sorcery_timing": true},
         "effects": [
@@ -6047,6 +6048,7 @@
           {"cost": "Object", "what": "This", "how": "Exiled"},
           {"cost": "Craft", "predicate": {"subtype": "Dinosaur"}, "min": 1}
         ],
+        "craft": true,
         "mana_cost": "{4}{R}",
         "restrictions": {"sorcery_timing": true},
         "effects": [
@@ -6450,10 +6452,10 @@
                   {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Artifact"}
                 ]
               }
-            },
-            "craft": true
+            }
           }
         ],
+        "craft": true,
         "mana_cost": "{3}{W}",
         "restrictions": {"sorcery_timing": true},
         "effects": [
@@ -7053,6 +7055,7 @@
             "min": 4
           }
         ],
+        "craft": true,
         "mana_cost": "{8}{U}",
         "restrictions": {"sorcery_timing": true},
         "effects": [
@@ -7512,10 +7515,10 @@
                   {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Creature"}
                 ]
               }
-            },
-            "craft": true
+            }
           }
         ],
+        "craft": true,
         "mana_cost": "{4}{B}",
         "restrictions": {"sorcery_timing": true},
         "effects": [
@@ -7855,10 +7858,10 @@
                   {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "subtype": "Island"}
                 ]
               }
-            },
-            "craft": true
+            }
           }
         ],
+        "craft": true,
         "mana_cost": "{3}{U}",
         "restrictions": {"sorcery_timing": true},
         "effects": [

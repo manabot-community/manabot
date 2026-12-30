@@ -2469,7 +2469,7 @@ impl SuspendedResolution {
         }))
     }
 
-    fn decision_chain(decision: Option<&Decision>) -> impl Iterator<Item = &Decision> {
+    pub(super) fn decision_chain(decision: Option<&Decision>) -> impl Iterator<Item = &Decision> {
         std::iter::successors(decision, |decision| match decision {
             Decision::ManaSpend { completion, .. } => match completion.as_ref() {
                 SpendCompletion::Upfront(next) => Some(next),

@@ -4031,9 +4031,6 @@ pub enum PaymentCost {
         /// becomes ("each card exiled with it").
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         linked: bool,
-        /// CR 702.167a: this exile pays a craft ability's materials.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        craft: bool,
     },
     /// "Remove any number of [kind] counters from this" (CR 107.1c, 602.2b):
     /// the number is the announced X, which may be zero.
@@ -11714,7 +11711,6 @@ mod tests {
             PaymentCost::Exile {
                 what: ObjectSelector::This,
                 linked: false,
-                craft: false,
             },
             PaymentCost::RemoveCounters {
                 from: ObjectSelector::This,

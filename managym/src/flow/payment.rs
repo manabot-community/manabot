@@ -196,9 +196,6 @@ pub enum CostComponent {
         what: ObjectSelector,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         linked: bool,
-        /// CR 702.167a: the exiled permanents are craft materials.
-        #[serde(skip_serializing_if = "std::ops::Not::not")]
-        craft: bool,
     },
     /// Behold `remaining` more distinct matching cards (CR 701.4a); with
     /// `exile`, each is exiled and linked to the spell's permanent.
@@ -696,14 +693,9 @@ impl CostComponent {
             PaymentCost::ReturnToHand(cost) => {
                 vec![Self::ReturnToHand(cost.clone(), Toward::Printed)]
             }
-            PaymentCost::Exile {
-                what,
-                linked,
-                craft,
-            } => vec![Self::Exile {
+            PaymentCost::Exile { what, linked } => vec![Self::Exile {
                 what: what.clone(),
                 linked: *linked,
-                craft: *craft,
             }],
             PaymentCost::RemoveCounters {
                 from,
@@ -899,6 +891,42 @@ impl<'a> HelpSource<'a> {
 }
 
 impl Game {
+    /// CR 702.167a: the operation activates a craft ability.
+    fn is_craft_activation<A: std::borrow::Borrow<EffectiveActivation>>(
+        operation: &Operation<A>,
+    ) -> bool {
+        matches!(
+            operation,
+            Operation::Activation { ability, .. } if ability.borrow().ability.is_craft()
+        )
+    }
+
+    /// The player paying a craft ability's costs, including while mana
+    /// abilities resolve inside that payment (CR 702.167a, 605.3a).
+    pub(super) fn activating_craft_player(&self) -> Option<PlayerId> {
+        let pending = match &self.pending_choice {
+            Some(PendingChoice::Pay { player, payment }) => Some((*player, &**payment)),
+            _ => None,
+        };
+        let suspended = super::decision::SuspendedResolution::decision_chain(
+            self.state.suspended_decision.as_ref().map(|s| &s.decision),
+        )
+        .filter_map(|decision| match decision {
+            Decision::ManaSpend {
+                player, completion, ..
+            } => match completion.as_ref() {
+                SpendCompletion::Announced(payment) => Some((*player, payment)),
+                _ => None,
+            },
+            _ => None,
+        });
+        pending
+            .into_iter()
+            .chain(suspended)
+            .find(|(_, payment)| Self::is_craft_activation(&payment.operation))
+            .map(|(player, _)| player)
+    }
+
     pub(crate) fn payment_help<A>(&self, player: PlayerId, payment: &Payment<A>) -> Help {
         payment.help_source().live(self, player)
     }
@@ -4703,13 +4731,13 @@ impl Game {
                 // Like a sacrifice, a permanent chosen for exile leaves only
                 // once mana abilities are done, so it may tap for this cost
                 // first (CR 601.2g-h).
-                if let (CostComponent::Exile { linked, craft, .. }, Some(_)) =
-                    (&component, permanent)
-                {
-                    let toward = if *craft {
-                        Toward::Craft
-                    } else {
+                if let (CostComponent::Exile { what, linked }, Some(_)) = (&component, permanent) {
+                    let toward = if matches!(what, ObjectSelector::This)
+                        || !Self::is_craft_activation(&payment.operation)
+                    {
                         exile_toward(*linked)
+                    } else {
+                        Toward::Craft
                     };
                     payment.receipt.contribute(object, How::Exiled, toward);
                     payment.owed.remove(0);

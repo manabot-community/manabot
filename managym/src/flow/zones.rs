@@ -2159,7 +2159,13 @@ impl Game {
         }
         // CR 400.7k requires a zone change. Re-exile creates a new object
         // within the same zone (CR 406.7).
-        let craft_material = entry.craft_material;
+        // CR 702.167a: exiled from the battlefield while its controller is
+        // activating a craft ability, whether as a material or as a mana
+        // ability's cost.
+        let craft_material = entry.craft_material
+            || (old_zone == Some(ZoneType::Battlefield)
+                && to_zone == ZoneType::Exile
+                && self.activating_craft_player() == Some(event_controller));
         let madness_fallback =
             entry.madness == Some(MadnessMove::Fallback) && old_zone != Some(to_zone);
         if to_zone == ZoneType::Graveyard {

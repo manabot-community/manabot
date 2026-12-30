@@ -5033,6 +5033,39 @@ mod craft {
         assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand + 1);
     }
 
+    /// Ruling 2023-11-10: a Gnome exiled by a mana ability while its controller
+    /// pays for a craft ability triggers the same way. Rest in Peace turns
+    /// Krark-Clan Ironworks's sacrifice into exile mid-payment.
+    #[test]
+    fn market_gnome_exiled_by_a_mana_ability_during_craft_payment_draws() {
+        use managym::agent::action::Action;
+        let mut s = five_color_unfunded_setup(&[
+            "Idol of the Deep King",
+            "Market Gnome",
+            "Mox Jet",
+            "Krark-Clan Ironworks",
+            "Rest in Peace",
+        ]);
+        let idol = s.force_permanent_on_battlefield(0, "Idol of the Deep King");
+        let gnome = s.force_permanent_on_battlefield(0, "Market Gnome");
+        let ironworks = s.force_permanent_on_battlefield(0, "Krark-Clan Ironworks");
+        s.force_permanent_on_battlefield(1, "Rest in Peace");
+        let gnome_card = card_of(&s, gnome);
+        let mox = plant_in_graveyard(&mut s, 0, "Mox Jet");
+        let (life, hand) = (s.life(0), crate::support::inspect::hand(&s, 0).len());
+        s.set_player_mana_pool(0, "R");
+        activate(&mut s, idol, 0);
+        select_card(&mut s, mox);
+        activate(&mut s, ironworks, 0);
+        select_card(&mut s, gnome_card);
+        crate::support::play::choose_mode(&mut s, 0);
+        crate::support::play::choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, gnome_card)), Some(ZoneType::Exile));
+        assert_eq!(s.life(0), life + 1);
+        assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand + 1);
+    }
+
     /// Dying is not exile: a Gnome that dies uses the other ability once.
     #[test]
     fn market_gnome_dying_gains_life_and_draws_once() {

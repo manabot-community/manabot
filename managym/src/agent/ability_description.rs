@@ -5984,6 +5984,7 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
         cycling,
         scavenge,
         ninjutsu,
+        craft,
         equip,
         mana_cost,
         waterbend,
@@ -6013,6 +6014,7 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
         (*equip, "Equip — "),
         (*cycling, "Cycling — "),
         (*ninjutsu, "Ninjutsu — "),
+        (*craft, "Craft — "),
         (*scavenge, "Scavenge — "),
     ]
     .into_iter()

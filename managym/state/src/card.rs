@@ -2519,7 +2519,6 @@ fn mana_ability_follows_cr_605_1a_not_what_the_payment_engine_runs() {
         vec![PaymentCost::Exile {
             what: ObjectSelector::Zone(ZoneType::Library),
             linked: false,
-            craft: false,
         }],
         vec![mana],
     );
@@ -2757,6 +2756,16 @@ pub fn mana_output_min_spell_mana_value(effect: &Effect) -> u8 {
 }
 
 impl ActivatedAbilityDefinition {
+    /// CR 702.167a: this is a craft ability, whether marked or paying
+    /// `Craft` materials.
+    pub fn is_craft(&self) -> bool {
+        self.craft
+            || self
+                .costs
+                .iter()
+                .any(|cost| matches!(cost, PaymentCost::Craft { .. }))
+    }
+
     /// CR 601.2f prices the total only after all additional mode costs are known.
     pub fn has_mode_costs(&self) -> bool {
         self.effects
@@ -3739,6 +3748,10 @@ pub struct ActivatedAbilityDefinition {
     /// attacking the same defender.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub ninjutsu: bool,
+    /// This activation is a craft ability (CR 702.167a): the permanents its
+    /// exile costs name besides the source are its materials.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub craft: bool,
     /// This activation is an equip ability (CR 702.6a), which effects such as
     /// "equip abilities you activate cost less" read. Other abilities that
     /// attach their source are not.
