@@ -3333,7 +3333,12 @@ fn run(
                 | ("vessel-grants", "granted")
                 | ("kastral-birds", "pick")
                 | (
-                    "mkm-etrata" | "mkm-disguise" | "mkm-tokens" | "mkm-branch" | "mkm-hide",
+                    "mkm-vannifar"
+                        | "mkm-etrata"
+                        | "mkm-disguise"
+                        | "mkm-tokens"
+                        | "mkm-branch"
+                        | "mkm-hide",
                     _
                 )
         );

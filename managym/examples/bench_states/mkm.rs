@@ -23,6 +23,13 @@ const PROOF: &str = "Case of the Pilfered Proof";
 const HOTHOUSE: &str = "Case of the Locked Hothouse";
 
 pub(super) const STATES: &[State] = &[
+    State::new("mkm-tolsimir-bears", "Same combat as mkm-tolsimir with Bears in place of Wolves to omit pair requirements"),
+    State::new("mkm-tolsimir", "Tolsimir and N Wolves attack into 2N blockers with menace and a required block"),
+    State::new("mkm-pride", "Price Pride with N countered Ogres and Anthem of Champions"),
+    State::new("mkm-rookie", "Rise returns N Spiders beside N mixed Rookie, Vampire and Gorehound listeners"),
+    State::new("mkm-gossip", "N Gossips, manifests and mixed spells with Island and Forest"),
+    State::new("mkm-yarus", "Pyroclasm kills N manifests beside Yarus and N Sentries"),
+    State::new("mkm-vannifar", "Vannifar chooses between N hand cards and growing N manifests"),
     State::new("mkm-kylox", "Kylox sacrifices N Elves to exile N Bolts"),
     State::new("mkm-buzzcrusher", "Buzzcrusher chooses among N nonbasics per player"),
     State::new("mkm-laundry", "Lumbering Laundry sees N opposing disguised Detectives"),
@@ -123,6 +130,69 @@ pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
     b.add("Mountain", 1);
     b.hand.push("Lightning Bolt".into());
     match name {
+        "mkm-tolsimir" | "mkm-tolsimir-bears" => {
+            a.add("Tolsimir, Midnight's Light", 1);
+            let token = if name == "mkm-tolsimir" {
+                "token.wolf_2_2_g"
+            } else {
+                "token.bear_2_2_g"
+            };
+            a.tokens = vec![token.into(); n];
+            b.add("Gray Ogre", 2 * n - 1);
+            b.tokens
+                .push("token.beast_4_4_w_cant_attack_or_block_alone".into());
+        }
+        "mkm-pride" => {
+            a.add("Gray Ogre", n);
+            a.add("Anthem of Champions", 1);
+            a.add("Forest", 1);
+            a.hand.push("The Pride of Hull Clade".into());
+        }
+        "mkm-rookie" => {
+            a.cycle(
+                &[
+                    "Sharp-Eyed Rookie",
+                    "Wispdrinker Vampire",
+                    "Snarling Gorehound",
+                ],
+                n,
+            );
+            a.graveyard = vec!["Giant Spider".into(); n];
+            a.hand.push("Rise of the Dark Realms".into());
+        }
+        "mkm-gossip" | "mkm-yarus" | "mkm-vannifar" => {
+            a.manifests = n;
+            a.library_top = vec!["Undercover Crocodelf".into(); n];
+            match name {
+                "mkm-gossip" => {
+                    a.add("Tin Street Gossip", n);
+                    a.add("Island", 1);
+                    a.add("Forest", 3);
+                    a.hand = ["Undercover Crocodelf", "Giant Spider"]
+                        .into_iter()
+                        .cycle()
+                        .take(n)
+                        .map(String::from)
+                        .collect();
+                }
+                "mkm-yarus" => {
+                    a.add("Yarus, Roar of the Old Gods", 1);
+                    a.add("Sumala Sentry", n);
+                    a.hand.push("Pyroclasm".into());
+                }
+                _ => {
+                    a.add("Vannifar, Evolved Enigma", 1);
+                    a.hand = super::GRAVEYARD
+                        .iter()
+                        .chain(super::CASCADE)
+                        .chain(super::CASCADE_ENGINES)
+                        .cycle()
+                        .take(n)
+                        .map(|s| s.to_string())
+                        .collect();
+                }
+            }
+        }
         "mkm-kylox" => {
             a.add("Kylox, Visionary Inventor", 1);
             a.add("Llanowar Elves", n);
@@ -363,6 +433,55 @@ pub(super) fn prepare(r: &Recipe, env: &mut Env) {
     let g = env.fixture_game_mut();
     g.mana_payment[0] = ManaPayment::Auto;
     let pool = match r.state.as_str() {
+        "mkm-rookie" => {
+            g.state.players[1].life = 1000;
+            "7BB"
+        }
+        "mkm-yarus" => "1R",
+        "mkm-pride" => {
+            let state = &mut *g.state;
+            for p in state.permanents.iter_mut().flatten() {
+                if state.objects[p.object.slot()].name == "Gray Ogre" {
+                    p.change_counters(CounterKind::PlusOnePlusOne, 1);
+                }
+            }
+            return;
+        }
+        "mkm-tolsimir" | "mkm-tolsimir-bears" => {
+            let state = &mut *g.state;
+            // Keep targets distinct so the last N blockers each get a requirement.
+            for (i, p) in state.permanents.iter_mut().flatten().enumerate() {
+                if state.objects[p.object.slot()].name == "Gray Ogre" {
+                    p.change_counters(CounterKind::PlusOnePlusOne, i as i32);
+                }
+            }
+            let attacker = state
+                .permanents
+                .iter()
+                .flatten()
+                .find(|p| state[p.object].name == "Tolsimir, Midnight's Light")
+                .unwrap()
+                .object;
+            for modification in [
+                Modification::AddKeywords(Keywords::of(&[Keyword::Menace])),
+                Modification::GrantStatic(Box::new(StaticAbility::restriction(
+                    StaticScope::This,
+                    Restriction::MustBeBlocked,
+                ))),
+            ] {
+                let timestamp = state.id_gen.next_timestamp();
+                state.effects.push(ContinuousEffect {
+                    timestamp,
+                    source: None,
+                    controller: PlayerId(0),
+                    affected: Affected::Object(attacker),
+                    modification,
+                    duration: EffectDuration::EndOfTurn,
+                    source_object: None,
+                });
+            }
+            return;
+        }
         "mkm-rakdos" => {
             // Keep both sacrifices visible under trivial choice skipping.
             let state = &mut *g.state;
@@ -586,6 +705,67 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
     let mut rows = Vec::new();
     let n = r.size;
     match r.state.as_str() {
+        "mkm-tolsimir-bears" => {
+            let mut e = combat(root, true).unwrap();
+            assert!(!e.fixture_game_mut().state.effects.has_block_requirement());
+            rows.push(("blocks".into(), e));
+        }
+        "mkm-tolsimir" => {
+            let mut e = combat(root, false).unwrap();
+            let mut targets = 0;
+            for _ in 0..512 {
+                match e.action_space_kind().unwrap() {
+                    ActionSpaceKind::DeclareBlocker => break,
+                    ActionSpaceKind::DeclareAttacker => choose(&mut e, |a| {
+                        matches!(
+                            a,
+                            Action::DeclareAttacker {
+                                attack: Some(_),
+                                ..
+                            }
+                        )
+                    }),
+                    ActionSpaceKind::ChooseTarget => {
+                        let index = actions(&mut e)
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, a)| matches!(a, Action::ChooseTarget { .. }))
+                            .nth(targets + n)
+                            .unwrap()
+                            .0;
+                        e.step(index as i64).unwrap();
+                        targets += 1;
+                    }
+                    _ => {
+                        let i = super::first_action(&mut e, "resolve").unwrap_or(0);
+                        e.step(i as i64).unwrap();
+                    }
+                }
+            }
+            assert_eq!(targets, n);
+            assert_eq!(e.action_space_kind(), Some(ActionSpaceKind::DeclareBlocker));
+            assert!(e.fixture_game_mut().state.effects.has_block_requirement());
+            rows.push(("blocks".into(), e));
+        }
+        "mkm-gossip" => rows.push(("turn-up".into(), root.fork().unwrap())),
+        "mkm-pride" => rows.push(("priority".into(), root.fork().unwrap())),
+        "mkm-rookie" | "mkm-yarus" => {
+            let resolution = before_resolution(follow(root, &[("cast", 0)]), false);
+            rows.push(("resolution".into(), resolution.fork().unwrap()));
+            rows.push(("resolve-batch".into(), resolution));
+        }
+        "mkm-vannifar" => {
+            let modal = advance_to(root.fork().unwrap(), ActionSpaceKind::Modal);
+            let pick = advance_to(
+                follow(&modal, &[("choice", 0)]),
+                ActionSpaceKind::LookAndSelect,
+            );
+            rows.push(("hand".into(), pick));
+            rows.push((
+                "resolution".into(),
+                before_resolution(follow(&modal, &[("choice", 1)]), false),
+            ));
+        }
         "mkm-kylox" | "mkm-niv-guildpact" => {
             let kylox = r.state == "mkm-kylox";
             let mut e = combat(root, false).unwrap();
