@@ -110,7 +110,7 @@
   },
   {
     "key": "lci.aclazotz_deepest_betrayal",
-    "scryfall_id": "fcdfe9d5-2743-4d3e-ab57-bf0f96beaa15",
+    "scryfall_id": "627c392c-4d18-4eb2-a4e8-c668f61f5487",
     "name": "Aclazotz, Deepest Betrayal",
     "mana_cost": "{3}{B}{B}",
     "supertypes": ["Legendary"],
@@ -1126,7 +1126,7 @@
   },
   {
     "key": "lci.breeches_eager_pillager",
-    "scryfall_id": "15361770-c6dc-4db7-b745-aa03e4b866ea",
+    "scryfall_id": "aadf5028-8dfe-40d3-89b4-22bd7ed0aae6",
     "name": "Breeches, Eager Pillager",
     "mana_cost": "{2}{R}",
     "supertypes": ["Legendary"],
@@ -1188,7 +1188,7 @@
   },
   {
     "key": "lci.bringer_of_the_last_gift",
-    "scryfall_id": "0fb9a8a2-4331-4259-9460-a37397554962",
+    "scryfall_id": "19775c18-4cc0-49d3-86e4-0841768cbf4d",
     "name": "Bringer of the Last Gift",
     "mana_cost": "{6}{B}{B}",
     "types": ["Creature"],
@@ -1552,7 +1552,7 @@
   },
   {
     "key": "lci.cartographers_companion",
-    "scryfall_id": "460c0f0b-bbf4-4307-9b44-350175d83bfe",
+    "scryfall_id": "dbd8115e-4cb3-49b6-b74f-8fcfa28c6404",
     "name": "Cartographer's Companion",
     "mana_cost": "{3}",
     "types": ["Creature", "Artifact"],
@@ -1571,7 +1571,7 @@
   },
   {
     "key": "lci.cavern_stomper",
-    "scryfall_id": "94657522-9977-4d2b-8eb6-f1e64e82cd0f",
+    "scryfall_id": "decdfd6b-55ab-47fd-9f98-1845261f1caf",
     "name": "Cavern Stomper",
     "mana_cost": "{4}{G}{G}",
     "types": ["Creature"],
@@ -1673,7 +1673,7 @@
   },
   {
     "key": "lci.cenote_scout",
-    "scryfall_id": "ec3911c0-686f-4c78-838d-a683eed6c01c",
+    "scryfall_id": "4ce4b7bc-636b-4723-a7c1-2c859f333492",
     "name": "Cenote Scout",
     "mana_cost": "{G}",
     "types": ["Creature"],
@@ -1692,7 +1692,7 @@
   },
   {
     "key": "lci.child_of_the_volcano",
-    "scryfall_id": "701c8624-70d8-49df-84b1-d7b2a8e83552",
+    "scryfall_id": "e964f026-9cbf-4fa2-acdc-60d19b88f183",
     "name": "Child of the Volcano",
     "mana_cost": "{3}{R}",
     "types": ["Creature"],
@@ -1738,7 +1738,7 @@
   },
   {
     "key": "lci.chupacabra_echo",
-    "scryfall_id": "68c56db4-c97a-4c1b-a6f6-096392488e21",
+    "scryfall_id": "bdd8eed6-91da-4454-a5e3-7bbfac614f47",
     "name": "Chupacabra Echo",
     "mana_cost": "{2}{B}{B}",
     "types": ["Creature"],
@@ -1913,7 +1913,7 @@
   },
   {
     "key": "lci.coati_scavenger",
-    "scryfall_id": "535f9bc6-9a07-4850-91eb-c00d06633e7e",
+    "scryfall_id": "d2c70d86-1764-487d-a415-15ae79ba570c",
     "name": "Coati Scavenger",
     "mana_cost": "{2}{G}",
     "types": ["Creature"],
@@ -1976,7 +1976,7 @@
   },
   {
     "key": "lci.cogwork_wrestler",
-    "scryfall_id": "db27e3f0-5750-4c4b-9da9-70c3ab627f9c",
+    "scryfall_id": "a9d329ad-6b19-4aa7-a53f-38c7b76c4c96",
     "name": "Cogwork Wrestler",
     "mana_cost": "{U}",
     "types": ["Creature", "Artifact"],
@@ -2017,7 +2017,7 @@
   },
   {
     "key": "lci.colossadactyl",
-    "scryfall_id": "34ff281a-f294-4351-9665-863a5b2e882b",
+    "scryfall_id": "8702e776-be2c-48a9-9bc5-bb8ea514333b",
     "name": "Colossadactyl",
     "mana_cost": "{2}{G}{G}",
     "types": ["Creature"],
@@ -2029,7 +2029,7 @@
   },
   {
     "key": "lci.compass_gnome",
-    "scryfall_id": "b64051c0-e791-4fcb-b79f-4287e1b06468",
+    "scryfall_id": "10e1030e-2b95-4807-9111-e495a2fc8813",
     "name": "Compass Gnome",
     "mana_cost": "{2}",
     "types": ["Creature", "Artifact"],
@@ -2199,7 +2199,7 @@
   },
   {
     "key": "lci.council_of_echoes",
-    "scryfall_id": "7b513bd0-27df-45f3-a85f-1f0aba3cae48",
+    "scryfall_id": "85ad358d-a520-4d57-82b0-d2297da1fbde",
     "name": "Council of Echoes",
     "mana_cost": "{4}{U}{U}",
     "types": ["Creature"],
@@ -2277,7 +2277,7 @@
   },
   {
     "key": "lci.dauntless_dismantler",
-    "scryfall_id": "7129bdec-83e0-4c1e-a87b-ac0da1a714b3",
+    "scryfall_id": "3d771631-0aab-4f09-b9a6-49b6b2d8d2aa",
     "name": "Dauntless Dismantler",
     "mana_cost": "{1}{W}",
     "types": ["Creature"],
@@ -2315,7 +2315,7 @@
   },
   {
     "key": "lci.deathcap_marionette",
-    "scryfall_id": "6c4247d0-6dc8-4139-bbf5-c83dfdc7be1f",
+    "scryfall_id": "ccc9d22c-dfce-4136-aed8-a5fe9bb852f2",
     "name": "Deathcap Marionette",
     "mana_cost": "{1}{B}",
     "types": ["Creature"],

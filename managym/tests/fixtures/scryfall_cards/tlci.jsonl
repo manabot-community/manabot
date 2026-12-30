@@ -6,3 +6,4 @@
 {"id":"2ec83fe2-173b-4aa6-bfa1-892b092bd1f6","set":"tlci","layout":"token","name":"Skeleton Pirate","type_line":"Token Creature — Skeleton Pirate","mana_cost":"","colors":["B"],"power":"2","toughness":"2","oracle_text":"","keywords":[]}
 {"id":"3005eb0a-5c96-4a07-a6b9-a907d1095cdf","set":"tlci","layout":"token","name":"Vampire Demon","type_line":"Token Creature — Vampire Demon","mana_cost":"","colors":["B","W"],"power":"4","toughness":"3","oracle_text":"Flying","keywords":["Flying"]}
 {"id":"33a88096-dcfd-4acb-a092-b51507edd13e","set":"tlci","layout":"token","name":"Golem","type_line":"Token Artifact Creature — Golem","mana_cost":"","colors":["U","W"],"power":"4","toughness":"4","oracle_text":"","keywords":[]}
+{"id":"73ff66e3-ea24-4542-887f-c41abb1759e6","set":"tlci","layout":"token","name":"Fungus","type_line":"Token Creature — Fungus","mana_cost":"","colors":["B"],"power":"1","toughness":"1","oracle_text":"This creature can't block.","keywords":[]}

@@ -95,7 +95,7 @@ eoe.quantum_riddler	58582fac-4c42-4a1c-9ab1-4a892b500da4	peoe	-
 eoe.rayblade_trooper	792da586-a687-428c-a10e-75431249df5b	-	-
 eoe.rescue_skiff	112aaaf0-3301-4f79-9640-d36c75a0fb30	-	-
 eoe.scrounge_for_eternity	71982b17-1d9a-4f98-b8b5-d232e3a8cf1d	-	-
-eoe.seam_rip	dfd5939e-a71a-4e16-9b93-752162be4ccd	pwcs	-
+eoe.seam_rip	dfd5939e-a71a-4e16-9b93-752162be4ccd	-	-
 eoe.secluded_starforge	69f55a7c-6ddf-412e-b63b-b395731a1ff2	peoe	-
 eoe.sledge_class_seedship	bcd086ce-de5c-4b34-92a1-ece22055e479	peoe	-
 eoe.specimen_freighter	fb84b94c-dc8c-4182-9b96-abd092b20981	-	-
@@ -190,7 +190,7 @@ eoe.biosynthic_burst	3abd2342-f783-4871-ac78-1a54b35722c2	-	-
 eoe.blooming_stinger	ab282bb1-900e-40b8-9821-8e2de88927bc	-	-
 eoe.chrome_companion	1ac6fabb-71db-442f-8c14-ba9e659f906c	-	-
 eoe.comet_crawler	0c1b6305-8863-43e0-b50d-ae1c5e31be55	-	-
-eoe.consult_the_star_charts	e921839f-9d91-41a9-bc89-016af3c757aa	peoe pwcs	-
+eoe.consult_the_star_charts	e921839f-9d91-41a9-bc89-016af3c757aa	peoe	-
 eoe.cryogen_relic	106e9c0d-67a2-4db7-97d9-03e1ea1b40b5	plst	-
 eoe.cryoshatter	865715e9-6759-4e01-803d-702c959e386e	-	-
 eoe.cut_propulsion	cf3234f2-09d7-4d8b-b871-3bf0fcb75b6d	-	-
