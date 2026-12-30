@@ -5684,6 +5684,11 @@ impl Game {
                     && (stack_ability.is_some() || !nonmana_only)
                     && match self.object_lki(*activated) {
                         Some(lki) => self.lki_matches_predicate(lki, source, asker),
+                        // CR 602.2b: a cost (channel's discard) may already have moved
+                        // the source, leaving only an unfiltered `source` decidable.
+                        None if self.state.object(*activated).is_err() => {
+                            *any_zone && source.is_default()
+                        }
                         None => {
                             (*any_zone || self.state.permanent_of(*activated).is_some())
                                 && self.object_matches_predicate(*activated, source, asker)

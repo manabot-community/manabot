@@ -10371,6 +10371,79 @@ fn ertha_jo_copy_reuses_the_sacrificed_creatures_power_without_a_second_sacrific
     );
 }
 
+/// XMage ErthaJoFrontierMentorTest: Ertha Jo's Mercenary token, activated at a
+/// creature, is copied once, so the target gets +2/+0.
+#[test]
+fn ertha_jo_enters_with_a_mercenary_whose_activation_is_copied() {
+    let mut s = five_color_unfunded_setup(&["Ertha Jo, Frontier Mentor", "Llanowar Elves"]);
+    enter_and_settle(&mut s, "Ertha Jo, Frontier Mentor");
+    let mercenary = s.battlefield_permanents_named(0, "Mercenary Token")[0];
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    clear_summoning_sickness(&mut s, mercenary);
+    let base = s.game().characteristics(elves).power;
+    activate(&mut s, mercenary, 0);
+    target(&mut s, &[Target::Permanent(elves)]);
+    for _ in 0..30 {
+        if s.game().state.stack_objects.is_empty() {
+            break;
+        }
+        let actions = &s.action_space().actions;
+        let index = actions
+            .iter()
+            .position(|a| matches!(a, Action::Decline { .. }))
+            .or_else(|| {
+                actions
+                    .iter()
+                    .position(|a| matches!(a, Action::PassPriority { .. }))
+            })
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    assert_eq!(s.game().characteristics(elves).power, base + 2);
+}
+
+/// Ertha Jo copies an ability activated from hand: Colossal Skyturtle's
+/// channel ability targeting a creature returns two creatures to hand.
+#[test]
+fn ertha_jo_copies_a_channel_ability_activated_from_hand() {
+    let mut s = five_color_unfunded_setup(&[
+        "Ertha Jo, Frontier Mentor",
+        "Colossal Skyturtle",
+        "Bear Cub",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Ertha Jo, Frontier Mentor");
+    let cub = s.force_permanent_on_battlefield(1, "Bear Cub");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let (cub_card, ogre_card) = (card_of(&s, cub), card_of(&s, ogre));
+    s.set_player_mana_pool(0, "1U");
+    let turtle = in_hand(&mut s, 0, "Colossal Skyturtle");
+    crate::support::play::activate_card(&mut s, turtle, 1);
+    target(&mut s, &[Target::Permanent(cub)]);
+    pay_rest(&mut s);
+    for _ in 0..30 {
+        if s.game().state.stack_objects.is_empty() {
+            break;
+        }
+        let actions = &s.action_space().actions;
+        let index = actions
+            .iter()
+            .position(|a| {
+                matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == ogre)
+            })
+            .or_else(|| actions.iter().position(|a| matches!(a, Action::Decline { .. })))
+            .or_else(|| actions.iter().position(|a| matches!(a, Action::PassPriority { .. })))
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    assert_eq!(zone_of(&s, cub_card), Some(ZoneType::Hand));
+    assert_eq!(
+        zone_of(&s, ogre_card),
+        Some(ZoneType::Hand),
+        "the copy retargeted"
+    );
+}
+
 /// The `granted` flag of each `Action::Plot` on offer, in offer order.
 fn plot_offers(s: &Scenario) -> Vec<bool> {
     s.action_space()
