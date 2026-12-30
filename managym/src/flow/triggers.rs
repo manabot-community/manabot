@@ -2042,9 +2042,9 @@ impl Game {
         // CR 400.7e follows the object that triggered this occurrence, not
         // just any object that moved in the same event.
         let source_moved = match (event, member) {
-            (GameEvent::DeathBatch { deaths }, TriggerMember::Cards(arrivals)) => deaths
-                .iter()
-                .any(|death| death.departed == source && arrivals.contains(&death.arrival)),
+            (GameEvent::DeathBatch { .. }, TriggerMember::Cards(departed)) => {
+                departed.contains(&source)
+            }
             (GameEvent::PermanentSacrificed { object_id, .. }, _) => *object_id == source,
             _ => event.departed_object() == Some(source),
         };
@@ -2548,7 +2548,7 @@ impl Game {
                         *greatest = self.greatest_power_before_deaths(death.controller, deaths);
                     }
                     if *greatest == Some(creature.power) {
-                        emit_moves(vec![death.arrival], MoveEnd::Arrived);
+                        emit_moves(vec![death.departed], MoveEnd::Departed);
                     }
                 }
             }
@@ -2571,9 +2571,11 @@ impl Game {
                             Some(death.departed),
                         )
                     })
-                    .map(|death| death.arrival)
+                    // Death triggers read the creatures as they last existed on
+                    // the battlefield (CR 603.10a, 608.2h).
+                    .map(|death| death.departed)
                     .collect();
-                emit_moves(matching, MoveEnd::Arrived);
+                emit_moves(matching, MoveEnd::Departed);
             }
             (
                 TriggerCondition::Discards {
@@ -2771,9 +2773,7 @@ impl Game {
                             | TriggerCondition::BecomesUntapped { .. }
                     ) {
                         let cause = self.presentation_simultaneous_cause(fired.clone());
-                        // "One or more ... enter" or "are put into a graveyard":
-                        // bind the ones that did.
-                        let entered = fired
+                        let objects = fired
                             .filter_map(|inner| match inner {
                                 GameEvent::CardMoved { object_id, .. } => Some(*object_id),
                                 GameEvent::PermanentUntapped { permanent } => {
@@ -2782,7 +2782,7 @@ impl Game {
                                 _ => None,
                             })
                             .collect();
-                        emit(condition, TriggerMember::Cards(entered), cause);
+                        emit(condition, TriggerMember::Cards(objects), cause);
                     } else {
                         let cause = self.presentation_simultaneous_cause(fired);
                         emit(condition, TriggerMember::Event, cause);
@@ -2900,18 +2900,6 @@ impl Game {
                 matching
                     .iter()
                     .filter_map(|&id| self.permanent_object(id))
-                    .collect()
-            }
-            // CR 603.10a, 608.2h: a death batch remembers each creature as it
-            // last existed on the battlefield, not the graveyard card.
-            TriggerMember::Cards(arrivals) if matches!(event, GameEvent::DeathBatch { .. }) => {
-                let GameEvent::DeathBatch { deaths } = event else {
-                    return Vec::new();
-                };
-                deaths
-                    .iter()
-                    .filter(|death| arrivals.contains(&death.arrival))
-                    .map(|death| death.departed)
                     .collect()
             }
             TriggerMember::Cards(cards) => cards.clone(),
@@ -3227,16 +3215,11 @@ impl Game {
                         moving.push((*departed, lki.permanent, lki.controller, false));
                     }
                 }
-                GameEvent::DeathBatch { deaths } => {
-                    if let TriggerMember::Cards(arrivals) = member {
-                        for death in deaths.iter().filter(|d| arrivals.contains(&d.arrival)) {
-                            if let Some(lki) = self.object_lki(death.departed) {
-                                moving.push((
-                                    death.departed,
-                                    lki.permanent,
-                                    death.controller,
-                                    false,
-                                ));
+                GameEvent::DeathBatch { .. } => {
+                    if let TriggerMember::Cards(departed) = member {
+                        for &object in departed {
+                            if let Some(lki) = self.object_lki(object) {
+                                moving.push((object, lki.permanent, lki.controller, false));
                             }
                         }
                     }
@@ -3308,9 +3291,9 @@ impl Game {
             } if creature(*object))
         };
         match (event, member) {
-            (GameEvent::DeathBatch { deaths }, TriggerMember::Cards(arrivals)) => deaths
-                .iter()
-                .any(|death| arrivals.contains(&death.arrival) && creature(death.departed)),
+            (GameEvent::DeathBatch { .. }, TriggerMember::Cards(departed)) => {
+                departed.iter().copied().any(creature)
+            }
             (GameEvent::Simultaneous { events }, _) => events.iter().any(|inner| {
                 dies(inner) && self.batch_member_causes_trigger(condition, owner, event, inner)
             }),

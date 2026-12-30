@@ -4693,19 +4693,10 @@ impl Game {
                 None
             }
             Effect::LinkExiled { what, to } => {
-                // CR 607.2a: the exiled cards are the new objects in exile;
-                // a token that ceased to exist has none.
-                let exiled: Vec<ObjectId> = self
-                    .select(what, frame)
-                    .into_iter()
-                    .filter_map(|object| {
-                        let in_exile =
-                            |o: &ObjectId| self.state.zones.zone_of(*o) == Some(ZoneType::Exile);
-                        Some(object)
-                            .filter(in_exile)
-                            .or_else(|| self.state.zones.successor(object).filter(in_exile))
-                    })
-                    .collect();
+                // PaidToward already names the exile arrivals. Tokens that
+                // ceased to exist and cards that moved again cannot be linked.
+                let mut exiled = self.select(what, frame);
+                exiled.retain(|&object| self.state.zones.zone_of(object) == Some(ZoneType::Exile));
                 for host in self.select(to, frame) {
                     let link = self.linked_to_printed(host);
                     for &card in &exiled {
@@ -7006,9 +6997,6 @@ impl Game {
                         )
                     })
                     .collect();
-                if explorers.is_empty() {
-                    return None;
-                }
                 explorers.sort_by_key(|&(player, _)| player != active);
                 // Each explorer resolves in its own scope, which names only
                 // that explorer, so the counter lands by identity and the
@@ -8786,15 +8774,12 @@ impl Game {
                 // A cost-exiled permanent is named by the card it became in
                 // exile, not by its departed appearance (CR 400.7).
                 .filter_map(|paid| {
-                    let exiled = (paid.how == How::Exiled)
-                        .then(|| {
-                            self.state
-                                .zones
-                                .successor(paid.object)
-                                .filter(|o| self.state.zones.zone_of(*o) == Some(ZoneType::Exile))
-                        })
-                        .flatten();
-                    exiled.or_else(|| self.paid_appearance(paid.object, paid.how))
+                    if paid.how == How::Exiled {
+                        if let Some(arrival) = self.exile_arrival(paid.object) {
+                            return Some(arrival);
+                        }
+                    }
+                    self.paid_appearance(paid.object, paid.how)
                 })
                 .collect(),
             ObjectSelector::Remembered | ObjectSelector::TriggeringDamageRecipient => frame
@@ -9303,6 +9288,13 @@ impl Game {
             .collect()
     }
 
+    fn exile_arrival(&self, object: ObjectId) -> Option<ObjectId> {
+        self.state
+            .zones
+            .successor(object)
+            .filter(|&id| self.state.zones.zone_of(id) == Some(ZoneType::Exile))
+    }
+
     /// The paying appearance's battlefield LKI (CR 608.2h), the exiled
     /// card an "exile a card" cost made (CR 400.7j), or the paying
     /// appearance while it remains.
@@ -9314,12 +9306,7 @@ impl Game {
             return Some(object);
         }
         if how == How::Exiled {
-            if let Some(exiled) = self
-                .state
-                .zones
-                .successor(object)
-                .filter(|exiled| self.state.zones.zone_of(*exiled) == Some(ZoneType::Exile))
-            {
+            if let Some(exiled) = self.exile_arrival(object) {
                 return Some(exiled);
             }
         }

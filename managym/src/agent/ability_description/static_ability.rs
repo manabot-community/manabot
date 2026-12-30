@@ -214,46 +214,30 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             once_each_turn,
         } => {
             let cards = predicate_description(predicate, "cards");
-            let place = match source {
-                InheritedAbilitySource::ExiledWithSource => "exiled with it",
-                InheritedAbilitySource::Graveyard(Actor::You) => "in your graveyard",
-                InheritedAbilitySource::Graveyard(Actor::Opponent) => {
-                    "in your opponents' graveyards"
-                }
-                InheritedAbilitySource::Graveyard(Actor::AnyPlayer) => "in all graveyards",
-                InheritedAbilitySource::Battlefield { .. } => "",
-            };
             let subject = capitalized(scope_subject(scope).0);
-            if let InheritedAbilitySource::Battlefield {
-                who,
-                different_name,
-            } = source
-            {
-                let controlled = match who {
-                    Actor::You => " you control",
-                    Actor::Opponent => " your opponents control",
-                    Actor::AnyPlayer => "",
-                };
-                let named = if *different_name {
-                    " that don't have the same name as it"
-                } else {
-                    ""
-                };
-                let limit = if *once_each_turn {
-                    ". You may activate each of those abilities only once each turn"
-                } else {
-                    ""
-                };
-                return format!(
-                    "{subject} has all activated abilities of all {cards}{controlled}{named}{limit}"
-                );
+            let mut text = format!("{subject} has all activated abilities of all {cards}");
+            match source {
+                InheritedAbilitySource::ExiledWithSource => text.push_str(" exiled with it"),
+                InheritedAbilitySource::Graveyard(who) => text.push_str(match who {
+                    Actor::You => " in your graveyard",
+                    Actor::Opponent => " in your opponents' graveyards",
+                    Actor::AnyPlayer => " in all graveyards",
+                }),
+                InheritedAbilitySource::Battlefield { who, different_name } => {
+                    text.push_str(match who {
+                        Actor::You => " you control",
+                        Actor::Opponent => " your opponents control",
+                        Actor::AnyPlayer => "",
+                    });
+                    if *different_name {
+                        text.push_str(" that don't have the same name as it");
+                    }
+                }
             }
-            let limit = if *once_each_turn {
-                ". You may activate each of those abilities only once each turn"
-            } else {
-                ""
-            };
-            format!("{subject} has all activated abilities of all {cards} {place}{limit}")
+            if *once_each_turn {
+                text.push_str(". You may activate each of those abilities only once each turn");
+            }
+            text
         }
         StaticAbility::BlockRestriction(rule) => {
             let (subject, affected) = scope_subject(&rule.scope);

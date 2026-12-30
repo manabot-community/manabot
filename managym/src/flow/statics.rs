@@ -58,6 +58,7 @@ use crate::{
     },
 };
 use std::{
+    borrow::Cow,
     cell::{Cell, OnceCell},
     collections::{BTreeMap, BTreeSet},
     ops::Deref,
@@ -1254,22 +1255,13 @@ impl Game {
             // Slots count down from 255, which never names a printed static. Each
             // grant by one source to one player keeps its own slot, so two
             // activations' once-each-turn permissions are spent independently.
-            let mut grants_per_source: Vec<((PlayerId, ObjectId), u8)> = Vec::new();
+            let mut grants_per_source = BTreeMap::new();
             for (ability, player, source) in granted_play_statics {
                 // Keep the granting appearance's public ID across departure (CR 611.2a).
                 if let Some(reference) = self.object_event_ref(source) {
-                    let granted = match grants_per_source
-                        .iter_mut()
-                        .find(|(key, _)| *key == (player, source))
-                    {
-                        Some((_, granted)) => granted,
-                        None => {
-                            grants_per_source.push(((player, source), 0));
-                            &mut grants_per_source.last_mut().unwrap().1
-                        }
-                    };
-                    let slot = 255usize.saturating_sub(usize::from(*granted));
-                    *granted = granted.saturating_add(1);
+                    let granted = grants_per_source.entry((player, source)).or_insert(0);
+                    let slot = 255usize.saturating_sub(*granted);
+                    *granted += 1;
                     apply_static_rule(ability, player, source, reference.entity, slot);
                 }
             }
@@ -1705,13 +1697,8 @@ impl Game {
     /// Aclazotz) is that type on the stack too (CR 400.7a, 613.1d).
     fn stack_spell_has_added_subtypes(&self) -> bool {
         self.state.stack_objects.iter().any(|stacked| {
-            let crate::state::stack_object::StackObject::Spell(spell) = stacked else {
-                return false;
-            };
-            self.state
-                .effects
-                .on(spell.object)
-                .any(|effect| matches!(effect.modification, Modification::AddSubtypes(_)))
+            matches!(stacked, crate::state::stack_object::StackObject::Spell(spell)
+                if self.object_added_subtypes(spell.object).next().is_some())
         })
     }
 
@@ -2499,8 +2486,16 @@ impl Game {
         let reads_pt = predicate.reads(PredicateDomain::PT);
         let reads_arrival = predicate.reads(PredicateDomain::GRAVEYARD_ARRIVAL);
         let reads_warped = predicate.reads(PredicateDomain::WARPED);
+        let reads_subtypes = predicate.reads(PredicateDomain::SUBTYPES);
         move |id| {
             let object = &self.state[id];
+            let hidden = self.is_face_down_in_exile(id);
+            let added_subtypes = if reads_subtypes && !hidden {
+                let player = self.spell_controller(id).unwrap_or(object.owner);
+                self.added_creature_types(id, &creature_types[player.0])
+            } else {
+                Cow::Borrowed(&[][..])
+            };
             predicate.matches(
                 &PrintedTarget {
                     face: object,
@@ -2520,37 +2515,28 @@ impl Game {
                     pt: if reads_pt { pt(id) } else { (0, 0) },
                     arrival: self.graveyard_arrival(id, reads_arrival),
                     warped: reads_warped && self.is_warped(id),
-                    face_down: object.is_face_down() || self.is_face_down_in_exile(id),
+                    face_down: object.is_face_down() || hidden,
                     added_colors,
-                    added_subtypes: &self.added_creature_types(id, creature_types),
+                    added_subtypes: &added_subtypes,
                 },
                 source.as_ref(),
             )
         }
     }
 
-    /// Creature types the owner of an off-battlefield creature card (or the
-    /// controller of a creature spell) gives it (CR 613.1d).
+    /// Combine global and spell-specific grants without copying the common case.
     fn added_creature_types<'t>(
         &self,
         object: ObjectId,
-        types: &'t [Vec<SubtypeId>; 2],
-    ) -> std::borrow::Cow<'t, [SubtypeId]> {
-        use std::borrow::Cow;
-        if self.is_face_down_in_exile(object) {
-            return Cow::Borrowed(&[]);
+        global: &'t [SubtypeId],
+    ) -> Cow<'t, [SubtypeId]> {
+        let mut types = Cow::Borrowed(global);
+        for added in self.object_added_subtypes(object) {
+            if !types.contains(added) {
+                types.to_mut().push(*added);
+            }
         }
-        let player = self
-            .spell_controller(object)
-            .unwrap_or(self.state[object].owner);
-        let global = &types[player.0];
-        let mut own = self.object_added_subtypes(object).peekable();
-        if own.peek().is_none() {
-            return Cow::Borrowed(global);
-        }
-        let mut all = global.clone();
-        all.extend(own.filter(|t| !global.contains(t)).cloned());
-        Cow::Owned(all)
+        types
     }
 
     /// Creature types a creature spell's controller's statics give it. A spell
@@ -2575,19 +2561,13 @@ impl Game {
                 .provenance(object)
                 .map_or_else(|| self.state[object].owner, |(_, owner, _)| owner)
         });
-        let mut types = if self.may_have_board_feature(BoardFeature::OffBattlefieldCreatureTypes) {
-            self.with_layer_board(|board| {
-                board.off_battlefield_creature_types[controller.0].clone()
-            })
-        } else {
-            Vec::new()
-        };
-        for added in self.object_added_subtypes(object) {
-            if !types.contains(added) {
-                types.push(added.clone());
-            }
+        if !self.may_have_board_feature(BoardFeature::OffBattlefieldCreatureTypes) {
+            return self.added_creature_types(object, &[]).into_owned();
         }
-        types
+        self.with_layer_board(|board| {
+            self.added_creature_types(object, &board.off_battlefield_creature_types[controller.0])
+                .into_owned()
+        })
     }
 
     pub(super) fn exhaust_reuse_available(&self, player: PlayerId) -> bool {

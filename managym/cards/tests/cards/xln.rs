@@ -1642,110 +1642,75 @@ mod skulduggery {
 
 mod growing_rites {
     use crate::support::{
-        game::{five_color_setup, pin_top, put_onto_battlefield},
-        inspect::{now, zone_of},
-        play::settle,
+        game::{enter_battlefield, five_color_setup, pin_top, put_onto_battlefield, Scenario},
+        inspect::{card_of, permanent_named, zone_of},
+        play::{pass_until, select_card, settle},
     };
-    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{game_object::PermanentId, zone::ZoneType},
+    };
+
+    const ITLIMOC: &str = "Itlimoc, Cradle of the Sun";
 
     #[test]
     fn growing_rites_of_itlimoc_finds_a_creature_and_flips_with_four_creatures() {
         let mut s = five_color_setup(&["Growing Rites of Itlimoc", "Gray Ogre", "Forest"]);
         let ids = pin_top(&mut s, &["Forest", "Gray Ogre"]);
-        let rites = crate::support::game::move_from_library(
-            &mut s,
-            0,
-            "Growing Rites of Itlimoc",
-            ZoneType::Battlefield,
-        );
-        s.game_mut().scenario_refresh_priority().unwrap();
-        for _ in 0..20 {
-            if crate::support::inspect::offered_cards(&s).contains(&ids[1]) {
-                break;
-            }
-            s.pass_priority();
-        }
-        let _ = rites;
-        crate::support::play::select_card(&mut s, ids[1]);
+        let rites = enter_battlefield(&mut s, "Growing Rites of Itlimoc");
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, ids[1]);
         settle(&mut s);
-        assert_eq!(zone_of(&s, now(&s, ids[1])), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, ids[1]), Some(ZoneType::Hand));
         for _ in 0..4 {
             put_onto_battlefield(&mut s, 0, "Gray Ogre");
         }
         s.advance_to_step(StepKind::End);
         settle(&mut s);
-        let flipped = s
-            .game()
-            .state
-            .zones
-            .zone_objects(
-                ZoneType::Battlefield,
-                managym::state::game_object::PlayerId(0),
-            )
-            .iter()
-            .filter_map(|object| s.game().state.permanent_of(*object))
-            .any(|id| s.game().characteristics(id).name == "Itlimoc, Cradle of the Sun");
-        assert!(flipped);
+        assert_eq!(s.game().characteristics(rites).name, ITLIMOC);
     }
 
-    fn itlimoc_flipped(s: &crate::support::game::Scenario) -> bool {
-        s.game()
-            .state
-            .zones
-            .zone_objects(
-                ZoneType::Battlefield,
-                managym::state::game_object::PlayerId(0),
-            )
-            .iter()
-            .filter_map(|object| s.game().state.permanent_of(*object))
-            .any(|id| s.game().characteristics(id).name == "Itlimoc, Cradle of the Sun")
-    }
-
-    fn rites_with_creatures(
-        count: usize,
-    ) -> (
-        crate::support::game::Scenario,
-        Vec<managym::state::game_object::PermanentId>,
-    ) {
+    fn rites_with_creatures(count: usize) -> (Scenario, PermanentId) {
         let mut s = five_color_setup(&[
             "Growing Rites of Itlimoc",
             "Gray Ogre",
-            "Forest",
             "Scrapwork Mutt",
+            "Mishra's Factory",
         ]);
-        crate::support::game::move_from_library(
-            &mut s,
-            0,
-            "Growing Rites of Itlimoc",
-            ZoneType::Battlefield,
-        );
-        s.game_mut().scenario_refresh_priority().unwrap();
-        let ogres = (0..count)
-            .map(|_| put_onto_battlefield(&mut s, 0, "Gray Ogre"))
-            .collect();
-        (s, ogres)
+        let rites = s.force_permanent_on_battlefield(0, "Growing Rites of Itlimoc");
+        for _ in 0..count {
+            put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        }
+        (s, rites)
     }
 
     #[test]
     fn growing_rites_does_not_trigger_below_four_creatures_at_end_step() {
-        let (mut s, _) = rites_with_creatures(3);
+        let (mut s, rites) = rites_with_creatures(3);
         s.advance_to_step(StepKind::End);
         settle(&mut s);
-        assert!(!itlimoc_flipped(&s));
+        assert_eq!(
+            s.game().characteristics(rites).name,
+            "Growing Rites of Itlimoc"
+        );
     }
 
     #[test]
     fn growing_rites_does_nothing_if_below_four_creatures_on_resolution() {
-        let (mut s, ogres) = rites_with_creatures(4);
+        let (mut s, rites) = rites_with_creatures(4);
         s.advance_to_step(StepKind::End);
         assert!(
             !s.game().state.stack_objects.is_empty(),
             "the end-step trigger should be on the stack"
         );
-        let victim = crate::support::inspect::card_of(&s, ogres[0]);
+        let victim = card_of(&s, permanent_named(&s, "Gray Ogre"));
         s.game_mut().move_object(victim, ZoneType::Graveyard);
         settle(&mut s);
-        assert!(!itlimoc_flipped(&s));
+        assert_eq!(
+            s.game().characteristics(rites).name,
+            "Growing Rites of Itlimoc"
+        );
     }
 
     /// Ruling 2017-09-29: a noncreature permanent that became a creature until
@@ -1754,18 +1719,7 @@ mod growing_rites {
     #[test]
     fn growing_rites_counts_a_land_animated_until_end_of_turn_through_the_end_step() {
         use crate::support::{game::clear_summoning_sickness, play::animate_land};
-        let mut s =
-            five_color_setup(&["Growing Rites of Itlimoc", "Gray Ogre", "Mishra's Factory"]);
-        crate::support::game::move_from_library(
-            &mut s,
-            0,
-            "Growing Rites of Itlimoc",
-            ZoneType::Battlefield,
-        );
-        s.game_mut().scenario_refresh_priority().unwrap();
-        for _ in 0..3 {
-            put_onto_battlefield(&mut s, 0, "Gray Ogre");
-        }
+        let (mut s, rites) = rites_with_creatures(3);
         let factory = s.force_permanent_on_battlefield(0, "Mishra's Factory");
         clear_summoning_sickness(&mut s, factory);
         animate_land(&mut s, factory, 0, "1");
@@ -1775,7 +1729,7 @@ mod growing_rites {
             "three Ogres plus the animated land trigger Growing Rites"
         );
         settle(&mut s);
-        assert!(itlimoc_flipped(&s));
+        assert_eq!(s.game().characteristics(rites).name, ITLIMOC);
     }
 
     /// Ruling 2017-09-29: when a creature will leave at the beginning of the
@@ -1787,9 +1741,8 @@ mod growing_rites {
             game::plant_in_graveyard,
             play::{activate_card, choose_mode},
         };
-        use managym::agent::action::ActionSpaceKind;
         let outcome = |choice: usize| {
-            let (mut s, _) = rites_with_creatures(3);
+            let (mut s, rites) = rites_with_creatures(3);
             let mutt = plant_in_graveyard(&mut s, 0, "Scrapwork Mutt");
             s.set_player_mana_pool(0, "1R");
             activate_card(&mut s, mutt, 0);
@@ -1798,17 +1751,15 @@ mod growing_rites {
             }
             settle(&mut s);
             s.advance_to_step(StepKind::End);
-            if s.action_space().kind == ActionSpaceKind::OrderTriggers {
-                s.step_action(choice);
-            }
+            assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+            s.step_action(choice);
             settle(&mut s);
-            itlimoc_flipped(&s)
+            s.game().characteristics(rites).name == ITLIMOC
         };
-        let results = [outcome(0), outcome(1)];
-        assert_eq!(
-            results.iter().filter(|flipped| **flipped).count(),
-            1,
-            "exactly one trigger order keeps the unearthed creature in the count: {results:?}"
+        assert_ne!(
+            outcome(0),
+            outcome(1),
+            "only one trigger order keeps the fourth creature"
         );
     }
 }
