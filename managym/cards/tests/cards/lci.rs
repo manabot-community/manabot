@@ -4778,14 +4778,13 @@ mod craft {
         let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
         let ring_card = object(&s, ring);
         s.set_player_mana_pool(0, "3U");
-        let card = cast(&mut s, "Phyrexian Metamorph");
+        cast(&mut s, "Phyrexian Metamorph");
         spend_colorless(&mut s);
         pay_rest(&mut s);
         resolve_top(&mut s);
         assert!(s.choose_target(Target::Permanent(idol)));
         settle(&mut s);
         let copy = s.battlefield_permanents_named(0, "Idol of the Deep King")[0];
-        let _ = card;
         craft(&mut s, copy, 0, "2R", ring_card);
         assert!(s.game().state.permanents[copy].is_none());
         assert!(s
