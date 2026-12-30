@@ -8380,4 +8380,44 @@ mod instants_and_sorceries_two {
         resolve_everything(&mut s);
         assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Library));
     }
+
+    /// Ruling 2023-11-10: the animate mode picks its Cave on resolution, so
+    /// it may pick the Cave the search mode just put onto the battlefield.
+    #[test]
+    fn cosmium_confluence_animates_the_cave_its_search_just_fetched() {
+        let mut s = five_color_setup(&["Cosmium Confluence", "Hidden Volcano"]);
+        pin_top(&mut s, &["Hidden Volcano"]);
+        cast(&mut s, "Cosmium Confluence");
+        for mode in [0, 1, 1] {
+            choose_mode(&mut s, mode);
+        }
+        spend_colorless(&mut s);
+        for _ in 0..3 {
+            pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+            let pick = s
+                .action_space()
+                .actions
+                .iter()
+                .find(|a| !matches!(a, Action::Decline { .. }))
+                .cloned()
+                .expect("a card to pick");
+            choose(&mut s, |a| *a == pick);
+        }
+        settle(&mut s);
+        let fetched = s.battlefield_permanents_named(0, "Hidden Volcano");
+        assert_eq!(fetched.len(), 1);
+        assert_eq!(counters_of(&s, fetched[0], CounterKind::PlusOnePlusOne), 6);
+    }
+
+    /// Ruling 2023-11-10: no Treasure exists while the discover is still
+    /// being answered.
+    #[test]
+    fn hit_the_mother_lode_makes_no_treasures_until_the_discover_finishes() {
+        let mut s = five_color_setup(&["Hit the Mother Lode", "Gray Ogre"]);
+        pin_top(&mut s, &["Gray Ogre"]);
+        cast(&mut s, "Hit the Mother Lode");
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        assert!(treasures(&s).is_empty());
+    }
 }

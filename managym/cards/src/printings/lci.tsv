@@ -104,3 +104,21 @@ lci.swashbucklers_whip	5cdb69e5-9395-4ef6-be18-71e3dd70df66	-	lci
 lci.tinkers_tote	cd1e6225-31b7-4a70-81ab-681abe860328	-	lci
 lci.tithing_blade	883a4180-9ede-4249-a4b8-3a29c998fb63	-	lci
 lci.waterlogged_hulk	30820f71-9fd4-453c-b377-c2e0b01c07a7	-	lci
+lci.calamitous_cave_in	558135b3-babc-40b6-9d9d-57ab0965ee3d	-	lci
+lci.cosmium_confluence	798aaf78-16d9-474b-a963-f5e9c39aae6e	plci	lci
+lci.daring_discovery	a9564593-b5a6-4a83-be1e-2af8caf647d7	plst	lci
+lci.defossilize	d620de15-8141-4877-9330-8328a3fa85e1	-	lci
+lci.glimpse_the_core	fa44fa48-d270-4f0f-b672-d63e1c1942ce	pwcs	lci
+lci.hit_the_mother_lode	a49900b3-cc34-428f-806d-71861dc8059d	fdc plci	lci
+lci.malamet_battle_glyph	483a0caa-e912-41e9-aaa3-bcea9369ec06	-	lci
+lci.malicious_eclipse	5beb8d6e-d3c1-46a5-8516-d6bf66413cff	-	lci
+lci.molten_collapse	f0d1636e-6f80-44fe-869a-1749ab249815	plci sld	lci
+lci.over_the_edge	26b441b9-fdfb-43e2-bc02-b358653eadf4	-	lci
+lci.ray_of_ruin	e36b78ed-4e3e-406d-85b3-fe0deb493418	-	lci
+lci.rumbling_rockslide	0909cbce-b4a0-42bb-8a97-47eeb99606c0	iko	iko lci
+lci.squirming_emergence	e468f1fe-d99c-4034-a94f-91c41a129092	plci	lci
+lci.tectonic_hazard	9097243a-39fa-4e18-8316-c0e57699c783	-	lci
+lci.terror_tide	12be58f4-1c12-4bca-8069-1f049cd8a90c	plci	lci
+lci.triumphant_chomp	d417f574-38a4-405c-83bb-49c5cf542648	-	lci
+lci.wail_of_the_forgotten	030b5408-f216-43e4-8593-f78d22821876	plci	lci
+lci.walk_with_the_ancestors	ce657a2e-461b-45fd-ab98-35b5c8512777	-	lci
