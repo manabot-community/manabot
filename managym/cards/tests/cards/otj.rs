@@ -12310,3 +12310,183 @@ fn unscrupulous_contractor_sacrifices_then_a_player_draws_two_and_loses_two() {
     assert_eq!(s.life(1), 18);
     assert!(s.game().state.permanents[bear].is_none());
 }
+
+// ---------------------------------------------------------------------------
+// Part 5, second half: Vadmir, New Blood through Wylie Duke, Atiin Hero
+// ---------------------------------------------------------------------------
+
+/// Vadmir grows once per turn however many crimes, then gains menace and
+/// lifelink at four +1/+1 counters.
+#[test]
+fn vadmir_new_blood_grows_once_a_turn_and_gains_menace_and_lifelink_at_four() {
+    let mut s = five_color_setup(&["Vadmir, New Blood", "Lightning Bolt"]);
+    let vadmir = s.force_permanent_on_battlefield(0, "Vadmir, New Blood");
+    for _ in 0..2 {
+        s.set_player_mana_pool(0, "R");
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        target(&mut s, &[Target::Player(PlayerId(1))]);
+        settle(&mut s);
+    }
+    assert_eq!(counters_of(&s, vadmir, CounterKind::PlusOnePlusOne), 1);
+    assert!(!keywords(&s, vadmir).has(Keyword::Menace));
+    set_counters(&mut s, vadmir, CounterKind::PlusOnePlusOne, 4);
+    assert!(keywords(&s, vadmir).has(Keyword::Menace));
+    assert!(keywords(&s, vadmir).has(Keyword::Lifelink));
+}
+
+#[test]
+fn vault_plunderer_makes_a_chosen_player_draw_and_lose_one_life() {
+    let mut s = five_color_setup(&["Vault Plunderer"]);
+    let before = hand(&s, 1).len();
+    enter_until_target(&mut s, "Vault Plunderer");
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), before + 1);
+    assert_eq!(s.life(1), 19);
+}
+
+/// Only another creature you control dying grows it; an opposing creature or
+/// its own death does not.
+#[test]
+fn vengeful_townsfolk_grows_when_another_creature_you_control_dies() {
+    let mut s = five_color_setup(&["Vengeful Townsfolk", "Bear Cub", "Hill Giant"]);
+    let folk = s.force_permanent_on_battlefield(0, "Vengeful Townsfolk");
+    let mine = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let theirs = card_of(&s, theirs);
+    crate::support::game::move_card(&mut s, theirs, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle_answering_may(&mut s, true);
+    assert_eq!(counters_of(&s, folk, CounterKind::PlusOnePlusOne), 0);
+    let mine = card_of(&s, mine);
+    crate::support::game::move_card(&mut s, mine, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle_answering_may(&mut s, true);
+    assert_eq!(counters_of(&s, folk, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// Rulings e9c89040d673, dfd13ebabf80: any other outlaw you control pings once;
+/// a non-outlaw does not.
+#[test]
+fn vial_smasher_pings_an_opponent_when_another_outlaw_enters() {
+    let mut s = five_color_setup(&[
+        "Vial Smasher, Gleeful Grenadier",
+        "Forsaken Miner",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Vial Smasher, Gleeful Grenadier");
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(s.life(1), 20);
+    enter_and_settle(&mut s, "Forsaken Miner");
+    assert_eq!(s.life(1), 19);
+}
+
+/// Ruling 1e4d3815089c / CR 707.9: the copy is also a Shapeshifter Rogue.
+#[test]
+fn visage_bandit_enters_as_a_copy_with_extra_creature_types() {
+    let mut s = five_color_setup(&["Visage Bandit", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.set_player_mana_pool(0, "3U");
+    let bandit = cast(&mut s, "Visage Bandit");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    let copy = s
+        .battlefield_permanents_named(0, "Hill Giant")
+        .into_iter()
+        .find(|id| *id != giant)
+        .expect("Visage Bandit entered as Hill Giant");
+    let _ = bandit;
+    assert_eq!(power_toughness(&s, copy), (3, 3));
+    let view = s.game().characteristics(copy);
+    assert!(view.has_subtype("Shapeshifter") && view.has_subtype("Rogue"));
+}
+
+#[test]
+fn voracious_varmint_sacrifices_itself_to_destroy_an_artifact() {
+    crate::support::play::sacrifices_itself_to_destroy_an_artifact("Voracious Varmint", "Forest");
+}
+
+/// XMage VraskaTheSilencerTest.test_CorrectTypes, CR 205.1a: the returned card
+/// is only a tapped Treasure artifact; paying is optional and tokens never return.
+#[test]
+fn vraska_the_silencer_returns_a_dying_creature_as_a_tapped_treasure() {
+    for pay in [true, false] {
+        let mut s = five_color_setup(&["Vraska, the Silencer", "Bear Cub"]);
+        s.force_permanent_on_battlefield(0, "Vraska, the Silencer");
+        let bear = s.force_permanent_on_battlefield(1, "Bear Cub");
+        let bear_card = card_of(&s, bear);
+        s.set_player_mana_pool(0, "1");
+        crate::support::game::move_card(&mut s, bear_card, ZoneType::Graveyard);
+        settle_answering_may(&mut s, pay);
+        if pay {
+            let treasure = permanent_of(&s, bear_card).expect("returned");
+            let c = s.game().characteristics(treasure);
+            assert!(!c.is_creature() && c.has_subtype("Treasure"));
+            assert!(tapped(&s, treasure));
+            assert_eq!(
+                s.game().state.permanents[treasure]
+                    .as_ref()
+                    .unwrap()
+                    .controller,
+                PlayerId(0)
+            );
+        } else {
+            assert_eq!(zone_of(&s, bear_card), Some(ZoneType::Graveyard));
+        }
+    }
+}
+
+#[test]
+fn wanted_griffin_leaves_a_mercenary_when_it_dies() {
+    let mut s = five_color_setup(&["Wanted Griffin"]);
+    let griffin = s.force_permanent_on_battlefield(0, "Wanted Griffin");
+    let card = card_of(&s, griffin);
+    crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle_answering_may(&mut s, true);
+    assert_eq!(s.battlefield_permanents_named(0, MERCENARY).len(), 1);
+}
+
+/// Ruling 5e232430ef7d: only a spell cast from hand stops the Spirit; one cast
+/// from exile does not.
+#[test]
+fn wrangler_of_the_damned_makes_a_spirit_unless_a_spell_was_cast_from_hand() {
+    for cast_from_hand in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Wrangler of the Damned", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Wrangler of the Damned");
+        if cast_from_hand {
+            s.set_player_mana_pool(0, "2R");
+            let ogre = in_hand(&mut s, 0, "Gray Ogre");
+            cast_card(&mut s, ogre);
+            pay_rest(&mut s);
+            settle(&mut s);
+        }
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Spirit Token").len(),
+            usize::from(!cast_from_hand)
+        );
+    }
+}
+
+/// Tapping by an effect triggers it: gain 1 life and draw a card.
+#[test]
+fn wylie_duke_gains_life_and_draws_when_tapped() {
+    let mut s = five_color_setup(&["Wylie Duke, Atiin Hero", "Sterling Keykeeper"]);
+    let wylie = s.force_permanent_on_battlefield(0, "Wylie Duke, Atiin Hero");
+    let keeper = s.force_permanent_on_battlefield(0, "Sterling Keykeeper");
+    clear_summoning_sickness(&mut s, keeper);
+    let before = hand(&s, 0).len();
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, keeper, 0);
+    target(&mut s, &[Target::Permanent(wylie)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(tapped(&s, wylie));
+    assert_eq!(s.life(0), 21);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}
