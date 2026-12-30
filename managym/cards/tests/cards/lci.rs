@@ -8738,7 +8738,7 @@ mod slice4_rulings {
 mod review_fixes {
     use super::*;
     use crate::support::{
-        game::move_card,
+        game::{clear_hand, move_card},
         inspect::library_card,
         play::{choose, settle_answering_may},
     };
@@ -8818,5 +8818,48 @@ mod review_fixes {
         choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
         drain_to_priority(&mut s);
         assert_eq!(s.life(0), before + 3);
+    }
+
+    /// Entering tapped is not becoming tapped: no scry decision is offered.
+    #[test]
+    fn attentive_sunscribe_entering_tapped_via_dismantler_does_not_scry() {
+        let mut s = five_color_setup(&["Attentive Sunscribe", "Dauntless Dismantler"]);
+        s.force_permanent_on_battlefield(0, "Dauntless Dismantler");
+        let id = library_card(&mut s, 1, "Attentive Sunscribe");
+        move_card(&mut s, id, ZoneType::Battlefield);
+        drain_to_priority(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        let sunscribe = s.battlefield_permanents_named(1, "Attentive Sunscribe");
+        assert_eq!(sunscribe.len(), 1);
+    }
+
+    /// With no card to discard, Aclazotz's controller draws instead.
+    #[test]
+    fn aclazotz_deepest_betrayal_draws_when_the_opponent_has_no_hand() {
+        let mut s = five_color_setup(&["Aclazotz, Deepest Betrayal"]);
+        let a = s.force_permanent_on_battlefield(0, "Aclazotz, Deepest Betrayal");
+        clear_summoning_sickness(&mut s, a);
+        clear_hand(&mut s, 1);
+        let before = s.zone_size(0, ZoneType::Hand);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, a);
+        drain_to_priority(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+    }
+
+    /// A discarded land makes a Bat; a nonland discard does not.
+    #[test]
+    fn aclazotz_deepest_betrayal_bat_only_for_a_discarded_land() {
+        for (card, bats) in [("Forest", 1), ("Gray Ogre", 0)] {
+            let mut s = five_color_setup(&["Aclazotz, Deepest Betrayal", card]);
+            let a = s.force_permanent_on_battlefield(0, "Aclazotz, Deepest Betrayal");
+            clear_summoning_sickness(&mut s, a);
+            clear_hand(&mut s, 1);
+            force_new_card_in_hand(&mut s, 1, card);
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with(&mut s, a);
+            drain_to_priority(&mut s);
+            assert_eq!(s.battlefield_permanents_named(0, "Bat Token").len(), bats);
+        }
     }
 }
