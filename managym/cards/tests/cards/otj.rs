@@ -11228,3 +11228,317 @@ fn servant_of_the_stinger_tutors_after_a_crime_and_combat_damage() {
 fn choose_mode_first(s: &mut Scenario) {
     crate::support::play::choose_mode(s, 0);
 }
+
+/// Patient Naturalist mills three and must return a milled land, or else makes a Treasure.
+#[test]
+fn patient_naturalist_returns_a_milled_land_or_makes_a_treasure() {
+    for (top, land_to_hand) in [
+        (["Hill Giant", "Hill Giant", "Hill Giant"], false),
+        (["Hill Giant", "Forest", "Hill Giant"], true),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Patient Naturalist", "Hill Giant", "Forest"]);
+        pin_top(&mut s, &top);
+        enter_and_settle(&mut s, "Patient Naturalist");
+        let forest_in_hand = hand(&s, 0)
+            .iter()
+            .any(|c| s.game().state[*c].name == "Forest");
+        assert_eq!(forest_in_hand, land_to_hand);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Treasure Token").len(),
+            usize::from(!land_to_hand)
+        );
+    }
+}
+
+/// Peerless Ropemaster returns a tapped creature, whoever controls it.
+#[test]
+fn peerless_ropemaster_returns_only_a_tapped_creature() {
+    let mut s = five_color_unfunded_setup(&["Peerless Ropemaster", "Hill Giant"]);
+    let tapped_giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let untapped_giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    tap(&mut s, tapped_giant);
+    enter_until_target(&mut s, "Peerless Ropemaster");
+    let targets = offered_targets(&s);
+    assert!(targets.contains(&Target::Permanent(tapped_giant)));
+    assert!(!targets.contains(&Target::Permanent(untapped_giant)));
+    assert!(s.choose_target(Target::Permanent(tapped_giant)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+}
+
+/// Prairie Dog grows at the end step only if no spell was cast from hand this turn.
+#[test]
+fn prairie_dog_grows_only_without_a_spell_cast_from_hand() {
+    for cast_from_hand in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Prairie Dog", "Lightning Bolt"]);
+        let dog = s.force_permanent_on_battlefield(0, "Prairie Dog");
+        if cast_from_hand {
+            bolt_face(&mut s);
+        }
+        s.advance_to_active_step(0, StepKind::End);
+        crate::support::play::resolve_everything(&mut s);
+        assert_eq!(
+            counters_of(&s, dog, CounterKind::PlusOnePlusOne),
+            i32::from(!cast_from_hand)
+        );
+    }
+}
+
+/// Prairie Dog's activation adds one counter to each placement this turn, once per activation.
+#[test]
+fn prairie_dog_activations_stack_on_entry_counters() {
+    for activations in [0, 1, 2] {
+        let mut s = five_color_unfunded_setup(&["Prairie Dog", "Sheriff of Safe Passage"]);
+        let dog = s.force_permanent_on_battlefield(0, "Prairie Dog");
+        for _ in 0..activations {
+            s.set_player_mana_pool(0, "4W");
+            activate(&mut s, dog, 0);
+            settle(&mut s);
+        }
+        let sheriff = enter_and_settle(&mut s, "Sheriff of Safe Passage");
+        let sheriff = permanent_of(&s, sheriff).expect("on the battlefield");
+        // Prairie Dog itself is the one other creature: 1 + 1 counters, plus one per activation.
+        assert_eq!(
+            counters_of(&s, sheriff, CounterKind::PlusOnePlusOne),
+            2 + activations
+        );
+    }
+}
+
+/// Prickly Pair makes a 1/1 Mercenary token.
+#[test]
+fn prickly_pair_makes_a_mercenary() {
+    let mut s = five_color_unfunded_setup(&["Prickly Pair"]);
+    enter_and_settle(&mut s, "Prickly Pair");
+    let tokens = s.battlefield_permanents_named(0, "Mercenary Token");
+    assert_eq!(tokens.len(), 1);
+    assert_eq!(mana_value_of(&s, tokens[0]), (1, 1));
+}
+
+/// Prosperity Tycoon sacrifices a token to become indestructible and tap.
+#[test]
+fn prosperity_tycoon_sacrifices_a_token_for_indestructible() {
+    use crate::support::play::{resolve_everything, select_cost_cards};
+    let mut s = five_color_unfunded_setup(&["Prosperity Tycoon"]);
+    let tycoon = enter_and_settle(&mut s, "Prosperity Tycoon");
+    let tycoon = permanent_of(&s, tycoon).expect("on the battlefield");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Mercenary Token").len(),
+        1
+    );
+    s.set_player_mana_pool(0, "WW");
+    activate(&mut s, tycoon, 0);
+    select_cost_cards(&mut s);
+    resolve_everything(&mut s);
+    assert!(keywords(&s, tycoon).has(Keyword::Indestructible));
+    assert!(tapped(&s, tycoon));
+    assert!(s
+        .battlefield_permanents_named(0, "Mercenary Token")
+        .is_empty());
+}
+
+/// Raucous Entertainer counters only your creatures that entered this turn.
+#[test]
+fn raucous_entertainer_counters_creatures_that_entered_this_turn() {
+    let mut s = five_color_unfunded_setup(&["Raucous Entertainer", "Hill Giant"]);
+    let entertainer = s.force_permanent_on_battlefield(0, "Raucous Entertainer");
+    clear_summoning_sickness(&mut s, entertainer);
+    let theirs = enter_and_settle(&mut s, "Hill Giant");
+    let mine = enter_and_settle(&mut s, "Hill Giant");
+    let _ = theirs;
+    s.set_player_mana_pool(0, "G");
+    activate(&mut s, entertainer, 0);
+    settle(&mut s);
+    let mine = permanent_of(&s, mine).expect("on the battlefield");
+    assert_eq!(counters_of(&s, mine, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(counters_of(&s, entertainer, CounterKind::PlusOnePlusOne), 0);
+}
+
+/// Reckless Lackey sacrifices itself to draw a card and make a Treasure.
+#[test]
+fn reckless_lackey_sacrifices_for_a_card_and_a_treasure() {
+    let mut s = five_color_unfunded_setup(&["Reckless Lackey", "Hill Giant"]);
+    let lackey = s.force_permanent_on_battlefield(0, "Reckless Lackey");
+    let before = hand(&s, 0).len();
+    s.set_player_mana_pool(0, "2R");
+    activate(&mut s, lackey, 0);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    assert!(s
+        .battlefield_permanents_named(0, "Reckless Lackey")
+        .is_empty());
+}
+
+/// Redrock Sentinel taps and sacrifices a land to draw a card and make a Treasure.
+#[test]
+fn redrock_sentinel_sacrifices_a_land_for_a_card_and_a_treasure() {
+    use crate::support::play::{resolve_everything, select_cost_cards};
+    let mut s = five_color_unfunded_setup(&["Redrock Sentinel", "Hill Giant", "Forest"]);
+    let sentinel = s.force_permanent_on_battlefield(0, "Redrock Sentinel");
+    clear_summoning_sickness(&mut s, sentinel);
+    s.force_permanent_on_battlefield(0, "Forest");
+    let before = hand(&s, 0).len();
+    s.set_player_mana_pool(0, "RR");
+    activate(&mut s, sentinel, 0);
+    select_cost_cards(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+/// Resilient Roadrunner can't be blocked except by haste creatures once {3} is paid.
+#[test]
+fn resilient_roadrunner_evades_creatures_without_haste() {
+    use crate::support::play::{pass_until, resolve_everything};
+    for activated in [false, true] {
+        let mut s = five_color_setup(&["Resilient Roadrunner", "Hill Giant"]);
+        let runner = s.force_permanent_on_battlefield(0, "Resilient Roadrunner");
+        clear_summoning_sickness(&mut s, runner);
+        s.force_permanent_on_battlefield(1, "Hill Giant");
+        if activated {
+            s.set_player_mana_pool(0, "RRR");
+            activate(&mut s, runner, 0);
+            resolve_everything(&mut s);
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, runner);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        let can_block = s.action_space().actions.iter().any(|a| {
+            matches!(
+                a,
+                Action::DeclareBlocker {
+                    attacker: Some(_),
+                    ..
+                }
+            )
+        });
+        assert_eq!(can_block, !activated);
+    }
+}
+
+/// Rooftop Assassin destroys only an opponent's creature dealt damage this turn.
+#[test]
+fn rooftop_assassin_destroys_a_damaged_opposing_creature() {
+    let mut s = five_color_unfunded_setup(&["Rooftop Assassin", "Serra Angel", "Lightning Bolt"]);
+    let damaged = s.force_permanent_on_battlefield(1, "Serra Angel");
+    let fresh = s.force_permanent_on_battlefield(1, "Serra Angel");
+    crate::support::play::bolt(&mut s, damaged);
+    enter_until_target(&mut s, "Rooftop Assassin");
+    let targets = offered_targets(&s);
+    assert!(targets.contains(&Target::Permanent(damaged)));
+    assert!(!targets.contains(&Target::Permanent(fresh)));
+    assert!(s.choose_target(Target::Permanent(damaged)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Serra Angel").len(), 1);
+}
+
+/// Roxanne makes a tapped Meteorite on entering, and doubles its mana of the same type.
+#[test]
+fn roxanne_makes_a_meteorite_and_doubles_artifact_token_mana() {
+    let mut s = five_color_unfunded_setup(&["Roxanne, Starfall Savant"]);
+    enter_until_target(&mut s, "Roxanne, Starfall Savant");
+    target_opponent(&mut s);
+    settle(&mut s);
+    let meteorites = s.battlefield_permanents_named(0, "Meteorite");
+    assert_eq!(meteorites.len(), 1);
+    assert_eq!(s.life(1), 18, "Meteorite deals 2 damage to any target");
+    assert!(tapped(&s, meteorites[0]));
+    s.game_mut().state.permanents[meteorites[0]]
+        .as_mut()
+        .unwrap()
+        .tapped = false;
+    s.allow_priority_floats();
+    crate::support::play::tap_for_mana(&mut s, meteorites[0]);
+    assert_eq!(
+        s.game().state.players[0].mana_pool,
+        managym::state::mana::Mana::parse("WW")
+    );
+}
+
+/// Ruthless Lawbringer destroys a nonland permanent only if another creature is sacrificed.
+#[test]
+fn ruthless_lawbringer_destroys_after_a_sacrifice() {
+    for pay in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Ruthless Lawbringer", "Hill Giant"]);
+        let fodder = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let fodder_card = card_of(&s, fodder);
+        let target = s.force_permanent_on_battlefield(1, "Hill Giant");
+        enter_until_choice(&mut s, "Ruthless Lawbringer");
+        if pay {
+            select_card(&mut s, fodder_card);
+            assert!(s.choose_target(Target::Permanent(target)));
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Hill Giant").len(),
+            usize::from(!pay)
+        );
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Hill Giant").len(),
+            usize::from(!pay)
+        );
+    }
+}
+
+fn enter_until_choice(s: &mut Scenario, name: &str) {
+    let id = crate::support::inspect::library_card(s, 0, name);
+    crate::support::game::move_card(s, id, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    crate::support::play::pass_until(s, ActionSpaceKind::LookAndSelect);
+}
+
+/// Scalestorm Summoner makes a 3/1 Dinosaur on attacking if it checks power 4 or greater on resolution.
+#[test]
+fn scalestorm_summoner_makes_a_dinosaur_with_a_big_creature() {
+    use crate::support::play::resolve_everything;
+    for big in [false, true] {
+        let mut s = five_color_setup(&["Scalestorm Summoner", "Craw Wurm"]);
+        let summoner = s.force_permanent_on_battlefield(0, "Scalestorm Summoner");
+        clear_summoning_sickness(&mut s, summoner);
+        if big {
+            s.force_permanent_on_battlefield(0, "Craw Wurm");
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, summoner);
+        resolve_everything(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Dinosaur Token").len(),
+            usize::from(big)
+        );
+    }
+}
+
+/// Selvala makes a Mercenary for each creature spell, and taps for one mana per distinct power.
+#[test]
+fn selvala_makes_mercenaries_and_taps_for_distinct_powers() {
+    let mut s =
+        five_color_unfunded_setup(&["Selvala, Eager Trailblazer", "Hill Giant", "Lightning Bolt"]);
+    let selvala = s.force_permanent_on_battlefield(0, "Selvala, Eager Trailblazer");
+    clear_summoning_sickness(&mut s, selvala);
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    bolt_face(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Mercenary Token")
+        .is_empty());
+    s.set_player_mana_pool(0, "RRRR");
+    cast(&mut s, "Hill Giant");
+    spend_colorless(&mut s);
+    crate::support::play::resolve_everything(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Mercenary Token").len(),
+        1
+    );
+    s.set_player_mana_pool(0, "");
+    s.allow_priority_floats();
+    crate::support::play::tap_for_mana(&mut s, selvala);
+    // Powers 4 (Selvala), 3 (Hill Giants) and 1 (Mercenary) are three different values.
+    assert_eq!(
+        s.game().state.players[0].mana_pool,
+        managym::state::mana::Mana::parse("WWW")
+    );
+}
