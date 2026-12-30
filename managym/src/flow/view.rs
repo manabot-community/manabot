@@ -103,6 +103,18 @@ impl View<'_> {
         present
     }
 
+    // A zone-only read need not materialize and sort every public object.
+    fn filtered_public(&self, keep: impl Fn(&ObjectId) -> bool) -> Vec<ObjectId> {
+        if let Some(public) = self.public.get() {
+            public.iter().copied().filter(keep).collect()
+        } else {
+            self.game
+                .pending_public_object_iter()
+                .filter(keep)
+                .collect()
+        }
+    }
+
     /// Exact opponent hand objects the viewer can see at this decision.
     /// A remembered name alone gives no permission to identify a hand slot.
     fn read_opponent_hand(&self) -> Vec<ObjectId> {
@@ -116,7 +128,8 @@ impl View<'_> {
         if self.sees_entire_hand(owner) {
             return hand.to_vec();
         }
-        let mut exposed = self.public().to_vec();
+        let in_hand = |&object: &ObjectId| self.in_owned_zone(object, ZoneType::Hand, owner);
+        let mut exposed = self.filtered_public(in_hand);
         let decisions = game
             .state
             .suspended_decision
@@ -128,18 +141,23 @@ impl View<'_> {
             }
             if matches!(decision, Decision::DiscardFromRevealedHand { owner: revealed, .. } if *revealed == owner)
             {
-                exposed.extend(game.revealed_hand_objects(decision));
-            } else if let Decision::SelectObjects { candidates, .. } = decision {
-                // The offers name these cards to whoever picks among them.
-                exposed.extend(candidates);
-                exposed.extend(decision.revealed_objects());
-            } else {
-                exposed.extend(decision.revealed_objects());
+                exposed.extend(
+                    game.revealed_hand_objects(decision)
+                        .into_iter()
+                        .filter(in_hand),
+                );
+                continue;
             }
+            if let Decision::SelectObjects { candidates, .. } = decision {
+                // The offers name these cards to whoever picks among them.
+                exposed.extend(candidates.iter().copied().filter(in_hand));
+            }
+            exposed.extend(decision.revealed_objects().iter().copied().filter(in_hand));
         }
-        exposed.retain(|&object| self.in_owned_zone(object, ZoneType::Hand, owner));
-        exposed.sort_unstable();
-        exposed.dedup();
+        if exposed.len() > 1 {
+            exposed.sort_unstable();
+            exposed.dedup();
+        }
         exposed
     }
 
@@ -161,28 +179,44 @@ impl View<'_> {
             return exposed;
         }
 
+        let in_library = |&object: &ObjectId| self.in_owned_zone(object, ZoneType::Library, owner);
         let mut exposed = Vec::new();
-        if self.sees_library_top(owner) {
-            exposed.extend(library.last().copied());
-        }
         if let Some(suspended) = &game.state.suspended_decision {
-            exposed.extend_from_slice(self.public());
+            exposed = self.filtered_public(in_library);
             for decision in suspended.decisions() {
-                exposed.extend(decision.public_pile_objects());
-                if self.shares(decision.player()) {
-                    exposed.extend(decision.revealed_objects());
+                // Public piles and reveals are already included above. The
+                // chooser and inspector can share that very same slice.
+                let public = decision.publicly_revealed();
+                let chosen = if self.shares(decision.player()) {
+                    decision.revealed_objects()
+                } else {
+                    &[]
+                };
+                if !std::ptr::eq(chosen, public) {
+                    exposed.extend(chosen.iter().copied().filter(in_library));
                 }
                 if let Some((inspector, objects)) = decision.library_inspection() {
-                    if self.shares(inspector) {
-                        exposed.extend(objects);
+                    if self.shares(inspector)
+                        && !std::ptr::eq(objects, public)
+                        && !std::ptr::eq(objects, chosen)
+                    {
+                        exposed.extend(objects.iter().copied().filter(in_library));
                     }
                 }
             }
-            exposed.extend(self.inspected_library_movers());
-            exposed.retain(|&object| self.in_owned_zone(object, ZoneType::Library, owner));
+            exposed.extend(
+                self.inspected_library_movers()
+                    .into_iter()
+                    .filter(in_library),
+            );
         }
-        exposed.sort_unstable();
-        exposed.dedup();
+        if self.sees_library_top(owner) {
+            exposed.extend(library.last().copied());
+        }
+        if exposed.len() > 1 {
+            exposed.sort_unstable();
+            exposed.dedup();
+        }
         exposed
     }
 
@@ -788,6 +822,11 @@ fn mixed_reveals_expose_only_current_appearances_in_each_owners_zone() {
     });
     for (viewer, opponent_card) in [(a, theirs), (b, mine)] {
         let view = game.view_for_seat(viewer);
+        let cached = game.view_for_seat(viewer);
+        assert!(!cached.public().contains(&old));
+        assert_eq!(cached.library(a), view.library(a));
+        assert_eq!(cached.library(b), view.library(b));
+        assert_eq!(cached.opponent_hand(), view.opponent_hand());
         assert_eq!(view.library(a), [first]);
         assert_eq!(view.library(b), [second]);
         assert_eq!(view.opponent_hand(), [opponent_card]);
