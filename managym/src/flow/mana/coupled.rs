@@ -323,13 +323,23 @@ impl<'a> CoupledPayment<'a> {
                 Self::color_shortfall(sources, pool, &helped.cost)
             }
             _ => false,
-        }) && self.fixed_sources(Self::fixed_mana_ability)
+        }) && self.fixed_sources(self.game, Self::fixed_mana_ability)
     }
 
     /// CR 601.2g-h. On a fixed board each tap can fund at most one mode.
     /// A filter spends its input even when another filter produced it.
     /// Count restricted mana too, since only a shortfall proves anything.
     pub(super) fn net_shortfall(sources: &[ManaSource], pool: &Mana, cost: &ManaCost) -> bool {
+        Self::tap_shortfall(sources, pool, cost, false, ManaActivation::max_net)
+    }
+
+    fn tap_shortfall(
+        sources: &[ManaSource],
+        pool: &Mana,
+        cost: &ManaCost,
+        helped: bool,
+        net: impl Fn(&ManaActivation) -> u64,
+    ) -> bool {
         let owed = u64::from(cost.mana_value.saturating_sub(cost.phyrexian_pips()));
         let mut supply = u64::from(pool.total());
         for source in sources {
@@ -343,8 +353,8 @@ impl<'a> CoupledPayment<'a> {
             supply += source
                 .abilities
                 .iter()
-                .map(ManaActivation::max_net)
-                .fold(fixed, u64::max);
+                .map(&net)
+                .fold(fixed.max(u64::from(helped && source.keyword)), u64::max);
         }
         supply < owed
     }
@@ -461,14 +471,17 @@ impl<'a> CoupledPayment<'a> {
                 .map(|source| u64::from(source.direct_tap(cost, Taps::Any).worth()))
                 .sum::<u64>();
         supply < u64::from(cost.generic_requirement())
-            && self.fixed_sources(|ability| ability.mana_parts().is_none())
+            && self.fixed_sources(self.game, |ability| ability.mana_parts().is_none())
     }
 
     /// Inspect the underlying rules on both seats, including grants and mana
     /// abilities that are inactive now. Each permitted static leaves mana
     /// production, control and the set of eligible taps unchanged during payment.
-    fn fixed_sources(&self, allows: impl Fn(&ActivatedAbilityDefinition) -> bool) -> bool {
-        let game = self.game;
+    fn fixed_sources(
+        &self,
+        game: &Game,
+        allows: impl Fn(&ActivatedAbilityDefinition) -> bool,
+    ) -> bool {
         if game.functioning_command_objects(None).next().is_some()
             || !game.state.delayed_triggers.is_empty()
             // CR 610.3. A sacrifice can return an untapped mana source.
@@ -1038,6 +1051,105 @@ impl CoupledSearch<'_, '_> {
         result
     }
 
+    /// CR 601.2g-h, 605.3b. A suspended producer cannot pay its own fee.
+    /// Bound only the innermost unpaid bill, never the caller waiting for
+    /// that output. A tap used for convoke cannot also produce mana.
+    fn residual_shortfall(
+        &self,
+        game: &Game,
+        model: &PaymentModel<'_>,
+        pool: &Mana,
+        obligations: &[Obligation],
+    ) -> bool {
+        let (cost, helped) = match game.state.suspended_decision.as_ref().map(|s| &s.decision) {
+            Some(Decision::ManaUpfront { activation, .. }) => (&activation.mana_cost, false),
+            Some(_) => return false,
+            None => match obligations {
+                [Obligation::Pay {
+                    cost,
+                    taps: Taps::None,
+                }] => (cost, false),
+                [Obligation::Helped(h)]
+                    if h.permissions.help.delve.is_none() && h.permissions.waterbend == 0 =>
+                {
+                    (&h.cost, true)
+                }
+                _ => return false,
+            },
+        };
+        if model.life_colors != 0
+            || self.payment.hand.is_some()
+            || !CoupledPayment::tap_shortfall(&model.sources, pool, cost, helped, |ability| {
+                if ability.facts.announces_x {
+                    0
+                } else {
+                    ability.max_net()
+                }
+            })
+        {
+            return false;
+        }
+        let player = self.payment.player;
+        let board = game.layer_board();
+        if game.life_to_mana_permission(player).is_some()
+            || !board.play_rules[player.0]
+                .activation_cost_modifiers
+                .is_empty()
+            || model
+                .sources
+                .iter()
+                .flat_map(|s| &s.abilities)
+                .any(|a| !a.tap_source && a.max_net() > 0)
+        {
+            return false;
+        }
+        // Only unmodified X-for-X filters justify the zero net assumed
+        // above. They still need to fund their entire announced fee.
+        self.payment.fixed_sources(game, |ability| {
+            let Some((_, suffix)) = ability.mana_parts() else {
+                return true;
+            };
+            if ability.restrictions.power_up
+                || !ability.cost_modifications.is_empty()
+                || ability.restrictions.condition.is_some()
+            {
+                return false;
+            }
+            if ability.mana_cost.x > 0 {
+                return ability.mana_cost.x == 1
+                    && suffix.is_empty()
+                    && Game::unmodified_x_filter(&board, player, ability)
+                    && ability.costs.iter().all(|cost| {
+                        matches!(
+                            cost,
+                            PaymentCost::Object {
+                                what: ObjectSelector::This,
+                                how: How::Tapped | How::Sacrificed
+                            }
+                        )
+                    });
+            }
+            if CoupledPayment::fixed_mana_ability(ability) {
+                return true;
+            }
+            // A fee-only filter need not tap. A subtype sacrifice can
+            // lose candidates but cannot gain any on this fixed board.
+            // Count the victim's own tap too, even if it will leave.
+            suffix.is_empty()
+                && !ability.has_dynamic_mana_output()
+                && (ability.costs.is_empty()
+                    || ability.taps_source()
+                        && ability.costs.iter().all(|cost| match cost {
+                            PaymentCost::Object {
+                                what: ObjectSelector::This,
+                                how: How::Tapped,
+                            } => true,
+                            PaymentCost::Sacrifice(s) => s.predicate.sole_subtype().is_some(),
+                            _ => false,
+                        }))
+        })
+    }
+
     /// After mana abilities close (CR 601.2g-h), waterbend taps are the only
     /// supply left: each eligible permanent pays at most {1}, no more than
     /// the announced waterbend part. Short of the generic cost, no tap order
@@ -1293,6 +1405,9 @@ impl CoupledSearch<'_, '_> {
                 || awaiting_return
                     && !self.tapped_return_reachable(game, &model, profile, obligations))
         {
+            return None;
+        }
+        if self.residual_shortfall(game, &model, pool, obligations) {
             return None;
         }
         if !funding && self.closed_waterbend_shortfall(&model, profile, pool, obligations) {
