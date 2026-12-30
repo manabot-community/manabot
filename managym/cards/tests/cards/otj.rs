@@ -9890,6 +9890,34 @@ fn fortune_flickers_itself_and_a_saddler_at_end_of_combat() {
     assert!(!tapped(&s, elves_now));
 }
 
+/// Fortune ruling (CR 400.7): blinking Fortune with Ephemerate after the
+/// saddle-attack trigger makes a new object the end-of-combat exile cannot
+/// find, while the original saddler still exiles and returns.
+#[test]
+fn fortune_blinked_during_combat_is_not_exiled_at_end_of_combat() {
+    let mut s =
+        five_color_unfunded_setup(&["Fortune, Loyal Steed", "Llanowar Elves", "Ephemerate"]);
+    let (fortune, elves, fortune_card, elves_card) = fortune_attacks_saddled(&mut s);
+    let (old_elves, old_fortune) = (appearance(&s, elves), appearance(&s, fortune));
+    s.set_player_mana_pool(0, "W");
+    let ephemerate = in_hand(&mut s, 0, "Ephemerate");
+    cast_card(&mut s, ephemerate);
+    target(&mut s, &[Target::Permanent(fortune)]);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let blinked = permanent_of(&s, fortune_card).expect("Fortune returned from Ephemerate");
+    assert_ne!(appearance(&s, blinked), old_fortune);
+    let new_appearance = appearance(&s, blinked);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    resolve_top(&mut s);
+    select_card(&mut s, elves_card);
+    settle(&mut s);
+    let fortune_now = permanent_of(&s, fortune_card).expect("new Fortune stays");
+    assert_eq!(appearance(&s, fortune_now), new_appearance, "not exiled");
+    let elves_now = permanent_of(&s, elves_card).expect("the saddler returned");
+    assert_ne!(appearance(&s, elves_now), old_elves);
+}
+
 /// Choosing no saddler still flickers Fortune alone.
 #[test]
 fn fortune_may_choose_no_saddler() {
@@ -10356,7 +10384,12 @@ fn plot_offers(s: &Scenario) -> Vec<bool> {
 }
 
 fn fblthp_setup(top: &str, pool: &str) -> (Scenario, ObjectId) {
-    let mut s = five_color_unfunded_setup(&["Fblthp, Lost on the Range", top, "Mountain"]);
+    let mut s = five_color_unfunded_setup(&[
+        "Fblthp, Lost on the Range",
+        "Doc Aurlock, Grizzled Genius",
+        top,
+        "Mountain",
+    ]);
     s.force_permanent_on_battlefield(0, "Fblthp, Lost on the Range");
     let card = pin_top(&mut s, &[top])[0];
     s.set_player_mana_pool(0, pool);
@@ -10548,6 +10581,55 @@ fn fblthp_controller_sees_the_top_card_without_priority() {
     assert_eq!(theirs.action_space().player, Some(PlayerId(1)));
     assert!(sees(&theirs, 0), "no priority needed");
     assert!(!sees(&theirs, 1));
+}
+
+/// Plot the top card with Fblthp's grant, asserting it is exiled and the pool
+/// is spent exactly.
+fn fblthp_plot_top_for(top: &str, pool_text: &str, doc: bool) {
+    let (mut s, card) = fblthp_setup(top, pool_text);
+    if doc {
+        s.force_permanent_on_battlefield(0, "Doc Aurlock, Grizzled Genius");
+        s.game_mut().scenario_refresh_priority().unwrap();
+    }
+    let index = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::Plot { object, granted: true, .. } if *object == card))
+        .unwrap_or_else(|| panic!("{top} offers a granted plot for {pool_text}"));
+    s.step_action(index);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile), "{top} plotted");
+    assert_eq!(pool(&s, 0), 0, "{top} paid exactly {pool_text}");
+}
+
+/// XMage FblthpLostOnTheRangeTest: an Adventure card plots for its front
+/// face's cost, a split card for the combined cost, and X is 0.
+#[test]
+fn fblthp_plots_adventure_split_and_x_cards_at_their_printed_costs() {
+    fblthp_plot_top_for("Bonecrusher Giant", "2R", false);
+    fblthp_plot_top_for("Life // Death", "1BG", false);
+    fblthp_plot_top_for("Walking Ballista", "", false);
+}
+
+/// A card with no mana cost cannot be plotted from the library.
+#[test]
+fn fblthp_does_not_offer_plot_for_a_card_without_a_mana_cost() {
+    let (s, _) = fblthp_setup("Living End", "RRRRRR");
+    assert!(plot_offers(&s).is_empty());
+}
+
+/// Doc Aurlock reduces plotting cards from your hand only, so a library-top
+/// plot granted by Fblthp pays full price.
+#[test]
+fn doc_aurlock_does_not_reduce_the_plot_cost_fblthp_grants() {
+    let (mut s, _) = fblthp_setup("Bonecrusher Giant", "R");
+    s.force_permanent_on_battlefield(0, "Doc Aurlock, Grizzled Genius");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        plot_offers(&s).is_empty(),
+        "{{2}}{{R}} is still unaffordable"
+    );
+    fblthp_plot_top_for("Bonecrusher Giant", "2R", true);
 }
 
 /// Fblthp ruling: the plotted card is exiled and its cost paid before the new

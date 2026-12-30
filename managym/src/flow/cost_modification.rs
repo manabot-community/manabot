@@ -983,7 +983,14 @@ impl Game {
             }
             record.plot()?.clone()
         };
-        Some(self.price_special_action(cost, &rules.plot_cost_modifiers))
+        // Doc Aurlock reduces "plotting cards from your hand"; a library-top
+        // plot (Fblthp) is not that action.
+        let modifiers = if in_hand {
+            rules.plot_cost_modifiers.as_slice()
+        } else {
+            &[]
+        };
+        Some(self.price_special_action(cost, modifiers))
     }
 
     // CR 702.168e: read disguise modifiers from the face-up printing.
