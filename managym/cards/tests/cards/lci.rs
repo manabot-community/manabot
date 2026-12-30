@@ -3853,6 +3853,26 @@ mod caves_and_discover {
         assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 5);
     }
 
+    /// One {R} for each card actually exiled, all at once (CR 608.2c).
+    #[test]
+    fn quintorius_kand_minus_six_adds_red_for_each_card_exiled() {
+        let mut s = five_color_setup(&["Quintorius Kand", "Gray Ogre", "Hill Giant"]);
+        let walker = planeswalker_with_loyalty(&mut s, "Quintorius Kand", 6);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        s.set_player_mana_pool(0, "");
+        activate(&mut s, walker, 2);
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        assert!(s.choose_target(Target::GraveyardCard(giant)));
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, now(&s, giant)), Some(ZoneType::Exile));
+        assert_eq!(s.game().state.players[0].mana_pool.mana[3], 2);
+        s.set_player_mana_pool(0, "3R");
+        assert!(crate::support::inspect::can_cast(&s, now(&s, ogre)));
+        assert!(crate::support::inspect::can_cast(&s, now(&s, giant)));
+    }
+
     #[test]
     fn quintorius_kand_minus_six_exiles_graveyard_cards_for_red_mana_and_play() {
         let mut s = five_color_setup(&["Quintorius Kand", "Gray Ogre"]);

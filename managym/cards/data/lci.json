@@ -2158,14 +2158,13 @@
               "max": 2147483647
             },
             "effects": [
+              {"effect": "Move", "what": "Targets", "to": "Exile"},
               {
-                "effect": "ForEachTarget",
-                "effects": [
-                  {"effect": "Move", "what": "Target", "to": "Exile"},
-                  {"effect": "AddMana", "mana": "{R}"},
-                  {"effect": "GrantPlay", "what": "Moved", "until": "ThisTurn"}
-                ]
-              }
+                "effect": "AddMana",
+                "mana": "{R}",
+                "amount": {"value": "Objects", "of": "Moved", "in_zone": "Exile"}
+              },
+              {"effect": "GrantPlay", "what": "Moved", "until": "ThisTurn"}
             ]
           }
         ]
