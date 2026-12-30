@@ -1,0 +1,282 @@
+# Plan — OTJ 7 (`cccb11`): Outlaws of Thunder Junction creatures part 3 of 5 (28 cards)
+
+- **Task:** `cccb11` (`cccb1158-3250-8aae-9b41-45396c667700`)
+- **Base reconciled:** `2ca0226377` (`main`, reconciled from starting snapshot `3ff111fc39`)
+- **Batch inventory:** `.lf/scratch/batch.tsv` — 28 assigned OTJ Oracle IDs, 0 already admitted, 0 blocked.
+- **Set file & test root:** `managym/cards/data/otj.json`, `managym/cards/tests/cards/otj.rs` (mounted by `managym/cards/tests/n_r.rs` -> `--test n_r otj::`).
+- **Tokens:** All referenced tokens already exist in `managym/cards/data/tokens.json`:
+  - `token.treasure`, `token.clue`, `token.mercenary_1_1_r`, `token.zombie_rogue_2_2_ub`.
+- **`.lf/wave/coverage/review.jsonl`:** Leave untouched (none of the 28 IDs have rows; card PRs leave `review.jsonl` untouched per `docs/development.md#card-batch-handoff-checks`).
+
+## Host, lock, and verification contract (carry across every pass)
+
+- **Mini-heart serialized native build slot:** Prefix EVERY native build, measurement, test, and extension rebuild with the two locks in exact order (never reverse; release between commands):
+  ```sh
+  /usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock env CARGO_BUILD_JOBS=1 <cmd>
+  ```
+- **Bounded macOS test execution (<5 min):** Pre-build targeted binaries with `cargo test --no-run` under the locks, then run with `perl -e 'alarm 290; exec @ARGV' --` placed **after** the two `lockf` commands and `env CARGO_BUILD_JOBS=1`, immediately before the test binary / command. Combine multiple focused filters for the same test binary into one bounded command and record the matched checks.
+- **Python & Scryfall:** Use `uv run` for Python (never raw `python`), `sccache`, and the verified local Default Cards snapshot quoted as:
+  `"/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"`
+  Rebuild the checkout's native extension before running `refresh_printings.py`, `coverage.py`, `rulings_census.py`, and `judge_qa_census.py check`.
+- **Formatting, cross-crate compile, compatibility, and sync safety:**
+  - Run `cargo fmt --manifest-path managym/Cargo.toml --all -- --check` from repo root after the last Rust edit before each push.
+  - Because Slices 3 & 4 add fields/variants to cross-crate Rust types (`managym-state` / `managym-engine`), run the CI clippy command (`cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets`) under locks before pushing.
+  - Preserve `0.4.x` compatibility, both `card_frames` settings of the single graph policy input, exact legal offers and order, viewer privacy/hidden information, replay/fork identity, and unaffected digests.
+  - Before `lf sync --continue`, inspect every conflict path for residual conflict markers and rerun affected tests after sync.
+  - Free disk verified at planning: 243 GiB available on `/`.
+
+## Shared mechanisms
+
+### 1. Resolution-cast follow-up (`CastWindow.if_cast` / `CastOffer.if_cast`) — Kaervek, the Punisher
+
+- **CR rule & noun:** CR 608.2g (casting a spell during resolution of another ability), CR 601.2i (spell becomes cast), CR 707.12 (copying a card in exile and casting the copy; uncast copy ceases to exist at SBA CR 704.5e; copy of permanent spell becomes a token CR 111.12 / 707.10f).
+- **Precedents:**
+  - **Phase:** No separate `if_cast` wrapper on a cast window; resolution casts execute inline in the effect sequence (`crates/engine/src/game/casting.rs`).
+  - **Forge:** `forge-gui/res/cardsfolder/k/kaervek_the_punisher.txt` (`DB$ Play | CopyCard$ True | Optional$ True | RememberPlayed$ True | SubAbility$ DBLoseLife` checking `ConditionDefined$ Remembered`).
+  - **XMage:** `Mage.Sets/src/mage/cards/k/KaervekThePunisher.java` (`if (CardUtil.castSingle(controller, source, game, copiedCard, false)) { controller.loseLife(2, game, source, false); }`); test `Mage.Tests/src/test/java/org/mage/test/cards/single/otj/KaervekThePunisherTest.java` (`test_CastAdventureSide_ConceitedWitch`: casting the Adventure half of a black Adventure card from exile loses 2 life, resolves, and the exiled copy ceases to exist).
+- **Single owner & managym choice:**
+  - Extend `CastWindow` (`managym/state/src/ability.rs`) with `#[serde(default, skip_serializing_if = "Vec::is_empty")] pub if_cast: Vec<Effect>`, symmetric with existing `if_none_cast: Vec<Effect>`.
+  - Extend `CastOffer` (`managym/src/flow/decision.rs`) with `#[serde(default, skip_serializing_if = "Vec::is_empty")] pub if_cast: Vec<Effect>` and `#[serde(default, skip_serializing_if = "std::ops::Not::not")] pub cast_any: bool`.
+  - In `CastOffer::record_play`, set `self.cast_any = true;` alongside `self.if_none_cast.clear();`. In `close_cast_window`, prepend `offer.if_cast` when `offer.cast_any` is true, else `offer.if_none_cast`. Because Kaervek's window has `remaining: Some(1)`, `resume_cast_caller` closes the window immediately after `commit_spell_payment`, so life loss occurs during Kaervek's still-resolving trigger before priority passes and before the cast copy resolves.
+  - Update `Effect::find_child_effect` and `CastWindow` context/selector/value walks in `managym/state/src/ability.rs` so `if_cast` participates in compiler dependency analysis.
+  - Hot-path & `0.4.x` cost: omitted when empty/false on wire, zero change to existing card tokens, hashes, or snapshots; no extra allocations when unused.
+- **Consumer projection:** `managym/src/agent/ability_description.rs` renders `"If you do, ..."` for non-empty `if_cast`; `managym/cards/tests/cards/observability.rs` and `managym/src/agent/record_vocabulary.rs` exercise the new field so `PolicyInput` catalog/runtime tokens cover it. No new Observation columns or Experience fields needed.
+- **Rust fixture scenarios (`otj.rs`):**
+  - Crime triggers Kaervek -> exile target black instant/sorcery from graveyard, copy & cast paying normal mana cost -> lose 2 life immediately (before copy resolves, even if copy is later countered).
+  - Target black `{X}` spell -> can choose X > 0 normally paying `{X}`.
+  - Target black creature spell -> cast copy resolves and becomes a token (CR 111.12).
+  - Target black Adventure card -> cast Adventure side from exile, lose 2 life, exiled copy ceases to exist (XMage scenario).
+  - Decline to cast copy -> lose 0 life; uncast copy ceases to exist at SBA.
+  - Choose 0 targets ("up to one") -> nothing exiled, no cast offer, lose 0 life.
+  - Aven Interrupter on opponent's battlefield -> `{2}` exile cast tax applies to the copy cast from exile (ruling #4).
+  - Casting window is resolution-only: declining leaves no persistent play grant for later in the turn (ruling #1).
+
+### 2. Resolved-spell exile-and-plot replacement (`ReplacementEffect::ExileOnResolve.plotted`) — Lilah, Undefeated Slickshot
+
+- **CR rule & noun:** CR 608.2n (resolving instant/sorcery moves to owner's graveyard), CR 614.1a (one-shot replacement effect), CR 616.1 (affected player chooses order of competing replacements), CR 702.170d (plotted card in exile).
+- **Precedents:**
+  - **Phase:** `crates/engine/src/game/replacement.rs` (issues `#12857`/`#12871` highlight that spell-resolution exile riders MUST go through proposed graveyard move so CR 616.1 replacement choices with Rest in Peace / other replacements stay intact).
+  - **Forge:** `forge-gui/res/cardsfolder/l/lilah_undefeated_slickshot.txt` (creates a remembered `Event$ Moved | Origin$ Stack | Destination$ Graveyard | Fizzle$ False` replacement calling `ChangeZone(Exile)` + `AlterAttribute(Plotted)`).
+  - **XMage:** `Mage.Sets/src/mage/cards/l/LilahUndefeatedSlickshot.java` (`LilahUndefeatedSlickshotEffect extends ReplacementEffectImpl`, comment *"Quite inspired by Feather the Redeemed"*, intercepts `STACK -> GRAVEYARD` for exact `MageObjectReference`, ignoring copies/fizzles, calling `PlotAbility.doExileAndPlotCard`).
+- **Single owner & managym choice:**
+  - Reuse existing `ReplacementEffect::ExileOnResolve` (`managym/state/src/card.rs`, already owned by Feather, the Redeemed) by appending `#[author(default = false)] #[serde(default, skip_serializing_if = "std::ops::Not::not")] pub plotted: bool`.
+  - Add `#[serde(skip_serializing_if = "std::ops::Not::not")] pub exile_plotted: bool` to `ZoneEntry` (`managym/src/flow/proposed_event.rs`), preserved in `ZoneEntry::for_zone(ZoneType::Exile)`.
+  - In `proposed_event.rs` (`ExileOnResolve` rewrite arm), set `entry.exile_plotted = *plotted;`. In `managym/src/flow/zones.rs` right beside `entry.exile_return`, when `entry.exile_plotted && to_zone == ZoneType::Exile && self.state[object_id].is_card()`, call `self.become_plotted(object_id)`.
+  - Because `ExileOnResolve` only offers when `graveyard && entry.resolved_spell`, countered spells, fizzled spells, spells whose own text exiles them, and spells already redirected to exile by Rest in Peace (chosen first under CR 616.1) will NOT become plotted! And `become_plotted` automatically grants `PlayKeyword::Plot` (sorcery-only, future turns only, free) and fires `GameEvent::CardPlotted`.
+  - Hot-path & `0.4.x` cost: 1 omitted-when-false bool on `ExileOnResolve` and `ZoneEntry`; zero change to Feather's tokens/digests or non-replacement paths.
+- **Consumer projection:** `ReplacementCandidate::description` (`"Exile and plot instead"`), `ability_description.rs`, `observability.rs`, `record_vocabulary.rs`. The exiled plotted card's runtime state is already projected by `PlayKeyword::Plot` across `Observation`, `PolicyInput`, `text_observation`, and `Academy`.
+- **Rust fixture scenarios (`otj.rs`):**
+  - Cast multicolored instant from hand -> resolves, exiled and plotted (not in graveyard); cannot be cast same turn; on next turn cast free at sorcery timing only (NOT as an instant — 2024-06-07 ruling!).
+  - Cast multicolored sorcery from hand -> resolves, exiled and plotted; fires `BecomesPlotted` (e.g., Longhorn Sharpshooter!).
+  - Countered or fizzled multicolored spell -> goes to graveyard, NOT exiled or plotted.
+  - Multicolored spell whose own effect exiles itself -> exiled by its own text, NOT plotted.
+  - Monocolored instant/sorcery or multicolored spell cast from exile (including casting the plotted copy next turn!) -> Lilah does NOT trigger (still gets prowess!).
+  - Competing replacement (e.g. Rest in Peace / Feather) -> CR 616.1 offers choice; if Rest in Peace applies first, spell is exiled without becoming plotted.
+
+### 3. Unified LIFO additional phases (`TurnState.additional_phases` + `Effect::AdditionalBeginningPhase`) — Obeka, Splitter of Seconds
+
+> **Cross-cutting flag:** Touches turn scheduling (`managym/src/flow/turn.rs`, `tick.rs`), state hashing (`hash.rs`), experience/observation/public API (`experience.rs`, `observation.rs`, `observation_json.rs`, `protocol/experience-v1.schema.json`, `managym/experience.py`, `managym/experience_projection.py`, `managym/__init__.pyi`, `tests/public_api.json`), `PolicyInput` (`runtime_facts.rs`, `words.rs`, `coverage.rs`, `tests.rs`), `text_observation.py`, and `academy/ui/src/lib/types.ts`. Placed in **Slice 4** (final slice) after all 27 independent cards are implemented and green, following the exact pattern of Paradox Haze (`467175948`) and Archangel of Tithes (`933554dea`).
+
+- **CR rule & noun:** CR 500.8 (additional phases inserted directly after a specified phase in LIFO order: most recently created happens first), CR 500.9 (additional upkeep steps outside the beginning phase create additional beginning phases containing only an upkeep step, skipping untap and draw).
+- **Precedents:**
+  - **Phase:** `crates/engine/src/types/game_state.rs` (`ExtraPhase { anchor: Phase, segment: TurnSegment, attacker_restriction, ... }`, `InsertedPhaseResume`) and `crates/engine/src/game/turns.rs` (`take_scheduled_successor`, `in_added_unit`): single LIFO queue of anchored extra phases with resume stack.
+  - **Forge:** `forge-gui/res/cardsfolder/o/obeka_splitter_of_seconds.txt` (`DB$ AddPhase | NumPhases$ TriggerCount$DamageAmount | ExtraPhase$ Upkeep | AfterPhase$ EndCombat`) handled in `forge-game/src/main/java/forge/game/ability/effects/AddPhaseEffect.java` (`PhaseHandler`).
+  - **XMage:** `Mage.Sets/src/mage/cards/o/ObekaSplitterOfSeconds.java` (`TurnMod(controller).withExtraStepInExtraPhase(PhaseStep.UPKEEP, TurnPhase.BEGINNING)`); `ObekaSplitterOfSecondsTest.java` tests (a) 2 extra upkeeps after `EndOfCombat` before `PostcombatMain` with no extra untap and no draw, and (b) `test_ExtraUpkeep_TapAbility` (regression for XMage's bug where extra upkeeps wrongly cleared summoning sickness!).
+- **Single owner & managym choice:**
+  - **AST (`managym/state/src/ability.rs`):** Add `Effect::AdditionalBeginningPhase { count: EffectValue, #[serde(default, skip_serializing_if = "std::ops::Not::not")] upkeep_only: bool }` (CR 500.8/500.9 — handles Obeka with `upkeep_only: true, count: TriggeringAmount` and future Sphinx of the Second Sun with `upkeep_only: false, count: 1` without overloading `AdditionalStep` which is CR 500.9 intra-phase steps).
+  - **Turn scheduler (`managym/src/flow/turn.rs`):** Replace split `additional_combats: EcoVec<AdditionalCombat>` with unified LIFO `pub additional_phases: EcoVec<AdditionalPhase>` where:
+    ```rust
+    pub enum AdditionalPhase {
+        Combat(AdditionalCombat),
+        Beginning { upkeep_only: bool, after_main: bool },
+    }
+    ```
+    Plus `pub in_upkeep_only_beginning: bool` (omitted when false) and `pub extra_phase_resume: Option<(u8, u8)>` (replacing `extra_main_resume`, omitted when `None`).
+    - Keep an `additional_combats()` helper iterator on `TurnState` for existing callers/projections.
+    - When `EndOfCombat` finishes (or when an `in_upkeep_only_beginning` `Upkeep` finishes after draining any intra-step `additional_upkeep_steps`):
+      - Check the top of `additional_phases` (ignoring main-anchored entries if `combat_followed_by_main` still owes its main phase):
+        - If `AdditionalPhase::Combat(c)`: pop and enter `(PhaseKind::Combat, 0)` (clearing `in_upkeep_only_beginning = false`, `in_additional_upkeep = false`).
+        - If `AdditionalPhase::Beginning { upkeep_only: true, .. }`: pop and enter `(PhaseKind::Beginning, 1 /* Upkeep */)`, setting `in_additional_upkeep = true`, `in_upkeep_only_beginning = true`, saving `extra_phase_resume` (preserving any existing `extra_main_resume` so a `combat_followed_by_main` extra main still runs after Obeka's upkeeps!). Note: `started == StepKind::Upkeep != StepKind::Untap`, so turn number, lands played, summoning sickness, and turn-scoped history do NOT reset!
+        - If none remain while `in_upkeep_only_beginning`: clear `in_upkeep_only_beginning = false`, `in_additional_upkeep = false`, and advance to the saved resume position (`PostcombatMain` or the owed extra main).
+    - `start_cleanup()` (`EndTheTurn`) clears `additional_phases`, `in_upkeep_only_beginning`, `extra_phase_resume`, `additional_upkeep_steps`, `additional_end_steps`.
+    - `Skipped::Step(TurnStep::Upkeep)` skips each upkeep-only beginning phase's upkeep step cleanly via the existing skip loop in `tick.rs`.
+  - **Compactness & hash invariance:** `EcoVec<AdditionalPhase>` stays 1 pointer (8 bytes, 0 allocations when empty); `hash.rs` preserves identical `additional_combats` serialization and omits `additional_upkeep_phases` / interleaved phase entries when no `Beginning` phases are queued, keeping every existing state digest unchanged.
+- **Consumer projection (all active consumers, `0.4.x` additive / omit-empty):**
+  - `managym/src/experience.rs`, `protocol/experience-v1.schema.json`, `managym/experience.py`, `managym/experience_projection.py`: keep `additional_combats` and `additional_upkeep_steps` intact; add omit-empty `additional_upkeep_phases: u32` and/or ordered `additional_phases` on `ScheduleView` when `Beginning` phases are pending (so opposite LIFO orders between an extra combat and Obeka's upkeeps are distinguishable!).
+  - `managym/src/agent/observation.rs`, `observation_json.rs`, `managym/__init__.pyi`, `tests/public_api.json`: add `additional_upkeep_phases: u32` on `PlayerObservation` (0 when none; update `tests/public_api.json` via `scripts/public_api.py record` if additive).
+  - `managym/src/policy_input/` (`runtime_facts.rs`, `words.rs`, `coverage.rs`, `tests.rs`): emit `TextTerm::AdditionalUpkeepPhase` (and preserve exact LIFO interleaving order between `AdditionalCombat` and `AdditionalUpkeepPhase` facts across both `card_frames` layouts!).
+  - `manabot/semantic/text_observation.py` + `tests/semantic/test_text_observation.py`: render pending additional upkeep phases (and phase order when mixed with combats).
+  - `academy/ui/src/lib/types.ts`: add optional `additional_upkeep_phases?: number` (and `additional_phases?` on `ScheduleView`).
+- **Rust fixture scenarios (`otj.rs` + `turn.rs` unit tests + `policy_input/tests.rs`):**
+  - Obeka deals 2 combat damage -> 2 upkeep-only beginning phases occur AFTER `EndOfCombat` and BEFORE `PostcombatMain`; upkeep triggers fire twice more; no extra untap (Obeka stays tapped), no extra draw (hand count unchanged); Suspend removes time counters on each additional upkeep; `first_of_turn(Upkeep)` is false (Paradox Haze doesn't re-trigger).
+  - Summoning sickness NOT cleared by Obeka's extra upkeeps (XMage `test_ExtraUpkeep_TapAbility` regression).
+  - LIFO ordering both ways (Obeka ruling #5):
+    - Obeka deals 2 damage in Combat Damage, then extra combat added in End of Combat -> extra combat runs FIRST, then 2 upkeep-only beginning phases, then Postcombat Main.
+    - Extra combat added first, then Obeka deals 2 damage -> 2 upkeep-only beginning phases run FIRST, then extra combat, then Postcombat Main.
+  - Double strike on Obeka -> first strike adds N, regular combat damage adds M -> N+M additional upkeeps.
+  - Obeka deals damage during an after-main `followed_by_main` extra combat -> Obeka's upkeeps run before the extra main phase.
+  - `EndTheTurn` during End of Combat -> clears pending Obeka upkeep phases.
+  - `Observation` / `ScheduleView` / `PolicyInput` (both `card_frames` settings) / `text_observation` distinguish `[Combat, Upkeep]` vs `[Upkeep, Combat]` and preserve fork/replay digests.
+
+## Slices
+
+### `slice-1` — Composing OTJ creatures: combat, triggers, plot, crimes, outlaws, saddle (21 cards)
+
+All 21 cards compose strictly from existing `managym-state` and `managym-engine` primitives. No engine edits expected.
+
+| Card | Oracle ID | Key composition & non-trivial test scenarios |
+|---|---|---|
+| Irascible Wolverine | `445cd4bd-ba7c-42a2-a794-42aed823d0d3` | ETB `Move(LibraryTop(1), Exile)` + `GrantPlay(Moved, ThisTurn, play_lands: true)`; `Plot {2}{R}`. Test normal timing/costs (exiled land playable only at sorcery speed on your main phase) + plot rulings. |
+| Iron-Fist Pulverizer | `e5cea282-9e61-47da-8c5d-f5fca6a508a4` | `Reach`; `Casts { who: You, nth: Some(2) }` -> 2 damage to target opponent + `Scry(1)`. Test spells cast before entering (including itself as 1st spell) count toward 2nd spell. |
+| Jem Lightfoote, Sky Explorer | `5802aa98-a9b7-4b0d-9d7c-c3938701870d` | `Flying`, `Vigilance`; `BeginningOf(End, You)` with `intervening_if: TurnHistory(You, SpellsCastFromHand) == 0` -> draw 1. Test: (a) cast from exile/plot still triggers & draws, (b) cast from hand prevents trigger, (c) instant cast from hand in response to trigger makes intervening-if fail at resolution (ruling!). |
+| Jolene, Plundering Pugilist | `fb8efd6e-b8f8-4da8-ac65-5b745c02d2bb` | `Attacks { subject: Matching(You, power >= 4), per: Batch }` -> `token.treasure`; `{1}{R}, Sacrifice(Treasure)` -> 1 damage any target. Test batching (2 creatures with power >= 4 make 1 Treasure) + non-Treasure artifact ineligible. |
+| Kraum, Violent Cacophony | `1d764f70-985e-4cf0-9482-f30f73b9baf1` | `Flying`; `Casts { who: You, nth: Some(2) }` -> +1/+1 counter on `This` + draw 1. Test Kraum cast as 1st spell -> next spell is 2nd. |
+| Loan Shark | `15030c1d-7c0a-4273-a022-eb98d6c7a1ce` | ETB with `intervening_if: SpellsCastThisTurn(You) >= 2` -> draw 1; `Plot {3}{U}`. Test Loan Shark itself counts as 2nd spell, countered 1st spell still counts, plotted Loan Shark cast free counts! |
+| Longhorn Sharpshooter | `6a0a7b02-10e6-4dbf-8356-659095519480` | `Reach`; `BecomesPlotted` -> 2 damage any target; `Plot {3}{R}`. Test plot special action fires trigger from exile targeting creature/player; cast later free at sorcery speed. |
+| Magebane Lizard | `0c38f159-367b-4e4b-94cd-bf1b0721c3a8` | `Casts { who: AnyPlayer, predicate: Noncreature }` -> `DealDamage(TriggeringPlayer, SpellsCastThisTurn(TriggeringPlayer, Noncreature))`. Test: counts noncreature spells cast before entering; resolves before and even if triggering spell is countered; damages controller too on own noncreature spell; creatures don't trigger. |
+| Malcolm, the Eyes | `7932ab35-39dc-4500-aa44-2ad7228f0d2a` | `Flying`, `Haste`; `Casts { who: You, nth: Some(2) }` -> `Investigate` (`token.clue`). Test Malcolm cast as 1st spell -> next spell investigates. |
+| Marauding Sphinx | `70bea459-f6e9-411a-bd33-339bf95ea47a` | `Flying`, `Vigilance`, `Ward {2}`; `OnceEachTurn(CommitsCrime(You))` -> `Surveil(2)`. Test once-per-turn cap + crime rulings. |
+| Marchesa, Dealer of Death | `37449c93-4d32-4f1a-982f-8f3416214368` | `CommitsCrime(You)` -> `OptionalPayment({1})` -> `LookAt(LibraryTop(2))` + `SelectCards(from: LibraryTop(2), min: 1, max: 1, effects: [Move(Selected, Hand), Move(Unselected, Graveyard)])`. Test: pay `{1}` with 2 cards (1 hand, 1 GY, opponent doesn't see hand card); 1 card left in library -> goes to hand (ruling!); decline `{1}` -> library untouched; triggers multiple times per turn. |
+| Mine Raider | `5d575b78-3d7b-4860-abc3-e99e429279a1` | `Trample`; ETB with `intervening_if` control another outlaw (`subtypes_any: [Assassin, Mercenary, Pirate, Rogue, Warlock]`, `another: true`) -> `token.treasure`. Test alone (no trigger) vs another outlaw on battlefield (Treasure) vs outlaw removed in response (intervening-if fails). |
+| Miriam, Herd Whisperer | `1d88014b-8189-4a88-bee3-c2310d36f6e8` | Static `Continuous(YourTurn)` Mounts & Vehicles you control have `Hexproof`; `Attacks(Matching(You, subtypes_any: [Mount, Vehicle]), per: Object)` -> +1/+1 counter on `Triggering`. Test hexproof active only on your turn (incl. uncrewed Vehicle!), not on opponent's turn; both attacking Mount and crewed Vehicle get counters. |
+| Nezumi Linkbreaker | `5d24fb6b-7176-407c-b917-6c88a6da40df` | `Dies(This)` -> `CreateToken(token.mercenary_1_1_r, 1)`. Test death creates 1/1 red Mercenary with sorcery-speed `{T}: +1/+0` ability. |
+| Nimble Brigand | `8b153452-b4f2-4310-99e2-c729f28be6b9` | Static `CantBeBlocked` with condition `CrimesCommitted(You) >= 1`; `DealsCombatDamage(This, AnyPlayer)` -> draw 1. Test: blockable without crime; unblockable after crime; committing a crime AFTER blockers declared does NOT make it unblocked (ruling!). |
+| Oasis Gardener | `210a130c-d5d3-43bf-8a80-d796c37242e8` | ETB gain 2 life; `{T}` `ChooseOne` add `{W}/{U}/{B}/{R}/{G}`. Test ETB life gain + paying colored mana cost with `{T}` ability. |
+| Omenport Vigilante | `852e3d89-64a0-4b32-be2b-b1d6cd7c2f64` | Static `Continuous(CrimesCommitted(You) >= 1)` `This` gains `DoubleStrike`. Test no double strike before crime, gains double strike after committing a crime (even if targeting spell countered), resets next turn. |
+| Ornery Tumblewagg | `f8d7bcbd-9a1d-4fc6-abdd-88a7e01b9411` | `BeginningOf(BeginningOfCombat, You)` -> +1/+1 counter on target creature; `While(Saddled, Attacks(This))` -> `PutCountersFrom(from: Target, on: Target, kind: PlusOnePlusOne)`; `Saddle 2`. Test doubling 3 -> 6 counters (interacts with counter doublers/replacements per ruling!), unsaddled attack doesn't trigger, saddle rulings. |
+| Outcaster Greenblade | `855a2579-8f78-46ce-a3a8-eddc808bd7b4` | ETB search library for basic land or Desert (`any_of: [{supertype: Basic, card_type: Land}, {subtype: Desert}]`), reveal, to hand, shuffle; static `+1/+1` per Desert you control. Test finding nonbasic Desert, finding basic land, declining search, dynamic P/T scaling with Desert count. |
+| Outlaw Medic | `637be5f7-ab39-4e3a-a5eb-c6e48fca00a9` | `Lifelink`; `Dies(This)` -> draw 1. Test lifelink combat damage + draw on death. |
+| Outlaw Stitcher | `9fda1239-97ca-41f0-8bfa-040484769396` | ETB `CreateToken(token.zombie_rogue_2_2_ub, 1)` then `PutCounters(CreatedThisWay, PlusOnePlusOne, 2 * (SpellsCastThisTurn(You) - 1))`; `Plot {4}{U}`. Test: 1st spell -> 0 counters (2/2); 2nd spell (incl. countered 1st spell or spell on stack) -> 2 counters (4/4); 3rd spell -> 4 counters (6/6); put onto battlefield without casting (0 spells cast) -> 0 counters (clamped from -2). |
+
+- **Files:** `managym/cards/data/otj.json`, `managym/cards/tests/cards/otj.rs`
+- **Focused checks (under locks):**
+  - `cargo check -p managym-cards`
+  - `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog`
+  - `cargo test -p managym-cards --test n_r --no-run` then bounded `cargo test -p managym-cards --test n_r otj::` (filtered to slice-1 tests)
+
+### `slice-2` — Complex composing legendary creatures (4 cards)
+
+All 4 compose from existing primitives (`EntersTheBattlefield(Per::Batch)` + `CreateTokenCopy(Remembered)`, `Casts(cast_outside_hand)` + `MayCast(Below(mv+1), if_none_cast)`, `Whose(controlled_by: You, owned_by: Opponent)` + `LibraryTopOf` + `ManaSpending::AnyType`, `SelectCards(Each(Graveyard))` + `BecomeCopy(Moved, EndOfTurn)`), with rich interaction witnesses.
+
+| Card | Oracle ID | Key composition & XMage/Forge interaction scenarios |
+|---|---|---|
+| Kambal, Profiteering Mayor | `619e0686-e88c-4238-8364-75395e733533` | `OnceEachTurn(EntersTheBattlefield(Matching(controlled_by: Opponent, Token), per: Batch))` -> `CreateTokenCopy(of: Remembered, tapped: true)`; `EntersTheBattlefield(Matching(controlled_by: You, Token), per: Batch)` -> `DrainLife(1)`. Verify `ContextMask::REMEMBERED` binds all tokens in batch. **XMage tests (`KambalProfiteeringMayorTest`):** (1) opponent creates 2+ distinct tokens simultaneously (`Bestial Menace`-style / multi-token batch) -> Kambal creates tapped copy of EACH, triggers own drain once (opponent -1, you +1); (2) token-creation replacement (`Chatterfang`/doubler) adds extra tokens to same batch -> Kambal copies all of them; (3) second opponent token batch same turn does NOT trigger first ability; (4) opponent token is a copy of a creature -> Kambal copies the copied creature (ruling #3), NOT counters/auras/tapped state/non-copy buffs (ruling #1), X=0 (ruling #2), ETB & enters-with abilities work (ruling #4); (5) opponent token dies before Kambal resolves -> LKI still copied. |
+| Kellan, the Kid | `afacc200-16ff-40f3-9d43-268438131d24` | `Flying`, `Lifelink`; `Casts(You, cast_outside_hand: true)` -> `MayCast(from: Hand, predicate: permanent, mana_value: Below(Property(Triggering, ManaValue) + 1), cost: WithoutPayingManaCost, if_none_cast: [SelectCards(Zone(Hand), Land, max: 1, may: true, Move(Selected, Battlefield))])`. **Scenarios:** (1) cast plotted/exiled spell MV 3 -> free cast MV<=3 permanent from hand; (2) split card (`Cease // Desist` in `mkm.json`) cast from exile -> only cast half MV counts (Cease = 2, ruling #1); (3) `{X}` spell cast from exile with X=3 -> triggering spell MV includes X (ruling #2); (4) countered triggering spell still uses stack LKI MV; (5) free-cast `{X}` permanent forces X=0 and blocks alternative costs while allowing additional costs (rulings #4–5); (6) decline cast (or no legal permanent) -> may put land from hand onto battlefield even after playing a land this turn (ruling #6); (7) cast from hand does NOT trigger. |
+| Laughing Jasper Flint | `bd7c5a8b-cf62-41e1-a664-b16e3e5d142b` | Static `Continuous(Matching(whose: {controlled_by: You, owned_by: Opponent}, card_type: Creature))` -> `AddSubtypes([Mercenary])`; `BeginningOf(Upkeep, You)` -> `TargetClause(Opponent)` -> `Move(LibraryTopOf(Target, count: outlaws you control), Exile)` + `GrantPlay(Moved, ThisTurn, terms: {spending: AnyType, play_lands: false})`. **Scenarios:** (1) stolen/opponent-owned non-outlaw creature enters under your control -> enters AS a Mercenary/outlaw, triggering outlaw-entry checks (ruling #1); (2) X evaluated at resolution (removing/adding an outlaw in response changes X, ruling #2); (3) can cast exiled opponent spells using mana of any type including `{C}` for colored pips and colored mana for `{C}`, following normal timing rules (sorcery/creature in main phase only, ruling #3), and CANNOT play exiled opponent lands; (4) grant expires at EOT. |
+| Lazav, Familiar Stranger | `ca60623a-1a98-4153-a0ee-2f34981de5cb` | `OnceEachTurn(CommitsCrime(You))` -> `PutCounters(This, PlusOnePlusOne, 1)` + `SelectCards(from: Each(zones: [Graveyard]), max: 1, may: true, effects: [Move(Selected, Exile), If(Objects(Matching(Moved, Creature)) >= 1, May([BecomeCopy(This, Moved, duration: EndOfTurn)]))])`. **Scenarios:** (1) crime puts +1/+1 counter, untargeted choice from EITHER graveyard (does not commit another crime!), exile creature card -> may become copy until EOT; (2) counters & prior buffs retained on Lazav (ruling #2), no ETB/LTB triggers fire (ruling #3), copies printed card only not pre-graveyard copy/buffs (ruling #1); (3) reverts at cleanup; (4) exile noncreature card -> no copy offer; (5) decline exile -> still gets +1/+1 counter; (6) decline copy -> exiled card stays exiled, Lazav stays 1/4 + counter; (7) once-per-turn cap. |
+
+- **Files:** `managym/cards/data/otj.json`, `managym/cards/tests/cards/otj.rs` (plus any small bugfix if Kambal/Lazav/Jasper exposes an edge case)
+- **Focused checks (under locks):** `cargo check -p managym-cards`, `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog`, bounded `cargo test -p managym-cards --test n_r otj::` (filtered to slice-2 tests).
+
+### `slice-3` — Local engine primitives: `CastWindow.if_cast` & `ReplacementEffect::ExileOnResolve.plotted` (2 cards)
+
+Implements Shared Mechanisms #1 and #2, plus **Kaervek, the Punisher** and **Lilah, Undefeated Slickshot**.
+
+- **Cards:**
+  - `Kaervek, the Punisher` (`fa9a6083-75ab-41ae-b607-39d21d9a3d3a`)
+  - `Lilah, Undefeated Slickshot` (`0757c5a7-e51b-4c39-bb4d-b32657c10cb4`)
+- **Engine files:**
+  - `managym/state/src/ability.rs` (`CastWindow.if_cast`, walks/context_reads)
+  - `managym/state/src/card.rs` (`ReplacementEffect::ExileOnResolve.plotted`)
+  - `managym/src/flow/decision.rs` (`CastOffer.if_cast`, `cast_any`, `record_play`, `close_cast_window`)
+  - `managym/src/flow/resolution.rs` (`open_cast_window` passes `if_cast`)
+  - `managym/src/flow/proposed_event.rs` (`ZoneEntry.exile_plotted`, `ReplacementCandidate::description`, `ExileOnResolve` rewrite)
+  - `managym/src/flow/zones.rs` (`entry.exile_plotted` -> `self.become_plotted(object_id)`)
+  - `managym/src/agent/ability_description.rs`, `managym/src/agent/record_vocabulary.rs`, `managym/cards/tests/cards/observability.rs`
+  - `managym/cards/data/otj.json`, `managym/cards/tests/cards/otj.rs`
+- **Focused checks (under locks):**
+  - Pre-build & run `cargo test -p managym-cards --test n_r otj::` (Kaervek & Lilah filters) + `cargo test -p managym-cards --test observability` + `cargo test -p managym-engine --lib record_vocabulary` + `cargo test -p managym --test conformance_tests` (verify Feather / unaffected digests do not move!).
+
+### `slice-4` — Turn scheduling unification (`TurnState` LIFO `AdditionalPhase`) + Obeka + full handoff checks (1 card)
+
+Implements Shared Mechanism #3, adds **Obeka, Splitter of Seconds**, refreshes printings/Scryfall/Oracle rulings, and runs all card-batch handoff checks.
+
+- **Cards:**
+  - `Obeka, Splitter of Seconds` (`1d15a06f-5471-48f2-8c4a-9b0886bef5af`)
+- **Deleted/reshaped symbols:** `TurnState.additional_combats` and `TurnState.extra_main_resume` unified into `TurnState.additional_phases: EcoVec<AdditionalPhase>` and `TurnState.extra_phase_resume: Option<(u8, u8)>` (with `additional_combats()` accessor preserving all existing external/serialized contracts).
+- **Engine & consumer files:**
+  - `managym/state/src/ability.rs` (`Effect::AdditionalBeginningPhase`)
+  - `managym/src/flow/turn.rs`, `managym/src/flow/tick.rs`, `managym/src/flow/resolution.rs`, `managym/src/flow/game.rs`, `managym/src/flow/interchangeable.rs`
+  - `managym/src/state/hash.rs`
+  - `managym/src/experience.rs`, `protocol/experience-v1.schema.json`, `managym/experience.py`, `managym/experience_projection.py`
+  - `managym/src/agent/observation.rs`, `managym/src/agent/observation_json.rs`, `managym/src/agent/ability_description.rs`, `managym/src/agent/record_vocabulary.rs`, `managym/src/python/bindings.rs`, `managym/__init__.pyi`, `tests/public_api.json`
+  - `managym/src/policy_input/{runtime_facts.rs, words.rs, coverage.rs, tests.rs}`
+  - `manabot/semantic/text_observation.py`, `tests/semantic/test_text_observation.py`
+  - `academy/ui/src/lib/types.ts`
+  - `managym/cards/data/otj.json`, `managym/cards/tests/cards/otj.rs`, `managym/cards/tests/cards/observability.rs`
+  - Printings, Scryfall fixture, Oracle rulings ledger: `managym/cards/src/printings/otj.tsv`, `managym/tests/fixtures/scryfall_cards/otj.jsonl`, `managym/tests/fixtures/oracle_rulings/otj.jsonl`, `managym/tests/fixtures/oracle_rulings/otj.none.txt`
+- **Card-batch handoff checks (final slice, all under locks for native commands):**
+  1. Format & cross-crate compile:
+     - `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`
+     - `cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets`
+  2. Rebuild native extension atomically (under locks):
+     - `uv run python scripts/build_managym_extension.py`
+  3. Refresh printings & Scryfall snapshot (quoting local bulk path):
+     - `uv run python scripts/cards/refresh_printings.py "/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"`
+     - `uv run python scripts/refresh_card_fixture.py --bulk "/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"`
+     - `uv run --no-project python scripts/rulings_census.py --set otj --dump-missing` -> populate all 107 ruling rows (22 cards in `otj.jsonl`, 6 zero-ruling cards in `otj.none.txt`)
+  4. Rust handoff checks (pre-build `--no-run`, then bounded `perl -e 'alarm 290; exec @ARGV' --` under locks):
+     - `cargo test -p managym-cards --test n_r otj::`
+     - `cargo test -p managym-cards --lib printings::`
+     - `cargo test -p managym-cards --test catalog`
+     - `cargo test -p managym-cards --test observability`
+     - `cargo test -p managym --test conformance_tests`
+     - `cargo test -p managym --test rules_tests oracle_rulings`
+     - `cargo test -p managym --test rules_tests mechanic_rulings -- --nocapture`
+     - `cargo test -p managym --test rules_tests cr_citations`
+     - `cargo test -p managym-engine --lib state_edit`
+     - `cargo test -p managym-engine --lib turn::`
+     - `cargo test -p managym --features python --lib policy_input::` (or `cargo check -p managym --features python` + Python `test_input_readings.py`)
+  5. Python & protocol handoff checks:
+     - `uv run --extra dev pytest tests/infra/test_check_scryfall.py tests/infra/test_card_coverage_audit.py -q`
+     - `uv run python scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv`
+     - `uv run --no-project python scripts/rulings_census.py --set otj`
+     - `uv run --no-project python scripts/judge_qa_census.py check`
+     - `uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q`
+     - `uv run --extra dev pytest tests/model/test_input_readings.py tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py -q`
+     - `uv run python scripts/public_api.py check` and `uv run --extra dev pytest tests/test_public_api_contract.py -q` (after `scripts/public_api.py record` if `PlayerObservation` gains an additive `0.4.x` field)
+     - `uv run --no-project python scripts/card_tests.py`
+
+## Authoritative Oracle rulings plan
+
+All 107 WotC rulings from Scryfall across the 28 assigned cards are in-scope (0 `out-of-scope`, 0 `needs`).
+
+- **Zero-ruling cards (`managym/tests/fixtures/oracle_rulings/otj.none.txt`, 6 cards):**
+  - `otj.jolene_plundering_pugilist`
+  - `otj.miriam_herd_whisperer`
+  - `otj.nezumi_linkbreaker`
+  - `otj.oasis_gardener`
+  - `otj.outcaster_greenblade`
+  - `otj.outlaw_medic`
+- **Shared OTJ rulings already in `otj.jsonl` (73 rows):**
+  - Plot (5 rulings × Irascible Wolverine, Lilah, Loan Shark, Longhorn Sharpshooter, Outlaw Stitcher; plus 2024-06-07 instant-plotted timing on Lilah), Crime (5 rulings × Kaervek, Lazav, Marauding Sphinx, Marchesa, Nimble Brigand, Omenport Vigilante), Outlaw (3 rulings × Laughing Jasper Flint, Mine Raider), Saddle (6 rulings × Ornery Tumblewagg), Double +1/+1 counters (1 × Ornery Tumblewagg), Token-copy X/copy-of-copy/ETB (3 × Kambal), Free-cast alt/add costs (1 × Kellan). Reuse exact `summary` strings from `otj.jsonl` and link each card's own witness test (or verified shared witness when identical).
+- **Novel rulings to witness in `managym/cards/tests/cards/otj.rs` (34 rows):**
+  1. `otj.irascible_wolverine` (`194c79dcbdf3`): pay costs & follow normal timing for exiled card (land only in main phase, empty stack).
+  2. `otj.iron_fist_pulverizer` (`391ccf8fe183`): prior spells this turn (incl. Pulverizer itself) count toward 2nd spell.
+  3. `otj.jem_lightfoote_sky_explorer` (`714496cdddbd`): intervening-if checks both at end step start and on resolution (instant cast from hand in response stops draw).
+  4. `otj.kaervek_the_punisher` (`eec4cee2f7d5`, `12b30d901a21`, `762365f27413`, `aa0357b92f32`): cast during resolution only; `{X}` chosen normally when paying cost; declining lets copy cease to exist at SBA; created in and cast from exile so Aven Interrupter's `{2}` tax applies.
+  5. `otj.kambal_profiteering_mayor` (`d53635b3aa73`): copies original token characteristics only (not tapped state, counters, attachments, or non-copy buffs).
+  6. `otj.kellan_the_kid` (`d2016bf9f3c6`, `95291244de9b`, `94476d9912f3`, `f8fa010d2fa9`, `137de722c94b`): split card (`Cease // Desist`) ignores uncast half for MV; `{X}` spell uses announced X for MV; permanent spell = artifact/battle/creature/enchantment/planeswalker; free cast forces X=0; putting land doesn't count as land play.
+  7. `otj.kraum_violent_cacophony` (`cdfac963d474`): prior spells this turn (incl. Kraum itself) count toward 2nd spell.
+  8. `otj.laughing_jasper_flint` (`7034546a4cbe`, `b8b7ed28102e`, `b28a2c999b21`): Mercenary static applies as opponent-owned creature enters under your control; X determined at resolution; exiled spells follow normal costs & timing (creature in main phase only).
+  9. `otj.lazav_familiar_stranger` (`8139a9363944`, `deb7437a1fa7`, `58f942362970`): copies printed card only; keeps prior counters & continuous effects; becoming a copy triggers neither ETB nor LTB.
+  10. `otj.lilah_undefeated_slickshot` (`f0a82d66c79b`, `0abef3c02bdb`): spell has normal effects first and self-exiling spell is NOT plotted; countered/fizzled spell is NOT exiled/plotted.
+  11. `otj.loan_shark` (`4f774beae5c0`): counts all spells cast this turn incl. itself, countered spells, and spells still on stack.
+  12. `otj.magebane_lizard` (`2d1e7d9c7d2c`, `5f5ab139a89a`): counts noncreature spells cast before entering; resolves before triggering spell even if countered.
+  13. `otj.malcolm_the_eyes` (`0fee1f3c9428`): prior spells this turn (incl. Malcolm itself) count toward 2nd spell.
+  14. `otj.marchesa_dealer_of_death` (`d49d599764bc`): with only 1 card in library, puts it into hand.
+  15. `otj.nimble_brigand` (`14e8f4a14cb9`): committing a crime after already blocked doesn't make it unblocked.
+  16. `otj.obeka_splitter_of_seconds` (`8f2e04820980`, `d0264c7e28f1`, `14e51d2e3162`, `0d69d0643b8f`, `6c32913345d4`): additional beginning phases with untap & draw skipped; occur after `EndOfCombat`; upkeep triggers fire on each; normal next phase (`PostcombatMain`) follows; LIFO ordering with an additional combat phase added later in End of Combat.
+  17. `otj.outlaw_stitcher` (`f4fc2c4286f7`): counts all spells cast this turn except the first, incl. itself, countered spells, and spells on stack.
+
+## Stress shapes (for `card-perf`)
+
+1. **`otj-kambal-batch`** — **Kambal, Profiteering Mayor**, step: `resolve-batch` (simultaneous opponent token creation). Growth axis: `N` opponent tokens entering at once (e.g. `Dread Summons` / token maker creating `N` tokens) -> Kambal remembers all `N`, reads `N` copiable values, creates `N` tapped token copies in one simultaneous batch, triggers its own second ability, and rebuilds layers.
+2. **`otj-jasper-exile`** — **Laughing Jasper Flint**, step: `priority-actions` (main phase priority after upkeep trigger). Growth axis: `N` outlaws -> `N` opponent spells exiled with `PlayGrant` (`ManaSpending::AnyType`) -> priority offer enumeration and mana-payment solving over `N` castable any-type-mana spells from exile.
+3. **`otj-kellan-hand`** — **Kellan, the Kid**, step: `resolve-trigger` / `CastDuringResolution`. Growth axis: `N` permanent cards (with varying MVs and X/split faces) in hand when casting a spell from exile -> candidate filtering and offer construction inside `CastDuringResolution`.
+4. **`otj-lazav-graveyards`** — **Lazav, Familiar Stranger**, step: `resolve-trigger` / `SelectCards`. Growth axis: `N` total cards across both graveyards -> untargeted `SelectCards` candidate enumeration over `Each { zones: [Graveyard] }`.
+5. **`otj-obeka-phases`** — **Obeka, Splitter of Seconds**, step: `observe` / `advance-step`. Growth axis: `N` pending additional upkeep-only beginning phases (and interleaved extra combats) in `TurnState.additional_phases` -> `ScheduleView`, `PolicyInput` runtime facts, and `Observation` projection cost per decision.
+
+## Handoff results
+
+_(To be filled by `card-implement` with tested commit and exact matched check counts.)_
