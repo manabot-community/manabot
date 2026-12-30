@@ -5479,6 +5479,23 @@ impl Game {
             return Vec::new();
         }
         let pending_obligations = self.payment_obligations_for(player, base);
+        // Any independent producer in the full allocation can go first.
+        // Keep the normal offer loop for ordering and automatic tap policy.
+        let funded = match self.state.suspended_decision.as_ref().map(|s| &s.decision) {
+            Some(Decision::ManaUpfront { activation, .. })
+                if self.pending_choice.is_some()
+                    && base
+                        .coupled
+                        .as_ref()
+                        .is_some_and(|c| c.mana_abilities_open(&pending_obligations)) =>
+            {
+                activation.announced_x.is_some_and(|x| {
+                    self.fixed_mana_x_range(player, base)
+                        .is_some_and(|range| range.contains(&usize::from(x)))
+                })
+            }
+            _ => false,
+        };
         let multiple = active_sources.next().is_some();
         let rules_reps = base
             .coupled
@@ -5496,8 +5513,10 @@ impl Game {
         let dedup = multiple && (base.coupled.is_none() || rules_reps.is_some() || transitions);
         let pool = self.pooled_mana(player);
         let check_ability = |source_index, pos| {
-            base.problem(&pool, &pending_obligations)
-                .activation_is_legal(source_index, pos)
+            funded
+                || base
+                    .problem(&pool, &pending_obligations)
+                    .activation_is_legal(source_index, pos)
         };
         let mut cache = dedup.then(|| SourceClassCache::new(base, &pending_obligations, &[]));
         let mut actions = Vec::new();
@@ -8230,7 +8249,6 @@ impl Game {
         if model.coupled.as_ref().is_some_and(|c| c.hand.is_some())
             || caller.decisions().nth(1).is_some()
             || self.is_game_over()
-            || activation.mana_cost.mana_value != 0
             || !activation.tap_source
             || activation.tap_cost.is_some()
             || activation.exert_source
@@ -8251,6 +8269,21 @@ impl Game {
             .view(*permanent)
             .activated_abilities
             .get(*ability_index)?;
+        // After announcement only the original, entirely unpaid {X}
+        // can still be refunded unit for unit.
+        let symbols = match activation.announced_x {
+            Some(x)
+                if ability.mana_cost.x == 1
+                    && ability.mana_cost.mana_value == 0
+                    && activation.mana_cost.x == 0
+                    && activation.mana_cost.generic() == x
+                    && activation.mana_cost.mana_value == x =>
+            {
+                1
+            }
+            None if activation.mana_cost.mana_value == 0 => activation.mana_cost.x,
+            _ => return None,
+        };
         if board.arithmetic.stateful_tap()
             || board.arithmetic.sensitive_tap()
             || board.arithmetic.flags.has(PaymentMask::MANA_MULTIPLIERS)
@@ -8285,7 +8318,7 @@ impl Game {
             };
             let coupled = model.coupled.as_ref()?;
             if payer != player
-                || activation.mana_cost.x != 1
+                || symbols != 1
                 || coupled.has_auxiliary_costs_or_sources()
                 || board
                     .arithmetic
@@ -8343,6 +8376,9 @@ impl Game {
                 return None;
             }
             let uses = model.uses(resources.get_or_insert_with(|| model.resources()), index, 0);
+            if activation.announced_x.is_some() && uses == 0 {
+                return None;
+            }
             if let Some((_, reproducible, index)) = &mut enclosing {
                 if !producer.outputs.iter().all(reproducible) {
                     return None;
@@ -8371,7 +8407,7 @@ impl Game {
         }
         // As in mana_x_cost, the entire fee must fit in a u8.
         let budget = units.min(usize::from(u8::MAX)) as u8;
-        let max = budget.checked_div(activation.mana_cost.x)?;
+        let max = budget.checked_div(symbols)?;
         Some(usize::from(ability.x_min)..=usize::from(max))
     }
 

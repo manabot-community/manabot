@@ -3795,6 +3795,31 @@ fn rockets_can_refund_every_prism_charge_during_a_cast() {
     assert_eq!(game.payment_cache.borrow().coupled.searches, before);
     assert!(game.can_announce_mana_x(player, 5));
     assert!(!game.can_announce_mana_x(player, 6));
+
+    // Removing a charge doesn't require tapping the Prism. Even when
+    // every charge is needed, either producer can be used first.
+    assert!(game.tap_permanent(prism, false, None));
+    let other = game
+        .scenario_force_battlefield(player, "Pentad Prism", true)
+        .unwrap();
+    game.state.change_counters(other, CounterKind::Charge, 1);
+    game.state.change_counters(prism, CounterKind::Charge, -1);
+    for x in [0, 5] {
+        let mut fork = game.fork_unobserved();
+        fork.apply_mana_upfront_x(x).unwrap();
+        let before = fork.payment_cache.borrow().coupled.searches;
+        assert_eq!(
+            fork.mana_ability_actions(player, true),
+            [prism, other].map(|permanent| Action::ActivateAbility {
+                player,
+                permanent,
+                ability_index: 0
+            })
+        );
+        assert_eq!(fork.payment_cache.borrow().coupled.searches, before);
+        fork.state.change_counters(prism, CounterKind::Charge, -1);
+        assert!(fork.mana_ability_actions(player, true).is_empty());
+    }
     game.state.change_counters(prism, CounterKind::Charge, -1);
     assert!(game.mana_x_actions(player).is_empty());
 }
