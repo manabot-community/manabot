@@ -4783,6 +4783,51 @@ mod ruling_witnesses {
             .is_empty());
     }
 
+    /// Volatile Fault's Treasure does not depend on the land being destroyed.
+    #[test]
+    fn volatile_fault_still_makes_a_treasure_for_an_indestructible_land() {
+        use crate::support::play::{activate, resolve_everything};
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&["Volatile Fault", "Silverbluff Bridge"]);
+        let fault = s.force_permanent_on_battlefield(0, "Volatile Fault");
+        let bridge = s.force_permanent_on_battlefield(1, "Silverbluff Bridge");
+        activate(&mut s, fault, 0);
+        assert!(s.choose_target(Target::Permanent(bridge)));
+        resolve_everything(&mut s);
+        assert!(s.game().state.permanents[bridge].is_some());
+        assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    }
+
+    /// Doubling power is +X/+0 with X taken as the ability resolves.
+    #[test]
+    fn the_skullspore_nexus_doubles_power_with_a_plus_x_plus_zero_bonus() {
+        use crate::support::play::{activate, resolve_everything};
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&["The Skullspore Nexus", "Gray Ogre"]);
+        let nexus = s.force_permanent_on_battlefield(0, "The Skullspore Nexus");
+        crate::support::game::clear_summoning_sickness(&mut s, nexus);
+        let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        let (power, toughness) = s.game().characteristics(ogre).pt();
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, nexus, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_everything(&mut s);
+        assert_eq!(s.game().characteristics(ogre).pt(), (power * 2, toughness));
+    }
+
+    /// Discarding a hand is a legal cost with zero cards in hand.
+    #[test]
+    fn tarrians_journal_can_transform_with_an_empty_hand() {
+        use crate::support::play::{activate, resolve_everything};
+        let mut s = five_color_setup(&["Tarrian's Journal"]);
+        let journal = s.force_permanent_on_battlefield(0, "Tarrian's Journal");
+        crate::support::game::clear_summoning_sickness(&mut s, journal);
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, journal, 1);
+        resolve_everything(&mut s);
+        let _ = crate::support::inspect::permanent_named(&s, "The Tomb of Aclazotz");
+    }
+
     /// A counterspell may target a spell that can't be countered; the spell survives.
     #[test]
     fn chimil_makes_its_controllers_spells_survive_a_counterspell() {
