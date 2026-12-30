@@ -289,3 +289,7 @@ Boards that can grow copies, choices, or solver work (for `card-perf`):
 ## Pass 5 (card-implement) status
 - Done: `CounterKind::Unlock` appended (permanent.rs; ALL len 90); `cargo check -p managym-engine` clean. Commit "Add the unlock counter kind for Cryptex".
 - Next: Cryptex engine work per Pass 2 recon map (state/card.rs mana_collect_evidence + has_graveyard_exile_cost widening; decision.rs ManaUpfrontActivation.collect_evidence omit-zero; mana.rs ManaActivation/Obligation/EvidenceBudget/pay_mana_upfront ~9148-9163; problem.rs:393; matcher.rs:193,275,753; coupled.rs:630). Do it in one fresh window, then `--test m mkm::cryptex_` and `flow::mana::`.
+
+## Pass 6 (card-implement) status
+- Committed: card.rs `mana_collect_evidence` + widened `has_graveyard_exile_cost` + mana_parts admits it (engine check clean; no card uses it yet, so solver/payment not yet wired).
+- Next: decision.rs `collect_evidence` field (ManaUpfrontActivation::new), then mana.rs EvidenceBudget/Obligation/pay_mana_upfront, problem.rs/matcher.rs/coupled.rs, Cryptex def + tests.
