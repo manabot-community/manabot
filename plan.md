@@ -423,5 +423,8 @@ Appended Twists (3 tested via sentinel_and_map existing tests) and Everflowing d
 ## Slice 5 pass 14 (done)
 Mapped 2 Craft rulings (c39fcd8dc230, 3165504a7b23) to existing the_enigma_jewel tests; ~47 left. Still no new witnesses; need real `mod ruling_witnesses` tests (Craft copy/X/targets, Zoetic Glyph, Tarrian's Journal, Skullspore, Everflowing, Spelunking, Volatile Fault, Matzalantli, Growing Rites in xln.rs), then `cargo test -p managym-cards --test h_l` and the four checks.
 
+## Slice 5 pass 17 (done)
+Added Grasping Shadows keeps-dread-counters witness (43 LCI rulings left; fmt clean after `cargo fmt --all`). Remaining targets as in pass 16 minus Grasping (1 left: attacks-alone removal).
+
 ## Slice 5 pass 16 (done)
 Added Song (library<2) and Zoetic Glyph (already-creature 5/4) witnesses in `ruling_witnesses`; mapped Matzalantli transform-keeps-tapped. 44 LCI rulings left. Tip: `put_onto_battlefield` of 0/0 Walking Ballista dies; use Juggernaut. Remaining: Craft copy/X/target (Enigma Jewel), Zoetic fizzle/retain types, Tarrian's Journal (4), Skullspore (3), Everflowing (5), Spelunking (2), Volatile Fault (2), Core mana ability, Belligerent, Calendar, Poetic, Brass (2), Grasping (2), Chimil, Growing Rites (3, xln.rs). Then oracle_rulings/state_edit/mechanic_rulings/cr_citations checks.
