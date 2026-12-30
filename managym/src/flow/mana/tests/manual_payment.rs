@@ -1248,6 +1248,52 @@ fn fixed_taps_follow_printed_and_temporary_activation_restrictions() {
 }
 
 #[test]
+fn feasibility_keeps_conditional_production_and_restricted_alternatives() {
+    use crate::flow::mana::coupled::feasibility_mana_outputs;
+    use crate::state::{card::TriggeredManaOutput, mana::ManaRestriction};
+
+    let player = PlayerId(0);
+    let mut game = payment_game(490, [("Forest", 39), ("Heartbeat of Spring", 1)]);
+    game.keep_opening_hands();
+    let land = game
+        .scenario_force_battlefield(player, "Forest", true)
+        .unwrap();
+    let heartbeat = game
+        .scenario_force_battlefield(player, "Heartbeat of Spring", true)
+        .unwrap();
+    let object = game.permanent_object(heartbeat).unwrap();
+    let modes = |game: &Game, pool: &str, choices: &[Mana]| {
+        feasibility_mana_outputs(
+            game,
+            player,
+            choices,
+            &Mana::parse(pool),
+            &[Obligation::mana(ManaCost::parse("2R"))],
+            &ManaProduction::Output {
+                source: game.permanent_object(land),
+                tapped: Some(game.tapped_for_mana(player, land)),
+                then: Vec::new(),
+            },
+        )
+    };
+    let choices = ["W", "U", "R"].map(Mana::parse);
+    assert_eq!(modes(&game, "", &choices), [2]);
+    assert_eq!(modes(&game, "RR", &choices), [0]);
+    let restricted = Mana::restricted_to(ManaRestriction::CannotPayGeneric, Mana::parse("R").mana);
+    assert_eq!(modes(&game, "", &[Mana::parse("W"), restricted]), [1, 0]);
+    assert_eq!(
+        modes(&game, "", &[Mana::parse("WW"), Mana::parse("R")]),
+        [1, 0]
+    );
+
+    game.state[object].triggered_mana_abilities[0].output = TriggeredManaOutput::FixedIfProduced {
+        produced: Color::Blue,
+        mana: Mana::parse("GG"),
+    };
+    assert_eq!(modes(&game, "", &choices), [2, 1]);
+}
+
+#[test]
 fn fixed_bonuses_check_original_production_and_merge_saturated_choices() {
     use crate::state::card::TriggeredManaOutput::{Fixed, FixedIfProduced, OneProducedType};
 

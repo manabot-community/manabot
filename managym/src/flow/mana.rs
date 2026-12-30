@@ -8037,6 +8037,8 @@ impl Game {
                     })
                     .collect()
             }
+        } else if let Some(payment) = &model.coupled {
+            payment.choice_modes(&model, choices)
         } else {
             (0..choices.len())
                 .filter(|&mode| self.mana_choice_payable(player, &model, choices, mode))
