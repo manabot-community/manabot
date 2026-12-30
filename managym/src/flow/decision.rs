@@ -3992,7 +3992,7 @@ impl Game {
                     {
                         // CR 701.44a: explore completes after its reveal and
                         // moves, so triggers see the card it revealed (CR 701.44d).
-                        let revealed = self.library_top_card(controller);
+                        let revealed = self.state.zones.top(ZoneType::Library, controller);
                         frame.complete_with_event(GameEvent::Explored {
                             explorer,
                             controller,

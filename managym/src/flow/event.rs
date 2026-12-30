@@ -639,7 +639,7 @@ pub enum GameEvent {
     Explored {
         explorer: ObjectId,
         controller: PlayerId,
-        revealed: Option<crate::state::game_object::CardId>,
+        revealed: Option<ObjectId>,
     },
     /// A permanent became monstrous (CR 701.37a); `amount` is the monstrosity
     /// number it became monstrous with (CR 701.37c).

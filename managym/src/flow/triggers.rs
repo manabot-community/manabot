@@ -5596,9 +5596,9 @@ impl Game {
             ) => {
                 // CR 701.44d: the card as it was revealed, even after it moved.
                 let revealed_matches = revealed.as_ref().is_none_or(|predicate| {
-                    card.is_some_and(|card| {
-                        self.object_matches_predicate(
-                            self.state.object_of(card),
+                    card.is_some_and(|object| {
+                        self.recorded_object_matches_predicate(
+                            object,
                             predicate,
                             Asker::Source(source_object),
                         )

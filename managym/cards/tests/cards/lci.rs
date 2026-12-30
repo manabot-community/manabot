@@ -8479,7 +8479,7 @@ mod lci_explore_triggers {
         cards::answer_explore,
         game::{five_color_setup, move_card, pin_top},
         inspect::{counters_of, library_card, now, permanent_of, tapped, zone_of},
-        play::{choose_mode, pass_until, select_card, settle},
+        play::{pass_until, select_card, settle},
     };
     use managym::{
         agent::action::ActionSpaceKind,
@@ -8529,8 +8529,6 @@ mod lci_explore_triggers {
         );
         let (diver, nicanzil) = (ids[0], ids[1]);
         assert_eq!(power(&s, diver), 2);
-        pass_until(&mut s, ActionSpaceKind::Modal);
-        choose_mode(&mut s, 0);
         pass_until(&mut s, ActionSpaceKind::LookAndSelect);
         select_card(&mut s, revealed);
         settle(&mut s);
@@ -8539,6 +8537,23 @@ mod lci_explore_triggers {
         assert!(tapped(&s, land));
         assert_eq!(counters_of(&s, nicanzil, CounterKind::PlusOnePlusOne), 0);
         assert_eq!(counters_of(&s, axejaw, CounterKind::PlusOnePlusOne), 0);
+    }
+
+    /// Nicanzil's one optional choice is the land pick itself: declining it
+    /// leaves the explored land in hand (CR 701.44a).
+    #[test]
+    fn declining_nicanzils_land_pick_keeps_the_land_in_hand() {
+        let (mut s, _, _, revealed) = axejaw_explores(&["Nicanzil, Current Conductor"], "Forest");
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let decline = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, managym::agent::action::Action::Decline { .. }))
+            .expect("the land pick is optional");
+        s.step_action(decline);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, revealed)), Some(ZoneType::Hand));
     }
 
     /// A nonland explore: Nicanzil takes a counter and offers no land.

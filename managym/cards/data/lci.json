@@ -4027,17 +4027,12 @@
           },
           "program": [
             {
-              "effect": "May",
+              "effect": "SelectCards",
+              "from": {"Zone": "Hand"},
+              "predicate": {"card_type": "Land"},
+              "max": 1,
               "effects": [
-                {
-                  "effect": "SelectCards",
-                  "from": {"Zone": "Hand"},
-                  "predicate": {"card_type": "Land"},
-                  "max": 1,
-                  "effects": [
-                    {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true}
-                  ]
-                }
+                {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true}
               ]
             }
           ]
@@ -4319,6 +4314,24 @@
     "abilities": [
       {
         "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"card_type": "Instant"},
+            "cast_from": "Hand"
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "Triggering",
+              "modification": {"AddKeywords": ["rebound"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
           "condition": {"when": "Dies", "subject": "This"},
           "program": [
             {
@@ -4332,13 +4345,6 @@
             }
           ]
         }
-      }
-    ],
-    "statics": [
-      {
-        "static": "KeywordGrant",
-        "scope": {"SpellsYouControl": {"card_types_any": ["Instant"]}},
-        "keywords": ["rebound"]
       }
     ],
     "text_box": "Flying\nWhenever you cast an instant spell from your hand, it gains rebound. (Exile it as it resolves. At the beginning of your next upkeep, you may cast it from exile without paying its mana cost.)\nWhen Ojer Pakpatiq dies, return it to the battlefield tapped and transformed under its owner's control with three time counters on it.",
