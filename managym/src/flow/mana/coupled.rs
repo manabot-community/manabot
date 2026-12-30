@@ -730,17 +730,23 @@ struct CoupledSearch<'a, 'game> {
     failed: CoupledMemoTable,
 }
 
-impl<V: Copy, K: Copy + Eq> SourceClassCache<'_, V, K> {
+impl ManaSource {
     /// On a fork the next step can change a land's type or restore a suppressed
     /// static. Entry turn, summoning sickness and static timestamps still matter.
-    pub(super) fn transition(&mut self, game: &Game, index: usize, key: K) -> Option<V> {
-        self.get_matching(index, key, |other, source| {
-            let a = game.live_permanent(other.permanent);
-            let b = game.live_permanent(source.permanent);
-            let turn = game.state.turn.turn_number;
-            a.without_continuous_control == b.without_continuous_control
-                && a.entered_this_turn(turn) == b.entered_this_turn(turn)
-                && game.copiable_printed(source.object).statics.is_empty()
+    pub(super) fn same_transition_state(&self, game: &Game, other: &Self) -> bool {
+        let a = game.live_permanent(other.permanent);
+        let b = game.live_permanent(self.permanent);
+        let turn = game.state.turn.turn_number;
+        a.without_continuous_control == b.without_continuous_control
+            && a.entered_this_turn(turn) == b.entered_this_turn(turn)
+            && game.copiable_printed(self.object).statics.is_empty()
+    }
+}
+
+impl<V: Copy, K: Copy + Eq> SourceClassCache<'_, V, K> {
+    fn transition(&mut self, game: &Game, index: usize, key: K) -> Option<V> {
+        self.get_matching(index, key, |_, other, source| {
+            source.same_transition_state(game, other)
                 && game.interchangeable_permanents(other.permanent, source.permanent)
         })
     }
@@ -1284,7 +1290,14 @@ impl CoupledSearch<'_, '_> {
                     // Try missing colors before activating more sources. Witnesses
                     // must keep the printed output order.
                     let modes = if self.mode == SearchMode::Feasibility {
-                        feasibility_mana_outputs(game, player, choices, pool, obligations)
+                        feasibility_mana_outputs(
+                            game,
+                            player,
+                            choices,
+                            pool,
+                            obligations,
+                            production,
+                        )
                     } else {
                         (0..choices.len()).collect()
                     };
@@ -2120,15 +2133,187 @@ impl CoupledSearch<'_, '_> {
     }
 }
 
+/// Colors that can change feasibility through a cost or a production trigger.
+/// Only the search may discard dominated modes. A menu can share the answer
+/// for equivalent modes, but the chosen color still reaches the real pool.
+struct OutputDemand {
+    raw_colors: u8,
+    credited_colors: u8,
+    purposes: Vec<SpendingContext>,
+}
+
+impl OutputDemand {
+    fn read(
+        game: &Game,
+        player: PlayerId,
+        pool: &Mana,
+        obligations: &[Obligation],
+        production: &ManaProduction,
+    ) -> Option<Self> {
+        let ManaProduction::Output { then, tapped, .. } = production else {
+            return None;
+        };
+        if !then.is_empty() {
+            return None;
+        }
+        game.with_layer_board(|board| {
+            let profile = board.arithmetic;
+            if profile.reads.facts.has(FactMask::MANA)
+                || profile.flags.has(PaymentMask::DYNAMIC_WRITES_NON_PT)
+            {
+                return None;
+            }
+            let mut demand = Self {
+                raw_colors: 0,
+                credited_colors: 0,
+                purposes: Vec::new(),
+            };
+            let mut owed = [0u32; 5];
+            let mut can_credit_pool = true;
+            for obligation in obligations {
+                let cost = match obligation {
+                    Obligation::Pay { cost, .. } => cost,
+                    Obligation::Helped(helped) => &helped.cost,
+                    _ => return None,
+                };
+                demand.record(cost);
+                can_credit_pool &= cost.hybrid.is_empty()
+                    && cost.monocolored_hybrid().is_empty()
+                    && cost.phyrexian == [0; 5];
+                for (total, count) in owed.iter_mut().zip(cost.cost) {
+                    *total += u32::from(count);
+                }
+            }
+            for permanent in game.iter_battlefield_permanents(player) {
+                let object = game.live_permanent(permanent).object;
+                for ability in board
+                    .view(permanent)
+                    .activated_abilities
+                    .iter()
+                    .map(|effective| &**effective)
+                    .chain(&game.state[object].activated_abilities)
+                {
+                    if (ability.mana_cost.mana_value > 0
+                        || ability.mana_cost.x > 0
+                        || !ability.cost_modifications.is_empty())
+                        && ability.is_mana_ability()
+                    {
+                        can_credit_pool = false;
+                        demand.record(&ability.mana_cost);
+                    }
+                }
+            }
+            // An activation fee could consume a color before the final spend.
+            // Restricted output may pay a colored pip and free pooled mana
+            // for a generic pip or a different purpose (CR 106.6).
+            demand.credited_colors = demand.raw_colors;
+            if can_credit_pool {
+                for (i, available) in pool.unrestricted_colors().into_iter().take(5).enumerate() {
+                    if u32::from(available) >= owed[i] {
+                        demand.credited_colors &= !(1 << i);
+                    }
+                }
+            }
+            if let Some(tap) = tapped.as_ref().filter(|tap| !tap.matched.is_empty()) {
+                for trigger in game.matching_mana_triggers(board, player, tap) {
+                    if let TriggeredManaOutput::FixedIfProduced { produced, .. } =
+                        trigger.output.as_ref()
+                    {
+                        demand.raw_colors |= produced.bit();
+                        demand.credited_colors |= produced.bit();
+                    }
+                }
+            }
+            Some(demand)
+        })
+    }
+
+    fn record(&mut self, cost: &ManaCost) {
+        self.raw_colors |= cost.color_bits();
+        if !self.purposes.contains(&cost.purpose) {
+            self.purposes.push(cost.purpose.clone());
+        }
+    }
+
+    // Single-type production also keeps OneProducedType bonuses equivalent.
+    fn ordinary(&self, choice: &Mana) -> Option<(bool, u8)> {
+        if !choice.classes().is_empty() || choice.mana[5] != 0 {
+            return None;
+        }
+        let mut colors = choice.mana.iter().enumerate().filter(|(_, n)| **n != 0);
+        let (i, &amount) = colors.next()?;
+        colors
+            .next()
+            .is_none()
+            .then_some((self.credited_colors & (1 << i) != 0, amount))
+    }
+
+    fn dominant_amount(&self, choices: &[Mana]) -> u8 {
+        choices
+            .iter()
+            .filter_map(|choice| match self.ordinary(choice) {
+                Some((true, amount)) => Some(amount),
+                _ => None,
+            })
+            .max()
+            .unwrap_or_default()
+    }
+}
+
+impl CoupledPayment<'_> {
+    fn choice_demand(&self, model: &PaymentModel) -> Option<OutputDemand> {
+        let Decision::ManaChoice { production, .. } =
+            &self.game.state.suspended_decision.as_ref()?.decision
+        else {
+            return None;
+        };
+        OutputDemand::read(
+            self.game,
+            self.player,
+            self.game.state.players[self.player.0].mana_pool.mana(),
+            &self.game.payment_obligations_for(self.player, model),
+            production,
+        )
+    }
+
+    #[cold]
+    #[inline(never)]
+    pub(super) fn choice_modes(&self, model: &PaymentModel, choices: &[Mana]) -> Vec<usize> {
+        let demand = self.choice_demand(model);
+        let mut cached = None;
+        (0..choices.len())
+            .filter(|&mode| {
+                let payable = || {
+                    self.game
+                        .mana_choice_payable(self.player, model, choices, mode)
+                };
+                let Some((false, amount)) =
+                    demand.as_ref().and_then(|d| d.ordinary(&choices[mode]))
+                else {
+                    return payable();
+                };
+                if let Some((_, answer)) = cached.filter(|(n, _)| *n == amount) {
+                    debug_assert_eq!(answer, payable());
+                    return answer;
+                }
+                let answer = payable();
+                cached = Some((amount, answer));
+                answer
+            })
+            .collect()
+    }
+}
+
 /// Order output modes for feasibility (missing required colors first) and
 /// collapse choices that differ only in undemanded colors or unspendable
 /// restricted classes when no payment rule reads the mana pool.
-fn feasibility_mana_outputs(
+pub(super) fn feasibility_mana_outputs(
     game: &Game,
     player: PlayerId,
     choices: &[Mana],
     pool: &Mana,
     obligations: &[Obligation],
+    production: &ManaProduction,
 ) -> Vec<usize> {
     let preferred = preferred_mana_output(choices, pool, obligations);
     let ordered = preferred
@@ -2137,65 +2322,15 @@ fn feasibility_mana_outputs(
     if choices.len() <= 1 {
         return ordered.collect();
     }
-    let profile = game.with_layer_board(|board| board.arithmetic);
-    if profile.reads.facts.has(FactMask::MANA)
-        || profile.flags.has(PaymentMask::DYNAMIC_WRITES_NON_PT)
-    {
+    let Some(demand) = OutputDemand::read(game, player, pool, obligations, production) else {
         return ordered.collect();
-    }
-    let mut demanded = [false; 5];
-    let mut purposes: Vec<SpendingContext> = Vec::new();
-    let mut record = |cost: &ManaCost| {
-        for (slot, &count) in demanded.iter_mut().zip(&cost.cost[..5]) {
-            if count > 0 {
-                *slot = true;
-            }
-        }
-        for (slot, &count) in demanded.iter_mut().zip(&cost.phyrexian) {
-            if count > 0 {
-                *slot = true;
-            }
-        }
-        for &[a, b] in &cost.hybrid {
-            for color in [a, b] {
-                let idx = color as usize;
-                if idx < 5 {
-                    demanded[idx] = true;
-                }
-            }
-        }
-        if !purposes.contains(&cost.purpose) {
-            purposes.push(cost.purpose.clone());
-        }
     };
-    for obligation in obligations {
-        match obligation {
-            Obligation::Pay { cost, .. } => record(cost),
-            Obligation::Helped(helped) => record(&helped.cost),
-            _ => {}
-        }
-    }
-    game.with_layer_board(|board| {
-        for permanent in game.iter_battlefield_permanents(player) {
-            let object = game.live_permanent(permanent).object;
-            for ability in board
-                .view(permanent)
-                .activated_abilities
-                .iter()
-                .map(|effective| &**effective)
-                .chain(&game.state[object].activated_abilities)
-            {
-                if ability.is_mana_ability() && ability.mana_cost.mana_value > 0 {
-                    record(&ability.mana_cost);
-                }
-            }
-        }
-    });
-    let canonical = |amounts: &[u8; 6]| -> ([u8; 5], u16, u8) {
+    let dominant = demand.dominant_amount(choices);
+    let canonical = |amounts: &[u8; 6], colors: u8| -> ([u8; 5], u16, u8) {
         let mut kept = [0u8; 5];
         let mut other = 0u16;
         for i in 0..5 {
-            if demanded[i] {
+            if colors & (1 << i) != 0 {
                 kept[i] = amounts[i];
             } else {
                 other += u16::from(amounts[i]);
@@ -2207,15 +2342,18 @@ fn feasibility_mana_outputs(
     ordered
         .filter(|&mode| {
             let choice = &choices[mode];
+            if matches!(demand.ordinary(choice), Some((false, n)) if n <= dominant) {
+                return false;
+            }
             let classes: Vec<_> = choice
                 .classes()
                 .iter()
                 .filter(|(class, amounts)| {
-                    *amounts != [0; 6] && purposes.iter().any(|p| class.allows(p))
+                    *amounts != [0; 6] && demand.purposes.iter().any(|p| class.allows(p))
                 })
-                .map(|(class, amounts)| (class.clone(), canonical(amounts)))
+                .map(|(class, amounts)| (class.clone(), canonical(amounts, demand.raw_colors)))
                 .collect();
-            seen.insert((canonical(&choice.mana), classes))
+            seen.insert((canonical(&choice.mana, demand.credited_colors), classes))
         })
         .collect()
 }
