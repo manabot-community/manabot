@@ -428,3 +428,6 @@ Added Grasping Shadows keeps-dread-counters witness (43 LCI rulings left; fmt cl
 
 ## Slice 5 pass 16 (done)
 Added Song (library<2) and Zoetic Glyph (already-creature 5/4) witnesses in `ruling_witnesses`; mapped Matzalantli transform-keeps-tapped. 44 LCI rulings left. Tip: `put_onto_battlefield` of 0/0 Walking Ballista dies; use Juggernaut. Remaining: Craft copy/X/target (Enigma Jewel), Zoetic fizzle/retain types, Tarrian's Journal (4), Skullspore (3), Everflowing (5), Spelunking (2), Volatile Fault (2), Core mana ability, Belligerent, Calendar, Poetic, Brass (2), Grasping (2), Chimil, Growing Rites (3, xln.rs). Then oracle_rulings/state_edit/mechanic_rulings/cr_citations checks.
+
+## Slice 5 pass 18
+Added poetic_ingenuity_resolves_before_the_spell_that_caused_it; mapped Brass's discard-zero to existing enchantments_and_flips test. Census 41 missing. Next: Volatile Fault, Calendar, Skullspore, Tarrian's Journal, Everflowing Well, Spelunking, Enigma Jewel, Zoetic Glyph, Growing Rites (xln.rs). Full h_l/oracle_rulings/state_edit/mechanic_rulings/cr_citations checks still not run.
