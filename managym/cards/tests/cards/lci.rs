@@ -5558,6 +5558,41 @@ mod ruling_witnesses {
         assert!(!castable_with_pool(&mut s, "4GG", nexus));
     }
 
+    /// Ruling 2023-11-10 (CR 601.2f, 601.2g): the cost is fixed before mana
+    /// abilities run. Juggernaut (power 5) makes Nexus cost {1}{G}{G}; sacrificing
+    /// it to Krark-Clan Ironworks while paying leaves the cost at {1}{G}{G}.
+    #[test]
+    fn the_skullspore_nexus_cost_stays_fixed_while_a_mana_ability_changes_power() {
+        use crate::support::{
+            game::{five_color_unfunded_setup, move_to_hand},
+            inspect::{card_of, permanent_named, zone_of},
+            play::{activate, cast_card, select_card},
+        };
+        let mut s = five_color_unfunded_setup(&[
+            "The Skullspore Nexus",
+            "Krark-Clan Ironworks",
+            "Juggernaut",
+        ]);
+        for name in ["Krark-Clan Ironworks", "Juggernaut"] {
+            put_onto_battlefield(&mut s, 0, name);
+        }
+        let ironworks = permanent_named(&s, "Krark-Clan Ironworks");
+        let juggernaut = card_of(&s, permanent_named(&s, "Juggernaut"));
+        let nexus = move_to_hand(&mut s, "The Skullspore Nexus");
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+        s.set_player_mana_pool(0, "GG");
+        cast_card(&mut s, nexus);
+        activate(&mut s, ironworks, 0);
+        select_card(&mut s, juggernaut);
+        crate::support::play::pay_rest(&mut s);
+        crate::support::play::resolve_everything(&mut s);
+        assert_eq!(
+            zone_of(&s, nexus),
+            Some(managym::state::zone::ZoneType::Battlefield),
+            "the cost stayed {{1}}{{G}}{{G}} after Juggernaut was sacrificed"
+        );
+    }
+
     /// Doubling power is +X/+0 with X taken as the ability resolves.
     #[test]
     fn the_skullspore_nexus_doubles_power_with_a_plus_x_plus_zero_bonus() {
