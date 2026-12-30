@@ -6970,11 +6970,7 @@ fn continuous_replacement_description(
                 ObjectSelector::Players(PlayerSelector::You) => "your".to_string(),
                 _ => format!("{subject}'s"),
             };
-            let tokens = if predicate.is_default() {
-                "tokens".to_string()
-            } else {
-                predicate_description(predicate, "tokens")
-            };
+            let tokens = predicate_description(predicate, "tokens");
             during(format!("if one or more {tokens} would be created under {whose} control, {times} that many of those tokens are created instead"))
         }
         _ => format!("{subject} has {}{until}", replacement.name()),

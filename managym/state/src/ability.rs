@@ -878,8 +878,7 @@ pub enum TriggerCondition {
         #[author(default = Per::Object)]
         #[serde(default, skip_serializing_if = "Per::is_object")]
         per: Per,
-        /// "...is exiled while you're activating a craft ability": the exile
-        /// paid a craft material (CR 702.167a) for the source's controller.
+        /// Includes exiles by mana abilities during craft payment (CR 702.167a, 605.3a).
         #[author(default = false)]
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         while_activating_craft: bool,
@@ -942,15 +941,6 @@ pub enum TriggerCondition {
     /// "Whenever [subject] enlists a creature" (CR 702.154c): the attacker
     /// tapped a nonattacking creature to pay its enlist cost.
     Enlists { subject: TriggerSubject },
-    /// "Whenever [subject] explores" (CR 701.44a), after the explore finishes,
-    /// even if the explorer left the battlefield (CR 701.44c). `revealed`
-    /// restricts the card revealed by that explore (CR 701.44d); an explore
-    /// that revealed nothing matches no `revealed` restriction.
-    Explores {
-        subject: TriggerSubject,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        revealed: Option<CardPredicate>,
-    },
     /// "Whenever [subject] becomes tapped."
     BecomesTapped {
         subject: TriggerSubject,
@@ -1396,6 +1386,15 @@ pub enum TriggerCondition {
     /// puts it on the stack at most once (CR 400.7). A trigger that an
     /// intervening "if" (CR 603.4) keeps off the stack does not spend it.
     Once { condition: Box<TriggerCondition> },
+    /// "Whenever [subject] explores" (CR 701.44a), after the explore finishes,
+    /// even if the explorer left the battlefield (CR 701.44c). `revealed`
+    /// restricts the card revealed by that explore (CR 701.44d); an explore
+    /// that revealed nothing matches no `revealed` restriction.
+    Explores {
+        subject: TriggerSubject,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        revealed: Option<CardPredicate>,
+    },
 }
 
 /// The one vocabulary for "if ..." and "as long as ...": a question asked

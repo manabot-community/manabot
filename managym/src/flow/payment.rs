@@ -891,42 +891,6 @@ impl<'a> HelpSource<'a> {
 }
 
 impl Game {
-    /// CR 702.167a: the operation activates a craft ability.
-    fn is_craft_activation<A: std::borrow::Borrow<EffectiveActivation>>(
-        operation: &Operation<A>,
-    ) -> bool {
-        matches!(
-            operation,
-            Operation::Activation { ability, .. } if ability.borrow().ability.is_craft()
-        )
-    }
-
-    /// The player paying a craft ability's costs, including while mana
-    /// abilities resolve inside that payment (CR 702.167a, 605.3a).
-    pub(super) fn activating_craft_player(&self) -> Option<PlayerId> {
-        let pending = match &self.pending_choice {
-            Some(PendingChoice::Pay { player, payment }) => Some((*player, &**payment)),
-            _ => None,
-        };
-        let suspended = super::decision::SuspendedResolution::decision_chain(
-            self.state.suspended_decision.as_ref().map(|s| &s.decision),
-        )
-        .filter_map(|decision| match decision {
-            Decision::ManaSpend {
-                player, completion, ..
-            } => match completion.as_ref() {
-                SpendCompletion::Announced(payment) => Some((*player, payment)),
-                _ => None,
-            },
-            _ => None,
-        });
-        pending
-            .into_iter()
-            .chain(suspended)
-            .find(|(_, payment)| Self::is_craft_activation(&payment.operation))
-            .map(|(player, _)| player)
-    }
-
     pub(crate) fn payment_help<A>(&self, player: PlayerId, payment: &Payment<A>) -> Help {
         payment.help_source().live(self, player)
     }
@@ -1356,6 +1320,12 @@ static NO_MANA: ManaCost = ManaCost {
     phyrexian_any: 0,
     any_mana: 0,
 };
+
+impl Payment {
+    fn is_craft(&self) -> bool {
+        matches!(&self.operation, Operation::Activation { ability, .. } if ability.ability.is_craft())
+    }
+}
 
 impl<A> Payment<A> {
     pub(super) fn exile_total_complete(&self) -> bool {
@@ -4356,6 +4326,23 @@ impl Game {
         }
     }
 
+    /// A mana ability can exile a permanent while the enclosing craft
+    /// payment is suspended (CR 702.167a, 605.3a).
+    pub(super) fn activating_craft_player(&self) -> Option<PlayerId> {
+        if let Some((player, payment, _)) = self.paying() {
+            if payment.is_craft() {
+                return Some(player);
+            }
+        }
+        self.state.suspended_decision.as_ref()?.decisions().rev().find_map(|decision| {
+            let Decision::ManaSpend { player, completion, .. } = decision else {
+                return None;
+            };
+            matches!(completion.as_ref(), SpendCompletion::Announced(payment) if payment.is_craft())
+                .then_some(*player)
+        })
+    }
+
     /// Objects chosen and resources paid toward the innermost pending cost.
     /// While a decision is suspended it is the receipt of the innermost
     /// payment in that decision's caller chain; a spend choice adds the
@@ -4732,12 +4719,10 @@ impl Game {
                 // once mana abilities are done, so it may tap for this cost
                 // first (CR 601.2g-h).
                 if let (CostComponent::Exile { what, linked }, Some(_)) = (&component, permanent) {
-                    let toward = if matches!(what, ObjectSelector::This)
-                        || !Self::is_craft_activation(&payment.operation)
-                    {
-                        exile_toward(*linked)
-                    } else {
+                    let toward = if !matches!(what, ObjectSelector::This) && payment.is_craft() {
                         Toward::Craft
+                    } else {
+                        exile_toward(*linked)
                     };
                     payment.receipt.contribute(object, How::Exiled, toward);
                     payment.owed.remove(0);

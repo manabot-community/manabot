@@ -2157,8 +2157,6 @@ impl Game {
         {
             self.remember_hand_arrival(owner, entered_definition);
         }
-        // CR 400.7k requires a zone change. Re-exile creates a new object
-        // within the same zone (CR 406.7).
         // CR 702.167a: exiled from the battlefield while its controller is
         // activating a craft ability, whether as a material or as a mana
         // ability's cost.
@@ -2166,6 +2164,8 @@ impl Game {
             || (old_zone == Some(ZoneType::Battlefield)
                 && to_zone == ZoneType::Exile
                 && self.activating_craft_player() == Some(event_controller));
+        // CR 400.7k requires a zone change. Re-exile creates a new object
+        // within the same zone (CR 406.7).
         let madness_fallback =
             entry.madness == Some(MadnessMove::Fallback) && old_zone != Some(to_zone);
         if to_zone == ZoneType::Graveyard {

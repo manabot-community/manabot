@@ -2469,7 +2469,7 @@ impl SuspendedResolution {
         }))
     }
 
-    pub(super) fn decision_chain(decision: Option<&Decision>) -> impl Iterator<Item = &Decision> {
+    fn decision_chain(decision: Option<&Decision>) -> impl Iterator<Item = &Decision> {
         std::iter::successors(decision, |decision| match decision {
             Decision::ManaSpend { completion, .. } => match completion.as_ref() {
                 SpendCompletion::Upfront(next) => Some(next),
@@ -3984,21 +3984,17 @@ impl Game {
                 };
                 if let Some(instead) = pending.extras.and_then(|extras| extras.instead) {
                     frame.push(*instead, ReturnAction::Return);
-                } else {
-                    if let ProposedEvent::Explore {
+                } else if let ProposedEvent::Explore {
+                    explorer,
+                    controller,
+                } = pending.event
+                {
+                    // CR 701.44d: save the library appearance before the reveal moves it.
+                    frame.complete_with_event(GameEvent::Explored {
                         explorer,
                         controller,
-                    } = pending.event
-                    {
-                        // CR 701.44a: explore completes after its reveal and
-                        // moves, so triggers see the card it revealed (CR 701.44d).
-                        let revealed = self.state.zones.top(ZoneType::Library, controller);
-                        frame.complete_with_event(GameEvent::Explored {
-                            explorer,
-                            controller,
-                            revealed,
-                        });
-                    }
+                        revealed: self.state.zones.top(ZoneType::Library, controller),
+                    });
                     // The child scope already binds this explorer and its controller.
                     let top = || ObjectSelector::LibraryTop(Box::new(1.into()));
                     frame.program = vec![
