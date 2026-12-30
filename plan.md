@@ -176,7 +176,7 @@ Task `224df1`: Implement 33 Standard-legal paper cards from *The Lost Caverns of
 
 All 33 assigned Oracle IDs map 1-to-1 to `.lf/scratch/batch.tsv`.
 
-### Slice 1 — `slice-1-composing-caves-discover` (14 cards, pure catalog composition)
+### Slice 1 — `slice-1-composing-caves-discover` (14 cards, pure catalog composition) — **DONE pass 1 (commit below); one witness per card in `lci::caves_and_discover`; rulings witnesses (stack/fizzle/Discover edge cases, Chimil counter, Zoetic Glyph Equipment/discover-on-leave, Monument mana/life, Cavernous Maw ruling) still to add in the rulings pass**
 
 - **Cards** (all in `managym/cards/data/lci.json`, tests in `managym/cards/tests/cards/lci.rs`):
   1. `lci.captivating_cave` — Captivating Cave
