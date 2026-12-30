@@ -8539,10 +8539,7 @@ mod lci_creatures_5 {
         inspect::{counters_of, tapped, zone_of},
         play::{bolt, cast_card, enter_and_settle, settle, tap_for_mana, target_opponent},
     };
-    use managym::{
-        flow::turn::StepKind,
-        state::{permanent::CounterKind, zone::ZoneType},
-    };
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
 
     const TAQ: &str = "Ojer Taq, Deepest Foundation";
     const PAKPATIQ: &str = "Ojer Pakpatiq, Deepest Epoch";
