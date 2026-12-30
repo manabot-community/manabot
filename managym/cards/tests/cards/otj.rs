@@ -10867,3 +10867,178 @@ fn hellspur_brute_ignores_outlaw_cards_outside_the_battlefield() {
     );
     assert!(castable_with_pool(&mut s, "4R", brute));
 }
+
+// ---------------------------------------------------------------------------
+// Creatures part 4: Quilled Charger through Sheriff of Safe Passage.
+// ---------------------------------------------------------------------------
+
+/// Cast Lightning Bolt at the opponent's face with `{R}` and let the stack drain.
+fn bolt_face(s: &mut Scenario) {
+    s.set_player_mana_pool(0, "R");
+    cast(s, "Lightning Bolt");
+    target_opponent(s);
+    spend_colorless(s);
+    crate::support::play::resolve_everything(s);
+}
+
+fn mana_value_of(s: &Scenario, id: PermanentId) -> (i32, i32) {
+    let view = s.game().characteristics(id);
+    (view.power, view.toughness)
+}
+
+/// Overzealous Muscle gains indestructible only when its controller commits a crime on their turn.
+#[test]
+fn overzealous_muscle_gains_indestructible_on_a_crime_during_your_turn() {
+    for crime in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Overzealous Muscle", "Lightning Bolt"]);
+        let muscle = s.force_permanent_on_battlefield(0, "Overzealous Muscle");
+        if crime {
+            bolt_face(&mut s);
+        } else {
+            // Targeting your own permanent is not a crime (CR 700.13).
+            s.set_player_mana_pool(0, "R");
+            cast(&mut s, "Lightning Bolt");
+            choose(&mut s, |a| {
+                matches!(a, Action::ChooseTarget { target: Target::Player(PlayerId(0)), .. })
+            });
+            spend_colorless(&mut s);
+            crate::support::play::resolve_everything(&mut s);
+        }
+        assert_eq!(keywords(&s, muscle).has(Keyword::Indestructible), crime);
+    }
+}
+
+/// Quilled Charger gets +1/+2 and menace only when it attacks saddled.
+#[test]
+fn quilled_charger_pumps_and_gains_menace_when_it_attacks_saddled() {
+    use crate::support::play::resolve_everything;
+    for saddled in [false, true] {
+        let mut s = five_color_setup(&["Quilled Charger"]);
+        let charger = s.force_permanent_on_battlefield(0, "Quilled Charger");
+        clear_summoning_sickness(&mut s, charger);
+        if saddled {
+            until_end_of_turn(&mut s, charger, Modification::Saddled);
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, charger);
+        resolve_everything(&mut s);
+        assert_eq!(mana_value_of(&s, charger), if saddled { (5, 5) } else { (4, 3) });
+        assert_eq!(keywords(&s, charger).has(Keyword::Menace), saddled);
+    }
+}
+
+/// Seraphic Steed makes a 3/3 flying Angel only when it attacks saddled.
+#[test]
+fn seraphic_steed_makes_an_angel_when_it_attacks_saddled() {
+    use crate::support::play::resolve_everything;
+    for saddled in [false, true] {
+        let mut s = five_color_setup(&["Seraphic Steed"]);
+        let steed = s.force_permanent_on_battlefield(0, "Seraphic Steed");
+        clear_summoning_sickness(&mut s, steed);
+        if saddled {
+            until_end_of_turn(&mut s, steed, Modification::Saddled);
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, steed);
+        resolve_everything(&mut s);
+        let angels = s.battlefield_permanents_named(0, "Angel Token");
+        assert_eq!(angels.len(), usize::from(saddled));
+        for angel in angels {
+            assert_eq!(mana_value_of(&s, angel), (3, 3));
+            assert!(keywords(&s, angel).has(Keyword::Flying));
+        }
+    }
+}
+
+/// Raven of Fell Omens drains once each turn, however many crimes follow.
+#[test]
+fn raven_of_fell_omens_drains_once_each_turn() {
+    let mut s = five_color_unfunded_setup(&["Raven of Fell Omens", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Raven of Fell Omens");
+    bolt_face(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (21, 20 - 3 - 1));
+    bolt_face(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (21, 20 - 3 - 1 - 3));
+}
+
+/// Razzle-Dazzler grows only on the second spell each turn.
+#[test]
+fn razzle_dazzler_grows_on_the_second_spell_only() {
+    let mut s = five_color_unfunded_setup(&["Razzle-Dazzler", "Lightning Bolt"]);
+    let dazzler = s.force_permanent_on_battlefield(0, "Razzle-Dazzler");
+    bolt_face(&mut s);
+    assert_eq!(counters_of(&s, dazzler, CounterKind::PlusOnePlusOne), 0);
+    bolt_face(&mut s);
+    assert_eq!(counters_of(&s, dazzler, CounterKind::PlusOnePlusOne), 1);
+    bolt_face(&mut s);
+    assert_eq!(counters_of(&s, dazzler, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// Rodeo Pyromancers adds {R}{R} for the first spell each turn, and only the first.
+#[test]
+fn rodeo_pyromancers_adds_mana_for_the_first_spell_only() {
+    let mut s = five_color_unfunded_setup(&["Rodeo Pyromancers", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Rodeo Pyromancers");
+    bolt_face(&mut s);
+    let second = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    assert!(castable(&mut s, second), "{{R}}{{R}} is in the pool");
+    cast_card(&mut s, second);
+    target_opponent(&mut s);
+    spend_colorless(&mut s);
+    crate::support::play::resolve_everything(&mut s);
+    // {R}{R} paid for the second spell and the leftover {R} pays for a third;
+    // the second spell triggered nothing, so a fourth has no mana.
+    let third = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    assert!(castable(&mut s, third), "one {{R}} is left of the pool");
+    cast_card(&mut s, third);
+    target_opponent(&mut s);
+    spend_colorless(&mut s);
+    crate::support::play::resolve_everything(&mut s);
+    let fourth = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    assert!(!castable(&mut s, fourth), "only the first spell adds mana");
+}
+
+/// Rictus Robber makes a Zombie Rogue only if a creature died earlier this turn.
+#[test]
+fn rictus_robber_needs_a_creature_to_have_died_this_turn() {
+    let mut s = five_color_unfunded_setup(&["Rictus Robber", "Hill Giant", "Lightning Bolt"]);
+    enter_and_settle(&mut s, "Rictus Robber");
+    assert!(s.battlefield_permanents_named(0, "Zombie Rogue Token").is_empty());
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Lightning Bolt");
+    choose(&mut s, |a| {
+        matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == giant)
+    });
+    spend_colorless(&mut s);
+    crate::support::play::resolve_everything(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+    enter_and_settle(&mut s, "Rictus Robber");
+    assert_eq!(s.battlefield_permanents_named(0, "Zombie Rogue Token").len(), 1);
+}
+
+/// Sheriff of Safe Passage enters with one counter plus one per other creature you control.
+#[test]
+fn sheriff_of_safe_passage_counts_the_other_creatures_you_control() {
+    for others in [0, 2] {
+        let mut s = five_color_unfunded_setup(&["Sheriff of Safe Passage", "Hill Giant"]);
+        for _ in 0..others {
+            s.force_permanent_on_battlefield(0, "Hill Giant");
+        }
+        s.force_permanent_on_battlefield(1, "Hill Giant");
+        let sheriff = enter_and_settle(&mut s, "Sheriff of Safe Passage");
+        let id = permanent_of(&s, sheriff).expect("on the battlefield");
+        assert_eq!(mana_value_of(&s, id), (1 + others, 1 + others));
+    }
+}
+
+/// Railway Brawler puts counters equal to the power of each other creature that enters.
+#[test]
+fn railway_brawler_adds_counters_equal_to_power_of_entering_creatures() {
+    let mut s = five_color_unfunded_setup(&["Railway Brawler", "Hill Giant"]);
+    let brawler = s.force_permanent_on_battlefield(0, "Railway Brawler");
+    let giant = enter_and_settle(&mut s, "Hill Giant");
+    let giant = permanent_of(&s, giant).expect("on the battlefield");
+    assert_eq!(counters_of(&s, giant, CounterKind::PlusOnePlusOne), 3);
+    assert_eq!(counters_of(&s, brawler, CounterKind::PlusOnePlusOne), 0);
+}
