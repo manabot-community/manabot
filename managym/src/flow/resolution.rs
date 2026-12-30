@@ -7087,9 +7087,10 @@ impl Game {
                     }
                 };
                 let base_pt = base_pt.as_deref().map(|(power, toughness)| {
+                    // CR 107.1b: a negative size is zero.
                     (
-                        self.effect_value(power, frame),
-                        self.effect_value(toughness, frame),
+                        self.effect_value(power, frame).max(0),
+                        self.effect_value(toughness, frame).max(0),
                     )
                 });
                 // CR 509.3g: the named creature must still be attacking;

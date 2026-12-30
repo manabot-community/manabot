@@ -4355,7 +4355,7 @@ mod graveyard_doors_and_nexus {
         put_onto_battlefield(&mut s, 0, "Hill Giant");
         put_onto_battlefield(&mut s, 1, "Gray Ogre");
         s.game_mut()
-            .create_token("token.food", PlayerId(0))
+            .create_token("token.spirit_3_2_rw", PlayerId(0))
             .unwrap();
         s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
         s.set_player_mana_pool(0, "2WW");
@@ -4366,6 +4366,40 @@ mod graveyard_doors_and_nexus {
         assert_eq!(tokens.len(), 1);
         let view = s.game().characteristics(tokens[0]);
         assert_eq!((view.power, view.toughness), (4 + 3, 4 + 3));
+    }
+
+    /// CR 107.1b: a negative total power makes a 0/0 token, not a negative
+    /// one, which an anthem then lifts to exactly +2/+2.
+    #[test]
+    fn the_skullspore_nexus_clamps_negative_total_power_to_zero() {
+        use managym::state::effect::Modification;
+        let mut s = five_color_setup(&["The Skullspore Nexus", "Gray Ogre", "Day of Judgment"]);
+        s.force_permanent_on_battlefield(0, "The Skullspore Nexus");
+        let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        crate::support::game::until_end_of_turn(
+            &mut s,
+            ogre,
+            Modification::ModifyPt {
+                power: -5,
+                toughness: 0,
+            },
+        );
+        crate::support::game::creature_static(
+            &mut s,
+            Modification::ModifyPt {
+                power: 2.into(),
+                toughness: 2.into(),
+            },
+        );
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+        s.set_player_mana_pool(0, "2WW");
+        cast(&mut s, "Day of Judgment");
+        settle(&mut s);
+        resolve_everything(&mut s);
+        let tokens = s.battlefield_permanents_named(0, "Fungus Dinosaur Token");
+        assert_eq!(tokens.len(), 1);
+        let view = s.game().characteristics(tokens[0]);
+        assert_eq!((view.power, view.toughness), (2, 2));
     }
 
     /// Two activations in one turn each allow one graveyard cast; the
