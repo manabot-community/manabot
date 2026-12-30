@@ -348,3 +348,6 @@ Done: Kambal Lingering Souls batch witness (`kambal_copies_a_batch_of_opponent_t
 
 ## Pass 18
 Done: Kaervek witnesses (Adventure half from exile, creature copy becomes token CR 111.12, zero targets via Decline; 6 kaervek tests pass). Still owed: Jasper (Mercenary 7034546a4cbe, off-color exile cast, exiled land unplayable); Kellan (cast-from-hand negative, decline permanent -> land); then handoff checks + extension rebuild under ## Handoff results. Tip: Adventure/profile offers appear as `CastSpell{profile}` in the Kaervek action space; use `s.step_action(i)`; two resolve_top (trigger, then spell).
+
+## Pass 19
+Done: Jasper (off-color mana cast + enters as Mercenary, exiled land unplayable) and Kellan cast-from-hand negative; 6+6 tests pass. All owed card witnesses done. Remaining: handoff checks + extension rebuild under ## Handoff results (conformance_tests, rules_tests, state_edit, printings::, catalog, observability, otj::, clippy, coverage --batch, rulings_census, judge_qa_census, public_api, Python model tests; verify TextTerm::AfterCast). Obeka blocked_on turn scheduling.
