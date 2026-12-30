@@ -4776,6 +4776,47 @@ fn fabrication_foundry_reserves_a_treasure_needed_for_its_mana() {
     );
 }
 
+/// Stress shape: a board past any subset-search bound still checks the mana
+/// first (CR 601.2g-h).
+#[test]
+fn fabrication_foundry_with_many_artifacts_and_no_mana_is_not_offered() {
+    use crate::support::play::offers_ability;
+    let mut s = crate::support::game::five_color_unfunded_setup(&["Fabrication Foundry"]);
+    let foundry = s.force_permanent_on_battlefield(0, "Fabrication Foundry");
+    for _ in 0..17 {
+        s.game_mut()
+            .create_token("token.clue", managym::state::game_object::PlayerId(0))
+            .unwrap();
+    }
+    assert!(!offers_ability(&mut s, foundry, 1));
+}
+
+/// The lone Treasure paying for the mana stays reserved on a big board.
+#[test]
+fn fabrication_foundry_reserves_a_treasure_among_many_artifacts() {
+    use crate::support::play::{activate, offers_ability};
+    let mut s =
+        crate::support::game::five_color_unfunded_setup(&["Fabrication Foundry", "Mox Jet"]);
+    let foundry = s.force_permanent_on_battlefield(0, "Fabrication Foundry");
+    for _ in 0..16 {
+        s.game_mut()
+            .create_token("token.clue", managym::state::game_object::PlayerId(0))
+            .unwrap();
+    }
+    let treasure = s
+        .game_mut()
+        .create_token("token.treasure", managym::state::game_object::PlayerId(0))
+        .unwrap();
+    let treasure = s.game().state.permanents[treasure].as_ref().unwrap().object;
+    s.set_player_mana_pool(0, "2");
+    plant_in_graveyard(&mut s, 0, "Mox Jet");
+    assert!(offers_ability(&mut s, foundry, 1), "{:?}", s.action_space());
+    activate(&mut s, foundry, 1);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+    assert!(!selectable(&mut s).contains(&treasure));
+}
+
 /// With no source of {W} besides the Mox that is exiled for it and no pool,
 /// the Foundry is not offered.
 #[test]
@@ -4928,6 +4969,17 @@ mod craft {
         assert!(offers_ability(&mut s, idol, 0));
         s.advance_to_step(managym::flow::turn::StepKind::BeginningOfCombat);
         s.set_player_mana_pool(0, "2R");
+        assert!(!offers_ability(&mut s, idol, 0));
+    }
+
+    /// Material alone is not payment: with no mana, Craft is never offered.
+    #[test]
+    fn craft_is_not_offered_without_mana() {
+        let mut s = crate::support::game::five_color_unfunded_setup(&DECK);
+        let idol = s.force_permanent_on_battlefield(0, "Idol of the Deep King");
+        s.force_permanent_on_battlefield(0, "Mox Jet");
+        assert!(!offers_ability(&mut s, idol, 0));
+        plant_in_graveyard(&mut s, 0, "Myr Retriever");
         assert!(!offers_ability(&mut s, idol, 0));
     }
 

@@ -1155,7 +1155,7 @@ impl Game {
                 })
             // CR 601.2f: a mana branch of an alternative cost is priced
             // apart from the printed cost, so any modifier reaches it here.
-            || ability.costs.iter().any(|cost| {
+            || ability.equip && ability.costs.iter().any(|cost| {
                 matches!(cost, managym_state::ability::PaymentCost::AnyOf(branches)
                     if branches.iter().any(|part| matches!(part, managym_state::ability::PaymentCost::Mana(..))))
             }) && self.with_layer_board(|board| {

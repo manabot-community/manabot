@@ -6853,7 +6853,14 @@ impl Game {
             CostComponent::Exile { what, .. } => Some(what),
             _ => None,
         }) {
-            return !self
+            return self.announced_cost_payable(
+                player,
+                payment,
+                &model,
+                reservations,
+                selected_tap,
+                0,
+            ) && !self
                 .exile_payment_choices(player, payment, what, None)
                 .is_empty();
         }
@@ -7146,55 +7153,101 @@ impl Game {
         for &object in selected.iter() {
             start = reserve(&start, object);
         }
-        // Bound the subset search; larger boards fall back to the total alone.
-        if candidates.len() > 16 {
-            return true;
-        }
         let payable = |model: &PaymentModel<'a>| {
             self.announced_cost_payable(player, payment, model, [None; 2], None, 0)
         };
+        if !payable(&start) {
+            return false;
+        }
+        let mut owed = *owed;
+        let mut any = !selected.is_empty();
+        let mut rest = candidates.to_vec();
+        if let Some(forced) = forced {
+            let Some(index) = rest.iter().position(|&(object, _)| object == forced) else {
+                return false;
+            };
+            let (_, value) = rest.remove(index);
+            if value > owed {
+                return false;
+            }
+            start = reserve(&start, forced);
+            if !payable(&start) {
+                return false;
+            }
+            owed -= value;
+            any = true;
+        }
+        // Permanents no mana source competes for never change payability, so
+        // only their subset sums matter; the search branches over the rest.
+        let (competing, free): (Vec<_>, Vec<_>) = rest.into_iter().partition(|&(object, _)| {
+            self.state
+                .permanent_of(object)
+                .is_some_and(|permanent| competes(permanent))
+        });
+        let width = owed.max(0) as usize + 1;
+        let mut reach_any = vec![false; width];
+        let mut reach_nonempty = vec![false; width];
+        reach_any[0] = true;
+        for &(_, value) in &free {
+            if value < 0 || value as usize >= width {
+                continue;
+            }
+            let value = value as usize;
+            for sum in (0..width - value).rev() {
+                if reach_any[sum] {
+                    reach_nonempty[sum + value] = true;
+                }
+                if reach_nonempty[sum] {
+                    reach_nonempty[sum + value] = true;
+                }
+            }
+            for sum in (0..width - value).rev() {
+                if reach_any[sum] {
+                    reach_any[sum + value] = true;
+                }
+            }
+        }
         #[allow(clippy::too_many_arguments)]
         fn go<'a>(
-            candidates: &[(ObjectId, i64)],
-            forced: Option<ObjectId>,
+            competing: &[(ObjectId, i64)],
             reserve: &dyn Fn(&PaymentModel<'a>, ObjectId) -> PaymentModel<'a>,
             payable: &dyn Fn(&PaymentModel<'a>) -> bool,
+            reach: [&[bool]; 2],
             from: usize,
             owed: i64,
-            forced_taken: bool,
             any: bool,
             model: &PaymentModel<'a>,
         ) -> bool {
-            if owed == 0 && forced_taken && any && payable(model) {
+            if reach[usize::from(any)][owed as usize] {
                 return true;
             }
-            (from..candidates.len()).any(|index| {
-                let (object, value) = candidates[index];
+            (from..competing.len()).any(|index| {
+                let (object, value) = competing[index];
                 value <= owed && {
                     let next = reserve(model, object);
-                    go(
-                        candidates,
-                        forced,
-                        reserve,
-                        payable,
-                        index + 1,
-                        owed - value,
-                        forced_taken || forced == Some(object),
-                        true,
-                        &next,
-                    )
+                    // Reserving more sacrifices never restores payability.
+                    payable(&next)
+                        && go(
+                            competing,
+                            reserve,
+                            payable,
+                            reach,
+                            index + 1,
+                            owed - value,
+                            true,
+                            &next,
+                        )
                 }
             })
         }
         go(
-            candidates,
-            forced,
+            &competing,
             &reserve,
             &payable,
+            [&reach_nonempty, &reach_any],
             0,
-            *owed,
-            forced.is_none(),
-            !selected.is_empty(),
+            owed,
+            any,
             &start,
         )
     }

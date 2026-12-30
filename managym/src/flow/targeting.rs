@@ -498,7 +498,7 @@ impl Game {
                             targets.answers.chosen.iter().copied().chain([target]),
                             mana.clone(),
                         );
-                        let mut check = || {
+                        let check = || {
                             self.can_pay_announced_activation(player, &cost, operation)
                                 && self.alternative_branches_payable(
                                     player,
