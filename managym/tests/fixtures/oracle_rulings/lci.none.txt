@@ -35,6 +35,11 @@ lci.bat_colony
 lci.bloodthorn_flail
 lci.careening_mine_cart
 lci.diamond_pick_axe
+lci.calamitous_cave_in
+lci.glimpse_the_core
+lci.ray_of_ruin
+lci.rumbling_rockslide
+lci.tectonic_hazard
 lci.acrobatic_leap
 lci.ancestral_reminiscence
 lci.cosmium_blast

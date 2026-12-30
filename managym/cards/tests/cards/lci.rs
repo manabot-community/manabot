@@ -10196,3 +10196,889 @@ mod instants_part_one {
         assert_eq!(count(&s, 1, "Gray Ogre"), 1);
     }
 }
+
+mod instants_and_sorceries_two {
+    use super::*;
+    use crate::support::{
+        cards::{answer_explore, blocks_against},
+        game::{
+            enter_battlefield, five_color_setup_counts, force_lands, move_from_library,
+            planeswalker_with_loyalty,
+        },
+        inspect::{counters, library_card, offered_targets, permanent, pt_modifications},
+        play::bolt,
+    };
+    use managym::agent::observation::Observation;
+
+    fn cast_at(s: &mut Scenario, name: &str, targets: &[Target]) {
+        cast(s, name);
+        for target in targets {
+            assert!(s.choose_target(target.clone()), "{name} offers {target:?}");
+        }
+        spend_colorless(s);
+        resolve_everything(s);
+    }
+
+    fn gone(s: &Scenario, id: PermanentId) -> bool {
+        s.game().state.permanents[id].is_none()
+    }
+
+    fn hand_has(s: &Scenario, card: ObjectId) -> bool {
+        zone_of(s, card) == Some(ZoneType::Hand)
+    }
+
+    /// X counts Caves you control plus Cave cards in your graveyard, and the
+    /// damage goes to every creature and planeswalker, yours and theirs.
+    #[test]
+    fn calamitous_cave_in_counts_caves_on_the_battlefield_and_in_the_graveyard() {
+        let mut s = five_color_setup(&[
+            "Calamitous Cave-In",
+            "Hidden Volcano",
+            "Craw Wurm",
+            "Jace, the Mind Sculptor",
+        ]);
+        s.force_permanent_on_battlefield(0, "Hidden Volcano");
+        plant_in_graveyard(&mut s, 0, "Hidden Volcano");
+        s.force_permanent_on_battlefield(1, "Hidden Volcano");
+        let mine = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        let theirs = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let walker = planeswalker_with_loyalty(&mut s, "Jace, the Mind Sculptor", 5);
+        cast_at(&mut s, "Calamitous Cave-In", &[]);
+        assert_eq!(permanent(&s, mine).damage, 2, "their Cave is not counted");
+        assert_eq!(permanent(&s, theirs).damage, 2);
+        assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 3);
+    }
+
+    #[test]
+    fn calamitous_cave_in_deals_nothing_without_caves() {
+        let mut s = five_color_setup(&["Calamitous Cave-In", "Craw Wurm"]);
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        cast_at(&mut s, "Calamitous Cave-In", &[]);
+        assert_eq!(permanent(&s, wurm).damage, 0);
+    }
+
+    /// CR 701.44a: Defossilize returns the creature, which explores twice;
+    /// a nonland left on top is revealed again, so it earns two counters.
+    #[test]
+    fn defossilize_returns_the_creature_and_explores_twice() {
+        let mut s = five_color_setup(&["Defossilize", "Gray Ogre", "Craw Wurm", "Forest"]);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let top = pin_top(&mut s, &["Craw Wurm"])[0];
+        cast(&mut s, "Defossilize");
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        spend_colorless(&mut s);
+        answer_explore(&mut s, false);
+        answer_explore(&mut s, false);
+        settle(&mut s);
+        let ogre = permanent_of(&s, ogre).expect("returned to the battlefield");
+        assert_eq!(counters(&s, ogre), 2);
+        assert_eq!(zone_of(&s, top), Some(ZoneType::Library));
+    }
+
+    /// A land revealed by each explore goes to hand and no counter is added.
+    #[test]
+    fn defossilize_explores_lands_into_hand() {
+        let mut s = five_color_setup(&["Defossilize", "Gray Ogre", "Forest"]);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let top = pin_top(&mut s, &["Forest", "Forest"]);
+        cast_at(&mut s, "Defossilize", &[Target::GraveyardCard(ogre)]);
+        let ogre = permanent_of(&s, ogre).expect("returned to the battlefield");
+        assert_eq!(counters(&s, ogre), 0);
+        assert!(top.iter().all(|&card| hand_has(&s, card)));
+    }
+
+    #[test]
+    fn glimpse_the_core_fetches_a_basic_forest_tapped() {
+        let mut s = five_color_setup(&["Glimpse the Core", "Forest"]);
+        cast(&mut s, "Glimpse the Core");
+        choose_mode(&mut s, 0);
+        spend_colorless(&mut s);
+        let forest = library_card(&s, 0, "Forest");
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, forest);
+        settle(&mut s);
+        let land = permanent_of(&s, forest).expect("onto the battlefield");
+        assert!(tapped(&s, land));
+    }
+
+    #[test]
+    fn glimpse_the_core_returns_a_cave_from_the_graveyard_tapped() {
+        let mut s = five_color_setup(&["Glimpse the Core", "Hidden Volcano", "Forest"]);
+        let cave = plant_in_graveyard(&mut s, 0, "Hidden Volcano");
+        plant_in_graveyard(&mut s, 0, "Forest");
+        cast(&mut s, "Glimpse the Core");
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::GraveyardCard(cave)));
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        let land = permanent_of(&s, cave).expect("returned");
+        assert!(tapped(&s, land));
+    }
+
+    /// Ruling 2023-11-10: the counter goes on a creature that entered this
+    /// turn before the fight; if the other creature is gone, the counter is
+    /// still placed and nobody fights.
+    #[test]
+    fn malamet_battle_glyph_counters_a_new_creature_then_fights() {
+        let mut s = five_color_setup(&["Malamet Battle Glyph", "Gray Ogre"]);
+        let mine = enter_battlefield(&mut s, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast_at(
+            &mut s,
+            "Malamet Battle Glyph",
+            &[Target::Permanent(mine), Target::Permanent(theirs)],
+        );
+        assert!(!gone(&s, mine), "mine is 3/3 and survives");
+        assert_eq!(counters(&s, mine), 1);
+        assert!(gone(&s, theirs), "3 damage kills the 2/2");
+        assert_eq!(permanent(&s, mine).damage, 2, "their power 2 hits my 3/3");
+    }
+
+    /// A creature that did not enter this turn gets no counter.
+    #[test]
+    fn malamet_battle_glyph_gives_no_counter_to_an_older_creature() {
+        let mut s = five_color_setup(&["Malamet Battle Glyph", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast_at(
+            &mut s,
+            "Malamet Battle Glyph",
+            &[Target::Permanent(mine), Target::Permanent(theirs)],
+        );
+        assert!(gone(&s, mine) && gone(&s, theirs), "2/2s trade");
+    }
+
+    #[test]
+    fn malamet_battle_glyph_still_counters_when_the_other_target_is_gone() {
+        let mut s = five_color_setup(&["Malamet Battle Glyph", "Gray Ogre", "Lightning Bolt"]);
+        let mine = enter_battlefield(&mut s, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Malamet Battle Glyph");
+        assert!(s.choose_target(Target::Permanent(mine)));
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        spend_colorless(&mut s);
+        bolt(&mut s, theirs);
+        assert!(gone(&s, theirs));
+        resolve_everything(&mut s);
+        assert_eq!(counters(&s, mine), 1);
+        assert_eq!(permanent(&s, mine).damage, 0, "no fight happened");
+    }
+
+    #[test]
+    fn over_the_edge_destroys_an_artifact_or_enchantment() {
+        let mut s = five_color_setup(&["Over the Edge", "Sol Ring"]);
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        cast(&mut s, "Over the Edge");
+        choose_mode(&mut s, 0);
+        assert!(s.choose_target(Target::Permanent(ring)));
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert!(gone(&s, ring));
+    }
+
+    /// Ruling 2023-11-10: a nonland card left on top is revealed again by the
+    /// second explore, so the creature gets two counters.
+    #[test]
+    fn over_the_edge_explores_twice_and_keeps_the_nonland_on_top() {
+        let mut s = five_color_setup(&["Over the Edge", "Gray Ogre", "Craw Wurm"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let top = pin_top(&mut s, &["Craw Wurm"])[0];
+        cast(&mut s, "Over the Edge");
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        answer_explore(&mut s, false);
+        answer_explore(&mut s, false);
+        settle(&mut s);
+        assert_eq!(counters(&s, ogre), 2);
+        assert_eq!(zone_of(&s, top), Some(ZoneType::Library));
+    }
+
+    /// Creatures, Vehicles and nonbasic lands are legal; basic lands are not.
+    #[test]
+    fn ray_of_ruin_exiles_a_nonbasic_land_and_scries() {
+        let mut s = five_color_setup(&["Ray of Ruin", "Hidden Volcano", "Forest"]);
+        let cave = s.force_permanent_on_battlefield(1, "Hidden Volcano");
+        let forest = s.force_permanent_on_battlefield(1, "Forest");
+        cast(&mut s, "Ray of Ruin");
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::Permanent(cave)));
+        assert!(!offered.contains(&Target::Permanent(forest)));
+        let object = card_of(&s, cave);
+        assert!(s.choose_target(Target::Permanent(cave)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
+    }
+
+    #[test]
+    fn ray_of_ruin_exiles_a_creature() {
+        let mut s = five_color_setup(&["Ray of Ruin", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let object = card_of(&s, ogre);
+        cast_at(&mut s, "Ray of Ruin", &[Target::Permanent(ogre)]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
+    }
+
+    /// Damage equals the lands you control as it resolves.
+    #[test]
+    fn rumbling_rockslide_deals_damage_equal_to_your_lands() {
+        for (lands, dies) in [(3, false), (4, true)] {
+            let mut s = five_color_setup(&["Rumbling Rockslide", "Craw Wurm"]);
+            force_lands(&mut s, 0, "Forest", lands);
+            let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+            cast_at(&mut s, "Rumbling Rockslide", &[Target::Permanent(wurm)]);
+            if dies {
+                assert!(gone(&s, wurm));
+            } else {
+                assert_eq!(permanent(&s, wurm).damage, lands as i32);
+            }
+        }
+    }
+
+    #[test]
+    fn tectonic_hazard_hits_each_opponent_and_their_creatures_only() {
+        let mut s = five_color_setup(&["Tectonic Hazard", "Craw Wurm"]);
+        let mine = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        let theirs = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        cast_at(&mut s, "Tectonic Hazard", &[]);
+        assert_eq!(permanent(&s, theirs).damage, 1);
+        assert_eq!(permanent(&s, mine).damage, 0);
+        s.assert_life(1, 19);
+        s.assert_life(0, 20);
+    }
+
+    /// X counts only permanent cards, and is fixed as the spell resolves
+    /// (ruling 2023-11-10): later graveyard changes do not move it.
+    #[test]
+    fn terror_tide_counts_permanent_cards_and_locks_x_at_resolution() {
+        let mut s = five_color_setup(&[
+            "Terror Tide",
+            "Craw Wurm",
+            "Gray Ogre",
+            "Forest",
+            "Lightning Bolt",
+        ]);
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        plant_in_graveyard(&mut s, 0, "Forest");
+        plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        cast_at(&mut s, "Terror Tide", &[]);
+        assert_eq!(pt_modifications(&s, wurm), (-2, -2));
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        assert_eq!(pt_modifications(&s, wurm), (-2, -2));
+    }
+
+    #[test]
+    fn terror_tide_kills_creatures_with_toughness_at_most_x() {
+        let mut s = five_color_setup(&["Terror Tide", "Gray Ogre", "Forest"]);
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        plant_in_graveyard(&mut s, 0, "Forest");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast_at(&mut s, "Terror Tide", &[]);
+        assert!(gone(&s, ogre));
+    }
+
+    /// 2 or the greatest Dinosaur power, whichever is greater.
+    #[test]
+    fn triumphant_chomp_deals_two_without_a_dinosaur() {
+        let mut s = five_color_setup(&["Triumphant Chomp", "Craw Wurm", "Trumpeting Carnosaur"]);
+        let dino = s.force_permanent_on_battlefield(0, "Trumpeting Carnosaur");
+        let card = card_of(&s, dino);
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        cast(&mut s, "Triumphant Chomp");
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        spend_colorless(&mut s);
+        move_card(&mut s, card, ZoneType::Exile);
+        resolve_everything(&mut s);
+        assert_eq!(permanent(&s, wurm).damage, 2);
+    }
+
+    #[test]
+    fn triumphant_chomp_uses_the_greatest_dinosaur_power() {
+        let mut s = five_color_setup(&["Triumphant Chomp", "Craw Wurm", "Trumpeting Carnosaur"]);
+        s.force_permanent_on_battlefield(0, "Trumpeting Carnosaur");
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        cast_at(&mut s, "Triumphant Chomp", &[Target::Permanent(wurm)]);
+        assert!(gone(&s, wurm), "7 damage");
+    }
+
+    /// Rulings 2023-11-10: the shrink hits only creatures present on
+    /// resolution, but the exile applies to any opponent creature that
+    /// would die this turn, including ones that arrive later.
+    #[test]
+    fn malicious_eclipse_exiles_opponent_creatures_that_die_this_turn() {
+        let mut s = five_color_setup(&[
+            "Malicious Eclipse",
+            "Gray Ogre",
+            "Craw Wurm",
+            "Lightning Bolt",
+        ]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let my_card = card_of(&s, mine);
+        let their_card = card_of(&s, theirs);
+        let wurm_card = card_of(&s, wurm);
+        cast_at(&mut s, "Malicious Eclipse", &[]);
+        assert_eq!(zone_of(&s, my_card), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, their_card), Some(ZoneType::Exile));
+        assert!(!gone(&s, wurm), "a 6/4 shrinks to 4/2 and survives");
+        let late = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let late_card = card_of(&s, late);
+        bolt(&mut s, late);
+        assert_eq!(zone_of(&s, late_card), Some(ZoneType::Exile));
+        bolt(&mut s, wurm);
+        assert!(gone(&s, wurm));
+        assert_eq!(zone_of(&s, wurm_card), Some(ZoneType::Exile));
+    }
+
+    /// Ruling 2023-11-10: a creature that enters after resolution is not
+    /// shrunk, and a creature this player steals afterwards is no longer an
+    /// opponent's, so it dies to the graveyard.
+    #[test]
+    fn malicious_eclipse_skips_late_arrivals_and_stolen_creatures() {
+        let mut s = five_color_setup(&[
+            "Malicious Eclipse",
+            "Gray Ogre",
+            "Craw Wurm",
+            "Act of Treason",
+            "Lightning Bolt",
+        ]);
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let wurm_card = card_of(&s, wurm);
+        cast_at(&mut s, "Malicious Eclipse", &[]);
+        let late = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        assert!(!gone(&s, late), "a late 2/2 is not shrunk to 0/0");
+        assert_eq!(s.game().characteristics(late).power, 2);
+        s.set_player_mana_pool(0, "2R");
+        cast_at(&mut s, "Act of Treason", &[Target::Permanent(wurm)]);
+        bolt(&mut s, wurm);
+        assert!(gone(&s, wurm));
+        assert_eq!(zone_of(&s, wurm_card), Some(ZoneType::Graveyard));
+    }
+
+    /// Both viewers read the live replacement as rules text, never as an
+    /// enum name, and it clears with the turn.
+    #[test]
+    fn malicious_eclipse_replacement_reads_as_rules_text_for_both_viewers() {
+        let mut s = five_color_setup(&["Malicious Eclipse", "Gray Ogre"]);
+        cast_at(&mut s, "Malicious Eclipse", &[]);
+        for active in [true, false] {
+            if !active {
+                s.advance_to_active_step(1, StepKind::Main);
+            }
+            for viewer in 0..2 {
+                let view = Observation::for_player(s.game(), PlayerId(viewer));
+                let caster = if viewer == 0 {
+                    &view.agent
+                } else {
+                    &view.opponent
+                };
+                let eclipse = caster
+                    .effects
+                    .iter()
+                    .chain(view.shared_effects.iter().flatten().map(|e| &e.effect))
+                    .find(|e| e.modification == "GraveyardInstead");
+                assert_eq!(eclipse.is_some(), active, "viewer {viewer}");
+                if let Some(effect) = eclipse {
+                    let text = effect.description.as_deref().unwrap();
+                    assert!(text.contains("an opponent controls"), "{text}");
+                    assert!(text.contains("exile it instead"), "{text}");
+                    assert!(!text.contains("ExileIfWouldDie"), "{text}");
+                }
+            }
+        }
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let object = card_of(&s, theirs);
+        move_card(&mut s, object, ZoneType::Graveyard);
+        assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+    }
+
+    /// Ruling 2023-11-10: the target counts itself toward X; lands in the
+    /// graveyard count toward X but are not legal targets.
+    #[test]
+    fn squirming_emergence_counts_itself_and_skips_lands() {
+        let mut s = five_color_setup(&["Squirming Emergence", "Gray Ogre", "Craw Wurm", "Forest"]);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let forest = plant_in_graveyard(&mut s, 0, "Forest");
+        let wurm = plant_in_graveyard(&mut s, 0, "Craw Wurm");
+        cast(&mut s, "Squirming Emergence");
+        let offered = offered_targets(&s);
+        assert!(
+            offered.contains(&Target::GraveyardCard(ogre)),
+            "MV 3 <= 3 cards"
+        );
+        assert!(!offered.contains(&Target::GraveyardCard(forest)));
+        assert!(
+            !offered.contains(&Target::GraveyardCard(wurm)),
+            "MV 6 > 3 cards"
+        );
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert!(permanent_of(&s, ogre).is_some());
+    }
+
+    /// Ruling 2023-11-10: exiling graveyard cards in response lowers X, and
+    /// the spell fizzles if the target's mana value now exceeds it.
+    #[test]
+    fn squirming_emergence_fizzles_when_x_drops_below_the_targets_value() {
+        let mut s = five_color_setup(&["Squirming Emergence", "Gray Ogre", "Forest"]);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let forest = plant_in_graveyard(&mut s, 0, "Forest");
+        plant_in_graveyard(&mut s, 0, "Forest");
+        cast(&mut s, "Squirming Emergence");
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        spend_colorless(&mut s);
+        move_card(&mut s, forest, ZoneType::Exile);
+        resolve_everything(&mut s);
+        assert!(
+            permanent_of(&s, ogre).is_none(),
+            "X is 2 but the Ogre is MV 3"
+        );
+    }
+
+    /// Dryad Arbor counts toward X but is itself a land.
+    #[test]
+    fn squirming_emergence_never_targets_a_multi_type_land_card() {
+        let mut s = five_color_setup(&["Squirming Emergence", "Dryad Arbor", "Bear Cub"]);
+        let arbor = plant_in_graveyard(&mut s, 0, "Dryad Arbor");
+        let cub = plant_in_graveyard(&mut s, 0, "Bear Cub");
+        cast(&mut s, "Squirming Emergence");
+        let offered = offered_targets(&s);
+        assert!(!offered.contains(&Target::GraveyardCard(arbor)));
+        assert!(
+            offered.contains(&Target::GraveyardCard(cub)),
+            "Arbor raises X to 2"
+        );
+    }
+
+    /// Only one mode without descending; both after a permanent card hit
+    /// the graveyard this turn.
+    #[test]
+    fn molten_collapse_offers_both_modes_only_after_descending() {
+        for descend in [false, true] {
+            let mut s = five_color_setup(&["Molten Collapse", "Gray Ogre", "Sol Ring"]);
+            if descend {
+                move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+            }
+            s.force_permanent_on_battlefield(1, "Gray Ogre");
+            s.force_permanent_on_battlefield(1, "Sol Ring");
+            cast(&mut s, "Molten Collapse");
+            choose_mode(&mut s, 0);
+            assert_eq!(
+                offered_modes(&s).contains(&1),
+                descend,
+                "descended: {descend}"
+            );
+        }
+    }
+
+    #[test]
+    fn molten_collapse_destroys_a_creature_and_a_cheap_noncreature() {
+        let mut s = five_color_setup(&["Molten Collapse", "Gray Ogre", "Sol Ring"]);
+        move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        cast(&mut s, "Molten Collapse");
+        choose_mode(&mut s, 0);
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::Permanent(ring)));
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert!(gone(&s, ogre) && gone(&s, ring));
+    }
+
+    #[test]
+    fn molten_collapse_second_mode_rejects_creatures_and_lands() {
+        let mut s = five_color_setup(&["Molten Collapse", "Gray Ogre", "Forest", "Sol Ring"]);
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let forest = s.force_permanent_on_battlefield(1, "Forest");
+        cast(&mut s, "Molten Collapse");
+        choose_mode(&mut s, 1);
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::Permanent(ring)));
+        assert!(!offered.contains(&Target::Permanent(ogre)));
+        assert!(!offered.contains(&Target::Permanent(forest)));
+    }
+
+    /// Descend 8 is read as the spell is cast.
+    #[test]
+    fn wail_of_the_forgotten_offers_more_modes_with_eight_permanent_cards() {
+        for (cards, extra) in [(7, false), (8, true)] {
+            let mut s = five_color_setup_counts(&[("Wail of the Forgotten", 1), ("Gray Ogre", 8)]);
+            for _ in 0..cards {
+                plant_in_graveyard(&mut s, 0, "Gray Ogre");
+            }
+            cast(&mut s, "Wail of the Forgotten");
+            choose_mode(&mut s, 1);
+            assert_eq!(
+                offered_modes(&s).contains(&2),
+                extra,
+                "{cards} permanent cards"
+            );
+        }
+    }
+
+    /// Mode 3 looks at the top three, keeps the picked card and sends the
+    /// other two to the graveyard.
+    #[test]
+    fn wail_of_the_forgotten_looks_at_three_and_graveyards_the_rest() {
+        let mut s = five_color_setup_counts(&[
+            ("Wail of the Forgotten", 1),
+            ("Gray Ogre", 9),
+            ("Bear Cub", 1),
+            ("Craw Wurm", 1),
+        ]);
+        for _ in 0..8 {
+            plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        }
+        let top = pin_top(&mut s, &["Bear Cub", "Craw Wurm", "Gray Ogre"]);
+        cast(&mut s, "Wail of the Forgotten");
+        choose_mode(&mut s, 2);
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, top[0]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, top[2]), Some(ZoneType::Graveyard));
+        let view = Observation::for_player(s.game(), PlayerId(1));
+        assert!(
+            view.opponent_cards.iter().all(|c| c.zone != ZoneType::Hand),
+            "the opponent never sees the card kept in hand"
+        );
+        let graveyard_count = view
+            .opponent_cards
+            .iter()
+            .filter(|c| c.zone == ZoneType::Graveyard)
+            .count();
+        assert!(graveyard_count >= 10, "8 planted + 2 milled");
+    }
+
+    /// Ruling d3abc91de618 (CR 608.2b): when the only target is illegal the
+    /// whole spell fizzles, so the untargeted look-at-three mode never runs.
+    #[test]
+    fn wail_of_the_forgotten_fizzles_when_every_target_is_illegal() {
+        let mut s = five_color_setup_counts(&[("Wail of the Forgotten", 1), ("Gray Ogre", 10)]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let object = card_of(&s, ogre);
+        for _ in 0..8 {
+            plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        }
+        let top = pin_top(&mut s, &["Gray Ogre"]);
+        cast(&mut s, "Wail of the Forgotten");
+        choose_mode(&mut s, 0);
+        choose_mode(&mut s, 2);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        move_card(&mut s, object, ZoneType::Exile);
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
+    }
+
+    #[test]
+    fn wail_of_the_forgotten_makes_the_opponent_discard() {
+        let mut s = five_color_setup(&["Wail of the Forgotten", "Gray Ogre"]);
+        force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        let before = s.zone_size(1, ZoneType::Hand);
+        cast(&mut s, "Wail of the Forgotten");
+        choose_mode(&mut s, 1);
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        s.assert_zone_size(1, ZoneType::Hand, before - 1);
+    }
+
+    #[test]
+    fn wail_of_the_forgotten_bounces_a_nonland_permanent() {
+        let mut s = five_color_setup(&["Wail of the Forgotten", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let object = card_of(&s, ogre);
+        cast(&mut s, "Wail of the Forgotten");
+        choose_mode(&mut s, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, object), Some(ZoneType::Hand));
+    }
+
+    fn cast_confluence(s: &mut Scenario, modes: [usize; 3]) {
+        cast(s, "Cosmium Confluence");
+        for mode in modes {
+            choose_mode(s, mode);
+        }
+    }
+
+    /// Repeating the animation stacks counters and preserves the land type
+    /// and Cave subtype (CR 205.1b, CR 613.1d).
+    #[test]
+    fn cosmium_confluence_animates_a_cave_into_a_land_creature() {
+        let mut s = five_color_setup(&["Cosmium Confluence", "Hidden Volcano"]);
+        let cave = s.force_permanent_on_battlefield(0, "Hidden Volcano");
+        cast_confluence(&mut s, [1; 3]);
+        spend_colorless(&mut s);
+        for _ in 0..3 {
+            pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+            let object = card_of(&s, cave);
+            select_card(&mut s, object);
+        }
+        settle(&mut s);
+        let view = s.game().characteristics(cave);
+        assert!(view.types.types.contains(&CardType::Land));
+        assert!(view.types.types.contains(&CardType::Creature));
+        assert!(view.subtypes.iter().any(|t| t == "Cave"));
+        assert!(view.subtypes.iter().any(|t| t == "Elemental"));
+        assert_eq!(counters(&s, cave), 9);
+        assert!(view.keywords.has(Keyword::Haste));
+        assert_eq!(view.pt(), (9, 9), "0/0 base plus nine counters");
+    }
+
+    /// With no Cave to animate, mode 2 does nothing and the spell finishes.
+    #[test]
+    fn cosmium_confluence_animation_with_no_cave_does_nothing() {
+        let mut s = five_color_setup(&["Cosmium Confluence", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast_confluence(&mut s, [1; 3]);
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(counters(&s, ogre), 0);
+        assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+    }
+
+    /// Ruling 2023-11-10: the animate mode picks its Cave on resolution, so
+    /// it may pick the Cave the search mode just put onto the battlefield.
+    #[test]
+    fn cosmium_confluence_animates_the_cave_its_search_just_fetched() {
+        let mut s = five_color_setup(&["Cosmium Confluence", "Hidden Volcano"]);
+        pin_top(&mut s, &["Hidden Volcano"]);
+        cast_confluence(&mut s, [0, 1, 1]);
+        spend_colorless(&mut s);
+        for _ in 0..3 {
+            pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+            choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        let fetched = s.battlefield_permanents_named(0, "Hidden Volcano");
+        assert_eq!(fetched.len(), 1);
+        assert_eq!(counters(&s, fetched[0]), 6);
+    }
+
+    /// Each instance of the destroy mode can target a different enchantment.
+    #[test]
+    fn cosmium_confluence_destroys_a_target_enchantment() {
+        let mut s = five_color_setup(&["Cosmium Confluence", "Anointed Procession"]);
+        let enchantments =
+            [(); 3].map(|_| s.force_permanent_on_battlefield(1, "Anointed Procession"));
+        let objects = enchantments.map(|e| card_of(&s, e));
+        cast_confluence(&mut s, [2; 3]);
+        for ench in enchantments {
+            assert!(s.choose_target(Target::Permanent(ench)));
+        }
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        for object in objects {
+            assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+        }
+    }
+
+    /// CR 608.2b: losing both targets also skips the untargeted animation.
+    #[test]
+    fn cosmium_confluence_destroy_fizzles_when_the_enchantment_is_gone() {
+        let mut s = five_color_setup(&[
+            "Cosmium Confluence",
+            "Anointed Procession",
+            "Hidden Volcano",
+        ]);
+        let cave = s.force_permanent_on_battlefield(0, "Hidden Volcano");
+        let ench = s.force_permanent_on_battlefield(1, "Anointed Procession");
+        let object = card_of(&s, ench);
+        cast_confluence(&mut s, [1, 2, 2]);
+        for _ in 0..2 {
+            assert!(s.choose_target(Target::Permanent(ench)));
+        }
+        spend_colorless(&mut s);
+        move_card(&mut s, object, ZoneType::Exile);
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
+        assert_eq!(counters(&s, cave), 0);
+    }
+
+    fn treasures(s: &Scenario) -> Vec<PermanentId> {
+        s.battlefield_permanents_named(0, "Treasure Token")
+    }
+
+    fn decline_discovered_spell(s: &mut Scenario) {
+        pass_until(s, ActionSpaceKind::LookAndSelect);
+        choose(s, |a| matches!(a, Action::Decline { .. }));
+        settle(s);
+    }
+
+    /// CR 701.57a, CR 608.2h: the Treasures count the discovered card's mana
+    /// value, read after the card has left exile for the stack.
+    #[test]
+    fn hit_the_mother_lode_makes_the_difference_in_tapped_treasures_after_casting() {
+        for cast_it in [false, true] {
+            let mut s = five_color_setup(&["Hit the Mother Lode", "Gray Ogre", "Forest"]);
+            let top = pin_top(&mut s, &["Forest", "Gray Ogre"]);
+            cast(&mut s, "Hit the Mother Lode");
+            spend_colorless(&mut s);
+            let expected = if cast_it {
+                pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+                select_card(&mut s, top[1]);
+                settle(&mut s);
+                ZoneType::Battlefield
+            } else {
+                decline_discovered_spell(&mut s);
+                ZoneType::Hand
+            };
+            assert_eq!(zone_of(&s, top[1]), Some(expected));
+            let made = treasures(&s);
+            assert_eq!(made.len(), 7, "10 - mana value 3");
+            assert!(made.iter().all(|&t| tapped(&s, t)));
+        }
+    }
+
+    /// CR 701.57a: a mana value 10 card leaves a difference of 0, so no
+    /// Treasures; the discovered card still goes to hand.
+    #[test]
+    fn hit_the_mother_lode_discovering_mana_value_ten_makes_no_treasures() {
+        let mut s = five_color_setup(&["Hit the Mother Lode", "Ulamog, the Ceaseless Hunger"]);
+        let top = pin_top(&mut s, &["Ulamog, the Ceaseless Hunger"]);
+        cast(&mut s, "Hit the Mother Lode");
+        spend_colorless(&mut s);
+        decline_discovered_spell(&mut s);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Hand));
+        assert!(treasures(&s).is_empty());
+    }
+
+    /// CR 701.57c: no discovered card means no difference to pay out.
+    #[test]
+    fn hit_the_mother_lode_with_nothing_to_discover_makes_no_treasures() {
+        // The rest of the deck consists entirely of basic lands.
+        let mut s = five_color_setup_counts(&[("Hit the Mother Lode", 1)]);
+        cast_at(&mut s, "Hit the Mother Lode", &[]);
+        assert!(treasures(&s).is_empty());
+    }
+
+    /// Ruling 2023-11-10: no Treasure exists while the discover is still
+    /// being answered.
+    #[test]
+    fn hit_the_mother_lode_makes_no_treasures_until_the_discover_finishes() {
+        let mut s = five_color_setup(&["Hit the Mother Lode", "Gray Ogre"]);
+        pin_top(&mut s, &["Gray Ogre"]);
+        cast(&mut s, "Hit the Mother Lode");
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        assert!(treasures(&s).is_empty());
+    }
+
+    /// Ruling 2023-11-10: "up to three target creatures" with none chosen
+    /// still discovers.
+    #[test]
+    fn daring_discovery_with_no_targets_still_discovers() {
+        let mut s = five_color_setup(&["Daring Discovery", "Gray Ogre"]);
+        let top = pin_top(&mut s, &["Gray Ogre"]);
+        cast(&mut s, "Daring Discovery");
+        spend_colorless(&mut s);
+        decline_discovered_spell(&mut s);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Hand));
+    }
+
+    /// Targeted creatures can't block, and the discover still happens.
+    #[test]
+    fn daring_discovery_stops_targets_blocking_then_discovers() {
+        let mut s = five_color_setup(&["Daring Discovery", "Gray Ogre", "Bear Cub", "Craw Wurm"]);
+        let attacker = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let cub = s.force_permanent_on_battlefield(1, "Bear Cub");
+        let top = pin_top(&mut s, &["Gray Ogre"]);
+        cast(&mut s, "Daring Discovery");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        spend_colorless(&mut s);
+        decline_discovered_spell(&mut s);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Hand));
+        assert_eq!(blocks_against(&mut s, attacker), [(cub, vec![attacker])]);
+    }
+
+    /// CR 608.2b: with its only target gone, Daring Discovery fizzles and
+    /// does not discover.
+    #[test]
+    fn daring_discovery_fizzles_without_discovering_when_every_target_is_illegal() {
+        let mut s = five_color_setup(&["Daring Discovery", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        let top = pin_top(&mut s, &["Gray Ogre"]);
+        cast(&mut s, "Daring Discovery");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        move_card(&mut s, ogre_card, ZoneType::Graveyard);
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
+    }
+
+    /// Ruling 2023-11-10: Daring Discovery with one of two targets gone
+    /// still discovers; the remaining target still can't block.
+    #[test]
+    fn daring_discovery_with_one_target_gone_still_discovers() {
+        let mut s = five_color_setup(&["Daring Discovery", "Gray Ogre", "Bear Cub", "Craw Wurm"]);
+        let attacker = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let cub = s.force_permanent_on_battlefield(1, "Bear Cub");
+        let cub_card = card_of(&s, cub);
+        let top = pin_top(&mut s, &["Gray Ogre"]);
+        cast(&mut s, "Daring Discovery");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::Permanent(cub)));
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        spend_colorless(&mut s);
+        move_card(&mut s, cub_card, ZoneType::Graveyard);
+        decline_discovered_spell(&mut s);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Hand));
+        assert!(blocks_against(&mut s, attacker).is_empty());
+    }
+
+    /// Returns the chosen permanent card, then discovers.
+    #[test]
+    fn walk_with_the_ancestors_returns_a_permanent_card_then_discovers() {
+        let mut s = five_color_setup(&["Walk with the Ancestors", "Gray Ogre", "Bear Cub"]);
+        let dead = plant_in_graveyard(&mut s, 0, "Bear Cub");
+        let top = pin_top(&mut s, &["Gray Ogre"]);
+        cast(&mut s, "Walk with the Ancestors");
+        assert!(s.choose_target(Target::GraveyardCard(dead)));
+        spend_colorless(&mut s);
+        decline_discovered_spell(&mut s);
+        assert!(hand_has(&s, dead));
+        assert!(hand_has(&s, top[0]));
+    }
+
+    /// Ruling 2023-11-10: with no target chosen, Walk with the Ancestors
+    /// still discovers.
+    #[test]
+    fn walk_with_the_ancestors_with_no_target_still_discovers() {
+        let mut s = five_color_setup(&["Walk with the Ancestors", "Gray Ogre"]);
+        let top = pin_top(&mut s, &["Gray Ogre"]);
+        cast(&mut s, "Walk with the Ancestors");
+        spend_colorless(&mut s);
+        decline_discovered_spell(&mut s);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Hand));
+    }
+
+    /// CR 608.2b: its one target gone, Walk with the Ancestors fizzles.
+    #[test]
+    fn walk_with_the_ancestors_fizzles_when_its_target_is_exiled() {
+        let mut s = five_color_setup(&["Walk with the Ancestors", "Gray Ogre", "Bear Cub"]);
+        let dead = plant_in_graveyard(&mut s, 0, "Bear Cub");
+        let top = pin_top(&mut s, &["Gray Ogre"]);
+        cast(&mut s, "Walk with the Ancestors");
+        assert!(s.choose_target(Target::GraveyardCard(dead)));
+        spend_colorless(&mut s);
+        move_card(&mut s, dead, ZoneType::Exile);
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
+    }
+}
