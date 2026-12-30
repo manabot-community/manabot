@@ -4451,6 +4451,9 @@ pub enum StaticAbility {
     },
     /// "You may look at the top card of your library any time" (CR 401.2).
     LookAtLibraryTop,
+    /// "Each nonland card in your library has plot. Its plot cost is equal to
+    /// its mana cost" while on top (CR 702.170f).
+    PlotLibraryTop,
     /// Both players see the top card of this permanent's controller's library.
     RevealLibraryTop,
     /// "Equipped creature has \"...\"": an activated ability the creature
@@ -4856,6 +4859,7 @@ impl StaticAbility {
             | Self::Miracle(_)
             | Self::Suspend { .. }
             | Self::LookAtLibraryTop
+            | Self::PlotLibraryTop
             | Self::RevealLibraryTop
             | Self::AttachedSetsCharacteristics(_)
             | Self::KeywordGrant(_)

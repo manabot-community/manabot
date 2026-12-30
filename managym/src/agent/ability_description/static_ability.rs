@@ -283,6 +283,9 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         StaticAbility::LookAtLibraryTop => {
             "You may look at the top card of your library any time".into()
         }
+        StaticAbility::PlotLibraryTop => {
+            "Each nonland card in your library has plot. Its plot cost is equal to its mana cost while it is on top".into()
+        }
         StaticAbility::RevealLibraryTop => "Play with the top card of your library revealed".into(),
         StaticAbility::AttachedHas(ability) => format!(
             "The permanent this is attached to has ‘{}’",

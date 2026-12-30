@@ -955,13 +955,35 @@ impl Game {
             })
     }
 
-    pub(crate) fn plot_cost(&self, player: PlayerId, object: ObjectId) -> Option<ManaCost> {
-        let cost = self.state.object(object).ok()?.plot()?;
+    /// The priced cost to plot `object` (CR 702.170a): its printed plot cost
+    /// from hand or the top of the library, or when `granted` its mana cost
+    /// from the top of the library (CR 702.170f; `{X}` is 0, CR 107.3b).
+    pub(crate) fn plot_cost(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        granted: bool,
+    ) -> Option<ManaCost> {
         let board = self.layer_board();
-        Some(self.price_special_action(
-            cost.clone(),
-            &board.play_rules[player.0].plot_cost_modifiers,
-        ))
+        let rules = &board.play_rules[player.0];
+        let record = self.state.object(object).ok()?;
+        let on_top = self.state.zones.top(ZoneType::Library, player) == Some(object);
+        let in_hand = self.state.zones.contains(object, ZoneType::Hand, player);
+        let library_top = on_top && rules.plot_library_top && !record.types.is_land();
+        let cost = if granted {
+            if !library_top {
+                return None;
+            }
+            let mut cost = record.mana_cost.clone()?;
+            cost.x = 0;
+            cost
+        } else {
+            if !(in_hand || library_top) {
+                return None;
+            }
+            record.plot()?.clone()
+        };
+        Some(self.price_special_action(cost, &rules.plot_cost_modifiers))
     }
 
     // CR 702.168e: read disguise modifiers from the face-up printing.

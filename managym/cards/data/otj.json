@@ -1602,6 +1602,19 @@
     "text_box": "Return target nonland permanent to its owner's hand. If you control a Desert, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
   },
   {
+    "key": "otj.fblthp_lost_on_the_range",
+    "scryfall_id": "01d3e6ea-4791-4948-af22-c1bd04c34c1e",
+    "name": "Fblthp, Lost on the Range",
+    "mana_cost": "{1}{U}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Homunculus"],
+    "power": 1,
+    "toughness": 1,
+    "statics": [{"Ward": {"Mana": "{2}"}}, "LookAtLibraryTop", "PlotLibraryTop"],
+    "text_box": "Ward {2}\nYou may look at the top card of your library any time.\nThe top card of your library has plot. The plot cost is equal to its mana cost.\nYou may plot nonland cards from the top of your library."
+  },
+  {
     "key": "otj.ferocification",
     "scryfall_id": "78db4260-6fc8-4500-afd7-2c845ac0d53b",
     "name": "Ferocification",

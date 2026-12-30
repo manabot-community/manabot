@@ -699,9 +699,22 @@ impl Game {
             Action::TakeCompanion { object, .. } => {
                 Some(format!("Put {} into your hand for {{3}}", self.state[*object].name))
             }
-            Action::Plot { player, object } => {
-                let cost = self.plot_cost(*player, *object)?;
-                Some(format!("Plot {} {}", self.state[*object].name, cost_description(&cost)))
+            Action::Plot {
+                player,
+                object,
+                granted,
+            } => {
+                let cost = self.plot_cost(*player, *object, *granted)?;
+                let from = if self.state.zones.contains(*object, ZoneType::Library, *player) {
+                    " from library"
+                } else {
+                    ""
+                };
+                Some(format!(
+                    "Plot {}{from} {}",
+                    self.state[*object].name,
+                    cost_description(&cost)
+                ))
             }
             Action::Foretell {
                 object: object_id, ..
@@ -1824,6 +1837,29 @@ impl Game {
                 .has(crate::state::card::Keyword::HiddenAgenda)
     }
 
+    /// Offers `Action::Plot` when `player` could pay for it at sorcery timing (CR 702.170a).
+    fn offer_plot(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        granted: bool,
+        sorcery_timing: bool,
+        plots: &mut Vec<Action>,
+    ) {
+        if sorcery_timing
+            && self.state.priority.holder == player
+            && self
+                .plot_cost(player, object, granted)
+                .is_some_and(|cost| self.can_pay_mana_cost(player, &cost))
+        {
+            plots.push(Action::Plot {
+                player,
+                object,
+                granted,
+            });
+        }
+    }
+
     pub(super) fn priority_actions(&self, player: PlayerId, skip_forced_pass: bool) -> Vec<Action> {
         let mode = self.mana_float_mode(player);
         let board = self.layer_board();
@@ -1941,14 +1977,7 @@ impl Game {
                         if self.can_foretell_from_hand(player, object) {
                             foretells.push(Action::Foretell { player, object });
                         }
-                        if sorcery_timing
-                            && self.state.priority.holder == player
-                            && self
-                                .plot_cost(player, object)
-                                .is_some_and(|cost| self.can_pay_mana_cost(player, &cost))
-                        {
-                            plots.push(Action::Plot { player, object });
-                        }
+                        self.offer_plot(player, object, false, sorcery_timing, &mut plots);
                     }
                     if holder == player
                         && ((scavenge_grants > 0 && definition.types.is_creature())
@@ -1972,6 +2001,15 @@ impl Game {
                             &mut card_activations,
                         );
                     }
+                }
+            }
+        }
+        if rules.plot_library_top {
+            if let Some(object) = self.state.zones.top(ZoneType::Library, player) {
+                self.offer_plot(player, object, false, sorcery_timing, &mut plots);
+                // CR 702.170f: a printed plot cost equal to the granted one is one choice.
+                if self.plot_cost(player, object, true) != self.plot_cost(player, object, false) {
+                    self.offer_plot(player, object, true, sorcery_timing, &mut plots);
                 }
             }
         }
@@ -3345,7 +3383,11 @@ impl Game {
                 )
             }
             Action::TakeCompanion { player, object } => self.take_companion(*player, *object),
-            Action::Plot { player, object } => self.plot(*player, *object),
+            Action::Plot {
+                player,
+                object,
+                granted,
+            } => self.plot(*player, *object, *granted),
             Action::Suspend { player, object } => self.suspend(*player, self.chosen_card(*object)?),
             Action::Foretell { player, object } => {
                 if self.state.priority.holder != *player {
@@ -4004,7 +4046,14 @@ mod identity_tests {
         let foretell = Action::Foretell { player, object };
         assert_eq!(
             special(&game),
-            [foretell.clone(), Action::Plot { player, object }]
+            [
+                foretell.clone(),
+                Action::Plot {
+                    player,
+                    object,
+                    granted: false
+                }
+            ]
         );
         game.state.turn.current_phase = PhaseKind::Ending as usize;
         assert_eq!(special(&game), [foretell]);

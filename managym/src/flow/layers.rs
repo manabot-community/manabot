@@ -4943,6 +4943,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::Fading(_)
         | StaticAbility::Reconfigure
         | StaticAbility::LookAtLibraryTop
+        | StaticAbility::PlotLibraryTop
         | StaticAbility::RevealLibraryTop
         | StaticAbility::Restriction(_)
         | StaticAbility::TypeGrant(_)

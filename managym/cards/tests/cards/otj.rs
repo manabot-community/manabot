@@ -8484,3 +8484,72 @@ fn ertha_jo_copy_may_retarget() {
     s.assert_life(0, 19);
     s.assert_life(1, 19);
 }
+
+/// The `granted` flag of each `Action::Plot` on offer, in offer order.
+fn plot_offers(s: &Scenario) -> Vec<bool> {
+    s.action_space()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::Plot { granted, .. } => Some(*granted),
+            _ => None,
+        })
+        .collect()
+}
+
+fn fblthp_setup(top: &str, pool: &str) -> (Scenario, ObjectId) {
+    let mut s = five_color_unfunded_setup(&["Fblthp, Lost on the Range", top, "Mountain"]);
+    s.force_permanent_on_battlefield(0, "Fblthp, Lost on the Range");
+    let card = pin_top(&mut s, &[top])[0];
+    s.set_player_mana_pool(0, pool);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    (s, card)
+}
+
+/// CR 702.170f: Lightning Bolt on top plots for its mana cost, then casts
+/// free at sorcery timing on a later turn (Fblthp ruling 1).
+#[test]
+fn fblthp_offers_plot_for_the_top_card_at_its_mana_cost() {
+    let (mut s, bolt) = fblthp_setup("Lightning Bolt", "R");
+    assert_eq!(plot_offers(&s), [true]);
+    let snapshot = s.snapshot();
+    let (mut fork, recorded) = crate::support::play::command(
+        &mut s,
+        |a| matches!(a, Action::Plot { object, granted: true, .. } if *object == bolt),
+    );
+    fork.restore(&snapshot);
+    fork.game_mut().execute_semantic_command(&recorded).unwrap();
+    assert_eq!(
+        managym::search_state::witness(s.game()),
+        managym::search_state::witness(fork.game())
+    );
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+    assert_eq!(pool(&s, 0), 0);
+    assert!(
+        plot_offers(&s).is_empty(),
+        "the next top card costs more than the empty pool"
+    );
+    next_main(&mut s);
+    assert!(castable(&mut s, bolt));
+}
+
+/// Lands cannot be plotted, and without Fblthp nothing is offered.
+#[test]
+fn fblthp_does_not_offer_plot_for_a_land_on_top() {
+    let (s, _) = fblthp_setup("Mountain", "RRRR");
+    assert!(plot_offers(&s).is_empty());
+}
+
+/// Fblthp ruling 3: a top card with its own plot cost offers both prices when
+/// they differ, and only the cheaper one when only that is affordable.
+#[test]
+fn fblthp_offers_printed_and_granted_plot_costs_for_a_card_that_has_plot() {
+    let (s, _) = fblthp_setup("Djinn of Fool's Fall", "3U");
+    assert_eq!(plot_offers(&s), [false]);
+    let (s, _) = fblthp_setup("Djinn of Fool's Fall", "4U");
+    assert_eq!(plot_offers(&s), [false, true]);
+    // Slickshot Show-Off's printed and granted costs are both {1}{R}: one offer.
+    let (s, _) = fblthp_setup("Slickshot Show-Off", "1R");
+    assert_eq!(plot_offers(&s), [false]);
+}
