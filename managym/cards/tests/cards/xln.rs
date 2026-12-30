@@ -1707,7 +1707,12 @@ mod growing_rites {
         crate::support::game::Scenario,
         Vec<managym::state::game_object::PermanentId>,
     ) {
-        let mut s = five_color_setup(&["Growing Rites of Itlimoc", "Gray Ogre", "Forest"]);
+        let mut s = five_color_setup(&[
+            "Growing Rites of Itlimoc",
+            "Gray Ogre",
+            "Forest",
+            "Scrapwork Mutt",
+        ]);
         crate::support::game::move_from_library(
             &mut s,
             0,
@@ -1741,5 +1746,69 @@ mod growing_rites {
         s.game_mut().move_object(victim, ZoneType::Graveyard);
         settle(&mut s);
         assert!(!itlimoc_flipped(&s));
+    }
+
+    /// Ruling 2017-09-29: a noncreature permanent that became a creature until
+    /// end of turn is still a creature through the entire end step, so it counts
+    /// toward the four creatures when the trigger checks and resolves.
+    #[test]
+    fn growing_rites_counts_a_land_animated_until_end_of_turn_through_the_end_step() {
+        use crate::support::{game::clear_summoning_sickness, play::animate_land};
+        let mut s =
+            five_color_setup(&["Growing Rites of Itlimoc", "Gray Ogre", "Mishra's Factory"]);
+        crate::support::game::move_from_library(
+            &mut s,
+            0,
+            "Growing Rites of Itlimoc",
+            ZoneType::Battlefield,
+        );
+        s.game_mut().scenario_refresh_priority().unwrap();
+        for _ in 0..3 {
+            put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        }
+        let factory = s.force_permanent_on_battlefield(0, "Mishra's Factory");
+        clear_summoning_sickness(&mut s, factory);
+        animate_land(&mut s, factory, 0, "1");
+        s.advance_to_step(StepKind::End);
+        assert!(
+            !s.game().state.stack_objects.is_empty(),
+            "three Ogres plus the animated land trigger Growing Rites"
+        );
+        settle(&mut s);
+        assert!(itlimoc_flipped(&s));
+    }
+
+    /// Ruling 2017-09-29: when a creature will leave at the beginning of the
+    /// next end step, its controller can order Growing Rites to resolve first,
+    /// while that creature still counts; the other order loses the count.
+    #[test]
+    fn growing_rites_resolves_before_a_next_end_step_removal_when_ordered_first() {
+        use crate::support::{
+            game::plant_in_graveyard,
+            play::{activate_card, choose_mode},
+        };
+        use managym::agent::action::ActionSpaceKind;
+        let outcome = |choice: usize| {
+            let (mut s, _) = rites_with_creatures(3);
+            let mutt = plant_in_graveyard(&mut s, 0, "Scrapwork Mutt");
+            s.set_player_mana_pool(0, "1R");
+            activate_card(&mut s, mutt, 0);
+            if s.action_space().kind == ActionSpaceKind::Modal {
+                choose_mode(&mut s, 1);
+            }
+            settle(&mut s);
+            s.advance_to_step(StepKind::End);
+            if s.action_space().kind == ActionSpaceKind::OrderTriggers {
+                s.step_action(choice);
+            }
+            settle(&mut s);
+            itlimoc_flipped(&s)
+        };
+        let results = [outcome(0), outcome(1)];
+        assert_eq!(
+            results.iter().filter(|flipped| **flipped).count(),
+            1,
+            "exactly one trigger order keeps the unearthed creature in the count: {results:?}"
+        );
     }
 }
