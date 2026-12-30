@@ -8862,4 +8862,141 @@ mod review_fixes {
             assert_eq!(s.battlefield_permanents_named(0, "Bat Token").len(), bats);
         }
     }
+
+    /// Resolves each pending discover cast offer by casting the offered card.
+    fn cast_each_discover_hit(s: &mut Scenario, hits: &[ObjectId]) {
+        use crate::support::{inspect::offered_cards, play::select_card};
+        for hit in hits {
+            loop {
+                s.advance_until(
+                    |s| s.action_space().kind != ActionSpaceKind::Priority,
+                    "offer discover cast".into(),
+                );
+                if s.action_space().kind != ActionSpaceKind::OrderTriggers {
+                    break;
+                }
+                s.step_action(0);
+            }
+            assert_eq!(
+                offered_cards(s),
+                [now(s, *hit)],
+                "discover hit {hit:?}: {:?}",
+                s.action_space().kind
+            );
+            select_card(s, *hit);
+        }
+        settle(s);
+    }
+
+    /// XMage `CuratorOfSunsCreationTest`: the repeated discover keeps N = 5, so
+    /// a 4-mana-value card past a 6-mana-value card is still a hit.
+    #[test]
+    fn curator_of_suns_creation_repeats_discover_five_not_a_lower_value() {
+        use crate::support::game::{enter_battlefield, pin_top};
+        let mut s = five_color_setup(&[
+            "Trumpeting Carnosaur",
+            "Curator of Sun's Creation",
+            "Hill Giant",
+            "Craw Wurm",
+        ]);
+        enter_battlefield(&mut s, "Curator of Sun's Creation");
+        let top = pin_top(
+            &mut s,
+            &["Craw Wurm", "Hill Giant", "Craw Wurm", "Hill Giant"],
+        );
+        enter_battlefield(&mut s, "Trumpeting Carnosaur");
+        cast_each_discover_hit(&mut s, &[top[1], top[3]]);
+        assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 2);
+    }
+
+    /// Two Curators trigger on one discover: three discovers in all, and each
+    /// Curator's trigger is spent for the turn.
+    #[test]
+    fn two_curators_make_three_discovers() {
+        use crate::support::game::{enter_battlefield, pin_top};
+        let mut s = five_color_setup(&[
+            "Trumpeting Carnosaur",
+            "Curator of Sun's Creation",
+            "Gray Ogre",
+        ]);
+        enter_battlefield(&mut s, "Curator of Sun's Creation");
+        enter_battlefield(&mut s, "Curator of Sun's Creation");
+        let top = pin_top(
+            &mut s,
+            &["Gray Ogre", "Gray Ogre", "Gray Ogre", "Gray Ogre"],
+        );
+        enter_battlefield(&mut s, "Trumpeting Carnosaur");
+        cast_each_discover_hit(&mut s, &top[..3]);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 3);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    }
+
+    /// Caparocti's discover 3 is repeated for 3, not 5: the 4-mana-value card is skipped.
+    #[test]
+    fn curator_repeats_caparocti_discover_three() {
+        use crate::support::{
+            game::{enter_battlefield, pin_top},
+            play::{attack_with, pass_until, resolve_top},
+        };
+        let mut s = five_color_setup(&[
+            "Caparocti Sunborn",
+            "Curator of Sun's Creation",
+            "Gray Ogre",
+            "Hill Giant",
+        ]);
+        enter_battlefield(&mut s, "Curator of Sun's Creation");
+        let caparocti = s.force_permanent_on_battlefield(0, "Caparocti Sunborn");
+        clear_summoning_sickness(&mut s, caparocti);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let top = pin_top(&mut s, &["Hill Giant", "Gray Ogre", "Gray Ogre"]);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, caparocti);
+        resolve_top(&mut s);
+        for _ in 0..2 {
+            choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        }
+        cast_each_discover_hit(&mut s, &top[1..]);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 3);
+        assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 0);
+    }
+
+    /// Sakashima copying Breeches (CR 707.9b keeps both): two attacking Pirates
+    /// each trigger once and must choose different modes.
+    #[test]
+    fn breeches_two_pirates_choose_distinct_modes() {
+        use crate::support::play::cast_card;
+        let mut s = five_color_setup(&[
+            "Breeches, Eager Pillager",
+            "Sakashima of a Thousand Faces",
+            "Gray Ogre",
+        ]);
+        let breeches = s.force_permanent_on_battlefield(0, "Breeches, Eager Pillager");
+        clear_summoning_sickness(&mut s, breeches);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let sakashima = crate::support::game::move_to_hand(&mut s, "Sakashima of a Thousand Faces");
+        cast_card(&mut s, sakashima);
+        spend_colorless(&mut s);
+        s.pass_priority();
+        s.pass_priority();
+        choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+        settle(&mut s);
+        let copy = permanent_of(&s, sakashima).expect("entered");
+        clear_summoning_sickness(&mut s, copy);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        crate::support::play::attack_with_group(&mut s, &[breeches, copy]);
+        let mut chosen = Vec::new();
+        for _ in 0..2 {
+            s.advance_until(
+                |s| s.action_space().kind == ActionSpaceKind::Modal,
+                "offer mode".into(),
+            );
+            let offered = offered_modes(&s);
+            if !chosen.is_empty() {
+                assert!(!offered.contains(&chosen[0]));
+            }
+            chosen.push(offered[0]);
+            choose_mode(&mut s, offered[0]);
+        }
+        assert_ne!(chosen[0], chosen[1]);
+    }
 }
