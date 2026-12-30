@@ -4066,6 +4066,45 @@ mod enchantments_and_flips {
         assert!(crate::support::inspect::can_play_land(&s, ids[0]));
     }
 
+    /// The until-end-of-turn grant belongs to the player (CR 611.2a): it
+    /// outlasts the Vehicle, and only its controller sees the top card.
+    #[test]
+    fn the_belligerent_grant_outlasts_the_vehicle_and_stays_private() {
+        use crate::support::game::Scenario;
+        use managym::state::game_object::PlayerId;
+        use managym::{agent::observation::Observation, state::zone::ZoneType};
+        let mut s = five_color_setup(&["The Belligerent", "Forest"]);
+        let vehicle = s.force_permanent_on_battlefield(0, "The Belligerent");
+        crate::support::game::clear_summoning_sickness(&mut s, vehicle);
+        crate::support::game::until_end_of_turn(
+            &mut s,
+            vehicle,
+            managym::state::effect::Modification::BecomeCreature,
+        );
+        let ids = pin_top(&mut s, &["Forest"]);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, vehicle);
+        settle(&mut s);
+        let object = crate::support::inspect::card_of(&s, vehicle);
+        crate::support::game::move_card(&mut s, object, ZoneType::Graveyard);
+        let top_visible = |s: &Scenario, viewer: usize| {
+            Observation::for_player(s.game(), PlayerId(viewer))
+                .agent_cards
+                .iter()
+                .any(|card| card.zone == ZoneType::Library)
+        };
+        assert!(top_visible(&s, 0), "the controller looks at the top card");
+        assert!(
+            !Observation::for_player(s.game(), PlayerId(1))
+                .opponent_cards
+                .iter()
+                .any(|card| card.zone == ZoneType::Library),
+            "the opponent never sees it"
+        );
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        assert!(crate::support::inspect::can_play_land(&s, ids[0]));
+    }
+
     #[test]
     fn the_everflowing_well_mills_two_draws_two_and_flips_at_eight_permanents() {
         let mut s = crate::support::game::five_color_setup_counts(&[

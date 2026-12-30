@@ -3100,13 +3100,13 @@
             {"effect": "CreateToken", "token": "token.treasure", "count": 1},
             {
               "effect": "ApplyContinuous",
-              "affected": "This",
+              "affected": {"Players": "You"},
               "modification": {"GrantStatic": "LookAtLibraryTop"},
               "duration": "EndOfTurn"
             },
             {
               "effect": "ApplyContinuous",
-              "affected": "This",
+              "affected": {"Players": "You"},
               "modification": {
                 "GrantStatic": {
                   "static": "PlayPermission",
