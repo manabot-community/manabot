@@ -3890,14 +3890,7 @@ impl Game {
                 })
             }
             Condition::RememberedAttackersAtYou(at_least) => frame.is_none_or(|frame| {
-                let at_you = |target| match target {
-                    AttackTarget::Player(player) => player == controller,
-                    AttackTarget::Permanent(object) => {
-                        self.source_controller(object) == Some(controller) && self
-                                        .lookup_current_permanent(object)
-                                        .map_or(true, |id| self.characteristics(id).types.is_planeswalker())
-                    }
-                };
+                let at_you = |target| self.attack_target_is_player_or_planeswalker(target, controller);
                 let count = frame
                     .scope().remembered
                     .iter()

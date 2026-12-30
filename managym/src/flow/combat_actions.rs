@@ -1242,6 +1242,24 @@ impl Game {
         self.state.permanents[permanent_id].is_some() && !self.is_phased_out(permanent_id)
     }
 
+    /// Whether an attack at `target` is at `controller` or a planeswalker they
+    /// control; a Battle or another player's planeswalker is not (CR 506.4c).
+    pub(crate) fn attack_target_is_player_or_planeswalker(
+        &self,
+        target: AttackTarget,
+        controller: PlayerId,
+    ) -> bool {
+        match target {
+            AttackTarget::Player(player) => player == controller,
+            AttackTarget::Permanent(object) => {
+                self.source_controller(object) == Some(controller)
+                    && self
+                        .lookup_current_permanent(object)
+                        .is_ok_and(|id| self.characteristics(id).types.is_planeswalker())
+            }
+        }
+    }
+
     /// The attacker this creature blocks, if the attacker is still in combat.
     pub(crate) fn attacker_blocked_by(&self, blocker: PermanentId) -> Option<PermanentId> {
         self.state

@@ -2643,16 +2643,11 @@ impl Game {
                                 >= usize::from(n)
                         }
                         AttackSize::AtLeastAtPlayerAndPlaneswalkers(n) => {
-                            let defending = |id| match destination(id) {
-                                AttackTarget::Player(p) => p == source_controller,
-                                AttackTarget::Permanent(object) => {
-                                    self.source_controller(object) == Some(source_controller)
-                                        && self
-                                            .lookup_current_permanent(object)
-                                            .map_or(true, |id| {
-                                                self.characteristics(id).types.is_planeswalker()
-                                            })
-                                }
+                            let defending = |id| {
+                                self.attack_target_is_player_or_planeswalker(
+                                    destination(id),
+                                    source_controller,
+                                )
                             };
                             attackers.iter().filter(|&&other| defending(other)).count()
                                 >= usize::from(n)
