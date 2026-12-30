@@ -419,3 +419,6 @@ Added Chimil counterable witness + ledger row (53 rulings left unclassified). St
 
 ## Slice 5 pass 13 (done)
 Appended Twists (3 tested via sentinel_and_map existing tests) and Everflowing descend (informational) rows; ~49 rulings left. Remaining witnesses to write (lci.rs `mod ruling_witnesses`, Growing Rites in xln.rs): Craft (16, helpers in `mod the_enigma_jewel`: craftable/craft/locus), Zoetic Glyph (4), Tarrian's Journal (4), Skullspore (3), Everflowing (5), Grasping (2), Growing Rites (3), Spelunking (2), Volatile Fault (2), Matzalantli (2), singles. Checks (oracle_rulings, state_edit, mechanic_rulings, cr_citations) still not run.
+
+## Slice 5 pass 14 (done)
+Mapped 2 Craft rulings (c39fcd8dc230, 3165504a7b23) to existing the_enigma_jewel tests; ~47 left. Still no new witnesses; need real `mod ruling_witnesses` tests (Craft copy/X/targets, Zoetic Glyph, Tarrian's Journal, Skullspore, Everflowing, Spelunking, Volatile Fault, Matzalantli, Growing Rites in xln.rs), then `cargo test -p managym-cards --test h_l` and the four checks.
