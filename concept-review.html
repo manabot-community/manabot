@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept review: collect evidence as a mana-ability cost (Cryptex)</title>
+<title>Concept review: collect evidence as a mana-ability cost (Cryptex), as built</title>
 <style>
 /* Written by scripts/theme_catalogue.py from Loopflow Light and Loopflow Dark. Do not edit.
  * Override individual properties in .lf/theme.css. */
@@ -1151,83 +1151,159 @@ button.lf-mark-number {
 </head>
 <body>
 <main class="lf-page">
-<h1>Concept review: collect evidence as a mana-ability cost (Cryptex)</h1>
-<p><strong>Area:</strong> how a mana ability pays a graveyard cost, from the card definition through the <code>ManaUpfront</code> decision, the coupled payment search, and what a seat observes. <strong>Setup it serves:</strong> one player in Academy or a training env tapping Cryptex mid-payment for a spell, on <code>mini-heart</code>, on the <code>0.4.x</code> patch line. This is a plan review: the branch has no code yet, so every excerpt below is <code>main</code> as it stands.</p>
+<h1>Concept review: collect evidence as a mana-ability cost (Cryptex), as built</h1>
+<p><strong>Area:</strong> how a mana ability pays a graveyard cost, from the card definition through the <code>ManaUpfront</code> decision, the coupled payment search, and what a seat observes. <strong>Setup it serves:</strong> one player in Academy or a training env tapping Cryptex mid-payment for a spell, on <code>mini-heart</code>, on the <code>0.4.x</code> patch line. This is a built review of three implement passes (<code>4317211c3</code>, <code>532301009</code>, <code>7f42faaa5</code>). The seven <code>mkm::cryptex</code> directed tests were re-run at HEAD for this review and pass.</p>
 
 <h2>Domain vs code concepts</h2>
 <table>
-<thead><tr><th>Domain concept</th><th>Code today</th><th>Plan, after this review</th><th>Aligned?</th></tr></thead>
+<thead><tr><th>Domain concept</th><th>Code as built</th><th>Aligned?</th></tr></thead>
 <tbody>
-<tr><td>Collect evidence N (CR 701.59): exile graveyard cards with total mana value ≥ N, as one event</td><td><code>GraveyardExileNeed::Evidence</code>, <code>CostComponent::CollectEvidence</code>, <code>commit_evidence</code> for announced costs only</td><td>Mana abilities reuse <code>commit_evidence</code> and <code>has_evidence</code>; cards recorded in the existing receipt</td><td>Yes</td></tr>
-<tr><td>A mana ability's graveyard cost (count, or evidence)</td><td><code>graveyard_exile: u8</code>, picked in a trailing <code>select_cards</code> frame</td><td>A second field <code>collect_evidence: Option&lt;u16&gt;</code> with its own pick phase</td><td><strong>No</strong>, split held for <code>0.5.0</code></td></tr>
-<tr><td>Progress toward N</td><td>n/a</td><td>Derived from the receipt (was a stored <code>evidence_value</code> doubling as a "finished" flag)</td><td>Yes, after fix</td></tr>
-<tr><td>Graveyard cards already spoken for</td><td>Outer receipt read inline at ~10 sites, plus search's <code>reserved_graveyard</code></td><td>No new store; evidence picks live only in the top activation's receipt</td><td>Yes for this work; the older duplication stays</td></tr>
-<tr><td>Unlock counter (CR 122.1)</td><td>absent</td><td><code>CounterKind::Unlock</code> appended</td><td>Yes</td></tr>
-<tr><td>Where the search can see a card pick</td><td><code>expand</code> handles <code>ManaUpfront</code>, returns <code>None</code> on anything else and clears <code>Decision::Payment</code></td><td>Evidence picks are a <code>ManaUpfront</code> phase</td><td>Yes, premise checked</td></tr>
+<tr><td>Collect evidence N (CR 701.59): exile graveyard cards with total mana value ≥ N as one event</td><td>The mana ability reuses <code>commit_evidence</code> and <code>has_evidence</code> from announced costs; one batch, one <code>CollectedEvidence</code></td><td>Yes</td></tr>
+<tr><td>Progress toward N</td><td>Derived: <code>mana_evidence_value</code> sums mana value over <code>evidence_cards()</code>, which reads the existing receipt. One new serialized key, <code>collect_evidence</code></td><td>Yes</td></tr>
+<tr><td>Which step of paying the activation the player is on</td><td>Derived from the activation's fields: <code>Decision::choosing_mana_evidence()</code>. "Fee paid" is recorded by zeroing <code>mana_cost</code> in <code>finish_mana_fee</code>, the same way tap and departure counts run down to zero</td><td>Yes, with one nit (the predicate is spelled inline twice more)</td></tr>
+<tr><td>Graveyard cards already spoken for</td><td>No new store. In-flight evidence lives only in the top activation's receipt; outer reservations still come from <code>reserved_graveyard_exiles()</code></td><td>Yes for this work; the older inline duplication stays</td></tr>
+<tr><td>A funded outer graveyard bill competing with evidence mana</td><td><code>graveyard_shortfall</code> became <code>graveyard_cost</code> and no longer drops a bill the graveyard can already cover; <code>PaymentModel::for_cost</code> keeps it only when an evidence mana ability is on the board</td><td>Yes. The name now says what it returns</td></tr>
+<tr><td>Picking a graveyard card to pay a mana ability's cost</td><td><strong>Two lifecycles.</strong> Count exile (Molt Tender) picks in a trailing <code>SelectObjects</code> frame; evidence picks in the <code>ManaUpfront</code> phase. Each has its own search candidate, live-offer filter, and mana-value classing</td><td><strong>No</strong>, held for <code>0.5.0</code></td></tr>
+<tr><td>Unlock counter (CR 122.1)</td><td><code>CounterKind::Unlock</code> appended; <code>ALL</code> is 90</td><td>Yes</td></tr>
+<tr><td>Pure solvers refusing evidence</td><td><code>Obligation::CollectEvidence</code> was not built. <code>ActivationFacts::collect_evidence</code> routes these boards to the coupled search, and the matcher guards reject the ability</td><td>Yes, one noun fewer than planned</td></tr>
 </tbody>
 </table>
 
 <h2>Review targets</h2>
-<p><code>plan.md</code> had no <code>## Review targets</code> section, so there was nothing to mark met or unmet. Because no code exists, the fixes below were applied to the plan directly instead of being written as targets.</p>
+<p><code>plan.md</code> carried no <code>## Review targets</code>. The earlier plan review's directions were checked against the code instead:</p>
+<ul>
+<li><strong>Met:</strong> no stored <code>evidence_value</code> and no "finished" flag. <code>apply_mana_evidence</code> hands straight to <code>complete_mana_upfront</code> on <code>PayCost</code>.</li>
+<li><strong>Met:</strong> <code>reserved_graveyard_exiles()</code> was not widened, and no second store of in-flight cards exists.</li>
+<li><strong>Met:</strong> <code>reserve_mana_upfront</code> and the memo hash are untouched.</li>
+<li><strong>Met:</strong> <code>Obligation::CollectEvidence</code> was deleted before it existed, with the reason recorded in <code>questions.md</code> #7.</li>
+<li><strong>Changed, and correct:</strong> the plan said to leave Molt Tender's path untouched. Pass 2 found the coupled search threw away Molt Tender's card pick when it paid before Cryptex, so the search now follows that pick and live offers filter it. Molt Tender's decision shape and execution are unchanged, and its eleven tests passed in pass 2.</li>
+</ul>
 
 <h2>Biggest mismatch and recommendation</h2>
-<p>The plan stored progress toward the threshold as <code>evidence_value: Option&lt;u16&gt;</code>, defined as "<code>Some(v)</code> while choosing, <code>None</code> once finished or absent". That is one field with two meanings, and neither needs storing. The total is the sum of mana values over cards already in the receipt. "Finished" lasts for zero decisions, because finishing consumes the activation in the same call, which is what spend completion already does.</p>
+<p>The plan deferred "count exile and evidence are two fields" on the assumption that Molt Tender's side could stay as it was. The build showed otherwise: both picks must be visible to the search and both must be filtered against the other bill. So the split grew from two fields into two parallel implementations of one question, "may this graveyard card pay this mana ability?".</p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<p><strong>Plan as written:</strong> two new serialized keys, and a sentinel tunnelled through <code>advance_mana_upfront</code> into <code>pay_mana_upfront</code>.</p>
-<pre>collect_evidence: Option&lt;u16&gt;   // printed N
-evidence_value:   Option&lt;u16&gt;   // Some(v) choosing, None finished
-
-finish_mana_evidence:
-  evidence_value = None
-  advance_mana_upfront()        // re-reads the flag to decide</pre>
-<p>The struct both keys would join, where the count-exile field already sits:</p>
-<div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/decision.rs</span><span class="lf-codeblock-range">:88-95</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="88"><td class="lf-ln lf-ln-single">88</td><td>    pub(crate) exile: Option&lt;Box&lt;ObjectClause&gt;&gt;,</td></tr>
-<tr class="lf-code-row" data-line="89"><td class="lf-ln lf-ln-single">89</td><td>    /// Cards of the controller&#39;s graveyard exiled with the other costs.</td></tr>
-<tr class="lf-code-row" data-line="90"><td class="lf-ln lf-ln-single">90</td><td>    #[serde(skip_serializing_if = &quot;crate::state::is_zero&quot;)]</td></tr>
-<tr class="lf-code-row" data-line="91"><td class="lf-ln lf-ln-single">91</td><td>    pub(crate) graveyard_exile: u8,</td></tr>
-<tr class="lf-code-row" data-line="92"><td class="lf-ln lf-ln-single">92</td><td>    /// The permanents chosen for counted taps and sacrifices, owed until completion.</td></tr>
-<tr class="lf-code-row" data-line="93"><td class="lf-ln lf-ln-single">93</td><td>    #[serde(skip_serializing_if = &quot;PaymentReceipt::is_empty&quot;)]</td></tr>
-<tr class="lf-code-row" data-line="94"><td class="lf-ln lf-ln-single">94</td><td>    pub(crate) chosen: PaymentReceipt,</td></tr>
-<tr class="lf-code-row" data-line="95"><td class="lf-ln lf-ln-single">95</td><td>    pub(crate) output: Effect,</td></tr>
+<p><strong>As built:</strong> two candidates, two filters. The count pick is recognized by the shape of its continuation, not by a name.</p>
+<div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/decision.rs</span><span class="lf-codeblock-range">:2436-2439</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="2436"><td class="lf-ln lf-ln-single">2436</td><td>    pub(super) fn selecting_mana_exile(&amp;self) -&gt; bool {</td></tr>
+<tr class="lf-code-row" data-line="2437"><td class="lf-ln lf-ln-single">2437</td><td>        matches!(self.decision, Decision::SelectObjects { .. })</td></tr>
+<tr class="lf-code-row" data-line="2438"><td class="lf-ln lf-ln-single">2438</td><td>            &amp;&amp; matches!(self.execution.return_to, ReturnAction::ManaOutput(_))</td></tr>
+<tr class="lf-code-row" data-line="2439"><td class="lf-ln lf-ln-single">2439</td><td>    }</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="managym/src/flow/mana.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/mana.rs</span><span class="lf-codeblock-range">:9130-9174</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="9130"><td class="lf-ln lf-ln-single">9130</td><td>    pub(super) fn mana_exile_payable(</td></tr>
+<tr class="lf-code-row" data-line="9131"><td class="lf-ln lf-ln-single">9131</td><td>        &amp;self,</td></tr>
+<tr class="lf-code-row" data-line="9132"><td class="lf-ln lf-ln-single">9132</td><td>        player: PlayerId,</td></tr>
+<tr class="lf-code-row" data-line="9133"><td class="lf-ln lf-ln-single">9133</td><td>    ) -&gt; impl FnMut(&amp;ObjectId) -&gt; bool + &#39;_ {</td></tr>
+<tr class="lf-code-row" data-line="9134"><td class="lf-ln lf-ln-single">9134</td><td>        let payment = (self.has_payment_obligations(player)</td></tr>
+<tr class="lf-code-row" data-line="9135"><td class="lf-ln lf-ln-single">9135</td><td>            &amp;&amp; self</td></tr>
+<tr class="lf-code-row" data-line="9136"><td class="lf-ln lf-ln-single">9136</td><td>                .shared_payment_sources(player)</td></tr>
+<tr class="lf-code-row" data-line="9137"><td class="lf-ln lf-ln-single">9137</td><td>                .activation_facts</td></tr>
+<tr class="lf-code-row" data-line="9138"><td class="lf-ln lf-ln-single">9138</td><td>                .collect_evidence)</td></tr>
+<tr class="lf-code-row" data-line="9139"><td class="lf-ln lf-ln-single">9139</td><td>            .then(|| {</td></tr>
+<tr class="lf-code-row" data-line="9140"><td class="lf-ln lf-ln-single">9140</td><td>                let model = PaymentModel::current(self, player, None);</td></tr>
+<tr class="lf-code-row" data-line="9141"><td class="lf-ln lf-ln-single">9141</td><td>                let owed = self.payment_obligations_for(player, &amp;model);</td></tr>
+<tr class="lf-code-row" data-line="9142"><td class="lf-ln lf-ln-single">9142</td><td>                (</td></tr>
+<tr class="lf-code-row" data-line="9143"><td class="lf-ln lf-ln-single">9143</td><td>                    model,</td></tr>
+<tr class="lf-code-row" data-line="9144"><td class="lf-ln lf-ln-single">9144</td><td>                    self.pooled_mana(player),</td></tr>
+<tr class="lf-code-row" data-line="9145"><td class="lf-ln lf-ln-single">9145</td><td>                    owed,</td></tr>
+<tr class="lf-code-row" data-line="9146"><td class="lf-ln lf-ln-single">9146</td><td>                    self.reserved_graveyard_exiles(),</td></tr>
+<tr class="lf-code-row" data-line="9147"><td class="lf-ln lf-ln-single">9147</td><td>                )</td></tr>
+<tr class="lf-code-row" data-line="9148"><td class="lf-ln lf-ln-single">9148</td><td>            });</td></tr>
+<tr class="lf-code-row" data-line="9149"><td class="lf-ln lf-ln-single">9149</td><td>        let mut classes = FastHashMap::default();</td></tr>
+<tr class="lf-code-row" data-line="9150"><td class="lf-ln lf-ln-single">9150</td><td>        move |&amp;id| {</td></tr>
+<tr class="lf-code-row" data-line="9151"><td class="lf-ln lf-ln-single">9151</td><td>            let Some((model, pool, owed, reserved)) = &amp;payment else {</td></tr>
+<tr class="lf-code-row" data-line="9152"><td class="lf-ln lf-ln-single">9152</td><td>                return true;</td></tr>
+<tr class="lf-code-row" data-line="9153"><td class="lf-ln lf-ln-single">9153</td><td>            };</td></tr>
+<tr class="lf-code-row" data-line="9154"><td class="lf-ln lf-ln-single">9154</td><td>            if reserved.contains(&amp;id) {</td></tr>
+<tr class="lf-code-row" data-line="9155"><td class="lf-ln lf-ln-single">9155</td><td>                return false;</td></tr>
+<tr class="lf-code-row" data-line="9156"><td class="lf-ln lf-ln-single">9156</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="9157"><td class="lf-ln lf-ln-single">9157</td><td>            let probe = || {</td></tr>
+<tr class="lf-code-row" data-line="9158"><td class="lf-ln lf-ln-single">9158</td><td>                model</td></tr>
+<tr class="lf-code-row" data-line="9159"><td class="lf-ln lf-ln-single">9159</td><td>                    .problem(pool, owed)</td></tr>
+<tr class="lf-code-row" data-line="9160"><td class="lf-ln lf-ln-single">9160</td><td>                    .step_is_legal(PaymentCandidate::ManaExile(id))</td></tr>
+<tr class="lf-code-row" data-line="9161"><td class="lf-ln lf-ln-single">9161</td><td>            };</td></tr>
+<tr class="lf-code-row" data-line="9162"><td class="lf-ln lf-ln-single">9162</td><td>            if model</td></tr>
+<tr class="lf-code-row" data-line="9163"><td class="lf-ln lf-ln-single">9163</td><td>                .coupled</td></tr>
+<tr class="lf-code-row" data-line="9164"><td class="lf-ln lf-ln-single">9164</td><td>                .as_ref()</td></tr>
+<tr class="lf-code-row" data-line="9165"><td class="lf-ln lf-ln-single">9165</td><td>                .is_some_and(|payment| payment.evidence_by_value(self))</td></tr>
+<tr class="lf-code-row" data-line="9166"><td class="lf-ln lf-ln-single">9166</td><td>            {</td></tr>
+<tr class="lf-code-row" data-line="9167"><td class="lf-ln lf-ln-single">9167</td><td>                *classes</td></tr>
+<tr class="lf-code-row" data-line="9168"><td class="lf-ln lf-ln-single">9168</td><td>                    .entry(self.object_mana_value(id))</td></tr>
+<tr class="lf-code-row" data-line="9169"><td class="lf-ln lf-ln-single">9169</td><td>                    .or_insert_with(probe)</td></tr>
+<tr class="lf-code-row" data-line="9170"><td class="lf-ln lf-ln-single">9170</td><td>            } else {</td></tr>
+<tr class="lf-code-row" data-line="9171"><td class="lf-ln lf-ln-single">9171</td><td>                probe()</td></tr>
+<tr class="lf-code-row" data-line="9172"><td class="lf-ln lf-ln-single">9172</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="9173"><td class="lf-ln lf-ln-single">9173</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="9174"><td class="lf-ln lf-ln-single">9174</td><td>    }</td></tr>
+</tbody></table></div></div>
+<p>And the evidence twin, with the same model, pool, obligations, reserved set, and by-value memo:</p>
+<div class="lf-codeblock" data-path="managym/src/flow/mana.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/mana.rs</span><span class="lf-codeblock-range">:9176-9222</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="9176"><td class="lf-ln lf-ln-single">9176</td><td>    pub(super) fn mana_evidence_actions(</td></tr>
+<tr class="lf-code-row" data-line="9177"><td class="lf-ln lf-ln-single">9177</td><td>        &amp;self,</td></tr>
+<tr class="lf-code-row" data-line="9178"><td class="lf-ln lf-ln-single">9178</td><td>        player: PlayerId,</td></tr>
+<tr class="lf-code-row" data-line="9179"><td class="lf-ln lf-ln-single">9179</td><td>        activation: &amp;ManaUpfrontActivation,</td></tr>
+<tr class="lf-code-row" data-line="9180"><td class="lf-ln lf-ln-single">9180</td><td>        selected: Option&lt;&amp;Action&gt;,</td></tr>
+<tr class="lf-code-row" data-line="9181"><td class="lf-ln lf-ln-single">9181</td><td>    ) -&gt; Vec&lt;Action&gt; {</td></tr>
+<tr class="lf-code-row" data-line="9182"><td class="lf-ln lf-ln-single">9182</td><td>        let Some(min) = activation.collect_evidence else {</td></tr>
+<tr class="lf-code-row" data-line="9183"><td class="lf-ln lf-ln-single">9183</td><td>            return vec![];</td></tr>
+<tr class="lf-code-row" data-line="9184"><td class="lf-ln lf-ln-single">9184</td><td>        };</td></tr>
+<tr class="lf-code-row" data-line="9185"><td class="lf-ln lf-ln-single">9185</td><td>        let model = PaymentModel::current(self, player, None);</td></tr>
+<tr class="lf-code-row" data-line="9186"><td class="lf-ln lf-ln-single">9186</td><td>        let pool = self.pooled_mana(player);</td></tr>
+<tr class="lf-code-row" data-line="9187"><td class="lf-ln lf-ln-single">9187</td><td>        let owed = self.payment_obligations_for(player, &amp;model);</td></tr>
+<tr class="lf-code-row" data-line="9188"><td class="lf-ln lf-ln-single">9188</td><td>        let problem = model.problem(&amp;pool, &amp;owed);</td></tr>
+<tr class="lf-code-row" data-line="9189"><td class="lf-ln lf-ln-single">9189</td><td>        let mut actions = Vec::new();</td></tr>
+<tr class="lf-code-row" data-line="9190"><td class="lf-ln lf-ln-single">9190</td><td>        let reserved = self.reserved_graveyard_exiles();</td></tr>
+<tr class="lf-code-row" data-line="9191"><td class="lf-ln lf-ln-single">9191</td><td>        let mut classes = FastHashMap::default();</td></tr>
+<tr class="lf-code-row" data-line="9192"><td class="lf-ln lf-ln-single">9192</td><td>        let by_value = selected.is_none()</td></tr>
+<tr class="lf-code-row" data-line="9193"><td class="lf-ln lf-ln-single">9193</td><td>            &amp;&amp; model</td></tr>
+<tr class="lf-code-row" data-line="9194"><td class="lf-ln lf-ln-single">9194</td><td>                .coupled</td></tr>
+<tr class="lf-code-row" data-line="9195"><td class="lf-ln lf-ln-single">9195</td><td>                .as_ref()</td></tr>
+<tr class="lf-code-row" data-line="9196"><td class="lf-ln lf-ln-single">9196</td><td>                .is_some_and(|payment| payment.evidence_by_value(self));</td></tr>
+<tr class="lf-code-row" data-line="9197"><td class="lf-ln lf-ln-single">9197</td><td>        for object in self.available_evidence(player, activation, &amp;reserved) {</td></tr>
+<tr class="lf-code-row" data-line="9198"><td class="lf-ln lf-ln-single">9198</td><td>            let action = Action::SelectCard { player, object };</td></tr>
+<tr class="lf-code-row" data-line="9199"><td class="lf-ln lf-ln-single">9199</td><td>            if selected.is_some_and(|pick| *pick != action) {</td></tr>
+<tr class="lf-code-row" data-line="9200"><td class="lf-ln lf-ln-single">9200</td><td>                continue;</td></tr>
+<tr class="lf-code-row" data-line="9201"><td class="lf-ln lf-ln-single">9201</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="9202"><td class="lf-ln lf-ln-single">9202</td><td>            let probe = || problem.step_is_legal(PaymentCandidate::EvidenceCard(object));</td></tr>
+<tr class="lf-code-row" data-line="9203"><td class="lf-ln lf-ln-single">9203</td><td>            let legal = if by_value {</td></tr>
+<tr class="lf-code-row" data-line="9204"><td class="lf-ln lf-ln-single">9204</td><td>                *classes</td></tr>
+<tr class="lf-code-row" data-line="9205"><td class="lf-ln lf-ln-single">9205</td><td>                    .entry(self.object_mana_value(object))</td></tr>
+<tr class="lf-code-row" data-line="9206"><td class="lf-ln lf-ln-single">9206</td><td>                    .or_insert_with(probe)</td></tr>
+<tr class="lf-code-row" data-line="9207"><td class="lf-ln lf-ln-single">9207</td><td>            } else {</td></tr>
+<tr class="lf-code-row" data-line="9208"><td class="lf-ln lf-ln-single">9208</td><td>                probe()</td></tr>
+<tr class="lf-code-row" data-line="9209"><td class="lf-ln lf-ln-single">9209</td><td>            };</td></tr>
+<tr class="lf-code-row" data-line="9210"><td class="lf-ln lf-ln-single">9210</td><td>            if legal {</td></tr>
+<tr class="lf-code-row" data-line="9211"><td class="lf-ln lf-ln-single">9211</td><td>                actions.push(action);</td></tr>
+<tr class="lf-code-row" data-line="9212"><td class="lf-ln lf-ln-single">9212</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="9213"><td class="lf-ln lf-ln-single">9213</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="9214"><td class="lf-ln lf-ln-single">9214</td><td>        let pay = Action::PayCost { player };</td></tr>
+<tr class="lf-code-row" data-line="9215"><td class="lf-ln lf-ln-single">9215</td><td>        if selected.is_none_or(|pick| *pick == pay)</td></tr>
+<tr class="lf-code-row" data-line="9216"><td class="lf-ln lf-ln-single">9216</td><td>            &amp;&amp; self.mana_evidence_value(activation) &gt;= min</td></tr>
+<tr class="lf-code-row" data-line="9217"><td class="lf-ln lf-ln-single">9217</td><td>            &amp;&amp; problem.step_is_legal(PaymentCandidate::PayEvidence)</td></tr>
+<tr class="lf-code-row" data-line="9218"><td class="lf-ln lf-ln-single">9218</td><td>        {</td></tr>
+<tr class="lf-code-row" data-line="9219"><td class="lf-ln lf-ln-single">9219</td><td>            actions.push(pay);</td></tr>
+<tr class="lf-code-row" data-line="9220"><td class="lf-ln lf-ln-single">9220</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="9221"><td class="lf-ln lf-ln-single">9221</td><td>        actions</td></tr>
+<tr class="lf-code-row" data-line="9222"><td class="lf-ln lf-ln-single">9222</td><td>    }</td></tr>
 </tbody></table></div></div>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<p><strong>Plan now:</strong> one key, the receipt is the only progress record, and finishing hands off directly.</p>
-<pre>collect_evidence: Option&lt;u16&gt;   // printed N, omit-empty
+<p><strong>End state (<code>0.5.0</code>):</strong> one graveyard need on the activation, one pick phase, one candidate.</p>
+<pre>ManaUpfrontActivation.graveyard: Option&lt;GraveyardExileNeed&gt;
+  Count    -> pick until count cards
+  Evidence -> pick until total mana value >= N, then PayCost
 
-value = sum(mana value of chosen.contributed(Exiled, GraveyardExile))
-
-finish_mana_evidence:
-  take suspended decision
-  complete_mana_upfront(caller)</pre>
-<p>The existing hand-off it copies:</p>
-<div class="lf-codeblock" data-path="managym/src/flow/mana.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/mana.rs</span><span class="lf-codeblock-range">:10340-10345</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="10340"><td class="lf-ln lf-ln-single">10340</td><td>                SpendCompletion::Upfront(decision) =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="10341"><td class="lf-ln lf-ln-single">10341</td><td>                    self.complete_mana_upfront(SuspendedResolution {</td></tr>
-<tr class="lf-code-row" data-line="10342"><td class="lf-ln lf-ln-single">10342</td><td>                        execution: suspended.execution,</td></tr>
-<tr class="lf-code-row" data-line="10343"><td class="lf-ln lf-ln-single">10343</td><td>                        decision: *decision,</td></tr>
-<tr class="lf-code-row" data-line="10344"><td class="lf-ln lf-ln-single">10344</td><td>                    })?;</td></tr>
-<tr class="lf-code-row" data-line="10345"><td class="lf-ln lf-ln-single">10345</td><td>                }</td></tr>
-</tbody></table></div></div>
-
-  </div>
-</div>
-
-
-<p>This matters more than its size suggests: <code>ManaUpfrontActivation</code> is serialized, and a key shipped on <code>0.4.x</code> cannot be removed until <code>0.5.0</code>. Adding a stored total later is an append; removing one is a break.</p>
-
-<p>The larger mismatch remains and is deliberately not closed here. The engine already has one type for "a graveyard-exile cost with two needs":</p>
-<div class="lf-codeblock" data-path="managym/src/flow/payment.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/payment.rs</span><span class="lf-codeblock-range">:1483-1493</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1483"><td class="lf-ln lf-ln-single">1483</td><td>/// What a graveyard-exile cost paid after mana needs from the payer&#39;s graveyard.</td></tr>
-<tr class="lf-code-row" data-line="1484"><td class="lf-ln lf-ln-single">1484</td><td>#[derive(Clone, Debug, PartialEq, Eq)]</td></tr>
+PaymentCandidate::GraveyardCard(ObjectId)   // replaces ManaExile + EvidenceCard
+one offer filter, one by-value classing</pre>
+<p>The type that already names both needs for announced costs:</p>
+<div class="lf-codeblock" data-path="managym/src/flow/payment.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/payment.rs</span><span class="lf-codeblock-range">:1485-1493</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
 <tr class="lf-code-row" data-line="1485"><td class="lf-ln lf-ln-single">1485</td><td>pub(crate) enum GraveyardExileNeed {</td></tr>
 <tr class="lf-code-row" data-line="1486"><td class="lf-ln lf-ln-single">1486</td><td>    /// `count` cards matching `predicate`.</td></tr>
 <tr class="lf-code-row" data-line="1487"><td class="lf-ln lf-ln-single">1487</td><td>    Count {</td></tr>
@@ -1238,82 +1314,24 @@ finish_mana_evidence:
 <tr class="lf-code-row" data-line="1492"><td class="lf-ln lf-ln-single">1492</td><td>    Evidence { min_value: u16 },</td></tr>
 <tr class="lf-code-row" data-line="1493"><td class="lf-ln lf-ln-single">1493</td><td>}</td></tr>
 </tbody></table></div></div>
-<p>Mana abilities do not use it. Count exile is an integer picked in a trailing frame:</p>
-<div class="lf-codeblock" data-path="managym/src/flow/mana.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/mana.rs</span><span class="lf-codeblock-range">:9162-9173</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="9162"><td class="lf-ln lf-ln-single">9162</td><td>        if activation.graveyard_exile &gt; 0 {</td></tr>
-<tr class="lf-code-row" data-line="9163"><td class="lf-ln lf-ln-single">9163</td><td>            let count = usize::from(activation.graveyard_exile);</td></tr>
-<tr class="lf-code-row" data-line="9164"><td class="lf-ln lf-ln-single">9164</td><td>            costs.program.edit().push_back(Effect::select_cards(</td></tr>
-<tr class="lf-code-row" data-line="9165"><td class="lf-ln lf-ln-single">9165</td><td>                ObjectSelector::Zone(ZoneType::Graveyard),</td></tr>
-<tr class="lf-code-row" data-line="9166"><td class="lf-ln lf-ln-single">9166</td><td>                CardPredicate::default(),</td></tr>
-<tr class="lf-code-row" data-line="9167"><td class="lf-ln lf-ln-single">9167</td><td>                count,</td></tr>
-<tr class="lf-code-row" data-line="9168"><td class="lf-ln lf-ln-single">9168</td><td>                EffectValue::Fixed(count as i32),</td></tr>
-<tr class="lf-code-row" data-line="9169"><td class="lf-ln lf-ln-single">9169</td><td>                vec![Effect::exile(ObjectSelector::Selected)],</td></tr>
-<tr class="lf-code-row" data-line="9170"><td class="lf-ln lf-ln-single">9170</td><td>                vec![],</td></tr>
-<tr class="lf-code-row" data-line="9171"><td class="lf-ln lf-ln-single">9171</td><td>            ));</td></tr>
-<tr class="lf-code-row" data-line="9172"><td class="lf-ln lf-ln-single">9172</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="9173"><td class="lf-ln lf-ln-single">9173</td><td>        if has_counter_cost || !events.is_empty() {</td></tr>
-</tbody></table></div></div>
-<p>After this work, evidence will be a second field with a different pick lifecycle. Unifying them would delete the shipped <code>graveyard_exile</code> key and change Molt Tender's decision shape in replays, which the patch line forbids. The plan now builds the evidence phase so count exile can move onto it later.</p>
+
+  </div>
+</div>
+
+
+<p><strong>Recommendation:</strong> ship as built. Merging the phases moves Molt Tender's picks from <code>SelectObjects</code> to <code>ManaUpfront</code> and deletes the shipped <code>graveyard_exile</code> key, a replay-shape break the patch line forbids. What can be closed without a break is small: the two filters could share the "class by mana value, probe once per class" helper. That is tidying, not a concept change, and waits for <code>ship-review</code>.</p>
 
 <h2>Findings and open questions</h2>
 
-<div class="lf-decision" data-decision-id="f1">
+<div class="lf-decision" data-decision-id="b1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Delete evidence_value; derive the total, store no finished flag</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p><em>This work.</em> Applied to <code>plan.md</code> (noun inventory, §2, §3, tests). Irreversible in one direction only: the key not added is the cheap side. A serialized-shape test was added to Pass 1.</p>
-</div>
-  <div data-choice="f1" data-label="Delete evidence_value; derive the total, store no finished flag">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f2">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Do not add a second store for in-flight evidence cards</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p><em>This work.</em> The plan widened <code>reserved_graveyard_exiles()</code> "so outer <code>graveyard_holds</code> never double-counts". That function has two callers, both seeding the search; <code>graveyard_shortfall_count</code> and the offer paths read the outer receipt inline and would never see the change. The evidence phase is always the top decision and <code>PayEvidence</code> exiles for real in the search fork, so no outer read runs between a pick and its commit. The plan now subtracts <code>evidence_cards()</code> only in the phase's own offers, with an escape hatch: if a no-double-spend test fails, add one shared helper, never a second store. This is reasoned from reading <code>expand</code>, not run.</p>
-</div>
-  <div data-choice="f2" data-label="Do not add a second store for in-flight evidence cards">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f3">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Drop two edits that guard nothing</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p><em>This work.</em> <code>reserve_mana_upfront</code> already resolves chosen objects through <code>permanent_of</code>, which is <code>None</code> for a graveyard card, so the planned <code>Toward::Printed</code> filter is removed. The memo hash change is downgraded to optional: <code>Probe::matches</code> compares the whole suspended continuation, receipt included, so correctness never depended on it. A test with two equal-mana-value cards that differ on an outer predicate was added to prove that.</p>
-</div>
-  <div data-choice="f3" data-label="Drop two edits that guard nothing">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f4">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Count exile and collect evidence stay two fields and two lifecycles</span>
+    <span class="lf-decision-title">One graveyard pick, two lifecycles; the split is now wider than planned</span>
     <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Separate outcome, for <code>0.5.0</code>.</em> Cost: move the <code>select_cards</code> block onto the pick phase, replace <code>Obligation::Exile(u32)</code> arithmetic in <code>matcher.rs</code> and <code>problem.rs</code>, re-record Molt Tender replays. Recorded under Deferred findings and in the noun inventory.</p>
+<p><em>Separate outcome, for <code>0.5.0</code>.</em> Cost has grown: besides moving the <code>select_cards</code> block onto the pick phase and replacing <code>Obligation::Exile(u32)</code> arithmetic, the Task now deletes <code>PaymentCandidate::ManaExile</code>, <code>selecting_mana_exile</code>, and <code>mana_exile_payable</code>, and re-records Molt Tender replays. Irreversible only in the direction not taken here.</p>
 </div>
-  <div data-choice="f4" data-label="Count exile and collect evidence stay two fields and two lifecycles">
+  <div data-choice="b1" data-label="One graveyard pick, two lifecycles; the split is now wider than planned">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1321,15 +1339,63 @@ finish_mana_evidence:
 </div>
 
 
-<div class="lf-decision" data-decision-id="f5">
+<div class="lf-decision" data-decision-id="b2">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Two offer filters repeat the same probe-per-mana-value logic</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
+  </div>
+  <div class="lf-decision-body">
+<p><em>This work, optional, about 30 lines.</em> <code>mana_exile_payable</code> and <code>mana_evidence_actions</code> each build the model, pool, obligations, and reserved set, then memoize a search probe by mana value. One helper taking the candidate constructor would serve both. Left for <code>ship-review</code> to take or skip.</p>
+</div>
+  <div data-choice="b2" data-label="Two offer filters repeat the same probe-per-mana-value logic">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="b3">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">The evidence-phase predicate is spelled three times</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
+  </div>
+  <div class="lf-decision-body">
+<p><em>This work, nit.</em> <code>Decision::choosing_mana_evidence()</code> is the owner, but <code>policy_input/choices.rs:1160</code> and <code>coupled.rs:1417</code> repeat <code>collect_evidence.filter(mana_cost.mana_value == 0)</code> inline. Both sit after the X, tap, and departure returns, so they agree today.</p>
+</div>
+  <div data-choice="b3" data-label="The evidence-phase predicate is spelled three times">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="b4">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">A comment in PaymentModel::for_cost is now false</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
+  </div>
+  <div class="lf-decision-body">
+<p><em>This work, nit.</em> <code>problem.rs</code> still says the coupled search "does not simulate that exile". Since pass 2 it does, through <code>ManaExile</code>. The <code>model.life.graveyard = 0</code> rule below it is still right; only the reason needs rewording.</p>
+</div>
+  <div data-choice="b4" data-label="A comment in PaymentModel::for_cost is now false">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="b5">
   <div class="lf-decision-head">
     <span class="lf-decision-title">Graveyard cards spoken for has no single owner</span>
     <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Separate outcome, small, pre-existing.</em> <code>graveyard_shortfall_count</code> and <code>graveyard_shortfall_excluding</code> are the same function over two reserved sources. This work avoids adding a third.</p>
+<p><em>Separate outcome, small, pre-existing.</em> <code>graveyard_shortfall_count</code> and <code>graveyard_shortfall_excluding</code> are the same function over two reserved sources. This work added readers of <code>reserved_graveyard_exiles()</code> but no third store.</p>
 </div>
-  <div data-choice="f5" data-label="Graveyard cards spoken for has no single owner">
+  <div data-choice="b5" data-label="Graveyard cards spoken for has no single owner">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1337,31 +1403,15 @@ finish_mana_evidence:
 </div>
 
 
-<div class="lf-decision" data-decision-id="f6">
+<div class="lf-decision" data-decision-id="b6">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Obligation::CollectEvidence may carry no behavior</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p><em>This work, decided during implement.</em> Its only planned effect is that pure solvers refuse, which the routing fact already guarantees. Delete it if no pure path constructs it; keep it and say which path if one does.</p>
-</div>
-  <div data-choice="f6" data-label="Obligation::CollectEvidence may carry no behavior">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f7">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Challenge: evidence is picked after the fee</span>
+    <span class="lf-decision-title">Challenge kept: evidence is picked after the fee</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Open question, kept as planned.</em> Tap and sacrifice choices are made before the fee; evidence after. That keeps every legal pick and matches announced payments, at the price of a re-suspend path for a fee no printed card has. Reversible in practice; recorded in <code>questions.md</code>.</p>
+<p><em>Open question, as recorded in <code>questions.md</code> #5.</em> Built as <code>finish_mana_fee</code>, covered by <code>collect_evidence_mana_fee_can_sacrifice_its_evidence</code>. Zeroing <code>mana_cost</code> means a seat no longer sees the fee once it is paid; no printed card has such a fee.</p>
 </div>
-  <div data-choice="f7" data-label="Challenge: evidence is picked after the fee">
+  <div data-choice="b6" data-label="Challenge kept: evidence is picked after the fee">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1369,15 +1419,15 @@ finish_mana_evidence:
 </div>
 
 
-<div class="lf-decision" data-decision-id="f8">
+<div class="lf-decision" data-decision-id="b7">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Note: Auto mode spends graveyard cards unasked</span>
+    <span class="lf-decision-title">Notes</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Speculative note.</em> Follows the Molt Tender precedent. Revisit only if play shows it surprising.</p>
+<p><em>Speculative or cosmetic.</em> <code>Auto</code> payment activates Cryptex unasked and then stops for the player to pick cards, following Molt Tender. Three new lines in <code>flow/action.rs</code> and <code>choosing_mana_evidence</code> exceed the line width in places <code>rustfmt</code> does not reflow. The shared <code>PutCounters</code> label reads "1 unlock counters".</p>
 </div>
-  <div data-choice="f8" data-label="Note: Auto mode spends graveyard cards unasked">
+  <div data-choice="b7" data-label="Notes">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1385,9 +1435,10 @@ finish_mana_evidence:
 </div>
 
 
-<p><strong>Checked and sound:</strong> the search premise behind putting picks inside <code>ManaUpfront</code>; the Scryfall identity (<code data-no-check>f92a2563…</code> is MKM #251, <code data-no-check>8186a992…</code> is the oracle id); the Oracle text against the planned two abilities.</p>
+<p><strong>Checked and sound:</strong> dominance pruning in <code>CoupledSearch::collect_evidence</code> (smallest finishing card first, one card per smaller mana value, identity probing when the board reads the graveyard or an outer predicate distinguishes cards); trigger timing in <code>opponent_cannot_remove_evidence_during_casting</code> (triggers ordered after the cast, spell at the bottom of the stack, both payment modes); disjoint packing across two Cryptexes, Molt Tender in both orders, delve, and outer evidence.</p>
+<p><strong>Not run here:</strong> workspace <code>clippy</code> and release benchmarks, deferred to pre-PR and CI by pass 3.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"f6d22a"},"steer":{"kind":"work","work_id":"f6d22a7b-c0c6-829e-b06e-08b56c667700"},"operations":[],"images":[],"base":"c3d23637d2733e23de75eaf2940878e9510e924a","head":"c3d23637d","path":".lf/scratch/concept-review.html","build_id":"01c86bcf8df22d87","controls":[{"kind":"choice","id":"f1","label":"Delete evidence_value; derive the total, store no finished flag","reference":"`.lf/scratch/concept-review.html` § Delete evidence_value; derive the total, store no finished flag: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f2","label":"Do not add a second store for in-flight evidence cards","reference":"`.lf/scratch/concept-review.html` § Do not add a second store for in-flight evidence cards: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"Drop two edits that guard nothing","reference":"`.lf/scratch/concept-review.html` § Drop two edits that guard nothing: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f4","label":"Count exile and collect evidence stay two fields and two lifecycles","reference":"`.lf/scratch/concept-review.html` § Count exile and collect evidence stay two fields and two lifecycles: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f5","label":"Graveyard cards spoken for has no single owner","reference":"`.lf/scratch/concept-review.html` § Graveyard cards spoken for has no single owner: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f6","label":"Obligation::CollectEvidence may carry no behavior","reference":"`.lf/scratch/concept-review.html` § Obligation::CollectEvidence may carry no behavior: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f7","label":"Challenge: evidence is picked after the fee","reference":"`.lf/scratch/concept-review.html` § Challenge: evidence is picked after the fee: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f8","label":"Note: Auto mode spends graveyard cards unasked","reference":"`.lf/scratch/concept-review.html` § Note: Auto mode spends graveyard cards unasked: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":63,"min_revision":63}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"f6d22a"},"steer":{"kind":"work","work_id":"f6d22a7b-c0c6-829e-b06e-08b56c667700"},"operations":[],"images":[],"base":"acb1c371d80c4ec5642792a2e1e54c1192a12e5b","head":"7f42faaa5","path":".lf/scratch/concept-review.html","build_id":"b39fb9b11edc12f8","controls":[{"kind":"choice","id":"b1","label":"One graveyard pick, two lifecycles; the split is now wider than planned","reference":"`.lf/scratch/concept-review.html` § One graveyard pick, two lifecycles; the split is now wider than planned: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"b2","label":"Two offer filters repeat the same probe-per-mana-value logic","reference":"`.lf/scratch/concept-review.html` § Two offer filters repeat the same probe-per-mana-value logic: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"b3","label":"The evidence-phase predicate is spelled three times","reference":"`.lf/scratch/concept-review.html` § The evidence-phase predicate is spelled three times: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"b4","label":"A comment in PaymentModel::for_cost is now false","reference":"`.lf/scratch/concept-review.html` § A comment in PaymentModel::for_cost is now false: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"b5","label":"Graveyard cards spoken for has no single owner","reference":"`.lf/scratch/concept-review.html` § Graveyard cards spoken for has no single owner: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"b6","label":"Challenge kept: evidence is picked after the fee","reference":"`.lf/scratch/concept-review.html` § Challenge kept: evidence is picked after the fee: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"b7","label":"Notes","reference":"`.lf/scratch/concept-review.html` § Notes: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":63,"min_revision":63}}</script>
 <script>
 (function () {
   "use strict";

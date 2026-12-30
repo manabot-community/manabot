@@ -1,91 +1,86 @@
-<h1>Concept review: collect evidence as a mana-ability cost (Cryptex)</h1>
-<p><strong>Area:</strong> how a mana ability pays a graveyard cost, from the card definition through the <code>ManaUpfront</code> decision, the coupled payment search, and what a seat observes. <strong>Setup it serves:</strong> one player in Academy or a training env tapping Cryptex mid-payment for a spell, on <code>mini-heart</code>, on the <code>0.4.x</code> patch line. This is a plan review: the branch has no code yet, so every excerpt below is <code>main</code> as it stands.</p>
+<h1>Concept review: collect evidence as a mana-ability cost (Cryptex), as built</h1>
+<p><strong>Area:</strong> how a mana ability pays a graveyard cost, from the card definition through the <code>ManaUpfront</code> decision, the coupled payment search, and what a seat observes. <strong>Setup it serves:</strong> one player in Academy or a training env tapping Cryptex mid-payment for a spell, on <code>mini-heart</code>, on the <code>0.4.x</code> patch line. This is a built review of three implement passes (<code>4317211c3</code>, <code>532301009</code>, <code>7f42faaa5</code>). The seven <code>mkm::cryptex</code> directed tests were re-run at HEAD for this review and pass.</p>
 
 <h2>Domain vs code concepts</h2>
 <table>
-<thead><tr><th>Domain concept</th><th>Code today</th><th>Plan, after this review</th><th>Aligned?</th></tr></thead>
+<thead><tr><th>Domain concept</th><th>Code as built</th><th>Aligned?</th></tr></thead>
 <tbody>
-<tr><td>Collect evidence N (CR 701.59): exile graveyard cards with total mana value ≥ N, as one event</td><td><code>GraveyardExileNeed::Evidence</code>, <code>CostComponent::CollectEvidence</code>, <code>commit_evidence</code> for announced costs only</td><td>Mana abilities reuse <code>commit_evidence</code> and <code>has_evidence</code>; cards recorded in the existing receipt</td><td>Yes</td></tr>
-<tr><td>A mana ability's graveyard cost (count, or evidence)</td><td><code>graveyard_exile: u8</code>, picked in a trailing <code>select_cards</code> frame</td><td>A second field <code>collect_evidence: Option&lt;u16&gt;</code> with its own pick phase</td><td><strong>No</strong>, split held for <code>0.5.0</code></td></tr>
-<tr><td>Progress toward N</td><td>n/a</td><td>Derived from the receipt (was a stored <code>evidence_value</code> doubling as a "finished" flag)</td><td>Yes, after fix</td></tr>
-<tr><td>Graveyard cards already spoken for</td><td>Outer receipt read inline at ~10 sites, plus search's <code>reserved_graveyard</code></td><td>No new store; evidence picks live only in the top activation's receipt</td><td>Yes for this work; the older duplication stays</td></tr>
-<tr><td>Unlock counter (CR 122.1)</td><td>absent</td><td><code>CounterKind::Unlock</code> appended</td><td>Yes</td></tr>
-<tr><td>Where the search can see a card pick</td><td><code>expand</code> handles <code>ManaUpfront</code>, returns <code>None</code> on anything else and clears <code>Decision::Payment</code></td><td>Evidence picks are a <code>ManaUpfront</code> phase</td><td>Yes, premise checked</td></tr>
+<tr><td>Collect evidence N (CR 701.59): exile graveyard cards with total mana value ≥ N as one event</td><td>The mana ability reuses <code>commit_evidence</code> and <code>has_evidence</code> from announced costs; one batch, one <code>CollectedEvidence</code></td><td>Yes</td></tr>
+<tr><td>Progress toward N</td><td>Derived: <code>mana_evidence_value</code> sums mana value over <code>evidence_cards()</code>, which reads the existing receipt. One new serialized key, <code>collect_evidence</code></td><td>Yes</td></tr>
+<tr><td>Which step of paying the activation the player is on</td><td>Derived from the activation's fields: <code>Decision::choosing_mana_evidence()</code>. "Fee paid" is recorded by zeroing <code>mana_cost</code> in <code>finish_mana_fee</code>, the same way tap and departure counts run down to zero</td><td>Yes, with one nit (the predicate is spelled inline twice more)</td></tr>
+<tr><td>Graveyard cards already spoken for</td><td>No new store. In-flight evidence lives only in the top activation's receipt; outer reservations still come from <code>reserved_graveyard_exiles()</code></td><td>Yes for this work; the older inline duplication stays</td></tr>
+<tr><td>A funded outer graveyard bill competing with evidence mana</td><td><code>graveyard_shortfall</code> became <code>graveyard_cost</code> and no longer drops a bill the graveyard can already cover; <code>PaymentModel::for_cost</code> keeps it only when an evidence mana ability is on the board</td><td>Yes. The name now says what it returns</td></tr>
+<tr><td>Picking a graveyard card to pay a mana ability's cost</td><td><strong>Two lifecycles.</strong> Count exile (Molt Tender) picks in a trailing <code>SelectObjects</code> frame; evidence picks in the <code>ManaUpfront</code> phase. Each has its own search candidate, live-offer filter, and mana-value classing</td><td><strong>No</strong>, held for <code>0.5.0</code></td></tr>
+<tr><td>Unlock counter (CR 122.1)</td><td><code>CounterKind::Unlock</code> appended; <code>ALL</code> is 90</td><td>Yes</td></tr>
+<tr><td>Pure solvers refusing evidence</td><td><code>Obligation::CollectEvidence</code> was not built. <code>ActivationFacts::collect_evidence</code> routes these boards to the coupled search, and the matcher guards reject the ability</td><td>Yes, one noun fewer than planned</td></tr>
 </tbody>
 </table>
 
 <h2>Review targets</h2>
-<p><code>plan.md</code> had no <code>## Review targets</code> section, so there was nothing to mark met or unmet. Because no code exists, the fixes below were applied to the plan directly instead of being written as targets.</p>
+<p><code>plan.md</code> carried no <code>## Review targets</code>. The earlier plan review's directions were checked against the code instead:</p>
+<ul>
+<li><strong>Met:</strong> no stored <code>evidence_value</code> and no "finished" flag. <code>apply_mana_evidence</code> hands straight to <code>complete_mana_upfront</code> on <code>PayCost</code>.</li>
+<li><strong>Met:</strong> <code>reserved_graveyard_exiles()</code> was not widened, and no second store of in-flight cards exists.</li>
+<li><strong>Met:</strong> <code>reserve_mana_upfront</code> and the memo hash are untouched.</li>
+<li><strong>Met:</strong> <code>Obligation::CollectEvidence</code> was deleted before it existed, with the reason recorded in <code>questions.md</code> #7.</li>
+<li><strong>Changed, and correct:</strong> the plan said to leave Molt Tender's path untouched. Pass 2 found the coupled search threw away Molt Tender's card pick when it paid before Cryptex, so the search now follows that pick and live offers filter it. Molt Tender's decision shape and execution are unchanged, and its eleven tests passed in pass 2.</li>
+</ul>
 
 <h2>Biggest mismatch and recommendation</h2>
-<p>The plan stored progress toward the threshold as <code>evidence_value: Option&lt;u16&gt;</code>, defined as "<code>Some(v)</code> while choosing, <code>None</code> once finished or absent". That is one field with two meanings, and neither needs storing. The total is the sum of mana values over cards already in the receipt. "Finished" lasts for zero decisions, because finishing consumes the activation in the same call, which is what spend completion already does.</p>
+<p>The plan deferred "count exile and evidence are two fields" on the assumption that Molt Tender's side could stay as it was. The build showed otherwise: both picks must be visible to the search and both must be filtered against the other bill. So the split grew from two fields into two parallel implementations of one question, "may this graveyard card pay this mana ability?".</p>
 
 <lf-component name="before-after">
 <div slot="before">
-<p><strong>Plan as written:</strong> two new serialized keys, and a sentinel tunnelled through <code>advance_mana_upfront</code> into <code>pay_mana_upfront</code>.</p>
-<pre>collect_evidence: Option&lt;u16&gt;   // printed N
-evidence_value:   Option&lt;u16&gt;   // Some(v) choosing, None finished
-
-finish_mana_evidence:
-  evidence_value = None
-  advance_mana_upfront()        // re-reads the flag to decide</pre>
-<p>The struct both keys would join, where the count-exile field already sits:</p>
-<lf-file path="managym/src/flow/decision.rs" lines="88-95"></lf-file>
+<p><strong>As built:</strong> two candidates, two filters. The count pick is recognized by the shape of its continuation, not by a name.</p>
+<lf-file path="managym/src/flow/decision.rs" lines="2436-2439"></lf-file>
+<lf-file path="managym/src/flow/mana.rs" lines="9130-9174"></lf-file>
+<p>And the evidence twin, with the same model, pool, obligations, reserved set, and by-value memo:</p>
+<lf-file path="managym/src/flow/mana.rs" lines="9176-9222"></lf-file>
 </div>
 <div slot="after">
-<p><strong>Plan now:</strong> one key, the receipt is the only progress record, and finishing hands off directly.</p>
-<pre>collect_evidence: Option&lt;u16&gt;   // printed N, omit-empty
+<p><strong>End state (<code>0.5.0</code>):</strong> one graveyard need on the activation, one pick phase, one candidate.</p>
+<pre>ManaUpfrontActivation.graveyard: Option&lt;GraveyardExileNeed&gt;
+  Count    -> pick until count cards
+  Evidence -> pick until total mana value >= N, then PayCost
 
-value = sum(mana value of chosen.contributed(Exiled, GraveyardExile))
-
-finish_mana_evidence:
-  take suspended decision
-  complete_mana_upfront(caller)</pre>
-<p>The existing hand-off it copies:</p>
-<lf-file path="managym/src/flow/mana.rs" lines="10340-10345"></lf-file>
+PaymentCandidate::GraveyardCard(ObjectId)   // replaces ManaExile + EvidenceCard
+one offer filter, one by-value classing</pre>
+<p>The type that already names both needs for announced costs:</p>
+<lf-file path="managym/src/flow/payment.rs" lines="1485-1493"></lf-file>
 </div>
 </lf-component>
 
-<p>This matters more than its size suggests: <code>ManaUpfrontActivation</code> is serialized, and a key shipped on <code>0.4.x</code> cannot be removed until <code>0.5.0</code>. Adding a stored total later is an append; removing one is a break.</p>
-
-<p>The larger mismatch remains and is deliberately not closed here. The engine already has one type for "a graveyard-exile cost with two needs":</p>
-<lf-file path="managym/src/flow/payment.rs" lines="1483-1493"></lf-file>
-<p>Mana abilities do not use it. Count exile is an integer picked in a trailing frame:</p>
-<lf-file path="managym/src/flow/mana.rs" lines="9162-9173"></lf-file>
-<p>After this work, evidence will be a second field with a different pick lifecycle. Unifying them would delete the shipped <code>graveyard_exile</code> key and change Molt Tender's decision shape in replays, which the patch line forbids. The plan now builds the evidence phase so count exile can move onto it later.</p>
+<p><strong>Recommendation:</strong> ship as built. Merging the phases moves Molt Tender's picks from <code>SelectObjects</code> to <code>ManaUpfront</code> and deletes the shipped <code>graveyard_exile</code> key, a replay-shape break the patch line forbids. What can be closed without a break is small: the two filters could share the "class by mana value, probe once per class" helper. That is tidying, not a concept change, and waits for <code>ship-review</code>.</p>
 
 <h2>Findings and open questions</h2>
 
-<lf-component name="decision" id="f1" title="Delete evidence_value; derive the total, store no finished flag" recommendation="Fix here">
-<p><em>This work.</em> Applied to <code>plan.md</code> (noun inventory, §2, §3, tests). Irreversible in one direction only: the key not added is the cheap side. A serialized-shape test was added to Pass 1.</p>
+<lf-component name="decision" id="b1" title="One graveyard pick, two lifecycles; the split is now wider than planned" recommendation="File Task">
+<p><em>Separate outcome, for <code>0.5.0</code>.</em> Cost has grown: besides moving the <code>select_cards</code> block onto the pick phase and replacing <code>Obligation::Exile(u32)</code> arithmetic, the Task now deletes <code>PaymentCandidate::ManaExile</code>, <code>selecting_mana_exile</code>, and <code>mana_exile_payable</code>, and re-records Molt Tender replays. Irreversible only in the direction not taken here.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="Do not add a second store for in-flight evidence cards" recommendation="Fix here">
-<p><em>This work.</em> The plan widened <code>reserved_graveyard_exiles()</code> "so outer <code>graveyard_holds</code> never double-counts". That function has two callers, both seeding the search; <code>graveyard_shortfall_count</code> and the offer paths read the outer receipt inline and would never see the change. The evidence phase is always the top decision and <code>PayEvidence</code> exiles for real in the search fork, so no outer read runs between a pick and its commit. The plan now subtracts <code>evidence_cards()</code> only in the phase's own offers, with an escape hatch: if a no-double-spend test fails, add one shared helper, never a second store. This is reasoned from reading <code>expand</code>, not run.</p>
+<lf-component name="decision" id="b2" title="Two offer filters repeat the same probe-per-mana-value logic" recommendation="Drop">
+<p><em>This work, optional, about 30 lines.</em> <code>mana_exile_payable</code> and <code>mana_evidence_actions</code> each build the model, pool, obligations, and reserved set, then memoize a search probe by mana value. One helper taking the candidate constructor would serve both. Left for <code>ship-review</code> to take or skip.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="Drop two edits that guard nothing" recommendation="Fix here">
-<p><em>This work.</em> <code>reserve_mana_upfront</code> already resolves chosen objects through <code>permanent_of</code>, which is <code>None</code> for a graveyard card, so the planned <code>Toward::Printed</code> filter is removed. The memo hash change is downgraded to optional: <code>Probe::matches</code> compares the whole suspended continuation, receipt included, so correctness never depended on it. A test with two equal-mana-value cards that differ on an outer predicate was added to prove that.</p>
+<lf-component name="decision" id="b3" title="The evidence-phase predicate is spelled three times" recommendation="Drop">
+<p><em>This work, nit.</em> <code>Decision::choosing_mana_evidence()</code> is the owner, but <code>policy_input/choices.rs:1160</code> and <code>coupled.rs:1417</code> repeat <code>collect_evidence.filter(mana_cost.mana_value == 0)</code> inline. Both sit after the X, tap, and departure returns, so they agree today.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="Count exile and collect evidence stay two fields and two lifecycles" recommendation="File Task">
-<p><em>Separate outcome, for <code>0.5.0</code>.</em> Cost: move the <code>select_cards</code> block onto the pick phase, replace <code>Obligation::Exile(u32)</code> arithmetic in <code>matcher.rs</code> and <code>problem.rs</code>, re-record Molt Tender replays. Recorded under Deferred findings and in the noun inventory.</p>
+<lf-component name="decision" id="b4" title="A comment in PaymentModel::for_cost is now false" recommendation="Drop">
+<p><em>This work, nit.</em> <code>problem.rs</code> still says the coupled search "does not simulate that exile". Since pass 2 it does, through <code>ManaExile</code>. The <code>model.life.graveyard = 0</code> rule below it is still right; only the reason needs rewording.</p>
 </lf-component>
 
-<lf-component name="decision" id="f5" title="Graveyard cards spoken for has no single owner" recommendation="File Task">
-<p><em>Separate outcome, small, pre-existing.</em> <code>graveyard_shortfall_count</code> and <code>graveyard_shortfall_excluding</code> are the same function over two reserved sources. This work avoids adding a third.</p>
+<lf-component name="decision" id="b5" title="Graveyard cards spoken for has no single owner" recommendation="File Task">
+<p><em>Separate outcome, small, pre-existing.</em> <code>graveyard_shortfall_count</code> and <code>graveyard_shortfall_excluding</code> are the same function over two reserved sources. This work added readers of <code>reserved_graveyard_exiles()</code> but no third store.</p>
 </lf-component>
 
-<lf-component name="decision" id="f6" title="Obligation::CollectEvidence may carry no behavior" recommendation="Fix here">
-<p><em>This work, decided during implement.</em> Its only planned effect is that pure solvers refuse, which the routing fact already guarantees. Delete it if no pure path constructs it; keep it and say which path if one does.</p>
+<lf-component name="decision" id="b6" title="Challenge kept: evidence is picked after the fee" recommendation="Drop">
+<p><em>Open question, as recorded in <code>questions.md</code> #5.</em> Built as <code>finish_mana_fee</code>, covered by <code>collect_evidence_mana_fee_can_sacrifice_its_evidence</code>. Zeroing <code>mana_cost</code> means a seat no longer sees the fee once it is paid; no printed card has such a fee.</p>
 </lf-component>
 
-<lf-component name="decision" id="f7" title="Challenge: evidence is picked after the fee" recommendation="Drop">
-<p><em>Open question, kept as planned.</em> Tap and sacrifice choices are made before the fee; evidence after. That keeps every legal pick and matches announced payments, at the price of a re-suspend path for a fee no printed card has. Reversible in practice; recorded in <code>questions.md</code>.</p>
+<lf-component name="decision" id="b7" title="Notes" recommendation="Drop">
+<p><em>Speculative or cosmetic.</em> <code>Auto</code> payment activates Cryptex unasked and then stops for the player to pick cards, following Molt Tender. Three new lines in <code>flow/action.rs</code> and <code>choosing_mana_evidence</code> exceed the line width in places <code>rustfmt</code> does not reflow. The shared <code>PutCounters</code> label reads "1 unlock counters".</p>
 </lf-component>
 
-<lf-component name="decision" id="f8" title="Note: Auto mode spends graveyard cards unasked" recommendation="Drop">
-<p><em>Speculative note.</em> Follows the Molt Tender precedent. Revisit only if play shows it surprising.</p>
-</lf-component>
-
-<p><strong>Checked and sound:</strong> the search premise behind putting picks inside <code>ManaUpfront</code>; the Scryfall identity (<code data-no-check>f92a2563…</code> is MKM #251, <code data-no-check>8186a992…</code> is the oracle id); the Oracle text against the planned two abilities.</p>
+<p><strong>Checked and sound:</strong> dominance pruning in <code>CoupledSearch::collect_evidence</code> (smallest finishing card first, one card per smaller mana value, identity probing when the board reads the graveyard or an outer predicate distinguishes cards); trigger timing in <code>opponent_cannot_remove_evidence_during_casting</code> (triggers ordered after the cast, spell at the bottom of the stack, both payment modes); disjoint packing across two Cryptexes, Molt Tender in both orders, delve, and outer evidence.</p>
+<p><strong>Not run here:</strong> workspace <code>clippy</code> and release benchmarks, deferred to pre-PR and CI by pass 3.</p>
