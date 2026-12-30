@@ -443,3 +443,6 @@ No commit. Tried The Core mana-ability witness via `activate(door, 0)`: mana abi
 
 ### Slice 5 pass 22
 Commit 124e51e20e: witnesses for Chimil (uncounterable), Grasping Shadows two attackers, Zoetic Glyph counters + Equipment unattach. Also widened `FastFlag` packing in `managym/state/src/predicate.rs` to u64: merged base had 33 flags in a u32 (build failed with shift overflow). Census: 35 missing, 0 stale. Remaining: Skullspore Nexus (3), Spelunking (2), Tarrian's Journal (4), Enigma Jewel (13), Everflowing Well (5), Belligerent, Millennium Calendar, The Core mana ability, Brass's X, Volatile Fault indestructible, Grasping Shadows entering-attacking, Growing Rites (3, xln.rs). Next: Skullspore +X/+0, Spelunking, Volatile Fault indestructible, then Tarrian's Journal. Handoff checks (oracle_rulings, state_edit, mechanic_rulings, cr_citations) still not run.
+
+### Slice 5 pass 23
+Witnesses + ledger rows for Volatile Fault indestructible, Skullspore +X/+0 doubling, Tarrian's Journal empty-hand discard (16 ruling_witnesses pass). Remaining: Spelunking (2), Journal (3 more), Skullspore (2 cost-timing), Enigma Jewel (13), Everflowing Well (5), Belligerent, Millennium Calendar, The Core mana ability, Grasping Shadows entering-attacking, Growing Rites (3, xln.rs). Handoff checks still deferred.
