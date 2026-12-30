@@ -3076,7 +3076,9 @@ impl ActivatedAbilityDefinition {
             || self.tap_cost().is_some()
                 && (self.sacrifice().is_some() || self.mana_exile().is_some())
             || self.sacrifice().is_some() && self.mana_exile().is_some()
-            || self.has_graveyard_exile_cost() && self.mana_graveyard_exile().is_none()
+            || self.has_graveyard_exile_cost()
+                && self.mana_graveyard_exile().is_none()
+                && self.mana_collect_evidence().is_none()
             || self.pays_with(&ObjectSelector::This, How::Returned)
             || self.discards_source()
             || self.discards_single_card()
@@ -3115,9 +3117,46 @@ impl ActivatedAbilityDefinition {
 
     /// Whether the activation must exile selected graveyard cards.
     pub fn has_graveyard_exile_cost(&self) -> bool {
-        self.costs
-            .iter()
-            .any(|cost| matches!(cost, PaymentCost::ExileFromGraveyard { count, .. } if *count > 0))
+        self.costs.iter().any(|cost| match cost {
+            PaymentCost::ExileFromGraveyard { count, .. } => *count > 0,
+            PaymentCost::ExileFromGraveyardSymbols { .. }
+            | PaymentCost::ExileFromGraveyardCardTypes { .. }
+            | PaymentCost::Craft { .. }
+            | PaymentCost::CollectEvidence(_)
+            | PaymentCost::CollectEvidenceLinked(_)
+            | PaymentCost::CollectEvidenceValue(_)
+            | PaymentCost::CollectEvidenceX => true,
+            _ => false,
+        })
+    }
+
+    /// The total mana value a mana ability's collect-evidence cost exiles
+    /// from its controller's graveyard (CR 701.59a): its only graveyard cost.
+    pub fn mana_collect_evidence(&self) -> Option<u16> {
+        let mut evidence = self.costs.iter().filter_map(|cost| match cost {
+            PaymentCost::CollectEvidence(min) if *min > 0 => Some(*min),
+            _ => None,
+        });
+        let min = evidence.next()?;
+        (evidence.next().is_none()
+            && self
+                .costs
+                .iter()
+                .filter(|cost| {
+                    matches!(
+                        cost,
+                        PaymentCost::ExileFromGraveyard { .. }
+                            | PaymentCost::ExileFromGraveyardSymbols { .. }
+                            | PaymentCost::ExileFromGraveyardCardTypes { .. }
+                            | PaymentCost::Craft { .. }
+                            | PaymentCost::CollectEvidenceLinked(_)
+                            | PaymentCost::CollectEvidenceValue(_)
+                            | PaymentCost::CollectEvidenceX
+                    )
+                })
+                .next()
+                .is_none())
+        .then_some(min)
     }
 
     /// The count of cards a mana ability exiles from its controller's
