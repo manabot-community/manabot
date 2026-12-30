@@ -11628,3 +11628,15 @@ fn jem_lightfoote_rechecks_when_the_trigger_resolves() {
     settle(&mut s);
     assert_eq!(hand(&s, 0).len(), before - 1, "bolt left the hand; no card drawn");
 }
+
+/// Ruling 2024-04-12: a land exiled by Irascible Wolverine follows normal
+/// timing, so it cannot be played outside a main phase.
+#[test]
+fn irascible_wolverine_exiled_land_follows_normal_timing() {
+    let mut s = five_color_unfunded_setup(&["Irascible Wolverine", "Forest"]);
+    let top = pin_top(&mut s, &["Forest"])[0];
+    enter(&mut s, "Irascible Wolverine");
+    assert!(can_play_land(&s, top));
+    s.advance_to_active_step(0, StepKind::End);
+    assert!(!can_play_land(&s, top), "not playable at the end step");
+}
