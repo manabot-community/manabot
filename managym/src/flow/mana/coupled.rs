@@ -225,6 +225,10 @@ impl<'a> CoupledPayment<'a> {
         activation_mutates || game.life_to_mana_permission(player).is_some()
     }
 
+    pub(super) fn has_auxiliary_costs_or_sources(&self) -> bool {
+        self.graveyard.is_some() || self.tapped_return.is_some() || self.hand.is_some()
+    }
+
     pub(super) fn mana_abilities_open(&self, obligations: &[Obligation]) -> bool {
         !self.mana_abilities_closed
             && !matches!(obligations.first(), Some(Obligation::Helped(helped))
@@ -1700,9 +1704,7 @@ impl CoupledSearch<'_, '_> {
             || tapped.as_ref().is_some_and(|tap| {
                 tap.multiplier != 1 || !game.production_bonuses(player, tap).is_empty()
             })
-            || self.payment.graveyard.is_some()
-            || self.payment.tapped_return.is_some()
-            || self.payment.hand.is_some()
+            || self.payment.has_auxiliary_costs_or_sources()
             || game.life_to_mana_permission(player).is_some()
             || game.state.suspended_decision.as_ref()?.decisions().count() != 1
         {

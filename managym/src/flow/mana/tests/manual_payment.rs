@@ -3763,6 +3763,43 @@ fn rockets_prism_cast_preserves_source_order_and_replays_the_offered_copy() {
 }
 
 #[test]
+fn rockets_can_refund_every_prism_charge_during_a_cast() {
+    let player = PlayerId(0);
+    let mut game = payment_game(
+        351,
+        [
+            ("Pentad Prism", 20),
+            ("Cosmic Spider-Man", 10),
+            ("Wizard's Rockets", 10),
+        ],
+    );
+    game.keep_opening_hands();
+    game.mana_payment[0] = ManaPayment::Manual;
+    let prism = game
+        .scenario_force_battlefield(player, "Pentad Prism", true)
+        .unwrap();
+    game.state.change_counters(prism, CounterKind::Charge, 5);
+    let rockets = game
+        .scenario_force_battlefield(player, "Wizard's Rockets", true)
+        .unwrap();
+    cast_only_card(&mut game, player, "Cosmic Spider-Man");
+    game.begin_mana_activation(player, rockets, 0);
+
+    let before = game.payment_cache.borrow().coupled.searches;
+    assert_eq!(
+        game.mana_x_actions(player),
+        (0..=5)
+            .map(|mode| Action::ChooseMode { player, mode })
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(game.payment_cache.borrow().coupled.searches, before);
+    assert!(game.can_announce_mana_x(player, 5));
+    assert!(!game.can_announce_mana_x(player, 6));
+    game.state.change_counters(prism, CounterKind::Charge, -1);
+    assert!(game.mana_x_actions(player).is_empty());
+}
+
+#[test]
 fn rockets_bounds_nested_filters_and_replays_large_splits() {
     let player = PlayerId(0);
     for (copies, lands, floating, charges) in [

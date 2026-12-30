@@ -8208,10 +8208,8 @@ impl Game {
                 .step_is_legal(PaymentCandidate::Mode(mode))
     }
 
-    /// CR 602.2b, 601.2b, 601.2f–h: with no enclosing bill, the split
-    /// happens after the fee and cannot help pay it. The model has already
-    /// reserved the producer, so independent taps and counter costs
-    /// fund a contiguous range.
+    /// CR 602.2b, 601.2b, 601.2f–h: the split happens after the fee and
+    /// cannot help pay it. The model has already reserved the producer.
     fn fixed_mana_x_range(
         &self,
         player: PlayerId,
@@ -8231,7 +8229,6 @@ impl Game {
         };
         if model.coupled.as_ref().is_some_and(|c| c.hand.is_some())
             || caller.decisions().nth(1).is_some()
-            || self.pending_choice.is_some()
             || self.is_game_over()
             || activation.mana_cost.mana_value != 0
             || !activation.tap_source
@@ -8270,6 +8267,45 @@ impl Game {
         if mana_has_classes(&supply) {
             return None;
         }
+        // For an enclosing bill, prove one allocation before filtering.
+        // Produce all units before the filter leaves, so no ability needs
+        // to survive its departure. Any X units (including surplus) can
+        // pay {X} and be reproduced in the same colors by the split.
+        let mut enclosing = if self.pending_choice.is_some() {
+            let (payer, payment, CostComponent::Mana { .. }) = self.paying()? else {
+                return None;
+            };
+            let Effect::AddManaCombination {
+                amount: EffectValue::X,
+                colors,
+                restriction: None,
+            } = &activation.output
+            else {
+                return None;
+            };
+            let coupled = model.coupled.as_ref()?;
+            if payer != player
+                || activation.mana_cost.x != 1
+                || coupled.has_auxiliary_costs_or_sources()
+                || board
+                    .arithmetic
+                    .flags
+                    .has(PaymentMask::COUNTER_OR_ZONE_REPLACEMENTS)
+            {
+                return None;
+            }
+            let reproducible = |mana: &Mana| {
+                Color::MANA_TYPES
+                    .into_iter()
+                    .all(|c| mana.mana[c as usize] == 0 || colors.contains(&c))
+            };
+            if !reproducible(&supply) {
+                return None;
+            }
+            Some((payment, reproducible, SupplyIndex::all(&[])))
+        } else {
+            None
+        };
         let mut units = usize::from(supply.total());
         let mut resources = None;
         for (index, source) in model.sources.iter().enumerate() {
@@ -8306,7 +8342,32 @@ impl Game {
             {
                 return None;
             }
-            units += model.uses(resources.get_or_insert_with(|| model.resources()), index, 0);
+            let uses = model.uses(resources.get_or_insert_with(|| model.resources()), index, 0);
+            if let Some((_, reproducible, index)) = &mut enclosing {
+                if !producer.outputs.iter().all(reproducible) {
+                    return None;
+                }
+                index.add_split(&producer.outputs, u8::try_from(uses).ok()?);
+            }
+            units += uses;
+        }
+        if let Some((payment, _, index)) = enclosing {
+            // Floating all the units must not saturate a pool color.
+            u8::try_from(units).ok()?;
+            let owed = self.announced_obligations(player, payment, true, 0);
+            if !matches!(
+                owed.as_slice(),
+                [Obligation::Pay {
+                    taps: Taps::None,
+                    ..
+                }]
+            ) {
+                return None;
+            }
+            let demand = Demand::new(model.life, &owed, SourcePolicy::ManaOnly, 0)?;
+            if !index.payable(&supply, &demand, [None; 3], None)? {
+                return None;
+            }
         }
         // As in mana_x_cost, the entire fee must fit in a u8.
         let budget = units.min(usize::from(u8::MAX)) as u8;
