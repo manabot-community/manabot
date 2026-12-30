@@ -11640,3 +11640,88 @@ fn irascible_wolverine_exiled_land_follows_normal_timing() {
     s.advance_to_active_step(0, StepKind::End);
     assert!(!can_play_land(&s, top), "not playable at the end step");
 }
+
+/// Ruling 2024-04-12: cards exiled by Laughing Jasper Flint follow normal
+/// timing, so a creature cannot be cast during the upkeep it was exiled in.
+#[test]
+fn laughing_jasper_flint_exiled_creature_follows_normal_timing() {
+    use crate::support::game::pin_library_top;
+    let mut s = five_color_setup(&["Laughing Jasper Flint", "Bear Cub"]);
+    s.force_permanent_on_battlefield(0, "Laughing Jasper Flint");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    let top = pin_library_top(&mut s, 1, &["Bear Cub"]);
+    target_opponent(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+    s.set_player_mana_pool(0, "5");
+    assert!(!castable(&mut s, top[0]), "creature is not castable at upkeep");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "5");
+    assert!(castable(&mut s, top[0]), "castable in the main phase");
+}
+
+/// Ruling 2024-04-12: X is counted as the trigger resolves, so removing an
+/// outlaw in response exiles fewer cards.
+#[test]
+fn laughing_jasper_flint_counts_outlaws_on_resolution() {
+    use crate::support::game::pin_library_top;
+    let mut s = five_color_setup(&["Laughing Jasper Flint", "Mine Raider", "Bear Cub", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Laughing Jasper Flint");
+    let raider = s.force_permanent_on_battlefield(0, "Mine Raider");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    let top = pin_library_top(&mut s, 1, &["Bear Cub", "Bear Cub"]);
+    target_opponent(&mut s);
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    target(&mut s, &[Target::Permanent(raider)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Library), "X dropped to 1");
+}
+
+/// Ruling 2024-04-12: Kellan's land is put onto the battlefield, not played,
+/// so it leaves the land drop intact; an instant is not a permanent spell.
+#[test]
+fn kellan_puts_a_land_without_using_the_land_drop_when_no_permanent_spell_fits() {
+    let mut s = five_color_setup(&["Kellan, the Kid", "Lingering Souls", "Forest", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Kellan, the Kid");
+    let forest = move_to_hand(&mut s, "Forest");
+    let spare = move_to_hand(&mut s, "Forest");
+    move_to_hand(&mut s, "Lightning Bolt");
+    let souls = plant_in_graveyard(&mut s, 0, "Lingering Souls");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "1B");
+    cast_card(&mut s, souls);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, forest);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Battlefield));
+    assert!(can_play_land(&s, spare), "land drop is still available");
+}
+
+/// Ruling 2024-04-12: a permanent spell with {X} is cast with X = 0, and its
+/// mana value in hand is also computed with X = 0.
+#[test]
+fn kellan_casts_an_x_permanent_spell_with_x_zero() {
+    let mut s = five_color_setup(&["Kellan, the Kid", "Lingering Souls", "Walking Ballista"]);
+    s.force_permanent_on_battlefield(0, "Kellan, the Kid");
+    let ballista = move_to_hand(&mut s, "Walking Ballista");
+    let souls = plant_in_graveyard(&mut s, 0, "Lingering Souls");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "1B");
+    cast_card(&mut s, souls);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, ballista);
+    settle(&mut s);
+    assert_eq!(
+        zone_of(&s, ballista),
+        Some(ZoneType::Graveyard),
+        "X = 0 Ballista dies as a 0/0"
+    );
+}
