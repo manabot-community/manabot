@@ -2183,6 +2183,56 @@
     "text_box": "Trample\nWhen Ghalta enters, put any number of creature cards from your hand onto the battlefield."
   },
   {
+    "key": "lci.glorifier_of_suffering",
+    "scryfall_id": "7580ad36-7362-4dee-9511-d119173b70e8",
+    "name": "Glorifier of Suffering",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Soldier"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {
+                "cost": "Sacrifice",
+                "predicate": {"card_types_any": ["Artifact", "Creature"]},
+                "another": true
+              },
+              "if_paid": [
+                {
+                  "effect": "WhenYouDo",
+                  "program": [
+                    {
+                      "effect": "TargetClause",
+                      "requirement": {
+                        "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                        "max": 2
+                      },
+                      "effects": [
+                        {
+                          "effect": "PutCounters",
+                          "on": "AllTargets",
+                          "kind": "plus_one_plus_one",
+                          "amount": 1
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, you may sacrifice another creature or artifact. When you do, put a +1/+1 counter on each of up to two target creatures."
+  },
+  {
     "key": "lci.glowcap_lantern",
     "scryfall_id": "bafde87c-743d-4307-93e0-fbd30f5d92f6",
     "name": "Glowcap Lantern",
@@ -2231,6 +2281,50 @@
       }
     ],
     "text_box": "Equipped creature has \"You may look at the top card of your library any time\" and \"Whenever this creature attacks, it explores.\" (Reveal the top card of your library. Put that card into your hand if it's a land. Otherwise, put a +1/+1 counter on that creature, then put the card back or put it into your graveyard.)\nEquip {2}"
+  },
+  {
+    "key": "lci.goldfury_strider",
+    "scryfall_id": "415904fe-b77f-4c1a-850f-688484d629e6",
+    "name": "Goldfury Strider",
+    "mana_cost": "{4}{R}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Golem"],
+    "power": 3,
+    "toughness": 5,
+    "keywords": ["trample"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {
+            "Tap": [
+              {"predicate": {"card_types_any": ["Artifact", "Creature"]}, "count": 2},
+              "Printed"
+            ]
+          }
+        ],
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Trample\nTap two untapped artifacts and/or creatures you control: Target creature gets +2/+0 until end of turn. Activate only as a sorcery."
   },
   {
     "key": "lci.grasping_shadows",
@@ -2317,6 +2411,28 @@
       }
     ],
     "text_box": "When this creature dies, scry 1 and create a Treasure token. (To scry 1, look at the top card of your library. You may put that card on the bottom. A Treasure token is an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
+    "key": "lci.guardian_of_the_great_door",
+    "scryfall_id": "a86f3cb2-7822-4c19-bd84-cea177e5b6e9",
+    "name": "Guardian of the Great Door",
+    "mana_cost": "{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Angel"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "additional_costs": [
+      {
+        "Pay": {
+          "Tap": [
+            {"predicate": {"card_types_any": ["Artifact", "Creature", "Land"]}, "count": 4},
+            "Printed"
+          ]
+        }
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, tap four untapped artifacts, creatures, and/or lands you control.\nFlying"
   },
   {
     "key": "lci.helping_hand",
@@ -3116,6 +3232,84 @@
       ],
       "text_box": "Whenever this creature attacks, you may tap or untap target artifact or creature."
     }
+  },
+  {
+    "key": "lci.itzquinth_firstborn_of_gishath",
+    "scryfall_id": "44f2aa6b-a092-4348-a24f-5edf46544eb7",
+    "name": "Itzquinth, Firstborn of Gishath",
+    "mana_cost": "{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Dinosaur"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{2}"},
+              "if_paid": [
+                {
+                  "effect": "WhenYouDo",
+                  "program": [
+                    {
+                      "effect": "TargetClause",
+                      "requirement": {
+                        "spec": {
+                          "zones": ["Battlefield"],
+                          "whose": {"controlled_by": "You"},
+                          "subtype": "Dinosaur"
+                        },
+                        "min": 1,
+                        "max": 1
+                      },
+                      "effects": [{"effect": "Remember", "what": "Target"}]
+                    },
+                    {
+                      "effect": "TargetClause",
+                      "requirement": {
+                        "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                        "min": 1,
+                        "max": 1,
+                        "relation": "DistinctFromEarlier"
+                      },
+                      "effects": [
+                        {
+                          "effect": "If",
+                          "condition": {
+                            "if": "Compare",
+                            "left": {"value": "Objects", "of": "Remembered"},
+                            "op": "Ge",
+                            "right": 1
+                          },
+                          "then": [
+                            {
+                              "effect": "DealDamage",
+                              "amount": {
+                                "value": "Property",
+                                "of": "Remembered",
+                                "property": "Power"
+                              },
+                              "what": "Target",
+                              "by": "Remembered"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Haste\nWhen Itzquinth enters, you may pay {2}. When you do, target Dinosaur you control deals damage equal to its power to another target creature."
   },
   {
     "key": "lci.ixallis_lorekeeper",

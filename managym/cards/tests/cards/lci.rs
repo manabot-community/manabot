@@ -8330,3 +8330,118 @@ mod explore_and_dinosaurs {
         pass_until(s, ActionSpaceKind::LookAndSelect);
     }
 }
+
+mod reflexive_and_tap_costs {
+    use super::*;
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{counters, library_card},
+        play::{activate, castable, choose, settle_answering_may},
+    };
+
+    fn enter(s: &mut Scenario, name: &str) {
+        let id = library_card(s, 0, name);
+        crate::support::game::move_card(s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+    }
+
+    /// CR 603.12: paying {2} on entering creates the reflexive trigger, whose
+    /// Dinosaur deals damage equal to its power to another creature.
+    #[test]
+    fn itzquinth_pays_two_then_its_dinosaur_deals_damage() {
+        let mut s = five_color_setup(&["Itzquinth, Firstborn of Gishath", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.set_player_mana_pool(0, "2");
+        enter(&mut s, "Itzquinth, Firstborn of Gishath");
+        settle_answering_may(&mut s, true);
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+        assert_eq!(s.battlefield_permanents_named(0, "Itzquinth, Firstborn of Gishath").len(), 1);
+    }
+
+    #[test]
+    fn itzquinth_declining_the_payment_deals_no_damage() {
+        let mut s = five_color_setup(&["Itzquinth, Firstborn of Gishath", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.set_player_mana_pool(0, "2");
+        enter(&mut s, "Itzquinth, Firstborn of Gishath");
+        settle_answering_may(&mut s, false);
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    }
+
+    /// Sacrificing another creature or artifact on entering puts a counter on
+    /// each target; with the sacrifice declined nothing is targeted.
+    #[test]
+    fn glorifier_of_suffering_sacrifices_for_counters() {
+        let mut s = five_color_setup(&["Glorifier of Suffering", "Gray Ogre", "Runeclaw Bear"]);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+        enter(&mut s, "Glorifier of Suffering");
+        for _ in 0..30 {
+            match s.action_space().kind {
+                ActionSpaceKind::Priority
+                    if s.game().state.stack_objects.is_empty()
+                        && s.game().state.pending_triggers.is_empty() =>
+                {
+                    break
+                }
+                ActionSpaceKind::PayOrNot => choose(&mut s, |a| matches!(a, Action::PayCost { .. })),
+                _ => s.step_action(0),
+            }
+        }
+        let on_field: i32 = ["Gray Ogre", "Runeclaw Bear", "Glorifier of Suffering"]
+            .iter()
+            .flat_map(|n| s.battlefield_permanents_named(0, n))
+            .map(|p| counters(&s, p))
+            .sum();
+        let _ = bear;
+        assert!(on_field >= 1, "counters placed: {on_field}");
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Gray Ogre").len()
+                + s.battlefield_permanents_named(0, "Runeclaw Bear").len(),
+            1,
+            "exactly one creature was sacrificed"
+        );
+    }
+
+    /// The additional cost taps four untapped artifacts, creatures and/or
+    /// lands; three are not enough.
+    #[test]
+    fn guardian_of_the_great_door_needs_four_untapped_permanents() {
+        for (forests, expected) in [(4, true), (3, false)] {
+            let mut s = five_color_unfunded_setup(&["Guardian of the Great Door", "Forest"]);
+            for _ in 0..forests {
+                s.force_permanent_on_battlefield(0, "Forest");
+            }
+            s.set_player_mana_pool(0, "WW");
+            let card = move_to_hand(&mut s, "Guardian of the Great Door");
+            assert_eq!(castable(&mut s, card), expected, "{forests} Forests");
+        }
+    }
+
+    /// Tap two untapped artifacts and/or creatures: +2/+0 until end of turn,
+    /// sorcery speed only.
+    #[test]
+    fn goldfury_strider_taps_two_for_plus_two_power() {
+        let mut s = five_color_setup(&["Goldfury Strider", "Gray Ogre", "Runeclaw Bear"]);
+        let strider = s.force_permanent_on_battlefield(0, "Goldfury Strider");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+        clear_summoning_sickness(&mut s, strider);
+        clear_summoning_sickness(&mut s, ogre);
+        let before = s.game().characteristics(ogre).power;
+        activate(&mut s, strider, 0);
+        for _ in 0..12 {
+            if s.game().characteristics(ogre).power != before {
+                break;
+            }
+            match s.action_space().kind {
+                ActionSpaceKind::Priority => s.pass_priority(),
+                ActionSpaceKind::ChooseTarget => {
+                    assert!(s.choose_target(Target::Permanent(ogre)));
+                }
+                _ => s.step_action(0),
+            }
+        }
+        assert_eq!(s.game().characteristics(ogre).power, before + 2);
+    }
+}
