@@ -4607,6 +4607,25 @@ mod the_enigma_jewel {
         }
     }
 
+    /// CR 702.167a, 111.7: tokens you control may be exiled as materials;
+    /// they cease to exist rather than stay in exile.
+    #[test]
+    fn tokens_may_be_exiled_as_materials() {
+        use managym::state::game_object::PlayerId;
+        let (mut s, jewel, elves) = craftable(2);
+        for _ in 0..2 {
+            s.game_mut().create_token("token.treasure", PlayerId(0));
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        craft(&mut s, jewel);
+        assert!(locus(&s).is_some(), "Locus returns transformed");
+        assert!(s.battlefield_permanents_named(0, "Treasure Token").is_empty());
+        for object in elves {
+            let object = now(&s, object);
+            assert_eq!(s.game().state.zones.zone_of(object), Some(ZoneType::Exile));
+        }
+    }
+
     /// CR 702.167a: fewer than four materials cannot pay.
     #[test]
     fn three_materials_cannot_craft() {
