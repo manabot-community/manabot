@@ -5504,11 +5504,7 @@
     "abilities": [
       {
         "Triggered": {
-          "condition": {
-            "when": "Casts",
-            "who": "AnyPlayer",
-            "predicate": {"none_of": [{"card_type": "Creature"}]}
-          },
+          "condition": {"when": "Casts", "predicate": {"none_of": [{"card_type": "Creature"}]}},
           "program": [
             {
               "effect": "DealDamage",
