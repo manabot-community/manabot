@@ -1024,25 +1024,49 @@ fn ordinary_casts_and_draws_skip_battlefield_move_listeners() {
         intervening_if: None,
         program: vec![].into(),
     }];
-    let listeners = |from, to, discarded| {
-        game.trigger_ability_sources(&E::CardMoved {
-            object_id: object,
-            from: Some(from),
-            to,
-            departed: None,
-            discarded,
-            madness_fallback: false,
-            controller: player,
-            face_down: false,
-            public_source: true,
-            visible: true,
-        })
+    let watcher = game.create_token("token.pest_1_1_bg", player).unwrap();
+    let watcher = game.permanent_object(watcher).unwrap();
+    game.state[watcher].abilities = vec![TriggeredAbility {
+        condition: C::PutIntoGraveyard {
+            whose: Actor::AnyPlayer,
+            predicate: CardPredicate::default(),
+            except_from: None,
+            per: Per::Object,
+        },
+        intervening_if: None,
+        program: vec![].into(),
+    }];
+    let movement = |from, to, discarded| E::CardMoved {
+        object_id: object,
+        from: Some(from),
+        to,
+        departed: None,
+        discarded,
+        madness_fallback: false,
+        controller: player,
+        face_down: false,
+        public_source: true,
+        visible: true,
     };
+    let listeners =
+        |from, to, discarded| game.trigger_ability_sources(&movement(from, to, discarded));
     use ZoneType::{Exile, Graveyard, Hand, Library, Stack};
     assert!(listeners(Hand, Stack, false).is_empty());
     assert!(listeners(Library, Hand, false).is_empty());
     assert!(!listeners(Hand, Exile, true).is_empty());
-    assert!(!listeners(Library, Graveyard, false).is_empty());
+    let sources = listeners(Stack, Graveyard, false);
+    assert_eq!(sources.len(), 1);
+    assert_eq!(sources[0].object, watcher);
+    assert_eq!(
+        game.firing_triggers(
+            &movement(Stack, Graveyard, false),
+            &sources,
+            |_| true,
+            &mut None
+        )
+        .len(),
+        1
+    );
 }
 
 #[test]

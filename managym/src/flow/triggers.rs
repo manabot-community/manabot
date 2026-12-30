@@ -800,6 +800,7 @@ struct TriggerSourceEntry {
     kinds: EventMask,
     location: TriggerLocation,
     watches_others: EventMask,
+    watches_graveyard: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -4631,6 +4632,7 @@ impl Game {
             location,
             kinds: EventMask::NONE,
             watches_others: EventMask::NONE,
+            watches_graveyard: false,
         };
         for TriggeredAbility { condition, .. } in abilities {
             if !self.trigger_condition_functions(object, condition) {
@@ -4638,6 +4640,14 @@ impl Game {
             }
             let events = indexed_condition_kinds(condition);
             entry.kinds = entry.kinds | events;
+            // Keep composite listeners in the normal matcher for their alternatives.
+            entry.watches_graveyard |= matches!(
+                condition.leaf(),
+                TriggerCondition::PutIntoGraveyard {
+                    per: Per::Object,
+                    ..
+                } | TriggerCondition::AnyOf(_)
+            );
             if !matches!(
                 condition.leaf(),
                 TriggerCondition::UnlocksDoor { .. }
@@ -4715,10 +4725,13 @@ impl Game {
                 to,
                 discarded: false,
                 ..
-            } if *from != Some(ZoneType::Battlefield)
-                && !matches!(to, ZoneType::Battlefield | ZoneType::Graveyard) =>
-            {
-                return Vec::new();
+            } if *from != Some(ZoneType::Battlefield) => {
+                if *to != ZoneType::Graveyard {
+                    return Vec::new();
+                }
+                self.indexed_sources_matching(EventMask::of(EventKind::CardMoved), |entry| {
+                    entry.watches_graveyard
+                })
             }
             // CR 603.2, 709.5d–e: skip unrelated self-only listeners before
             // snapshotting. Batch tap triggers see the simultaneous event separately.
