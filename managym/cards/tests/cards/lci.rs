@@ -8482,6 +8482,28 @@ mod explore_and_dinosaurs {
         assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Hand));
     }
 
+    /// CR 603.6a: cards put onto the battlefield together see each other, so
+    /// Earthshaker Dreadmaw counts the Raptor entering beside it (plus Ghalta).
+    #[test]
+    fn ghalta_simultaneous_entry_lets_dreadmaw_count_the_other_dinosaur() {
+        let mut s = five_color_unfunded_setup(&[
+            "Ghalta, Stampede Tyrant",
+            "Earthshaker Dreadmaw",
+            "Hulking Raptor",
+            "Forest",
+        ]);
+        crate::support::game::clear_hand(&mut s, 0);
+        let dreadmaw = force_new_card_in_hand(&mut s, 0, "Earthshaker Dreadmaw");
+        let raptor = force_new_card_in_hand(&mut s, 0, "Hulking Raptor");
+        enter_and_settle_trigger(&mut s, "Ghalta, Stampede Tyrant");
+        select_card(&mut s, dreadmaw);
+        select_card(&mut s, raptor);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, dreadmaw)), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, now(&s, raptor)), Some(ZoneType::Battlefield));
+        assert_eq!(crate::support::inspect::hand(&s, 0).len(), 2, "Ghalta + Raptor");
+    }
+
     fn enter_and_settle_trigger(s: &mut Scenario, name: &str) {
         let id = crate::support::inspect::library_card(s, 0, name);
         move_card(s, id, ZoneType::Battlefield);
@@ -8660,6 +8682,15 @@ mod descend_and_stat_basics {
             }
         }
         panic!("target/settle did not converge");
+    }
+
+    /// ETB: Didact Echo draws a card.
+    #[test]
+    fn didact_echo_draws_a_card_on_entering() {
+        let mut s = five_color_setup(&["Didact Echo", "Forest"]);
+        let before = crate::support::inspect::hand(&s, 0).len();
+        enter_and_settle(&mut s, "Didact Echo");
+        assert_eq!(crate::support::inspect::hand(&s, 0).len(), before + 1);
     }
 
     /// CR 700.11 / Descend 4: the bonus applies exactly while four or more
