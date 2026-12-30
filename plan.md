@@ -1,0 +1,245 @@
+# MKM Closure — Remaining 5 Murders at Karlov Manor Cards (`cf0ff1`)
+
+## Scope and baseline
+
+- **Base commit:** `6926af5ce7` (`origin/main`)
+- **Assigned cards (5):** All 5 Oracle IDs are absent from `managym/cards/src/printings/*.tsv` and `managym/cards/data/mkm.json` (currently 233 first-printing MKM definitions, 243 printed MKM identities). Sibling Task `c037ddbf` ("MKM 8 — Murders at Karlov Manor creatures part 4 of 4") owns the other 31 missing MKM Standard-legal cards; this Task owns only the 5 cards listed in `.lf/scratch/batch.tsv`.
+- **Limited closure status:** `mkm` is not in `.lf/wave/coverage/targets.tsv`, `CLOSED_LIMITED_SETS`, `CLOSED_COLLATIONS`, `oracle_rulings_ledger.rs::CLOSED_SETS`, or `mechanic_rulings_ledger.rs::SETS`. Because 31 other MKM cards live in sibling Task `c037ddbf`, this PR implements only the 5 assigned cards and does not claim MKM Limited closure or pin `mkm` in `CLOSED_SETS` / `CLOSED_LIMITED_SETS`.
+- **`review.jsonl`:** None of the 5 Oracle IDs have entries in `.lf/wave/coverage/review.jsonl`. Leave `review.jsonl` untouched per `managym/cards/tests/cards/README.md`.
+- **Existing tokens reused:** `A Killer Among Us` reuses existing definitions in `managym/cards/data/tokens.json`:
+  - `token.human` (1/1 white Human)
+  - `token.merfolk_1_1_u` (1/1 blue Merfolk)
+  - `token.goblin_1_1_r` (1/1 red Goblin)
+- **Existing subtypes verified** in `managym/state/src/subtype.rs`: `Advisor`, `Detective`, `Elf`, `Goblin`, `Human`, `Merfolk`, `Weird`, `Wolf`.
+- **Cross-engine refactors flagged:** None. All 5 cards compose from existing primitives or clean, self-contained local primitives without changing turn scheduling, replay authority, or frozen observation/policy schemas.
+
+## Host, locking, and verification rules (carry across every pass)
+
+- **Host:** `mini-heart` (macOS, lacks GNU `timeout`), `sccache`, `uv run` for Python.
+- **Native build/test lock ordering:** Wrap every Cargo build, measurement, test binary, and Maturin extension rebuild with:
+  ```sh
+  /usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock env CARGO_BUILD_JOBS=1 ...
+  ```
+  Acquire only those two lock paths in that exact order (reversing deadlocks concurrent checkouts) and release both locks between commands.
+- **Bounded execution (<5 min):** Place `perl -e 'alarm 290; exec @ARGV' --` *after* the two `lockf` commands and `env CARGO_BUILD_JOBS=1`, immediately before the test binary or QA command. If compilation needs its own step, run `cargo test --no-run` under the same locks first. Group focused filters targeting the same test binary into one bounded command and record matched checks.
+- **Local Scryfall snapshot:** `"/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"` (quote the path when passing to `scripts/cards/refresh_printings.py` and `scripts/refresh_card_fixture.py`). Rebuild `managym/_managym*.so` before refreshing printings or running `coverage.py` / `judge_qa_census.py`.
+- **Pre-push gates:**
+  - `cargo fmt --manifest-path managym/Cargo.toml --all -- --check` after the last Rust edit before each push.
+  - Because slices 2 and 3 add enum variants/fields in `managym-state` used outside the crate, run CI's `cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets --all-features` under the shared locks before the first push.
+  - Preserve `0.4.x` compatibility, both `card_frames` settings of the single graph policy input, exact legal offers, viewer privacy, replay, and unaffected state digests (`MATCH_STATE_HASH_VERSION = 61`, omit-default serialization on new optional fields).
+  - Before any `lf sync --continue`, inspect every conflict path for residual conflict markers and re-verify resolved tests.
+
+---
+
+## Shared mechanisms
+
+### 1. Inline mana ability with `Collect evidence N` cost and self-counter suffix (`Cryptex`)
+
+- **CR rule and noun:** CR 605.1a / 605.3b (activated mana ability resolves immediately without using the stack, including non-targeted trailing instructions), CR 701.59a–b (collect evidence N — exile any number of cards from your graveyard with total mana value N or greater), CR 122.1 (counters — `unlock` counter).
+- **External engine precedents:**
+  - **XMage** (`2fa03deedc`): `Mage.Sets/src/mage/cards/c/Cryptex.java` builds `AnyColorManaAbility` + `CollectEvidenceCost(3)` (`Mage/src/main/java/mage/abilities/costs/common/CollectEvidenceCost.java`) + `AddCountersSourceEffect(CounterType.UNLOCK)`. `canPay` checks `getAvailableEvidence(controllerId, game) >= amount`. No dedicated `CryptexTest.java` in `single/mkm/`.
+  - **Forge** (`068513f95d`): `forge-gui/res/cardsfolder/c/cryptex.txt` uses `A:AB$ Mana | Cost$ T CollectEvidence<3> | Produced$ Any | SubAbility$ DBPutCounter` with `CostCollectEvidence.java` (`canPay` checks `CardLists.getTotalCMC(...) >= amount`). No dedicated Forge test file.
+  - **Phase** (`9afbeabdbb`): `crates/engine/src/game/casting.rs` (`find_collect_evidence_activation_cost`, lines 30292 and 35353) detours non-mana activated abilities with `AbilityCost::CollectEvidence` to `WaitingFor::CollectEvidenceChoice`; no precedent for `CollectEvidence` inside `mana_payment.rs` inline mana abilities.
+- **Single owner and design in managym:**
+  - `CounterKind::Unlock` appended to `managym/state/src/permanent.rs` (`CounterKind`, `name()`, `ALL`) and registered in `managym/src/agent/record_vocabulary.rs`. Appending preserves existing enum ordinals and learning-token identity.
+  - `ActivatedAbilityDefinition` (`managym/state/src/card.rs`):
+    - Add `mana_collect_evidence(&self) -> Option<u16>` alongside `mana_graveyard_exile(&self) -> Option<u8>` (matches sole `PaymentCost::CollectEvidence(min)` with `min > 0`, mutually exclusive with other graveyard costs).
+    - Harden `has_graveyard_exile_cost(&self)` so all graveyard-exile `PaymentCost` variants (`ExileFromGraveyard*`, `Craft`, `CollectEvidence*`) are detected — preventing `mana_parts()` from ever silently dropping an unsupported graveyard cost.
+    - Admit `mana_collect_evidence().is_some()` in `mana_parts()` (and `finite` check). `is_mana_suffix_effect` (`card.rs:2340`) already admits `Effect::PutCounters { on: ObjectSelector::This, .. }`.
+  - `ManaUpfrontActivation` (`managym/src/flow/decision.rs`) + `Decision::ManaUpfront` (single owner for upfront mana-ability costs, zero new `Decision` variants):
+    - Add `#[serde(default, skip_serializing_if = "crate::state::is_zero")] pub(crate) collect_evidence: u16` (omit-zero preserves `MATCH_STATE_HASH_VERSION = 61` for all existing games/fixtures).
+    - While `activation.collect_evidence > 0` and evidence selection is not finished, `Decision::ManaUpfront` lets the controller pick graveyard cards (`Action::SelectCard`) into `activation.chosen` (as `How::Exiled`, `Toward::Printed`) and finish (`Action::PayCost`) once the chosen cards' total MV >= `collect_evidence` (auto-finishing when threshold is met and no more unchosen graveyard cards exist, or when all graveyard cards are required). Any card selection respects outer payment graveyard reservations (e.g., casting a Delve/Escape/CollectEvidence spell).
+    - When `pay_mana_upfront` commits, it taps the source, exiles the reserved graveyard cards in one batch (`EventCause::Cost`), emits `GameEvent::ActionPerformed { player, action: KeywordAction::CollectEvidence }` (so "Whenever you collect evidence" triggers fire at the next priority check per CR 605.3b / 603.3a), then completes `ManaOutput`: adds one mana of the chosen color (`ManaChoice`) and runs the suffix (`PutCounters(This, Unlock, 1)`), resuming the caller inline with no stack object created.
+  - **Solver & compact encoding (`managym/src/flow/mana.rs`, `mana/problem.rs`, `mana/coupled.rs`, `mana/matcher.rs`, `mana/profile.rs`):**
+    - Hot path: `LifeBudget` gains a compact `Copy` `EvidenceBudget` (`mv1: u8`, `mv2: u8`, `mv3plus: u8`, `total_mv: u16`; 5 bytes, zero heap allocation). For threshold 3 (`Cryptex`), exact max disjoint activations is O(1) (`mv3plus + min(mv1, mv2) + (mv2 - pair)/2 + (mv1 - pair)/3`, provably optimal since replacing `(2,2)+(1,1,1)` with two `(2,1)`s strictly dominates); for general `N`, checks `total_mv >= N`.
+    - `ManaActivation` gains `collect_evidence: u16` and `Obligation::CollectEvidence(u16)` (parallel to `Obligation::Exile(u32)`).
+    - `mana_suffix_life_delta` recognizes `Effect::PutCounters { on: ObjectSelector::This, amount: EffectValue::Fixed(_), .. }` as `Some(0)` (and `ActivationFacts` uses `counter_tap`-style coupling: coupled only when `reads.facts.has(FactMask::COUNTERS) || flags.has(PaymentMask::COUNTER_OR_ZONE_REPLACEMENTS)`), keeping ordinary Cryptex boards on the fast uncoupled solver path!
+    - In `CoupledSearch` (`coupled.rs`), when a board *is* coupled (e.g., Cryptex + Vorinclex/Doubling Season, Cryptex + Delve/CollectEvidence spell, Cryptex + Ashnod's Altar sacrificing a creature to feed the graveyard), `Decision::ManaUpfront` handles `collect_evidence` in the same `expand` arm as `tap_remaining`/`departure_remaining`: checks unreserved graveyard MV >= `min_value` and simulates exiling minimal-MV / MV-class representatives so shared graveyard cards are never double-counted.
+- **Consumer projection:** `Decision::ManaUpfront` already projects `activation.chosen` through `Observation`, `PolicyInput` (`policy_input/choices.rs:1079`, both `card_frames` layouts), `effect_execution.rs:3385`, `text_observation.py`, and `Academy`. `CounterKind::Unlock` flows through existing sparse counter facts and labels.
+- **Rust test scenarios:**
+  1. Priority activation: `{T}, Collect evidence 3` adds chosen color mana and puts 1 unlock counter immediately without using the stack (opponent gets no response window; Ruling `756f4fc00890`).
+  2. Insufficient graveyard MV (e.g., total MV 2): Cryptex mana ability is not offered / cannot activate (Ruling `6241b69a09d3`).
+  3. During spell casting: activating Cryptex to help pay for a spell completes inline before the opponent can exile cards from the graveyard (Ruling `51513c97d58d`), and cannot use the spell being cast itself.
+  4. Multiple Cryptexes with `[2, 2, 2]` in graveyard (total MV 6): exact solver proves only 1 activation is payable, not 2; with `[2, 1, 2, 1]` both are payable.
+  5. Coupled graveyard: Cryptex + spell with `Collect evidence 6` (`Deadly Cover-Up` / `Evidence Examiner`) does not double-count exiled graveyard cards; collecting evidence via Cryptex fires `"Whenever you collect evidence"` triggers (`Evidence Examiner`).
+  6. Over-exiling choice: with `[2, 2, 2]` in graveyard, player may stop after exiling 2 cards (MV 4) or exile the 3rd card too (CR 701.59a "total mana value 3 or greater").
+  7. Second ability: gated on `>= 5` unlock counters (not offered at 4, offered at 5), sacrifices Cryptex, surveils 3, then draws 3.
+
+### 2. Secret permanent choice and reveal-chosen activation cost (`A Killer Among Us`)
+
+- **CR rule and noun:** CR 607.2d (linked abilities where one instructs a player to choose a value and another refers to the chosen value), CR 701.16a (reveal), CR 205.3m (creature types), CR 400.7 (new object on zone change clears prior choice).
+- **External engine precedents:**
+  - **XMage** (`2fa03deedc`): `Mage.Sets/src/mage/cards/a/AKillerAmongUs.java` stores two string-keyed entries (`_susCreatureType`, `_secOwn`) on `game.getState()` keyed by `sourceId + "_" + zoneChangeCounter`. `AKillerAmongUsCost.canPay` verifies `controllerId.equals(secretOwner) && secretType != null`. `AKillerAmongUsTest.java` tests 4 scenarios: matching target, non-matching target, copied ETB trigger (last choice wins — matching), and copied ETB trigger (last choice wins — non-matching).
+  - **Forge** (`068513f95d`): `forge-gui/res/cardsfolder/a/a_killer_among_us.txt` + `ChooseTypeEffect.java` (`Secretly$ True`, `ValidTypes$ Human,Merfolk,Goblin`, calls `card.setSecretChosenType`) + `CostRevealChosen.java` (`RevealChosen<Type/creature type>`). Note Forge bug to avoid: `CostRevealChosen.canPay` checks `source.getTurnInController().equals(activator)` instead of the player who actually made the secret choice.
+  - **Phase** (`9afbeabdbb`): No precedent for secret permanent creature-type choices or reveal-chosen costs (only secret voting).
+- **Single owner and design in managym:**
+  - **Bounded creature-type choice:** Add `ValueChoiceKind::CreatureTypes(Vec<String>)` to `managym/state/src/card.rs` (same pattern as `AnchorWord(Vec<String>)`; produces `ValueChoice::CreatureType(String)`). Validates in `managym/cards/build.rs` / catalog tests that every listed string is a valid CR 205.3m creature type. Avoids adding a card-specific `KillerCreatureType` variant.
+  - **Secret choice storage (0 bytes added to `Permanent`, keeping `size_of::<Permanent>() <= 176` at `flow/game.rs:3186`):**
+    - Add `#[serde(skip_deserializing)] ValueChoice::Secret { chooser: PlayerId, kind: crate::card::ValueChoiceKind, value: Box<ValueChoice> }` to `ValueChoice` in `managym/state/src/permanent.rs`, stored in existing `Permanent.chosen: Option<Arc<ValueChoice>>` (same internal pattern as `ValueChoice::Objects` right above it).
+    - Zero inline size increase on `Permanent`; zero serialization/hash change for non-secret choices (`MATCH_STATE_HASH_VERSION = 61` untouched for unrelated cards); compiler exhaustiveness forces every `ValueChoice` consumer to handle privacy explicitly.
+  - **Choosing & remembering secretly:**
+    - Add `#[author(default)] #[serde(skip_serializing_if = "std::ops::Not::not")] pub secret: bool` to `Effect::ChooseValue`, `Effect::RememberChoice`, and `Decision::ChooseEntryValue` (omit-false preserves `0.4.x` JSON/tokens/digests).
+    - When `Decision::ChooseEntryValue { secret: true, .. }` resolves:
+      - Acting seat (`frame.actor`) sees the choice; waiting seat never sees the suspended decision.
+      - `decision_memory.rs` redacts `choice.mode` for viewers who do not share `player` (same privacy gate as hidden-zone `SelectCard`).
+      - `public_facts.rs` / `presentation.rs` / `recent_events` never leak the chosen creature type to non-sharing viewers.
+      - `Effect::RememberChoice { on: This, secret: true }` writes `ValueChoice::Secret { chooser: frame.actor, kind, value }` into `permanent.chosen` (overwriting any prior secret choice so a copied ETB trigger keeps the last choice).
+  - **Revealing as an activation cost (`PaymentCost::RevealChosen` / `CostComponent::RevealChosen`):**
+    - `can_pay` / `nonmana_parts_payable`: true iff the source permanent's `chosen` is `Some(ValueChoice::Secret { chooser, .. })` with `*chooser == player` (false if ETB was countered/stifled, copied without ETB, or another player gained control — exact match for Ruling `f3750537d31e`).
+    - On payment (CR 602.2b / 601.2h, before the ability enters the stack and before `Sacrifice(This)` departs the permanent): unwraps `ValueChoice::Secret { value, .. }` into public `permanent.chosen = Some(Arc::new(*value))` and records the revealed value on the activation's `PaymentReceipt` / `StackAbility` + emits a public reveal event!
+    - Because `permanent.chosen` becomes public *before* sacrifice LKI is captured, `SourceRelation::ChosenSubtype` works automatically on resolution (even after `A Killer Among Us` is in the graveyard), and both viewers immediately see the revealed creature type on the stack before priority passes!
+  - **Consumer projection & sampling:**
+    - `Observation` (`PermanentData` & `WirePermanentData`):
+      - `chosen`: for `ValueChoice::Secret { chooser, value, .. }`, returns `Some((**value).clone())` iff `viewer.is_none_or(|v| v.shares(*chooser))`, else `None`.
+      - Add `#[serde(default, skip_serializing_if = "Option::is_none")] pub secret_choice_by: Option<i32>` on `PermanentData` (omitted when `None` → zero fixture drift): `Some(chooser.0 as i32)` while unrevealed, `None` once revealed or absent.
+      - `StackObjectData.chosen_creature_type` (`observation.rs:3192`): also reads revealed `CreatureType` on `StackObject::Ability`, so both viewers see the revealed creature type on the stack.
+    - `Experience` protocol (`managym/src/experience.rs` & `protocol/experience-v1.schema.json`): add optional `secret_choice_by` to permanent payload if permanent data is exported there; check `test_academy_drift_gates.py`.
+    - `PolicyInput` (`managym/src/policy_input/mod.rs`, both `card_frames` layouts):
+      - Chooser (or turn-controller sharing `chooser`): emits `entry_answer(node, value)` + public secret-choice-by runtime fact.
+      - Opponent (`!view.shares(chooser)`): never emits `value`; emits only the public runtime fact that an unrevealed secret choice by `chooser` exists.
+      - Stack ability node: projects revealed `chosen_creature_type` to both viewers.
+    - `text_observation.py`: renders `secret_choice_by` (`; secretly chosen creature type Merfolk` for chooser; `; secret choice by P0` for opponent).
+    - `Academy` (`academy/ui/src/lib/types.ts`, `badges.ts`): optional `secret_choice_by?: number | null`, badge shows `secretly chosen Merfolk` for chooser and `secret choice` for opponent.
+    - `determinize` & `possible_worlds.rs`:
+      - `Game::determinize` (`flow/search.rs`): when `!view.shares(chooser)`, uniformly resamples `value` from `kind` using `rng`; when `view.shares(chooser)`, preserves `value`.
+      - `PossibleWorldSpace::new` (`possible_worlds.rs`): rejects when an opponent has an unrevealed `ValueChoice::Secret` (same honesty contract as hidden command-zone cards at `search.rs:537`, since `PossibleWorldSpace` weights only count deck/hand/exile deals).
+- **Rust test scenarios:**
+  1. ETB creates 1/1 white Human, 1/1 blue Merfolk, 1/1 red Goblin tokens and prompts chooser for Human/Merfolk/Goblin; targeting attacking matching token puts 3 +1/+1 counters and grants deathtouch until end of turn (XMage `test_TargetChosenCreatureType`).
+  2. Targeting attacking non-matching creature token (or another token not created by A Killer Among Us, or an opponent's attacking creature token) is legal, reveals the chosen type on the stack, and does not buff non-matching types (Ruling `7ed68e8af502`, XMage `test_TargetNotChosenCreatureType`).
+  3. Copied ETB trigger: second choice overwrites first; last chosen creature type governs the activated ability (XMage `test_CopyTrigger_TargetLastChosenCreatureType`, `test_CopyTrigger_TargetNotLastChosenCreatureType`).
+  4. Multiple copies of A Killer Among Us track independent secret choices; activating one reveals only its own choice (Ruling `75f0d34d8e2e`).
+  5. Control change & no-choice guard: gaining control of opponent's A Killer Among Us prevents activating its reveal ability; Stifling ETB prevents activating; regaining control of the same incarnation allows the original chooser to activate; flickering clears the secret choice (Ruling `f3750537d31e`, CR 400.7).
+  6. Strict viewer privacy across all consumers: before activation, opponent's `Observation`, `PolicyInput` (both `card_frames` settings), `text_observation`, `decision_memory`, and `recent_events` never leak the chosen type while chooser sees it; `determinize` from opponent perspective resamples the secret choice across seeds while chooser perspective preserves it; once activated, both viewers see the revealed creature type on the stack before resolution (Ruling `eb9c8f1b9ccf`).
+
+### 3. Planeswalker defender check in `AtLeastAtPlayerAndPlaneswalkers` / `RememberedAttackersAtYou` (`Tomik, Wielder of Law`)
+
+- **CR rule and noun:** CR 508.1b (attacking player chooses which defending player, planeswalker, or battle each creature attacks), CR 310.8 (battle protector/controller), CR 603.4 (intervening-if rechecked on resolution).
+- **Precedent:** `m21.mangara_the_diplomat` already uses `AttackSize::AtLeastAtPlayerAndPlaneswalkers(2)` and `Condition::RememberedAttackersAtYou(2)`. However, `triggers.rs:2648` and `statics.rs:3895` currently check only `self.source_controller(object) == Some(controller)` without verifying `is_planeswalker()` (unlike `AttackedKind::PlayerOrPlaneswalker` at `triggers.rs:2512`).
+- **Fix:** Check `is_planeswalker()` on `AttackTarget::Permanent(object)` in both `triggers.rs:2648` and `statics.rs:3895` so a Battle controlled by the defending player cannot falsely count as a planeswalker. Preserve the existing Mangara ruling (`None => true` for departed attackers vs removed-from-combat attackers).
+
+---
+
+## Slices
+
+### Slice 1 — `mkm-compositions` (3 cards: Melek, Tomik, Voja)
+- **Cards:**
+  - `mkm.melek_reforged_researcher` (`23140c6f-c674-4d13-9b78-bce0ffcb981f`): `*/*` CDA (`SetBasePt` = `Arithmetic(Mul, Objects(Each { zones: [Graveyard], whose: { owned_by: You }, card_types_any: [Instant, Sorcery] }), 2)`), `CostModification` reducing first instant/sorcery spell cast each turn by `{3}` (`Not(CastThisTurn { card_types_any: [Instant, Sorcery] })`).
+  - `mkm.tomik_wielder_of_law` (`2ef0961a-0543-4371-8c2a-333881b735e5`): `Affinity` for planeswalkers (`CostModification` reducing `{1}` per planeswalker you control), `flying`, `vigilance`, `Attacks` batch trigger with `AtLeastAtPlayerAndPlaneswalkers(2)` + `intervening_if: RememberedAttackersAtYou(2)` -> opponent loses 3 life and you draw a card. Plus `is_planeswalker()` defender guard in `managym/src/flow/triggers.rs` and `managym/src/flow/statics.rs`.
+  - `mkm.voja_jaws_of_the_conclave` (`d94ff0b8-5499-4eeb-80f0-20c7fbf07499`): `vigilance`, `trample`, `ward: {3}`, `Attacks(This)` trigger -> `PutCounters` (`+1/+1`, count = Elves you control) on each creature you control, `DrawCards` (count = Wolves you control).
+- **Non-trivial upstream/rules test scenarios to reproduce:**
+  - **Melek:** CDA applies in all zones (hand, library, graveyard, exile, stack, battlefield — CR 604.3) and is 0/0 under ability loss; cost reduction applies to first instant/sorcery even after casting a creature first, does *not* apply if an instant/sorcery was already cast earlier this turn (even before Melek entered or if countered), works on opponent's turn, does not reduce colored pips, and casting the spell does not boost Melek's P/T until it hits the graveyard.
+  - **Tomik:** Affinity reduces `{1}{W}{B}` to `{W}{B}` with 1+ planeswalkers (never reduces colored pips); triggers once for 2+ attackers split across you and/or your planeswalkers; does not trigger for 1 attacker or when a 2nd attacker attacks a Battle; intervening-if fails if an attacker is removed from combat (still on battlefield) before resolution, and still resolves if an attacker dies/leaves the battlefield while on stack (CR 603.4 / 608.2h).
+  - **Voja:** XMage `VojaJawsOfTheConclaveTest.java` (`test_NoElves`: 0 Elves -> 0 counters, still draws 1 for Voja; `test_2_Elves`: +2/+2 counters on Voja and both Elves, draws 1); Changeling counts as both Elf and Wolf; Elf/Wolf count evaluated at resolution (removing Voja or an Elf in response changes the resolution count); Ward `{3}` counters opponent's targeting spell unless `{3}` paid.
+- **Test roots & focused commands (under shared locks + `alarm 290`):**
+  - `managym/cards/tests/m.rs` (`--test m` filters `mkm::melek_`, `mkm::tomik_`, `mkm::voja_`, `m21::mangara_`)
+  - `managym/cards/tests/catalog.rs` (`--test catalog`)
+- **Deleted symbols:** None.
+
+### Slice 2 — `mkm-cryptex` (local primitive + 1 card: Cryptex)
+- **Engine + state changes:**
+  - `managym/state/src/permanent.rs`: append `CounterKind::Unlock`.
+  - `managym/state/src/card.rs`: `mana_collect_evidence`, fix `has_graveyard_exile_cost`, admit in `mana_parts`.
+  - `managym/src/flow/decision.rs`: omit-zero `collect_evidence: u16` on `ManaUpfrontActivation`.
+  - `managym/src/flow/mana.rs`, `mana/problem.rs`, `mana/coupled.rs`, `mana/matcher.rs`, `mana/profile.rs`: `EvidenceBudget`, `Obligation::CollectEvidence`, `ManaUpfront` interactive collect-evidence selection/exile/`Performs(CollectEvidence)` event, `PutCounters(This)` `mana_suffix_life_delta` + counter-aware coupling.
+  - `managym/src/agent/record_vocabulary.rs`, `managym/src/agent/effect_execution.rs`, `managym/src/policy_input/` (verify `Unlock` and `ManaUpfront` collect-evidence projection).
+- **Card:** `mkm.cryptex` (`8186a992-9065-4a7f-bb00-1c20e01e8fb6`).
+- **Test roots & focused commands (under shared locks + `alarm 290`):**
+  - `managym/cards/tests/m.rs` (`--test m` filter `mkm::cryptex_`)
+  - `managym-engine --lib` (`flow::mana::`)
+  - `managym/cards/tests/catalog.rs` + `observability.rs` (`--test catalog --test observability`)
+- **Deleted symbols:** None.
+
+### Slice 3 — `mkm-killer-among-us` (local primitive + 1 card: A Killer Among Us + final handoff checks)
+- **Engine + state + consumer changes:**
+  - `managym/state/src/card.rs`: `ValueChoiceKind::CreatureTypes(Vec<String>)` + catalog validation.
+  - `managym/state/src/permanent.rs`: `ValueChoice::Secret { chooser, kind, value }` (zero size growth on `Permanent`).
+  - `managym/state/src/ability.rs`: omit-false `secret: bool` on `Effect::ChooseValue` & `Effect::RememberChoice`; `PaymentCost::RevealChosen`.
+  - `managym/src/flow/{decision,action,payment,play,resolution,proposed_event,presentation,search}.rs`: secret choice execution, `CostComponent::RevealChosen` (can_pay + reveal-before-sacrifice), stack revealed type, `determinize` resampling for non-sharing viewers.
+  - `managym/src/possible_worlds.rs`: refuse unrevealed opponent `ValueChoice::Secret`.
+  - `managym/src/agent/{ability_description,decision_memory,effect_execution,observation,observation_json,public_facts,record_vocabulary}.rs` + `managym/src/policy_input/`: strict privacy projection (`PermanentData.secret_choice_by`, chooser-only `chosen`, stack `chosen_creature_type`, redacted opponent `decision_memory`), both `card_frames` layouts.
+  - `managym/src/experience.rs`, `protocol/experience-v1.schema.json`, `manabot/semantic/text_observation.py`, `academy/ui/src/lib/{types.ts,board/badges.ts}`.
+- **Card:** `mkm.a_killer_among_us` (`79d577a8-53c0-4220-bc0e-70764d72d5fd`).
+- **Test roots & focused commands (under shared locks + `alarm 290`):**
+  - `managym/cards/tests/m.rs` (`--test m` filter `mkm::a_killer_among_us_`)
+  - `managym-engine --lib` (`flow::`, `agent::observation`, `agent::decision_memory`, `policy_input::`, `possible_worlds::`, `record_vocabulary`, `effect_execution`, `state_edit`)
+  - `managym/cards/tests/catalog.rs` + `observability.rs`
+- **Deleted symbols:** None.
+- **Final card-batch handoff checks (run after Slice 3 on final commit):**
+  1. `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog` (from `managym/`, under locks).
+  2. `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`.
+  3. `cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets --all-features` (under locks).
+  4. Rebuild extension atomically under locks:
+     `uv run --no-sync python scripts/build_managym_extension.py`
+  5. Refresh printings and Scryfall card snapshot using local bulk file:
+     ```sh
+     uv run --no-sync python scripts/cards/refresh_printings.py "/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"
+     uv run --no-sync python scripts/refresh_card_fixture.py --bulk "/Users/jack/Library/Application Support/Manabot/coverage-inputs/default-cards-2026-12-18.jsonl.gz"
+     ```
+  6. Rust handoff checks (under locks + `alarm 290`):
+     - `cargo test -p managym --test conformance_tests`
+     - `cargo test -p managym-cards --lib printings::`
+     - `cargo test -p managym-cards --test catalog`
+     - `cargo test -p managym-cards --test observability`
+     - `cargo test -p managym --test rules_tests oracle_rulings`
+     - `cargo test -p managym --test rules_tests mechanic_rulings -- --nocapture`
+     - `cargo test -p managym --test rules_tests cr_citations`
+     - `cargo test -p managym-engine --lib state_edit`
+     - `cargo test -p managym-cards --test m mkm::` (focused filters for all 5 new cards)
+  7. Python handoff checks:
+     - `uv run --no-sync python scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv`
+     - `uv run --no-project python scripts/rulings_census.py --set mkm`
+     - `uv run --no-sync python scripts/judge_qa_census.py check`
+     - `uv run --no-sync python scripts/public_api.py check`
+     - `uv run --no-sync python -m pytest tests/infra/test_check_scryfall.py tests/infra/test_card_coverage_audit.py tests/semantic/test_text_observation.py -k "label or every_observed_field or test_check_scryfall or test_card_coverage_audit" -q`
+     - `uv run --no-sync python -m pytest tests/model/test_input_readings.py tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py -q`
+     - If `protocol/` or `academy/` changed: `uv run --no-sync python -m pytest tests/academy/test_academy_drift_gates.py -q` and `npm --prefix academy/ui run check && npm --prefix academy/ui run test`.
+  8. Bounded seeded QA + changed-card ability coverage (`semantic_conformance coverage --cards ...`) under locks + `alarm 290`.
+
+---
+
+## Authoritative rulings plan
+
+Live Scryfall rulings fetched for all 5 cards (2026-12-30). Note: hashes `6241b69a09d3` and `51513c97d58d` already exist in `managym/tests/fixtures/oracle_rulings/mkm.jsonl` and must reuse their exact existing `summary` strings to satisfy `oracle_rulings_ledger_is_valid`.
+
+### `managym/tests/fixtures/oracle_rulings/mkm.jsonl` (7 rows to add)
+
+| Card | Published | Hash | Status | Planned Rust Witness (`cards::mkm::*`) | Summary / Behavior |
+|---|---|---|---|---|---|
+| `mkm.a_killer_among_us` | `2024-02-02` | `eb9c8f1b9ccf` | `tested` | `cards::mkm::a_killer_among_us_secret_choice_is_private_until_revealed` | Each A Killer Among Us records a private creature-type choice hidden from opponents until revealed. |
+| `mkm.a_killer_among_us` | `2024-02-02` | `75f0d34d8e2e` | `tested` | `cards::mkm::a_killer_among_us_multiple_copies_track_independent_secret_choices` | Multiple copies of A Killer Among Us each track their own independent secret creature-type choice. |
+| `mkm.a_killer_among_us` | `2024-02-02` | `7ed68e8af502` | `tested` | `cards::mkm::a_killer_among_us_can_target_any_attacking_token_and_only_buffs_matching_type` | A Killer Among Us's activated ability can target any attacking creature token, but only buffs a token of the chosen type. |
+| `mkm.a_killer_among_us` | `2024-02-02` | `f3750537d31e` | `tested` | `cards::mkm::a_killer_among_us_only_chooser_can_reveal_and_activate` | Only the player who secretly chose the creature type can pay the reveal cost; another controller cannot activate it. |
+| `mkm.cryptex` | `2024-02-02` | `756f4fc00890` | `tested` | `cards::mkm::cryptex_mana_ability_does_not_use_the_stack` | Cryptex's first ability is a mana ability that resolves inline without using the stack. |
+| `mkm.cryptex` | `2024-02-02` | `6241b69a09d3` | `tested` | `cards::mkm::cryptex_cannot_activate_without_enough_graveyard_mana_value` | `Collecting evidence requires enough cards to reach the required mana value without the casting spell.` *(exact existing summary)* |
+| `mkm.cryptex` | `2024-02-02` | `51513c97d58d` | `tested` | `cards::mkm::cryptex_mana_ability_during_casting_cannot_be_interrupted` | `Opponents cannot remove graveyard cards during casting to prevent collection of evidence.` *(exact existing summary)* |
+
+### `managym/tests/fixtures/oracle_rulings/mkm.none.txt` (3 cards to add)
+- `mkm.melek_reforged_researcher` (0 rulings)
+- `mkm.tomik_wielder_of_law` (0 rulings)
+- `mkm.voja_jaws_of_the_conclave` (0 rulings)
+
+### External scenario ledger (`managym/tests/fixtures/external_scenarios.jsonl`)
+- Check whether `AKillerAmongUsTest.java` (4 tests) and `VojaJawsOfTheConclaveTest.java` (2 tests) should be linked once admitted, and verify `judge_qa_census.py check` for any newly in-scope Cranial Insertion Q&As.
+
+---
+
+## Stress shapes
+
+Boards that can grow copies, choices, or solver work (for `card-perf`):
+
+1. **Cryptex + large graveyard + multiple mana sources (mana solver & upfront selection):**
+   - **Cards:** 2–4× `Cryptex` + 10–20 cards of varied mana values (`0, 1, 2, 3+`) in graveyard + a spell with `Collect evidence 6` (`Deadly Cover-Up`) or `Delve` (`Treasure Cruise`) + 6 lands.
+   - **Step:** Priority / spell-casting mana payment (`PaymentModel::current`, `CoupledSearch::expand`, `mana_ability_actions_with`).
+   - **Growth axis:** Graveyard size `G` × number of `Cryptex` copies `K` (coupled graveyard subset/MV-class branching and legal-action enumeration during `Decision::ManaUpfront` card selection).
+2. **Multiple copies of `A Killer Among Us` + many attacking tokens (observation / policy input / determinization):**
+   - **Cards:** 4× `A Killer Among Us` (each with independent `ValueChoice::Secret`) + 12+ attacking creature tokens (Human/Merfolk/Goblin + other tokens).
+   - **Step:** Declare-blockers priority & `Game::determinize` / `PolicyInput` encoding from opponent viewer.
+   - **Growth axis:** Number of unrevealed `A Killer Among Us` permanents `K` × attacking tokens `T` (target offer enumeration, viewer-relative privacy projection, and secret-choice resampling in `determinize`).
+3. **Voja + wide Elf/Wolf board (batch counter placement & triggers):**
+   - **Cards:** `Voja, Jaws of the Conclave` + 15× Elves + 5× Wolves + counter-watching triggers/replacements (`Doubling Season`).
+   - **Step:** Declare attackers trigger resolution (`PutCounters` batch over `Each` creature you control).
+   - **Growth axis:** Creature count `N` (simultaneous counter-placement batch size and layer-7c P/T recomputation).
+4. **Melek + deep graveyard & storm turn (CDA & cast-history queries):**
+   - **Cards:** `Melek, Reforged Researcher` + 25 instant/sorcery cards in graveyard + multiple instant/sorcery spells in hand.
+   - **Step:** Priority spell-cost pricing and continuous layer evaluation across zone changes.
+   - **Growth axis:** Graveyard size `G` (CDA `SetBasePt` evaluation on graveyard mutations) × instants/sorceries in hand (first-spell-of-turn cost modification checks).
