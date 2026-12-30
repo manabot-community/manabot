@@ -5166,6 +5166,145 @@ mod craft {
         );
     }
 
+    /// A tapped nonland permanent is still a legal target; its abilities
+    /// stay locked and the Net spends its counter.
+    #[test]
+    fn braided_net_may_target_a_permanent_that_is_already_tapped() {
+        use crate::support::play::enter_and_settle;
+        let mut s = crate::support::game::five_color_unfunded_setup(&["Braided Net", "Craw Wurm"]);
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        s.game_mut().state.permanents[wurm].as_mut().unwrap().tapped = true;
+        let net = enter_and_settle(&mut s, "Braided Net");
+        let net = permanent_of(&s, net).unwrap();
+        activate(&mut s, net, 0);
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, net, CounterKind::Net), 2);
+        assert!(tapped(&s, wurm));
+    }
+
+    /// CR 712.8a: back in the library the card is its front face again.
+    #[test]
+    fn braided_quipu_returns_to_the_library_as_braided_net() {
+        let (mut s, quipu) = crafted("Braided Net", 1, "1U", "Braided Quipu", &["Island"]);
+        s.set_player_mana_pool(0, "3U");
+        let card = object(&s, quipu);
+        activate(&mut s, quipu, 0);
+        settle(&mut s);
+        let back = now(&s, card);
+        assert_eq!(zone_of(&s, back), Some(ZoneType::Library));
+        crate::support::game::move_card(&mut s, back, ZoneType::Battlefield);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Braided Net").len(), 1);
+        assert!(s
+            .battlefield_permanents_named(0, "Braided Quipu")
+            .is_empty());
+    }
+
+    /// With two or fewer cards left after drawing, the Quipu goes to the
+    /// bottom instead of third from the top.
+    #[test]
+    fn braided_quipu_goes_to_the_bottom_of_a_short_library() {
+        let (mut s, quipu) = crafted("Braided Net", 1, "1U", "Braided Quipu", &["Island"]);
+        while crate::support::inspect::library(&s, 0).len() > 3 {
+            let bottom = crate::support::inspect::library(&s, 0)[0];
+            crate::support::game::move_card(&mut s, bottom, ZoneType::Graveyard);
+        }
+        s.set_player_mana_pool(0, "3U");
+        let card = object(&s, quipu);
+        activate(&mut s, quipu, 0);
+        settle(&mut s);
+        let library = crate::support::inspect::library(&s, 0);
+        assert_eq!(library.len(), 3, "one draw from three, then the Quipu");
+        assert_eq!(library[0], now(&s, card), "the bottom is listed first");
+    }
+
+    /// The Manufactory ignores what became of the artifact that entered.
+    #[test]
+    fn masters_manufactory_works_after_the_entered_artifact_left() {
+        use crate::support::play::enter_and_settle;
+        use managym::flow::turn::StepKind;
+        let (mut s, factory) = crafted(
+            "Master's Guide-Mural",
+            0,
+            "4WWU",
+            "Master's Manufactory",
+            &["Tinker's Tote"],
+        );
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(!offers_ability(&mut s, factory, 0), "nothing entered yet");
+        let tote = enter_and_settle(&mut s, "Tinker's Tote");
+        crate::support::game::move_card(&mut s, tote, ZoneType::Graveyard);
+        settle(&mut s);
+        let golems = s.battlefield_permanents_named(0, "Golem Token").len();
+        activate(&mut s, factory, 0);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Golem Token").len(),
+            golems + 1
+        );
+    }
+
+    /// Attack with the Blunderbuss's wielder, sacrifice Sol Ring, choose the
+    /// target, then stop with the reflexive trigger on the stack.
+    fn blunderbuss_reflexive(creature: &str) -> (Scenario, PermanentId, PermanentId) {
+        let mut deck = vec!["Dire Flail", "Sol Ring", "Craw Wurm"];
+        deck.push(creature);
+        let mut s = crate::support::game::five_color_unfunded_setup(&deck);
+        let front = s.force_permanent_on_battlefield(0, "Dire Flail");
+        let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+        let ring = object(&s, ring);
+        craft(&mut s, front, 1, "3RR", ring);
+        let gun = s.battlefield_permanents_named(0, "Dire Blunderbuss")[0];
+        let holder = s.force_permanent_on_battlefield(0, creature);
+        let spare = s.force_permanent_on_battlefield(0, "Sol Ring");
+        let theirs = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        equip_with(&mut s, gun, 0, "1", holder);
+        crate::support::game::clear_summoning_sickness(&mut s, holder);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        crate::support::play::attack_with(&mut s, holder);
+        let spare_card = object(&s, spare);
+        for _ in 0..30 {
+            match s.action_space().kind {
+                ActionSpaceKind::LookAndSelect => select_object(&mut s, spare_card),
+                ActionSpaceKind::Modal => crate::support::play::choose_mode(&mut s, 0),
+                ActionSpaceKind::ChooseTarget => {
+                    assert!(s.choose_target(Target::Permanent(theirs)));
+                    break;
+                }
+                _ => s.pass_priority(),
+            }
+        }
+        (s, holder, theirs)
+    }
+
+    /// CR 608.2h: the reflexive ability uses the wielder's last-known power.
+    #[test]
+    fn dire_blunderbuss_damage_uses_the_wielders_last_known_power() {
+        let (mut s, holder, theirs) = blunderbuss_reflexive("Craw Wurm");
+        let card = object(&s, holder);
+        crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+        crate::support::play::resolve_everything(&mut s);
+        assert!(
+            s.game().state.permanents[theirs].is_none(),
+            "9 damage from the departed wielder kills a 6/4"
+        );
+    }
+
+    /// CR 702.15a: a lifelink wielder that left still gains its controller life.
+    #[test]
+    fn dire_blunderbuss_damage_from_a_departed_lifelinker_gains_life() {
+        let (mut s, holder, theirs) = blunderbuss_reflexive("Vampire Nighthawk");
+        let power = s.game().characteristics(holder).pt().0;
+        let life = s.life(0);
+        let card = object(&s, holder);
+        crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+        crate::support::play::resolve_everything(&mut s);
+        assert!(s.game().state.permanents[theirs].is_none());
+        assert_eq!(s.life(0), life + power);
+    }
+
     const DECK_GONDOLA: [&str; 6] = [
         "Waterlogged Hulk",
         "Island",
@@ -5216,4 +5355,188 @@ mod craft {
         assert!(gondola_blockable(7), "seven: blockable");
         assert!(!gondola_blockable(8), "eight: can't be blocked");
     }
+}
+
+/// CR 603.2c: one batch of combat damage triggers the Ball once.
+#[test]
+fn contested_game_ball_triggers_once_per_damage_batch() {
+    use crate::support::game::clear_summoning_sickness;
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Contested Game Ball", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Contested Game Ball");
+    let ogres = [(); 2].map(|_| {
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        ogre
+    });
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    crate::support::play::attack_with_group(&mut s, &ogres);
+    for _ in 0..12 {
+        if !s.game().state.stack_objects.is_empty() || !s.game().state.pending_triggers.is_empty() {
+            break;
+        }
+        s.pass_priority();
+    }
+    let waiting = s.game().state.stack_objects.len() + s.game().state.pending_triggers.len();
+    assert_eq!(waiting, 1);
+}
+
+/// The five-counter check happens only as the activated ability resolves.
+#[test]
+fn contested_game_ball_ignores_point_counters_put_on_it_elsewhere() {
+    use crate::support::game::set_counters;
+    let mut s = five_color_unfunded_setup(&["Contested Game Ball", "Forest"]);
+    let ball = s.force_permanent_on_battlefield(0, "Contested Game Ball");
+    set_counters(&mut s, ball, CounterKind::Point, 5);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ball].is_some());
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+}
+
+/// CR 602.2: a creature's other controller cannot pay the Hammer's
+/// sacrifice cost, so the granted ability is not offered to them.
+#[test]
+fn deconstruction_hammer_grants_nothing_usable_to_another_controller() {
+    use crate::support::play::offers_ability;
+    use managym::state::game_object::AttachmentTarget;
+    for hammer_controller in [0, 1] {
+        let mut s =
+            five_color_unfunded_setup(&["Deconstruction Hammer", "Craw Wurm", "Pirate Hat"]);
+        let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        crate::support::game::clear_summoning_sickness(&mut s, wurm);
+        s.force_permanent_on_battlefield(1, "Pirate Hat");
+        let hammer = s.force_permanent_on_battlefield(hammer_controller, "Deconstruction Hammer");
+        let creature = crate::support::inspect::card_of(&s, wurm);
+        s.game_mut().state.permanents[hammer]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(creature));
+        s.set_player_mana_pool(0, "3");
+        assert_eq!(offers_ability(&mut s, wurm, 0), hammer_controller == 0);
+    }
+}
+
+/// CR 400.2, 401.5: the Lantern lets its controller see the top card with
+/// no stack involvement, and only while it is attached to their creature.
+#[test]
+fn glowcap_lantern_shows_the_top_card_only_while_attached() {
+    use managym::agent::observation::Observation;
+    use managym::state::game_object::PlayerId;
+    use managym::state::zone::ZoneType;
+    fn sees_library(s: &Scenario) -> bool {
+        Observation::for_player(s.game(), PlayerId(0))
+            .agent_cards
+            .iter()
+            .any(|c| c.zone == ZoneType::Library)
+    }
+    let mut s = five_color_unfunded_setup(&["Glowcap Lantern", "Craw Wurm", "Forest"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let lantern = s.force_permanent_on_battlefield(0, "Glowcap Lantern");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !sees_library(&s),
+        "unattached: the lantern isn't that bright"
+    );
+    equip_with(&mut s, lantern, 0, "2", wurm);
+    assert!(sees_library(&s), "attached: visible at once, no stack use");
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
+/// An already-tapped artifact or creature still takes the two stun counters.
+#[test]
+fn lodestone_needle_stuns_a_target_that_is_already_tapped() {
+    let mut s = five_color_unfunded_setup(&["Lodestone Needle", "Craw Wurm"]);
+    let theirs = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    s.game_mut().state.permanents[theirs]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    crate::support::play::enter_until_target(&mut s, "Lodestone Needle");
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    settle(&mut s);
+    assert!(tapped(&s, theirs));
+    assert_eq!(counters_of(&s, theirs, CounterKind::Stun), 2);
+}
+
+/// CR 608.2b: if the Cache is gone as its ability resolves, no counter moves.
+#[test]
+fn explorers_cache_moves_nothing_when_it_left_before_resolution() {
+    use crate::support::play::activate;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Explorer's Cache", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let cache = s.force_permanent_on_battlefield(0, "Explorer's Cache");
+    crate::support::game::set_counters(&mut s, cache, CounterKind::PlusOnePlusOne, 2);
+    let card = s.game().state.permanents[cache].as_ref().unwrap().object;
+    activate(&mut s, cache, 0);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, wurm, CounterKind::PlusOnePlusOne), 0);
+}
+
+/// CR 608.2h: Geode Grotto's X is fixed as it resolves, then stays fixed.
+#[test]
+fn geode_grotto_fixes_x_as_its_ability_resolves() {
+    use crate::support::play::{activate, enter_and_settle};
+    let mut s = five_color_unfunded_setup(&["Dowsing Device", "Craw Wurm", "Tinker's Tote"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Tinker's Tote");
+    }
+    enter_and_settle(&mut s, "Dowsing Device");
+    settle(&mut s);
+    let grotto = s.battlefield_permanents_named(0, "Geode Grotto")[0];
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    let base = s.game().characteristics(wurm).pt().0;
+    s.set_player_mana_pool(0, "2R");
+    activate(&mut s, grotto, 0);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    crate::support::play::pay_rest(&mut s);
+    s.force_permanent_on_battlefield(0, "Tinker's Tote");
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(wurm).pt().0, base + 4);
+    s.force_permanent_on_battlefield(0, "Tinker's Tote");
+    assert_eq!(s.game().characteristics(wurm).pt().0, base + 4);
+}
+
+/// CR 603.12: the reflexive ability's target is chosen only when it goes on
+/// the stack, after the Torch is already sacrificed; its source is the
+/// equipped creature, so lifelink applies.
+#[test]
+fn sunfire_torch_reflexive_damage_comes_from_the_equipped_creature_after_the_sacrifice() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_unfunded_setup(&["Sunfire Torch", "Vampire Nighthawk"]);
+    let nighthawk = s.force_permanent_on_battlefield(0, "Vampire Nighthawk");
+    crate::support::game::clear_summoning_sickness(&mut s, nighthawk);
+    let torch = enter_and_settle(&mut s, "Sunfire Torch");
+    let torch = permanent_of(&s, torch).unwrap();
+    equip_with(&mut s, torch, 0, "1", nighthawk);
+    let life = s.life(0);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, nighthawk);
+    let mut chose_after_sacrifice = false;
+    for _ in 0..20 {
+        match s.action_space().kind {
+            ActionSpaceKind::Modal => crate::support::play::choose_mode(&mut s, 0),
+            ActionSpaceKind::ChooseTarget => {
+                chose_after_sacrifice = s
+                    .battlefield_permanents_named(0, "Sunfire Torch")
+                    .is_empty();
+                crate::support::play::target_opponent(&mut s);
+            }
+            _ if s.game().state.stack_objects.is_empty()
+                && s.game().state.pending_triggers.is_empty() =>
+            {
+                break
+            }
+            _ => s.pass_priority(),
+        }
+    }
+    assert!(chose_after_sacrifice);
+    s.assert_life(1, 18);
+    assert_eq!(s.life(0), life + 2, "the Nighthawk dealt it: lifelink");
 }
