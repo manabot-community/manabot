@@ -10867,3 +10867,178 @@ fn hellspur_brute_ignores_outlaw_cards_outside_the_battlefield() {
     );
     assert!(castable_with_pool(&mut s, "4R", brute));
 }
+
+fn cast_bear_cub(s: &mut Scenario) {
+    cast(s, "Bear Cub");
+    spend_colorless(s);
+    settle(s);
+}
+
+/// Kraum, Malcolm and Iron-Fist Pulverizer trigger on the second spell each
+/// turn only (CR 603.2): the first spell does nothing, the third does nothing.
+#[test]
+fn second_spell_triggers_fire_on_the_second_spell_only() {
+    let mut s = five_color_setup(&[
+        "Kraum, Violent Cacophony",
+        "Malcolm, the Eyes",
+        "Iron-Fist Pulverizer",
+        "Bear Cub",
+    ]);
+    let kraum = s.force_permanent_on_battlefield(0, "Kraum, Violent Cacophony");
+    s.force_permanent_on_battlefield(0, "Malcolm, the Eyes");
+    s.force_permanent_on_battlefield(0, "Iron-Fist Pulverizer");
+    cast_bear_cub(&mut s);
+    assert_eq!(counters(&s, kraum), 0);
+    assert!(s.battlefield_permanents_named(0, "Clue Token").is_empty());
+    s.assert_life(1, 20);
+    let before = hand(&s, 0).len();
+    cast(&mut s, "Bear Cub");
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(counters(&s, kraum), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    s.assert_life(1, 18);
+    assert_eq!(hand(&s, 0).len(), before + 1, "Kraum drew a card");
+    cast_bear_cub(&mut s);
+    assert_eq!(counters(&s, kraum), 1, "the third spell does not trigger");
+}
+
+/// Outlaw Medic: lifelink, and a card when it dies.
+#[test]
+fn outlaw_medic_draws_when_it_dies() {
+    use crate::support::play::resolve_everything;
+    let mut s = five_color_setup(&["Outlaw Medic", "Doom Blade"]);
+    let medic = s.force_permanent_on_battlefield(0, "Outlaw Medic");
+    assert!(s
+        .game()
+        .characteristics(medic)
+        .keywords
+        .has(Keyword::Lifelink));
+    let before = hand(&s, 0).len();
+    cast(&mut s, "Doom Blade");
+    target(&mut s, &[Target::Permanent(medic)]);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[medic].is_none());
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}
+
+/// Nezumi Linkbreaker leaves a Mercenary token behind.
+#[test]
+fn nezumi_linkbreaker_leaves_a_mercenary_when_it_dies() {
+    use crate::support::play::resolve_everything;
+    let mut s = five_color_setup(&["Nezumi Linkbreaker", "Lightning Bolt"]);
+    let rat = s.force_permanent_on_battlefield(0, "Nezumi Linkbreaker");
+    cast(&mut s, "Lightning Bolt");
+    target(&mut s, &[Target::Permanent(rat)]);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Mercenary Token").len(),
+        1
+    );
+}
+
+/// Oasis Gardener: gains 2 life entering and taps for any one color.
+#[test]
+fn oasis_gardener_gains_two_and_taps_for_any_color() {
+    let mut s = five_color_unfunded_setup(&["Oasis Gardener", "Lightning Bolt"]);
+    let bolt = in_hand(&mut s, 0, "Lightning Bolt");
+    assert!(!castable(&mut s, bolt), "no mana");
+    let gardener = enter(&mut s, "Oasis Gardener");
+    s.assert_life(0, 22);
+    assert!(!castable(&mut s, bolt), "summoning sick");
+    clear_summoning_sickness(&mut s, gardener);
+    assert!(castable(&mut s, bolt), "{{T}}: any color pays {{R}}");
+}
+
+/// Mine Raider: a Treasure only when another outlaw is controlled (the
+/// intervening "if" excludes Mine Raider itself, a Rogue).
+#[test]
+fn mine_raider_needs_another_outlaw_for_a_treasure() {
+    let mut s = five_color_unfunded_setup(&["Mine Raider", "Outlaw Medic", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    enter(&mut s, "Mine Raider");
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+    s.force_permanent_on_battlefield(0, "Outlaw Medic");
+    enter(&mut s, "Mine Raider");
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+/// Marauding Sphinx surveils for the first crime each turn only (CR 700.13a).
+#[test]
+fn marauding_sphinx_surveils_once_per_turn_for_crimes() {
+    let mut s = five_color_setup(&["Marauding Sphinx", "Disenchant", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Marauding Sphinx");
+    let rings = [
+        s.force_permanent_on_battlefield(1, "Sol Ring"),
+        s.force_permanent_on_battlefield(1, "Sol Ring"),
+    ];
+    for (ring, stacked) in rings.into_iter().zip([2, 1]) {
+        cast(&mut s, "Disenchant");
+        target(&mut s, &[Target::Permanent(ring)]);
+        spend_colorless(&mut s);
+        assert_eq!(s.game().state.stack_objects.len(), stacked);
+        settle(&mut s);
+    }
+}
+
+/// Omenport Vigilante has double strike only after a crime this turn.
+#[test]
+fn omenport_vigilante_gains_double_strike_after_a_crime() {
+    let mut s = five_color_setup(&["Omenport Vigilante", "Disenchant", "Sol Ring"]);
+    let vigilante = s.force_permanent_on_battlefield(0, "Omenport Vigilante");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let double = |s: &Scenario| {
+        s.game()
+            .characteristics(vigilante)
+            .keywords
+            .has(Keyword::DoubleStrike)
+    };
+    assert!(!double(&s));
+    cast(&mut s, "Disenchant");
+    target(&mut s, &[Target::Permanent(ring)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(double(&s));
+}
+
+/// Nimble Brigand is blockable until its controller commits a crime.
+#[test]
+fn nimble_brigand_is_unblockable_only_after_a_crime() {
+    use crate::support::cards::blocks_against;
+    let mut s = five_color_setup(&["Nimble Brigand", "Disenchant", "Sol Ring", "Gray Ogre"]);
+    let brigand = s.force_permanent_on_battlefield(0, "Nimble Brigand");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    assert_eq!(
+        blocks_against(&mut s.clone(), brigand),
+        [(ogre, vec![brigand])]
+    );
+    cast(&mut s, "Disenchant");
+    target(&mut s, &[Target::Permanent(ring)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(blocks_against(&mut s.clone(), brigand), [(ogre, vec![])]);
+}
+
+/// Loan Shark draws only when it is at least your second spell this turn.
+#[test]
+fn loan_shark_draws_on_the_second_spell() {
+    let mut s = five_color_setup(&["Loan Shark", "Bear Cub"]);
+    cast_bear_cub(&mut s);
+    let before = hand(&s, 0).len();
+    cast(&mut s, "Loan Shark");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    let mut t = five_color_setup(&["Loan Shark"]);
+    let before = hand(&t, 0).len();
+    cast(&mut t, "Loan Shark");
+    spend_colorless(&mut t);
+    settle(&mut t);
+    assert_eq!(hand(&t, 0).len(), before);
+}

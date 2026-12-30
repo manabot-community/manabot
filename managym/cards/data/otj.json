@@ -4498,6 +4498,33 @@
     "text_box": "At the beginning of your end step, if you haven't cast a spell from your hand this turn and this creature doesn't have a flying counter on it, put a flying counter on it."
   },
   {
+    "key": "otj.iron_fist_pulverizer",
+    "scryfall_id": "cd7f984a-0b56-45df-958d-6178e4da61ed",
+    "name": "Iron-Fist Pulverizer",
+    "mana_cost": "{4}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Giant", "Warrior"],
+    "power": 4,
+    "toughness": 5,
+    "keywords": ["reach"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "nth": 2},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [{"effect": "DealDamage", "amount": 2, "what": "Target"}]
+            },
+            {"effect": "Scry", "count": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Reach\nWhenever you cast your second spell each turn, this creature deals 2 damage to target opponent. Scry 1. (Look at the top card of your library. You may put that card on the bottom.)"
+  },
+  {
     "key": "otj.jace_reawakened",
     "scryfall_id": "fd17e8d4-499e-4005-ae3c-bc9c44dc5a67",
     "name": "Jace Reawakened",
@@ -4701,6 +4728,30 @@
     "text_box": "When Kellan Joins Up enters, you may exile a nonland card with mana value 3 or less from your hand. If you do, it becomes plotted. (You may cast it as a sorcery on a later turn without paying its mana cost.)\nWhenever a legendary creature you control enters, put a +1/+1 counter on each creature you control."
   },
   {
+    "key": "otj.kraum_violent_cacophony",
+    "scryfall_id": "958a3e6b-7e20-40ea-8b2c-7c728934b5e5",
+    "name": "Kraum, Violent Cacophony",
+    "mana_cost": "{2}{U}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Zombie", "Horror"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "nth": 2},
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1},
+            {"effect": "DrawCards", "count": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever you cast your second spell each turn, put a +1/+1 counter on Kraum and draw a card."
+  },
+  {
     "key": "otj.lassoed_by_the_law",
     "scryfall_id": "ea96eeac-c316-4247-a81f-0ddf52675ebf",
     "name": "Lassoed by the Law",
@@ -4815,6 +4866,32 @@
       }
     },
     "text_box": "Spree (Choose one or more additional costs.)\n+ {1} — Search your library for a card, put it into your graveyard, then shuffle.\n+ {2} — Return up to two creature cards with total mana value 4 or less from your graveyard to the battlefield."
+  },
+  {
+    "key": "otj.loan_shark",
+    "scryfall_id": "49f12760-ff07-4c9f-a7a9-1e64bd3a9adf",
+    "name": "Loan Shark",
+    "mana_cost": "{3}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Shark", "Rogue"],
+    "power": 3,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "You", "count": "SpellsCast"},
+            "op": "Ge",
+            "right": 2
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "statics": [{"Plot": "{3}{U}"}],
+    "text_box": "When this creature enters, if you've cast two or more spells this turn, draw a card.\nPlot {3}{U} (You may pay {3}{U} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)"
   },
   {
     "key": "otj.lonely_arroyo",
@@ -4994,6 +5071,27 @@
     "text_box": "Look at the top three cards of your library. You may exile a nonland card from among them. If you do, it becomes plotted. Put the rest into your hand. (You may cast it as a sorcery on a later turn without paying its mana cost.)"
   },
   {
+    "key": "otj.malcolm_the_eyes",
+    "scryfall_id": "480de469-3fac-4a2b-8dec-7899ce00551e",
+    "name": "Malcolm, the Eyes",
+    "mana_cost": "{U}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Siren", "Pirate"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying", "haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "nth": 2},
+          "program": [{"effect": "Investigate", "token": "token.clue"}]
+        }
+      }
+    ],
+    "text_box": "Flying, haste\nWhenever you cast your second spell each turn, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
+  },
+  {
     "key": "otj.map_the_frontier",
     "scryfall_id": "165f4428-e1a1-477d-bd90-138189e88163",
     "name": "Map the Frontier",
@@ -5015,6 +5113,30 @@
       }
     ],
     "text_box": "Search your library for up to two basic land cards and/or Desert cards, put them onto the battlefield tapped, then shuffle."
+  },
+  {
+    "key": "otj.marauding_sphinx",
+    "scryfall_id": "34071884-c5b6-42c0-9eb3-9f32910c29d8",
+    "name": "Marauding Sphinx",
+    "mana_cost": "{3}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Sphinx", "Rogue"],
+    "power": 3,
+    "toughness": 5,
+    "keywords": ["flying", "vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "OnceEachTurn",
+            "condition": {"when": "CommitsCrime", "who": "You"}
+          },
+          "program": [{"effect": "Surveil", "count": 2}]
+        }
+      }
+    ],
+    "statics": [{"Ward": {"Mana": "{2}"}}],
+    "text_box": "Flying, vigilance, ward {2}\nWhenever you commit a crime, surveil 2. This ability triggers only once each turn. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)"
   },
   {
     "key": "otj.metamorphic_blast",
@@ -5075,6 +5197,43 @@
       }
     },
     "text_box": "Spree (Choose one or more additional costs.)\n+ {1} — Until end of turn, target creature becomes a white Rabbit with base power and toughness 0/1.\n+ {3} — Target player draws two cards."
+  },
+  {
+    "key": "otj.mine_raider",
+    "scryfall_id": "19cfacff-e884-4954-aa6b-ed56ca942bf2",
+    "name": "Mine Raider",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Rogue"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtypes_any": ["Assassin", "Mercenary", "Pirate", "Rogue", "Warlock"]
+                },
+                "except": "This"
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Trample\nWhen this creature enters, if you control another outlaw, create a Treasure token. (Assassins, Mercenaries, Pirates, Rogues, and Warlocks are outlaws. A Treasure token is an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
   },
   {
     "key": "otj.mirage_mesa",
@@ -5264,6 +5423,62 @@
     "text_box": "Creatures target opponent controls get -1/-1 until end of turn. Surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)"
   },
   {
+    "key": "otj.nezumi_linkbreaker",
+    "scryfall_id": "6dd0095b-6136-4368-94cb-4c82621aaf37",
+    "name": "Nezumi Linkbreaker",
+    "mana_cost": "{B}",
+    "types": ["Creature"],
+    "subtypes": ["Rat", "Warlock"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.mercenary_1_1_r", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When this creature dies, create a 1/1 red Mercenary creature token with \"{T}: Target creature you control gets +1/+0 until end of turn. Activate only as a sorcery.\""
+  },
+  {
+    "key": "otj.nimble_brigand",
+    "scryfall_id": "73c74d48-362d-4c3b-9ff7-39bdd19657a6",
+    "name": "Nimble Brigand",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Rogue"],
+    "power": 1,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": "This",
+        "kind": "CantBeBlocked",
+        "unless": {
+          "if": "Compare",
+          "left": {"value": "TurnHistory", "who": "You", "count": "CrimesCommitted"},
+          "op": "Lt",
+          "right": 1
+        }
+      }
+    ],
+    "text_box": "This creature can't be blocked if you've committed a crime this turn. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)\nWhenever this creature deals combat damage to a player, draw a card."
+  },
+  {
     "key": "otj.nurturing_pixie",
     "scryfall_id": "0fe155f6-888b-41a0-a9a0-be7bea998718",
     "name": "Nurturing Pixie",
@@ -5309,6 +5524,43 @@
       }
     ],
     "text_box": "Flying\nWhen this creature enters, return up to one target non-Faerie, nonland permanent you control to its owner's hand. If a permanent was returned this way, put a +1/+1 counter on this creature."
+  },
+  {
+    "key": "otj.oasis_gardener",
+    "scryfall_id": "ee0dc663-4bfb-46d4-af79-d0143c799487",
+    "name": "Oasis Gardener",
+    "mana_cost": "{3}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Scarecrow"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "GainLife", "amount": 2}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "When this creature enters, you gain 2 life.\n{T}: Add one mana of any color."
   },
   {
     "key": "otj.oko_the_ringleader",
@@ -5392,6 +5644,30 @@
       }
     ],
     "text_box": "At the beginning of combat on your turn, Oko becomes a copy of up to one target creature you control until end of turn, except he has hexproof.\n+1: Draw two cards. If you've committed a crime this turn, discard a card. Otherwise, discard two cards.\n−1: Create a 3/3 green Elk creature token.\n−5: For each other nonland permanent you control, create a token that's a copy of that permanent."
+  },
+  {
+    "key": "otj.omenport_vigilante",
+    "scryfall_id": "7ecd8b6f-b9aa-466a-909c-3209beef8244",
+    "name": "Omenport Vigilante",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Mercenary"],
+    "power": 2,
+    "toughness": 2,
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "TurnHistory", "who": "You", "count": "CrimesCommitted"},
+          "op": "Ge",
+          "right": 1
+        },
+        "modifications": [{"AddKeywords": ["double_strike"]}]
+      }
+    ],
+    "text_box": "This creature has double strike as long as you've committed a crime this turn. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)"
   },
   {
     "key": "otj.one_last_job",
@@ -5516,6 +5792,26 @@
     ],
     "statics": [{"Plot": "{2}{G}"}],
     "text_box": "When this creature enters, add one mana of any color.\nWhenever another creature you control with power 4 or greater enters, draw a card.\nPlot {2}{G} (You may pay {2}{G} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)"
+  },
+  {
+    "key": "otj.outlaw_medic",
+    "scryfall_id": "2feaa51e-47fb-4849-b420-ee7278f3489a",
+    "name": "Outlaw Medic",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Rogue"],
+    "power": 1,
+    "toughness": 3,
+    "keywords": ["lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Lifelink\nWhen this creature dies, draw a card."
   },
   {
     "key": "otj.outlaws_fury",
