@@ -8076,6 +8076,31 @@ mod instants_and_sorceries_two {
         assert_eq!(zone_of(&s, wurm_card), Some(ZoneType::Exile));
     }
 
+    /// Ruling 2023-11-10: a creature that enters after resolution is not
+    /// shrunk, and a creature this player steals afterwards is no longer an
+    /// opponent's, so it dies to the graveyard.
+    #[test]
+    fn malicious_eclipse_skips_late_arrivals_and_stolen_creatures() {
+        let mut s = five_color_setup(&[
+            "Malicious Eclipse",
+            "Gray Ogre",
+            "Craw Wurm",
+            "Act of Treason",
+            "Lightning Bolt",
+        ]);
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let wurm_card = card_of(&s, wurm);
+        cast_at(&mut s, "Malicious Eclipse", &[]);
+        let late = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        assert!(!gone(&s, late), "a late 2/2 is not shrunk to 0/0");
+        assert_eq!(s.game().characteristics(late).power, 2);
+        s.set_player_mana_pool(0, "2R");
+        cast_at(&mut s, "Act of Treason", &[Target::Permanent(wurm)]);
+        crate::support::play::bolt(&mut s, wurm);
+        assert!(gone(&s, wurm));
+        assert_eq!(zone_of(&s, now(&s, wurm_card)), Some(ZoneType::Graveyard));
+    }
+
     /// The exile lasts only through the turn it was cast.
     #[test]
     fn malicious_eclipse_ends_with_the_turn() {
@@ -8386,6 +8411,17 @@ mod instants_and_sorceries_two {
             assert_eq!(made.len(), 7, "10 - mana value 3");
             assert!(made.iter().all(|&t| tapped(&s, t)));
         }
+    }
+
+    /// CR 701.57a: a mana value 10 card leaves a difference of 0, so no
+    /// Treasures; the discovered card still goes to hand.
+    #[test]
+    fn hit_the_mother_lode_discovering_mana_value_ten_makes_no_treasures() {
+        let mut s = five_color_setup(&["Hit the Mother Lode", "Ulamog, the Ceaseless Hunger"]);
+        let top = pin_top(&mut s, &["Ulamog, the Ceaseless Hunger"]);
+        cast_and_discover(&mut s, "Hit the Mother Lode", top[0], false);
+        assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Hand));
+        assert!(treasures(&s).is_empty());
     }
 
     /// CR 701.57c: no discovered card means no difference to pay out.
