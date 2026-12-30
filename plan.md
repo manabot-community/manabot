@@ -369,3 +369,37 @@ Recipes committed in 482063770. No engine edits. Search retired an extra 392,888
 Taxed blocker offers grew 3.38 → 7.75 → 22.75 µs for 7/11/19 options. The corresponding control grew 2.88 → 6.96 → 21.83. With one slot left the taxed prefix still grew 2.75 → 5.46 → 14.67 µs for only 2/4/4 offers. Measure whether block_budget can avoid probing every affordable additional blocker and whether the residual budget can reject unaffordable new menace groups before building the full matching problem. Inspect the repeated Vec::contains in declared_blocker_count on long prefixes. Keep full payable choices, a blocker paying for itself, count each blocker only once, and preserve partially filled groups and decline semantics. No cost was isolated to a CR type. Keep separate attack and block obligations and distinct crew and saddle histories. No compact encoding trade proposed.
 
 The first-offer allocation probe (--allocations --layers actions,step:block,step:resolve before adding the prefix checkpoint) found identical taxed and untaxed action allocations, 41/77/153 calls and 2349/5945/17169 bytes. The shared wide-board matching growth is filed separately as Engine-performance 228b2c, unstarted locally. Linear sync retry failed because the team is claimed by loopflowstudio/manabot instead of manabot-community/manabot. No repository marker changed. Remaining planned boards showed no comparable superlinear signal. Full local rows are in .lf/scratch/full.jsonl and alloc.jsonl.
+
+## Engine measurement at 482063770
+
+Reused the paired release measurements above against 045b36905. The only change since the measured candidate is the bench_states recipe commit. Reparsed the base and candidate logs with .lf/scratch/measure.py and reproduced perf-results.md exactly. On 16 GiB mini-heart the Task and host both specify one Cargo job. Used both locks in the order above. Ran the same uninstrumented candidate binaries again under macOS sample (1 ms interval, up to 10 s, .lf/scratch/{steps,search}.sample). Both profile runs reproduced all non-time fields of the baseline. Their elapsed times are excluded from the comparison.
+
+Top-of-stack samples on the main thread
+
+| Binary | Samples | Largest leaves |
+| --- | ---: | --- |
+| bench_steps | 2,358 | Observation::permanent_data 183, memmove 128, mi_free 47 |
+| bench_search | 7,434 | priority_actions 282, memmove 219, advance_event_batch 182, evaluate_board 163, perform_state_based_batch 112 |
+
+Search spent 25 inclusive samples in block_options_with_declines, one in block_tax. Steps had four in block_options_with_declines. No separate saddle-history or plotted-card hotspot resolved. Sampling cannot separate inlined checks from their callers. The observation projection already skips traversal and allocation on empty saddle history. Neither the shared event path nor memory movement isolates the +0.075% to +0.137% search difference. No ordinary-search slice. Keep the current feature gates, histories and event representation.
+
+### One slice — skip future blocker matching when only one paid slot remains
+
+Ran the locked bench_states command above with `--sizes 8,16,32 --layers actions,step:block otj-block-tax otj-block-free`, then again with `--allocations`. All 30 work records match across wide-timing.jsonl and wide-allocations.jsonl, digest `bd3e1fb28e914bc67c10e1d44b735575f5cf1fc7e90d7d75f97294a3271ffeb3`. An exploratory size 64 reached CastSpell/PassPriority during prefix setup at examples/bench_states/msh.rs:189. Discarded the incomplete run. No size 64 inference.
+
+| Prefix actions | Offers | Median µs | Allocations | Bytes |
+| --- | --- | --- | --- | --- |
+| Taxed 8 | 4 | 5.21 | 61 | 3,928 |
+| Taxed 16 | 4 | 14.50 | 129 | 11,016 |
+| Taxed 32 | 4 | 46.58 | 277 | 34,984 |
+| Free 8 | 11 | 4.96 | 62 | 4,560 |
+| Free 16 | 19 | 14.25 | 130 | 12,416 |
+| Free 32 | 35 | 45.21 | 278 | 37,920 |
+
+**Hypothesis.** With one payable blocker left and all started groups complete, every legal choice can finish by declining all later blockers. CR 509.1c excuses blocking requirements under tax. Yet flow/block_requirements.rs::block_options_with_declines builds eligibility vectors for every attacker against every remaining blocker and runs general_best_choices. At 32 the taxed prefix pays almost the full control cost for four choices. The initial offers have identical allocation profiles on both boards (55,745 bytes at 32). Shared matching stays with engine-performance 228b2c. Neither the payment loop nor declared_blocker_count was isolated as a bottleneck.
+
+**Deletion.** Extend the existing direct-offer path for budget == Some(1), no company constraint and no unfinished group. Skip active_remaining, both edge matrices and per-option bounds there. Use current counts and existing eligibility in attacker order, excluding groups whose minimum cannot be met with this blocker. Keep decline last and honor interchangeable suppression. Fall back to the existing solver for partial groups or company restrictions. Leave payment, distinct-blocker counting, skip_trivial and observations intact.
+
+**Focused check.** Compare exact ordered options against the general solver on small boards in debug, retaining existing assertions. Cover an unopened menace pair, a completed group, a forced final partner, can't-block-alone, a limited attacker, suppressed duplicates and a mana creature paying its own tax. Run managym-engine lib block_requirements and managym-cards n_r archangel_of_tithes under the plan locks. Repeat both wide runs, requiring the same work digest, lower prefix bytes and time at 16 and 32, and unchanged free and first-offer behavior. Recheck release steps/search digests and instructions. Drop the fast path if the measured savings do not hold.
+
+- Engine implementation a5c31cc4e complete. Debug block_requirements 10/10 and archangel_of_tithes 12/12, focused rustfmt and diff checks passed. Both wide runs matched all 30 records and bd3e1fb28e914bc67c10e1d44b735575f5cf1fc7e90d7d75f97294a3271ffeb3. At 8/16/32 taxed prefix actions fell to 1.33/1.75/2.96 µs and 656/1040/1808 bytes. First offers and untaxed allocations unchanged. Release steps/search matched all non-time fields, 26,267,868,911 / 286,401,301,859 retired instructions (−0.039% / −0.030% vs pre-slice). Logs last-* in scratch. No further profiled slice.
