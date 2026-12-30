@@ -603,12 +603,15 @@ impl Game {
                     .state
                     .permanent_of(ability.acquired?.attachment?.grantor)?;
                 // Two grantors of one ability differ only by the grantor named.
-                let (also_tap, grantor_cost) =
-                    match (ability.exiles_grantor(), ability.taps_source()) {
-                        (true, _) => ("", "exile"),
-                        (false, true) => (", {T},", "tap"),
-                        (false, false) => ("", "tap"),
-                    };
+                let (also_tap, grantor_cost) = if ability.exiles_grantor() {
+                    ("", "exile")
+                } else if ability.sacrifices_grantor() {
+                    ("", "sacrifice")
+                } else if ability.taps_source() {
+                    (", {T},", "tap")
+                } else {
+                    ("", "tap")
+                };
                 Some(format!(
                     "Activate ability of {}: pay {}{also_tap} and {grantor_cost} {} (permanent {}) — {}",
                     view.name,
@@ -976,8 +979,7 @@ impl Game {
                     | CostComponent::DiscardHand
                     | CostComponent::Loyalty(_)
                     | CostComponent::Source(_)
-                    | CostComponent::ExileGrantor(_)
-                    | CostComponent::TapGrantor(_) => None,
+                    | CostComponent::Grantor(..) => None,
                 });
                 if let Some(label) = paying {
                     Some(label)
@@ -2472,7 +2474,7 @@ impl Game {
                     continue;
                 }
                 if (ability.taps_source() && !self.permanent_can_pay_tap_cost(permanent_id))
-                    || !self.can_tap_grantor(ability)
+                    || !self.can_pay_grantor(player, ability)
                     || !self.activation_costs_payable(player, permanent.object, ability)
                 {
                     continue;
@@ -3171,9 +3173,8 @@ impl Game {
             | CostComponent::DiscardHand
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
-            | CostComponent::ExileGrantor(_)
-            | CostComponent::SacrificePower { .. }
-            | CostComponent::TapGrantor(_) => {
+            | CostComponent::Grantor(..)
+            | CostComponent::SacrificePower { .. } => {
                 unreachable!("paid as the payment completes, after its mana")
             }
         };

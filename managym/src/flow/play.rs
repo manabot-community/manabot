@@ -5705,8 +5705,8 @@ impl Game {
         if ability.taps_source() && !self.permanent_can_pay_tap_cost(permanent_id) {
             return Err(AgentError("source cannot tap".into()));
         }
-        if !self.can_tap_grantor(ability) {
-            return Err(AgentError("grantor cannot tap".into()));
+        if !self.can_pay_grantor(player, ability) {
+            return Err(AgentError("grantor cost cannot be paid".into()));
         }
         if inline {
             if !self.has_priority(player)

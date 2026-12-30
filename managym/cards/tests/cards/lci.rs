@@ -4170,3 +4170,93 @@ fn swashbucklers_whip_grants_reach_and_a_tap_ability() {
     settle(&mut s);
     assert!(tapped(&s, victim));
 }
+
+/// CR 701.21a, 602.2b: the equipped creature taps and the Hammer's
+/// controller sacrifices the Hammer to destroy an artifact or enchantment.
+#[test]
+fn deconstruction_hammer_sacrifices_itself_to_destroy_an_artifact() {
+    use crate::support::play::{activate, enter_and_settle, settle};
+    let mut s = crate::support::game::five_color_unfunded_setup(&[
+        "Deconstruction Hammer",
+        "Craw Wurm",
+        "Pirate Hat",
+    ]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    crate::support::game::clear_summoning_sickness(&mut s, wurm);
+    let hat = s.force_permanent_on_battlefield(1, "Pirate Hat");
+    let hammer = enter_and_settle(&mut s, "Deconstruction Hammer");
+    let hammer = permanent_of(&s, hammer).unwrap();
+    equip_with(&mut s, hammer, 0, "1", wurm);
+    assert_eq!(s.game().characteristics(wurm).pt(), (7, 5));
+    s.set_player_mana_pool(0, "3");
+    activate(&mut s, wurm, 0);
+    assert!(s.choose_target(Target::Permanent(hat)));
+    crate::support::play::pay_rest(&mut s);
+    settle(&mut s);
+    assert!(tapped(&s, wurm));
+    assert!(s
+        .battlefield_permanents_named(0, "Deconstruction Hammer")
+        .is_empty());
+    assert!(s.battlefield_permanents_named(1, "Pirate Hat").is_empty());
+}
+
+/// Attack trigger: sacrificing the Torch is optional, and the reflexive
+/// 2 damage comes from the equipped creature after the sacrifice.
+#[test]
+fn sunfire_torch_sacrifices_on_attack_for_two_damage_and_may_decline() {
+    use crate::support::play::enter_and_settle;
+    for accept in [true, false] {
+        let mut s =
+            crate::support::game::five_color_unfunded_setup(&["Sunfire Torch", "Craw Wurm"]);
+        let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        crate::support::game::clear_summoning_sickness(&mut s, wurm);
+        let torch = enter_and_settle(&mut s, "Sunfire Torch");
+        let torch = permanent_of(&s, torch).unwrap();
+        equip_with(&mut s, torch, 0, "1", wurm);
+        assert_eq!(s.game().characteristics(wurm).pt(), (7, 4));
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        attack_with(&mut s, wurm);
+        for _ in 0..20 {
+            match s.action_space().kind {
+                ActionSpaceKind::Modal => {
+                    crate::support::play::choose_mode(&mut s, usize::from(!accept))
+                }
+                ActionSpaceKind::ChooseTarget => crate::support::play::target_opponent(&mut s),
+                _ if s.game().state.stack_objects.is_empty()
+                    && s.game().state.pending_triggers.is_empty() =>
+                {
+                    break
+                }
+                _ => s.pass_priority(),
+            }
+        }
+        let torches = s.battlefield_permanents_named(0, "Sunfire Torch").len();
+        assert_eq!(torches, usize::from(!accept));
+        if accept {
+            s.assert_life(1, 18);
+        }
+    }
+}
+
+/// CR 118.3, 702.6a: "Equip—Pay {3} or discard a card": either branch
+/// attaches, and the branch not taken costs nothing.
+#[test]
+fn bloodthorn_flail_equips_by_paying_three_or_discarding() {
+    use crate::support::play::{activate, enter_and_settle, settle};
+    let mut s = crate::support::game::five_color_unfunded_setup(&[
+        "Bloodthorn Flail",
+        "Craw Wurm",
+        "Pirate Hat",
+    ]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let flail = enter_and_settle(&mut s, "Bloodthorn Flail");
+    let flail = permanent_of(&s, flail).unwrap();
+    let hat = force_new_card_in_hand(&mut s, 0, "Pirate Hat");
+    activate(&mut s, flail, 0);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    crate::support::play::choose_mode(&mut s, 1);
+    crate::support::play::select_card(&mut s, hat);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(wurm).pt(), (8, 5));
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), 0);
+}

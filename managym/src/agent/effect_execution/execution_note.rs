@@ -752,10 +752,11 @@ impl ExecutionNote for CostComponent {
             }
             Self::Loyalty(amount) => format!("loyalty {amount:+}"),
             Self::Source(how) => format!("{} this", paid_object_verb(*how)).to_ascii_lowercase(),
-            Self::ExileGrantor(_) => {
-                format!("exile {}", paid_object_name(&ObjectSelector::Grantor))
-            }
-            Self::TapGrantor(_) => format!("tap {}", paid_object_name(&ObjectSelector::Grantor)),
+            Self::Grantor(_, how) => format!(
+                "{} {}",
+                paid_object_verb(*how).to_ascii_lowercase(),
+                paid_object_name(&ObjectSelector::Grantor)
+            ),
         }
     }
 }

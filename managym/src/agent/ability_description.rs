@@ -2420,6 +2420,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
                     "with power less than or equal to this permanent's power"
                 }
                 SourceRelation::Other => "other than this permanent",
+                SourceRelation::OtherThanGrantor => {
+                    "other than the permanent granting this ability"
+                }
                 SourceRelation::This => "that is this permanent",
                 SourceRelation::Attached => "that is attached to this permanent",
                 SourceRelation::BlockedBySource => "blocked by this creature",

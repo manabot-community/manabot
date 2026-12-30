@@ -3409,6 +3409,12 @@ impl ActivatedAbilityDefinition {
         self.pays_with(&ObjectSelector::Grantor, How::Exiled)
     }
 
+    /// "Sacrifice [the permanent granting this ability]" (Deconstruction
+    /// Hammer); only its controller can (CR 701.21a).
+    pub fn sacrifices_grantor(&self) -> bool {
+        self.pays_with(&ObjectSelector::Grantor, How::Sacrificed)
+    }
+
     /// "Tap [the permanent granting this ability]" (Fishing Pole); the
     /// grantor must be untapped.
     pub fn taps_grantor(&self) -> bool {

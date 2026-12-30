@@ -2265,6 +2265,7 @@ impl Game {
                 mana_spent: None,
                 colors: face.color_bits() | self.global_added_colors(),
                 attached: None,
+                grantor: None,
             });
         }
         let object = asker.object()?;
@@ -2353,6 +2354,10 @@ impl Game {
                         &crate::state::ability::EffectValue::ManaSpentToCast { color: None },
                     ),
                 }),
+            grantor: match asker {
+                Asker::Frame(frame) => frame.env.grantor,
+                _ => None,
+            },
             attached: if predicate.reads(PredicateDomain::ATTACHMENT) {
                 match permanent {
                     Some(id) => self.live_permanent(id).attached_object(),
@@ -4394,17 +4399,23 @@ impl Game {
         })
     }
 
-    /// Whether an ability's "tap [its grantor]" cost can be paid: the
-    /// granting permanent is untapped. Summoning sickness doesn't matter
-    /// (CR 302.6). True for an ability without that cost.
-    pub(crate) fn can_tap_grantor(&self, ability: &EffectiveActivation) -> bool {
-        !ability.taps_grantor()
-            || ability
-                .acquired
-                .and_then(|grant| grant.attachment)
-                .and_then(|grant| self.state.permanent_of(grant.grantor))
-                .and_then(|id| self.state.permanents[id].as_ref())
-                .is_some_and(|grantor| !grantor.tapped)
+    /// Whether an ability's grantor cost can be paid by `player`: "tap" needs
+    /// the granting permanent untapped (summoning sickness doesn't matter,
+    /// CR 302.6); "sacrifice" needs `player` to control it (CR 701.21a).
+    /// True for an ability without a grantor cost.
+    pub(crate) fn can_pay_grantor(&self, player: PlayerId, ability: &EffectiveActivation) -> bool {
+        if !ability.taps_grantor() && !ability.sacrifices_grantor() {
+            return true;
+        }
+        ability
+            .acquired
+            .and_then(|grant| grant.attachment)
+            .and_then(|grant| self.state.permanent_of(grant.grantor))
+            .and_then(|id| self.state.permanents[id].as_ref())
+            .is_some_and(|grantor| {
+                (!ability.taps_grantor() || !grantor.tapped)
+                    && (!ability.sacrifices_grantor() || grantor.controller == player)
+            })
     }
 
     /// Whether a static grants `id` payment of {T} costs as though it had

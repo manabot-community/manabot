@@ -1606,7 +1606,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             CostComponent::RemoveCounters { choosing_from, .. } => {
                 self.mark_opt_object(*choosing_from)
             }
-            CostComponent::ExileGrantor(object) | CostComponent::TapGrantor(object) => {
+            CostComponent::Grantor(object, _) => {
                 self.mark_object(*object);
             }
         }

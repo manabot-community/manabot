@@ -313,8 +313,9 @@ pub enum CostComponent {
     /// (`Sacrificed`), "exile this" (`Exiled`) or, for an ability that
     /// functions from hand, "discard this card" (`Discarded`).
     Source(How),
-    ExileGrantor(ObjectId),
-    TapGrantor(ObjectId),
+    /// What the permanent granting this ability pays (`Tapped`, `Exiled` or
+    /// `Sacrificed`), like `Source` for the grant's own source (CR 109.2).
+    Grantor(ObjectId, How),
     /// CR 119.7: an opponent gains life as the payment completes.
     OpponentGainsLife(u32),
     /// CR 701.59a. Reserve cards until the payer finishes at or above the threshold.
@@ -390,7 +391,7 @@ impl CostComponent {
     fn fixed_departure(&self, source: Option<ObjectId>) -> Option<ObjectId> {
         match self {
             Self::Source(how) if how.leaves_battlefield() => source,
-            Self::ExileGrantor(object) => Some(*object),
+            Self::Grantor(object, how) if how.leaves_battlefield() => Some(*object),
             _ => None,
         }
     }
@@ -760,7 +761,7 @@ impl CostComponent {
             } => vec![Self::Source(*how)],
             // The grantor is an exact permanent only the activation knows
             // (`Game::cost_components` binds it); payability is checked
-            // with the grant (`Game::can_tap_grantor`).
+            // with the grant (`Game::can_pay_grantor`).
             PaymentCost::Object { .. } => Vec::new(),
             PaymentCost::All(parts) => {
                 let components: Vec<_> = parts
@@ -4014,11 +4015,10 @@ impl Game {
                         .expect("grantor cost requires an attached ability grant")
                         .grantor
                 };
-                if ability.exiles_grantor() {
-                    owed.push(CostComponent::ExileGrantor(grantor()));
-                }
-                if ability.taps_grantor() {
-                    owed.push(CostComponent::TapGrantor(grantor()));
+                for how in [How::Tapped, How::Exiled, How::Sacrificed] {
+                    if ability.pays_with(&ObjectSelector::Grantor, how) {
+                        owed.push(CostComponent::Grantor(grantor(), how));
+                    }
                 }
                 if ability.taps_source() {
                     owed.push(CostComponent::Source(How::Tapped));
@@ -4720,8 +4720,7 @@ impl Game {
             | CostComponent::DiscardHand
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
-            | CostComponent::ExileGrantor(_)
-            | CostComponent::TapGrantor(_) => {
+            | CostComponent::Grantor(..) => {
                 unreachable!("paid as the payment completes, after its mana")
             }
         }
@@ -5256,7 +5255,7 @@ impl Game {
                         CostComponent::AddCounters(kind, count) => {
                             self.source_counter_cost(player, source_object, kind, i32::from(count))?
                         }
-                        CostComponent::TapGrantor(object) => {
+                        CostComponent::Grantor(object, How::Tapped) => {
                             let grantor = self
                                 .state
                                 .permanent_of(object)
@@ -5307,10 +5306,11 @@ impl Game {
                                 ),
                             }
                         }
-                        CostComponent::ExileGrantor(object) => {
-                            payment
-                                .receipt
-                                .contribute(object, How::Exiled, Toward::Printed);
+                        CostComponent::Grantor(object, how @ (How::Exiled | How::Sacrificed)) => {
+                            payment.receipt.contribute(object, how, Toward::Printed);
+                            if how == How::Sacrificed {
+                                continue;
+                            }
                             self.zone_move_proposal(object, ZoneType::Exile, Default::default())
                         }
                         _ => continue,

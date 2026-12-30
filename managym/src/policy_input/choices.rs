@@ -231,13 +231,9 @@ fn resolution_cost(component: &CostComponent) -> Result<PaymentCost, PolicyInput
             what: ObjectSelector::This,
             how: *how,
         }),
-        CostComponent::ExileGrantor(_) => Ok(PaymentCost::Object {
+        CostComponent::Grantor(_, how) => Ok(PaymentCost::Object {
             what: ObjectSelector::Grantor,
-            how: How::Exiled,
-        }),
-        CostComponent::TapGrantor(_) => Ok(PaymentCost::Object {
-            what: ObjectSelector::Grantor,
-            how: How::Tapped,
+            how: *how,
         }),
         CostComponent::AnyOf(branches) => {
             let options = branches
@@ -2742,8 +2738,7 @@ impl<'game> Projection<'game> {
                     | CostComponent::DiscardHand
                     | CostComponent::Loyalty(_)
                     | CostComponent::Source(_)
-                    | CostComponent::ExileGrantor(_)
-                    | CostComponent::TapGrantor(_) => {
+                    | CostComponent::Grantor(..) => {
                         return Err(PolicyInputError::projection(
                             "automatic cost published a decision",
                         ));

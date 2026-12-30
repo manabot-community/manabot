@@ -189,7 +189,7 @@ impl<'a> PaymentModel<'a> {
                 game.state
                     .permanent_of(ability.acquired?.attachment?.grantor)?,
                 ability.taps_grantor(),
-                ability.exiles_grantor(),
+                ability.exiles_grantor() || ability.sacrifices_grantor(),
             ))
         } else {
             None

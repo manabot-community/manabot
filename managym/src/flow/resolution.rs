@@ -2787,6 +2787,12 @@ impl Game {
             attacked: occurrence.attacked,
             ability_key,
             ability_face: ability_key.and(triggered.source_definition_id),
+            // A granted trigger reads its grantor while that permanent is
+            // still on the battlefield (CR 109.2, 400.7).
+            grantor: occurrence
+                .acquired
+                .and_then(crate::state::ability::GrantKey::grantor)
+                .and_then(|grantor| self.permanent_object(grantor)),
             acquired: occurrence.acquired,
             ..FrameEnv::new(occurrence.controller)
         };

@@ -1021,8 +1021,7 @@ impl Game {
                 | CostComponent::GetCounters(..)
                 | CostComponent::Loyalty(_)
                 | CostComponent::Source(_)
-                | CostComponent::ExileGrantor(_)
-                | CostComponent::TapGrantor(_) => {
+                | CostComponent::Grantor(..) => {
                     unreachable!("paid as the payment completes, after its mana")
                 }
                 CostComponent::SacrificePower { .. } => (

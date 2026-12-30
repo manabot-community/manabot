@@ -5133,8 +5133,9 @@ impl Game {
             reserve(reservation);
         }
         let grantors = payment.owed.iter().filter_map(|component| match component {
-            CostComponent::ExileGrantor(object) => Some((*object, false, true)),
-            CostComponent::TapGrantor(object) => Some((*object, true, false)),
+            CostComponent::Grantor(object, how) => {
+                Some((*object, *how == How::Tapped, how.leaves_battlefield()))
+            }
             _ => None,
         });
         let chosen = payment
@@ -6778,7 +6779,7 @@ impl Game {
                 component,
                 CostComponent::Sacrifice(..)
                     | CostComponent::ReturnToHand(..)
-                    | CostComponent::ExileGrantor(_)
+                    | CostComponent::Grantor(_, How::Exiled | How::Sacrificed)
             ) || matches!(component, CostComponent::Source(how) if how.leaves_battlefield())
         };
         if mana.mana_value != 0
@@ -6803,7 +6804,7 @@ impl Game {
             _ => None,
         };
         let grantors = pending.owed.iter().filter_map(|component| match component {
-            CostComponent::TapGrantor(object) => Some(*object),
+            CostComponent::Grantor(object, How::Tapped) => Some(*object),
             _ => None,
         });
         let chosen = pending

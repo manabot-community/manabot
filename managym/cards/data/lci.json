@@ -136,6 +136,42 @@
     "text_box": "As an additional cost to cast this spell, discard a card or pay 3 life.\nDestroy target creature or planeswalker."
   },
   {
+    "key": "lci.bloodthorn_flail",
+    "scryfall_id": "db38babd-57e8-4e59-9701-11a0682baa77",
+    "name": "Bloodthorn Flail",
+    "mana_cost": "{B}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "activated_abilities": [
+      {
+        "costs": [{"AnyOf": [{"Mana": "{3}"}, "Discard"]}],
+        "equip": true,
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Equipped creature gets +2/+1.\nEquip—Pay {3} or discard a card."
+  },
+  {
     "key": "lci.bonehoard_dracosaur",
     "scryfall_id": "2220ed60-3f8f-4dd2-8319-6a06896a5350",
     "name": "Bonehoard Dracosaur",
@@ -462,6 +498,59 @@
       }
     ],
     "text_box": "Skeletons you control get +1/+0 and have haste.\nWhen this enchantment enters, create a 2/2 black Skeleton Pirate creature token.\nAt the beginning of your end step, if you descended this turn, you may pay 1 life. If you do, return this enchantment to its owner's hand. (You descended if a permanent card was put into your graveyard from anywhere.)"
+  },
+  {
+    "key": "lci.deconstruction_hammer",
+    "scryfall_id": "0c7ba382-18c4-4833-b3d2-bd469ae2ad77",
+    "name": "Deconstruction Hammer",
+    "mana_cost": "{W}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{1}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      },
+      {
+        "static": "AttachedHas",
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "Grantor", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{3}",
+        "effects": [
+          {
+            "effect": "Destroy",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Artifact", "Enchantment"]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Equipped creature gets +1/+1 and has \"{3}, {T}, Sacrifice Deconstruction Hammer: Destroy target artifact or enchantment.\"\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)"
   },
   {
     "key": "lci.deep_cavern_bat",
@@ -2640,6 +2729,84 @@
       }
     ],
     "text_box": "Whenever this Vehicle attacks, target creature that crewed it this turn explores. (Reveal the top card of your library. Put that card into your hand if it's a land. Otherwise, put a +1/+1 counter on that creature, then put the card back or put it into your graveyard.)\nCrew 1"
+  },
+  {
+    "key": "lci.sunfire_torch",
+    "scryfall_id": "bb040fc7-f728-4482-92af-9a320c03bb54",
+    "name": "Sunfire Torch",
+    "mana_cost": "{R}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{1}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 1, "toughness": 0}},
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "Attacks",
+                  "subject": "This",
+                  "per": "Object",
+                  "attackers": "Any"
+                },
+                "program": [
+                  {
+                    "effect": "May",
+                    "effects": [
+                      {"effect": "Sacrifice", "what": "Grantor"},
+                      {
+                        "effect": "If",
+                        "condition": "Moved",
+                        "then": [
+                          {
+                            "effect": "WhenYouDo",
+                            "program": [
+                              {
+                                "effect": "DealDamage",
+                                "amount": 2,
+                                "what": {
+                                  "select": "Target",
+                                  "players": "AnyPlayer",
+                                  "zones": ["Battlefield"],
+                                  "card_types_any": ["Creature", "Planeswalker", "Battle"]
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Equipped creature gets +1/+0 and has \"Whenever this creature attacks, you may sacrifice Sunfire Torch. When you do, this creature deals 2 damage to any target.\"\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)"
   },
   {
     "key": "lci.sunken_citadel",
