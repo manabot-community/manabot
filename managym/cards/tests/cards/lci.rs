@@ -4828,6 +4828,26 @@ mod ruling_witnesses {
         let _ = crate::support::inspect::permanent_named(&s, "The Tomb of Aclazotz");
     }
 
+    /// The Tomb's graveyard permission keeps creature-spell timing: not in combat.
+    #[test]
+    fn the_tomb_of_aclazotz_permission_keeps_sorcery_speed_timing() {
+        use crate::support::game::plant_in_graveyard;
+        use crate::support::inspect::can_cast;
+        use crate::support::play::{activate, resolve_everything};
+        let mut s = five_color_setup(&["Tarrian's Journal", "Gray Ogre"]);
+        let journal = s.force_permanent_on_battlefield(0, "Tarrian's Journal");
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        s.game_mut()
+            .transform_permanent(journal, managym::flow::zones::TransformCause::Instruction);
+        crate::support::game::clear_summoning_sickness(&mut s, journal);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, journal, 0);
+        resolve_everything(&mut s);
+        assert!(can_cast(&s, ogre));
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::BeginningOfCombat);
+        assert!(!can_cast(&s, ogre), "creature spells still need a main phase");
+    }
+
     /// A counterspell may target a spell that can't be countered; the spell survives.
     #[test]
     fn chimil_makes_its_controllers_spells_survive_a_counterspell() {
