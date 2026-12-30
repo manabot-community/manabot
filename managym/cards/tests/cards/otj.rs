@@ -11531,6 +11531,43 @@ fn lilah_plotted_spell_is_castable_later_at_sorcery_timing_only() {
     );
 }
 
+/// CR 616.1: Lilah's plot and Rest in Peace both replace the spell going to the
+/// graveyard; its controller orders them, and only Lilah's order leaves it
+/// plotted. Either way the spell is exiled.
+#[test]
+fn lilah_and_rest_in_peace_are_ordered_by_the_spells_controller() {
+    use crate::support::play::{choose_mode, pass_until};
+    use managym::agent::action::ActionSpaceKind;
+    let mut castable_after = Vec::new();
+    for first in [0, 1] {
+        let mut s = five_color_setup(&[
+            "Lilah, Undefeated Slickshot",
+            "Lightning Helix",
+            "Rest in Peace",
+        ]);
+        s.force_permanent_on_battlefield(0, "Lilah, Undefeated Slickshot");
+        s.force_permanent_on_battlefield(1, "Rest in Peace");
+        s.set_player_mana_pool(0, "RWR");
+        let helix = force_new_card_in_hand(&mut s, 0, "Lightning Helix");
+        cast_card(&mut s, helix);
+        target(&mut s, &[Target::Player(PlayerId(1))]);
+        spend_colorless(&mut s);
+        while s.action_space().kind == ActionSpaceKind::OrderTriggers {
+            s.step_action(0);
+        }
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        assert_eq!(s.action_space().actions.len(), 2, "both orders offered");
+        choose_mode(&mut s, first);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, helix), Some(ZoneType::Exile));
+        next_main(&mut s);
+        castable_after.push(castable(&mut s, helix));
+    }
+    castable_after.sort_unstable();
+    assert_eq!(castable_after, [false, true], "only one order plots it");
+}
+
 /// Magebane Lizard: each noncreature spell its caster casts deals damage equal
 /// to their noncreature spells this turn, counting that spell; creature
 /// spells are ignored.
