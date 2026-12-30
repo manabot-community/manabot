@@ -8145,3 +8145,188 @@ mod craft_artifacts_and_adventure {
         }
     }
 }
+
+mod explore_and_dinosaurs {
+    use super::*;
+    use crate::support::{
+        cards::answer_explore,
+        game::{move_to_hand, pin_library_top},
+        inspect::{counters, library_card},
+        play::{cast_card, choose_mode},
+    };
+
+    /// ETB: explores once. A land goes to hand with no counter; a nonland
+    /// gives a counter and may be binned (CR 701.44a).
+    #[test]
+    fn kinjallis_dawnrunner_explores_on_entering() {
+        let mut s = five_color_setup(&["Kinjalli's Dawnrunner", "Forest", "Craw Wurm"]);
+        let ids = pin_top(&mut s, &["Forest"]);
+        let runner = enter_and_settle(&mut s, "Kinjalli's Dawnrunner");
+        assert_eq!(zone_of(&s, now(&s, ids[0])), Some(ZoneType::Hand));
+        assert_eq!(counters(&s, permanent_of(&s, runner).unwrap()), 0);
+
+        let mut s = five_color_setup(&["Kinjalli's Dawnrunner", "Forest", "Craw Wurm"]);
+        let ids = pin_top(&mut s, &["Craw Wurm"]);
+        let id = library_card(&s, 0, "Kinjalli's Dawnrunner");
+        let id = s.game_mut().move_object(id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        answer_explore(&mut s, true);
+        settle(&mut s);
+        let runner = permanent_of(&s, id).unwrap();
+        assert_eq!(counters(&s, runner), 1);
+        assert_eq!(zone_of(&s, now(&s, ids[0])), Some(ZoneType::Graveyard));
+    }
+
+    /// X = 3 explores three times in sequence; a kept nonland is revealed
+    /// again, so the same card gives a counter each time.
+    #[test]
+    fn jadelight_spelunker_explores_x_times() {
+        let mut s = five_color_unfunded_setup(&["Jadelight Spelunker", "Craw Wurm", "Forest"]);
+        pin_library_top(&mut s, 0, &["Craw Wurm", "Forest"]);
+        let card = move_to_hand(&mut s, "Jadelight Spelunker");
+        s.set_player_mana_pool(0, "3G");
+        cast_card(&mut s, card);
+        choose_mode(&mut s, 3);
+        pay_rest(&mut s);
+        // Explore 1 and 2 reveal the same kept Craw Wurm; the third reveals
+        // nothing new once the Wurm is binned.
+        answer_explore(&mut s, false);
+        answer_explore(&mut s, true);
+        settle(&mut s);
+        let spelunker = s.battlefield_permanents_named(0, "Jadelight Spelunker")[0];
+        assert_eq!(counters(&s, spelunker), 2);
+    }
+
+    /// X = 0 (put onto the battlefield, not cast) explores zero times.
+    #[test]
+    fn jadelight_spelunker_put_onto_the_battlefield_explores_zero_times() {
+        let mut s = five_color_setup(&["Jadelight Spelunker", "Forest"]);
+        let ids = pin_top(&mut s, &["Forest"]);
+        enter_and_settle(&mut s, "Jadelight Spelunker");
+        assert_eq!(zone_of(&s, now(&s, ids[0])), Some(ZoneType::Library));
+    }
+
+    /// Draws for each *other* Dinosaur you control, not opponents' and not
+    /// itself.
+    #[test]
+    fn earthshaker_dreadmaw_draws_for_each_other_dinosaur_you_control() {
+        let mut s = five_color_setup(&["Earthshaker Dreadmaw", "Hulking Raptor", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Hulking Raptor");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Hulking Raptor");
+        let before = crate::support::inspect::hand(&s, 0).len();
+        enter_and_settle(&mut s, "Earthshaker Dreadmaw");
+        assert_eq!(crate::support::inspect::hand(&s, 0).len(), before + 1);
+    }
+
+    /// The mana comes in the first main phase, never the second.
+    #[test]
+    fn hulking_raptor_adds_gg_only_in_the_first_main_phase() {
+        let mut s = five_color_unfunded_setup(&["Hulking Raptor"]);
+        s.force_permanent_on_battlefield(0, "Hulking Raptor");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        settle(&mut s);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        settle(&mut s);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    }
+
+    /// The Lorekeeper's mana pays only for Dinosaur spells: with it and two
+    /// Forests a 4-mana Dinosaur is out of reach (3 lands needed) while
+    /// three Forests and it cast Hulking Raptor, and the same mana never
+    /// helps a non-Dinosaur spell.
+    #[test]
+    fn ixallis_lorekeeper_mana_pays_only_for_dinosaur_spells() {
+        use crate::support::play::castable;
+        for (forests, spell, expected) in [
+            (3, "Hulking Raptor", true),
+            (2, "Hulking Raptor", false),
+            (1, "Runeclaw Bear", false),
+            (2, "Runeclaw Bear", true),
+        ] {
+            let mut s = five_color_unfunded_setup(&["Ixalli's Lorekeeper", spell, "Forest"]);
+            let keeper = s.force_permanent_on_battlefield(0, "Ixalli's Lorekeeper");
+            clear_summoning_sickness(&mut s, keeper);
+            for _ in 0..forests {
+                s.force_permanent_on_battlefield(0, "Forest");
+            }
+            let card = move_to_hand(&mut s, spell);
+            assert_eq!(castable(&mut s, card), expected, "{forests} Forests, {spell}");
+        }
+    }
+
+    /// CR 701.44a, 707.2: explores, then may copy another creature you
+    /// control until end of turn; the +1/+1 counter and nothing else stays.
+    #[test]
+    fn deepfathom_echo_explores_then_copies_another_creature_until_end_of_turn() {
+        let mut s = five_color_setup(&["Deepfathom Echo", "Gray Ogre", "Craw Wurm"]);
+        let echo = s.force_permanent_on_battlefield(0, "Deepfathom Echo");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        pin_top(&mut s, &["Craw Wurm"]);
+        answer_explore(&mut s, false);
+        let ogre_card = permanent_card(&s, ogre);
+        select_card(&mut s, ogre_card);
+        settle(&mut s);
+        assert_eq!(counters(&s, echo), 1);
+        let copy = s.game().characteristics(echo);
+        assert_eq!(copy.name, "Gray Ogre");
+        assert_eq!((copy.power, copy.toughness), (2 + 1, 2 + 1));
+        s.advance_to_active_step(1, StepKind::Main);
+        assert_eq!(s.game().characteristics(echo).name, "Deepfathom Echo");
+    }
+
+    fn permanent_card(s: &Scenario, id: PermanentId) -> ObjectId {
+        s.game().state.permanents[id].as_ref().unwrap().object
+    }
+
+    /// With no other creature there is nothing to copy and no prompt.
+    #[test]
+    fn deepfathom_echo_alone_offers_no_copy() {
+        let mut s = five_color_setup(&["Deepfathom Echo", "Forest"]);
+        let echo = s.force_permanent_on_battlefield(0, "Deepfathom Echo");
+        pin_top(&mut s, &["Forest"]);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(echo).name, "Deepfathom Echo");
+    }
+
+    /// Any number of creature cards enter together; noncreature cards are
+    /// never offered and unchosen cards stay in hand.
+    #[test]
+    fn ghalta_puts_chosen_creature_cards_from_hand_onto_the_battlefield() {
+        let mut s = five_color_unfunded_setup(&[
+            "Ghalta, Stampede Tyrant",
+            "Hulking Raptor",
+            "Gray Ogre",
+            "Lightning Bolt",
+        ]);
+        crate::support::game::clear_hand(&mut s, 0);
+        let raptor = force_new_card_in_hand(&mut s, 0, "Hulking Raptor");
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        enter_and_settle_trigger(&mut s, "Ghalta, Stampede Tyrant");
+        let mut offered = offered_cards(&s);
+        offered.sort();
+        let mut creatures = vec![raptor, ogre];
+        creatures.sort();
+        assert_eq!(offered, creatures, "Bolt is not offered");
+        select_card(&mut s, raptor);
+        select_card(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, raptor)), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Hand));
+    }
+
+    fn enter_and_settle_trigger(s: &mut Scenario, name: &str) {
+        let id = crate::support::inspect::library_card(s, 0, name);
+        move_card(s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(s, ActionSpaceKind::LookAndSelect);
+    }
+}
