@@ -8390,4 +8390,78 @@ mod slice4_rulings {
         settle(&mut s);
         assert!(s.battlefield_permanents_named(0, "Fungus Token").is_empty());
     }
+
+    /// The artifact count is checked only on attack; losing artifacts before
+    /// the trigger resolves does not undo the pump.
+    #[test]
+    fn brazen_blademaster_keeps_its_pump_after_the_artifacts_leave() {
+        use crate::support::game::move_card;
+        let mut s = five_color_setup(&["Brazen Blademaster", "Adaptive Gemguard"]);
+        let b = s.force_permanent_on_battlefield(0, "Brazen Blademaster");
+        clear_summoning_sickness(&mut s, b);
+        let gems = [
+            s.force_permanent_on_battlefield(0, "Adaptive Gemguard"),
+            s.force_permanent_on_battlefield(0, "Adaptive Gemguard"),
+        ];
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, b);
+        for g in gems {
+            let card = crate::support::inspect::card_of(&s, g);
+            move_card(&mut s, card, ZoneType::Graveyard);
+        }
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(b).power, 4);
+    }
+
+    /// The Dinosaur is checked on attack; losing it before the trigger
+    /// resolves does not undo the pump.
+    #[test]
+    fn burning_sun_cavalry_keeps_its_pump_after_the_dinosaur_leaves() {
+        use crate::support::game::move_card;
+        let mut s = five_color_setup(&["Burning Sun Cavalry", "Armored Kincaller"]);
+        let c = s.force_permanent_on_battlefield(0, "Burning Sun Cavalry");
+        let k = s.force_permanent_on_battlefield(0, "Armored Kincaller");
+        clear_summoning_sickness(&mut s, c);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, c);
+        let card = crate::support::inspect::card_of(&s, k);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(c).power, 3);
+    }
+
+    /// The end-step trigger needs only that an artifact entered, not that it
+    /// is still there.
+    #[test]
+    fn akal_pakal_still_digs_after_the_artifact_left() {
+        use crate::support::game::{clear_hand, move_card};
+        let mut s = five_color_setup(&[
+            "Akal Pakal, First Among Equals",
+            "Adaptive Gemguard",
+            "Gray Ogre",
+            "Craw Wurm",
+        ]);
+        s.force_permanent_on_battlefield(0, "Akal Pakal, First Among Equals");
+        s.advance_to_active_step(0, StepKind::Main);
+        clear_hand(&mut s, 0);
+        enter_and_settle(&mut s, "Adaptive Gemguard");
+        let g = s.battlefield_permanents_named(0, "Adaptive Gemguard")[0];
+        let card = crate::support::inspect::card_of(&s, g);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        drain_to_priority(&mut s);
+        assert_eq!(crate::support::inspect::hand(&s, 0).len(), 1);
+    }
+
+    /// Putting Bringer onto the battlefield without casting it does not
+    /// trigger the board reset.
+    #[test]
+    fn bringer_of_the_last_gift_does_not_reset_when_put_onto_the_battlefield() {
+        let mut s = five_color_setup(&["Bringer of the Last Gift", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        enter_and_settle(&mut s, "Bringer of the Last Gift");
+        drain_to_priority(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    }
 }
