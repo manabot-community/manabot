@@ -351,3 +351,31 @@ Done: Jasper (off-color mana cast + enters as Mercenary, exiled land unplayable)
 Replaces the cast_any flag with a one-time move into the suspended caller and counts spells per selected seat without a temporary vector. Merged five redundant OTJ tests, linked Kambal d53635b3aa73 to the combined witness and added a second token batch. Marchesa initially failed at mana selection, fixed with spend_colorless before card selection.
 Under both locks in the order above with CARGO_BUILD_JOBS=1, sccache and 285-second test bounds, the final binaries passed OTJ 506, engine 32 (state_edit 29, both card frames for cast follow-ups, unidentified casts, spell count rendering), rules 6 (Oracle 1, mechanics 2, CR citations 3), catalog 68, observability 123, conformance 6 and printings 4.
 Rebuilt extension. Python infra 88, text labels and fields 20, input readings 5 passed. API matches. Batch 27 admitted, Obeka blocked on turn scheduling, no problems. OTJ census 2026-12-30T10:00:34.672+00:00 reports 894 tested, 0 ignored, 1 needs outside batch, 49 out of scope, 0 stale or missing. Judge QA 0 stale or missing. Changed-file rustfmt and git diff --check clean. Logs in .lf/scratch/compress-*.log.
+
+## Card-perf at 754f0b77d plus benchmark recipes
+
+Compared the actual branch merge base 1eec2727e (also the Workspace base) to 754f0b77d on mini-heart, Darwin arm64, 16 GiB. Used the two locks above in order for each native command, one Cargo build job per host contract, sccache, workspace defaults, uninstrumented cargo build --release --example bench_steps --example bench_search. Measured the binaries separately with /usr/bin/time -l. The base archive needed content/semantic/current/setups.json, restored from the same commit before measurement. Raw output in .lf/scratch/perf/{base,head}-{steps,search}.{jsonl,time}.
+
+| Workload | Base instructions | Branch instructions | Change | Base / branch elapsed s |
+| --- | ---: | ---: | ---: | ---: |
+| bench_steps | 26,390,586,894 | 26,408,402,403 | +0.068% | 3.045 / 2.879 |
+| bench_search | 286,544,339,306 | 286,435,890,800 | −0.038% | 37.032 / 37.085 |
+
+Compared all non-timing JSON fields exactly, including full score hashes and action counts. Steps matched 512 games, 119452 steps, digest 143573614047661880. Search matched 40 decisions each for seeds 1–3, digests 315857608085864485, 4742163620004439216, 17561986124750677614. No caps. Paired Linux timing belongs to CI Engine Budget.
+
+No evidence of a new broad scan or layer rebuild on unrelated boards. SpellsCastThisTurn resolves its selector only for that value. Empty after_cast vectors don't allocate and prepend_effects edits the frame only for yielded effects. Zone entry tests exile_plotted before looking up the destination card. The small instruction deltas disagree in sign across workloads and give no basis to compact these distinct rules.
+
+Recipes committed as 193894910. Ran cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- otj-kambal-batch otj-jasper-exile otj-kellan-hand otj-lazav-graveyards otj-summons --sizes 4,8,16,32 --layers step:resolve,actions,observe and repeated with --allocations. All 140 work rows match across perf/final.jsonl and perf/final-alloc.jsonl. Values below follow size order.
+
+| Board | Checkpoint | Median µs | Allocations | Board builds |
+| --- | --- | --- | --- | --- |
+| otj-kambal-batch | resolution-entry | 40.92 / 47.75 / 70.00 / 107.75 | 224 / 306 / 448 / 677 | 1 / 1 / 1 / 1 |
+| otj-kambal-batch | resolve-batch | 95.42 / 117.29 / 166.33 / 256.21 | 577 / 784 / 1179 / 1852 | 2 / 2 / 2 / 2 |
+| otj-kambal-batch | resolution-trigger | 25.54 / 32.21 / 46.42 / 73.38 | 160 / 234 / 368 / 626 | 1 / 1 / 1 / 1 |
+| otj-jasper-exile | granted | 2.92 / 4.75 / 8.46 / 17.29 | 3 / 4 / 5 / 7 | 0 / 0 / 0 / 0 |
+| otj-kellan-hand | resolution-trigger | 23.83 / 25.75 / 34.46 / 53.71 | 164 / 196 / 251 / 355 | 0 / 0 / 0 / 0 |
+| otj-lazav-graveyards | resolution-trigger | 23.33 / 23.67 / 26.83 / 34.62 | 178 / 200 / 243 / 333 | 1 / 1 / 1 / 1 |
+| otj-summons | resolution-entry | 28.88 / 37.58 / 57.62 / 93.38 | 154 / 229 / 360 / 577 | 1 / 1 / 1 / 1 |
+| otj-summons | resolve-batch | 26.54 / 36.04 / 56.12 / 90.79 | 154 / 229 / 360 / 577 | 1 / 1 / 1 / 1 |
+
+Both stress runs digest 9d8e332e3613fa95aba570f1414f9d9aa8f115270aec6709a48d11c5c440e893. Kambal adds one board build to the Summons control at every size. Jasper's granted actions grow by N with off-color sources, and PriorityWindow::grants_on indexes multiple grants once per window. The 16 to 32 timing slightly over doubles while allocation count goes from five to seven and per-spell time stays near 0.53 µs. Kellan's original duplicate hand collapsed choices, so the final exile-cast fixture checks 3/6/12/24 distinct offers including X and Adventure faces. Lazav uses distinct creatures across both graveyards after the vanilla-only pool ran out at 27. No growing rebuild count, superlinear trend or avoidable branch work identified. Route clean for the 27 delivered cards. otj-obeka-phases remains unmeasurable until the blocked scheduling change exists. No engine edits. Changed-file rustfmt and git diff --check passed.

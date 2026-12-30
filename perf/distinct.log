@@ -1,0 +1,3 @@
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/cccb11-otj-7-outlaws/managym)
+    Finished `release` profile [optimized] target(s) in 19.93s
+     Running `managym/target/release/examples/bench_states otj-kambal-batch otj-jasper-exile otj-kellan-hand otj-lazav-graveyards otj-summons --sizes 4,8,16 --layers 'step:resolve,actions,observe'`

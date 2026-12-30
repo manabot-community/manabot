@@ -1,0 +1,2 @@
+    Finished `release` profile [optimized] target(s) in 0.09s
+     Running `managym/target/release/examples/bench_states otj-kambal-batch otj-jasper-exile otj-kellan-hand otj-lazav-graveyards otj-summons --sizes 4,8,16,32 --layers 'step:resolve,actions,observe' --allocations`

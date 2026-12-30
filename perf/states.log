@@ -1,0 +1,11 @@
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/cccb11-otj-7-outlaws/managym/src)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/cccb11-otj-7-outlaws/managym)
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/cccb11-otj-7-outlaws/managym/tests/support)
+    Finished `release` profile [optimized] target(s) in 2m 16s
+     Running `managym/target/release/examples/bench_states otj-kambal-batch otj-jasper-exile otj-kellan-hand otj-lazav-graveyards otj-summons --sizes 4,8,16 --layers 'step:resolve,actions,observe'`
+
+thread 'main' (169085531) panicked at examples/bench_states/otj_creatures.rs:379:13:
+assertion `left == right` failed
+  left: 3
+ right: 6
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
