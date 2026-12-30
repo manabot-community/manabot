@@ -7725,3 +7725,288 @@ mod ruling_witnesses {
         assert!(!can_activate(&s, vehicle), "Crew is shut off");
     }
 }
+
+/// LCI part 3 creatures that compose from existing primitives.
+mod lci_creatures_3 {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_setup, five_color_unfunded_setup,
+            force_new_card_in_hand, pin_top,
+        },
+        inspect::{counters_of, hand, keywords, now, observed, zone_of},
+        play::{
+            activate, activate_card, attack_with, bolt, choose, enter_and_settle,
+            enter_until_target, pass_until, select_card, settle, settle_answering_may,
+        },
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{card::Keyword, game_object::Target, permanent::CounterKind, zone::ZoneType},
+    };
+
+    fn power(
+        s: &crate::support::game::Scenario,
+        p: managym::state::game_object::PermanentId,
+    ) -> i32 {
+        s.game().characteristics(p).power
+    }
+
+    #[test]
+    fn malamet_brawler_gives_an_attacker_trample() {
+        let mut s = five_color_setup(&["Malamet Brawler", "Gray Ogre"]);
+        let brawler = s.force_permanent_on_battlefield(0, "Malamet Brawler");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, brawler);
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        crate::support::play::attack_with_group(&mut s, &[brawler, ogre]);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert!(keywords(&s, ogre).has(Keyword::Trample));
+        assert!(!keywords(&s, brawler).has(Keyword::Trample));
+    }
+
+    #[test]
+    fn malamet_veteran_needs_four_permanent_cards_in_the_graveyard() {
+        for (graveyard, counters) in [(3, 0), (4, 1)] {
+            let mut s = five_color_setup(&["Malamet Veteran", "Forest", "Lightning Bolt"]);
+            let vet = s.force_permanent_on_battlefield(0, "Malamet Veteran");
+            clear_summoning_sickness(&mut s, vet);
+            for _ in 0..graveyard {
+                crate::support::game::plant_in_graveyard(&mut s, 0, "Forest");
+            }
+            // Instants do not count.
+            crate::support::game::plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with(&mut s, vet);
+            if counters == 1 {
+                pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+                assert!(s.choose_target(Target::Permanent(vet)));
+            }
+            settle(&mut s);
+            assert_eq!(counters_of(&s, vet, CounterKind::PlusOnePlusOne), counters);
+        }
+    }
+
+    #[test]
+    fn malamet_war_scribe_pumps_only_current_creatures_you_control() {
+        let mut s = five_color_setup(&["Malamet War Scribe", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let scribe = enter_and_settle(&mut s, "Malamet War Scribe");
+        let scribe = crate::support::inspect::permanent_of(&s, scribe).unwrap();
+        assert_eq!(power(&s, mine), 4);
+        assert_eq!(power(&s, scribe), 6);
+        assert_eq!(power(&s, theirs), 2);
+    }
+
+    fn cycles_for_a_land(name: &str, land: &str) {
+        let mut s = five_color_setup(&[name]);
+        let cycler = force_new_card_in_hand(&mut s, 0, name);
+        s.set_player_mana_pool(0, "2");
+        activate_card(&mut s, cycler, 0);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        assert_eq!(zone_of(&s, cycler), Some(ZoneType::Graveyard));
+        assert!(hand(&s, 0).iter().any(|c| s.game().state[*c].name == land));
+    }
+
+    #[test]
+    fn marauding_brinefang_islandcycles() {
+        cycles_for_a_land("Marauding Brinefang", "Island");
+    }
+
+    #[test]
+    fn marauding_brinefang_has_ward_three() {
+        let mut s = five_color_unfunded_setup(&["Marauding Brinefang", "Lightning Bolt"]);
+        let fang = s.force_permanent_on_battlefield(1, "Marauding Brinefang");
+        let card = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        s.set_player_mana_pool(0, "R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::cast_card(&mut s, card);
+        assert!(s.choose_target(Target::Permanent(fang)));
+        pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Graveyard));
+        assert!(s.game().state.permanents[fang].is_some());
+        assert_eq!(s.life(1), 20);
+    }
+
+    #[test]
+    fn mineshaft_spider_may_mill_two() {
+        for accept in [true, false] {
+            let mut s = five_color_setup(&["Mineshaft Spider", "Forest", "Island", "Swamp"]);
+            let before = crate::support::inspect::library(&s, 0).len();
+            let _ = (before, enter_and_settle as fn(&mut _, &str) -> _);
+            let id = crate::support::inspect::library_card(&s, 0, "Mineshaft Spider");
+            crate::support::game::move_card(&mut s, id, ZoneType::Battlefield);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            s.pass_priority();
+            settle_answering_may(&mut s, accept);
+            let after = crate::support::inspect::library(&s, 0).len();
+            assert_eq!(after, before - 1 - if accept { 2 } else { 0 });
+        }
+    }
+
+    #[test]
+    fn nurturing_bristleback_makes_a_dinosaur_and_forestcycles() {
+        let mut s = five_color_setup(&["Nurturing Bristleback"]);
+        enter_and_settle(&mut s, "Nurturing Bristleback");
+        assert_eq!(s.battlefield_permanents_named(0, "Dinosaur Token").len(), 1);
+        cycles_for_a_land("Nurturing Bristleback", "Forest");
+    }
+
+    #[test]
+    fn oaken_siren_mana_is_for_artifacts_only() {
+        let setup = &["Oaken Siren", "Buried Treasure", "Gray Ogre"];
+        let mut s = five_color_unfunded_setup(setup);
+        let siren = s.force_permanent_on_battlefield(0, "Oaken Siren");
+        clear_summoning_sickness(&mut s, siren);
+        assert!(keywords(&s, siren).has(Keyword::Flying));
+        assert!(keywords(&s, siren).has(Keyword::Vigilance));
+        let treasure = force_new_card_in_hand(&mut s, 0, "Buried Treasure");
+        s.set_player_mana_pool(0, "R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            crate::support::inspect::can_cast(&s, treasure),
+            "artifact spell"
+        );
+
+        let mut s = five_color_unfunded_setup(setup);
+        let siren = s.force_permanent_on_battlefield(0, "Oaken Siren");
+        clear_summoning_sickness(&mut s, siren);
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        s.set_player_mana_pool(0, "RR");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            !crate::support::inspect::can_cast(&s, ogre),
+            "nonartifact spell"
+        );
+    }
+
+    #[test]
+    fn oltec_archaeologists_returns_an_artifact_or_scries() {
+        let mut s = five_color_setup(&["Oltec Archaeologists", "Buried Treasure"]);
+        let relic = crate::support::game::plant_in_graveyard(&mut s, 0, "Buried Treasure");
+        let id = crate::support::inspect::library_card(&s, 0, "Oltec Archaeologists");
+        crate::support::game::move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        crate::support::play::choose_mode(&mut s, 0);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::GraveyardCard(relic)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, relic)), Some(ZoneType::Hand));
+    }
+
+    #[test]
+    fn oltec_cloud_guard_makes_a_gnome() {
+        let mut s = five_color_setup(&["Oltec Cloud Guard"]);
+        enter_and_settle(&mut s, "Oltec Cloud Guard");
+        assert_eq!(s.battlefield_permanents_named(0, "Gnome Token").len(), 1);
+    }
+
+    #[test]
+    fn palanis_hatcher_hatches_a_hasty_dinosaur_each_combat() {
+        let mut s = five_color_setup(&["Palani's Hatcher"]);
+        let hatcher = enter_and_settle(&mut s, "Palani's Hatcher");
+        let hatcher = crate::support::inspect::permanent_of(&s, hatcher).unwrap();
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Dinosaur Egg Token")
+                .len(),
+            2
+        );
+        assert!(observed(&s, hatcher).is_summoning_sick, "not itself");
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        crate::support::play::resolve_everything(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Dinosaur Egg Token")
+                .len(),
+            1
+        );
+        let dinos = s.battlefield_permanents_named(0, "Dinosaur Token");
+        assert_eq!(dinos.len(), 1);
+        assert!(
+            !observed(&s, dinos[0]).is_summoning_sick,
+            "other Dinosaurs have haste"
+        );
+    }
+
+    #[test]
+    fn panicked_altisaur_pings_each_opponent() {
+        let mut s = five_color_setup(&["Panicked Altisaur"]);
+        let dino = s.force_permanent_on_battlefield(0, "Panicked Altisaur");
+        clear_summoning_sickness(&mut s, dino);
+        activate(&mut s, dino, 0);
+        crate::support::play::resolve_everything(&mut s);
+        assert_eq!(s.life(1), 18);
+        assert_eq!(s.life(0), 20);
+    }
+
+    #[test]
+    fn plundering_pirate_makes_a_treasure() {
+        let mut s = five_color_setup(&["Plundering Pirate"]);
+        enter_and_settle(&mut s, "Plundering Pirate");
+        assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    }
+
+    #[test]
+    fn poison_dart_frog_taps_for_any_color_and_gains_deathtouch() {
+        let mut s = five_color_setup(&["Poison Dart Frog"]);
+        let frog = s.force_permanent_on_battlefield(0, "Poison Dart Frog");
+        clear_summoning_sickness(&mut s, frog);
+        assert!(keywords(&s, frog).has(Keyword::Reach));
+        assert!(!keywords(&s, frog).has(Keyword::Deathtouch));
+        activate(&mut s, frog, 1);
+        crate::support::play::pay_rest(&mut s);
+        crate::support::play::resolve_everything(&mut s);
+        assert!(keywords(&s, frog).has(Keyword::Deathtouch));
+    }
+
+    #[test]
+    fn primordial_gnawer_discovers_three_when_it_dies() {
+        let mut s =
+            five_color_setup(&["Primordial Gnawer", "Lightning Bolt", "Forest", "Gray Ogre"]);
+        let gnawer = s.force_permanent_on_battlefield(0, "Primordial Gnawer");
+        let top = pin_top(&mut s, &["Forest", "Gray Ogre"]);
+        bolt(&mut s, gnawer);
+        s.advance_until(
+            |s| s.action_space().kind != ActionSpaceKind::Priority || now(s, top[1]) != top[1],
+            "resolve discover".into(),
+        );
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, top[1])), Some(ZoneType::Hand));
+        let _ = (select_card, enter_until_target, activate_card);
+    }
+
+    #[test]
+    fn rampaging_ceratops_needs_three_blockers() {
+        fn blockers_offered(blockers: usize) -> bool {
+            let mut s = five_color_setup(&["Rampaging Ceratops", "Gray Ogre"]);
+            let ceratops = s.force_permanent_on_battlefield(0, "Rampaging Ceratops");
+            clear_summoning_sickness(&mut s, ceratops);
+            for _ in 0..blockers {
+                s.force_permanent_on_battlefield(1, "Gray Ogre");
+            }
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with(&mut s, ceratops);
+            for _ in 0..4 {
+                if s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+                    break;
+                }
+                s.pass_priority();
+            }
+            s.action_space().kind == ActionSpaceKind::DeclareBlocker
+                && s.action_space().actions.iter().any(|a| {
+                    matches!(a, Action::DeclareBlocker { attacker: Some(attacker), .. } if *attacker == ceratops)
+                })
+        }
+        assert!(!blockers_offered(1));
+        assert!(!blockers_offered(2));
+        assert!(blockers_offered(3));
+    }
+}
