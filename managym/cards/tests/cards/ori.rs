@@ -2457,13 +2457,55 @@ mod archangel_of_tithes {
             s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
             attack_with_group(&mut s, &[archangel, brute]);
             pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
-            assert!(block_offers(&s).contains(&Some(archangel)));
-            assert_eq!(
-                block_offers(&s).contains(&Some(brute)),
-                offered,
-                "{plains} mana: menace attacker blockable = {offered}"
-            );
+            if offered {
+                assert_eq!(block_offers(&s), [Some(brute), Some(archangel), None]);
+                s.step_action(0);
+                // The second Drake must finish the group, even with one payment left.
+                if s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+                    assert_eq!(block_offers(&s), [Some(brute)]);
+                    s.declare_block();
+                }
+                assert_eq!(blocked_by(&s, brute).len(), 2);
+            } else {
+                assert_eq!(block_offers(&s), [Some(archangel), None]);
+                s.decline_block();
+                assert!(block_offers(&s).iter().all(Option::is_none));
+            }
         }
+    }
+
+    #[test]
+    fn archangel_of_tithes_last_payment_can_join_but_not_start_a_menace_group() {
+        let mut s = board();
+        for _ in 0..4 {
+            s.force_permanent_on_battlefield(1, "Plains");
+            creature(&mut s, 1, "Wind Drake");
+        }
+        let angel = creature(&mut s, 0, ARCHANGEL);
+        let ogre = creature(&mut s, 0, "Gray Ogre");
+        let brute = creature(&mut s, 0, "Boggart Brute");
+        let other = creature(&mut s, 0, "Boggart Brute");
+        until_end_of_turn(
+            &mut s,
+            ogre,
+            Modification::GrantStatic(Box::new(StaticAbility::Restriction(StaticRestriction {
+                any_zone: false,
+                kind: Restriction::CantBeBlockedByMoreThanOne,
+                scope: StaticScope::This,
+                unless: None,
+            }))),
+        );
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[angel, ogre, brute, other]);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        for target in [ogre, other, other] {
+            let index = block_offers(&s)
+                .iter()
+                .position(|a| *a == Some(target))
+                .unwrap();
+            s.step_action(index);
+        }
+        assert_eq!(block_offers(&s), [Some(other), Some(angel), None]);
     }
 
     /// With nothing to pay, blocking isn't offered at all.

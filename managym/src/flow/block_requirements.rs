@@ -132,33 +132,47 @@ impl Game {
         } else {
             None
         };
-        if company.is_none()
+        let count = |a: &PermanentId| combat.attacker_to_blockers.get(a).map_or(0, Vec::len);
+        let independent = company.is_none()
             && !required
             && rules
                 .iter()
-                .all(|r| r.min_blockers == 0 && r.first + r.each == 0)
-        {
+                .all(|r| r.min_blockers == 0 && r.first + r.each == 0);
+        // CR 509.1b–c: with one paid block left and no outstanding
+        // minimum, every later blocker can decline. Only the current
+        // blocker can meet the minimum of a newly opened group.
+        let last_paid = budget == Some(1)
+            && company.is_none()
+            && attackers.iter().zip(&rules).all(|(a, rule)| {
+                let n = count(a);
+                n == 0 || n >= rule.min_blockers
+            });
+        let direct = || {
             if respect_declines && self.declined_interchangeable_blocker(blocker) {
                 return vec![None];
             }
-            return attackers
+            attackers
                 .iter()
-                .copied()
-                .filter(|&a| self.blocker_can_block_attacker(&board, blocker, a))
-                .map(Some)
+                .zip(&rules)
+                .filter(|&(a, rule)| {
+                    (rule.min_blockers <= 1 || count(a) > 0)
+                        && self.blocker_can_block_attacker(&board, blocker, *a)
+                })
+                .map(|(&a, _)| Some(a))
                 .chain([None])
-                .collect();
+                .collect()
+        };
+        let compare = cfg!(debug_assertions) && attackers.len() <= 8 && remaining.len() <= 16;
+        if independent || (last_paid && !compare) {
+            return direct();
         }
+        let counts: Vec<_> = attackers.iter().map(count).collect();
         let options: Vec<_> = attackers
             .iter()
             .enumerate()
             .filter(|(_, &a)| self.blocker_can_block_attacker(&board, blocker, a))
             .map(|(i, _)| Some(i))
             .chain([None])
-            .collect();
-        let counts: Vec<_> = attackers
-            .iter()
-            .map(|a| combat.attacker_to_blockers.get(a).map_or(0, Vec::len))
             .collect();
         let (blocker_suppressed, active_remaining) =
             if respect_declines && !combat.declined_blockers.is_empty() {
@@ -269,10 +283,14 @@ impl Game {
         if blocker_suppressed && chosen.len() > 1 && chosen.contains(&None) {
             chosen.retain(Option::is_none);
         }
-        chosen
+        let choices: Vec<_> = chosen
             .into_iter()
             .map(|choice| choice.map(|i| attackers[i]))
-            .collect()
+            .collect();
+        if last_paid {
+            debug_assert_eq!(direct(), choices, "last paid block diverged from matching");
+        }
+        choices
     }
 }
 
