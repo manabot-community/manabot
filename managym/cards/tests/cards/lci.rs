@@ -5051,6 +5051,48 @@ mod the_enigma_jewel {
         assert_eq!(s.game().characteristics(ogre).power, 6);
     }
 
+    /// Ruling 2023-11-10: a card that is not a transforming double-faced card
+    /// and copies the Jewel stays in exile after crafting (CR 702.167a, 707.2).
+    #[test]
+    fn a_copy_of_the_jewel_that_crafts_stays_in_exile() {
+        use crate::support::play::{cast, resolve_top};
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&[
+            "The Enigma Jewel",
+            "Phyrexian Metamorph",
+            "Llanowar Elves",
+            "Island",
+        ]);
+        let jewel = s.force_permanent_on_battlefield(0, "The Enigma Jewel");
+        for _ in 0..4 {
+            s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        }
+        force_lands(&mut s, 0, "Island", 9);
+        s.advance_to_active_step(0, StepKind::Main);
+        let metamorph = cast(&mut s, "Phyrexian Metamorph");
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(jewel)));
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LegendRule);
+        let entered = now(&s, metamorph);
+        crate::support::play::select_card(&mut s, entered);
+        settle(&mut s);
+        let copy = crate::support::inspect::permanent_of(&s, now(&s, metamorph)).expect("Metamorph on the battlefield");
+        activate(&mut s, copy, 1);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert!(
+            s.battlefield_permanents_named(0, "Llanowar Elves").is_empty(),
+            "the craft cost was paid"
+        );
+        assert!(locus(&s).is_none(), "no Locus of Enlightenment returns");
+        let metamorph = now(&s, metamorph);
+        assert_eq!(
+            s.game().state.zones.zone_of(metamorph),
+            Some(ZoneType::Exile)
+        );
+    }
+
     /// Locus with two Goblin Bombardments and two Elves, plus Ogres to sacrifice.
     fn bombardment_locus() -> (Scenario, PermanentId, Vec<usize>) {
         let mut s = five_color_setup(&[
