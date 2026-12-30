@@ -1419,12 +1419,12 @@ def report() -> Report:
     return Report(
         title="Stage 2.2 Deckbuilder Sprint: Fixed Stage 2 Basics + Color-Plan + MDLM vs. Zero-Human ExIt+JEPA",
         summary=(
-            "Pre-run design: repairs Stage 2.1's uniform basic-land saddle point "
-            "(selected-only Stage2BasicAllocator fed by an isolated CatalogTokenConvAttn "
-            "syntax branch, basic_loss_weight=5.0, unpermuted pretrained encoder) and adds "
-            "learned WUBRG color-plan commitment, comparing plan-bc-exit, mdlm-bc-exit, "
-            "and zero-human plan-exit-jepa-zero-human at matched 4.0h Colab compute "
-            "(<= $12.00 cap)."
+            "Exploratory $0 gate: a CatalogTokens syntax branch feeding a selected-only "
+            "Stage 2 basic allocator and 26-way color-plan head breaks Stage 2.1's ln(5) "
+            "basic-land saddle in 400 BC steps (stage2_basic_ce 0.80-0.83, pip cosine "
+            ">= 0.96, ~17 lands, 2.2-2.4 spell colors on TLA/FDN/unseen DFT). The six "
+            "matched Colab runs comparing plan-bc-exit, mdlm-bc-exit, and zero-human "
+            "plan-exit-jepa-zero-human have no games yet (Colab HTTP 503; $0 spent)."
         ),
         tier="experiment",
         verdict="inconclusive",
