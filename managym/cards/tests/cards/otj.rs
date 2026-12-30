@@ -11505,6 +11505,32 @@ fn lilah_plots_a_resolved_multicolored_instant_only() {
     assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
 }
 
+/// CR 702.170: the spell Lilah plots is castable free only at sorcery timing
+/// on a later turn, never the turn it was plotted.
+#[test]
+fn lilah_plotted_spell_is_castable_later_at_sorcery_timing_only() {
+    let mut s = five_color_setup(&["Lilah, Undefeated Slickshot", "Lightning Helix"]);
+    s.force_permanent_on_battlefield(0, "Lilah, Undefeated Slickshot");
+    s.set_player_mana_pool(0, "RWR");
+    let helix = force_new_card_in_hand(&mut s, 0, "Lightning Helix");
+    cast_card(&mut s, helix);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    while s.action_space().kind == managym::agent::action::ActionSpaceKind::OrderTriggers {
+        s.step_action(0);
+    }
+    settle(&mut s);
+    assert_eq!(zone_of(&s, helix), Some(ZoneType::Exile));
+    assert!(!castable(&mut s, helix), "not the turn it was plotted");
+    next_main(&mut s);
+    assert!(castable(&mut s, helix), "later main phase, empty stack");
+    s.advance_to_active_step(0, StepKind::End);
+    assert!(
+        !castable(&mut s, helix),
+        "an instant plotted is sorcery-speed"
+    );
+}
+
 /// Magebane Lizard: each noncreature spell its caster casts deals damage equal
 /// to their noncreature spells this turn, counting that spell; creature
 /// spells are ignored.
