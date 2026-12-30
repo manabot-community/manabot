@@ -604,6 +604,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             damage_received_this_turn,
             attacks_this_turn: _, // per-object count compared in `same_permanent_state_cheap`
             crewed_this_turn,
+            saddled_this_turn,
             counters_put_this_turn: _, // per-object entries compared in `post_census_permanents_equivalent` for readers
             targeted_this_turn: _, // per-object entries compared beside `counters_put_this_turn`
             ability_uses_this_turn,
@@ -694,6 +695,12 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                 self.mark_object(vehicle);
             }
         }
+        if reads.reads(HistoryMask::SADDLED) {
+            for &(saddler, mount) in saddled_this_turn {
+                self.mark_object(saddler);
+                self.mark_object(mount);
+            }
+        }
         // A permanent's own spent activations are state of that permanent:
         // `same_permanent_state_cheap` compares them, so twins that used the
         // same ability still fold.
@@ -734,6 +741,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             detached_declarers: _,   // already excluded from declaration candidates
             attack_tax_charged: _,   // the pending payment is the decision itself
             enlist_asked: _,         // the pending enlist choice is the decision itself
+            block_tax_charged: _,    // the pending payment is the decision itself
         } = combat;
         for &id in first_strikers {
             self.mark_permanent(id);
@@ -1178,9 +1186,9 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                     self.mark_object(card);
                 }
             }
-            GameEvent::Voted { object, .. } | GameEvent::CardCycled { object, .. } => {
-                self.mark_object(*object)
-            }
+            GameEvent::Voted { object, .. }
+            | GameEvent::CardCycled { object, .. }
+            | GameEvent::CardPlotted { object, .. } => self.mark_object(*object),
             GameEvent::CrewsOrSaddles {
                 creature, target, ..
             } => {

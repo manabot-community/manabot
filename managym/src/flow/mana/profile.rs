@@ -378,6 +378,7 @@ impl PaymentProfileBuilder {
             | Restriction(_)
             | CreatureRule { .. }
             | AttackTax { .. }
+            | BlockTax { .. }
             | SuppressEntersTriggers(_)
             | IgnoreHexproof(_)
             | SuppressWardTriggers(_)

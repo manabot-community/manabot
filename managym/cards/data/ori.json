@@ -1,5 +1,30 @@
 [
   {
+    "key": "ori.archangel_of_tithes",
+    "scryfall_id": "1af50bf1-c51e-4592-86bf-4197ec85a45d",
+    "name": "Archangel of Tithes",
+    "mana_cost": "{1}{W}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Angel"],
+    "power": 3,
+    "toughness": 5,
+    "keywords": ["flying"],
+    "statics": [
+      {
+        "static": "AttackTax",
+        "cost": "{1}",
+        "condition": {"if": "SourceMatches", "untapped": true},
+        "include_planeswalkers": true
+      },
+      {
+        "static": "BlockTax",
+        "cost": "{1}",
+        "condition": {"if": "SourceMatches", "attacking": true}
+      }
+    ],
+    "text_box": "Flying\nAs long as this creature is untapped, creatures can't attack you or planeswalkers you control unless their controller pays {1} for each of those creatures.\nAs long as this creature is attacking, creatures can't block unless their controller pays {1} for each of those creatures."
+  },
+  {
     "key": "ori.boggart_brute",
     "scryfall_id": "9d735ebf-61a4-4507-9399-6d32c8903ded",
     "name": "Boggart Brute",

@@ -4507,6 +4507,19 @@ pub enum StaticAbility {
         cost: ManaCost,
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,
+        /// "...you or planeswalkers you control": also taxes attacks on the
+        /// controller's planeswalkers (CR 508.1d); battles stay untaxed.
+        #[author(default)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        include_planeswalkers: bool,
+    },
+    /// "Creatures can't block unless their controller pays [cost] for each of
+    /// those creatures" (CR 509.1c, 509.1d): a cost to block, paid by the
+    /// defending player once per blocking creature.
+    BlockTax {
+        cost: ManaCost,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        condition: Option<Condition>,
     },
     /// Matching objects entering the battlefield don't cause abilities to trigger (CR 603.6a).
     SuppressEntersTriggers(CardPredicate),
@@ -4886,6 +4899,7 @@ impl StaticAbility {
             | Self::TypeGrant(_)
             | Self::CreatureRule { .. }
             | Self::AttackTax { .. }
+            | Self::BlockTax { .. }
             | Self::SuppressEntersTriggers(_)
             | Self::IgnoreHexproof(_)
             | Self::SuppressWardTriggers(_)

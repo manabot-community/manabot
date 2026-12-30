@@ -1806,6 +1806,8 @@ class _Renderer:
             parts.append(f"dealt damage to {self.name(target)} this turn")
         for vehicle in permanent.crewed_vehicles:
             parts.append(f"crewed {self.name(vehicle)} this turn")
+        for mount in permanent.saddled_mounts:
+            parts.append(f"saddled {self.name(mount)} this turn")
         for chosen in permanent.chosen_permanents:
             parts.append(f"chose {self.name(chosen)}")
         if permanent.dealt_damage_this_turn:
