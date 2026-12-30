@@ -30,6 +30,7 @@ const DURATIONS: Record<string, string> = {
   ControllersNextUntapStep: "through its controller's next untap step",
   WhileYouControlAffected: "until the effect's controller loses control of it",
   WhileSourceTapped: 'while its source remains tapped',
+  WhileAffectedTapped: 'while it remains tapped',
   UntilYourNextTurn: 'until your next turn',
   YourNextUntapStep: 'through its exerter\'s next untap step',
   WhileYouControlSource: 'while its source is controlled',

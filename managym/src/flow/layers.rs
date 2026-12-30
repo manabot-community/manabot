@@ -3970,6 +3970,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     mana_spent: None,
                     colors: crate::state::mana::Color::bits(&self.view(id).colors),
                     attached: self.input.permanent(id).attached_object(),
+                    grantor: None,
                 });
         }
         let asker = Asker::if_present(source.map(|source| source.object));

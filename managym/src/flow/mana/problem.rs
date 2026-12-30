@@ -188,8 +188,8 @@ impl<'a> PaymentModel<'a> {
             Some(SourceReservation::owed(
                 game.state
                     .permanent_of(ability.acquired?.attachment?.grantor)?,
-                ability.taps_grantor(),
-                ability.exiles_grantor(),
+                ability.grantor_costs().any(|how| how == How::Tapped),
+                ability.grantor_costs().any(|how| how.leaves_battlefield()),
             ))
         } else {
             None
@@ -632,10 +632,12 @@ impl<'a> PaymentProblem<'a> {
     }
 
     fn independent(&self, local: &OnceLock<SupplyIndex>) -> bool {
-        let matched = self
-            .fixed_payable()
-            .or_else(|| self.match_demand(self.obligations, None, local));
-        self.resolve_payability(self.obligations, None, matched)
+        self.resolve_payability(self.obligations, None, self.independent_match(local))
+    }
+
+    pub(super) fn independent_match(&self, local: &OnceLock<SupplyIndex>) -> Option<bool> {
+        self.fixed_payable()
+            .or_else(|| self.match_demand(self.obligations, None, local))
     }
 
     fn match_demand(

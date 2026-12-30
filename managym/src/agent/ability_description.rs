@@ -1177,7 +1177,7 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 ),
             }
         }
-        TriggerCondition::IsDealtDamage { subject, kind, min_amount } => {
+        TriggerCondition::IsDealtDamage { subject, kind, min_amount, excess_only, per } => {
             let kind = match kind {
                 DamageKind::Any => "",
                 DamageKind::Combat => "combat ",
@@ -1186,10 +1186,18 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             let threshold = min_amount
                 .map(|min| format!("{min} or more "))
                 .unwrap_or_default();
-            format!(
-                "Whenever {} is dealt {threshold}{kind}damage",
-                subject_phrase(subject, ["a", "another"], "permanent", attached)
-            )
+            let excess = if *excess_only { "excess " } else { "" };
+            if *per == Per::Batch {
+                format!(
+                    "Whenever {} are dealt {threshold}{excess}{kind}damage",
+                    one_or_more(subject, "permanents", attached)
+                )
+            } else {
+                format!(
+                    "Whenever {} is dealt {threshold}{excess}{kind}damage",
+                    subject_phrase(subject, ["a", "another"], "permanent", attached)
+                )
+            }
         }
         TriggerCondition::PlaysExiledWithThis { who } => format!(
             "Whenever {} a card exiled with this",
@@ -2458,6 +2466,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
                     "with power less than or equal to this permanent's power"
                 }
                 SourceRelation::Other => "other than this permanent",
+                SourceRelation::OtherThanGrantor => {
+                    "other than the permanent granting this ability"
+                }
                 SourceRelation::This => "that is this permanent",
                 SourceRelation::Attached => "that is attached to this permanent",
                 SourceRelation::BlockedBySource => "blocked by this creature",
@@ -3746,11 +3757,13 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
         }
         EffectValue::TriggeringSpellModes => "the number of modes chosen for the spell".into(),
         EffectValue::LifeLostThisWay => "the life lost this way".into(),
-        EffectValue::ManaSpentToCast { color: None } => {
-            "the amount of mana spent to cast it".into()
-        }
-        EffectValue::ManaSpentToCast { color: Some(color) } => {
-            format!("the amount of {{{}}} spent to cast it", color.symbol())
+        EffectValue::ManaSpentToCast { color, from } => {
+            let mana =
+                color.map_or_else(|| "mana".into(), |color| format!("{{{}}}", color.symbol()));
+            let source = from.as_ref().map_or_else(String::new, |predicate| {
+                format!(" from a {}", predicate_description(predicate, "permanent"))
+            });
+            format!("the amount of {mana}{source} spent to cast it")
         }
         EffectValue::ColorsSpentToCast => "the number of colors of mana spent to cast it".into(),
         EffectValue::StationAmount => "the tapped creature’s contribution to station".into(),
@@ -4100,6 +4113,14 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
             format!("collect evidence equal to {}", describe_value(value))
         }
         PaymentCost::CollectEvidenceX => "collect evidence X".into(),
+        PaymentCost::ExileTotalManaValueX { predicate, another } => format!(
+            "{} with total mana value X exiled",
+            predicate_description(predicate, if *another { "other permanents" } else { "permanents" })
+        ),
+        PaymentCost::ExileTotalManaValue { predicate, another, total } => format!(
+            "{} with total mana value {total} exiled",
+            predicate_description(predicate, if *another { "other permanents" } else { "permanents" })
+        ),
         PaymentCost::ExileFromGraveyardCardTypes {
             predicate,
             min_types,
@@ -4386,6 +4407,14 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
             format!("collect evidence equal to {}", describe_value(value))
         }
         PaymentCost::CollectEvidenceX => "collect evidence X".into(),
+        PaymentCost::ExileTotalManaValueX { predicate, another } => format!(
+            "Exile one or more {} you control with total mana value X",
+            predicate_description(predicate, if *another { "other permanents" } else { "permanents" })
+        ),
+        PaymentCost::ExileTotalManaValue { predicate, another, total } => format!(
+            "Exile one or more {} you control with total mana value {total}",
+            predicate_description(predicate, if *another { "other permanents" } else { "permanents" })
+        ),
         PaymentCost::ExileFromGraveyardCardTypes {
             predicate,
             min_types,
@@ -5727,6 +5756,7 @@ fn duration_text(duration: EffectDuration) -> &'static str {
             " for as long as this remains on the battlefield"
         }
         EffectDuration::WhileSourceTapped => " for as long as this remains tapped",
+        EffectDuration::WhileAffectedTapped => " for as long as it remains tapped",
         EffectDuration::WhileAffectedHasCounter(_) => " for as long as it has such a counter",
         EffectDuration::WhileAffectedHasDesignation(
             crate::state::permanent::Designation::Suspected,

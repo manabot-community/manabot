@@ -1348,6 +1348,10 @@ pub enum EffectDuration {
     /// for good once the affected object has none, even if it gets another
     /// later (CR 611.2b).
     WhileAffectedHasCounter(crate::permanent::CounterKind),
+    /// "For as long as it remains tapped": never starts on an affected
+    /// permanent that isn't tapped, and ends for good once it untaps, leaves
+    /// the battlefield or phases out (CR 611.2b).
+    WhileAffectedTapped,
     /// "Until end of combat": ends as the end of combat step ends, or in the
     /// cleanup step if combat never ended (CR 511.3, 514.2).
     EndOfCombat,
@@ -1392,6 +1396,7 @@ impl EffectDuration {
             | Self::ControllersNextTurn
             | Self::YourNextUntapStep
             | Self::WhileAffectedHasCounter(_)
+            | Self::WhileAffectedTapped
             | Self::WhileAffectedHasDesignation(_) => super::ability::ContextMask::NONE,
         }
     }
