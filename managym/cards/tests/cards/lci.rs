@@ -4256,6 +4256,28 @@ mod graveyard_doors_and_nexus {
         );
     }
 
+    /// CR 605.1a: The Core's mana ability resolves without the stack, so the
+    /// mana is in the pool at once, one unit per permanent card in the graveyard.
+    #[test]
+    fn the_core_mana_ability_adds_mana_without_using_the_stack() {
+        let mut s = five_color_setup(&["Matzalantli, the Great Door", "Gray Ogre", "Forest"]);
+        let door = s.force_permanent_on_battlefield(0, "Matzalantli, the Great Door");
+        for card in ["Gray Ogre", "Forest"] {
+            plant_in_graveyard(&mut s, 0, card);
+        }
+        s.game_mut()
+            .transform_permanent(door, managym::flow::zones::TransformCause::Instruction);
+        crate::support::game::clear_summoning_sickness(&mut s, door);
+        s.allow_priority_floats();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.set_player_mana_pool(0, "");
+        let before = 0;
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Manual;
+        crate::support::play::tap_for_mana(&mut s, door);
+        assert!(s.game().state.stack_objects.is_empty(), "no stack object");
+        assert_eq!(s.game().state.players[0].mana_pool.total(), before + 2);
+    }
+
     /// CR 400.7/608.2h: the token reads each dying nontoken creature's
     /// last-known power, counters included, and ignores tokens and the
     /// opponent's creatures.
