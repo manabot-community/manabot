@@ -1,0 +1,1531 @@
+{
+  "commit": "6ebea813d6e9d5414522e1adbbe68af09280d804",
+  "states": [
+    {
+      "state": "rockets-split",
+      "suite": "elemental_selection",
+      "rows": 93,
+      "digest": "056ca9968c1adb0508148f68dc17caa05cf2c921c1cfc2ce40b6f0950575ca62",
+      "wall_s": 0.8436217908747494,
+      "cpu_s": 0.7897599999999999,
+      "peak_rss_bytes": 57622528,
+      "instructions_retired": 7361788281,
+      "max_ms": 132.488333,
+      "worst_cell": "rockets-split[16]/announce/search",
+      "work": {
+        "calls": {
+          "value": 0,
+          "cell": "rockets-split[4]/priority/actions"
+        },
+        "states": {
+          "value": 0,
+          "cell": "rockets-split[4]/priority/actions"
+        },
+        "max_plan_calls": {
+          "value": 0,
+          "cell": "rockets-split[4]/priority/actions"
+        },
+        "boards": {
+          "value": 1049,
+          "cell": "rockets-split[16]/announce/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "rockets-split[4]/priority/actions"
+        },
+        "trigger_sources": {
+          "value": 1044,
+          "cell": "rockets-split[16]/announce/search"
+        },
+        "coupled_forks": {
+          "value": 26712,
+          "cell": "rockets-split[16]/announce/search"
+        },
+        "plans": {
+          "value": 170,
+          "cell": "rockets-split[16]/announce/search"
+        },
+        "simulations": {
+          "value": 68,
+          "cell": "rockets-split[16]/announce/search"
+        },
+        "cap_hits": {
+          "value": 68,
+          "cell": "rockets-split[16]/announce/search"
+        }
+      },
+      "failures": []
+    },
+    {
+      "state": "shared-taps",
+      "suite": "elemental_selection",
+      "rows": 51,
+      "digest": "61b7579c63b5cf396aff70fbcf3f032b4b669927c013f0c1aa9005f3539201ef",
+      "wall_s": 1.4365813750773668,
+      "cpu_s": 1.397299,
+      "peak_rss_bytes": 61521920,
+      "instructions_retired": 12193417588,
+      "max_ms": 108.844125,
+      "worst_cell": "shared-taps[4]/priority/search",
+      "work": {
+        "calls": {
+          "value": 3072,
+          "cell": "shared-taps[4]/priority/search"
+        },
+        "states": {
+          "value": 1808,
+          "cell": "shared-taps[4]/priority/search"
+        },
+        "max_plan_calls": {
+          "value": 62,
+          "cell": "shared-taps[4]/priority/search"
+        },
+        "boards": {
+          "value": 1682,
+          "cell": "shared-taps[4]/priority/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "shared-taps[4]/priority/actions"
+        },
+        "trigger_sources": {
+          "value": 1377,
+          "cell": "shared-taps[4]/priority/search"
+        },
+        "coupled_forks": {
+          "value": 15278,
+          "cell": "shared-taps[4]/priority/search"
+        },
+        "plans": {
+          "value": 87,
+          "cell": "shared-taps[6]/priority/search"
+        },
+        "simulations": {
+          "value": 48,
+          "cell": "shared-taps[4]/priority/search"
+        },
+        "cap_hits": {
+          "value": 48,
+          "cell": "shared-taps[4]/priority/search"
+        }
+      },
+      "failures": []
+    },
+    {
+      "state": "gearhulk-keeps",
+      "suite": "elemental_selection",
+      "rows": 45,
+      "digest": "df756d34c2100c2bc24f830bb009c96a47a0d9c35a777842db852b8ca95a1078",
+      "wall_s": 0.08738020807504654,
+      "cpu_s": 0.074735,
+      "peak_rss_bytes": 54640640,
+      "instructions_retired": 714997865,
+      "max_ms": 0.8639169999999999,
+      "worst_cell": "gearhulk-keeps[16]/keep/search",
+      "work": {
+        "calls": {
+          "value": 0,
+          "cell": "gearhulk-keeps[4]/priority/actions"
+        },
+        "states": {
+          "value": 0,
+          "cell": "gearhulk-keeps[4]/priority/actions"
+        },
+        "max_plan_calls": {
+          "value": 0,
+          "cell": "gearhulk-keeps[4]/priority/actions"
+        },
+        "boards": {
+          "value": 16,
+          "cell": "gearhulk-keeps[4]/priority/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "gearhulk-keeps[4]/priority/actions"
+        },
+        "trigger_sources": {
+          "value": 183,
+          "cell": "gearhulk-keeps[4]/keep/search"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "gearhulk-keeps[4]/priority/actions"
+        },
+        "plans": {
+          "value": 0,
+          "cell": "gearhulk-keeps[4]/priority/actions"
+        },
+        "simulations": {
+          "value": 36,
+          "cell": "gearhulk-keeps[16]/keep/search"
+        },
+        "cap_hits": {
+          "value": 36,
+          "cell": "gearhulk-keeps[16]/keep/search"
+        }
+      },
+      "failures": []
+    },
+    {
+      "state": "sage-proliferate",
+      "suite": "elemental_selection",
+      "rows": 42,
+      "digest": "ea2e549b0e7ca190d13d855c5f52f0bc4c7556ba5dfba175b32c5ef4119cb727",
+      "wall_s": 0.0973299159668386,
+      "cpu_s": 0.073512,
+      "peak_rss_bytes": 53166080,
+      "instructions_retired": 650951216,
+      "max_ms": 0.578792,
+      "worst_cell": "sage-proliferate[16]/proliferate/search",
+      "work": {
+        "calls": {
+          "value": 0,
+          "cell": "sage-proliferate[4]/priority/actions"
+        },
+        "states": {
+          "value": 0,
+          "cell": "sage-proliferate[4]/priority/actions"
+        },
+        "max_plan_calls": {
+          "value": 0,
+          "cell": "sage-proliferate[4]/priority/actions"
+        },
+        "boards": {
+          "value": 20,
+          "cell": "sage-proliferate[4]/proliferate/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "sage-proliferate[4]/priority/actions"
+        },
+        "trigger_sources": {
+          "value": 4,
+          "cell": "sage-proliferate[4]/priority/search"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "sage-proliferate[4]/priority/actions"
+        },
+        "plans": {
+          "value": 0,
+          "cell": "sage-proliferate[4]/priority/actions"
+        },
+        "simulations": {
+          "value": 72,
+          "cell": "sage-proliferate[16]/proliferate/search"
+        },
+        "cap_hits": {
+          "value": 72,
+          "cell": "sage-proliferate[16]/proliferate/search"
+        }
+      },
+      "failures": []
+    },
+    {
+      "state": "ao-seven",
+      "suite": "elemental_selection",
+      "rows": 42,
+      "digest": "02cbd5234a5dc4c1b6734e09824462ed2fce6bd983a4ee007a74f8e5a34f4429",
+      "wall_s": 0.09374558296985924,
+      "cpu_s": 0.078449,
+      "peak_rss_bytes": 54886400,
+      "instructions_retired": 706878993,
+      "max_ms": 1.17425,
+      "worst_cell": "ao-seven[16]/select/search",
+      "work": {
+        "calls": {
+          "value": 1,
+          "cell": "ao-seven[4]/select/search"
+        },
+        "states": {
+          "value": 0,
+          "cell": "ao-seven[4]/priority/actions"
+        },
+        "max_plan_calls": {
+          "value": 1,
+          "cell": "ao-seven[4]/select/search"
+        },
+        "boards": {
+          "value": 28,
+          "cell": "ao-seven[4]/select/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "ao-seven[4]/priority/actions"
+        },
+        "trigger_sources": {
+          "value": 15,
+          "cell": "ao-seven[4]/select/search"
+        },
+        "coupled_forks": {
+          "value": 22,
+          "cell": "ao-seven[4]/select/search"
+        },
+        "plans": {
+          "value": 1,
+          "cell": "ao-seven[4]/select/search"
+        },
+        "simulations": {
+          "value": 32,
+          "cell": "ao-seven[4]/select/search"
+        },
+        "cap_hits": {
+          "value": 32,
+          "cell": "ao-seven[4]/select/search"
+        }
+      },
+      "failures": []
+    },
+    {
+      "state": "rankle-modes",
+      "suite": "elemental_selection",
+      "rows": 42,
+      "digest": "86e3502784c26d69cbeb07536979aa0222f59ef2e42101dd7acb9d1d847b35f1",
+      "wall_s": 0.08088283287361264,
+      "cpu_s": 0.072082,
+      "peak_rss_bytes": 53739520,
+      "instructions_retired": 653115107,
+      "max_ms": 0.55225,
+      "worst_cell": "rankle-modes[16]/modes/search",
+      "work": {
+        "calls": {
+          "value": 0,
+          "cell": "rankle-modes[4]/priority/actions"
+        },
+        "states": {
+          "value": 0,
+          "cell": "rankle-modes[4]/priority/actions"
+        },
+        "max_plan_calls": {
+          "value": 0,
+          "cell": "rankle-modes[4]/priority/actions"
+        },
+        "boards": {
+          "value": 29,
+          "cell": "rankle-modes[16]/modes/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "rankle-modes[4]/priority/actions"
+        },
+        "trigger_sources": {
+          "value": 4,
+          "cell": "rankle-modes[4]/modes/search"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "rankle-modes[4]/priority/actions"
+        },
+        "plans": {
+          "value": 0,
+          "cell": "rankle-modes[4]/priority/actions"
+        },
+        "simulations": {
+          "value": 16,
+          "cell": "rankle-modes[4]/modes/search"
+        },
+        "cap_hits": {
+          "value": 16,
+          "cell": "rankle-modes[4]/modes/search"
+        }
+      },
+      "failures": []
+    },
+    {
+      "state": "priest-fodder",
+      "suite": "elemental_selection",
+      "rows": 45,
+      "digest": "ba73315db73ac76092080c63e55249c189450809643f64194f0cd89d0ae7ba27",
+      "wall_s": 0.09617666713893414,
+      "cpu_s": 0.079596,
+      "peak_rss_bytes": 53870592,
+      "instructions_retired": 659056958,
+      "max_ms": 0.521416,
+      "worst_cell": "priest-fodder[16]/activate/search",
+      "work": {
+        "calls": {
+          "value": 0,
+          "cell": "priest-fodder[4]/priority/actions"
+        },
+        "states": {
+          "value": 0,
+          "cell": "priest-fodder[4]/priority/actions"
+        },
+        "max_plan_calls": {
+          "value": 0,
+          "cell": "priest-fodder[4]/priority/actions"
+        },
+        "boards": {
+          "value": 38,
+          "cell": "priest-fodder[16]/activate/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "priest-fodder[4]/priority/actions"
+        },
+        "trigger_sources": {
+          "value": 0,
+          "cell": "priest-fodder[4]/priority/actions"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "priest-fodder[4]/priority/actions"
+        },
+        "plans": {
+          "value": 0,
+          "cell": "priest-fodder[4]/priority/actions"
+        },
+        "simulations": {
+          "value": 12,
+          "cell": "priest-fodder[4]/activate/search"
+        },
+        "cap_hits": {
+          "value": 12,
+          "cell": "priest-fodder[4]/activate/search"
+        }
+      },
+      "failures": []
+    },
+    {
+      "state": "lorehold-modes",
+      "suite": "elemental_selection",
+      "rows": 45,
+      "digest": "3b86b2b57ac670f785046b5a41f03b355d08b4cf75dc1d4024f5eb44bc085159",
+      "wall_s": 0.08229695912450552,
+      "cpu_s": 0.07550699999999999,
+      "peak_rss_bytes": 54198272,
+      "instructions_retired": 676968373,
+      "max_ms": 0.5615420000000001,
+      "worst_cell": "lorehold-modes[16]/modes/search",
+      "work": {
+        "calls": {
+          "value": 0,
+          "cell": "lorehold-modes[4]/priority/actions"
+        },
+        "states": {
+          "value": 0,
+          "cell": "lorehold-modes[4]/priority/actions"
+        },
+        "max_plan_calls": {
+          "value": 0,
+          "cell": "lorehold-modes[4]/priority/actions"
+        },
+        "boards": {
+          "value": 28,
+          "cell": "lorehold-modes[4]/modes/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "lorehold-modes[4]/priority/actions"
+        },
+        "trigger_sources": {
+          "value": 0,
+          "cell": "lorehold-modes[4]/priority/actions"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "lorehold-modes[4]/priority/actions"
+        },
+        "plans": {
+          "value": 0,
+          "cell": "lorehold-modes[4]/priority/actions"
+        },
+        "simulations": {
+          "value": 12,
+          "cell": "lorehold-modes[4]/modes/search"
+        },
+        "cap_hits": {
+          "value": 12,
+          "cell": "lorehold-modes[4]/modes/search"
+        }
+      },
+      "failures": []
+    },
+    {
+      "state": "triplets-entry",
+      "suite": "cube_enlist",
+      "rows": 54,
+      "digest": "fc17f3abb15a8ace704dae195d702cf11e9843078a4c9a5332d5f29aba9af1ae",
+      "wall_s": 0.09100858308374882,
+      "cpu_s": 0.075899,
+      "peak_rss_bytes": 54362112,
+      "instructions_retired": 673594751,
+      "max_ms": 0.46295800000000004,
+      "worst_cell": "triplets-entry[16]/resolution/search",
+      "work": {
+        "calls": {
+          "value": 0,
+          "cell": "triplets-entry[4]/resolution/actions"
+        },
+        "states": {
+          "value": 0,
+          "cell": "triplets-entry[4]/resolution/actions"
+        },
+        "max_plan_calls": {
+          "value": 0,
+          "cell": "triplets-entry[4]/resolution/actions"
+        },
+        "boards": {
+          "value": 28,
+          "cell": "triplets-entry[8]/resolution/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "triplets-entry[4]/resolution/actions"
+        },
+        "trigger_sources": {
+          "value": 222,
+          "cell": "triplets-entry[16]/resolution-trigger/search"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "triplets-entry[4]/resolution/actions"
+        },
+        "plans": {
+          "value": 0,
+          "cell": "triplets-entry[4]/resolution/actions"
+        },
+        "simulations": {
+          "value": 8,
+          "cell": "triplets-entry[4]/resolution/search"
+        },
+        "cap_hits": {
+          "value": 8,
+          "cell": "triplets-entry[4]/resolution/search"
+        }
+      },
+      "failures": []
+    },
+    {
+      "state": "dancers-eerie",
+      "suite": "cube_enlist",
+      "rows": 54,
+      "digest": "f445949ade7159102bd414ac54036d5111b722ae599f0507a29e645b04fe3bb8",
+      "wall_s": 0.08585908310487866,
+      "cpu_s": 0.07572399999999999,
+      "peak_rss_bytes": 53854208,
+      "instructions_retired": 680997602,
+      "max_ms": 0.501,
+      "worst_cell": "dancers-eerie[16]/resolution/search",
+      "work": {
+        "calls": {
+          "value": 0,
+          "cell": "dancers-eerie[4]/resolution/actions"
+        },
+        "states": {
+          "value": 0,
+          "cell": "dancers-eerie[4]/resolution/actions"
+        },
+        "max_plan_calls": {
+          "value": 0,
+          "cell": "dancers-eerie[4]/resolution/actions"
+        },
+        "boards": {
+          "value": 16,
+          "cell": "dancers-eerie[4]/resolution/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "dancers-eerie[4]/resolution/actions"
+        },
+        "trigger_sources": {
+          "value": 866,
+          "cell": "dancers-eerie[16]/resolution/search"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "dancers-eerie[4]/resolution/actions"
+        },
+        "plans": {
+          "value": 0,
+          "cell": "dancers-eerie[4]/resolution/actions"
+        },
+        "simulations": {
+          "value": 8,
+          "cell": "dancers-eerie[4]/resolution/search"
+        },
+        "cap_hits": {
+          "value": 8,
+          "cell": "dancers-eerie[4]/resolution/search"
+        }
+      },
+      "failures": []
+    },
+    {
+      "state": "guardian-enlist",
+      "suite": "cube_enlist",
+      "rows": 42,
+      "digest": "ae50604b93a72456ded9442e25eb46f03a1e97ec72975caddc357cf82060c439",
+      "wall_s": 0.10103533300571144,
+      "cpu_s": 0.09434599999999999,
+      "peak_rss_bytes": 54870016,
+      "instructions_retired": 917232320,
+      "max_ms": 2.620167,
+      "worst_cell": "guardian-enlist[16]/last/search",
+      "work": {
+        "calls": {
+          "value": 0,
+          "cell": "guardian-enlist[4]/first/step:choice"
+        },
+        "states": {
+          "value": 0,
+          "cell": "guardian-enlist[4]/first/step:choice"
+        },
+        "max_plan_calls": {
+          "value": 0,
+          "cell": "guardian-enlist[4]/first/step:choice"
+        },
+        "boards": {
+          "value": 91,
+          "cell": "guardian-enlist[8]/last/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "guardian-enlist[4]/first/step:choice"
+        },
+        "trigger_sources": {
+          "value": 1024,
+          "cell": "guardian-enlist[16]/last/search"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "guardian-enlist[4]/first/step:choice"
+        },
+        "plans": {
+          "value": 0,
+          "cell": "guardian-enlist[4]/first/step:choice"
+        },
+        "simulations": {
+          "value": 68,
+          "cell": "guardian-enlist[16]/first/search"
+        },
+        "cap_hits": {
+          "value": 68,
+          "cell": "guardian-enlist[16]/first/search"
+        }
+      },
+      "failures": []
+    },
+    {
+      "state": "guardian-tax",
+      "suite": "cube_enlist",
+      "rows": 42,
+      "digest": "f23ffa3feb122017aacd0daa21224231b26c9a81cb354175de4486da10409312",
+      "wall_s": 0.12788937496952713,
+      "cpu_s": 0.11720299999999999,
+      "peak_rss_bytes": 55164928,
+      "instructions_retired": 1164393515,
+      "max_ms": 4.709459,
+      "worst_cell": "guardian-tax[16]/first/search",
+      "work": {
+        "calls": {
+          "value": 0,
+          "cell": "guardian-tax[4]/first/step:choice"
+        },
+        "states": {
+          "value": 0,
+          "cell": "guardian-tax[4]/first/step:choice"
+        },
+        "max_plan_calls": {
+          "value": 0,
+          "cell": "guardian-tax[4]/first/step:choice"
+        },
+        "boards": {
+          "value": 102,
+          "cell": "guardian-tax[8]/last/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "guardian-tax[4]/first/step:choice"
+        },
+        "trigger_sources": {
+          "value": 1088,
+          "cell": "guardian-tax[16]/first/search"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "guardian-tax[4]/first/step:choice"
+        },
+        "plans": {
+          "value": 68,
+          "cell": "guardian-tax[16]/first/search"
+        },
+        "simulations": {
+          "value": 68,
+          "cell": "guardian-tax[16]/first/search"
+        },
+        "cap_hits": {
+          "value": 36,
+          "cell": "guardian-tax[8]/first/search"
+        }
+      },
+      "failures": []
+    },
+    {
+      "state": "brewmaster-food",
+      "suite": "cube_enlist",
+      "rows": 24,
+      "digest": "c3caf2e67872a4fecb08c572ad29ed0ce9df510edef82ca871dd40325833f2d0",
+      "wall_s": 2.079031749861315,
+      "cpu_s": 2.071527,
+      "peak_rss_bytes": 55361536,
+      "instructions_retired": 26226890838,
+      "max_ms": 602.326,
+      "worst_cell": "brewmaster-food[16]/priority/search",
+      "work": {
+        "calls": {
+          "value": 0,
+          "cell": "brewmaster-food[4]/priority/actions"
+        },
+        "states": {
+          "value": 0,
+          "cell": "brewmaster-food[4]/priority/actions"
+        },
+        "max_plan_calls": {
+          "value": 0,
+          "cell": "brewmaster-food[4]/priority/actions"
+        },
+        "boards": {
+          "value": 6263,
+          "cell": "brewmaster-food[16]/priority/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "brewmaster-food[4]/priority/actions"
+        },
+        "trigger_sources": {
+          "value": 4,
+          "cell": "brewmaster-food[4]/priority/search"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "brewmaster-food[4]/priority/actions"
+        },
+        "plans": {
+          "value": 0,
+          "cell": "brewmaster-food[4]/priority/actions"
+        },
+        "simulations": {
+          "value": 1092,
+          "cell": "brewmaster-food[16]/priority/search"
+        },
+        "cap_hits": {
+          "value": 1092,
+          "cell": "brewmaster-food[16]/priority/search"
+        }
+      },
+      "failures": []
+    },
+    {
+      "state": "fleshraker-spawn",
+      "suite": "cube_enlist",
+      "rows": 51,
+      "digest": "ac806367499e0b4246c927b62ae468cb77245cf76eb2ae5c0c78764fa844a4a3",
+      "wall_s": 0.08438329212367535,
+      "cpu_s": 0.073583,
+      "peak_rss_bytes": 54722560,
+      "instructions_retired": 680652480,
+      "max_ms": 0.292375,
+      "worst_cell": "fleshraker-spawn[16]/resolution/search",
+      "work": {
+        "calls": {
+          "value": 12,
+          "cell": "fleshraker-spawn[4]/priority/search"
+        },
+        "states": {
+          "value": 1,
+          "cell": "fleshraker-spawn[4]/priority/actions"
+        },
+        "max_plan_calls": {
+          "value": 4,
+          "cell": "fleshraker-spawn[4]/priority/actions"
+        },
+        "boards": {
+          "value": 14,
+          "cell": "fleshraker-spawn[4]/resolution/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "fleshraker-spawn[4]/priority/actions"
+        },
+        "trigger_sources": {
+          "value": 190,
+          "cell": "fleshraker-spawn[16]/resolution/search"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "fleshraker-spawn[4]/priority/actions"
+        },
+        "plans": {
+          "value": 12,
+          "cell": "fleshraker-spawn[4]/priority/search"
+        },
+        "simulations": {
+          "value": 8,
+          "cell": "fleshraker-spawn[4]/priority/search"
+        },
+        "cap_hits": {
+          "value": 8,
+          "cell": "fleshraker-spawn[4]/priority/search"
+        }
+      },
+      "failures": []
+    },
+    {
+      "state": "larcenist-targets",
+      "suite": "cube_enlist",
+      "rows": 66,
+      "digest": "6d10f5fca30534fa55def9c1d6484d453515cbd490b742b1ddf97714494720c4",
+      "wall_s": 0.12435516691766679,
+      "cpu_s": 0.105839,
+      "peak_rss_bytes": 55132160,
+      "instructions_retired": 950133185,
+      "max_ms": 3.460959,
+      "worst_cell": "larcenist-targets[16]/opponent/search",
+      "work": {
+        "calls": {
+          "value": 186,
+          "cell": "larcenist-targets[16]/opponent/search"
+        },
+        "states": {
+          "value": 110,
+          "cell": "larcenist-targets[16]/opponent/search"
+        },
+        "max_plan_calls": {
+          "value": 7,
+          "cell": "larcenist-targets[4]/own/search"
+        },
+        "boards": {
+          "value": 165,
+          "cell": "larcenist-targets[16]/opponent/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "larcenist-targets[4]/own/step:choice"
+        },
+        "trigger_sources": {
+          "value": 195,
+          "cell": "larcenist-targets[16]/opponent/search"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "larcenist-targets[4]/own/step:choice"
+        },
+        "plans": {
+          "value": 54,
+          "cell": "larcenist-targets[16]/opponent/search"
+        },
+        "simulations": {
+          "value": 68,
+          "cell": "larcenist-targets[16]/own/search"
+        },
+        "cap_hits": {
+          "value": 68,
+          "cell": "larcenist-targets[16]/own/search"
+        }
+      },
+      "failures": []
+    },
+    {
+      "state": "triplets-death",
+      "suite": "cube_enlist",
+      "rows": 54,
+      "digest": "7f4c39ca5df586f7dcad9fe7bc2825d89229bb2a515ec46ecec2bacaa4549b5e",
+      "wall_s": 0.08396904193796217,
+      "cpu_s": 0.07279,
+      "peak_rss_bytes": 54231040,
+      "instructions_retired": 672345057,
+      "max_ms": 0.498333,
+      "worst_cell": "triplets-death[16]/resolution/search",
+      "work": {
+        "calls": {
+          "value": 0,
+          "cell": "triplets-death[4]/resolution/actions"
+        },
+        "states": {
+          "value": 0,
+          "cell": "triplets-death[4]/resolution/actions"
+        },
+        "max_plan_calls": {
+          "value": 0,
+          "cell": "triplets-death[4]/resolution/actions"
+        },
+        "boards": {
+          "value": 28,
+          "cell": "triplets-death[16]/resolution/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "triplets-death[4]/resolution/actions"
+        },
+        "trigger_sources": {
+          "value": 422,
+          "cell": "triplets-death[16]/resolution/search"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "triplets-death[4]/resolution/actions"
+        },
+        "plans": {
+          "value": 0,
+          "cell": "triplets-death[4]/resolution/actions"
+        },
+        "simulations": {
+          "value": 8,
+          "cell": "triplets-death[4]/resolution/search"
+        },
+        "cap_hits": {
+          "value": 8,
+          "cell": "triplets-death[4]/resolution/search"
+        }
+      },
+      "failures": []
+    },
+    {
+      "state": "dancers-rooms",
+      "suite": "cube_enlist",
+      "rows": 42,
+      "digest": "1b442aa575184775f148ed482ed49c13fd09a99100c6257a06176af23bb39103",
+      "wall_s": 0.09215562511235476,
+      "cpu_s": 0.086699,
+      "peak_rss_bytes": 54345728,
+      "instructions_retired": 828508238,
+      "max_ms": 3.361333,
+      "worst_cell": "dancers-rooms[16]/rooms/search",
+      "work": {
+        "calls": {
+          "value": 0,
+          "cell": "dancers-rooms[4]/rooms/step:choice"
+        },
+        "states": {
+          "value": 0,
+          "cell": "dancers-rooms[4]/rooms/step:choice"
+        },
+        "max_plan_calls": {
+          "value": 0,
+          "cell": "dancers-rooms[4]/rooms/step:choice"
+        },
+        "boards": {
+          "value": 186,
+          "cell": "dancers-rooms[16]/rooms/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "dancers-rooms[4]/rooms/step:choice"
+        },
+        "trigger_sources": {
+          "value": 5084,
+          "cell": "dancers-rooms[16]/rooms/search"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "dancers-rooms[4]/rooms/step:choice"
+        },
+        "plans": {
+          "value": 0,
+          "cell": "dancers-rooms[4]/rooms/step:choice"
+        },
+        "simulations": {
+          "value": 64,
+          "cell": "dancers-rooms[16]/rooms/search"
+        },
+        "cap_hits": {
+          "value": 64,
+          "cell": "dancers-rooms[16]/rooms/search"
+        }
+      },
+      "failures": []
+    },
+    {
+      "state": "asinine-roles",
+      "suite": "woe_instants",
+      "rows": 51,
+      "digest": "823ad54333be2fd6b528ffb3ab31d0ffd6eb6723de0728067b4ccbd79db06e5c",
+      "wall_s": 0.08734524995088577,
+      "cpu_s": 0.07993499999999999,
+      "peak_rss_bytes": 54149120,
+      "instructions_retired": 764829755,
+      "max_ms": 1.091583,
+      "worst_cell": "asinine-roles[16]/priority/search",
+      "work": {
+        "calls": {
+          "value": 0,
+          "cell": "asinine-roles[4]/priority/actions"
+        },
+        "states": {
+          "value": 0,
+          "cell": "asinine-roles[4]/priority/actions"
+        },
+        "max_plan_calls": {
+          "value": 0,
+          "cell": "asinine-roles[4]/priority/actions"
+        },
+        "boards": {
+          "value": 141,
+          "cell": "asinine-roles[16]/resolve-batch/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "asinine-roles[4]/priority/actions"
+        },
+        "trigger_sources": {
+          "value": 0,
+          "cell": "asinine-roles[4]/priority/actions"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "asinine-roles[4]/priority/actions"
+        },
+        "plans": {
+          "value": 7,
+          "cell": "asinine-roles[4]/resolve-batch/search"
+        },
+        "simulations": {
+          "value": 12,
+          "cell": "asinine-roles[4]/priority/search"
+        },
+        "cap_hits": {
+          "value": 12,
+          "cell": "asinine-roles[4]/priority/search"
+        }
+      },
+      "failures": []
+    },
+    {
+      "state": "asinine-doubled",
+      "suite": "woe_instants",
+      "rows": 51,
+      "digest": "8c1350d81e3c51a992d5287d7181245e7314ca3a5b0b186fd6178f0f38654480",
+      "wall_s": 0.1015032499562949,
+      "cpu_s": 0.08977299999999999,
+      "peak_rss_bytes": 54362112,
+      "instructions_retired": 899763012,
+      "max_ms": 2.023458,
+      "worst_cell": "asinine-doubled[16]/resolve-batch/search",
+      "work": {
+        "calls": {
+          "value": 0,
+          "cell": "asinine-doubled[4]/priority/actions"
+        },
+        "states": {
+          "value": 0,
+          "cell": "asinine-doubled[4]/priority/actions"
+        },
+        "max_plan_calls": {
+          "value": 0,
+          "cell": "asinine-doubled[4]/priority/actions"
+        },
+        "boards": {
+          "value": 285,
+          "cell": "asinine-doubled[16]/resolve-batch/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "asinine-doubled[4]/priority/actions"
+        },
+        "trigger_sources": {
+          "value": 0,
+          "cell": "asinine-doubled[4]/priority/actions"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "asinine-doubled[4]/priority/actions"
+        },
+        "plans": {
+          "value": 7,
+          "cell": "asinine-doubled[4]/resolve-batch/search"
+        },
+        "simulations": {
+          "value": 12,
+          "cell": "asinine-doubled[4]/priority/search"
+        },
+        "cap_hits": {
+          "value": 12,
+          "cell": "asinine-doubled[4]/priority/search"
+        }
+      },
+      "failures": []
+    },
+    {
+      "state": "graceful-targets",
+      "suite": "woe_instants",
+      "rows": 87,
+      "digest": "544fb95ef84ef9e8940df244208ce76a0f7fd9b7d39e9b8d873b4600f41e631b",
+      "wall_s": 0.1191343751270324,
+      "cpu_s": 0.10430899999999999,
+      "peak_rss_bytes": 54132736,
+      "instructions_retired": 1065923548,
+      "max_ms": 2.837291,
+      "worst_cell": "graceful-targets[16]/first/search",
+      "work": {
+        "calls": {
+          "value": 0,
+          "cell": "graceful-targets[4]/priority/actions"
+        },
+        "states": {
+          "value": 0,
+          "cell": "graceful-targets[4]/priority/actions"
+        },
+        "max_plan_calls": {
+          "value": 0,
+          "cell": "graceful-targets[4]/priority/actions"
+        },
+        "boards": {
+          "value": 26,
+          "cell": "graceful-targets[8]/middle/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "graceful-targets[4]/priority/actions"
+        },
+        "trigger_sources": {
+          "value": 0,
+          "cell": "graceful-targets[4]/priority/actions"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "graceful-targets[4]/priority/actions"
+        },
+        "plans": {
+          "value": 0,
+          "cell": "graceful-targets[4]/priority/actions"
+        },
+        "simulations": {
+          "value": 68,
+          "cell": "graceful-targets[16]/first/search"
+        },
+        "cap_hits": {
+          "value": 68,
+          "cell": "graceful-targets[16]/first/search"
+        }
+      },
+      "failures": []
+    },
+    {
+      "state": "conquest-batch",
+      "suite": "woe_instants",
+      "rows": 72,
+      "digest": "820901c0920f9a4ffaedf3a343c233604236ece405915c93f23f3ac98f757076",
+      "wall_s": 0.09191887499764562,
+      "cpu_s": 0.082213,
+      "peak_rss_bytes": 54312960,
+      "instructions_retired": 776062301,
+      "max_ms": 0.9848750000000001,
+      "worst_cell": "conquest-batch[16]/first/search",
+      "work": {
+        "calls": {
+          "value": 0,
+          "cell": "conquest-batch[4]/priority/actions"
+        },
+        "states": {
+          "value": 0,
+          "cell": "conquest-batch[4]/priority/actions"
+        },
+        "max_plan_calls": {
+          "value": 0,
+          "cell": "conquest-batch[4]/priority/actions"
+        },
+        "boards": {
+          "value": 23,
+          "cell": "conquest-batch[16]/first/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "conquest-batch[4]/priority/actions"
+        },
+        "trigger_sources": {
+          "value": 0,
+          "cell": "conquest-batch[4]/priority/actions"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "conquest-batch[4]/priority/actions"
+        },
+        "plans": {
+          "value": 5,
+          "cell": "conquest-batch[16]/resolve-batch/search"
+        },
+        "simulations": {
+          "value": 68,
+          "cell": "conquest-batch[16]/first/search"
+        },
+        "cap_hits": {
+          "value": 68,
+          "cell": "conquest-batch[16]/first/search"
+        }
+      },
+      "failures": []
+    },
+    {
+      "state": "debut-library",
+      "suite": "woe_instants",
+      "rows": 75,
+      "digest": "2a7d465b76dd85bdd2c4002bbb3738fe59d4e88ede7c240e4c184af257d55605",
+      "wall_s": 0.1629327500704676,
+      "cpu_s": 0.145484,
+      "peak_rss_bytes": 82395136,
+      "instructions_retired": 1404187937,
+      "max_ms": 3.737958,
+      "worst_cell": "debut-library[16]/first/hypothesize",
+      "work": {
+        "calls": {
+          "value": 0,
+          "cell": "debut-library[4]/priority/actions"
+        },
+        "states": {
+          "value": 0,
+          "cell": "debut-library[4]/priority/actions"
+        },
+        "max_plan_calls": {
+          "value": 0,
+          "cell": "debut-library[4]/priority/actions"
+        },
+        "boards": {
+          "value": 101,
+          "cell": "debut-library[16]/first/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "debut-library[4]/priority/actions"
+        },
+        "trigger_sources": {
+          "value": 0,
+          "cell": "debut-library[4]/priority/actions"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "debut-library[4]/priority/actions"
+        },
+        "plans": {
+          "value": 5,
+          "cell": "debut-library[8]/resolve-batch/search"
+        },
+        "simulations": {
+          "value": 68,
+          "cell": "debut-library[16]/first/search"
+        },
+        "cap_hits": {
+          "value": 68,
+          "cell": "debut-library[16]/first/search"
+        }
+      },
+      "failures": []
+    },
+    {
+      "state": "expel-power",
+      "suite": "woe_instants",
+      "rows": 51,
+      "digest": "8a508c80ca22068ee832c1a26de23aca53373b5cf765c7863467a63e92834bf0",
+      "wall_s": 0.08738241600804031,
+      "cpu_s": 0.071569,
+      "peak_rss_bytes": 54034432,
+      "instructions_retired": 656644125,
+      "max_ms": 0.30525,
+      "worst_cell": "expel-power[16]/resolve-batch/search",
+      "work": {
+        "calls": {
+          "value": 0,
+          "cell": "expel-power[4]/priority/actions"
+        },
+        "states": {
+          "value": 0,
+          "cell": "expel-power[4]/priority/actions"
+        },
+        "max_plan_calls": {
+          "value": 0,
+          "cell": "expel-power[4]/priority/actions"
+        },
+        "boards": {
+          "value": 10,
+          "cell": "expel-power[4]/priority/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "expel-power[4]/priority/actions"
+        },
+        "trigger_sources": {
+          "value": 0,
+          "cell": "expel-power[4]/priority/actions"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "expel-power[4]/priority/actions"
+        },
+        "plans": {
+          "value": 5,
+          "cell": "expel-power[4]/resolve-batch/search"
+        },
+        "simulations": {
+          "value": 12,
+          "cell": "expel-power[4]/priority/search"
+        },
+        "cap_hits": {
+          "value": 12,
+          "cell": "expel-power[4]/priority/search"
+        }
+      },
+      "failures": []
+    },
+    {
+      "state": "stopgap-treasures",
+      "suite": "woe_instants",
+      "rows": 66,
+      "digest": "8167f06dea2491c7b8700c7e07b3c8eb708e3907b692e9a69abbd8db6b437c41",
+      "wall_s": 0.20703466702252626,
+      "cpu_s": 0.198769,
+      "peak_rss_bytes": 54411264,
+      "instructions_retired": 1966664553,
+      "max_ms": 22.953333,
+      "worst_cell": "stopgap-treasures[16]/bargained/search",
+      "work": {
+        "calls": {
+          "value": 16488,
+          "cell": "stopgap-treasures[16]/bargained/search"
+        },
+        "states": {
+          "value": 10728,
+          "cell": "stopgap-treasures[16]/bargained/search"
+        },
+        "max_plan_calls": {
+          "value": 50,
+          "cell": "stopgap-treasures[16]/priority/actions"
+        },
+        "boards": {
+          "value": 495,
+          "cell": "stopgap-treasures[16]/bargained/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "stopgap-treasures[4]/priority/actions"
+        },
+        "trigger_sources": {
+          "value": 0,
+          "cell": "stopgap-treasures[4]/priority/actions"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "stopgap-treasures[4]/priority/actions"
+        },
+        "plans": {
+          "value": 2520,
+          "cell": "stopgap-treasures[16]/bargained/search"
+        },
+        "simulations": {
+          "value": 72,
+          "cell": "stopgap-treasures[16]/bargained/search"
+        },
+        "cap_hits": {
+          "value": 72,
+          "cell": "stopgap-treasures[16]/bargained/search"
+        }
+      },
+      "failures": []
+    },
+    {
+      "state": "torch-treasures",
+      "suite": "woe_instants",
+      "rows": 66,
+      "digest": "05ae31d0243af26cc183013db9d3a6a043b5766ab5368b4c03321ded1acf0fb7",
+      "wall_s": 0.12093129102140665,
+      "cpu_s": 0.108509,
+      "peak_rss_bytes": 54558720,
+      "instructions_retired": 1026868931,
+      "max_ms": 2.912334,
+      "worst_cell": "torch-treasures[16]/priority/search",
+      "work": {
+        "calls": {
+          "value": 2678,
+          "cell": "torch-treasures[16]/priority/search"
+        },
+        "states": {
+          "value": 1801,
+          "cell": "torch-treasures[16]/priority/search"
+        },
+        "max_plan_calls": {
+          "value": 52,
+          "cell": "torch-treasures[16]/priority/actions"
+        },
+        "boards": {
+          "value": 49,
+          "cell": "torch-treasures[8]/bargained/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "torch-treasures[4]/priority/actions"
+        },
+        "trigger_sources": {
+          "value": 0,
+          "cell": "torch-treasures[4]/priority/actions"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "torch-treasures[4]/priority/actions"
+        },
+        "plans": {
+          "value": 224,
+          "cell": "torch-treasures[16]/bargained/search"
+        },
+        "simulations": {
+          "value": 12,
+          "cell": "torch-treasures[4]/priority/search"
+        },
+        "cap_hits": {
+          "value": 12,
+          "cell": "torch-treasures[4]/priority/search"
+        }
+      },
+      "failures": []
+    }
+  ],
+  "suites": {
+    "cube_enlist": {
+      "states": 9,
+      "failed": 0,
+      "wall_s": 2.86968725011684,
+      "max_ms": 602.326,
+      "worst_cell": "brewmaster-food[16]/priority/search",
+      "work": {
+        "calls": {
+          "value": 186,
+          "cell": "larcenist-targets[16]/opponent/search"
+        },
+        "states": {
+          "value": 110,
+          "cell": "larcenist-targets[16]/opponent/search"
+        },
+        "max_plan_calls": {
+          "value": 7,
+          "cell": "larcenist-targets[4]/own/search"
+        },
+        "boards": {
+          "value": 6263,
+          "cell": "brewmaster-food[16]/priority/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "triplets-entry[4]/resolution/actions"
+        },
+        "trigger_sources": {
+          "value": 5084,
+          "cell": "dancers-rooms[16]/rooms/search"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "triplets-entry[4]/resolution/actions"
+        },
+        "plans": {
+          "value": 68,
+          "cell": "guardian-tax[16]/first/search"
+        },
+        "simulations": {
+          "value": 1092,
+          "cell": "brewmaster-food[16]/priority/search"
+        },
+        "cap_hits": {
+          "value": 1092,
+          "cell": "brewmaster-food[16]/priority/search"
+        }
+      }
+    },
+    "elemental_selection": {
+      "states": 8,
+      "failed": 0,
+      "wall_s": 2.818015332100913,
+      "max_ms": 132.488333,
+      "worst_cell": "rockets-split[16]/announce/search",
+      "work": {
+        "calls": {
+          "value": 3072,
+          "cell": "shared-taps[4]/priority/search"
+        },
+        "states": {
+          "value": 1808,
+          "cell": "shared-taps[4]/priority/search"
+        },
+        "max_plan_calls": {
+          "value": 62,
+          "cell": "shared-taps[4]/priority/search"
+        },
+        "boards": {
+          "value": 1682,
+          "cell": "shared-taps[4]/priority/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "rockets-split[4]/priority/actions"
+        },
+        "trigger_sources": {
+          "value": 1377,
+          "cell": "shared-taps[4]/priority/search"
+        },
+        "coupled_forks": {
+          "value": 26712,
+          "cell": "rockets-split[16]/announce/search"
+        },
+        "plans": {
+          "value": 170,
+          "cell": "rockets-split[16]/announce/search"
+        },
+        "simulations": {
+          "value": 72,
+          "cell": "sage-proliferate[16]/proliferate/search"
+        },
+        "cap_hits": {
+          "value": 72,
+          "cell": "sage-proliferate[16]/proliferate/search"
+        }
+      }
+    },
+    "woe_instants": {
+      "states": 8,
+      "failed": 0,
+      "wall_s": 0.9781828741542995,
+      "max_ms": 22.953333,
+      "worst_cell": "stopgap-treasures[16]/bargained/search",
+      "work": {
+        "calls": {
+          "value": 16488,
+          "cell": "stopgap-treasures[16]/bargained/search"
+        },
+        "states": {
+          "value": 10728,
+          "cell": "stopgap-treasures[16]/bargained/search"
+        },
+        "max_plan_calls": {
+          "value": 52,
+          "cell": "torch-treasures[16]/priority/actions"
+        },
+        "boards": {
+          "value": 495,
+          "cell": "stopgap-treasures[16]/bargained/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "asinine-roles[4]/priority/actions"
+        },
+        "trigger_sources": {
+          "value": 0,
+          "cell": "asinine-roles[4]/priority/actions"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "asinine-roles[4]/priority/actions"
+        },
+        "plans": {
+          "value": 2520,
+          "cell": "stopgap-treasures[16]/bargained/search"
+        },
+        "simulations": {
+          "value": 72,
+          "cell": "stopgap-treasures[16]/bargained/search"
+        },
+        "cap_hits": {
+          "value": 72,
+          "cell": "stopgap-treasures[16]/bargained/search"
+        }
+      }
+    }
+  },
+  "failed_states": 0,
+  "failures": []
+}

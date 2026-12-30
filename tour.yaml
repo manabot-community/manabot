@@ -1,12 +1,12 @@
 at: 6ebea813d6e9d5414522e1adbbe68af09280d804
 first:
   - path: managym/src/flow/mana/coupled.rs
-    why: Coupled payment search and shared fixed taps
+    why: Innermost-bill shortfall pruning and shared auxiliary checks
   - path: managym/src/flow/mana.rs
-    why: Cast X range proof, funded-pool spend, witness reuse
+    why: Shared fixed taps, X proof, witness reuse, pool fast paths
   - path: managym/src/benchmark_payments.rs
-    why: Benchmark counters for the new paths
+    why: Record [Spend] witness hash without counting a plan
   - path: managym/src/flow/mana/tests.rs
-    why: Shared test helpers
+    why: Sacrifice-reservation cache witness-order regression test
   - path: managym/src/flow/mana/tests/
-    why: Regression tests for each slice
+    why: Coupled-board, Rockets/Prism, and Brewmaster regression tests

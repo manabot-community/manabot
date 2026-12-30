@@ -1,0 +1,419 @@
+<header>
+  <h1>Ship Review · Coupled Mana Search &amp; Planning Fixes</h1>
+  <p>
+    PR <a href="https://github.com/manabot-community/manabot/pull/1331">#1331</a> ·
+    branch <code>jack-heart/662f38-engine-performance-fix</code> at <code>6ebea813d</code>
+    (base <code>6926af5ce</code>, measured from <code>93ba240d4</code>) ·
+    <a href=".lf/scratch/tour.yaml">Reading tour</a>
+  </p>
+</header>
+
+<section>
+  <h2>What Changes for the Person</h2>
+  <p>
+    All five nightly <code>Stress States</code> mana-search blowups now clear the unchanged
+    <code>managym/perf/stress_states.json</code> ceilings (30,000 coupled forks, 20,000 search calls,
+    20,000 expanded states, 5,000 plans), cutting total retired instructions across all 36 grouped
+    <code>bench_states</code> search rows by <strong>55.6%</strong>
+    (134.67B → 59.73B; 17.32 s → 5.64 s) with <strong>0/36</strong> witness or output changes
+    (summary digest <code data-no-check>41c46ac125529fa44565d8c09edeb66918198ca0f4644d0ec3ed4e9adebac6d7</code>).
+    Ordinary non-stress gameplay (<code>bench_steps</code>) and rollout search (<code>bench_search</code>)
+    stay flat with bit-identical digests and scores.
+  </p>
+
+  <p>
+    <strong>Terms used below:</strong>
+    <em>coupled mana search</em> (<code>CoupledSearch</code>) backtracks over boards where activating a mana
+    ability can mutate what other sources exist or cost (sacrificing Food/Treasures, spending charge counters,
+    convoke/improvise tap sharing);
+    a <em>witness</em> is the ordered list of <code>PaymentStep</code>s proving a cost payable, hashed into
+    <em>witness_digest</em> to catch any behavioral drift;
+    <em>fixed-only automatic taps</em> (<code>SourcePolicy::FixedOnly</code>) plan automatic payments from
+    deterministic taps plus the floating mana pool;
+    a <em>sacrifice reservation</em> (<code>ManaSource::owed</code>) marks a permanent already committed to a
+    cost so mana search cannot also spend it.
+  </p>
+
+  <h3>Nightly Stress States: Before vs. After (<code>HEAD 6ebea813d</code>)</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>Failing Scenario (Suite)</th>
+        <th>Metric (Ceiling)</th>
+        <th>Baseline (<code>93ba240d4</code>)</th>
+        <th>HEAD (<code>6ebea813d</code>)</th>
+        <th>Wall ms</th>
+        <th>Witness eq</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>pentad-prisms[16]/cast-choice</code> (<code>core</code>)</td>
+        <td>coupled_forks (30,000)</td>
+        <td>96,029</td>
+        <td><strong>12,212</strong> (−87.3%)</td>
+        <td>1176.7 → 94.1</td>
+        <td>exact</td>
+      </tr>
+      <tr>
+        <td><code>rockets-split[16]/announce</code> (<code>elemental_selection</code>)</td>
+        <td>coupled_forks (30,000)</td>
+        <td>79,776</td>
+        <td><strong>26,712</strong> (−66.5%)</td>
+        <td>387.9 → 125.0</td>
+        <td>exact</td>
+      </tr>
+      <tr>
+        <td><code>shared-taps[4]/priority</code> (<code>elemental_selection</code>)</td>
+        <td>coupled_forks (30,000)</td>
+        <td>46,980</td>
+        <td><strong>15,278</strong> (−67.5%)</td>
+        <td>411.0 → 102.9</td>
+        <td>exact</td>
+      </tr>
+      <tr>
+        <td><code>stopgap-treasures[16]/bargained</code> (<code>woe_instants</code>)</td>
+        <td>calls / states (20,000)</td>
+        <td>67,248 / 44,208</td>
+        <td><strong>16,488 / 10,728</strong> (−75.5% / −75.7%)</td>
+        <td>49.5 → 21.8</td>
+        <td>exact</td>
+      </tr>
+      <tr>
+        <td><code>brewmaster-food[16]/priority</code> (<code>cube_enlist</code>)</td>
+        <td>plans (5,000)</td>
+        <td>5,266</td>
+        <td><strong>0</strong> (−100%)</td>
+        <td>651.1 → 587.8</td>
+        <td>exact</td>
+      </tr>
+    </tbody>
+  </table>
+  <p>
+    Post-merge verification on <code>6ebea813d</code> via <code>scripts/stress_states.py</code> also ran all
+    25 states across <code>cube_enlist</code> (9/9 ok), <code>elemental_selection</code> (8/8 ok), and
+    <code>woe_instants</code> (8/8 ok) with 0 failures, plus all 36 target-fixture rows matching baseline
+    witnesses and outputs.
+  </p>
+
+  <h3>Engine Budget (Local Uninstrumented Release Pair + CI Status)</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>Benchmark</th>
+        <th>Baseline (<code>93ba240d4</code>)</th>
+        <th>Candidate (<code>a890fe002</code>)</th>
+        <th>Delta</th>
+        <th>Digests &amp; Scores</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>bench_steps</code> (512 games, 119,452 steps)</td>
+        <td>39,764.5 steps/s · 26.379B insns · 9.202B cycles</td>
+        <td>40,644.1 steps/s · 26.408B insns · 9.192B cycles</td>
+        <td>+2.2% steps/s · +0.11% insns · −0.11% cycles</td>
+        <td>identical (<code data-no-check>143573614047661880</code>)</td>
+      </tr>
+      <tr>
+        <td><code>bench_search</code> (3 seeds × 40 decisions)</td>
+        <td>37.44 s total · 0.926 s worst · 286.181B insns · 113.527B cycles</td>
+        <td>37.74 s total · 0.893 s worst · 286.233B insns · 113.335B cycles</td>
+        <td>+0.8% wall · −3.5% worst · +0.02% insns · −0.17% cycles</td>
+        <td>all 3 seed digests &amp; BLAKE3 scores identical</td>
+      </tr>
+    </tbody>
+  </table>
+  <p>
+    <em>Note:</em> CI <code>Engine Budget</code> on PR #1331 (<code>6ebea813d</code>) is still running paired
+    benchmarks at review time (deferred to CI; local uninstrumented release binaries verified 0
+    <code>benchmark_payments</code> symbols via <code>nm</code>). No non-mechanic board slowed down:
+    retired instructions moved +0.11% / +0.02% while elapsed cycles dropped −0.11% / −0.17%.
+  </p>
+
+  <p><strong>Try it locally</strong> (after building <code>bench_states</code> with <code>--features benchmark</code>):</p>
+  <pre><code>uv run --no-project --offline python scripts/stress_states.py \
+  --binary managym/target/release/examples/bench_states \
+  --states pentad-prisms,rockets-split,shared-taps,stopgap-treasures,brewmaster-food \
+  --layers search</code></pre>
+</section>
+
+<section>
+  <h2>How It Works</h2>
+  <p>
+    Six files changed (+603 / −54 lines, all inside <code>managym/src/flow/mana*</code> and opt-in
+    <code>managym/src/benchmark_payments.rs</code>). Click any node in the map to inspect the real diff hunk
+    and invariants for that slice.
+  </p>
+
+  <div class="lf-split">
+    <div class="lf-sticky">
+      <lf-map group="node">
+        <lf-node key="coupled" title="Innermost-bill pruning" kicker="coupled.rs" delta="shared-taps −67.5% forks" diff="changed">
+          <code>residual_shortfall</code> &amp; <code>tap_shortfall</code>
+        </lf-node>
+        <lf-node key="fixedtaps" title="Shared fixed taps" kicker="mana.rs" delta="rockets-split −66.5% forks" diff="changed">
+          <code>SourceClassCache</code> in <code>append_fixed_mana_actions</code>
+        </lf-node>
+        <lf-node key="xrange" title="Enclosing X proof" kicker="mana.rs" delta="pentad-prisms −87.3% forks" diff="changed">
+          <code>fixed_mana_x_range</code> &amp; <code>funded</code>
+        </lf-node>
+        <lf-node key="cache" title="Reservation cache reuse" kicker="mana.rs" delta="stopgap −75.5% calls" diff="changed">
+          <code>CachedPayment::path_for</code>
+        </lf-node>
+        <lf-node key="pool" title="Funded-pool fast path" kicker="mana.rs · benchmark_payments.rs" delta="brewmaster 5266→0 plans" diff="changed">
+          <code>automatic_taps</code>, <code>activation_operation_payable</code>, <code>record_witness</code>
+        </lf-node>
+        <lf-tier label="Coupled Pruning &amp; Manual Offers">coupled fixedtaps</lf-tier>
+        <lf-tier label="X Filter Range Proof">xrange</lf-tier>
+        <lf-tier label="Witness Cache &amp; Pool Fast Paths">cache pool</lf-tier>
+        <lf-edge from="coupled" to="xrange" />
+        <lf-edge from="fixedtaps" to="xrange" />
+      </lf-map>
+    </div>
+
+    <div>
+      <section data-panel="node:coupled">
+        <h3>1. Innermost-bill shortfall pruning (<code>shared-taps</code>)</h3>
+        <p>
+          Inside <code>CoupledSearch</code>, boards with shared convoke/improvise taps and sacrifice filters
+          (Gilded Goose + Three Tree Mascot + Wizard's Rockets) kept branching even when the innermost unpaid
+          bill exceeded every remaining tap and fixed source. <code>residual_shortfall</code> checks only the
+          innermost bill—never a caller waiting on a suspended producer's output—and counts each source at
+          <code>max(fixed, helped &amp;&amp; keyword, max_net)</code> while overcounting sacrifice victims' own taps.
+        </p>
+        <lf-diff path="managym/src/flow/mana/coupled.rs" lines="1048-1146">
+          <lf-note line="1058">
+            Only bounds an innermost <code>ManaUpfront</code> fee or a single plain/convoke/improvise bill
+            (never delve or waterbend, never an enclosing caller waiting on pending output).
+          </lf-note>
+          <lf-note line="1112">
+            Only unmodified X-for-X filters justify zero net mana gain; subtype sacrifices overcount the
+            victim's own tap so tap-before-sacrifice lines are never pruned.
+          </lf-note>
+        </lf-diff>
+        <lf-diff path="managym/src/flow/mana/coupled.rs" lines="322-356" />
+      </section>
+
+      <section data-panel="node:fixedtaps">
+        <h3>2. Shared fixed-tap legality across interchangeable sources (<code>rockets-split</code>)</h3>
+        <p>
+          In manual payment mode on coupled boards, <code>append_fixed_mana_actions</code> probed every
+          interchangeable basic land separately while an upfront filter fee was open. Wrapping the probe in
+          <code>SourceClassCache::transition_payable</code> computes feasibility once per equivalent source class
+          while still emitting every tap action in original source order.
+        </p>
+        <lf-diff path="managym/src/flow/mana.rs" lines="5916-5945">
+          <lf-note line="5920">
+            The upfront fee and its enclosing callers are already in <code>obligations</code>; sharing only
+            feasibility preserves every tap offer and source order (CR 601.2g, 602.2b).
+          </lf-note>
+        </lf-diff>
+      </section>
+
+      <section data-panel="node:xrange">
+        <h3>3. Single-allocation X proof for color-preserving filters (<code>pentad-prisms</code>)</h3>
+        <p>
+          <code>fixed_mana_x_range</code> previously bailed out whenever a cast was pending or X was already
+          announced, forcing <code>CoupledSearch</code> to fork for every Prism charge and every X mode.
+          It now proves one allocation before the filter departs—requiring every produced color to be
+          reproducible by the filter's split and rejecting pool u8 saturation—and lets
+          <code>mana_ability_actions_with</code> skip per-producer probes when the announced X is proven funded.
+        </p>
+        <lf-diff path="managym/src/flow/mana.rs" lines="8671-8806">
+          <lf-note line="8708">
+            Producing all units before the filter leaves means the proof never relies on any ability surviving
+            the filter's departure, and every spent color can be reproduced unit-for-unit by the split.
+          </lf-note>
+          <lf-note line="8793">
+            Requires a plain mana-only enclosing bill (<code>Obligation::mana_only</code>) with no auxiliary
+            graveyard/hand/tapped-return costs and no counter/zone replacements.
+          </lf-note>
+        </lf-diff>
+        <lf-diff path="managym/src/flow/mana.rs" lines="5715-5755" />
+      </section>
+
+      <section data-panel="node:cache">
+        <h3>4. Ordered witness reuse across sacrifice reservations (<code>stopgap-treasures</code>)</h3>
+        <p>
+          Bargaining across N identical Treasures left a different Treasure marked <code>owed</code> on each
+          branch, causing cache misses on every candidate. <code>CachedPayment::path_for</code> filters out
+          inert owed sources, verifies exact field-for-field equality across active sources (rejecting any
+          <code>chosen</code> ability cost and non-mana-only bills), and remaps <code>PermanentId</code>s in
+          the stored witness while preserving source order.
+        </p>
+        <lf-diff path="managym/src/flow/mana.rs" lines="2169-2227">
+          <lf-note line="2193">
+            Checks every behavioral field of <code>ManaSource</code> except <code>permanent</code> (which is
+            bijectively remapped) and <code>object</code> (not referenced by <code>PaymentStep</code>).
+            Backed by a live <code>debug_assert_eq!(path, uncached())</code> in <code>cached_search</code>.
+          </lf-note>
+        </lf-diff>
+      </section>
+
+      <section data-panel="node:pool">
+        <h3>5. Funded-pool fast paths &amp; witness recording (<code>brewmaster-food</code>)</h3>
+        <p>
+          Hazel's Brewmaster grants activated abilities to N Foods; with floating mana already covering an
+          ability's plain mana cost, priority checks constructed full <code>Operation</code>s and planned
+          <code>FixedOnly</code> taps 5,266 times—always returning <code>[Spend]</code>. Both
+          <code>activation_operation_payable</code> and <code>automatic_taps</code> now fast-path when the
+          floating pool already pays the plain cost, keeping live <code>debug_assert!</code> equivalence
+          checks and recording the <code>[Spend]</code> witness digest via <code>record_witness</code>.
+        </p>
+        <lf-diff path="managym/src/flow/mana.rs" lines="7810-7833" />
+        <lf-diff path="managym/src/flow/mana.rs" lines="9761-9785">
+          <lf-note line="9770">
+            <code>debug_assert_eq!</code> verifies the fast path matches <code>projected_plan()</code> in debug
+            builds; <code>record_witness</code> preserves exact <code>bench_states</code> witness digests
+            without incrementing <code>plans</code>.
+          </lf-note>
+        </lf-diff>
+        <lf-diff path="managym/src/benchmark_payments.rs" lines="60-80" />
+      </section>
+    </div>
+  </div>
+
+  <h3>Shared Helpers &amp; Invariants Future Work Builds On</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>Helper / Contract</th>
+        <th>Location</th>
+        <th>Invariant</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>Obligation::mana_only</code></td>
+        <td><code>managym/src/flow/mana.rs</code></td>
+        <td>Matches only <code>[Obligation::Pay { cost, taps: Taps::None }]</code>; guards <code>path_for</code>, <code>exile_mana</code>, and <code>fixed_mana_x_range</code>.</td>
+      </tr>
+      <tr>
+        <td><code>CoupledPayment::has_auxiliary_costs_or_sources</code></td>
+        <td><code>managym/src/flow/mana/coupled.rs</code></td>
+        <td>Centralizes <code>graveyard || tapped_return || hand</code> guard across <code>exact_tap_model</code>, <code>fixed_mana_x_range</code>, and coupled search.</td>
+      </tr>
+      <tr>
+        <td><code>benchmark_payments::record_witness</code></td>
+        <td><code>managym/src/benchmark_payments.rs</code></td>
+        <td>Feature-gated (<code>benchmark</code>, never in wheels); hashes witness bytes without bumping <code>plans</code> for direct pool spends.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>Trade-Offs &amp; Security</h2>
+  <ul>
+    <li>
+      <strong>Ceilings and exact witnesses held fixed (settled default):</strong>
+      Did not relax <code>stress_states.json</code> budgets or alter offer/tap ordering; every fast path
+      replays the exact same witness digest and carries a live <code>debug_assert!</code> /
+      <code>debug_assert_eq!</code> against exact search.
+    </li>
+    <li>
+      <strong>Kept <code>layer_board</code> grant cloning out of this PR:</strong>
+      After eliminating all 5,266 mana plans on <code>brewmaster-food[16]</code>, retired instructions dropped
+      only −0.18% (24.245B → 24.202B) because 45.4% of samples sit in
+      <code>check_state_based_actions → layer_board → evaluate_board → shown_activations</code> cloning
+      granted abilities across 6,263 board rebuilds. That is a global layer-evaluation architecture change,
+      not a mana-solver fix, so it is surfaced below as a separate Task.
+    </li>
+    <li>
+      <strong>Kept <code>choose_auto_taps</code> in <code>PaymentProblem</code>:</strong>
+      The compression pass (<code>9b18ecf5e</code>) left <code>managym/src/flow/mana/problem.rs</code>
+      untouched against <code>main</code> so only the pool-funded early return lives in <code>automatic_taps</code>.
+    </li>
+    <li>
+      <strong>Security &amp; contract surface:</strong>
+      No public API, wire protocol, snapshot/replay schema, or viewer-privacy boundary changed. Every fast path
+      reads only the acting player's own mana pool and public board state, and
+      <code>benchmark_payments.rs</code> is gated behind <code>--features benchmark</code>. Neither
+      <code>lf security-review</code> nor <code>lf tech-review</code> is needed for this branch.
+    </li>
+  </ul>
+</section>
+
+<section>
+  <h2>Fixed Here</h2>
+  <ul>
+    <li>
+      Updated <code>.lf/scratch/tour.yaml</code> descriptions to match the final compressed diff
+      (<code>coupled.rs</code> owns shortfall pruning; <code>mana.rs</code> owns shared fixed taps;
+      <code>tests.rs</code> holds the sacrifice-reservation cache regression test).
+    </li>
+    <li>
+      Built release <code>bench_states</code> on post-merge <code>HEAD 6ebea813d</code> and verified
+      all 5 target states (36/36 witness digests identical to baseline) plus all 25 states across
+      <code>cube_enlist</code>, <code>elemental_selection</code>, and <code>woe_instants</code> (0 failed).
+    </li>
+  </ul>
+</section>
+
+<section>
+  <h2>Outside Findings</h2>
+
+  <lf-component name="decision" id="f1" title="1. Share granted ActivatedAbilityDefinitions in layer_board (brewmaster-food wall time)" recommendation="File Task">
+    <p>
+      <code>brewmaster-food[16]/priority/search</code> clears the plan ceiling (5,266 → 0 plans) but still takes
+      <strong>587.8–602.3 ms</strong> (scaling 7.3 → 51.7 → 587.8 ms across sizes 4/8/16). Profiling
+      (<code>brew7.sample</code>) attributes 654/1,441 samples (45.4%) to
+      <code>check_state_based_actions → layer_board → evaluate_board → shown_activations</code> deep-cloning
+      N×N granted abilities across 6,263 board rebuilds, alongside 6,180 <code>reserved_source_copies</code>.
+    </p>
+    <p>
+      <strong>Practical cost/effect:</strong> Filing one <code>engine-performance</code> Task keeps this PR
+      focused on mana planning while removing the ~600 ms quadratic wall-time cliff on wide grant boards before
+      wider Cube fixtures hit timeouts.
+    </p>
+    <button data-lf='{"kind":"work.create","title":"Engine-performance: share granted ActivatedAbilityDefinitions across layer_board rebuilds (brewmaster-food wall time)"}'>
+      File Task
+    </button>
+  </lf-component>
+
+  <lf-component name="decision" id="f2" title="2. Residual superlinear scaling in rockets-split and stopgap-treasures" recommendation="Drop">
+    <p>
+      Two cleared scenarios still grow faster than linearly across sizes 4/8/16:
+      <code>rockets-split/announce</code> coupled forks grow <code>1,343 → 5,162 → 26,712</code> (89% of the
+      30,000 ceiling), and <code>stopgap-treasures/bargained</code> grows
+      <code>1,176 → 4,360 → 16,488</code> calls / <code>696 → 2,760 → 10,728</code> states (82% of the 20,000
+      ceiling, from O(N) uncached miss depth per bargain branch).
+    </p>
+    <p>
+      <strong>Practical cost/effect:</strong> Both pass size-16 nightly budgets today with exact witnesses;
+      dropping avoids adding deeper solver state-merging complexity unless size-32 stress boards or tighter
+      ceilings are planned. File one bundled Task only if you want proactive headroom now.
+    </p>
+    <button data-lf='{"kind":"work.create","title":"Engine-performance: cut residual superlinear scaling in rockets-split announce and stopgap-treasures bargained"}'>
+      File Task
+    </button>
+  </lf-component>
+
+  <h3>Dropped (no follow-up)</h3>
+  <ul>
+    <li>
+      <code>bench_steps</code> (+0.11% insns, −0.11% cycles) and <code>bench_search</code> (+0.02% insns,
+      −0.17% cycles): flat within measurement noise with identical digests and scores.
+    </li>
+    <li>
+      Sharing <code>Obligation::mana_only</code> into <code>coupled.rs::residual_shortfall</code>:
+      <code>residual_shortfall</code> matches both <code>Pay</code> and <code>Helped</code> in one
+      <code>match</code>, so widening visibility adds indirection without simplifying.
+    </li>
+  </ul>
+
+  <h3>Open Questions</h3>
+  <ol>
+    <li>
+      <strong>1. Brewmaster layer-board cloning (<code>f1</code>):</strong> File the bundled
+      <code>engine-performance</code> follow-up to share/<code>Arc</code> granted abilities in
+      <code>layer_board</code> (recommended), or drop until grant-heavy boards cause timeouts?
+    </li>
+    <li>
+      <strong>2. Residual superlinear headroom (<code>f2</code>):</strong> Drop while size-16 budgets pass
+      with 11–18% headroom (recommended), or file one bundled follow-up for <code>rockets-split</code>
+      (26,712 / 30,000) and <code>stopgap-treasures</code> (16,488 / 20,000)?
+    </li>
+  </ol>
+</section>

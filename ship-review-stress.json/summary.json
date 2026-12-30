@@ -1,0 +1,480 @@
+{
+  "commit": "6ebea813d6e9d5414522e1adbbe68af09280d804",
+  "states": [
+    {
+      "state": "pentad-prisms",
+      "suite": "core",
+      "rows": 6,
+      "digest": "7d761130afbdd27f9e842564da72e21b3ca81eaefe144cfc9428df6a2dfdaba1",
+      "wall_s": 1.3774675410240889,
+      "cpu_s": 1.3567120000000001,
+      "peak_rss_bytes": 64274432,
+      "instructions_retired": 14694324432,
+      "max_ms": 164.383375,
+      "worst_cell": "pentad-prisms[16]/priority/search",
+      "work": {
+        "calls": {
+          "value": 0,
+          "cell": "pentad-prisms[4]/priority/search"
+        },
+        "states": {
+          "value": 0,
+          "cell": "pentad-prisms[4]/priority/search"
+        },
+        "max_plan_calls": {
+          "value": 0,
+          "cell": "pentad-prisms[4]/priority/search"
+        },
+        "boards": {
+          "value": 297,
+          "cell": "pentad-prisms[16]/priority/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "pentad-prisms[4]/priority/search"
+        },
+        "trigger_sources": {
+          "value": 297,
+          "cell": "pentad-prisms[16]/priority/search"
+        },
+        "coupled_forks": {
+          "value": 16872,
+          "cell": "pentad-prisms[16]/priority/search"
+        },
+        "plans": {
+          "value": 24,
+          "cell": "pentad-prisms[4]/priority/search"
+        },
+        "simulations": {
+          "value": 28,
+          "cell": "pentad-prisms[4]/priority/search"
+        },
+        "cap_hits": {
+          "value": 28,
+          "cell": "pentad-prisms[4]/priority/search"
+        }
+      },
+      "failures": []
+    },
+    {
+      "state": "rockets-split",
+      "suite": "elemental_selection",
+      "rows": 12,
+      "digest": "216e36c7af6565a65120736d29c0543846501622e9f74f876df1b4276c0db535",
+      "wall_s": 0.7466366670560092,
+      "cpu_s": 0.7421639999999999,
+      "peak_rss_bytes": 57327616,
+      "instructions_retired": 7111033996,
+      "max_ms": 130.83658300000002,
+      "worst_cell": "rockets-split[16]/announce/search",
+      "work": {
+        "calls": {
+          "value": 0,
+          "cell": "rockets-split[4]/priority/search"
+        },
+        "states": {
+          "value": 0,
+          "cell": "rockets-split[4]/priority/search"
+        },
+        "max_plan_calls": {
+          "value": 0,
+          "cell": "rockets-split[4]/priority/search"
+        },
+        "boards": {
+          "value": 1049,
+          "cell": "rockets-split[16]/announce/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "rockets-split[4]/priority/search"
+        },
+        "trigger_sources": {
+          "value": 1044,
+          "cell": "rockets-split[16]/announce/search"
+        },
+        "coupled_forks": {
+          "value": 26712,
+          "cell": "rockets-split[16]/announce/search"
+        },
+        "plans": {
+          "value": 170,
+          "cell": "rockets-split[16]/announce/search"
+        },
+        "simulations": {
+          "value": 68,
+          "cell": "rockets-split[16]/announce/search"
+        },
+        "cap_hits": {
+          "value": 68,
+          "cell": "rockets-split[16]/announce/search"
+        }
+      },
+      "failures": []
+    },
+    {
+      "state": "shared-taps",
+      "suite": "elemental_selection",
+      "rows": 6,
+      "digest": "f60c3064ba2a31aa5968cfedb655fdd4ff26de3adc7ed0a173f3a0a10b6c3ca4",
+      "wall_s": 1.353290291968733,
+      "cpu_s": 1.336532,
+      "peak_rss_bytes": 61145088,
+      "instructions_retired": 11979287306,
+      "max_ms": 108.405667,
+      "worst_cell": "shared-taps[4]/priority/search",
+      "work": {
+        "calls": {
+          "value": 3072,
+          "cell": "shared-taps[4]/priority/search"
+        },
+        "states": {
+          "value": 1808,
+          "cell": "shared-taps[4]/priority/search"
+        },
+        "max_plan_calls": {
+          "value": 62,
+          "cell": "shared-taps[4]/priority/search"
+        },
+        "boards": {
+          "value": 1682,
+          "cell": "shared-taps[4]/priority/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "shared-taps[4]/priority/search"
+        },
+        "trigger_sources": {
+          "value": 1377,
+          "cell": "shared-taps[4]/priority/search"
+        },
+        "coupled_forks": {
+          "value": 15278,
+          "cell": "shared-taps[4]/priority/search"
+        },
+        "plans": {
+          "value": 87,
+          "cell": "shared-taps[6]/priority/search"
+        },
+        "simulations": {
+          "value": 48,
+          "cell": "shared-taps[4]/priority/search"
+        },
+        "cap_hits": {
+          "value": 48,
+          "cell": "shared-taps[4]/priority/search"
+        }
+      },
+      "failures": []
+    },
+    {
+      "state": "brewmaster-food",
+      "suite": "cube_enlist",
+      "rows": 3,
+      "digest": "dbba93394917664c5e86b36788e2fa8ee5082ce2e6bef153a4fb081c1875c499",
+      "wall_s": 2.0630986660253257,
+      "cpu_s": 2.047853,
+      "peak_rss_bytes": 55033856,
+      "instructions_retired": 26151522621,
+      "max_ms": 600.3936659999999,
+      "worst_cell": "brewmaster-food[16]/priority/search",
+      "work": {
+        "calls": {
+          "value": 0,
+          "cell": "brewmaster-food[4]/priority/search"
+        },
+        "states": {
+          "value": 0,
+          "cell": "brewmaster-food[4]/priority/search"
+        },
+        "max_plan_calls": {
+          "value": 0,
+          "cell": "brewmaster-food[4]/priority/search"
+        },
+        "boards": {
+          "value": 6263,
+          "cell": "brewmaster-food[16]/priority/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "brewmaster-food[4]/priority/search"
+        },
+        "trigger_sources": {
+          "value": 4,
+          "cell": "brewmaster-food[4]/priority/search"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "brewmaster-food[4]/priority/search"
+        },
+        "plans": {
+          "value": 0,
+          "cell": "brewmaster-food[4]/priority/search"
+        },
+        "simulations": {
+          "value": 1092,
+          "cell": "brewmaster-food[16]/priority/search"
+        },
+        "cap_hits": {
+          "value": 1092,
+          "cell": "brewmaster-food[16]/priority/search"
+        }
+      },
+      "failures": []
+    },
+    {
+      "state": "stopgap-treasures",
+      "suite": "woe_instants",
+      "rows": 9,
+      "digest": "f954b694a752912638649107a53f763129d976c437aee50f5a046d437139429e",
+      "wall_s": 0.2024577499832958,
+      "cpu_s": 0.194984,
+      "peak_rss_bytes": 54132736,
+      "instructions_retired": 1919226124,
+      "max_ms": 23.023124999999997,
+      "worst_cell": "stopgap-treasures[16]/bargained/search",
+      "work": {
+        "calls": {
+          "value": 16488,
+          "cell": "stopgap-treasures[16]/bargained/search"
+        },
+        "states": {
+          "value": 10728,
+          "cell": "stopgap-treasures[16]/bargained/search"
+        },
+        "max_plan_calls": {
+          "value": 50,
+          "cell": "stopgap-treasures[16]/priority/search"
+        },
+        "boards": {
+          "value": 495,
+          "cell": "stopgap-treasures[16]/bargained/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "stopgap-treasures[4]/priority/search"
+        },
+        "trigger_sources": {
+          "value": 0,
+          "cell": "stopgap-treasures[4]/priority/search"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "stopgap-treasures[4]/priority/search"
+        },
+        "plans": {
+          "value": 2520,
+          "cell": "stopgap-treasures[16]/bargained/search"
+        },
+        "simulations": {
+          "value": 72,
+          "cell": "stopgap-treasures[16]/bargained/search"
+        },
+        "cap_hits": {
+          "value": 72,
+          "cell": "stopgap-treasures[16]/bargained/search"
+        }
+      },
+      "failures": []
+    }
+  ],
+  "suites": {
+    "core": {
+      "states": 1,
+      "failed": 0,
+      "wall_s": 1.3774675410240889,
+      "max_ms": 164.383375,
+      "worst_cell": "pentad-prisms[16]/priority/search",
+      "work": {
+        "calls": {
+          "value": 0,
+          "cell": "pentad-prisms[4]/priority/search"
+        },
+        "states": {
+          "value": 0,
+          "cell": "pentad-prisms[4]/priority/search"
+        },
+        "max_plan_calls": {
+          "value": 0,
+          "cell": "pentad-prisms[4]/priority/search"
+        },
+        "boards": {
+          "value": 297,
+          "cell": "pentad-prisms[16]/priority/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "pentad-prisms[4]/priority/search"
+        },
+        "trigger_sources": {
+          "value": 297,
+          "cell": "pentad-prisms[16]/priority/search"
+        },
+        "coupled_forks": {
+          "value": 16872,
+          "cell": "pentad-prisms[16]/priority/search"
+        },
+        "plans": {
+          "value": 24,
+          "cell": "pentad-prisms[4]/priority/search"
+        },
+        "simulations": {
+          "value": 28,
+          "cell": "pentad-prisms[4]/priority/search"
+        },
+        "cap_hits": {
+          "value": 28,
+          "cell": "pentad-prisms[4]/priority/search"
+        }
+      }
+    },
+    "cube_enlist": {
+      "states": 1,
+      "failed": 0,
+      "wall_s": 2.0630986660253257,
+      "max_ms": 600.3936659999999,
+      "worst_cell": "brewmaster-food[16]/priority/search",
+      "work": {
+        "calls": {
+          "value": 0,
+          "cell": "brewmaster-food[4]/priority/search"
+        },
+        "states": {
+          "value": 0,
+          "cell": "brewmaster-food[4]/priority/search"
+        },
+        "max_plan_calls": {
+          "value": 0,
+          "cell": "brewmaster-food[4]/priority/search"
+        },
+        "boards": {
+          "value": 6263,
+          "cell": "brewmaster-food[16]/priority/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "brewmaster-food[4]/priority/search"
+        },
+        "trigger_sources": {
+          "value": 4,
+          "cell": "brewmaster-food[4]/priority/search"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "brewmaster-food[4]/priority/search"
+        },
+        "plans": {
+          "value": 0,
+          "cell": "brewmaster-food[4]/priority/search"
+        },
+        "simulations": {
+          "value": 1092,
+          "cell": "brewmaster-food[16]/priority/search"
+        },
+        "cap_hits": {
+          "value": 1092,
+          "cell": "brewmaster-food[16]/priority/search"
+        }
+      }
+    },
+    "elemental_selection": {
+      "states": 2,
+      "failed": 0,
+      "wall_s": 2.0999269590247422,
+      "max_ms": 130.83658300000002,
+      "worst_cell": "rockets-split[16]/announce/search",
+      "work": {
+        "calls": {
+          "value": 3072,
+          "cell": "shared-taps[4]/priority/search"
+        },
+        "states": {
+          "value": 1808,
+          "cell": "shared-taps[4]/priority/search"
+        },
+        "max_plan_calls": {
+          "value": 62,
+          "cell": "shared-taps[4]/priority/search"
+        },
+        "boards": {
+          "value": 1682,
+          "cell": "shared-taps[4]/priority/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "rockets-split[4]/priority/search"
+        },
+        "trigger_sources": {
+          "value": 1377,
+          "cell": "shared-taps[4]/priority/search"
+        },
+        "coupled_forks": {
+          "value": 26712,
+          "cell": "rockets-split[16]/announce/search"
+        },
+        "plans": {
+          "value": 170,
+          "cell": "rockets-split[16]/announce/search"
+        },
+        "simulations": {
+          "value": 68,
+          "cell": "rockets-split[16]/announce/search"
+        },
+        "cap_hits": {
+          "value": 68,
+          "cell": "rockets-split[16]/announce/search"
+        }
+      }
+    },
+    "woe_instants": {
+      "states": 1,
+      "failed": 0,
+      "wall_s": 0.2024577499832958,
+      "max_ms": 23.023124999999997,
+      "worst_cell": "stopgap-treasures[16]/bargained/search",
+      "work": {
+        "calls": {
+          "value": 16488,
+          "cell": "stopgap-treasures[16]/bargained/search"
+        },
+        "states": {
+          "value": 10728,
+          "cell": "stopgap-treasures[16]/bargained/search"
+        },
+        "max_plan_calls": {
+          "value": 50,
+          "cell": "stopgap-treasures[16]/priority/search"
+        },
+        "boards": {
+          "value": 495,
+          "cell": "stopgap-treasures[16]/bargained/search"
+        },
+        "comparisons": {
+          "value": 0,
+          "cell": "stopgap-treasures[4]/priority/search"
+        },
+        "trigger_sources": {
+          "value": 0,
+          "cell": "stopgap-treasures[4]/priority/search"
+        },
+        "coupled_forks": {
+          "value": 0,
+          "cell": "stopgap-treasures[4]/priority/search"
+        },
+        "plans": {
+          "value": 2520,
+          "cell": "stopgap-treasures[16]/bargained/search"
+        },
+        "simulations": {
+          "value": 72,
+          "cell": "stopgap-treasures[16]/bargained/search"
+        },
+        "cap_hits": {
+          "value": 72,
+          "cell": "stopgap-treasures[16]/bargained/search"
+        }
+      }
+    }
+  },
+  "failed_states": 0,
+  "failures": []
+}
