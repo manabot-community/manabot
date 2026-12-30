@@ -4719,6 +4719,102 @@ mod the_enigma_jewel {
         }
         assert_eq!(best, 2, "the draw and its copy");
     }
+
+    /// Locus with two Goblin Bombardments and two Elves, plus Ogres to sacrifice.
+    fn bombardment_locus() -> (Scenario, PermanentId, Vec<usize>) {
+        let mut s = five_color_setup(&[
+            "The Enigma Jewel",
+            "Llanowar Elves",
+            "Island",
+            "Gray Ogre",
+            "Goblin Bombardment",
+        ]);
+        let jewel = s.force_permanent_on_battlefield(0, "The Enigma Jewel");
+        for name in ["Llanowar Elves", "Llanowar Elves", "Goblin Bombardment"] {
+            s.force_permanent_on_battlefield(0, name);
+        }
+        let second = crate::support::game::put_onto_battlefield(&mut s, 0, "Goblin Bombardment");
+        let _ = second;
+        force_lands(&mut s, 0, "Island", 9);
+        s.advance_to_active_step(0, StepKind::Main);
+        craft(&mut s, jewel);
+        let locus = locus(&s).expect("returned");
+        for _ in 0..3 {
+            s.force_permanent_on_battlefield(0, "Gray Ogre");
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let indices = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::ActivateAbility {
+                    permanent,
+                    ability_index,
+                    ..
+                } if *permanent == locus => Some(*ability_index),
+                _ => None,
+            })
+            .collect();
+        (s, locus, indices)
+    }
+
+    /// CR 603.2, 707.10: the copy keeps the original's target, so one
+    /// Bombardment activation deals 1 damage twice to the same player.
+    #[test]
+    fn the_copy_has_the_same_targets_as_the_original() {
+        use crate::support::{inspect::card_of, play::select_card};
+        use managym::state::game_object::{PlayerId, Target};
+        let (s, locus, indices) = bombardment_locus();
+        let mut dealt = 0;
+        for index in indices {
+            let mut fork = s.clone();
+            activate(&mut fork, locus, index);
+            if !fork.choose_target(Target::Player(PlayerId(1))) {
+                continue;
+            }
+            let ogre = fork.battlefield_permanents_named(0, "Gray Ogre")[0];
+            let fodder = card_of(&fork, ogre);
+            select_card(&mut fork, fodder);
+            settle(&mut fork);
+            dealt = dealt.max(20 - fork.game().state.players[1].life);
+        }
+        assert_eq!(dealt, 2, "the ability and its copy");
+    }
+
+    /// CR 602.5b: each instance of an inherited ability is limited
+    /// separately, so two Bombardments give two activations per turn.
+    #[test]
+    fn duplicate_materials_each_get_their_own_once_per_turn_limit() {
+        use crate::support::{inspect::card_of, play::select_card};
+        use managym::state::game_object::{PlayerId, Target};
+        let (mut s, locus, indices) = bombardment_locus();
+        assert_eq!(indices.len(), 2);
+        let offered = |s: &mut Scenario| -> Vec<usize> {
+            s.game_mut().scenario_refresh_priority().unwrap();
+            s.action_space()
+                .actions
+                .iter()
+                .filter_map(|a| match a {
+                    Action::ActivateAbility {
+                        permanent,
+                        ability_index,
+                        ..
+                    } if *permanent == locus => Some(*ability_index),
+                    _ => None,
+                })
+                .collect()
+        };
+        for (n, index) in indices.iter().enumerate() {
+            activate(&mut s, locus, *index);
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+            let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+            let fodder = card_of(&s, ogre);
+            select_card(&mut s, fodder);
+            settle(&mut s);
+            assert_eq!(offered(&mut s).len(), indices.len() - n - 1);
+        }
+    }
 }
 
 mod ruling_witnesses {
