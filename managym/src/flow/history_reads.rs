@@ -268,6 +268,7 @@ object_history_bits! {
     DAMAGE_RECEIVED_AMOUNT = 22,
     DIED_THIS_TURN = 23,
     DAMAGE_SOURCES = 24,
+    SADDLED = 25,
 }
 
 impl HistoryMask {
@@ -488,6 +489,7 @@ mod tests {
             (HistoryMask::DAMAGE_CONTROLLERS, "neo.kumano_faces_kakkazan"),
             (HistoryMask::COMBAT_HITS, "fin.blitzball"),
             (HistoryMask::CREWED, "fin.balthier_and_fran"),
+            (HistoryMask::SADDLED, "otj.calamity_galloping_inferno"),
             (HistoryMask::DAMAGE_RECEIVED_AMOUNT, "woe.tangled_colony"),
             (
                 HistoryMask::GRAVEYARD_ARRIVAL,

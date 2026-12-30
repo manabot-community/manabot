@@ -208,6 +208,10 @@ pub struct CardPredicate {
     /// that crewed the asking Vehicle this turn, as these exact appearances.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub crewed_source_this_turn: bool,
+    /// "that saddled it this turn" (CR 702.171c): the permanent is a creature
+    /// that saddled the asking Mount this turn, as these exact appearances.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub saddled_source_this_turn: bool,
     /// "Equipped" (CR 301.5c): a battlefield permanent with an Equipment
     /// attached to it. Only battlefield permanents carry attachments.
     #[serde(skip_serializing_if = "std::ops::Not::not")]

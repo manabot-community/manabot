@@ -3326,6 +3326,9 @@ fn run(
                 | ("woe-end" | "woe-farsight" | "woe-rowan", "pick" | "order")
                 | ("alpha-library", "result")
                 | ("journey-lands", "pick")
+                | ("otj-jumper", "first" | "second")
+                | ("otj-bonny", "land")
+                | ("otj-akul", "hand")
                 | ("vessel-grants", "granted")
                 | ("kastral-birds", "pick")
                 | (
@@ -3335,6 +3338,7 @@ fn run(
         );
         let split = recipe.state == "relic-charges" && matches!(checkpoint, "colors" | "last");
         let both_layouts = split
+            || recipe.state == "otj-calamity"
             || blb_sorceries::STATES.iter().any(|s| s.name == recipe.state)
             || selection
             || matches!(

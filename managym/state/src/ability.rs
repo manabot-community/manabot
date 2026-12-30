@@ -817,6 +817,9 @@ pub enum TriggerCondition {
     ChosenPlayerLoses,
     /// "When you cycle this card" (CR 702.29c).
     YouCycleThis,
+    /// "When this card becomes plotted" (CR 702.170e): functions from exile,
+    /// and its owner controls the trigger.
+    BecomesPlotted,
     /// Spend the threshold mana on spells during one turn.
     Expend(u32),
     /// "Whenever a player casts a [predicate] spell that targets only this
@@ -11219,6 +11222,7 @@ impl TriggerCondition {
             | Self::YouCastThis
             | Self::ChosenPlayerLoses
             | Self::YouCycleThis
+            | Self::BecomesPlotted
             | Self::Expend(_)
             | Self::SpellTargetsOnlyThis { .. }
             | Self::EntersTheBattlefield { .. }

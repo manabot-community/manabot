@@ -644,6 +644,9 @@ class LegacyPermanentView(ProtocolModel):
     crewed_vehicles: list[UInt32] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
+    saddled_mounts: list[UInt32] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
     chosen_permanents: list[UInt32] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
