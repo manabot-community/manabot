@@ -16,6 +16,48 @@ Task `224df1`: Implement 33 Standard-legal paper cards from *The Lost Caverns of
 
 ---
 
+## Review targets
+
+Concrete, checkable blockers from `card-review` pass 1 (commit `67d5e0fb30`):
+
+1. **Conformance & formatting green**:
+   - Fix `Tecutlan, the Searing Rift` `text_box` in `managym/cards/data/lci.json` (`"using mana produced by Tecutlan,"` instead of `"using mana produced by Tecutlan, the Searing Rift,"`) so `cargo test -p managym --test conformance_tests` passes.
+   - Run `cargo fmt --all` so `cargo fmt --all -- --check` passes (`lci.rs:4641`, `xln.rs:1701`).
+   - Fix the factual typo in `managym/tests/fixtures/scryfall_exceptions.json` for `f92f2858-e524-4d23-b947-d4dff20e7f59` (`"total power of the dying nontoken creatures"` rather than `"greatest power among creatures you control"`).
+2. **Stack-spell `AddSubtypes` (`The Tomb of Aclazotz`, CR 400.7a / XMage `TarriansJournalTest`)**:
+   - Read per-object `Modification::AddSubtypes` from `self.state.effects.on(object)` in `managym/src/flow/statics.rs` (`spell_creature_types`, `added_spell_types`, `live_added_subtypes`, `recorded_predicate_subtypes`, `off_battlefield_matcher`, keeping an O(1) fast path when the object has no effects) so a creature cast via `The Tomb of Aclazotz` is a Vampire on the stack as well as on the battlefield across triggers, targeting, `Observation`, `PolicyInput`, `text_observation`, and Academy.
+   - Add a real witness verifying a non-Vampire creature cast from graveyard via `The Tomb of Aclazotz` (a) triggers a Vampire-spell-cast watcher on the stack (e.g., `Vanquisher's Banner` or `Chronicle of Victory` naming Vampire) and (b) projects `Vampire` in the stack card's observed subtypes, and link ruling `0e3a36be1207` to that witness.
+3. **`The Belligerent` player-scoped until-end-of-turn grant (CR 611.2a)**:
+   - Change `"affected": "This"` to `"affected": {"Players": "You"}` on both `GrantStatic` (`LookAtLibraryTop` and `PlayPermission`) effects in `lci.the_belligerent` (`statics.rs:1085-1190` already supports both on player scope).
+   - Add witnesses proving (a) look-at and play-from-top survive in postcombat main after `The Belligerent` leaves the battlefield, and (b) viewer privacy hides the top card from the opponent.
+4. **`Quintorius Kand` `-6` simultaneous exile & conditional mana (CR 608.2c)**:
+   - Replace `ForEachTarget` in `lci.quintorius_kand`'s `-6` ability with simultaneous `Move { what: Target, to: Exile }`, `AddMana { mana: "{R}", amount: { value: Objects, of: Moved } }`, and `GrantPlay { what: Moved, until: ThisTurn }`. Verify multi-card exile adds `{R}` per card actually exiled and grants play.
+5. **`ActivatesAbility.any_zone` predicate fix & off-battlefield copy witness (CR 602.2)**:
+   - In `managym/src/flow/triggers.rs:5645`, gate only `self.state.permanent_of(*activated).is_some()` on `!*any_zone` so `any_zone: true` still evaluates non-default `source` predicates across all zones.
+   - Add witnesses for `Locus of Enlightenment` copying an off-battlefield activated ability (e.g., Cycling from hand or a graveyard activation), not copying a mana ability (including one costing mana), crafting with 5 materials ("four or more"), and changing the copy's target.
+6. **`The Skullspore Nexus` negative-power clamp & creature-token exclusion (CR 107.1b, 608.2h / XMage `TheSkullsporeNexusTest`)**:
+   - Clamp `CreateToken.base_pt` values with `.max(0)` in `managym/src/flow/resolution.rs:7089` (or clamp negative X in `CreateToken`) per CR 107.1b.
+   - Fix `the_skullspore_nexus_sums_last_known_power_of_dying_nontoken_creatures` to spawn an actual creature token (not `token.food`), and add witnesses for (a) creature exiled from graveyard before trigger resolves still contributing LKI power, and (b) negative total power creating a 0/0 (not negative P/T, observable under a +2/+2 anthem).
+7. **Rulings census green (0 missing) & `out-of-scope` audit**:
+   - Write witnesses and ledger rows for all **17 missing rulings** so `uv run --no-project python scripts/rulings_census.py --set lci --set xln` exits 0 (using existing catalog cards: `Stonecoil Serpent`/`Walking Ballista`, `Adeline, Resplendent Cathar`, `Copy Artifact`, `Cankerbloom`, `Olivia Voldaren`, `Stifle`/`Consign to Memory`, `Maro`, `Chromatic Sphere`, `Act of Treason`, `Caldaia Guardian`).
+   - Replace the **7 misclassified `out-of-scope` rows** with real witnesses: `bc3fa4f7ab17` on `lci.etalis_favor` and `lci.zoetic_glyph` (targeted Aura fizzle — `zoetic_glyph_fizzles_when_its_artifact_is_destroyed_in_response` already exists), `e76519b95ca8` on `lci.the_everflowing_well` (Descend 8 intervening-if upkeep trigger), `52e392f862c2` (`Tecutlan` resolves before spell), `7fe25d84138e` (`The Belligerent` costs & timing), `ab8340d2e233` (`Quintorius Kand` `-6` costs & timing), `ed5fc40b3f08` (`Petrify` blocks keyword activated abilities like Equip/Crew), and `29fd34317fdf` (`The Enigma Jewel` crafts with a keyword-activated-ability card like Equip/Crew/Cycling).
+8. **Remaining external-engine & CR witnesses**:
+   - `The Millennium Calendar`: XMage `test_untap_effect_not_triggering` (untapping outside untap step puts 0 counters) and ordering the untap-step trigger against an upkeep trigger (CR 503.1a).
+   - `Twists and Turns`: departed-explorer LKI witness (CR 701.44c) and noncreature-permanent-exploring negative witness.
+9. **Fresh handoff checks after fixes**:
+   - Rebuild the extension (`scripts/build_managym_extension.py`), re-run `refresh_printings.py` / `refresh_card_fixture.py` if catalog changed, and record passing results + tested commit in `plan.md` for all Rust and Python handoff checks (`cargo fmt --check`, `conformance_tests`, `catalog`, `observability`, `printings::`, `oracle_rulings`, `mechanic_rulings`, `cr_citations`, `state_edit`, `h_l lci::`, `s_z xln::`, `coverage.py --batch`, `rulings_census.py --set lci --set xln`, `judge_qa_census.py check`, `public_api.py check`, `test_check_scryfall.py`, `test_card_coverage_audit.py`, `test_text_observation.py`, `test_input_readings.py`, `test_pinned_pilot.py`).
+
+## Deferred findings
+
+Below-bar notes for `ship-review` / future work (do not block LCI 2):
+
+- **`PaymentCost::Craft` upper bound**: Currently stores `min: u8` only (sufficient for `The Enigma Jewel`'s "four or more"). Future LCI slices with exact-count Craft ("Craft with artifact") can append `#[serde(default, skip_serializing_if = "Option::is_none")] max: Option<u8>` patch-cleanly on `0.4.x`.
+- **Pre-existing `ask_next_may_not_untap` sequential untap (`managym/src/flow/zones.rs:396`)**: Untouched by LCI 2; untaps `MayNotUntap` permanents individually before `untap_all_permanents`, which could split a simultaneous untap-step batch if combined with `The Millennium Calendar`.
+- **`DerivedStatus::Departed::has_activated_ability` (`managym/src/flow/layers.rs:5356`)**: Returns `false` for departed objects (fine for Craft, which only inspects live permanents and graveyard cards); record `has_activated_ability` on `BattlefieldFacts` if a future LKI predicate reads it.
+- **`Song of Stupefaction` CR 701.17b guard**: Enforced in card JSON (`If(CardsInLibrary >= 2, May(MillCards(2)))`) rather than centrally in `Effect::May(MillCards)` for all optional mill cards; consider centralizing if more optional-mill cards are added.
+
+---
+
 ## Shared mechanisms
 
 ### 1. Distinct permanent types count (`ObjectProperty::PermanentTypes`)
