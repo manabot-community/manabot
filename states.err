@@ -1,0 +1,5 @@
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/5e1af6-otj-5-outlaws/managym/src)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/5e1af6-otj-5-outlaws/managym)
+   Compiling managym-test-support v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/5e1af6-otj-5-outlaws/managym/tests/support)
+    Finished `release` profile [optimized] target(s) in 2m 10s
+     Running `managym/target/release/examples/bench_states --sizes 4 --layers observe otj-block-tax`

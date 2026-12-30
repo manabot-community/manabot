@@ -287,3 +287,85 @@ Shared the committed payment path for attack and block taxes. Untaxed declaratio
 - Focused rustfmt and git diff --check passed. Under both native locks, Archangel of Tithes 11, block requirements and state_edit 39, conformance 6, printings 4, catalog 68, observability 123, rules_tests (oracle_rulings, mechanic_rulings, cr_citations) 6 passed. Corrected local shell filter forwarding before running the grouped and unfiltered targets.
 - Rebuilt the checkout extension under the same locks. Scryfall and coverage audit 88, text labels and observed fields 20, input readings 5 passed. Batch report passed with all 28 assigned IDs and no problems.
 - Whole-catalog Oracle census (2026-12-29T22:00:34.236+00:00) passed with zero missing rulings, missing zero-ruling cards or stale rows. Across 6,944 cards, 18,344 tested, 1 ignored, 322 needs and 1,034 out of scope. Judge Q&A passed with zero missing or stale ledger rows. Batch dispositions unchanged from the Pass 3 audit.
+
+## Card perf — mini-heart, 2026-12-29
+
+Compared b747daa1d with the synced merge base 045b36905 (also the Workspace base, after e34cb05d3 superseded the original 6424518b9). Built the base from a local Git archive of managym and content. Both used identical package defaults, sccache and both native locks in plan order with the assigned one-job limit. Ran uninstrumented cargo build --release --manifest-path managym/Cargo.toml --example bench_steps --example bench_search and /usr/bin/time -l on each binary separately. Local wall times are descriptive on a contended Mac. Paired Linux timing belongs to Engine Budget.
+
+All non-timing result fields match including per-decision action counts and full BLAKE3 score digests. Steps ran 512 games, 119452 steps, digest 143573614047661880. Search seeds 1/2/3 ran 40 decisions each, 6400/6912/6464 simulations and digests 315857608085864485 / 4742163620004439216 / 17561986124750677614. No caps. The second search pair reversed run order.
+
+Stress command under the same locks, with each row the median of three and setup excluded
+
+```sh
+cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- --sizes 4,8,16 --layers actions,step,observe,characteristics,hypothesize otj-block-tax otj-block-free otj-tithes otj-calamity otj-akul otj-felidar otj-breeches otj-jumper otj-bonny
+```
+
+The initial Felidar fixture missed resolution. The final run selects the named attacker and waits for the beginning-of-combat trigger. Identical lands collapsed Bonny's choice to four offers, so the final recipe uses distinct lands in both zones. Attack tax keeps six walkers and two sources fixed. Both block boards vary menace attackers and blockers together. The prefix spends all but one paid slot on the tax board. Policy viewer timing requires the optional Python feature and was outside this benchmark build.
+
+| Default workload | Base retired | Branch retired | Change | Base → branch seconds |
+| --- | ---: | ---: | ---: | ---: |
+| steps | 26,328,591,490 | 26,278,031,922 | -0.192% | 2.907539 → 2.925383 |
+| search | 286,094,004,996 | 286,486,893,163 | +0.137% | 36.445 → 38.952 |
+| search2 | 286,118,164,180 | 286,333,867,479 | +0.075% | 36.352 → 38.294 |
+
+Stress digest `deca58fa6d6ff74d598d588d33b283e58008028a9ebae4c8480fa8224d157070`. 381 rows.
+
+| Recipe | Checkpoint | Operation (µs except offers) | 4 | 8 | 16 |
+| --- | --- | --- | ---: | ---: | ---: |
+| otj-calamity | priority | step:activate | 11.67 | 11.12 | 15.83 |
+| otj-calamity | saddle | step:choice | 9.04 | 9.96 | 13.83 |
+| otj-calamity | resolution | step:resolve | 27.25 | 25.88 | 33.37 |
+| otj-calamity | first | step:choice | 33.00 | 32.46 | 40.54 |
+| otj-calamity | first | offers | 4 | 8 | 16 |
+| otj-calamity | first | observe | 15.29 | 17.00 | 18.67 |
+| otj-calamity | second | step:choice | 24.96 | 24.67 | 29.67 |
+| otj-calamity | second | offers | 4 | 8 | 16 |
+| otj-calamity | end | step:choice | 16.50 | 16.17 | 19.33 |
+| otj-calamity | resolution-trigger | step:resolve | 19.38 | 19.42 | 23.96 |
+| otj-tithes | attack | step:attack | 19.08 | 19.29 | 21.71 |
+| otj-tithes | attack | offers | 8 | 8 | 8 |
+| otj-block-tax | block | actions | 3.38 | 7.75 | 22.75 |
+| otj-block-tax | block | step:block | 12.08 | 20.25 | 41.04 |
+| otj-block-tax | block | offers | 7 | 11 | 19 |
+| otj-block-tax | prefix | actions | 2.75 | 5.46 | 14.67 |
+| otj-block-tax | prefix | step:block | 21.21 | 26.50 | 41.38 |
+| otj-block-tax | prefix | offers | 2 | 4 | 4 |
+| otj-block-free | block | actions | 2.88 | 6.96 | 21.83 |
+| otj-block-free | block | step:block | 11.42 | 18.21 | 38.54 |
+| otj-block-free | block | offers | 7 | 11 | 19 |
+| otj-block-free | prefix | actions | 2.62 | 5.04 | 14.58 |
+| otj-block-free | prefix | step:block | 10.46 | 16.08 | 31.67 |
+| otj-block-free | prefix | offers | 7 | 11 | 19 |
+| otj-akul | priority | actions | 4.42 | 5.58 | 8.21 |
+| otj-akul | priority | step:activate | 12.96 | 14.42 | 18.67 |
+| otj-akul | sacrifice | step:choice | 11.21 | 12.83 | 17.67 |
+| otj-akul | sacrifice | offers | 4 | 8 | 16 |
+| otj-akul | hand | step:choice | 18.46 | 20.21 | 25.29 |
+| otj-akul | hand | offers | 5 | 9 | 17 |
+| otj-akul | hand | hypothesize | 648.46 | 970.75 | 1646.12 |
+| otj-felidar | priority | step:activate | 10.67 | 11.62 | 14.21 |
+| otj-felidar | saddle | step:choice | 8.83 | 10.25 | 13.67 |
+| otj-felidar | resolution-trigger | step:resolve | 16.67 | 19.04 | 26.58 |
+| otj-felidar | resolution | step:resolve | 21.79 | 25.88 | 35.54 |
+| otj-breeches | artifact | step:choice | 23.12 | 25.00 | 29.79 |
+| otj-breeches | artifact | offers | 4 | 8 | 16 |
+| otj-breeches | retarget | step:choice | 17.75 | 20.46 | 26.75 |
+| otj-breeches | retarget | offers | 8 | 12 | 20 |
+| otj-jumper | first | step:choice | 29.88 | 29.96 | 29.12 |
+| otj-jumper | first | offers | 5 | 9 | 17 |
+| otj-jumper | first | hypothesize | 1262.46 | 1342.38 | 1501.29 |
+| otj-jumper | second | step:choice | 18.08 | 18.62 | 18.79 |
+| otj-jumper | second | offers | 4 | 8 | 16 |
+| otj-jumper | second | hypothesize | 1298.67 | 1373.83 | 1476.92 |
+| otj-bonny | resolution | step:resolve | 23.58 | 25.42 | 32.50 |
+| otj-bonny | land | step:choice | 23.08 | 23.12 | 31.67 |
+| otj-bonny | land | offers | 10 | 18 | 34 |
+| otj-bonny | land | hypothesize | 708.88 | 934.79 | 1427.17 |
+
+### Route — optimize
+
+Recipes committed in 482063770. No engine edits. Search retired an extra 392,888,167 and 215,703,299 instructions across two matched pairs. Steps improved. The direction repeats but the cause of the small search delta is unproven. Scope engine-measure to branch-only overhead in ordinary search, checking absent-tax declaration calls, empty saddle history in forks and observations, and event dispatch with no plotted card. BoardFeature::BlockTax and empty-history guards already exist. Check those paths by attribution before changing them.
+
+Taxed blocker offers grew 3.38 → 7.75 → 22.75 µs for 7/11/19 options. The corresponding control grew 2.88 → 6.96 → 21.83. With one slot left the taxed prefix still grew 2.75 → 5.46 → 14.67 µs for only 2/4/4 offers. Measure whether block_budget can avoid probing every affordable additional blocker and whether the residual budget can reject unaffordable new menace groups before building the full matching problem. Inspect the repeated Vec::contains in declared_blocker_count on long prefixes. Keep full payable choices, a blocker paying for itself, count each blocker only once, and preserve partially filled groups and decline semantics. No cost was isolated to a CR type. Keep separate attack and block obligations and distinct crew and saddle histories. No compact encoding trade proposed.
+
+The first-offer allocation probe (--allocations --layers actions,step:block,step:resolve before adding the prefix checkpoint) found identical taxed and untaxed action allocations, 41/77/153 calls and 2349/5945/17169 bytes. The shared wide-board matching growth is filed separately as Engine-performance 228b2c, unstarted locally. Linear sync retry failed because the team is claimed by loopflowstudio/manabot instead of manabot-community/manabot. No repository marker changed. Remaining planned boards showed no comparable superlinear signal. Full local rows are in .lf/scratch/full.jsonl and alloc.jsonl.

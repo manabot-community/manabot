@@ -1,0 +1,57 @@
+| steps | 26,328,591,490 | 26,278,031,922 | -0.192% | 2.907539 → 2.925383 |
+| search | 286,094,004,996 | 286,486,893,163 | +0.137% | 36.445 → 38.952 |
+| search2 | 286,118,164,180 | 286,333,867,479 | +0.075% | 36.352 → 38.294 |
+
+Stress digest `deca58fa6d6ff74d598d588d33b283e58008028a9ebae4c8480fa8224d157070`. 381 rows.
+
+| Recipe | Checkpoint | Operation (µs except offers) | 4 | 8 | 16 |
+| --- | --- | --- | ---: | ---: | ---: |
+| otj-calamity | priority | step:activate | 11.67 | 11.12 | 15.83 |
+| otj-calamity | saddle | step:choice | 9.04 | 9.96 | 13.83 |
+| otj-calamity | resolution | step:resolve | 27.25 | 25.88 | 33.37 |
+| otj-calamity | first | step:choice | 33.00 | 32.46 | 40.54 |
+| otj-calamity | first | offers | 4 | 8 | 16 |
+| otj-calamity | first | observe | 15.29 | 17.00 | 18.67 |
+| otj-calamity | second | step:choice | 24.96 | 24.67 | 29.67 |
+| otj-calamity | second | offers | 4 | 8 | 16 |
+| otj-calamity | end | step:choice | 16.50 | 16.17 | 19.33 |
+| otj-calamity | resolution-trigger | step:resolve | 19.38 | 19.42 | 23.96 |
+| otj-tithes | attack | step:attack | 19.08 | 19.29 | 21.71 |
+| otj-tithes | attack | offers | 8 | 8 | 8 |
+| otj-block-tax | block | actions | 3.38 | 7.75 | 22.75 |
+| otj-block-tax | block | step:block | 12.08 | 20.25 | 41.04 |
+| otj-block-tax | block | offers | 7 | 11 | 19 |
+| otj-block-tax | prefix | actions | 2.75 | 5.46 | 14.67 |
+| otj-block-tax | prefix | step:block | 21.21 | 26.50 | 41.38 |
+| otj-block-tax | prefix | offers | 2 | 4 | 4 |
+| otj-block-free | block | actions | 2.88 | 6.96 | 21.83 |
+| otj-block-free | block | step:block | 11.42 | 18.21 | 38.54 |
+| otj-block-free | block | offers | 7 | 11 | 19 |
+| otj-block-free | prefix | actions | 2.62 | 5.04 | 14.58 |
+| otj-block-free | prefix | step:block | 10.46 | 16.08 | 31.67 |
+| otj-block-free | prefix | offers | 7 | 11 | 19 |
+| otj-akul | priority | actions | 4.42 | 5.58 | 8.21 |
+| otj-akul | priority | step:activate | 12.96 | 14.42 | 18.67 |
+| otj-akul | sacrifice | step:choice | 11.21 | 12.83 | 17.67 |
+| otj-akul | sacrifice | offers | 4 | 8 | 16 |
+| otj-akul | hand | step:choice | 18.46 | 20.21 | 25.29 |
+| otj-akul | hand | offers | 5 | 9 | 17 |
+| otj-akul | hand | hypothesize | 648.46 | 970.75 | 1646.12 |
+| otj-felidar | priority | step:activate | 10.67 | 11.62 | 14.21 |
+| otj-felidar | saddle | step:choice | 8.83 | 10.25 | 13.67 |
+| otj-felidar | resolution-trigger | step:resolve | 16.67 | 19.04 | 26.58 |
+| otj-felidar | resolution | step:resolve | 21.79 | 25.88 | 35.54 |
+| otj-breeches | artifact | step:choice | 23.12 | 25.00 | 29.79 |
+| otj-breeches | artifact | offers | 4 | 8 | 16 |
+| otj-breeches | retarget | step:choice | 17.75 | 20.46 | 26.75 |
+| otj-breeches | retarget | offers | 8 | 12 | 20 |
+| otj-jumper | first | step:choice | 29.88 | 29.96 | 29.12 |
+| otj-jumper | first | offers | 5 | 9 | 17 |
+| otj-jumper | first | hypothesize | 1262.46 | 1342.38 | 1501.29 |
+| otj-jumper | second | step:choice | 18.08 | 18.62 | 18.79 |
+| otj-jumper | second | offers | 4 | 8 | 16 |
+| otj-jumper | second | hypothesize | 1298.67 | 1373.83 | 1476.92 |
+| otj-bonny | resolution | step:resolve | 23.58 | 25.42 | 32.50 |
+| otj-bonny | land | step:choice | 23.08 | 23.12 | 31.67 |
+| otj-bonny | land | offers | 10 | 18 | 34 |
+| otj-bonny | land | hypothesize | 708.88 | 934.79 | 1427.17 |
