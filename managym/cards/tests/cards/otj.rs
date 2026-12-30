@@ -12724,3 +12724,152 @@ fn visage_bandit_copies_printed_values_but_not_counters() {
     assert_eq!(power_toughness(&s, giant), (5, 5));
     assert_eq!(counters_of(&s, copy, CounterKind::PlusOnePlusOne), 0);
 }
+
+// ---------------------------------------------------------------------------
+// Part 5, rulings batch: Taii, Gitrog, Visage Bandit, Wrangler, Lockpicker
+// ---------------------------------------------------------------------------
+
+/// Ruling 3f3efd2e1828: damage already marked on the creature is ignored; only
+/// the single noncombat damage event is compared with toughness.
+#[test]
+fn taii_wakeen_ignores_damage_already_marked_on_the_creature() {
+    let mut s = five_color_setup(&["Taii Wakeen, Perfect Shot", "Hill Giant", "Shock"]);
+    s.force_permanent_on_battlefield(0, "Taii Wakeen, Perfect Shot");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.game_mut().state.permanents[giant]
+        .as_mut()
+        .unwrap()
+        .damage = 1;
+    cast(&mut s, "Shock");
+    let before = hand(&s, 0).len();
+    target(&mut s, &[Target::Permanent(giant)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        hand(&s, 0).len(),
+        before,
+        "2 damage on a 3-toughness creature is not equal, whatever is marked"
+    );
+}
+
+/// Ruling c951ab6b02ca: when every point is prevented, Taii's effect no longer
+/// applies, so nothing is drawn for the zero damage dealt.
+#[test]
+fn taii_wakeen_does_not_draw_when_all_damage_is_prevented() {
+    let mut s = five_color_setup(&["Taii Wakeen, Perfect Shot", "Gray Ogre", "Shock", "Bandage"]);
+    s.force_permanent_on_battlefield(0, "Taii Wakeen, Perfect Shot");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "W");
+    cast(&mut s, "Bandage");
+    target(&mut s, &[Target::Permanent(ogre)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Shock");
+    let before = hand(&s, 0).len();
+    target(&mut s, &[Target::Permanent(ogre)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}
+
+/// Ruling ae0a4ce0fc06: Gitrog puts lands onto the battlefield without using
+/// the turn's land drop.
+#[test]
+fn the_gitrog_ravenous_ride_lands_do_not_use_the_land_drop() {
+    let mut s = five_color_unfunded_setup(&["The Gitrog, Ravenous Ride", "Hill Giant", "Forest"]);
+    let gitrog = s.force_permanent_on_battlefield(0, "The Gitrog, Ravenous Ride");
+    clear_summoning_sickness(&mut s, gitrog);
+    let rider = s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_hand(&mut s, 0);
+    force_new_card_in_hand(&mut s, 0, "Forest");
+    saddle_burrowfiend(&mut s, gitrog, rider);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, gitrog);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    drive_gitrog_trigger(&mut s, true);
+    assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 1);
+    assert_eq!(s.game().state.turn.lands_played, 0);
+}
+
+/// Ruling bc332ef4a592: copying a token copies the characteristics its
+/// creating effect stated.
+#[test]
+fn visage_bandit_copies_a_token_as_its_creating_effect_stated() {
+    let mut s = five_color_setup(&["Visage Bandit", "Wanted Griffin"]);
+    let griffin = s.force_permanent_on_battlefield(0, "Wanted Griffin");
+    let card = card_of(&s, griffin);
+    crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle_answering_may(&mut s, true);
+    let token = s.battlefield_permanents_named(0, MERCENARY)[0];
+    s.set_player_mana_pool(0, "3U");
+    cast(&mut s, "Visage Bandit");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(token)));
+    settle(&mut s);
+    let copies = s.battlefield_permanents_named(0, MERCENARY);
+    assert_eq!(copies.len(), 2, "Visage Bandit entered as the Mercenary");
+    let copy = *copies.iter().find(|id| **id != token).unwrap();
+    assert_eq!(power_toughness(&s, copy), power_toughness(&s, token));
+    assert!(s.game().characteristics(copy).has_subtype("Rogue"));
+}
+
+/// Ruling c4ca6847024c: copying a copy yields what that creature copied.
+#[test]
+fn visage_bandit_copying_a_copy_enters_as_what_it_copied() {
+    let mut s = five_color_setup(&["Visage Bandit", "Visage Bandit", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    for target_id in [giant, giant] {
+        s.set_player_mana_pool(0, "3U");
+        cast(&mut s, "Visage Bandit");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        let copy_of_copy = s
+            .battlefield_permanents_named(0, "Hill Giant")
+            .into_iter()
+            .find(|id| *id != giant)
+            .unwrap_or(target_id);
+        assert!(s.choose_target(Target::Permanent(copy_of_copy)));
+        settle(&mut s);
+    }
+    let giants = s.battlefield_permanents_named(0, "Hill Giant");
+    assert_eq!(giants.len(), 3);
+    assert!(giants.iter().all(|id| power_toughness(&s, *id) == (3, 3)));
+}
+
+/// Ruling 5e232430ef7d: the end-step trigger rechecks on resolution; a spell
+/// cast from hand while it is on the stack turns it off.
+#[test]
+fn wrangler_of_the_damned_rechecks_for_a_hand_spell_on_resolution() {
+    let mut s = five_color_unfunded_setup(&["Wrangler of the Damned", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Wrangler of the Damned");
+    let bolt = in_hand(&mut s, 0, "Lightning Bolt");
+    s.advance_to_active_step(0, StepKind::End);
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Spirit Token").is_empty());
+}
+
+/// Ruling 2ffc7f40ff99: the flashback cast of an X spell still announces X.
+#[test]
+fn slickshot_lockpicker_flashback_of_an_x_spell_announces_x() {
+    let mut s = five_color_setup(&["Slickshot Lockpicker", "Crackle with Power"]);
+    let crackle = plant_in_graveyard(&mut s, 0, "Crackle with Power");
+    enter_until_target(&mut s, "Slickshot Lockpicker");
+    target(&mut s, &[Target::GraveyardCard(crackle)]);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "RRRRRR");
+    cast_card(&mut s, crackle);
+    crate::support::play::choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(1), 15);
+    assert_eq!(zone_of(&s, crackle), Some(ZoneType::Exile));
+}
