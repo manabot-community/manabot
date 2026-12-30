@@ -3114,6 +3114,7 @@ impl ActivatedAbilityDefinition {
                     cost,
                     PaymentCost::ExileFromGraveyardSymbols { .. }
                         | PaymentCost::ExileFromGraveyardCardTypes { .. }
+                        | PaymentCost::Craft { .. }
                         | PaymentCost::CollectEvidence(_)
                         | PaymentCost::CollectEvidenceLinked(_)
                         | PaymentCost::CollectEvidenceValue(_)

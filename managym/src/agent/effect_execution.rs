@@ -2039,6 +2039,7 @@ pub(crate) fn contribution_phrase(
         Toward::Convoke => " to convoke",
         Toward::Improvise => " to improvise",
         Toward::Teamwork => " to teamwork",
+        Toward::Craft => " to craft",
         Toward::Delve => " to delve",
         Toward::Bargain => " to bargain",
         Toward::Casualty => " for casualty",

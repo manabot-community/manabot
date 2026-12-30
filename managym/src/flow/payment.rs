@@ -271,6 +271,16 @@ pub enum CostComponent {
         min_types: u8,
         types: CardTypeSet,
     },
+    /// Craft's materials (CR 702.167a): `chosen` so far of at least `min`
+    /// other permanents you control or cards in your graveyard matching
+    /// `predicate`, chosen one at a time. Each choice is reserved on the
+    /// receipt; permanents and cards are exiled together with the other
+    /// chosen costs.
+    Craft {
+        predicate: CardPredicate,
+        min: u8,
+        chosen: u8,
+    },
     /// The mana still owed, and how its payer may pay part of it without
     /// mana. Each such payment is a contribution and reduces `cost`.
     Mana {
@@ -378,6 +388,9 @@ impl CostComponent {
             } => (types.len() >= usize::from(*min_types))
                 .then_some(())
                 .ok_or("more card types are owed"),
+            Self::Craft { min, chosen, .. } => (chosen >= min)
+                .then_some(())
+                .ok_or("more craft materials are owed"),
             Self::CollectEvidence {
                 min_value, value, ..
             } => (value >= min_value)
@@ -408,6 +421,7 @@ impl CostComponent {
             Self::ExileFromGraveyard { .. }
                 | Self::ExileFromGraveyardSymbols { .. }
                 | Self::ExileFromGraveyardCardTypes { .. }
+                | Self::Craft { .. }
                 | Self::CollectEvidence { .. }
         ) || self.is_tapped_return()
     }
@@ -473,6 +487,7 @@ impl CostComponent {
             Self::ExileFromGraveyardCardTypes { min_types, .. } => {
                 format!("Exile cards from your graveyard with {min_types} card types")
             }
+            Self::Craft { min, .. } => format!("Exile {min} or more craft materials"),
             Self::CollectEvidence { min_value, .. } => format!("Collect evidence {min_value}"),
             _ => "Pay cost".into(),
         }
@@ -643,6 +658,11 @@ impl CostComponent {
                 predicate: predicate.clone(),
                 min_types: *min_types,
                 types: CardTypeSet::default(),
+            }],
+            PaymentCost::Craft { predicate, min } => vec![Self::Craft {
+                predicate: predicate.clone(),
+                min: *min,
+                chosen: 0,
             }],
             PaymentCost::CollectEvidence(min_value) => vec![Self::CollectEvidence {
                 min_value: *min_value,
@@ -2029,6 +2049,24 @@ impl Game {
                 .graveyard_exile_matches(player, source, None, predicate)
                 .filter(unreserved_graveyard_cards(receipt))
                 .collect(),
+            CostComponent::Craft { predicate, .. } => {
+                let chosen: SmallVec<[ObjectId; 8]> = receipt
+                    .contributions()
+                    .iter()
+                    .filter(|paid| paid.how == How::Exiled && paid.toward == Toward::Craft)
+                    .map(|paid| paid.object)
+                    .collect();
+                let mut cards: Vec<ObjectId> = self
+                    .cost_candidates(player, How::Exiled, predicate, Asker::Frame(frame))
+                    .filter_map(|id| self.permanent_object(id))
+                    .filter(|&object| Some(object) != source && !chosen.contains(&object))
+                    .collect();
+                cards.extend(
+                    self.graveyard_exile_matches(player, source, None, predicate)
+                        .filter(unreserved_graveyard_cards(receipt)),
+                );
+                cards
+            }
             CostComponent::CollectEvidence { .. } => {
                 let mut cards =
                     Vec::with_capacity(self.state.zones.size(ZoneType::Graveyard, player));
@@ -2567,6 +2605,9 @@ impl Game {
                     among.extend(self.state[object].types.types);
                 }
                 among.len() >= usize::from(*min_types)
+            }
+            CostComponent::Craft { min, chosen, .. } => {
+                objects().len() >= usize::from(min.saturating_sub(*chosen))
             }
             CostComponent::ExileFromHand { remaining, .. } => {
                 objects().len() >= usize::from(*remaining)
@@ -3494,6 +3535,9 @@ impl Game {
             CostComponent::ExileFromGraveyardSymbols { predicate, .. }
             | CostComponent::ExileFromGraveyardCardTypes { predicate, .. } => (predicate, 0),
             CostComponent::CollectEvidence { .. } => (&any, 0),
+            craft @ CostComponent::Craft { .. } => {
+                return self.announced_cost_objects(player, payment, craft);
+            }
             _ => return Vec::new(),
         };
         self.graveyard_choices(
@@ -4647,6 +4691,18 @@ impl Game {
                     types,
                 };
             }
+            CostComponent::Craft {
+                predicate,
+                min,
+                chosen,
+            } => {
+                reserve_exile(&mut payment, Toward::Craft)?;
+                payment.owed[0] = CostComponent::Craft {
+                    predicate,
+                    min,
+                    chosen: chosen.saturating_add(1),
+                };
+            }
             CostComponent::CollectEvidence {
                 min_value,
                 value,
@@ -5056,7 +5112,10 @@ impl Game {
         events.extend(self.blight_counter_events(player, &payment.receipt));
         for paid in payment.receipt.contributions() {
             if paid.how != How::Exiled
-                || !matches!(paid.toward, Toward::Printed | Toward::LinkedExile)
+                || !matches!(
+                    paid.toward,
+                    Toward::Printed | Toward::LinkedExile | Toward::Craft
+                )
             {
                 continue;
             }
@@ -5370,6 +5429,8 @@ impl Game {
         evidence: &[Vec<ObjectId>],
     ) -> Result<Vec<ProposedEvent>, AgentError> {
         reserved_graveyard_exiles(receipt)
+            // Permanents chosen for exile leave with `chosen_card_events`.
+            .filter(|&object| self.state.permanent_of(object).is_none())
             .filter(|object| !evidence.iter().any(|batch| batch.contains(object)))
             // A named exile already off the battlefield or out of a zone
             // was exiled by its own cost; only graveyard cards wait here.
@@ -5965,6 +6026,7 @@ fn reserved_graveyard_exiles(receipt: &PaymentReceipt) -> impl Iterator<Item = O
                         | Toward::Forage
                         | Toward::Delve
                         | Toward::LinkedGraveyardExile
+                        | Toward::Craft
                 )
         })
         .map(|paid| paid.object)

@@ -831,7 +831,8 @@ impl Game {
                     ),
                     CostComponent::ExileFromGraveyardSymbols { .. }
                     | CostComponent::CollectEvidence { .. }
-                    | CostComponent::ExileFromGraveyardCardTypes { .. } => {
+                    | CostComponent::ExileFromGraveyardCardTypes { .. }
+                    | CostComponent::Craft { .. } => {
                         Some("Finish exiling cards".into())
                     }
                     _ => None,
@@ -937,6 +938,7 @@ impl Game {
                     CostComponent::ExileFromGraveyard { .. }
                     | CostComponent::ExileFromGraveyardSymbols { .. }
                     | CostComponent::CollectEvidence { .. }
+                    | CostComponent::Craft { .. }
                     | CostComponent::ExileFromGraveyardCardTypes { .. } => {
                         Some(format!("Exile {name} to pay"))
                     }
@@ -1001,6 +1003,7 @@ impl Game {
                             | CostComponent::ExileFromGraveyard { .. }
                             | CostComponent::ExileFromGraveyardSymbols { .. }
                             | CostComponent::CollectEvidence { .. }
+                            | CostComponent::Craft { .. }
                             | CostComponent::ExileFromGraveyardCardTypes { .. },
                         ) => Some(format!("Exile {name} to pay")),
                         Some(CostComponent::Behold { exile, .. }) => {
@@ -3106,6 +3109,7 @@ impl Game {
             ),
             component @ (CostComponent::ExileFromGraveyardSymbols { .. }
             | CostComponent::CollectEvidence { .. }
+            | CostComponent::Craft { .. }
             | CostComponent::ExileFromGraveyardCardTypes { .. }) => {
                 let mut actions = select(self.graveyard_exile_objects(player, payment));
                 if component.check_graveyard_threshold().is_ok() {

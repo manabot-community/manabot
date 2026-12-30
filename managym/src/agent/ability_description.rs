@@ -4077,6 +4077,10 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
             "any number of {} exiled from your graveyard with {min_types} or more card types among them",
             predicate_description(predicate, "cards"),
         ),
+        PaymentCost::Craft { predicate, min } => format!(
+            "craft with {min} or more {}",
+            predicate_description(predicate, "cards"),
+        ),
         // Read after "pays" and "You may pay": the amount only.
         PaymentCost::Discard => "a discarded card".into(),
         PaymentCost::DiscardAtRandom => "a card discarded at random".into(),
@@ -4361,6 +4365,10 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
             min_types,
         } => format!(
             "Exile any number of {} from your graveyard with {min_types} or more card types among them",
+            predicate_description(predicate, "cards"),
+        ),
+        PaymentCost::Craft { predicate, min } => format!(
+            "Craft with {min} or more {}",
             predicate_description(predicate, "cards"),
         ),
         PaymentCost::Behold {
@@ -6930,6 +6938,7 @@ pub(crate) fn toward_words(toward: Toward) -> &'static str {
         Toward::Station => "station",
         Toward::GraveyardExile => "graveyard exile",
         Toward::Teamwork => "teamwork",
+        Toward::Craft => "craft",
         Toward::LinkedExile => "linked exile",
         Toward::LinkedGraveyardExile => "linked graveyard exile",
         Toward::Casualty => "casualty",

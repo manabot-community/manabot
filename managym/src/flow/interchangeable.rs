@@ -1570,6 +1570,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             | CostComponent::ExileFromGraveyardSymbols { .. }
             | CostComponent::CollectEvidence { .. }
             | CostComponent::ExileFromGraveyardCardTypes { .. }
+            | CostComponent::Craft { .. }
             | CostComponent::Reveal(_)
             | CostComponent::Life(_)
             | CostComponent::LifeForMana(_)

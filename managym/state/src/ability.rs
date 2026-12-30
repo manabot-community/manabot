@@ -4095,6 +4095,14 @@ pub enum PaymentCost {
         predicate: CardPredicate,
         min_types: u8,
     },
+    /// Craft (CR 702.167a): exile this permanent and `min` or more other
+    /// permanents you control or cards in your graveyard matching
+    /// `predicate`, chosen one at a time as the cost is paid; all are exiled
+    /// together.
+    Craft {
+        predicate: CardPredicate,
+        min: u8,
+    },
     /// CR 608.2g, 202.1: pay the named object’s mana cost, reduced by
     /// up to this much generic mana. Read the cost during resolution.
     ObjectManaCost {
@@ -4188,6 +4196,7 @@ impl PaymentCost {
             | Self::ExileFromGraveyard { .. }
             | Self::ExileFromGraveyardSymbols { .. }
             | Self::ExileFromGraveyardCardTypes { .. }
+            | Self::Craft { .. }
             | Self::CollectEvidence(_)
             | Self::CollectEvidenceValue(_)
             | Self::CollectEvidenceX
@@ -4367,6 +4376,7 @@ impl PaymentCost {
             | Self::ExileFromGraveyard { .. }
             | Self::ExileFromGraveyardSymbols { .. }
             | Self::ExileFromGraveyardCardTypes { .. }
+            | Self::Craft { .. }
             | Self::CollectEvidence(_)
             | Self::CollectEvidenceValue(_)
             | Self::CollectEvidenceX
@@ -8106,6 +8116,7 @@ impl PaymentCost {
             | Self::SacrificePower { .. }
             | Self::ExileFromGraveyardSymbols { .. }
             | Self::ExileFromGraveyardCardTypes { .. }
+            | Self::Craft { .. }
             | Self::CollectEvidence(_)
             | Self::CollectEvidenceX
             | Self::CollectEvidenceLinked(_) => ContextMask::NONE,
@@ -8158,6 +8169,7 @@ impl PaymentCost {
             | Self::ExileFromGraveyard { .. }
             | Self::ExileFromGraveyardSymbols { .. }
             | Self::ExileFromGraveyardCardTypes { .. }
+            | Self::Craft { .. }
             | Self::CollectEvidence(_)
             | Self::CollectEvidenceValue(_)
             | Self::CollectEvidenceX

@@ -572,7 +572,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, Toward;
         Printed, Waterbend, Crew, Alternative, Convoke, Improvise, Delve, Bargain,
         Forage, Saddle, Station, GraveyardExile, Teamwork, LinkedExile, Casualty, Conspire,
-        Harmonize, BeamMeUp, Ninjutsu, Emerge, HandExile, LinkedGraveyardExile,
+        Harmonize, BeamMeUp, Ninjutsu, Emerge, HandExile, LinkedGraveyardExile, Craft,
     );
     register_rules(
         out,
@@ -874,6 +874,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
         CollectEvidence { min_value: 6, value: 2, linked: false },
         ExileFromGraveyardCardTypes { predicate: creature(), min_types: 4, types: Default::default() },
+        Craft { predicate: creature(), min: 1, chosen: 1 },
         Mana { cost: ManaCost::parse("{1}"), help },
         RemoveCounters {
             from: this.clone(),
@@ -942,6 +943,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         CollectEvidenceValue(Box::new(EffectValue::Fixed(1))),
         CollectEvidenceX,
         ExileFromGraveyardCardTypes { predicate: creature(), min_types: 4 },
+        Craft { predicate: creature(), min: 1 },
         GenericMana(Box::new(EffectValue::Fixed(1))),
     );
     register_rules(

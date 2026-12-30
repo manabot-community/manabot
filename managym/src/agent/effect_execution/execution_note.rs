@@ -688,6 +688,15 @@ impl ExecutionNote for CostComponent {
                 types.len(),
                 predicate.note()
             ),
+            Self::Craft {
+                predicate,
+                min,
+                chosen,
+            } => format!(
+                "exile {min} or more other permanents you control or cards in your graveyard \
+                 ({chosen} so far): {}",
+                predicate.note()
+            ),
             Self::Mana { cost, help } => {
                 let Help {
                     waterbend,
