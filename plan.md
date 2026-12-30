@@ -20,6 +20,8 @@ Task `224df1`: Implement 33 Standard-legal paper cards from *The Lost Caverns of
 
 Pass 35 (commits after `67d5e0fb30`, through `rustfmt`) DONE: (1) conformance/fmt/Skullspore reason; (2) per-object `AddSubtypes` read on the stack (`statics.rs` `has_off_battlefield_creature_types`/`added_spell_types`/`added_creature_types`) + Tomb Vampire-on-stack witness, ruling `0e3a36be1207` relinked; (3) The Belligerent `{"Players":"You"}` + outlasts/privacy witness; (4) Quintorius `-6` simultaneous `Targets` Move + `AddMana` per exiled + both playable; (5a) `any_zone` source-predicate fix in `triggers.rs`; (6) `CreateToken.base_pt` `.max(0)`, creature-token + negative-power witnesses. h_l `lci::` 217 ok, observability 123 ok.
 
+Pass 36 DONE (commit below): 3 of 17 missing rulings witnessed (Enigma Jewel copy-resolves-first `f2e61d68869d`, own-mana craft `e9d1735e43aa`, Belligerent `d0f3b4228c63`); 14 remain in item 7 (drop those three hashes from its list). Tests ran: h_l the_enigma_jewel, the_belligerent.
+
 Remaining blockers for the next pass:
 
 5b. Locus of Enlightenment witnesses: copies off-battlefield activated ability (Cycling from hand / graveyard activation), does not copy a mana ability (incl. one costing mana), Craft with 5 materials ("four or more"), changed copy target.
