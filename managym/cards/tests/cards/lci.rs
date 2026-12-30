@@ -4860,7 +4860,7 @@ mod ruling_witnesses {
         assert_eq!(counters_of(&s, shadows, CounterKind::Dread), 2);
     }
 
-    /// CR 712.18: transforming keeps the permanent, so its dread counters stay.
+    /// CR 701.28a: transforming keeps the permanent, so its dread counters stay.
     #[test]
     fn grasping_shadows_keeps_its_dread_counters_as_it_transforms() {
         let mut s = five_color_setup(&["Grasping Shadows", "Gray Ogre"]);
@@ -4911,7 +4911,7 @@ mod ruling_witnesses {
         assert_eq!(zone_of(&s, now(&s, chimil)), Some(ZoneType::Graveyard));
     }
 
-    /// CR 701.13b: with fewer than two cards in the library the mill cannot be chosen.
+    /// CR 701.17b: with fewer than two cards in the library the mill cannot be chosen.
     #[test]
     fn song_of_stupefaction_cannot_mill_with_one_card_in_library() {
         use crate::support::{
