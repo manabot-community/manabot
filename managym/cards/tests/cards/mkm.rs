@@ -16045,7 +16045,7 @@ mod yarus_and_vannifar {
     };
 
     /// Cloak the top library card named `name` for seat 0 (CR 701.58a).
-    fn cloak(s: &mut Scenario, name: &str) -> (ObjectId, PermanentId) {
+    pub(super) fn cloak(s: &mut Scenario, name: &str) -> (ObjectId, PermanentId) {
         let card = crate::support::inspect::library_card(s, 0, name);
         let object = s.game_mut().cloak(card, PlayerId(0));
         let id = s.game().state.permanent_of(object).expect("cloaked");
@@ -16350,5 +16350,124 @@ mod crocodelf_and_maverick_witnesses {
                 Some(ZoneType::Exile)
             );
         }
+    }
+}
+
+mod gossip_and_yarus_witnesses {
+    use super::board;
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, move_to_hand},
+        inspect::{now, tapped},
+        play::{attack_with_group, cast_card, choose, pay_rest, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            player::ManaPayment,
+            zone::ZoneType,
+        },
+    };
+
+    /// CR 701.40c, 708.2 and ruling e4476042d40b: a cloaked creature card
+    /// still turns up for its mana cost after Swift Reconfiguration made it a
+    /// noncreature Vehicle, but Tin Street Gossip's mana only turns up
+    /// creatures, so it cannot help pay (CR 106.6).
+    #[test]
+    fn tin_street_gossip_mana_cannot_turn_up_a_creature_card_made_a_vehicle() {
+        let mut s = five_color_unfunded_setup(&[
+            "Tin Street Gossip",
+            "Hill Giant",
+            "Swift Reconfiguration",
+        ]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let (object, id) = super::yarus_and_vannifar::cloak(&mut s, "Hill Giant");
+        let aura = move_to_hand(&mut s, "Swift Reconfiguration");
+        s.set_player_mana_pool(0, "W");
+        cast_card(&mut s, aura);
+        assert!(s.choose_target(Target::Permanent(id)));
+        settle(&mut s);
+        assert!(!s.game().characteristics(id).types.is_creature());
+        let gossip = s.force_permanent_on_battlefield(0, "Tin Street Gossip");
+        clear_summoning_sickness(&mut s, gossip);
+        let mut lands: Vec<_> = (0..3)
+            .map(|_| s.force_permanent_on_battlefield(0, "Mountain"))
+            .collect();
+        s.allow_priority_floats();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let turn_up =
+            |a: &Action| matches!(a, Action::TurnFaceUp { object: o, .. } if *o == object);
+        assert!(
+            !s.action_space().actions.iter().any(turn_up),
+            "Gossip mana plus three lands cannot pay {{3}}{{R}} for a Vehicle"
+        );
+        lands.push(s.force_permanent_on_battlefield(0, "Mountain"));
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(&mut s, turn_up);
+        pay_rest(&mut s);
+        assert!(lands.iter().all(|&land| tapped(&s, land)));
+        assert!(!s.game().state[object].is_face_down());
+    }
+
+    /// Yarus triggers for a face-down creature its controller stole, and
+    /// the card returns under its owner's control (CR 110.2, 400.3).
+    #[test]
+    fn yarus_returns_a_stolen_face_down_creature_to_its_owner() {
+        let mut s = board(&[
+            "Yarus, Roar of the Old Gods",
+            "Hill Giant",
+            "Act of Treason",
+            "Lightning Bolt",
+        ]);
+        s.force_permanent_on_battlefield(0, "Yarus, Roar of the Old Gods");
+        let card = crate::support::inspect::library_card(&s, 1, "Hill Giant");
+        let object = s.game_mut().manifest(card, PlayerId(1));
+        let id = s.game().state.permanent_of(object).expect("manifested");
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "2R");
+        let treason = move_to_hand(&mut s, "Act of Treason");
+        cast_card(&mut s, treason);
+        assert!(s.choose_target(Target::Permanent(id)));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "").len(), 1, "stolen");
+        crate::support::play::bolt(&mut s, id);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+        let back = s.battlefield_permanents_named(1, "Hill Giant");
+        assert_eq!(back.len(), 1, "returned face up under its owner");
+        assert!(!s.game().state[now(&s, card)].is_face_down());
+    }
+
+    /// A first-strike face-down creature and a regular one connect in
+    /// different damage steps, so Yarus draws twice (CR 510.4).
+    #[test]
+    fn yarus_draws_in_both_the_first_strike_and_regular_damage_steps() {
+        let mut s = board(&[
+            "Yarus, Roar of the Old Gods",
+            "Hill Giant",
+            "Gray Ogre",
+            "The Chase Is On",
+        ]);
+        s.force_permanent_on_battlefield(0, "Yarus, Roar of the Old Gods");
+        let (_, first) = super::yarus_and_vannifar::cloak(&mut s, "Hill Giant");
+        let (_, second) = super::yarus_and_vannifar::cloak(&mut s, "Gray Ogre");
+        for id in [first, second] {
+            clear_summoning_sickness(&mut s, id);
+        }
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "2R");
+        let chase = move_to_hand(&mut s, "The Chase Is On");
+        cast_card(&mut s, chase);
+        assert!(s.choose_target(Target::Permanent(first)));
+        settle(&mut s);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[first, second]);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
     }
 }
