@@ -830,7 +830,6 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             origin: _,
             count_announced: _,
             window_keyword: _,
-            latched_static: _,
         } = cast;
         if let Some(route) = route {
             self.walk_play_route(*route);
@@ -1540,6 +1539,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                 object,
                 cast,
                 next_spell_costs: _,
+                latched_static: _,
             } => {
                 self.mark_object(*object);
                 self.walk_cast_choices(cast);

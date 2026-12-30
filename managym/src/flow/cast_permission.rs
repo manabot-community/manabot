@@ -842,12 +842,20 @@ impl Game {
                 .find(|grant| grant.key == key)
                 .map(PlayPermission::Grant);
         }
-        // CR 601.2a, 601.2i: a static permission verified at announcement
-        // still governs the cast after its source leaves during payment.
-        self.resolve_play_permission(object, route).or_else(|| {
-            cast.latched_static
-                .as_deref()
-                .filter(|_| matches!(route, PlayRoute::Static { .. }))
+        self.resolve_play_permission(object, route)
+    }
+
+    /// CR 601.2a, 601.2i: a static permission verified at announcement still
+    /// governs the cast after its source leaves while costs are paid.
+    pub(super) fn cast_play_permission_latched<'a>(
+        &'a self,
+        object: ObjectId,
+        cast: &super::game::CastChoices,
+        latched: Option<&StaticPlaySource>,
+    ) -> Option<PlayPermission<'a>> {
+        self.cast_play_permission(object, cast).or_else(|| {
+            latched
+                .filter(|_| matches!(cast.route, Some(PlayRoute::Static { .. })))
                 .cloned()
                 .map(PlayPermission::Static)
         })

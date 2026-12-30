@@ -384,8 +384,6 @@ impl ExecutionNote for CastChoices {
             origin: _,
             count_announced,
             window_keyword,
-            // Names a permission `route` already records.
-            latched_static: _,
         } = self;
         let mut facts = Vec::new();
         let kicks = announced_costs.kicker_count();
