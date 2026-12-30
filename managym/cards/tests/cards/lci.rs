@@ -8999,4 +8999,148 @@ mod review_fixes {
         }
         assert_ne!(chosen[0], chosen[1]);
     }
+
+    fn library_names(s: &Scenario) -> Vec<String> {
+        crate::support::inspect::library(s, 0)
+            .iter()
+            .map(|id| s.game().state[*id].name.to_string())
+            .collect()
+    }
+
+    /// Compass Gnome offers only basic lands and Caves, and the chosen card
+    /// ends up on top of the library.
+    #[test]
+    fn compass_gnome_puts_a_basic_land_on_top() {
+        let mut s = five_color_setup(&["Compass Gnome", "Forest", "Gray Ogre"]);
+        pin_top(&mut s, &["Gray Ogre"]);
+        enter_to_decision(&mut s, "Compass Gnome");
+        choose_mode(&mut s, 0);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let offered = offered_cards(&s);
+        assert!(!offered.is_empty());
+        let forest = offered
+            .iter()
+            .copied()
+            .find(|o| s.game().state[*o].name == "Forest")
+            .expect("Forest offered");
+        assert!(offered
+            .iter()
+            .all(|o| s.game().state[*o].name != "Gray Ogre"));
+        select_card(&mut s, forest);
+        settle(&mut s);
+        assert_eq!(library_names(&s).last().map(String::as_str), Some("Forest"));
+    }
+
+    /// Declining the search leaves the library's size alone and the Gnome in play.
+    #[test]
+    fn compass_gnome_decline_changes_no_zone() {
+        let mut s = five_color_setup(&["Compass Gnome", "Forest"]);
+        let before = library_names(&s).len();
+        enter_to_decision(&mut s, "Compass Gnome");
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Compass Gnome").len(), 1);
+        assert_eq!(library_names(&s).len(), before - 1);
+    }
+
+    /// Entering scries 2.
+    #[test]
+    fn cavern_stomper_entry_offers_a_scry() {
+        let mut s = five_color_setup(&["Cavern Stomper"]);
+        enter_to_decision(&mut s, "Cavern Stomper");
+        pass_until(&mut s, ActionSpaceKind::Scry);
+    }
+
+    /// `{3}{G}` before blocks: power 2 or less can't block, power 3+ can.
+    #[test]
+    fn cavern_stomper_activation_stops_small_blockers() {
+        use crate::support::cards::blocks_against;
+        let mut s = five_color_unfunded_setup(&["Cavern Stomper", "Gray Ogre", "Craw Wurm"]);
+        let st = s.force_permanent_on_battlefield(0, "Cavern Stomper");
+        clear_summoning_sickness(&mut s, st);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        s.advance_to_active_step(0, StepKind::Main);
+        s.set_player_mana_pool(0, "3G");
+        s.allow_priority_floats();
+        activate(&mut s, st, 0);
+        settle(&mut s);
+        let asked = blocks_against(&mut s, st);
+        let offered = |who| {
+            asked
+                .iter()
+                .find(|(b, _)| *b == who)
+                .unwrap()
+                .1
+                .contains(&st)
+        };
+        assert!(!offered(ogre), "{asked:?}");
+        assert!(offered(wurm), "{asked:?}");
+    }
+
+    /// Descend 8: once one creature blocks Akawalli, no second blocker may.
+    #[test]
+    fn akawalli_at_descend_eight_takes_only_one_blocker() {
+        let mut s = five_color_setup(&["Akawalli, the Seething Tower", "Gray Ogre", "Craw Wurm"]);
+        let a = s.force_permanent_on_battlefield(0, "Akawalli, the Seething Tower");
+        clear_summoning_sickness(&mut s, a);
+        graveyard_permanents(&mut s, 4);
+        for _ in 0..4 {
+            plant_in_graveyard(&mut s, 0, "Craw Wurm");
+        }
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Craw Wurm");
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, a);
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
+            "blockers".into(),
+        );
+        s.declare_block();
+        while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+            assert!(
+                !s.action_space().actions.iter().any(|x| matches!(
+                    x,
+                    Action::DeclareBlocker { attacker: Some(t), .. } if *t == a
+                )),
+                "second blocker offered"
+            );
+            s.decline_block();
+        }
+    }
+
+    /// The Fungus token never gets a block declaration, while another creature does.
+    #[test]
+    fn broodrage_fungus_is_never_asked_to_block() {
+        use crate::support::game::move_from_library;
+        let mut s = five_color_setup(&["Broodrage Mycoid", "Gray Ogre", "Craw Wurm"]);
+        s.force_permanent_on_battlefield(0, "Broodrage Mycoid");
+        s.advance_to_active_step(0, StepKind::Main);
+        move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        let fungus = s.battlefield_permanents_named(0, "Fungus Token")[0];
+        let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        let attacker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, attacker);
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        attack_with(&mut s, attacker);
+        let asked = crate::support::cards::walk_block_declaration(&mut s);
+        let ids: Vec<_> = asked.iter().map(|(b, _)| *b).collect();
+        assert!(ids.contains(&wurm), "{asked:?}");
+        assert!(!ids.contains(&fungus), "{asked:?}");
+    }
+
+    /// A 0/6 Tortoise assigns 6 combat damage.
+    #[test]
+    fn bedrock_tortoise_deals_its_toughness_in_combat() {
+        let mut s = five_color_setup(&["Bedrock Tortoise"]);
+        let t = s.force_permanent_on_battlefield(0, "Bedrock Tortoise");
+        clear_summoning_sickness(&mut s, t);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, t);
+        s.advance_to_active_step(0, StepKind::End);
+        assert_eq!(s.life(1), 14);
+    }
 }
