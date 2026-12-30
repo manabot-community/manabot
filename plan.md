@@ -121,7 +121,7 @@
 
 ## Slices
 
-### Slice 1 — `mkm-compositions` (3 cards: Melek, Tomik, Voja)
+### Slice 1 — `mkm-compositions` (3 cards: Melek, Tomik, Voja) — **DONE (pass 1; Voja/Melek/Tomik defs, planeswalker guard, tests in mkm.rs, mkm.none.txt). Deferred to final slice: refresh_printings / refresh_card_fixture / judge_qa_census (lib test `printings_records_cover_the_catalog` fails until then); Changeling and ward witnesses skipped.**
 - **Cards:**
   - `mkm.melek_reforged_researcher` (`23140c6f-c674-4d13-9b78-bce0ffcb981f`): `*/*` CDA (`SetBasePt` = `Arithmetic(Mul, Objects(Each { zones: [Graveyard], whose: { owned_by: You }, card_types_any: [Instant, Sorcery] }), 2)`), `CostModification` reducing first instant/sorcery spell cast each turn by `{3}` (`Not(CastThisTurn { card_types_any: [Instant, Sorcery] })`).
   - `mkm.tomik_wielder_of_law` (`2ef0961a-0543-4371-8c2a-333881b735e5`): `Affinity` for planeswalkers (`CostModification` reducing `{1}` per planeswalker you control), `flying`, `vigilance`, `Attacks` batch trigger with `AtLeastAtPlayerAndPlaneswalkers(2)` + `intervening_if: RememberedAttackersAtYou(2)` -> opponent loses 3 life and you draw a card. Plus `is_planeswalker()` defender guard in `managym/src/flow/triggers.rs` and `managym/src/flow/statics.rs`.
