@@ -8033,6 +8033,23 @@ mod craft_artifacts_and_adventure {
         assert_eq!(s.game().characteristics(titan[0]).power, 6);
     }
 
+    /// Iceberg Titan: whenever it attacks, tap or untap target artifact or
+    /// creature (the "may" is the first choice; mode 0 taps).
+    #[test]
+    fn iceberg_titan_taps_a_target_when_it_attacks() {
+        let mut s = five_color_unfunded_setup(&["Iceberg Titan", "Gray Ogre"]);
+        let titan = s.force_permanent_on_battlefield(0, "Iceberg Titan");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, titan);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, titan);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        crate::support::play::resolve_top(&mut s);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert!(tapped(&s, ogre));
+    }
+
     /// ETB: a creature you control gets all three counters when it is the
     /// only target (CR 601.2d: at least one counter per target).
     #[test]
@@ -8559,6 +8576,22 @@ mod descend_and_stat_basics {
             assert_eq!(view.power, if on { 2 } else { 1 });
             assert_eq!(view.keywords.has(Keyword::Haste), on);
         }
+    }
+
+    /// Ruling 39631336709b: once declared as an attacker, losing haste (its
+    /// controller's last artifact leaving) doesn't remove it from combat.
+    #[test]
+    fn goblin_tomb_raider_keeps_attacking_after_losing_haste() {
+        let mut s = five_color_setup(&["Goblin Tomb Raider", "Hoverstone Pilgrim"]);
+        let pilgrim = enter_and_settle(&mut s, "Hoverstone Pilgrim");
+        let object = enter_and_settle(&mut s, "Goblin Tomb Raider");
+        let raider = crate::support::inspect::permanent_of(&s, object).unwrap();
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, raider);
+        resolve_everything(&mut s);
+        move_card(&mut s, pilgrim, ZoneType::Graveyard);
+        assert!(!s.game().characteristics(raider).keywords.has(Keyword::Haste));
+        assert!(crate::support::inspect::permanent(&s, raider).attacking);
     }
 
     #[test]
