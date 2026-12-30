@@ -4063,6 +4063,20 @@ mod identity_tests {
     }
 
     #[test]
+    fn printed_plot_requires_a_live_zone_permission() {
+        let deck = BTreeMap::from([("Slickshot Show-Off".into(), 40)]);
+        let (mut game, player, object) =
+            priority_hand(deck, "Slickshot Show-Off", PhaseKind::PrecombatMain);
+        assert!(game.plot_cost(player, object, false).is_some());
+        assert_eq!(game.plot_cost(player, object, true), None);
+
+        game.scenario_clear_hand(player);
+        assert!(game.state[object].plot().is_some());
+        assert_eq!(game.plot_cost(player, object, false), None);
+        assert_eq!(game.plot_cost(player, object, true), None);
+    }
+
+    #[test]
     fn priority_tracks_next_creature_flash_on_a_plain_hand_cast() {
         use crate::state::{
             card::CardType,

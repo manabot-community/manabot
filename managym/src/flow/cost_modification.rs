@@ -965,22 +965,29 @@ impl Game {
         granted: bool,
     ) -> Option<ManaCost> {
         let record = self.state.object(object).ok()?;
-        if !granted && self.state.zones.contains(object, ZoneType::Hand, player) {
-            // Doc Aurlock only discounts plots from hand.
-            let cost = record.plot()?.clone();
-            let board = self.layer_board();
-            return Some(
-                self.price_special_action(cost, &board.play_rules[player.0].plot_cost_modifiers),
-            );
-        }
+        let printed = if granted {
+            None
+        } else {
+            // Priority checks every candidate. Reject non-plot cards before scanning the hand.
+            let cost = record.plot()?;
+            if self.state.zones.contains(object, ZoneType::Hand, player) {
+                // Doc Aurlock only discounts plots from hand.
+                let board = self.layer_board();
+                return Some(self.price_special_action(
+                    cost.clone(),
+                    &board.play_rules[player.0].plot_cost_modifiers,
+                ));
+            }
+            Some(cost)
+        };
         if record.types.is_land()
             || self.state.zones.top(ZoneType::Library, player) != Some(object)
             || !self.layer_board().play_rules[player.0].plot_library_top
         {
             return None;
         }
-        if !granted {
-            return record.plot().cloned();
+        if let Some(cost) = printed {
+            return Some(cost.clone());
         }
         let mut cost = record.mana_cost.clone()?;
         cost.x = 0;
