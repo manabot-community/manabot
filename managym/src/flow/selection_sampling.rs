@@ -316,11 +316,24 @@ impl HiddenCommitments {
     /// Pinned cards currently in `owner`'s library: they rejoin the sampled
     /// library after the deal instead of entering the unseen pool.
     pub(crate) fn pinned_library_objects(&self, game: &Game, owner: PlayerId) -> Vec<ObjectId> {
-        self.pinned
+        // A token that left the battlefield lingers in the library until
+        // state-based actions run; it is not a card (CR 111.6, 111.7), so it
+        // stays in the library like a pin.
+        let mut objects: Vec<ObjectId> = self
+            .pinned
             .iter()
             .copied()
             .filter(|object| game.state.zones.contains(*object, ZoneType::Library, owner))
-            .collect()
+            .collect();
+        objects.extend(
+            game.state
+                .zones
+                .zone_objects(ZoneType::Library, owner)
+                .iter()
+                .copied()
+                .filter(|&object| !game.state[object].is_card() && !self.pins(object)),
+        );
+        objects
     }
 
     /// Keep the original pins even when reading a redealt branch.
@@ -1644,18 +1657,21 @@ impl<'a> View<'a> {
         let mut objects = Vec::with_capacity(size);
         let unpinned = |object: &ObjectId| pinned.binary_search(object).is_err();
         for &zone in zones {
-            let entries = self
-                .game
-                .state
-                .zones
-                .zone_objects(zone, owner)
-                .iter()
-                .copied();
-            if zone == ZoneType::Library && !pinned.is_empty() {
-                objects.extend(entries.filter(unpinned));
-            } else {
-                objects.extend(entries);
+            let contents = self.game.state.zones.zone_objects(zone, owner);
+            let check_pins = zone == ZoneType::Library && !pinned.is_empty();
+            // After CR 704.5d–e, neither tokens nor copies remain in these zones.
+            if self.game.state.transients_checked && !check_pins {
+                debug_assert!(contents.iter().all(|&id| self.game.state[id].is_card()));
+                objects.extend(contents.iter().copied());
+                continue;
             }
+            objects.extend(
+                contents
+                    .iter()
+                    .copied()
+                    .filter(|&object| self.game.state[object].is_card())
+                    .filter(|object| !check_pins || unpinned(object)),
+            );
         }
         objects.extend(
             self.hidden_face_down_exile(owner)

@@ -9570,6 +9570,29 @@ fn sampled_known_library_redeals_a_manifest_the_owner_cannot_see() {
 }
 
 #[test]
+fn checked_unseen_zones_preserve_card_order_and_library_pins() {
+    let owner = PlayerId(0);
+    let (mut game, _, _) = fixture(owner);
+    game.perform_state_based_actions().unwrap();
+    assert!(game.state.transients_checked);
+    let mut unchecked = game.clone();
+    unchecked.state.transients_checked = false;
+    let pin = game.state.zones.zone_objects(ZoneType::Library, owner)[1];
+    for viewer in [owner, PlayerId(1)] {
+        for pins in [&[][..], &[pin][..]] {
+            let actual = game.view_for_seat(viewer).unseen_with_pins(owner, pins);
+            assert_eq!(
+                actual,
+                unchecked
+                    .view_for_seat(viewer)
+                    .unseen_with_pins(owner, pins)
+            );
+            assert_eq!(actual.contains(&pin), pins.is_empty());
+        }
+    }
+}
+
+#[test]
 fn sampled_known_library_keeps_a_pinned_card_out_of_a_hidden_manifest() {
     use crate::flow::{
         decision::{Decision, Frame},
