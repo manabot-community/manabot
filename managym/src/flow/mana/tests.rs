@@ -1079,6 +1079,39 @@ fn pinned_chosen_tap_cannot_also_produce_mana() {
 }
 
 #[test]
+fn reserved_sacrifices_keep_the_first_witness_in_source_order() {
+    let cache = std::cell::RefCell::new(super::PaymentCache::default());
+    let mut model = forests(4);
+    model.cache = Some(&cache);
+    for (index, s) in Arc::make_mut(&mut model.sources).iter_mut().enumerate() {
+        *s = modal_source(index, &["R", "U"], "");
+        s.abilities[0].source_departure = Some(How::Sacrificed);
+    }
+    let check = |model: &PaymentModel, index| {
+        let reserved = model.reserving_sacrifice(PermanentId(index));
+        let path = reserved.cached_search(Mana::default(), vec![pay("1U")], SourcePolicy::All);
+        assert_eq!(
+            path,
+            reserved.search(Mana::default(), vec![pay("1U")], SourcePolicy::All)
+        );
+        path.is_some()
+    };
+    for index in [2, 0, 3, 1] {
+        assert!(check(&model, index));
+    }
+    assert_eq!(cache.borrow().entries.len(), 1);
+
+    // The only blue source must survive, and a tapped copy cannot replace it.
+    for s in &mut Arc::make_mut(&mut model.sources)[1..] {
+        s.abilities[0].outputs = vec![Mana::parse("R")].into();
+    }
+    assert!(check(&model, 1));
+    assert!(!check(&model, 0));
+    Arc::make_mut(&mut model.sources)[0].untapped = false;
+    assert!(!check(&model, 1));
+}
+
+#[test]
 fn payment_cache_keeps_exact_mutations() {
     let cache = std::cell::RefCell::new(super::PaymentCache::default());
     let mut model = PaymentModel {

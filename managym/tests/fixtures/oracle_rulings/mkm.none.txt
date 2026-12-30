@@ -52,3 +52,12 @@ mkm.harried_dronesmith
 mkm.inside_source
 mkm.jaded_analyst
 mkm.kraul_whipcracker
+mkm.rubblebelt_maverick
+mkm.sanctuary_wall
+mkm.sanitation_automaton
+mkm.slimy_dualleech
+mkm.tolsimir_midnight_s_light
+mkm.topiary_panther
+mkm.trostani_three_whispers
+mkm.unscrupulous_agent
+mkm.vengeful_tracker

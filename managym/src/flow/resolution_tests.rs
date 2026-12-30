@@ -14388,3 +14388,50 @@ fn bound_program_fork_prepends_only_to_the_unread_suffix() {
     checked_command(&mut game, Action::ChooseMode { player, mode: 0 });
     assert_eq!(game.state.players[0].life, 25);
 }
+
+/// CR 701.40b, 701.58b, 708.2a: only a manifested or cloaked creature card
+/// turns up for its mana cost. A card an effect put onto the battlefield face
+/// down (Yarus, Roar of the Old Gods) is a plain face-down creature, so
+/// nothing turns it up for its mana cost, even once it is allowed to turn up.
+#[test]
+fn only_manifested_and_cloaked_creatures_turn_up_for_their_mana_cost() {
+    use crate::flow::proposed_event::{EntryFace, ZoneEntry};
+    let controller = PlayerId(0);
+    for (face, turns_up) in [
+        (EntryFace::Manifested, true),
+        (EntryFace::Cloaked, true),
+        (EntryFace::FaceDown, false),
+    ] {
+        let (mut game, _, _) = fixture(controller);
+        let ogre = game
+            .library_from_top(controller)
+            .find(|&object| game.state[object].name == "Gray Ogre")
+            .unwrap();
+        let appearance = game.latest_appearance(ogre).unwrap();
+        let moved = game
+            .move_object_with_entry(
+                appearance,
+                ZoneType::Battlefield,
+                ZoneEntry {
+                    face,
+                    controller: Some(controller),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let object = moved.arrival.into_id();
+        let permanent = game.state.permanent_of(object).unwrap();
+        assert_eq!(
+            game.state.permanents[permanent]
+                .as_ref()
+                .unwrap()
+                .plain_face_down_entry,
+            face == EntryFace::FaceDown
+        );
+        assert_eq!(
+            game.turn_up_mana_costs(object).count(),
+            usize::from(turns_up),
+            "{face:?}"
+        );
+    }
+}
