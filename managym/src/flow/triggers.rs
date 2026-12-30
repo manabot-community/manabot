@@ -743,6 +743,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventMask {
         TriggerCondition::BecomesClassLevel(_) => EventMask::of(EventKind::ClassLevelGained),
         TriggerCondition::BecomesMonstrous { .. } => EventMask::of(EventKind::BecameMonstrous),
         TriggerCondition::Enlists { .. } => EventMask::of(EventKind::CreatureEnlisted),
+        TriggerCondition::Explores { .. } => EventMask::of(EventKind::Explored),
         TriggerCondition::LastCounterRemoved { .. } => EventMask::of(EventKind::LastCounterRemoved),
         condition if condition.is_state() => EventMask::STATE_TRIGGER,
         wrapper => unreachable!("TriggerCondition::leaf left wrapper {wrapper:?}"),
@@ -5579,6 +5580,40 @@ impl Game {
                 TriggerCondition::BecomesMonstrous { subject },
                 GameEvent::BecameMonstrous { permanent, .. },
             ) => self.subject_matches_permanent(subject, owner, *permanent),
+            (
+                TriggerCondition::Explores { subject, revealed },
+                GameEvent::Explored {
+                    explorer,
+                    controller,
+                    revealed: card,
+                },
+            ) => {
+                // CR 701.44e: the card as it was revealed, even after it moved.
+                let revealed_matches = revealed.as_ref().is_none_or(|predicate| {
+                    card.is_some_and(|card| {
+                        self.object_matches_predicate(
+                            self.state.object_of(card),
+                            predicate,
+                            Asker::Source(source_object),
+                        )
+                    })
+                });
+                // CR 701.44c: a departed explorer still explored, by last known information.
+                revealed_matches
+                    && match self.state.permanent_of(*explorer) {
+                        Some(permanent) => {
+                            self.subject_matches_permanent(subject, owner, permanent)
+                        }
+                        None => self.subject_matches_moved(
+                            subject,
+                            source_object,
+                            source_controller,
+                            source_was_on_battlefield,
+                            (*explorer, *controller),
+                            Some(*explorer),
+                        ),
+                    }
+            }
             (
                 TriggerCondition::Enlists { subject },
                 GameEvent::CreatureEnlisted { attacker, .. },

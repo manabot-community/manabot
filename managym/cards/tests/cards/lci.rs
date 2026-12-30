@@ -8392,3 +8392,87 @@ mod lci_creatures_4 {
         assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
     }
 }
+
+/// CR 701.44: "whenever a creature you control explores" watchers.
+mod lci_explore_triggers {
+    use crate::support::{
+        cards::answer_explore,
+        game::{five_color_setup, move_card, pin_top},
+        inspect::{counters_of, library_card, now, permanent_of, tapped, zone_of},
+        play::{choose_mode, pass_until, select_card, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{permanent::CounterKind, zone::ZoneType},
+    };
+
+    /// Pathfinding Axejaw enters and explores over a library topped by `top`
+    /// while `watchers` sit on the battlefield.
+    fn axejaw_explores(
+        watchers: &[&str],
+        top: &str,
+    ) -> (
+        crate::support::game::Scenario,
+        Vec<managym::state::game_object::PermanentId>,
+        managym::state::game_object::PermanentId,
+        managym::state::game_object::ObjectId,
+    ) {
+        let mut names = vec!["Pathfinding Axejaw", top];
+        names.extend_from_slice(watchers);
+        let mut s = five_color_setup(&names);
+        let ids: Vec<_> = watchers
+            .iter()
+            .map(|name| s.force_permanent_on_battlefield(0, name))
+            .collect();
+        let card = library_card(&s, 0, "Pathfinding Axejaw");
+        let revealed = pin_top(&mut s, &[top])[0];
+        move_card(&mut s, card, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let axejaw = permanent_of(&s, now(&s, card)).unwrap();
+        (s, ids, axejaw, revealed)
+    }
+
+    fn power(
+        s: &crate::support::game::Scenario,
+        p: managym::state::game_object::PermanentId,
+    ) -> i32 {
+        s.game().characteristics(p).power
+    }
+
+    /// A land explore: Cave-Diver pumps; Nicanzil may put a land from hand
+    /// onto the battlefield tapped, including the one just explored.
+    #[test]
+    fn land_explore_pumps_the_diver_and_lets_nicanzil_play_the_land() {
+        let (mut s, ids, axejaw, revealed) = axejaw_explores(
+            &["Merfolk Cave-Diver", "Nicanzil, Current Conductor"],
+            "Forest",
+        );
+        let (diver, nicanzil) = (ids[0], ids[1]);
+        assert_eq!(power(&s, diver), 2);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 0);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, revealed);
+        settle(&mut s);
+        assert_eq!(power(&s, diver), 3);
+        let land = permanent_of(&s, now(&s, revealed)).expect("land entered");
+        assert!(tapped(&s, land));
+        assert_eq!(counters_of(&s, nicanzil, CounterKind::PlusOnePlusOne), 0);
+        assert_eq!(counters_of(&s, axejaw, CounterKind::PlusOnePlusOne), 0);
+    }
+
+    /// A nonland explore: Nicanzil takes a counter and offers no land.
+    #[test]
+    fn nonland_explore_gives_nicanzil_a_counter_and_pumps_the_diver() {
+        let (mut s, ids, axejaw, revealed) = axejaw_explores(
+            &["Merfolk Cave-Diver", "Nicanzil, Current Conductor"],
+            "Gray Ogre",
+        );
+        answer_explore(&mut s, true);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, revealed)), Some(ZoneType::Graveyard));
+        assert_eq!(power(&s, ids[0]), 3);
+        assert_eq!(counters_of(&s, ids[1], CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(counters_of(&s, axejaw, CounterKind::PlusOnePlusOne), 1);
+    }
+}

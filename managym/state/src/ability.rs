@@ -937,6 +937,15 @@ pub enum TriggerCondition {
     /// "Whenever [subject] enlists a creature" (CR 702.154c): the attacker
     /// tapped a nonattacking creature to pay its enlist cost.
     Enlists { subject: TriggerSubject },
+    /// "Whenever [subject] explores" (CR 701.44a), after the explore finishes,
+    /// even if the explorer left the battlefield (CR 701.44c). `revealed`
+    /// restricts the card revealed by that explore (CR 701.44e); an explore
+    /// that revealed nothing matches no `revealed` restriction.
+    Explores {
+        subject: TriggerSubject,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        revealed: Option<CardPredicate>,
+    },
     /// "Whenever [subject] becomes tapped."
     BecomesTapped {
         subject: TriggerSubject,
@@ -11373,6 +11382,7 @@ impl TriggerCondition {
             | Self::BecomesBlocked { .. }
             | Self::BecomesMonstrous { .. }
             | Self::Enlists { .. }
+            | Self::Explores { .. }
             | Self::BecomesTapped { .. }
             | Self::BecomesUntapped { .. }
             | Self::TappedForMana { .. }

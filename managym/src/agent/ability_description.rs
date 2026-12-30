@@ -834,6 +834,16 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
         TriggerCondition::BecomesMonstrous { subject } => {
             format!("When {} becomes monstrous", subject_description(subject, attached))
         }
+        TriggerCondition::Explores { subject, revealed } => {
+            let subject = subject_description(subject, attached);
+            match revealed {
+                None => format!("Whenever {subject} explores"),
+                Some(predicate) => format!(
+                    "Whenever {subject} explores and reveals {}",
+                    with_indefinite_article(&predicate_description(predicate, "card"))
+                ),
+            }
+        }
         TriggerCondition::Enlists { subject } => {
             format!("Whenever {} enlists a creature", subject_description(subject, attached))
         }

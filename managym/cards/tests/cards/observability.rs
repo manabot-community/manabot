@@ -1949,6 +1949,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::BecomesClassLevel(_) => "TriggerCondition::BecomesClassLevel",
         TriggerCondition::BecomesMonstrous { .. } => "TriggerCondition::BecomesMonstrous",
         TriggerCondition::Enlists { .. } => "TriggerCondition::Enlists",
+        TriggerCondition::Explores { .. } => "TriggerCondition::Explores",
         TriggerCondition::BecomesUntapped { .. } => "TriggerCondition::BecomesUntapped",
         TriggerCondition::TappedForMana { .. } => "TriggerCondition::TappedForMana",
         TriggerCondition::BecomesTargeted { .. } => "TriggerCondition::BecomesTargeted",
@@ -2300,6 +2301,10 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         },
         TriggerCondition::Enlists {
             subject: TriggerSubject::This,
+        },
+        TriggerCondition::Explores {
+            subject: TriggerSubject::This,
+            revealed: Some(CardPredicate::land()),
         },
         TriggerCondition::TappedForMana { subject: this() },
         TriggerCondition::UnlocksDoor {

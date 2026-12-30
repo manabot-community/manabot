@@ -629,6 +629,14 @@ pub enum GameEvent {
         player: PlayerId,
         attackers: Vec<(PermanentId, Option<super::combat::AttackTarget>)>,
     },
+    /// `explorer` finished exploring (CR 701.44a) under `controller`'s last
+    /// known control (CR 701.44c). `revealed` is the card that explore
+    /// revealed, if any (CR 701.44e).
+    Explored {
+        explorer: ObjectId,
+        controller: PlayerId,
+        revealed: Option<crate::state::game_object::CardId>,
+    },
     /// A permanent became monstrous (CR 701.37a); `amount` is the monstrosity
     /// number it became monstrous with (CR 701.37c).
     BecameMonstrous {
@@ -716,6 +724,7 @@ pub enum EventKind {
     AttackersUnblocked,
     BecameMonstrous,
     CreatureEnlisted,
+    Explored,
     GaveGift,
 
     // The explicit discriminant makes Rust reject indexed kinds that reach bit 60.
@@ -803,6 +812,7 @@ impl GameEvent {
             GameEvent::ClassLevelGained { .. } => EventKind::ClassLevelGained,
             GameEvent::BecameMonstrous { .. } => EventKind::BecameMonstrous,
             GameEvent::CreatureEnlisted { .. } => EventKind::CreatureEnlisted,
+            GameEvent::Explored { .. } => EventKind::Explored,
             GameEvent::Bent { .. } => EventKind::Bent,
             GameEvent::Scried { .. } => EventKind::Scried,
             GameEvent::Surveilled { .. } => EventKind::Surveilled,

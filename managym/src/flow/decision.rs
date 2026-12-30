@@ -3985,6 +3985,20 @@ impl Game {
                 if let Some(instead) = pending.extras.and_then(|extras| extras.instead) {
                     frame.push(*instead, ReturnAction::Return);
                 } else {
+                    if let ProposedEvent::Explore {
+                        explorer,
+                        controller,
+                    } = pending.event
+                    {
+                        // CR 701.44a: explore completes after its reveal and
+                        // moves, so triggers see the card it revealed (CR 701.44e).
+                        let revealed = self.library_top_card(controller);
+                        frame.complete_with_event(GameEvent::Explored {
+                            explorer,
+                            controller,
+                            revealed,
+                        });
+                    }
                     // The child scope already binds this explorer and its controller.
                     let top = || ObjectSelector::LibraryTop(Box::new(1.into()));
                     frame.program = vec![

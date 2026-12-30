@@ -277,6 +277,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::BecomesClassLevel(_)
         | TriggerCondition::BecomesMonstrous { .. }
         | TriggerCondition::Enlists { .. }
+        | TriggerCondition::Explores { .. }
         | TriggerCondition::NthCounter { .. }
         | TriggerCondition::LastCounterRemoved { .. }
         | TriggerCondition::PutsCountersOn { .. }

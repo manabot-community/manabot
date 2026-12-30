@@ -3506,6 +3506,7 @@ impl Observation {
             | GameEvent::ClassLevelGained { .. }
             | GameEvent::BecameMonstrous { .. }
             | GameEvent::CreatureEnlisted { .. }
+            | GameEvent::Explored { .. }
             | GameEvent::Scried { .. }
             | GameEvent::Proliferated { .. }
             | GameEvent::FacedDilemma { .. }
