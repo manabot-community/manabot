@@ -1,0 +1,60 @@
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/f6d22a-cryptex-collect-evidence/managym/cards)
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/f6d22a-cryptex-collect-evidence/managym)
+warning: unused import: `force_new_card_in_hand`
+    --> cards/tests/cards/mkm.rs:2198:43
+     |
+2198 |         game::{five_color_unfunded_setup, force_new_card_in_hand, pin_top},
+     |                                           ^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `game::force_new_card_in_hand`
+    --> cards/tests/cards/mkm.rs:2906:13
+     |
+2906 |             game::force_new_card_in_hand,
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `game::force_new_card_in_hand`
+    --> cards/tests/cards/mkm.rs:8601:13
+     |
+8601 |             game::force_new_card_in_hand,
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `game::force_new_card_in_hand`
+    --> cards/tests/cards/mkm.rs:8653:30
+     |
+8653 |         use crate::support::{game::force_new_card_in_hand, play::cast_card};
+     |                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `managym-cards` (test "m") generated 4 warnings (run `cargo fix --test "m" -p managym-cards` to apply 4 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.21s
+     Running tests/d_g.rs (managym/target/debug/deps/d_g-cd72477ec8ee7138)
+
+running 11 tests
+test dft::molt_tender::a_summoning_sick_tender_cannot_tap_for_either_ability ... ok
+test dft::molt_tender::a_green_spell_is_uncastable_until_the_graveyard_can_pay_the_tender ... ok
+test dft::molt_tender::a_tender_and_a_mana_creature_are_distinct_sources ... ok
+test dft::molt_tender::delve_never_double_spends_a_card_the_tender_would_exile ... ok
+test dft::molt_tender::automatic_tender_payment_preserves_each_spent_mana_origin ... ok
+test dft::molt_tender::exiles_the_chosen_graveyard_card_for_one_mana_of_any_color ... ok
+test dft::molt_tender::every_tender_can_pay_when_the_graveyard_is_deep_enough ... ok
+test dft::molt_tender::the_mill_ability_uses_the_stack_and_adds_a_graveyard_card ... ok
+test dft::molt_tender::tender_and_rouser_share_one_exile_but_only_rouser_triggers ... ok
+test dft::molt_tender::two_tenders_need_two_graveyard_cards_to_pay_two_generic ... ok
+test dft::molt_tender::two_tenders_share_one_graveyard_card ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 2707 filtered out; finished in 0.28s
+
+     Running tests/m.rs (managym/target/debug/deps/m-38e8f8f3fba1d37e)
+
+running 7 tests
+test mkm::cryptex::five_unlock_counters_allow_sacrifice_to_surveil_then_draw ... ok
+test mkm::cryptex::delve_and_outer_evidence_need_separate_cards ... ok
+test mkm::cryptex::mana_and_unlock_counter_resolve_without_the_stack ... ok
+test mkm::cryptex::needs_three_mana_value_in_your_own_graveyard ... ok
+test mkm::cryptex::molt_tender_and_cryptex_preserve_each_others_payment ... ok
+test mkm::cryptex::opponent_cannot_remove_evidence_during_casting ... ok
+test mkm::cryptex::two_cryptexes_need_disjoint_evidence ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 2400 filtered out; finished in 0.35s
+

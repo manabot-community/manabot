@@ -9,10 +9,10 @@ Admit `mkm.cryptex` (`8186a992-9065-4a7f-bb00-1c20e01e8fb6`, MKM #251) on the `c
 - **Concrete headless acceptance check (end-to-end slice):**
   ```bash
   /usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock \
-    env CARGO_BUILD_JOBS=1 cargo test --manifest-path managym/Cargo.toml -p managym-cards --test mkm --no-run && \
+    env CARGO_BUILD_JOBS=1 cargo test --manifest-path managym/Cargo.toml -p managym-cards --test m --no-run && \
   /usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock \
     env CARGO_BUILD_JOBS=1 perl -e 'alarm 290; exec @ARGV' -- \
-    cargo test --manifest-path managym/Cargo.toml -p managym-cards --test mkm cryptex -- --test-threads 2
+    cargo test --manifest-path managym/Cargo.toml -p managym-cards --test m cryptex -- --test-threads 2
   ```
   Proves: Cryptex's mana ability is blocked below MV 3, activates off the stack at MV >= 3, exiles chosen graveyard cards simultaneously, fires `CollectedEvidence` triggers at next priority, puts an unlock counter on Cryptex, funds spells in both `Manual` and `Auto` modes without double-spending graveyard cards across multiple Cryptexes / Molt Tender / Delve / outer collect-evidence costs, and activates its 5-unlock-counter sacrifice ability to surveil 3 and draw 3.
 
@@ -137,28 +137,7 @@ Admit `mkm.cryptex` (`8186a992-9065-4a7f-bb00-1c20e01e8fb6`, MKM #251) on the `c
 
 Pass 1 shipped locally in 4317211c3. One state and 20 engine tests passed plus fmt. Use -p managym-engine --lib with separate filters after -- and CARGO_PROFILE_TEST_OPT_LEVEL=0 CARGO_PROFILE_TEST_INCREMENTAL=true. Keep funded outer graveyard costs in PaymentModel when evidence mana is present. No pure Obligation needed. Pass 2 should exercise the real suffix, both activation orders with Molt Tender and trigger timing.
 
-### Pass 2: Admit `mkm.cryptex`, directed card tests, and Oracle rulings
-**Goal:** Author `mkm.cryptex`, format catalog data, verify all 3 Scryfall Oracle rulings and edge interactions with directed tests.
-1. Add `mkm.cryptex` to `managym/cards/data/mkm.json` and format via `MANAGYM_CARDS_FORMAT=write cargo test --manifest-path managym/Cargo.toml -p managym-cards --test catalog`.
-2. Add comprehensive directed tests in `managym/cards/tests/cards/mkm.rs` (`mod cryptex`):
-   - Mana ability does not use the stack, cannot be responded to (including opponent holding instant graveyard hate while casting a spell funded by Cryptex), adds 1 mana of chosen color, puts 1 unlock counter on Cryptex (Oracle rulings 1 & 3).
-   - Cannot activate when graveyard total MV < 3 (empty, MV 0 lands only, MV 2 total); legal at exact MV 3, multi-card MV >= 3, and optional overshoot (Oracle ruling 2).
-   - Fires "Whenever you collect evidence" (`Surveillance Monitor`) and "leaves your graveyard" (`Chalk Outline` / `Insidious Roots`) triggers, queued for next priority when casting a spell (CR 603.3, 701.59c).
-   - Two Cryptexes vs `[2, 2, 2]` / `[6]` (negative) and `[3, 2, 1]` (positive); Cryptex + Molt Tender / Delve / outer `CollectEvidence` (no double-spending); `Manual` and `Auto` payment modes.
-   - Second ability gated strictly at `< 5` vs `>= 5` unlock counters: sacrifices Cryptex, surveils 3 (verifying kept-card ordering & graveyard batch), then draws 3 cards.
-   - `policy_input` projection for Cryptex's upfront evidence selection in both `card_frames` settings (`false` and `true`) plus waiting-seat privacy.
-3. Add the 3 Cryptex Oracle ruling entries to `managym/tests/fixtures/oracle_rulings/mkm.jsonl` linked to the new `cards::mkm::cryptex::*` tests.
-4. **Verify (locked, pre-built, timed):**
-   ```bash
-   /usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock \
-     env CARGO_BUILD_JOBS=1 cargo test --manifest-path managym/Cargo.toml -p managym-cards --test mkm --test catalog --test observability --no-run && \
-   /usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock \
-     env CARGO_BUILD_JOBS=1 perl -e 'alarm 290; exec @ARGV' -- \
-     cargo test --manifest-path managym/Cargo.toml -p managym-cards --test mkm cryptex -- --test-threads 2 && \
-   /usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock \
-     env CARGO_BUILD_JOBS=1 perl -e 'alarm 290; exec @ARGV' -- \
-     cargo test --manifest-path managym/Cargo.toml -p managym-cards --test catalog --test observability -- --test-threads 2
-   ```
+Pass 2 shipped locally in 532301009 after fixing the synced base's missing replacement history in 0bba22cc2. Coupled search had discarded Molt Tender’s SelectObjects when it went first. It now follows the existing ManaOutput cost frame. Seven Cryptex tests, eleven Tender tests, two catalog checks and fmt passed. Pass 1 covers both policy layouts. Use --test m for MKM. The default uv --no-sync environment lacked yaml during repo_index, so check dependencies before the metadata refresh.
 
 ### Pass 3: Extension rebuild, printings/fixtures, censuses, bounded QA, fmt & clippy
 **Goal:** Refresh generated catalog metadata, rebuild the native Python extension, pass every repository quality gate, and verify bounded seeded QA + engine digests.
