@@ -11362,7 +11362,12 @@ fn laughing_jasper_flint_exiles_one_card_per_outlaw_and_casts_it_with_any_mana()
 /// copy costs 2 life the moment it is cast.
 #[test]
 fn kaervek_casts_a_copy_of_a_black_card_and_loses_two_life() {
-    let mut s = five_color_setup(&["Kaervek, the Punisher", "Disenchant", "Sol Ring", "Dark Ritual"]);
+    let mut s = five_color_setup(&[
+        "Kaervek, the Punisher",
+        "Disenchant",
+        "Sol Ring",
+        "Dark Ritual",
+    ]);
     s.force_permanent_on_battlefield(0, "Kaervek, the Punisher");
     let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
     let ritual = plant_in_graveyard(&mut s, 0, "Dark Ritual");
@@ -11383,13 +11388,22 @@ fn kaervek_casts_a_copy_of_a_black_card_and_loses_two_life() {
         })
         .expect("the copy is offered");
     select_card(&mut s, copy);
-    assert_eq!(s.life(0), 18, "two life lost on cast, before the copy resolves");
+    assert_eq!(
+        s.life(0),
+        18,
+        "two life lost on cast, before the copy resolves"
+    );
 }
 
 /// Declining the copy loses nothing.
 #[test]
 fn kaervek_declined_copy_costs_no_life() {
-    let mut s = five_color_setup(&["Kaervek, the Punisher", "Disenchant", "Sol Ring", "Dark Ritual"]);
+    let mut s = five_color_setup(&[
+        "Kaervek, the Punisher",
+        "Disenchant",
+        "Sol Ring",
+        "Dark Ritual",
+    ]);
     s.force_permanent_on_battlefield(0, "Kaervek, the Punisher");
     let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
     let ritual = plant_in_graveyard(&mut s, 0, "Dark Ritual");
@@ -11407,7 +11421,11 @@ fn kaervek_declined_copy_costs_no_life() {
 /// monocolored one still goes to the graveyard.
 #[test]
 fn lilah_plots_a_resolved_multicolored_instant_only() {
-    let mut s = five_color_setup(&["Lilah, Undefeated Slickshot", "Lightning Helix", "Lightning Bolt"]);
+    let mut s = five_color_setup(&[
+        "Lilah, Undefeated Slickshot",
+        "Lightning Helix",
+        "Lightning Bolt",
+    ]);
     s.force_permanent_on_battlefield(0, "Lilah, Undefeated Slickshot");
     s.set_player_mana_pool(0, "RWR");
     let helix = force_new_card_in_hand(&mut s, 0, "Lightning Helix");
@@ -11418,7 +11436,11 @@ fn lilah_plots_a_resolved_multicolored_instant_only() {
         s.step_action(0);
     }
     settle(&mut s);
-    assert_eq!(zone_of(&s, helix), Some(ZoneType::Exile), "plotted, not in the graveyard");
+    assert_eq!(
+        zone_of(&s, helix),
+        Some(ZoneType::Exile),
+        "plotted, not in the graveyard"
+    );
     assert_eq!(s.life(1), 17);
     let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
     cast_card(&mut s, bolt);
@@ -11453,7 +11475,11 @@ fn magebane_lizard_counts_noncreature_spells_including_the_trigger() {
             s.step_action(0);
         }
         settle(&mut s);
-        assert_eq!(s.life(0), expected, "damage equals noncreature spells cast so far");
+        assert_eq!(
+            s.life(0),
+            expected,
+            "damage equals noncreature spells cast so far"
+        );
     }
 }
 
@@ -11477,7 +11503,11 @@ fn magebane_lizard_damages_an_opponent_caster_by_their_own_count() {
     s.set_player_mana_pool(1, "RR");
     lizard_bolt(&mut s, 1);
     settle(&mut s);
-    assert_eq!(s.life(1), 20 - 1, "the Lizard's trigger dealt 1 to the caster");
+    assert_eq!(
+        s.life(1),
+        20 - 1,
+        "the Lizard's trigger dealt 1 to the caster"
+    );
     assert_eq!(s.life(0), 20 - 3, "the Bolt still resolved");
 }
 
@@ -11491,7 +11521,11 @@ fn magebane_lizard_trigger_resolves_while_the_spell_is_still_on_the_stack() {
     lizard_bolt(&mut s, 0);
     resolve_top(&mut s);
     assert_eq!(s.life(0), 19);
-    assert_eq!(s.life(1), 20, "the Bolt is still waiting beneath the trigger");
+    assert_eq!(
+        s.life(1),
+        20,
+        "the Bolt is still waiting beneath the trigger"
+    );
     assert_eq!(s.game().state.stack_objects.len(), 1);
 }
 
@@ -11506,14 +11540,23 @@ fn magebane_lizard_counts_noncreature_spells_cast_before_it_entered() {
     s.force_permanent_on_battlefield(0, "Magebane Lizard");
     lizard_bolt(&mut s, 0);
     settle(&mut s);
-    assert_eq!(s.life(0), 18, "the earlier Bolt makes this the second spell");
+    assert_eq!(
+        s.life(0),
+        18,
+        "the earlier Bolt makes this the second spell"
+    );
 }
 
 /// Marchesa with exactly one card in library puts it into hand (CR 701.20/
 /// "look at the top two cards" with only one card available).
 #[test]
 fn marchesa_with_a_one_card_library_takes_that_card() {
-    let mut s = five_color_setup(&["Marchesa, Dealer of Death", "Disenchant", "Sol Ring", "Forest"]);
+    let mut s = five_color_setup(&[
+        "Marchesa, Dealer of Death",
+        "Disenchant",
+        "Sol Ring",
+        "Forest",
+    ]);
     s.force_permanent_on_battlefield(0, "Marchesa, Dealer of Death");
     let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
     cast(&mut s, "Disenchant");
@@ -11562,7 +11605,11 @@ fn nimble_brigand_stays_blocked_when_a_crime_follows_the_block() {
     spend_colorless(&mut s);
     settle(&mut s);
     s.advance_to_active_step(0, StepKind::EndOfCombat);
-    assert_eq!(s.life(1), 20, "a blocked creature deals no damage to the player");
+    assert_eq!(
+        s.life(1),
+        20,
+        "a blocked creature deals no damage to the player"
+    );
 }
 
 /// Spells cast before Kraum, Malcolm, or Iron-Fist Pulverizer entered still
@@ -11592,7 +11639,11 @@ fn second_spell_triggers_count_spells_cast_before_they_entered() {
 /// countered Lightning Helix goes to the graveyard unplotted.
 #[test]
 fn lilah_does_not_plot_a_countered_spell() {
-    let mut s = five_color_setup(&["Lilah, Undefeated Slickshot", "Lightning Helix", "Counterspell"]);
+    let mut s = five_color_setup(&[
+        "Lilah, Undefeated Slickshot",
+        "Lightning Helix",
+        "Counterspell",
+    ]);
     s.force_permanent_on_battlefield(0, "Lilah, Undefeated Slickshot");
     s.set_player_mana_pool(0, "RWR");
     let helix = force_new_card_in_hand(&mut s, 0, "Lightning Helix");
@@ -11626,7 +11677,11 @@ fn jem_lightfoote_rechecks_when_the_trigger_resolves() {
     target(&mut s, &[Target::Player(PlayerId(1))]);
     spend_colorless(&mut s);
     settle(&mut s);
-    assert_eq!(hand(&s, 0).len(), before - 1, "bolt left the hand; no card drawn");
+    assert_eq!(
+        hand(&s, 0).len(),
+        before - 1,
+        "bolt left the hand; no card drawn"
+    );
 }
 
 /// Ruling 2024-04-12: a land exiled by Irascible Wolverine follows normal
@@ -11655,7 +11710,10 @@ fn laughing_jasper_flint_exiled_creature_follows_normal_timing() {
     resolve_top(&mut s);
     assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
     s.set_player_mana_pool(0, "5");
-    assert!(!castable(&mut s, top[0]), "creature is not castable at upkeep");
+    assert!(
+        !castable(&mut s, top[0]),
+        "creature is not castable at upkeep"
+    );
     s.advance_to_active_step(0, StepKind::Main);
     s.set_player_mana_pool(0, "5");
     assert!(castable(&mut s, top[0]), "castable in the main phase");
@@ -11666,7 +11724,12 @@ fn laughing_jasper_flint_exiled_creature_follows_normal_timing() {
 #[test]
 fn laughing_jasper_flint_counts_outlaws_on_resolution() {
     use crate::support::game::pin_library_top;
-    let mut s = five_color_setup(&["Laughing Jasper Flint", "Mine Raider", "Bear Cub", "Lightning Bolt"]);
+    let mut s = five_color_setup(&[
+        "Laughing Jasper Flint",
+        "Mine Raider",
+        "Bear Cub",
+        "Lightning Bolt",
+    ]);
     s.force_permanent_on_battlefield(0, "Laughing Jasper Flint");
     let raider = s.force_permanent_on_battlefield(0, "Mine Raider");
     s.advance_to_active_step(1, StepKind::Upkeep);
@@ -11680,14 +11743,23 @@ fn laughing_jasper_flint_counts_outlaws_on_resolution() {
     spend_colorless(&mut s);
     settle(&mut s);
     assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
-    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Library), "X dropped to 1");
+    assert_eq!(
+        zone_of(&s, top[1]),
+        Some(ZoneType::Library),
+        "X dropped to 1"
+    );
 }
 
 /// Ruling 2024-04-12: Kellan's land is put onto the battlefield, not played,
 /// so it leaves the land drop intact; an instant is not a permanent spell.
 #[test]
 fn kellan_puts_a_land_without_using_the_land_drop_when_no_permanent_spell_fits() {
-    let mut s = five_color_setup(&["Kellan, the Kid", "Lingering Souls", "Forest", "Lightning Bolt"]);
+    let mut s = five_color_setup(&[
+        "Kellan, the Kid",
+        "Lingering Souls",
+        "Forest",
+        "Lightning Bolt",
+    ]);
     s.force_permanent_on_battlefield(0, "Kellan, the Kid");
     let forest = move_to_hand(&mut s, "Forest");
     let spare = move_to_hand(&mut s, "Forest");
@@ -11723,5 +11795,180 @@ fn kellan_casts_an_x_permanent_spell_with_x_zero() {
         zone_of(&s, ballista),
         Some(ZoneType::Graveyard),
         "X = 0 Ballista dies as a 0/0"
+    );
+}
+
+/// Ruling 2024-04-12: the copy is created in and cast from exile, so Aven
+/// Interrupter's tax on spells cast from exile applies to it.
+#[test]
+fn kaervek_copy_cast_from_exile_pays_aven_interrupter_tax() {
+    let mut s = five_color_setup(&[
+        "Kaervek, the Punisher",
+        "Disenchant",
+        "Sol Ring",
+        "Dark Ritual",
+        "Aven Interrupter",
+    ]);
+    s.force_permanent_on_battlefield(0, "Kaervek, the Punisher");
+    s.force_permanent_on_battlefield(1, "Aven Interrupter");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let ritual = plant_in_graveyard(&mut s, 0, "Dark Ritual");
+    s.set_player_mana_pool(0, "1WB");
+    cast(&mut s, "Disenchant");
+    target(&mut s, &[Target::Permanent(ring)]);
+    spend_colorless(&mut s);
+    target(&mut s, &[Target::GraveyardCard(ritual)]);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, ritual), Some(ZoneType::Exile));
+    let offered = s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::SelectCard { .. }));
+    assert!(!offered, "{{B}} alone cannot pay the copy's {{2}} tax");
+    assert_eq!(s.life(0), 20);
+}
+
+/// Ruling 2024-04-12: the new token copies only the original token's
+/// characteristics, not its tapped state.
+#[test]
+fn kambal_copy_is_tapped_without_copying_the_original_untapped_state() {
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Kambal, Profiteering Mayor", "Outlaw Stitcher"]);
+    s.force_permanent_on_battlefield(0, "Kambal, Profiteering Mayor");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "3U");
+    let stitcher = force_new_card_in_hand(&mut s, 1, "Outlaw Stitcher");
+    cast_card(&mut s, stitcher);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let theirs = s.battlefield_permanents_named(1, "Zombie Rogue Token");
+    let mine = s.battlefield_permanents_named(0, "Zombie Rogue Token");
+    assert!(!tapped(&s, theirs[0]));
+    assert!(tapped(&s, mine[0]));
+    assert_eq!(counters(&s, mine[0]), 0);
+    assert_eq!(pt(&s, mine[0]), pt(&s, theirs[0]));
+}
+
+/// Rulings 2024-04-12 (58f942362970, 8139a9363944): becoming a copy is neither
+/// entering nor leaving, and only the printed card is copied.
+#[test]
+fn lazav_copy_of_an_enters_creature_fires_no_enters_trigger() {
+    let mut s = five_color_setup(&[
+        "Lazav, Familiar Stranger",
+        "Disenchant",
+        "Sol Ring",
+        "Wall of Omens",
+    ]);
+    let lazav = s.force_permanent_on_battlefield(0, "Lazav, Familiar Stranger");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let visionary = plant_in_graveyard(&mut s, 1, "Wall of Omens");
+    cast(&mut s, "Disenchant");
+    target(&mut s, &[Target::Permanent(ring)]);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, visionary);
+    settle_answering_may(&mut s, true);
+    assert_eq!(zone_of(&s, visionary), Some(ZoneType::Exile));
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 0, "no card drawn");
+    assert_eq!(pt(&s, lazav), (1, 5), "printed 0/4 plus its counter");
+}
+
+/// Ruling 2024-04-12: for Kellan's trigger, the spell's X is the value chosen
+/// as it was cast. An X=2 Walking Ballista (mana value 4) lets Hill Giant
+/// (mana value 4) come in free; a mana value 5 card would not.
+#[test]
+fn kellan_counts_the_chosen_x_of_the_trigger_spell() {
+    use crate::support::game::pin_library_top;
+    let mut s = five_color_setup(&[
+        "Kellan, the Kid",
+        "Laughing Jasper Flint",
+        "Walking Ballista",
+        "Hill Giant",
+    ]);
+    s.force_permanent_on_battlefield(0, "Kellan, the Kid");
+    s.force_permanent_on_battlefield(0, "Laughing Jasper Flint");
+    let giant = move_to_hand(&mut s, "Hill Giant");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    let top = pin_library_top(&mut s, 1, &["Walking Ballista", "Walking Ballista"]);
+    target_opponent(&mut s);
+    resolve_top(&mut s);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "4");
+    cast_card(&mut s, top[0]);
+    crate::support::play::choose_mode(&mut s, 2);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, giant);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Battlefield));
+}
+
+/// Ruling 2024-04-12: casting the Cease half of Cease // Desist makes the
+/// spell's mana value 2, so a mana value 3 permanent card is not offered.
+#[test]
+fn kellan_uses_only_the_cast_half_of_a_split_trigger_spell() {
+    use crate::support::game::pin_library_top;
+    let mut s = five_color_setup(&[
+        "Kellan, the Kid",
+        "Laughing Jasper Flint",
+        "Cease // Desist",
+        "Bear Cub",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Kellan, the Kid");
+    s.force_permanent_on_battlefield(0, "Laughing Jasper Flint");
+    let cub = move_to_hand(&mut s, "Bear Cub");
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    let top = pin_library_top(&mut s, 1, &["Cease // Desist", "Cease // Desist"]);
+    target_opponent(&mut s);
+    resolve_top(&mut s);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "2");
+    cast_card(&mut s, top[0]);
+    target(&mut s, &[Target::Player(PlayerId(0))]);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let offered: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::SelectCard { object, .. } => Some(*object),
+            _ => None,
+        })
+        .collect();
+    assert!(offered.contains(&cub));
+    assert!(
+        !offered.contains(&ogre),
+        "Desist half is ignored, so mana value is 2, not 3+"
+    );
+}
+
+/// Ruling 2024-04-12: a spell whose own effects exile it ("Exile Emergent
+/// Ultimatum") is not plotted by Lilah.
+#[test]
+fn lilah_does_not_plot_a_spell_that_exiles_itself() {
+    let mut s = five_color_setup(&["Lilah, Undefeated Slickshot", "Emergent Ultimatum"]);
+    s.force_permanent_on_battlefield(0, "Lilah, Undefeated Slickshot");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "UUBBGGG");
+    let ultimatum = force_new_card_in_hand(&mut s, 0, "Emergent Ultimatum");
+    cast_card(&mut s, ultimatum);
+    spend_colorless(&mut s);
+    while s.action_space().kind == managym::agent::action::ActionSpaceKind::OrderTriggers {
+        s.step_action(0);
+    }
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ultimatum), Some(ZoneType::Exile));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "");
+    assert!(
+        !castable(&mut s, ultimatum),
+        "exiled but not plotted, so not castable for free"
     );
 }
