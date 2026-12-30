@@ -1,0 +1,2 @@
+{"checkpoint":"priority","layer":"search","ms":651.193875,"size":16,"state":"brewmaster-food","work":{"boards":6263,"cache_hits":0,"cache_misses":0,"calls":0,"comparisons":0,"coupled_forks":0,"coupled_source_models":0,"max_plan_calls":0,"output":{"cap_hits":1092,"simulations":1092},"plans":0,"reserved_source_copies":6180,"source_plans":10,"states":0,"supply_indexes":101,"trigger_sources":3,"triggers_found":3,"witness_digest":12278809998241093324}}
+{"digest":"f196972ee36be9e806a72df8cc9f169d6df45393ef3a30eb6f524dbda79bb42c"}

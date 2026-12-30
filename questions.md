@@ -7,3 +7,4 @@ Pass 2a treats the pending cast as a plain mana-only bill. Produce all supply be
 Slice 3 bounds only the innermost fee while production is pending. Overcount shared sacrifice victims to preserve tap-before-sacrifice and leave candidate competition to exact search.
 
 Slice 4 shares ordered paths inside cached_search because skipping sacrifice_payment_choices requests would drop hashed witnesses. Keep candidate eligibility and actual object selections independent.
+Slice 5 uses the existing first-witness hash for a directly executed spend as well as solver results. No PaymentProblem::witness request or search is needed when the independent fixed-only bill is funded. Trace in brewtrace.
