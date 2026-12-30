@@ -3665,22 +3665,9 @@ mod caves_and_discover {
         play::{activate, animate_land, cast_card, pay_rest, resolve_everything, settle},
     };
     use managym::{
-        agent::action::{Action, ActionSpaceKind},
+        agent::action::Action,
         state::{card::Keyword, game_object::Target, permanent::CounterKind, zone::ZoneType},
     };
-
-    /// Discover N: the first nonland hit with mana value N or less is cast
-    /// or put into hand, never a land, and the rest go to the bottom.
-    fn assert_discover_hands(s: &mut crate::support::game::Scenario, hit: &str, top: &[&str]) {
-        let ids = pin_top(s, top);
-        let hit_id = ids[top.iter().position(|n| *n == hit).unwrap()];
-        s.advance_until(
-            |s| s.action_space().kind != ActionSpaceKind::Priority || now(s, hit_id) != hit_id,
-            "resolve discover".into(),
-        );
-        settle(s);
-        assert_eq!(zone_of(s, now(s, hit_id)), Some(ZoneType::Hand));
-    }
 
     #[test]
     fn hidden_caves_enter_tapped_and_discover_four_at_sorcery_speed() {
@@ -4936,6 +4923,36 @@ mod the_enigma_jewel {
             let object = now(&s, object);
             assert_eq!(s.game().state.zones.zone_of(object), Some(ZoneType::Exile));
         }
+    }
+
+    /// CR 702.167a: "four or more" lets a fifth material be chosen; all
+    /// five are exiled.
+    #[test]
+    fn five_materials_may_be_exiled() {
+        let (mut s, jewel, elves) = craftable(3);
+        let graveyard = [
+            plant_in_graveyard(&mut s, 0, "Llanowar Elves"),
+            plant_in_graveyard(&mut s, 0, "Aether Syphon"),
+        ];
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, jewel, 1);
+        let mut picked = 0;
+        for _ in 0..12 {
+            if s.action_space().kind == ActionSpaceKind::Priority {
+                break;
+            }
+            picked += 1;
+            s.step_action(0);
+        }
+        let _ = picked;
+        settle(&mut s);
+        let exiled = elves
+            .into_iter()
+            .chain(graveyard)
+            .filter(|o| s.game().state.zones.zone_of(now(&s, *o)) == Some(ZoneType::Exile))
+            .count();
+        assert!(locus(&s).is_some());
+        assert_eq!(exiled, 5, "every chosen material is exiled");
     }
 
     /// CR 702.167b, 613.1f: Locus has the materials' activated abilities
