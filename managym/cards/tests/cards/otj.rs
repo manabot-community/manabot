@@ -11477,22 +11477,33 @@ fn prairie_dog_activation_expires_at_end_of_turn() {
     assert_eq!(counters_of(&s, sheriff, CounterKind::PlusOnePlusOne), 2);
 }
 
-/// Prairie Dog's activation and Doubling Season both modify the same counter placement; the controller orders them.
+/// Prairie Dog's activation and Doubling Season both modify the same counter placement; the controller orders them (CR 616.1).
 #[test]
-#[ignore = "otj-8: moving Sheriff of Safe Passage onto the battlefield with Prairie Dog's activation and Doubling Season both applying leaves it in the library with only PassPriority offered; no replacement-order decision is surfaced"]
 fn prairie_dog_activation_composes_with_doubling_season() {
-    let mut s =
-        five_color_unfunded_setup(&["Prairie Dog", "Sheriff of Safe Passage", "Doubling Season"]);
-    let dog = s.force_permanent_on_battlefield(0, "Prairie Dog");
-    s.force_permanent_on_battlefield(0, "Doubling Season");
-    s.set_player_mana_pool(0, "4W");
-    activate(&mut s, dog, 0);
-    settle(&mut s);
-    let sheriff = enter_and_settle(&mut s, "Sheriff of Safe Passage");
-    let sheriff = permanent_of(&s, sheriff).expect("on the battlefield");
-    // Base 2 (own + one other creature): (2+1)*2 = 6 or 2*2+1 = 5 by replacement order.
-    let n = counters_of(&s, sheriff, CounterKind::PlusOnePlusOne);
-    assert!(n == 5 || n == 6, "got {n}");
+    use crate::support::play::{cast, choose_replacement};
+    let mut results = Vec::new();
+    for pick in 0..2 {
+        let mut s = five_color_unfunded_setup(&[
+            "Prairie Dog",
+            "Sheriff of Safe Passage",
+            "Doubling Season",
+        ]);
+        let dog = s.force_permanent_on_battlefield(0, "Prairie Dog");
+        s.force_permanent_on_battlefield(0, "Doubling Season");
+        s.set_player_mana_pool(0, "4W");
+        activate(&mut s, dog, 0);
+        settle(&mut s);
+        s.set_player_mana_pool(0, "3W");
+        cast(&mut s, "Sheriff of Safe Passage");
+        s.pass_priority();
+        s.pass_priority();
+        choose_replacement(&mut s, pick);
+        settle(&mut s);
+        let sheriff = s.battlefield_permanents_named(0, "Sheriff of Safe Passage")[0];
+        results.push(counters_of(&s, sheriff, CounterKind::PlusOnePlusOne));
+    }
+    results.sort();
+    assert_eq!(results, vec![5, 6], "2*2+1 or (2+1)*2 by replacement order");
 }
 
 /// Prickly Pair makes a 1/1 Mercenary token.
