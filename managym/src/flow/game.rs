@@ -682,6 +682,10 @@ pub struct CastChoices {
     pub origin: Option<CastOrigin>,
     /// The keyword the offering window records the cast with (CR 702.62a).
     pub window_keyword: Option<crate::state::permission::PlayKeyword>,
+    /// The static permission this cast was announced under, kept so its terms
+    /// still apply when the source leaves while costs are paid (CR 601.2a, 601.2i).
+    /// Not serialized: `route` already names it.
+    pub(crate) latched_static: Option<std::sync::Arc<crate::flow::cast_permission::StaticPlaySource>>,
 }
 
 // The learning encoder requires a struct. Serde flatten would turn the
@@ -709,6 +713,7 @@ impl serde::Serialize for CastChoices {
             resolving,
             origin: _,
             window_keyword,
+            latched_static: _,
         } = self;
         let mut fields = serializer.serialize_struct("CastChoices", 16)?;
         if !crate::state::is_zero(leave_stack) {

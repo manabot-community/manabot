@@ -58,7 +58,7 @@ pub enum PlayRoute {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct StaticPlaySource {
+pub(crate) struct StaticPlaySource {
     pub source: ObjectId,
     pub permanent_id: PublicId,
     pub controller: PlayerId,
@@ -842,7 +842,15 @@ impl Game {
                 .find(|grant| grant.key == key)
                 .map(PlayPermission::Grant);
         }
-        self.resolve_play_permission(object, route)
+        // CR 601.2a, 601.2i: a static permission verified at announcement
+        // still governs the cast after its source leaves during payment.
+        self.resolve_play_permission(object, route).or_else(|| {
+            cast.latched_static
+                .as_deref()
+                .filter(|_| matches!(route, PlayRoute::Static { .. }))
+                .cloned()
+                .map(PlayPermission::Static)
+        })
     }
 
     pub(super) fn resolve_play_permission(

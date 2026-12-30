@@ -7725,3 +7725,269 @@ mod ruling_witnesses {
         assert!(!can_activate(&s, vehicle), "Crew is shut off");
     }
 }
+
+mod intrepid_paleontologist {
+    use super::*;
+    use crate::support::inspect::can_cast;
+    use crate::support::play::{cast_card, castable};
+
+    const DECK: [&str; 2] = ["Intrepid Paleontologist", "Giant Cindermaw"];
+
+    /// Exile `card` from a graveyard with the Paleontologist's second ability.
+    fn exile_with(s: &mut Scenario, paleontologist: PermanentId, card: ObjectId) {
+        s.set_player_mana_pool(0, "2");
+        activate(s, paleontologist, 1);
+        pass_until(s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::GraveyardCard(card)));
+        resolve_everything(s);
+    }
+
+    /// Only your own exiled Dinosaur creature cards are castable; the
+    /// permission is the Paleontologist's, so the card needs its link.
+    #[test]
+    fn casts_only_your_own_exiled_dinosaurs() {
+        let mut s = five_color_unfunded_setup(&DECK);
+        let paleontologist = s.force_permanent_on_battlefield(0, "Intrepid Paleontologist");
+        let mine = plant_in_graveyard(&mut s, 0, "Giant Cindermaw");
+        let theirs = plant_in_graveyard(&mut s, 1, "Giant Cindermaw");
+        exile_with(&mut s, paleontologist, mine);
+        s.set_player_mana_pool(0, "2");
+        exile_with(&mut s, paleontologist, theirs);
+        let (mine, theirs) = (now(&s, mine), now(&s, theirs));
+        assert_eq!(zone_of(&s, theirs), Some(ZoneType::Exile));
+        s.set_player_mana_pool(0, "RRR");
+        assert!(castable(&mut s, mine));
+        assert!(!can_cast(&s, theirs), "CR 400.3: you must own the card");
+    }
+
+    /// CR 601.2a, 601.2h: the permission is checked at announcement, so
+    /// sacrificing the Paleontologist while paying leaves the finality counter.
+    #[test]
+    fn the_finality_counter_survives_the_source_leaving_during_payment() {
+        let mut s = five_color_unfunded_setup(&DECK);
+        let paleontologist = s.force_permanent_on_battlefield(0, "Intrepid Paleontologist");
+        let dinosaur = plant_in_graveyard(&mut s, 0, "Giant Cindermaw");
+        exile_with(&mut s, paleontologist, dinosaur);
+        let dinosaur = now(&s, dinosaur);
+        s.set_player_mana_pool(0, "RRR");
+        assert!(castable(&mut s, dinosaur));
+        cast_card(&mut s, dinosaur);
+        let card = card_of(&s, paleontologist);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        let cast = s.battlefield_permanents_named(0, "Giant Cindermaw")[0];
+        assert_eq!(counters_of(&s, cast, CounterKind::Finality), 1);
+    }
+
+    /// CR 614.1c: leaving the stack and being destroyed in response is the
+    /// same: the spell on the stack keeps its finality counter.
+    #[test]
+    fn the_finality_counter_survives_the_source_leaving_after_the_cast() {
+        let mut s = five_color_unfunded_setup(&DECK);
+        let paleontologist = s.force_permanent_on_battlefield(0, "Intrepid Paleontologist");
+        let dinosaur = plant_in_graveyard(&mut s, 0, "Giant Cindermaw");
+        exile_with(&mut s, paleontologist, dinosaur);
+        let dinosaur = now(&s, dinosaur);
+        s.set_player_mana_pool(0, "RRR");
+        cast_card(&mut s, dinosaur);
+        spend_colorless(&mut s);
+        let card = card_of(&s, paleontologist);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        resolve_everything(&mut s);
+        let cast = s.battlefield_permanents_named(0, "Giant Cindermaw")[0];
+        assert_eq!(counters_of(&s, cast, CounterKind::Finality), 1);
+    }
+}
+
+mod graveyard_and_discover {
+    use super::*;
+    use crate::support::{
+        game::pin_top,
+        inspect::{library, offered_targets},
+        play::{attack_with, cast_card, castable_with_pool, target_opponent},
+    };
+
+    /// CR 601.2f: the reduction counts Caves you control and Cave cards in
+    /// your graveyard, never an opponent's.
+    #[test]
+    fn gargantuan_leech_costs_one_less_per_cave_you_control_or_have_in_your_graveyard() {
+        // (your graveyard, your battlefield, their graveyard) -> mana owed
+        for (yours, controlled, theirs, owed) in [(0, 0, 1, 8), (1, 0, 0, 7), (0, 1, 0, 7), (2, 0, 0, 6), (0, 2, 0, 6), (1, 1, 0, 6), (1, 1, 1, 6)] {
+            let mut s = five_color_unfunded_setup(&["Gargantuan Leech", "Hidden Volcano"]);
+            let leech = force_new_card_in_hand(&mut s, 0, "Gargantuan Leech");
+            for _ in 0..controlled {
+                let volcano = s.force_permanent_on_battlefield(0, "Hidden Volcano");
+                s.game_mut().state.permanents[volcano]
+                    .as_mut()
+                    .unwrap()
+                    .tapped = true;
+            }
+            for _ in 0..yours {
+                plant_in_graveyard(&mut s, 0, "Hidden Volcano");
+            }
+            for _ in 0..theirs {
+                plant_in_graveyard(&mut s, 1, "Hidden Volcano");
+            }
+            let pool = |n: usize| "B".repeat(n);
+            assert!(!castable_with_pool(&mut s, &pool(owed - 1), leech), "{owed} {yours}{controlled}{theirs}");
+            assert!(castable_with_pool(&mut s, &pool(owed), leech), "{owed} {yours}{controlled}{theirs}");
+        }
+    }
+
+    /// Only an opponent's graveyard card may be exiled.
+    #[test]
+    fn disruptor_wanderglyph_exiles_a_card_from_an_opponents_graveyard() {
+        let mut s = five_color_setup(&["Disruptor Wanderglyph", "Gray Ogre", "Hill Giant"]);
+        let glyph = s.force_permanent_on_battlefield(0, "Disruptor Wanderglyph");
+        clear_summoning_sickness(&mut s, glyph);
+        let mine = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        let giant = plant_in_graveyard(&mut s, 1, "Hill Giant");
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, glyph);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::GraveyardCard(ogre)));
+        assert!(offered.contains(&Target::GraveyardCard(giant)));
+        assert!(!offered.contains(&Target::GraveyardCard(mine)));
+        assert!(s.choose_target(Target::GraveyardCard(giant)));
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, now(&s, giant)), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Graveyard));
+    }
+
+    /// CR 400.3: a card goes to its owner's library, from any graveyard.
+    #[test]
+    fn hoverstone_pilgrim_puts_a_card_on_the_bottom_of_its_owners_library() {
+        let mut s = five_color_setup(&["Hoverstone Pilgrim", "Gray Ogre", "Hill Giant"]);
+        let pilgrim = s.force_permanent_on_battlefield(0, "Hoverstone Pilgrim");
+        let theirs = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        plant_in_graveyard(&mut s, 0, "Hill Giant");
+        activate(&mut s, pilgrim, 0);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::GraveyardCard(theirs)));
+        pay_rest(&mut s);
+        resolve_everything(&mut s);
+        let theirs = now(&s, theirs);
+        assert_eq!(zone_of(&s, theirs), Some(ZoneType::Library));
+        assert_eq!(library(&s, 1).first(), Some(&theirs));
+    }
+
+    /// "If you cast it": a creature put onto the battlefield does not discover.
+    #[test]
+    fn geological_appraiser_discovers_three_only_when_cast() {
+        let mut s = five_color_setup(&["Geological Appraiser", "Disenchant"]);
+        let ids = pin_top(&mut s, &["Disenchant"]);
+        enter_and_settle(&mut s, "Geological Appraiser");
+        assert_eq!(zone_of(&s, ids[0]), Some(ZoneType::Library));
+        let appraiser = force_new_card_in_hand(&mut s, 0, "Geological Appraiser");
+        s.set_player_mana_pool(0, "RRRR");
+        cast_card(&mut s, appraiser);
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        // Disenchant has no legal target, so discover puts it into hand.
+        assert_eq!(zone_of(&s, now(&s, ids[0])), Some(ZoneType::Hand));
+    }
+
+    /// The Conservator's dies trigger fires however it died, and paying {4}
+    /// discovers 4.
+    #[test]
+    fn digsite_conservator_discovers_four_when_it_dies_and_you_pay() {
+        let mut s = five_color_setup(&["Digsite Conservator", "Disenchant"]);
+        let ids = pin_top(&mut s, &["Disenchant"]);
+        let conservator = s.force_permanent_on_battlefield(0, "Digsite Conservator");
+        let card = card_of(&s, conservator);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, ids[0])), Some(ZoneType::Hand));
+    }
+
+    #[test]
+    fn digsite_conservator_declining_the_payment_skips_discover() {
+        let mut s = five_color_setup(&["Digsite Conservator", "Disenchant"]);
+        let ids = pin_top(&mut s, &["Disenchant"]);
+        let conservator = s.force_permanent_on_battlefield(0, "Digsite Conservator");
+        let card = card_of(&s, conservator);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, ids[0])), Some(ZoneType::Library));
+    }
+
+    /// Sacrificing exiles up to four cards from a single graveyard.
+    #[test]
+    fn digsite_conservator_sacrifices_to_exile_cards_from_one_graveyard() {
+        let mut s = five_color_setup(&["Digsite Conservator", "Gray Ogre", "Hill Giant"]);
+        let conservator = s.force_permanent_on_battlefield(0, "Digsite Conservator");
+        let mine = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let also_mine = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        let theirs = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        activate(&mut s, conservator, 0);
+        assert!(s.choose_target(Target::GraveyardCard(mine)));
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::GraveyardCard(also_mine)));
+        assert!(!offered.contains(&Target::GraveyardCard(theirs)), "one graveyard");
+        assert!(s.choose_target(Target::GraveyardCard(also_mine)));
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, now(&s, mine)), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, now(&s, also_mine)), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, now(&s, theirs)), Some(ZoneType::Graveyard));
+    }
+
+    fn flanker_mode(s: &mut Scenario, mode: usize) {
+        enter_and_settle_until_modal(s);
+        choose_mode(s, mode);
+    }
+
+    fn enter_and_settle_until_modal(s: &mut Scenario) {
+        let id = crate::support::inspect::library_card(s, 0, "Kutzil's Flanker");
+        move_card(s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(s, ActionSpaceKind::Modal);
+    }
+
+    /// Only creatures that left under your control this turn count.
+    #[test]
+    fn kutzils_flanker_counts_creatures_that_left_under_your_control() {
+        let mut s = five_color_setup(&["Kutzil's Flanker", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        for permanent in [mine, theirs] {
+            let card = card_of(&s, permanent);
+            move_card(&mut s, card, ZoneType::Graveyard);
+        }
+        flanker_mode(&mut s, 0);
+        resolve_everything(&mut s);
+        let flanker = s.battlefield_permanents_named(0, "Kutzil's Flanker")[0];
+        assert_eq!(counters_of(&s, flanker, CounterKind::PlusOnePlusOne), 1);
+    }
+
+    #[test]
+    fn kutzils_flanker_gains_two_and_scries_two() {
+        let mut s = five_color_setup(&["Kutzil's Flanker"]);
+        let before = s.game().state.players[0].life;
+        flanker_mode(&mut s, 1);
+        resolve_everything(&mut s);
+        assert_eq!(s.game().state.players[0].life, before + 2);
+    }
+
+    #[test]
+    fn kutzils_flanker_exiles_a_players_whole_graveyard() {
+        let mut s = five_color_setup(&["Kutzil's Flanker", "Gray Ogre", "Hill Giant"]);
+        let a = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        let b = plant_in_graveyard(&mut s, 1, "Hill Giant");
+        let mine = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        flanker_mode(&mut s, 2);
+        target_opponent(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, now(&s, a)), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, now(&s, b)), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, now(&s, mine)), Some(ZoneType::Graveyard));
+    }
+}

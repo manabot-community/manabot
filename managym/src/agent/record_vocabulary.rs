@@ -1194,6 +1194,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             resolving: true,
             origin: None,
             window_keyword: Some(crate::state::permission::PlayKeyword::Suspend),
+            latched_static: None,
         },
     );
     register_rules(

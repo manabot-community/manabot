@@ -830,6 +830,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             origin: _,
             count_announced: _,
             window_keyword: _,
+            latched_static: _,
         } = cast;
         if let Some(route) = route {
             self.walk_play_route(*route);

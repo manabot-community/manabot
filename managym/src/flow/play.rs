@@ -5311,7 +5311,10 @@ impl Game {
         let SpellTargeting { player, object, .. } = targeting;
         let sneaked = self.cast_sneaks(object, &targeting.cast);
         let spell = self.announced_spell_mut(object)?;
-        let cast = targeting.write_choices_to(spell, sneaked);
+        let mut cast = targeting.write_choices_to(spell, sneaked);
+        if let Some(PlayPermission::Static(entry)) = self.cast_play_permission(object, &cast) {
+            cast.latched_static = Some(Arc::new(entry));
+        }
         let next_spell_costs = self.next_spell_costs(player, object, &cast);
         self.begin_payment(
             player,
