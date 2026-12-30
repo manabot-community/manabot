@@ -8207,6 +8207,31 @@ mod instants_and_sorceries_two {
         }
     }
 
+    /// Mode 3 looks at the top three, keeps the picked card and sends the
+    /// other two to the graveyard.
+    #[test]
+    fn wail_of_the_forgotten_looks_at_three_and_graveyards_the_rest() {
+        let mut s = crate::support::game::five_color_setup_counts(&[
+            ("Wail of the Forgotten", 1),
+            ("Gray Ogre", 9),
+            ("Bear Cub", 1),
+            ("Craw Wurm", 1),
+        ]);
+        for _ in 0..8 {
+            plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        }
+        let top = pin_top(&mut s, &["Bear Cub", "Craw Wurm", "Gray Ogre"]);
+        cast(&mut s, "Wail of the Forgotten");
+        choose_mode(&mut s, 2);
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, top[0]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, now(&s, top[1])), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, now(&s, top[2])), Some(ZoneType::Graveyard));
+    }
+
     #[test]
     fn wail_of_the_forgotten_makes_the_opponent_discard() {
         let mut s = five_color_setup(&["Wail of the Forgotten", "Gray Ogre"]);
