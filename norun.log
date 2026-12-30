@@ -1,0 +1,11 @@
+   Compiling managym v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/cccb11-otj-7-outlaws/managym)
+   Compiling managym-cards v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/cccb11-otj-7-outlaws/managym/cards)
+    Finished `test` profile [optimized + debuginfo] target(s) in 30.02s
+  Executable unittests src/extension.rs (managym/target/debug/deps/managym-2147c3bdfb27c8b5)
+  Executable tests/conformance_tests.rs (managym/target/debug/deps/conformance_tests-2c0c389809af5bf0)
+  Executable tests/rules_tests.rs (managym/target/debug/deps/rules_tests-5e47a9b16eae4e93)
+  Executable unittests src/lib.rs (managym/target/debug/deps/managym_cards-3e7a719cb0a7f5f0)
+  Executable tests/catalog.rs (managym/target/debug/deps/catalog-d6d4c3c5f2ca802b)
+  Executable tests/n_r.rs (managym/target/debug/deps/n_r-7fa198bc75228665)
+  Executable tests/observability.rs (managym/target/debug/deps/observability-0d9ef6dc5b8d5568)
+done 0

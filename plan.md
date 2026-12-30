@@ -308,7 +308,13 @@ _(Added by `card-review` pass 1 at `c3f651ca7`. Replace once met.)_
 
 ## Handoff results
 
-_(To be filled by `card-implement` with tested commit and exact matched check counts.)_
+Tested at d181edfe7 (extension rebuilt under both locks, fmt --check clean):
+- catalog 68/68 (fixed otj.json canonical formatting, commit "Canonicalize otj.json formatting"); printings:: 4; observability 123 (includes record_vocabulary); otj:: 511; conformance_tests 6.
+- rules_tests: oracle_rulings 1, mechanic_rulings 2, cr_citations 3 (fixed `CR 700.13a` -> `CR 700.13` at otj.rs:10971).
+- state_edit 29; clippy --workspace --all-targets: finished, 0 errors (warnings only, pre-existing).
+- coverage.py report --batch: 27 admitted, 1 blocked (Obeka), Problems None; rulings_census --set otj: 0 missing, 0 stale (1 `needs` is Annie Joins Up, not this batch); judge_qa_census check: 0 missing/stale; public_api check: matches.
+- Python: infra scryfall+coverage audit+public_api contract 111; text_observation label/every_observed_field 20; model input_readings/admission/pinned_pilot/catalog 17 (TextTerm::AfterCast breaks nothing). tests/model/test_effect_vocabulary.py no longer exists.
+- Deferred to CI: scripts/card_tests.py (no cargo-nextest on mini-heart). Obeka stays blocked_on turn scheduling.
 
 ## Pass log
 - Pass 1 (commit on branch): slice-1 cards authored+tested: Kraum, Malcolm, Iron-Fist Pulverizer, Outlaw Medic, Nezumi Linkbreaker, Oasis Gardener, Marauding Sphinx, Omenport Vigilante, Mine Raider, Nimble Brigand, Loan Shark (11). Authoring helper `.lf/scratch/tools/add_cards.py` (appends then run catalog with MANAGYM_CARDS_FORMAT=write). Findings: "another X" in Objects uses `"except":"This"` on the selector; conditional can't-be-blocked is `static: Restriction` with `unless`. Tests appended at end of otj.rs; ruling-depth tests (Loan Shark plot, Brigand blockers-declared, Mine Raider removal) still owed at final pass. Remaining slice-1: Irascible Wolverine, Jem, Jolene, Longhorn, Magebane Lizard, Marchesa, Miriam, Ornery Tumblewagg, Outcaster Greenblade, Outlaw Stitcher; then slices 2-4; then printings/rulings/coverage handoff.
