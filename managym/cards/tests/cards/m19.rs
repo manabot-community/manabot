@@ -938,9 +938,8 @@ fn resplendent_angel_sums_separate_life_gains_and_makes_one_angel() {
     };
     for angel_first in [true, false] {
         let mut s = five_color_setup(&["Resplendent Angel", "Cat Collector"]);
-        let mut angel = None;
         if angel_first {
-            angel = Some(s.force_permanent_on_battlefield(0, "Resplendent Angel"));
+            s.force_permanent_on_battlefield(0, "Resplendent Angel");
         }
         for _ in 0..2 {
             enter_and_settle(&mut s, "Cat Collector");
@@ -951,8 +950,8 @@ fn resplendent_angel_sums_separate_life_gains_and_makes_one_angel() {
             settle(&mut s);
         }
         s.assert_life(0, 26);
-        if angel.is_none() {
-            angel = Some(s.force_permanent_on_battlefield(0, "Resplendent Angel"));
+        if !angel_first {
+            s.force_permanent_on_battlefield(0, "Resplendent Angel");
         }
         s.advance_to_active_step(0, StepKind::End);
         resolve_everything(&mut s);

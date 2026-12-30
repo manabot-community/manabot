@@ -2899,6 +2899,7 @@ fn registered_mana_activations_consume_finite_payment_resources() {
             "Talisman of Resilience",
             "Talisman of Unity",
             "Tarnished Citadel",
+            "Temple of Cyclical Time",
             "The Great Henge",
             "Twitching Doll",
         ]

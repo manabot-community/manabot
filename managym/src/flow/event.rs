@@ -635,7 +635,7 @@ pub enum GameEvent {
     },
     /// `explorer` finished exploring (CR 701.44a) under `controller`'s last
     /// known control (CR 701.44c). `revealed` is the card that explore
-    /// revealed, if any (CR 701.44e).
+    /// revealed, if any (CR 701.44d).
     Explored {
         explorer: ObjectId,
         controller: PlayerId,

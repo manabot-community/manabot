@@ -944,7 +944,7 @@ pub enum TriggerCondition {
     Enlists { subject: TriggerSubject },
     /// "Whenever [subject] explores" (CR 701.44a), after the explore finishes,
     /// even if the explorer left the battlefield (CR 701.44c). `revealed`
-    /// restricts the card revealed by that explore (CR 701.44e); an explore
+    /// restricts the card revealed by that explore (CR 701.44d); an explore
     /// that revealed nothing matches no `revealed` restriction.
     Explores {
         subject: TriggerSubject,

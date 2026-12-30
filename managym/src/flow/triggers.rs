@@ -5594,7 +5594,7 @@ impl Game {
                     revealed: card,
                 },
             ) => {
-                // CR 701.44e: the card as it was revealed, even after it moved.
+                // CR 701.44d: the card as it was revealed, even after it moved.
                 let revealed_matches = revealed.as_ref().is_none_or(|predicate| {
                     card.is_some_and(|card| {
                         self.object_matches_predicate(

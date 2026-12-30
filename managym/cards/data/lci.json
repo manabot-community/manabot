@@ -3861,7 +3861,8 @@
           ]
         }
       }
-    ]
+    ],
+    "text_box": "Whenever a creature you control explores, this creature gets +1/+0 until end of turn and can't be blocked this turn."
   },
   {
     "key": "lci.might_of_the_ancestors",
@@ -3937,7 +3938,8 @@
           ]
         }
       }
-    ]
+    ],
+    "text_box": "Flying, vigilance\nWhen this creature dies, target creature you control explores. (Reveal the top card of your library. Put that card into your hand if it's a land. Otherwise, put a +1/+1 counter on that creature, then put the card back or put it into your graveyard.)"
   },
   {
     "key": "lci.mineshaft_spider",
@@ -4058,7 +4060,8 @@
           ]
         }
       }
-    ]
+    ],
+    "text_box": "Whenever a creature you control explores a land card, you may put a land card from your hand onto the battlefield tapped.\nWhenever a creature you control explores a nonland card, put a +1/+1 counter on Nicanzil."
   },
   {
     "key": "lci.nurturing_bristleback",
@@ -4562,6 +4565,7 @@
         ]
       }
     ],
+    "text_box": "When this artifact enters, scry 2.\nCraft with artifact {2}{W} ({2}{W}, Exile this artifact, Exile another artifact you control or an artifact card from your graveyard: Return this card transformed under its owner's control. Craft only as a sorcery.)",
     "back_face": {
       "name": "Oteclan Levitator",
       "color_override": ["White"],
@@ -4727,7 +4731,8 @@
           "program": [{"effect": "Explore", "what": "This"}]
         }
       }
-    ]
+    ],
+    "text_box": "When this creature enters, it explores. (Reveal the top card of your library. Put that card into your hand if it's a land. Otherwise, put a +1/+1 counter on this creature, then put the card back or put it into your graveyard.)"
   },
   {
     "key": "lci.petrify",
@@ -5214,7 +5219,8 @@
           ]
         }
       }
-    ]
+    ],
+    "text_box": "Whenever this creature enters or attacks, return up to one target Vampire card from your graveyard to the battlefield with a finality counter on it. You lose life equal to its mana value. (If a creature with a finality counter on it would die, exile it instead.)"
   },
   {
     "key": "lci.quicksand_whirlpool",
@@ -5389,7 +5395,8 @@
           }
         ]
       }
-    ]
+    ],
+    "text_box": "When this creature enters, target creature you control gets +2/+0 and gains indestructible until end of turn.\nSwampcycling {2} ({2}, Discard this card: Search your library for a Swamp card, reveal it, put it into your hand, then shuffle.)"
   },
   {
     "key": "lci.relics_roar",
@@ -5804,7 +5811,8 @@
           "program": [{"effect": "Explore", "what": "This"}]
         }
       }
-    ]
+    ],
+    "text_box": "Vigilance\nWhen this creature enters, it explores. (Reveal the top card of your library. Put that card into your hand if it's a land. Otherwise, put a +1/+1 counter on this creature, then put the card back or put it into your graveyard.)"
   },
   {
     "key": "lci.river_herald_scout",
@@ -5822,7 +5830,8 @@
           "program": [{"effect": "Explore", "what": "This"}]
         }
       }
-    ]
+    ],
+    "text_box": "When this creature enters, it explores. (Reveal the top card of your library. Put that card into your hand if it's a land. Otherwise, put a +1/+1 counter on this creature, then put the card back or put it into your graveyard.)"
   },
   {
     "key": "lci.roaming_throne",
@@ -5873,7 +5882,8 @@
           "program": [{"effect": "Scry", "count": 1}]
         }
       }
-    ]
+    ],
+    "text_box": "Flying, lifelink\nAt the beginning of your end step, if you descended this turn, scry 1. (You descended if a permanent card was put into your graveyard from anywhere.)"
   },
   {
     "key": "lci.runaway_boulder",
@@ -5942,7 +5952,8 @@
           ]
         }
       }
-    ]
+    ],
+    "text_box": "When this creature enters, look at the top three cards of your library. You may put one of those cards back on top of your library. Put the rest into your graveyard."
   },
   {
     "key": "lci.saheeli_the_suns_brilliance",
@@ -5995,7 +6006,8 @@
           }
         ]
       }
-    ]
+    ],
+    "text_box": "{U}{R}, {T}: Create a token that's a copy of another target creature or artifact you control, except it's an artifact in addition to its other types. It gains haste. Sacrifice it at the beginning of the next end step."
   },
   {
     "key": "lci.saheelis_lattice",
@@ -6043,6 +6055,7 @@
         ]
       }
     ],
+    "text_box": "When this artifact enters, you may discard a card. If you do, draw two cards.\nCraft with one or more Dinosaurs {4}{R} ({4}{R}, Exile this artifact, Exile one or more Dinosaurs you control and/or Dinosaur cards from your graveyard: Return this card transformed under its owner's control. Craft only as a sorcery.)",
     "back_face": {
       "name": "Mastercraft Raptor",
       "color_override": ["Red"],
@@ -6139,7 +6152,8 @@
           ]
         }
       }
-    ]
+    ],
+    "text_box": "When this creature enters, search your library for a basic land card or Cave card, put it onto the battlefield tapped, then shuffle."
   },
   {
     "key": "lci.self_reflection",

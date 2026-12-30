@@ -8248,7 +8248,7 @@ mod lci_creatures_4 {
         s.assert_life(0, 18);
     }
 
-    /// Descended (CR 700.54): a permanent card put into the graveyard
+    /// Descended (CR 700.11): a permanent card put into the graveyard
     /// this turn lets the Bat scry at the beginning of its controller's end step.
     #[test]
     fn ruin_lurker_bat_scries_only_after_a_descent() {
