@@ -2,6 +2,50 @@
 
 Task `224df1`: Implement 33 Standard-legal paper cards from *The Lost Caverns of Ixalan* (LCI) on base `045b369059`.
 
+## Card-perf at `b6c340e53b` — optimize
+
+**Scope for engine-measure.** Investigate the repeatable search delta on the curated matchup and the Tomb's duplicate casts. Keep independent permission uses and complete legal choices. No evidence attributes the delta to a rules type. No combined flag or narrower encoding is proposed.
+
+### Ordinary play
+
+Workspace and merge base `933554deaa` (archived `managym` and `content`) vs `b6c340e53b`. On this arm64 MacBook, ran each build and measurement sequentially through both `/usr/bin/lockf -k /tmp/manabot-local-native.lock` and `/usr/bin/lockf -k /tmp/manabot-native-build.lock`, Cargo-configured sccache, `CARGO_BUILD_JOBS=2 RAYON_NUM_THREADS=2`. Same workspace defaults on each side, `cargo build --locked --release --example bench_steps --example bench_search --manifest-path managym/Cargo.toml`, no benchmark feature. Ran the binaries directly with `/usr/bin/time -l` in head/base then base/head order. Counts include startup and warmup. Paired Linux timing remains with CI Engine Budget.
+
+| Workload | Base retired instructions, two runs | Branch retired instructions, two runs | Mean change |
+| --- | ---: | ---: | ---: |
+| bench_steps | 26,313,216,372 / 26,273,296,030 | 26,169,024,830 / 26,134,448,241 | −0.538% |
+| bench_search | 286,014,575,934 / 285,929,784,696 | 287,344,547,934 / 287,278,979,096 | +0.468% |
+
+- Every non-timing output matched across both orders, including action counts and full score hashes. Steps 512 games, 119,452 decisions, no caps, digest `143573614047661880`. Search seeds 1–3 each completed 40 decisions with 6,400 / 6,912 / 6,464 simulations, no caps, digests `315857608085864485`, `4742163620004439216`, `17561986124750677614`.
+- Local steps/s base 60,343 / 62,267 and branch 62,565 / 62,408. Search totals base 23.495 / 23.184 s and branch 25.004 / 23.398 s. Worst replies 0.562 / 0.569 vs 0.808 / 0.564 s. The contended host makes wall time secondary. Search retired an additional 1.330B and 1.349B instructions (+0.465% and +0.472%) with the same work.
+- Profile before assigning cause. `flow/statics.rs` now scans spells in `stack_spell_has_added_subtypes` even with an empty effects table, and subtype predicates consult `spell_controller` even without global or per-object grants. Check an empty-effects fast path while preserving the Tomb's Vampire spell and global grants. Also check the cost of the extra untap event drain in `flow/tick.rs`, keeping CR 502.4 timing. Neither hypothesis is isolated by these aggregate counts.
+
+### Constructed boards
+
+```sh
+cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- jewel-craft locus-copy calendar-untap twists-explore cave-producers basic-producers tomb-permissions --sizes 4,8,16
+```
+
+Same locks and job limits. Timed medians of three per cell in µs, triples in N order. All 486 rows completed. Separate `--allocations` pass matched digest `b315dc3be9181a76056ac4aed9c6f4582adb007b92ec20f79880c8030c7bee02`. Raw logs are local in `.lf/scratch/card-perf/`.
+
+| Recipe | Timed steps or layers in µs | Work and interpretation |
+| --- | --- | --- |
+| jewel-craft | Activation 12.8 / 12.5 / 16.9, first pick 6.5 / 8.2 / 12.3, middle 6.2 / 8.2 / 11.8, final selection and commit 26.1 / 41.2 / 64.7 | N tapped, counter-distinguished Elves plus N named graveyard cards. 8 / 16 / 32 first picks, one activation plan. Midpoint has N remaining plus stop. Last pick has two choices and two board builds. N=12 separately offered 24. No subset enumeration. |
+| locus-copy | Craft resolution 20.1 / 28.3 / 44.8, cold characteristics 2.1 / 3.2 / 5.5, actions 1.4 / 2.6 / 4.7, retarget 16.2 / 16.0 / 18.9 | Real Craft with N Zookeeper Mechans, 2N inherited abilities, N targeted activations plus pass, one cold board per size. N=12 also returned 24 abilities. |
+| calendar-untap | End-step pass through upkeep 12.8 / 13.5 / 16.7, also 20.4 / 21.5 / 22.7 at N=20/30/40 | One source, one trigger and zero board builds throughout. Resolution checked N − floor(N/4) time counters with stun. |
+| twists-explore | Initial resolution 12.2 / 14.5 / 19.3, order pick 10.1 / 10.7 / 11.9, first scry 14.1 / 14.7 / 20.0, last 18.1 / 20.6 / 27.3 | Both Maps reached N ordering offers. Sequential choices, no factorial list. The two-copy ruling test requires an ordering decision. Search at order 129 / 282 / 713 µs for 16 / 32 / 64 simulations. |
+| cave-producers vs basic-producers | Cast 14.4 / 19.2 / 41.2 vs 9.8 / 10.0 / 11.5, spend observation 8.5 / 13.1 / 33.8 vs 5.0 / 6.4 / 6.2 | N distinguished basics plus two readers give 6 / 10 / 18 spend choices. Replacing both readers with basics keeps two choices. One payment plan throughout. See engine-performance below. |
+| tomb-permissions | Actions with one grant 2.7 / 3.8 / 6.7, two 3.8 / 6.5 / 11.7, three 5.8 / 9.1 / 16.7 | N distinct creatures with a top Forest playable after The Belligerent attacks. At N=16 the same cards produce 16 / 32 / 48 casts plus land and pass for one / two / three Tomb activations. Search takes 3.39 / 7.99 / 13.98 ms for 72 / 136 / 200 simulations. |
+
+**Avoidable branching.** `flow/statics.rs` gives each grant its own slot. `flow/play.rs::permitted_priority_casts` excludes limited routes from equivalence checks. With three identical grants this repeats the same card three times. Aim for 18 actions and 72 simulations at N=16 for all three checkpoints. Offer a deterministic representative for equivalent unused grants from the same source with identical terms and duration. Spend exactly one, leave the others available, keep distinguishable sources and restrictions separate, and test route replay and policy ordering. The recipe casts three creatures in sequence and checks that no fourth is offered. Never merge independent allowances into a boolean.
+
+**Search width.** First-pick Jewel search costs 273 / 721 / 2,013 µs for 32 / 64 / 128 simulations, and Locus priority costs 782 / 1,761 / 4,616 µs for 20 / 36 / 68. Both grow faster than N across a full reply because each simulation also sees a larger board. Jewel's final-pick search spans 36 / 384 / 1,337 payment calls in eight simulations as different donor abilities come online, while the single last selection takes 5 / 16 / 22. Keep per-decision work separate from reply width. No reason to cap choices.
+
+### engine-performance follow-up
+
+Filed [distinct mana producers](../wave/engine/research/mana-producers-2026-12.md) in the Engine wave, with reproducer and acceptance checks. No additional Work. At 10 / 18 / 34 origins, spend observation took 14.4 / 35.3 / 156.0 µs. A temporary copy of the recipe on the archived base used Barracks of the Thousand plus Island and alternating Plains/Islands, reproducing 17.6 / 37.8 / 161.5 µs. Both basics controls stayed below 9 µs. The producer comparisons in `flow/mana.rs` predate this batch. Keep that general investigation outside the LCI optimization pass.
+
+**Validation.** Both benchmark registry tests passed in release with two test threads. Cargo format and diff whitespace checks passed. The installed lf 0.16.1 rejects the workflow checker's legacy `lf list skill --json`. A temporary PATH adapter forwarded just that call to `lf skill ls --json`. The unchanged `uv run --no-sync python scripts/check_loopflow_workflows.py` then passed all seven graphs. No workflow or engine source changed.
+
 ## Compress handoff at `b6c340e53b`
 
 Death triggers carry departed identities directly. Craft shares the exile reservation and arrival lookups. The card tests use explicit choices and shared play helpers. Five overlapping LCI scenarios were consolidated. The Calendar resolution check previously named `the_counters_arrive_when_the_upkeep_trigger_resolves` now lives in `untapping_in_your_untap_step_adds_one_counter_per_permanent`.

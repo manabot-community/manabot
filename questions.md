@@ -2,3 +2,5 @@
 - Slice 2: Song of Stupefaction gates its mill on CardsInLibrary >= 2 (CR 701.13b) per plan.
 
 - Compress used the existing native extension for unchanged catalog, field and label checks. The Rust targets exercise the updated engine directly.
+
+- Card-perf uses the current Workspace base (933554deaa). Vary N per zone for Jewel, hold Tomb grants at three while scaling creatures, and use counted basic lands to distinguish otherwise identical mana origins.
