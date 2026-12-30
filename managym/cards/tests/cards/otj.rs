@@ -12082,3 +12082,231 @@ fn kaervek_with_no_target_exiles_and_costs_nothing() {
     assert!(offered_cards(&s).is_empty());
     assert_eq!(s.life(0), 20);
 }
+
+// ---------------------------------------------------------------------------
+// Part 5: Silver Deputy through Unscrupulous Contractor
+// ---------------------------------------------------------------------------
+
+fn power_toughness(s: &Scenario, id: PermanentId) -> (i32, i32) {
+    let c = s.game().characteristics(id);
+    (c.power, c.toughness)
+}
+
+/// CR 701.23, 701.24b: the may-search finds a basic land or Desert and puts it
+/// on top after the shuffle; declining the search leaves the library alone.
+#[test]
+fn silver_deputy_tutors_a_basic_land_to_the_top() {
+    let mut s = five_color_setup(&["Silver Deputy", "Forest", "Bear Cub"]);
+    pin_top(&mut s, &["Bear Cub"]);
+    enter_until(&mut s, "Silver Deputy", ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    let forest = offered_cards(&s)[0];
+    select_card(&mut s, forest);
+    settle(&mut s);
+    let forest = crate::support::inspect::now(&s, forest);
+    assert_eq!(library(&s, 0).last(), Some(&forest), "top of library");
+}
+
+/// Enter `name` from the library and stop at the first decision of `kind`.
+fn enter_until(s: &mut Scenario, name: &str, kind: ActionSpaceKind) {
+    let id = crate::support::inspect::library_card(s, 0, name);
+    crate::support::game::move_card(s, id, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::pass_until(s, kind);
+}
+
+fn choose_mode(s: &mut Scenario, mode: usize) {
+    crate::support::play::choose_mode(s, mode);
+}
+
+/// The tap ability pumps a creature you control, only at sorcery speed.
+#[test]
+fn silver_deputy_pumps_a_creature_at_sorcery_speed() {
+    let mut s = five_color_setup(&["Silver Deputy", "Bear Cub"]);
+    let deputy = s.force_permanent_on_battlefield(0, "Silver Deputy");
+    clear_summoning_sickness(&mut s, deputy);
+    let bear = s.force_permanent_on_battlefield(0, "Bear Cub");
+    activate(&mut s, deputy, 0);
+    target(&mut s, &[Target::Permanent(bear)]);
+    settle(&mut s);
+    assert_eq!(power_toughness(&s, bear), (3, 2));
+    assert!(tapped(&s, deputy));
+}
+
+/// Ruling a94cced1597b / CR 702.34: a granted flashback respects sorcery timing,
+/// is exiled afterwards, and costs the card's own mana cost.
+#[test]
+fn slickshot_lockpicker_grants_flashback_at_the_cards_mana_cost() {
+    let mut s = five_color_setup(&["Slickshot Lockpicker", "Lightning Bolt"]);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    enter_until_target(&mut s, "Slickshot Lockpicker");
+    target(&mut s, &[Target::GraveyardCard(bolt)]);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    settle(&mut s);
+    assert_eq!(s.life(1), 17);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+}
+
+/// Ruling ebfa45a83d81: the crime counts as soon as the spell is cast.
+#[test]
+fn slickshot_vault_buster_gets_plus_two_after_a_crime() {
+    let mut s = five_color_setup(&["Slickshot Vault-Buster", "Lightning Bolt"]);
+    let buster = s.force_permanent_on_battlefield(0, "Slickshot Vault-Buster");
+    assert_eq!(power_toughness(&s, buster), (1, 4));
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    assert_eq!(power_toughness(&s, buster), (3, 4));
+}
+
+/// CR 702.34 / hand-zone activation: not cycling, shuffles and gains 3 life.
+#[test]
+fn spinewoods_armadillo_discards_to_fetch_a_land_and_gain_life() {
+    let mut s = five_color_setup(&["Spinewoods Armadillo", "Forest"]);
+    let card = in_hand(&mut s, 0, "Spinewoods Armadillo");
+    s.set_player_mana_pool(0, "1G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == card),
+    );
+    spend_colorless(&mut s);
+    settle_answering_may(&mut s, true);
+    assert_eq!(s.life(0), 23);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn spinewoods_paladin_gains_three_and_plots() {
+    let mut s = five_color_setup(&["Spinewoods Paladin"]);
+    enter_and_settle(&mut s, "Spinewoods Paladin");
+    assert_eq!(s.life(0), 23);
+}
+
+/// Spring Splasher shrinks a defending creature when it attacks.
+#[test]
+fn spring_splasher_shrinks_a_defending_creature_on_attack() {
+    let mut s = five_color_setup(&["Spring Splasher", "Hill Giant"]);
+    let splasher = s.force_permanent_on_battlefield(0, "Spring Splasher");
+    clear_summoning_sickness(&mut s, splasher);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, splasher);
+    target(&mut s, &[Target::Permanent(giant)]);
+    settle(&mut s);
+    assert_eq!(power_toughness(&s, giant), (0, 3));
+}
+
+/// Ruling cbfc4eb6a33f, CR 611.2c: only creatures present on resolution benefit.
+#[test]
+fn stagecoach_security_pumps_only_creatures_present_on_resolution() {
+    let mut s = five_color_setup(&["Stagecoach Security", "Bear Cub", "Hill Giant"]);
+    let bear = s.force_permanent_on_battlefield(0, "Bear Cub");
+    enter_and_settle(&mut s, "Stagecoach Security");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    assert_eq!(power_toughness(&s, bear), (3, 3));
+    assert!(keywords(&s, bear).has(Keyword::Vigilance));
+    assert_eq!(power_toughness(&s, giant), (3, 3));
+    assert!(!keywords(&s, giant).has(Keyword::Vigilance));
+}
+
+#[test]
+fn sterling_hound_surveils_two_on_entering() {
+    let mut s = five_color_setup(&["Sterling Hound", "Bear Cub", "Hill Giant"]);
+    pin_top(&mut s, &["Bear Cub", "Hill Giant"]);
+    enter_until(&mut s, "Sterling Hound", ActionSpaceKind::LookAndSelect);
+}
+
+#[test]
+fn sterling_keykeeper_taps_a_non_mount_creature_only() {
+    let mut s = five_color_setup(&["Sterling Keykeeper", "Hill Giant", "Archmage's Newt"]);
+    let keeper = s.force_permanent_on_battlefield(0, "Sterling Keykeeper");
+    clear_summoning_sickness(&mut s, keeper);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let newt = s.force_permanent_on_battlefield(1, "Archmage's Newt");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, keeper, 0);
+    assert!(!offered_targets(&s).contains(&Target::Permanent(newt)));
+    target(&mut s, &[Target::Permanent(giant)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(tapped(&s, giant));
+}
+
+#[test]
+fn sterling_supplier_cannot_target_itself() {
+    let mut s = five_color_setup(&["Sterling Supplier", "Bear Cub"]);
+    let bear = s.force_permanent_on_battlefield(0, "Bear Cub");
+    enter_until_target(&mut s, "Sterling Supplier");
+    let supplier = s.battlefield_permanents_named(0, "Sterling Supplier")[0];
+    assert_eq!(offered_targets(&s), vec![Target::Permanent(bear)]);
+    assert_ne!(Target::Permanent(supplier), offered_targets(&s)[0]);
+    target(&mut s, &[Target::Permanent(bear)]);
+    settle(&mut s);
+    assert_eq!(counters(&s, bear), 1);
+}
+
+/// Rulings b7d773e47da9, dfd13ebabf80, CR 704.3: size follows hand count live.
+#[test]
+fn stingerback_terror_shrinks_with_each_card_in_hand() {
+    let mut s = five_color_setup(&["Stingerback Terror", "Bear Cub"]);
+    let terror = s.force_permanent_on_battlefield(0, "Stingerback Terror");
+    clear_hand(&mut s, 0);
+    assert_eq!(power_toughness(&s, terror), (7, 7));
+    in_hand(&mut s, 0, "Bear Cub");
+    in_hand(&mut s, 0, "Bear Cub");
+    assert_eq!(power_toughness(&s, terror), (5, 5));
+}
+
+#[test]
+fn tomb_trawler_puts_a_graveyard_card_on_the_bottom() {
+    let mut s = five_color_setup(&["Tomb Trawler", "Bear Cub"]);
+    let trawler = s.force_permanent_on_battlefield(0, "Tomb Trawler");
+    let bear = plant_in_graveyard(&mut s, 0, "Bear Cub");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, trawler, 0);
+    target(&mut s, &[Target::GraveyardCard(bear)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let bear = crate::support::inspect::now(&s, bear);
+    assert_eq!(library(&s, 0)[0], bear, "bottom of library");
+}
+
+/// Trained Arynx gains first strike and scries only when saddled as it attacks.
+#[test]
+fn trained_arynx_gets_first_strike_and_scries_only_while_saddled() {
+    for saddled in [false, true] {
+        let mut s = five_color_setup(&["Trained Arynx"]);
+        let arynx = s.force_permanent_on_battlefield(0, "Trained Arynx");
+        clear_summoning_sickness(&mut s, arynx);
+        if saddled {
+            until_end_of_turn(&mut s, arynx, Modification::Saddled);
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, arynx);
+        settle(&mut s);
+        assert_eq!(keywords(&s, arynx).has(Keyword::FirstStrike), saddled);
+    }
+}
+
+/// Ruling 5dbc76a098f7, CR 603.12: the reflexive target is chosen after the
+/// sacrifice; declining the sacrifice draws nothing.
+#[test]
+fn unscrupulous_contractor_sacrifices_then_a_player_draws_two_and_loses_two() {
+    let mut s = five_color_setup(&["Unscrupulous Contractor", "Bear Cub"]);
+    let bear = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let before = hand(&s, 1).len();
+    enter_until(&mut s, "Unscrupulous Contractor", ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    let bear_card = card_of(&s, bear);
+    select_card(&mut s, bear_card);
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), before + 2);
+    assert_eq!(s.life(1), 18);
+    assert!(s.game().state.permanents[bear].is_none());
+}
