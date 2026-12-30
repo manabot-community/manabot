@@ -1,0 +1,156 @@
+<h1>Ship Review: PR CI Wide-Board Sentinel Gate (<code>9333fc</code>)</h1>
+
+<p><strong>Outcome:</strong> Pull requests touching the Rust engine, card definitions/data, Cargo manifests, <code>bench_states</code>, or <code>stress_states</code> now run a parallel <strong>Stress States Sentinel</strong> job (<code>stress-states</code>) in <code>.github/workflows/ci.yml</code>. It executes 9 historically brittle <em>wide-board sentinels</em> (large-board scenarios in the <code>bench_states</code> benchmark binary covering layer/comparison and coupled-mana search paths) against deterministic <em>work ceilings</em> (operation counts such as <code>coupled_forks</code>, <code>calls</code>, <code>boards</code>, and <code>trigger_sources</code> that gate regressions independently of runner CPU speed). Any ceiling breach, 30 s per-state timeout, non-zero exit, or missing digest fails required <code>Tests Result</code> while preserving <code>summary.md</code> and the <code>stress-states-sentinel</code> artifact. The full 350+ state sweep in <code>.github/workflows/stress-states-nightly.yml</code> is untouched.</p>
+
+<p><strong>PR &amp; CI state:</strong> <a href="https://github.com/manabot-community/manabot/pull/1333">PR #1333</a> at <code>85489a4eb</code> (base <code>2ca022637</code>). Under <code>managym/</code>, only <code>managym/perf/stress_states.json</code> changed (no Rust or hot-path code touched). Because <code>.github/workflows/ci.yml</code> changed, <code>Detect Changes</code> selected all PR jobs including <code>Stress States Sentinel</code> and <code>Engine Budget</code>; both are still running in GitHub Actions run <code>52727454231</code> as of this review and remain deferred to the CI/landing gate.</p>
+
+<h2>What Changes for the Person</h2>
+
+<p>Engine and card PRs catch wide-board regressions in PR CI instead of waiting for the overnight nightly alert, with <strong>0 s added to the 30-minute <code>Rust Tests</code> critical path</strong>. Locally, anyone can run the exact same 9-state gate with one command (no copy-pasting state names):</p>
+
+<pre><code>uv run --no-project --python 3.13 python scripts/stress_states.py --sentinels</code></pre>
+
+<p>Real output on this checkout (release <code>bench_states</code> binary on <code>mini-heart</code>, 9/9 ok, 0 failed):</p>
+
+<pre><code>Stress States (9 states across 7 suites, 0 failed)
+  core  2/2 ok  max_ms=157.21 (pentad-prisms[16]/priority/search)  boards=297, trigger_sources=297, coupled_forks=16872, plans=128, simulations=128, cap_hits=128
+  cube_enlist  1/1 ok  max_ms=618.66 (brewmaster-food[16]/priority/search)  boards=6263, trigger_sources=4, simulations=1092, cap_hits=1092
+  cube_spells  1/1 ok  max_ms=4.26 (nantuko-landfall[16]/payment/search)  boards=137, trigger_sources=144, simulations=64, cap_hits=64
+  elemental_selection  2/2 ok  max_ms=133.54 (rockets-split[16]/announce/search)  calls=3072, states=1808, max_plan_calls=62, boards=1682, trigger_sources=1377, coupled_forks=26712, plans=170, simulations=68, cap_hits=68
+  eoe_closure  1/1 ok  max_ms=1.79 (eoe-ravine-attack[16]/triggers/search)  boards=112, trigger_sources=6, plans=8, simulations=12, cap_hits=12
+  msh_final  1/1 ok  max_ms=2.13 (ultron-copies[16]/pay-for-last-copy/search)  boards=42, trigger_sources=48, plans=10, simulations=12, cap_hits=12
+  woe_instants  1/1 ok  max_ms=24.32 (stopgap-treasures[16]/bargained/search)  calls=16488, states=10728, max_plan_calls=50, boards=495, plans=2520, simulations=72, cap_hits=72</code></pre>
+
+<h2>How It Works</h2>
+
+<p>Select any node in the map to inspect its diff and contract.</p>
+
+<div class="lf-split">
+  <div class="lf-sticky">
+    <lf-map group="node">
+      <lf-tier label="Policy">config</lf-tier>
+      <lf-tier label="Execution">runner selector</lf-tier>
+      <lf-tier label="CI Gates">nightly pr-job</lf-tier>
+      <lf-tier label="Aggregate">result</lf-tier>
+
+      <lf-node key="config" title="stress_states.json" kicker="Policy" delta="+sentinels[9]" diff="changed">Single policy owner for timeout, ceilings, known_heavy, and PR sentinels.</lf-node>
+      <lf-node key="runner" title="stress_states.py" kicker="CLI" delta="+--sentinels" diff="changed">Validates sentinels fail-closed on --sentinels and unfiltered nightly runs.</lf-node>
+      <lf-node key="selector" title="select-tests.sh" kicker="Routing" delta="+stress_states" diff="changed">Routes engine, card, bench_states, and stress_states edits to PR gating.</lf-node>
+      <lf-node key="nightly" title="stress-states-nightly.yml" kicker="Unchanged">Full 350+ state nightly sweep; shares Swatinem/rust-cache release key.</lf-node>
+      <lf-node key="pr-job" title="ci.yml · stress-states" kicker="New PR Job" delta="+62 lines" diff="added">Parallel ubuntu-24.04 job publishing summary.md and artifact on failure.</lf-node>
+      <lf-node key="result" title="ci.yml · Tests Result" kicker="Required" delta="+stress-states" diff="changed">Required branch-protection gate verified by test_selected_jobs_feed_tests_result.</lf-node>
+
+      <lf-edge from="config" to="runner"/>
+      <lf-edge from="runner" to="nightly"/>
+      <lf-edge from="runner" to="pr-job"/>
+      <lf-edge from="selector" to="pr-job"/>
+      <lf-edge from="pr-job" to="result"/>
+    </lf-map>
+  </div>
+
+  <div>
+    <section data-panel="node:config">
+      <h3>Single Policy Owner: <code>managym/perf/stress_states.json</code></h3>
+      <p>Adding <code>sentinels</code> beside <code>timeout_s</code>, <code>ceilings</code>, and <code>known_heavy</code> (per-state raised ceilings for legitimately expensive scenarios) keeps all Stress States policy in one file. Future edits to the sentinel list trigger only <code>python_unit</code> + <code>stress_states</code> instead of all 10 CI jobs.</p>
+      <lf-diff path="managym/perf/stress_states.json" lines="1-16">
+        <lf-note line="3">Exact registry keys matching <code>bench_states --list-json</code>; all 9 pass under default ceilings (none in <code>known_heavy</code>).</lf-note>
+      </lf-diff>
+
+      <h4>Baseline Sentinel Peaks (<code>2ca022637</code>, 7.33 s total locally)</h4>
+      <table>
+        <thead>
+          <tr>
+            <th>Suite</th>
+            <th>State</th>
+            <th>Wall s</th>
+            <th>Slowest cell</th>
+            <th>Key work peaks (default ceiling)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><code>core</code></td><td><code>pentad-prisms</code></td><td>1.692</td><td>186.02 ms (<code>[16]/priority/search</code>)</td><td><code>coupled_forks=16872</code> (30000), <code>boards=297</code> (20000)</td></tr>
+          <tr><td><code>core</code></td><td><code>attachments</code></td><td>0.213</td><td>15.51 ms (<code>[16]/cast-choice/search</code>)</td><td><code>trigger_sources=252</code> (20000)</td></tr>
+          <tr><td><code>msh_final</code></td><td><code>ultron-copies</code></td><td>0.196</td><td>5.82 ms (<code>[16]/pay-for-last-copy/search</code>)</td><td><code>trigger_sources=48</code>, <code>boards=42</code></td></tr>
+          <tr><td><code>eoe_closure</code></td><td><code>eoe-ravine-attack</code></td><td>0.132</td><td>1.83 ms (<code>[16]/triggers/search</code>)</td><td><code>boards=112</code>, <code>trigger_sources=6</code></td></tr>
+          <tr><td><code>cube_spells</code></td><td><code>nantuko-landfall</code></td><td>0.140</td><td>4.58 ms (<code>[16]/payment/search</code>)</td><td><code>trigger_sources=144</code>, <code>boards=137</code></td></tr>
+          <tr><td><code>elemental_selection</code></td><td><code>rockets-split</code></td><td>0.882</td><td>141.34 ms (<code>[16]/announce/search</code>)</td><td><code>coupled_forks=26712</code> (30000, 89%), <code>trigger_sources=1044</code></td></tr>
+          <tr><td><code>elemental_selection</code></td><td><code>shared-taps</code></td><td>1.447</td><td>114.53 ms (<code>[4]/priority/search</code>)</td><td><code>coupled_forks=15278</code>, <code>calls=3072</code>, <code>trigger_sources=1377</code></td></tr>
+          <tr><td><code>cube_enlist</code></td><td><code>brewmaster-food</code></td><td>2.355</td><td>705.10 ms (<code>[16]/priority/search</code>)</td><td><code>boards=6263</code> (20000), <code>simulations=1092</code></td></tr>
+          <tr><td><code>woe_instants</code></td><td><code>stopgap-treasures</code></td><td>0.276</td><td>29.28 ms (<code>[16]/bargained/search</code>)</td><td><code>calls=16488</code> (20000, 82%), <code>states=10728</code>, <code>plans=2520</code> (5000)</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section data-panel="node:runner">
+      <h3>Fail-Closed Sentinel Runner: <code>scripts/stress_states.py</code></h3>
+      <p><code>--sentinels</code> rejects combining with <code>--states</code> or <code>--suites</code> and validates <code>config["sentinels"]</code> as a non-empty list of unique, exact registry keys before executing any state. Unfiltered nightly runs validate both <code>sentinels</code> and <code>known_heavy</code> so renaming or retiring a state cannot silently rot the PR list.</p>
+      <lf-diff path="scripts/stress_states.py" lines="125-169">
+        <lf-note line="130">Uses <code>is not None</code> (with <code>--states</code>/<code>--suites</code> defaulting to <code>None</code>) so even <code>--sentinels --states=""</code> fails loudly while nightly's empty <code>--states=""</code> still runs unfiltered.</lf-note>
+        <lf-note line="135">Unfiltered runs validate both <code>sentinels</code> and <code>known_heavy</code> before running the full catalog.</lf-note>
+        <lf-note line="156">Rejects missing, empty, non-string, blank, duplicate, or unregistered sentinel entries instead of falling back to all 350+ states.</lf-note>
+      </lf-diff>
+      <lf-diff path="scripts/stress_states.py" lines="395-433"></lf-diff>
+    </section>
+
+    <section data-panel="node:selector">
+      <h3>Narrow Path Selection: <code>.github/ci/select-tests.sh</code></h3>
+      <p>Appending <code>stress_states</code> to <code>jobs</code> routes all engine/card/Cargo/CI-core edits via <code>all</code> while narrowing harness and benchmark-state edits so unrelated docs, UI, or Python-only PRs skip the job.</p>
+      <lf-diff path=".github/ci/select-tests.sh" lines="5-34">
+        <lf-note line="7">Appended at the end so positional order matches <code>ALL_GATE_JOBS</code> in <code>tests/infra/test_verify_plan.py</code>.</lf-note>
+        <lf-note line="25">Splits <code>bench_states</code> from <code>bench_footprint.rs</code> so sentinel edits do not require full <code>all</code> runs.</lf-note>
+        <lf-note line="28">Editing <code>stress_states.json</code> or <code>stress_states.py</code> selects only <code>python_unit</code> + <code>stress_states</code>.</lf-note>
+      </lf-diff>
+    </section>
+
+    <section data-panel="node:nightly">
+      <h3>Untouched Nightly Sweep: <code>.github/workflows/stress-states-nightly.yml</code></h3>
+      <p>Zero changes to <code>stress-states-nightly.yml</code>. It continues running all 350+ states nightly (and on manual dispatch with optional filters) and posting commit-range alerts via <code>scripts/nightly_report.py</code>. Because both workflows use job ID <code>stress-states</code>, <code>ubuntu-24.04</code>, <code>dtolnay/rust-toolchain@stable</code>, and <code>workspaces: managym -&gt; target</code>, <code>Swatinem/rust-cache@v2</code> shares the release+benchmark cache across PR and nightly runs.</p>
+    </section>
+
+    <section data-panel="node:pr-job">
+      <h3>Parallel PR Gate: <code>.github/workflows/ci.yml</code></h3>
+      <p>Runs in parallel with <code>Rust Tests</code> and <code>Engine Budget</code>. Both summary publishing and artifact upload use <code>if: always()</code> so failure evidence survives ceiling breaches or timeouts, and publishing exits 0 cleanly if compilation fails before <code>summary.md</code> exists.</p>
+      <lf-diff path=".github/workflows/ci.yml" lines="456-516">
+        <lf-note line="463">25-minute job cap = 15-min build + 8-min sweep + 2-min checkout/cache/upload buffer.</lf-note>
+        <lf-note line="480">Matching job ID <code>stress-states</code> and workspace shares <code>Swatinem/rust-cache@v2</code> with nightly.</lf-note>
+        <lf-note line="496">8-minute sweep cap survives 9 × 30 s simultaneous timeouts (270 s) + startup so <code>write_artifacts()</code> finishes before step cancellation.</lf-note>
+      </lf-diff>
+      <lf-diff path="tests/infra/test_stress_states.py" lines="405-434">
+        <lf-note line="426">Executes the actual <code>ci.yml</code> run and summary shell commands against a fake <code>bench_states</code> binary, verifying exit code 1, <code>failures.json</code>, and <code>$GITHUB_STEP_SUMMARY</code> append.</lf-note>
+      </lf-diff>
+    </section>
+
+    <section data-panel="node:result">
+      <h3>Required Aggregate Wiring: <code>Tests Result</code></h3>
+      <p><code>stress-states</code> feeds <code>changes.outputs.stress_states</code>, <code>result.needs</code>, and <code>RESULTS</code> in <code>ci.yml</code>. A new invariant test asserts that every job in <code>JOBS</code> is wired across all three places so no selected job can silently bypass <code>Tests Result</code>.</p>
+      <lf-diff path=".github/workflows/ci.yml" lines="37-43"></lf-diff>
+      <lf-diff path=".github/workflows/ci.yml" lines="516-541"></lf-diff>
+      <lf-diff path="tests/infra/test_ci_selection.py" lines="545-556">
+        <lf-note line="548">Enforces full aggregate wiring for every job in <code>JOBS</code>.</lf-note>
+      </lf-diff>
+    </section>
+  </div>
+</div>
+
+<h2>Trade-offs &amp; Security</h2>
+
+<ul>
+  <li><strong>Policy in <code>stress_states.json</code> vs. inline <code>STRESS_STATES</code> in <code>ci.yml</code>:</strong> Settled on <code>stress_states.json["sentinels"]</code> + <code>--sentinels</code>. Inline YAML lists would trigger all 10 CI jobs on every sentinel tweak, duplicate the 9 names across CI/tests/docs, and risk <code>--states=""</code> silently running all 350+ states.</li>
+  <li><strong>Separate parallel job vs. inside <code>Rust Tests</code> or <code>Engine Budget</code>:</strong> Settled on a standalone <code>stress-states</code> job. Adding release <code>--features benchmark</code> compilation inside <code>Rust Tests</code> would extend the 30-min critical path by 2–4 min and bloat debug caches; coupling into <code>engine-budget.yml</code> would mix different Cargo features and force paired two-commit builds on stress-state edits.</li>
+  <li><strong>Exact registry keys &amp; fail-closed unfiltered checks:</strong> Settled on treating <code>sentinels</code> entries as exact keys (no whitespace trimming) and rejecting missing/empty <code>sentinels</code> on unfiltered runs too, consistent with nightly <code>known_heavy</code> validation.</li>
+  <li><strong>Wall-clock timeout vs. deterministic ceilings:</strong> Work counts (<code>coupled_forks</code>, <code>calls</code>, <code>boards</code>, etc.) are deterministic across machines; wall-clock time only enforces the 30 s per-state timeout on shared GitHub runners (check work counts in <code>summary.md</code> before raising a ceiling on any timeout failure).</li>
+  <li><strong>Security:</strong> No new secrets, tokens, permissions, outbound network calls, or <code>${{ }}</code> interpolation inside shell <code>run:</code> blocks (enforced by <code>test_stress_states.py</code>). Neither <code>lf security-review</code> nor <code>lf tech-review</code> is needed.</li>
+</ul>
+
+<h2>Outside Findings</h2>
+
+<lf-component name="decision" id="f1" title="1. Add focused scripts/verify_plan.py routes for stress_states.py and stress_states.json" recommendation="File Task">
+  <p><strong>Cost / effect:</strong> ~5 lines in <code>scripts/verify_plan.py</code> + 1 test. Today, editing <code>scripts/stress_states.py</code> or <code>managym/perf/stress_states.json</code> falls through to <code>BROAD_PYTHON</code> in <code>verify_plan.py</code>, unnecessarily rebuilding the dev Rust extension and skipping <code>tests/infra/test_stress_states.py</code>. Left outside this PR per scope exclusions.</p>
+  <p><strong>Choice:</strong> <strong>1a (Recommended):</strong> File one small follow-up Task to add <code>PYTHON_CHECKS</code> / <code>PYTHON_WITHOUT_EXTENSION</code> entries matching <code>select-tests.sh</code>. <strong>1b:</strong> Drop and leave <code>BROAD_PYTHON</code> fallback as-is.</p>
+  <button data-lf='{"kind":"work.create","title":"Add focused verify_plan.py routes for stress_states.py and stress_states.json"}'>File Task</button>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="2. Keep strict default ceilings for rockets-split (89%) and stopgap-treasures (82%)" recommendation="Drop">
+  <p><strong>Cost / effect:</strong> On <code>2ca022637</code>, <code>rockets-split</code> reaches <code>coupled_forks=26712 / 30000</code> (89%) and <code>stopgap-treasures</code> reaches <code>calls=16488 / 20000</code> (82%), both above the 50% <code>known_heavy</code> rule of thumb in <code>docs/development.md</code>. Keeping default ceilings catches small regressions immediately (11% / 18% headroom), at the risk of a benign engine shift crossing the line; adding <code>known_heavy</code> overrides (<code>50000</code>) buys ~2× headroom at the cost of weaker gating.</p>
+  <p><strong>Choice:</strong> <strong>2a (Recommended):</strong> Drop — keep strict default ceilings unless benign PRs trip them on hosted CI. <strong>2b:</strong> File a follow-up Task to add measured <code>known_heavy</code> overrides once PR #1333's hosted <code>Stress States Sentinel</code> artifact confirms exact counts.</p>
+</lf-component>
