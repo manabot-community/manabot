@@ -687,6 +687,48 @@ fn forests(count: usize) -> PaymentModel<'static> {
     }
 }
 
+#[test]
+fn exile_totals_match_nonempty_subsets_before_and_after_each_pick() {
+    let model = forests(0);
+    for values in [
+        &[][..],
+        &[0],
+        &[2, 3, 3],
+        &[0, 1, 63, 64, 127, 128],
+        &[128, 127, 129, 255],
+        &[1, 2, 64, 64, 124],
+    ] {
+        let candidates: Vec<_> = values
+            .iter()
+            .enumerate()
+            .map(|(i, &value)| (PermanentId(i), value))
+            .collect();
+        for pick in std::iter::once(None).chain(candidates.iter().map(|&(id, _)| Some(id))) {
+            let mut expected = [false; 256];
+            for subset in 1usize..1 << candidates.len() {
+                if pick.is_some_and(|id| subset & (1 << id.0) == 0) {
+                    continue;
+                }
+                let residual: usize = candidates
+                    .iter()
+                    .filter(|&&(id, _)| Some(id) != pick && subset & (1 << id.0) != 0)
+                    .map(|&(_, value)| usize::from(value))
+                    .sum();
+                if residual <= 255 {
+                    expected[residual] = true;
+                }
+            }
+            for owed in 0..=u8::MAX {
+                assert_eq!(
+                    model.can_exile_total(&candidates, owed, pick, |_| false, |_| true),
+                    expected[usize::from(owed)],
+                    "{values:?} after {pick:?}, owing {owed}"
+                );
+            }
+        }
+    }
+}
+
 fn pay(text: &str) -> Obligation {
     Obligation::mana(ManaCost::parse(text))
 }

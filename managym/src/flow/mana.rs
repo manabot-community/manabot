@@ -2156,6 +2156,33 @@ struct CachedPayment {
     path: Option<Vec<PaymentStep>>,
 }
 
+/// Reachable exile totals over the full u8 domain. Bit zero requires an
+/// actual pick, even though a new permanent can always start a subset.
+struct ExileTotals {
+    low: u128,
+    high: u128,
+}
+
+impl ExileTotals {
+    fn include(&mut self, value: u8) {
+        // Shift the old totals before merging so each permanent counts once.
+        let starts = self.low | 1;
+        match value {
+            0 => self.low = starts,
+            1..=127 => {
+                self.high |= (self.high << value) | (starts >> (128 - value));
+                self.low |= starts << value;
+            }
+            128.. => self.high |= starts << (value - 128),
+        }
+    }
+
+    fn contains(&self, total: u8) -> bool {
+        let word = if total < 128 { self.low } else { self.high };
+        word & (1 << (total % 128)) != 0
+    }
+}
+
 #[derive(Clone)]
 pub(super) struct PaymentModel<'a> {
     scan: Option<&'a ScannedSources>,
@@ -2507,13 +2534,12 @@ impl PaymentModel<'_> {
         if !payable(model) {
             return false;
         }
-        let owed = usize::from(owed);
-        let mut reachable = vec![false; owed + 1];
-        // X = 0 still needs a pick. A zero-value permanent can supply it.
-        reachable[0] = pick.is_some();
+        let mut reachable = ExileTotals {
+            low: u128::from(pick.is_some()),
+            high: 0,
+        };
         let mut competing = Vec::new();
         for &(id, value) in candidates {
-            let value = usize::from(value);
             if Some(id) == pick || value > owed || (value == 0 && (owed > 0 || pick.is_some())) {
                 continue;
             }
@@ -2521,20 +2547,17 @@ impl PaymentModel<'_> {
                 competing.push((id, value));
                 continue;
             }
-            for sum in (value..=owed).rev() {
-                reachable[sum] |= reachable[sum - value];
-            }
-            reachable[value] = true;
+            reachable.include(value);
         }
 
         fn choose<'a>(
             model: &PaymentModel<'a>,
-            remaining: &[(PermanentId, usize)],
-            owed: usize,
-            reachable: &[bool],
+            remaining: &[(PermanentId, u8)],
+            owed: u8,
+            reachable: &ExileTotals,
             payable: &impl Fn(&PaymentModel<'a>) -> bool,
         ) -> bool {
-            reachable[owed]
+            reachable.contains(owed)
                 || remaining.iter().enumerate().any(|(index, &(id, value))| {
                     if value > owed {
                         return false;
