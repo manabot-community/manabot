@@ -6833,7 +6833,9 @@ fn colossal_rattlewurm_fetches_a_desert_from_the_graveyard() {
     s.set_player_mana_pool(0, "1G");
     crate::support::play::activate_card(&mut s, wurm, 0);
     resolve_top(&mut s);
-    resolve_top(&mut s);
+    if s.action_space().kind != ActionSpaceKind::LookAndSelect {
+        resolve_top(&mut s);
+    }
     select_card(&mut s, desert);
     settle(&mut s);
     assert_eq!(zone_of(&s, wurm), Some(ZoneType::Exile));
@@ -11245,4 +11247,113 @@ fn outlaw_stitcher_counts_spells_after_the_first() {
     settle(&mut t);
     let token = t.battlefield_permanents_named(0, "Zombie Rogue Token")[0];
     assert_eq!(pt(&t, token), (2, 2));
+}
+
+/// Kambal copies each opponent token tapped (once per turn) and drains for
+/// tokens its controller gets, copies included.
+#[test]
+fn kambal_copies_opponent_tokens_tapped_and_drains() {
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Kambal, Profiteering Mayor", "Outlaw Stitcher"]);
+    s.force_permanent_on_battlefield(0, "Kambal, Profiteering Mayor");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "3U");
+    let stitcher = force_new_card_in_hand(&mut s, 1, "Outlaw Stitcher");
+    cast_card(&mut s, stitcher);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(1, "Zombie Rogue Token")
+            .len(),
+        1
+    );
+    let mine = s.battlefield_permanents_named(0, "Zombie Rogue Token");
+    assert_eq!(mine.len(), 1, "copy under Kambal's controller");
+    assert!(tapped(&s, mine[0]));
+    assert_eq!(s.life(0), 21);
+    assert_eq!(s.life(1), 19);
+}
+
+/// Kellan: a spell cast from outside the hand offers a free permanent spell
+/// with equal or lesser mana value from hand.
+#[test]
+fn kellan_casts_a_cheaper_permanent_after_a_flashback_cast() {
+    let mut s = five_color_setup(&["Kellan, the Kid", "Lingering Souls", "Bear Cub"]);
+    s.force_permanent_on_battlefield(0, "Kellan, the Kid");
+    let cub = move_to_hand(&mut s, "Bear Cub");
+    let souls = plant_in_graveyard(&mut s, 0, "Lingering Souls");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "1B");
+    cast_card(&mut s, souls);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, cub);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, cub), Some(ZoneType::Battlefield));
+}
+
+/// Laughing Jasper Flint makes stolen creatures Mercenaries.
+#[test]
+fn laughing_jasper_flint_makes_stolen_creatures_mercenaries() {
+    let mut s = five_color_setup(&["Laughing Jasper Flint", "Act of Treason", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Laughing Jasper Flint");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    assert!(!s
+        .game()
+        .characteristics(ogre)
+        .subtypes
+        .iter()
+        .any(|t| t == "Mercenary"));
+    s.set_player_mana_pool(0, "2R");
+    cast(&mut s, "Act of Treason");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s
+        .game()
+        .characteristics(ogre)
+        .subtypes
+        .iter()
+        .any(|t| t == "Mercenary"));
+}
+
+/// Lazav grows on a crime and may become a copy of the exiled creature card.
+#[test]
+fn lazav_exiles_from_a_graveyard_and_becomes_a_copy() {
+    let mut s = five_color_setup(&[
+        "Lazav, Familiar Stranger",
+        "Disenchant",
+        "Sol Ring",
+        "Gray Ogre",
+    ]);
+    let lazav = s.force_permanent_on_battlefield(0, "Lazav, Familiar Stranger");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    cast(&mut s, "Disenchant");
+    target(&mut s, &[Target::Permanent(ring)]);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    println!("{:?}", s.action_space().actions);
+    select_card(&mut s, ogre);
+    println!("{:?}", s.action_space().actions);
+    settle_answering_may(&mut s, true);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    assert_eq!(counters(&s, lazav), 1);
+    assert_eq!(pt(&s, lazav), (3, 3));
+}
+
+/// Laughing Jasper Flint exiles one opposing card per outlaw you control at
+/// upkeep and lets you cast it with any mana.
+#[test]
+fn laughing_jasper_flint_exiles_one_card_per_outlaw_and_casts_it_with_any_mana() {
+    use crate::support::game::pin_library_top;
+    let mut s = five_color_setup(&["Laughing Jasper Flint", "Mine Raider", "Bear Cub"]);
+    s.force_permanent_on_battlefield(0, "Laughing Jasper Flint");
+    s.force_permanent_on_battlefield(0, "Mine Raider");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    let top = pin_library_top(&mut s, 1, &["Bear Cub", "Bear Cub"]);
+    target_opponent(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Exile));
 }

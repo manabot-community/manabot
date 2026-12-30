@@ -4774,6 +4774,50 @@
     "text_box": "Whenever you attack with one or more creatures with power 4 or greater, create a Treasure token.\n{1}{R}, Sacrifice a Treasure: Jolene deals 1 damage to any target."
   },
   {
+    "key": "otj.kambal_profiteering_mayor",
+    "scryfall_id": "8cfd5a0f-8859-4272-a08f-13b788422f4c",
+    "name": "Kambal, Profiteering Mayor",
+    "mana_cost": "{1}{W}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Advisor"],
+    "power": 2,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "OnceEachTurn",
+            "condition": {
+              "when": "EntersTheBattlefield",
+              "subject": {
+                "Matching": {"whose": {"controlled_by": "Opponent"}, "predicate": {"token": true}}
+              },
+              "per": "Batch"
+            }
+          },
+          "program": [{"effect": "CreateTokenCopy", "of": "Remembered", "tapped": true}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"token": true}}
+            },
+            "per": "Batch"
+          },
+          "program": [
+            {"effect": "LoseLife", "player": "EachOpponent", "amount": 1},
+            {"effect": "GainLife", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever one or more tokens your opponents control enter, for each of them, create a tapped token that's a copy of it. This ability triggers only once each turn.\nWhenever one or more tokens you control enter, each opponent loses 1 life and you gain 1 life."
+  },
+  {
     "key": "otj.kellan_joins_up",
     "scryfall_id": "2e7f95d5-b279-4469-9c89-1e02630d61e6",
     "name": "Kellan Joins Up",
@@ -4829,6 +4873,53 @@
       }
     ],
     "text_box": "When Kellan Joins Up enters, you may exile a nonland card with mana value 3 or less from your hand. If you do, it becomes plotted. (You may cast it as a sorcery on a later turn without paying its mana cost.)\nWhenever a legendary creature you control enters, put a +1/+1 counter on each creature you control."
+  },
+  {
+    "key": "otj.kellan_the_kid",
+    "scryfall_id": "04dfbc4c-ab21-45db-bbd9-b9d245d60015",
+    "name": "Kellan, the Kid",
+    "mana_cost": "{W}{U}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Faerie", "Rogue"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flying", "lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "cast_outside_hand": true},
+          "program": [
+            {
+              "effect": "MayCast",
+              "from": "Hand",
+              "predicate": {
+                "card_types_any": ["Artifact", "Creature", "Enchantment", "Planeswalker", "Battle"]
+              },
+              "mana_value": {
+                "Below": {
+                  "value": "Arithmetic",
+                  "op": "Add",
+                  "left": {"value": "Property", "of": "Triggering", "property": "ManaValue"},
+                  "right": 1
+                }
+              },
+              "cost": "WithoutPayingManaCost",
+              "if_none_cast": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Hand"},
+                  "predicate": {"card_type": "Land"},
+                  "max": 1,
+                  "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying, lifelink\nWhenever you cast a spell from anywhere other than your hand, you may cast a permanent spell with equal or lesser mana value from your hand without paying its mana cost. If you don't, you may put a land card from your hand onto the battlefield."
   },
   {
     "key": "otj.kraum_violent_cacophony",
@@ -4893,6 +4984,70 @@
     "text_box": "When this enchantment enters, exile target nonland permanent an opponent controls until this enchantment leaves the battlefield.\nWhen this enchantment enters, create a 1/1 red Mercenary creature token with \"{T}: Target creature you control gets +1/+0 until end of turn. Activate only as a sorcery.\""
   },
   {
+    "key": "otj.laughing_jasper_flint",
+    "scryfall_id": "5df7fadd-33ea-4bf4-9122-362821ef96dc",
+    "name": "Laughing Jasper Flint",
+    "mana_cost": "{1}{B}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Lizard", "Rogue"],
+    "power": 4,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": {
+                    "select": "LibraryTopOf",
+                    "player": "Target",
+                    "count": {
+                      "value": "Objects",
+                      "of": {
+                        "select": "Each",
+                        "clause": {
+                          "zones": ["Battlefield"],
+                          "whose": {"controlled_by": "You"},
+                          "subtypes_any": ["Assassin", "Mercenary", "Pirate", "Rogue", "Warlock"]
+                        }
+                      }
+                    }
+                  },
+                  "to": "Exile"
+                },
+                {
+                  "effect": "GrantPlay",
+                  "what": "Moved",
+                  "until": "ThisTurn",
+                  "terms": {"spending": "AnyType"}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You", "owned_by": "Opponent"},
+            "predicate": {"card_type": "Creature"}
+          }
+        },
+        "modifications": [{"AddSubtypes": ["Mercenary"]}]
+      }
+    ],
+    "text_box": "Creatures you control but don't own are Mercenaries in addition to their other types.\nAt the beginning of your upkeep, exile the top X cards of target opponent's library, where X is the number of outlaws you control. Until end of turn, you may cast spells from among those cards, and mana of any type can be spent to cast those spells."
+  },
+  {
     "key": "otj.lavaspur_boots",
     "scryfall_id": "e50709de-e6ef-4dbc-af1e-290fed279f34",
     "name": "Lavaspur Boots",
@@ -4930,6 +5085,68 @@
       }
     ],
     "text_box": "Equipped creature gets +1/+0 and has haste and ward {1}. (Whenever it becomes the target of a spell or ability an opponent controls, counter it unless that player pays {1}.)\nEquip {1}"
+  },
+  {
+    "key": "otj.lazav_familiar_stranger",
+    "scryfall_id": "00293326-3eb2-492c-b565-7abafa037d8c",
+    "name": "Lazav, Familiar Stranger",
+    "mana_cost": "{1}{U}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Shapeshifter"],
+    "power": 1,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "OnceEachTurn",
+            "condition": {"when": "CommitsCrime", "who": "You"}
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1},
+            {
+              "effect": "SelectCards",
+              "from": {"select": "Each", "clause": {"zones": ["Graveyard"]}},
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Exile"},
+                {
+                  "effect": "If",
+                  "condition": {
+                    "if": "Compare",
+                    "left": {
+                      "value": "Objects",
+                      "of": {
+                        "select": "Matching",
+                        "of": "Moved",
+                        "predicate": {"card_type": "Creature"}
+                      }
+                    },
+                    "op": "Ge",
+                    "right": 1
+                  },
+                  "then": [
+                    {
+                      "effect": "May",
+                      "effects": [
+                        {
+                          "effect": "BecomeCopy",
+                          "what": "This",
+                          "of": "Moved",
+                          "duration": "EndOfTurn"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you commit a crime, put a +1/+1 counter on Lazav. Then you may exile a card from a graveyard. If a creature card was exiled this way, you may have Lazav become a copy of that card until end of turn. This ability triggers only once each turn. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)"
   },
   {
     "key": "otj.lively_dirge",
