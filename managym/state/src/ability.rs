@@ -957,8 +957,15 @@ pub enum TriggerCondition {
     },
     /// "Whenever [subject] becomes untapped": a tapped permanent untaps,
     /// in its untap step or otherwise; a stun counter removed instead
-    /// (CR 122.1d) is no untapping.
-    BecomesUntapped { subject: TriggerSubject },
+    /// (CR 122.1d) is no untapping. With `Per::Batch`, "whenever you untap
+    /// one or more permanents": one trigger per simultaneous untap (CR 502.3,
+    /// 603.2c) remembering the permanents that untapped.
+    BecomesUntapped {
+        subject: TriggerSubject,
+        #[author(default = Per::Object)]
+        #[serde(default, skip_serializing_if = "Per::is_object")]
+        per: Per,
+    },
     /// "Whenever [subject] is tapped for mana."
     TappedForMana { subject: TriggerSubject },
     /// "Whenever [subject] becomes the target of a [spell] [or ability]
@@ -1374,6 +1381,9 @@ pub enum Condition {
     DuringMainPhase,
     /// "During [an] end step" (CR 513.1); pair with `YourTurn` for "your".
     DuringEndStep,
+    /// "During your untap step" (CR 502): the untap step is under way; pair
+    /// with `YourTurn` for "your".
+    DuringUntapStep,
     /// "If it's the first combat phase / end step of the turn": the
     /// occurrence is under way and none like it began earlier this turn.
     /// Skipped phases and steps never began (CR 500.11).
@@ -2262,6 +2272,7 @@ impl Condition {
             | Self::BeforeCombatDamage
             | Self::DuringMainPhase
             | Self::DuringEndStep
+            | Self::DuringUntapStep
             | Self::FirstOfTurn(_)
             | Self::Always
             | Self::AnyGraveyardAtLeast { .. }
@@ -2404,6 +2415,7 @@ impl Condition {
             | Self::BeforeCombatDamage
             | Self::DuringMainPhase
             | Self::DuringEndStep
+            | Self::DuringUntapStep
             | Self::FirstOfTurn(_)
             | Self::AnyGraveyardAtLeast { .. }
             | Self::UnspentManaAtLeast { .. }

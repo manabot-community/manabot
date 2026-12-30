@@ -750,9 +750,15 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 ),
             }
         }
-        TriggerCondition::BecomesUntapped { subject } => {
-            format!("When {} becomes untapped", subject_description(subject, attached))
-        }
+        TriggerCondition::BecomesUntapped { subject, per } => match per {
+            Per::Object => {
+                format!("When {} becomes untapped", subject_description(subject, attached))
+            }
+            Per::Batch => format!(
+                "Whenever {} become untapped",
+                one_or_more(subject, "permanents", attached)
+            ),
+        },
         TriggerCondition::TappedForMana { subject } => {
             format!("When {} is tapped for mana", subject_description(subject, attached))
         }
@@ -1687,6 +1693,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         ),
         Condition::DuringMainPhase => "during a main phase".into(),
         Condition::DuringEndStep => "during an end step".into(),
+        Condition::DuringUntapStep => "during an untap step".into(),
         Condition::FirstOfTurn(TurnOccurrence::CombatPhase) => {
             "it's the first combat phase of the turn".into()
         }

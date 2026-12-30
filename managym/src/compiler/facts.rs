@@ -512,7 +512,8 @@ impl StateReads {
             Condition::DuringCombat
             | Condition::BeforeCombatDamage
             | Condition::DuringMainPhase
-            | Condition::DuringEndStep => {
+            | Condition::DuringEndStep
+            | Condition::DuringUntapStep => {
                 self.facts.include(FactMask::STEP)
             }
             // Global and resolution-context conditions: no layer

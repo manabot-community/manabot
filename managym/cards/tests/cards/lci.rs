@@ -4351,3 +4351,97 @@ mod explore_replacement {
         assert_eq!(name(&s), "Mycoid Maze", "seven lands");
     }
 }
+
+mod millennium_calendar {
+    use crate::support::{
+        game::{five_color_setup, set_counters, Scenario},
+        play::{activate, resolve_everything, settle, tap},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::PermanentId, permanent::CounterKind},
+    };
+
+    fn time(s: &Scenario, calendar: PermanentId) -> i32 {
+        s.game().state.permanents[calendar]
+            .as_ref()
+            .map_or(0, |p| p.counter_count(CounterKind::Time))
+    }
+
+    /// Calendar and `ogres` tapped Ogres, at the opponent's turn so the next
+    /// turn is ours.
+    fn tapped_board(ogres: usize) -> (Scenario, PermanentId, Vec<PermanentId>) {
+        let mut s = five_color_setup(&["The Millennium Calendar", "Gray Ogre"]);
+        let calendar = s.force_permanent_on_battlefield(0, "The Millennium Calendar");
+        let ogres: Vec<_> = (0..ogres)
+            .map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"))
+            .collect();
+        for &ogre in &ogres {
+            tap(&mut s, ogre);
+        }
+        s.advance_to_active_step(1, StepKind::Main);
+        (s, calendar, ogres)
+    }
+
+    /// CR 502.3, 603.2c: one trigger counts every permanent that untapped.
+    #[test]
+    fn untapping_in_your_untap_step_adds_one_counter_per_permanent() {
+        let (mut s, calendar, ogres) = tapped_board(3);
+        assert_eq!(ogres.len(), 3);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        resolve_everything(&mut s);
+        assert_eq!(time(&s, calendar), 3);
+    }
+
+    /// CR 122.1d: a stun counter is removed instead of untapping, so that
+    /// permanent is not counted.
+    #[test]
+    fn a_stunned_permanent_is_not_counted() {
+        let (mut s, calendar, ogres) = tapped_board(2);
+        set_counters(&mut s, ogres[0], CounterKind::Stun, 1);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        resolve_everything(&mut s);
+        assert_eq!(time(&s, calendar), 1);
+    }
+
+    /// The opponent's untap step is not yours: nothing triggers.
+    #[test]
+    fn permanents_untapping_in_the_opponents_untap_step_are_not_counted() {
+        let mut s = five_color_setup(&["The Millennium Calendar", "Gray Ogre"]);
+        let calendar = s.force_permanent_on_battlefield(0, "The Millennium Calendar");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        tap(&mut s, ogre);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        resolve_everything(&mut s);
+        assert_eq!(time(&s, calendar), 0);
+    }
+
+    /// "{2}, {T}: Double the number of time counters."
+    #[test]
+    fn its_ability_doubles_the_time_counters() {
+        let mut s = five_color_setup(&["The Millennium Calendar"]);
+        let calendar = s.force_permanent_on_battlefield(0, "The Millennium Calendar");
+        set_counters(&mut s, calendar, CounterKind::Time, 3);
+        s.advance_to_active_step(0, StepKind::Main);
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, calendar, 0);
+        resolve_everything(&mut s);
+        assert_eq!(time(&s, calendar), 6);
+    }
+
+    /// CR 603.8: at 1,000 counters the state trigger sacrifices it and each
+    /// opponent loses 1,000 life.
+    #[test]
+    fn a_thousand_counters_sacrifice_it_and_drain_the_opponent() {
+        let mut s = five_color_setup(&["The Millennium Calendar"]);
+        let calendar = s.force_permanent_on_battlefield(0, "The Millennium Calendar");
+        set_counters(&mut s, calendar, CounterKind::Time, 500);
+        s.advance_to_active_step(0, StepKind::Main);
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, calendar, 0);
+        resolve_everything(&mut s);
+        settle(&mut s);
+        assert!(s.game().state.permanents[calendar].is_none(), "sacrificed");
+        assert!(s.game().state.players[1].life <= 20 - 1000);
+    }
+}

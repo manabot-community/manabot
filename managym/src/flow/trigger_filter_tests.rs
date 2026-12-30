@@ -746,7 +746,10 @@ fn coarse_filter_admits_trigger_occurrences() {
     };
     check(C::TappedForMana { subject: This }, tap.clone());
     check(
-        C::BecomesUntapped { subject: This },
+        C::BecomesUntapped {
+            subject: This,
+            per: Per::Object,
+        },
         E::PermanentUntapped { permanent },
     );
 

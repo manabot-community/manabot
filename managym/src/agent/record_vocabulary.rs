@@ -1297,6 +1297,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &Condition::Always);
     register_rules(out, &Condition::DuringMainPhase);
     register_rules(out, &Condition::DuringEndStep);
+    register_rules(out, &Condition::DuringUntapStep);
     register_rules(out, &ObjectSelector::NextSpellYouCast);
     register_rules(out, &ObjectSelector::NextSpellOfType(CardType::Creature));
     register_rules(

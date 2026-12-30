@@ -588,6 +588,9 @@ impl Game {
                 self.untap_all_permanents(active);
                 self.end_controllers_next_untap_step(active);
                 self.untap_during_other_untap_steps(active);
+                // CR 502.4, 503.1a: triggers read the untap step they fired in,
+                // then wait on the stack for the upkeep's priority.
+                self.process_game_events();
                 None
             }
             StepKind::Main => {

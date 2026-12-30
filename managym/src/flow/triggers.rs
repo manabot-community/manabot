@@ -522,6 +522,9 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventMask {
         | TriggerCondition::BecomesTapped {
             per: Per::Batch, ..
         }
+        | TriggerCondition::BecomesUntapped {
+            per: Per::Batch, ..
+        }
         | TriggerCondition::PutsCountersOn {
             per: Per::Batch, ..
         }
@@ -1731,6 +1734,7 @@ impl Game {
                     matches!(
                         event,
                         GameEvent::PermanentTapped { .. }
+                            | GameEvent::PermanentUntapped { .. }
                             | GameEvent::CardMoved { .. }
                             | GameEvent::PermanentSacrificed { .. }
                             | GameEvent::CountersPut { .. }
@@ -2763,6 +2767,7 @@ impl Game {
                         condition,
                         TriggerCondition::EntersTheBattlefield { .. }
                             | TriggerCondition::PutIntoGraveyard { .. }
+                            | TriggerCondition::BecomesUntapped { .. }
                     ) {
                         let cause = self.presentation_simultaneous_cause(fired.clone());
                         // "One or more ... enter" or "are put into a graveyard":
@@ -2770,6 +2775,9 @@ impl Game {
                         let entered = fired
                             .filter_map(|inner| match inner {
                                 GameEvent::CardMoved { object_id, .. } => Some(*object_id),
+                                GameEvent::PermanentUntapped { permanent } => {
+                                    self.permanent_object(*permanent)
+                                }
                                 _ => None,
                             })
                             .collect();
@@ -5160,7 +5168,7 @@ impl Game {
                     && self.subject_matches_permanent(subject, owner, *permanent)
             }
             (
-                TriggerCondition::BecomesUntapped { subject },
+                TriggerCondition::BecomesUntapped { subject, .. },
                 GameEvent::PermanentUntapped { permanent },
             )
             | (

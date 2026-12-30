@@ -3231,6 +3231,61 @@
     }
   },
   {
+    "key": "lci.the_millennium_calendar",
+    "scryfall_id": "deabba7f-05ef-41cf-ae3a-d950d051cf1e",
+    "name": "The Millennium Calendar",
+    "mana_cost": "{1}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": {"AllOf": ["YourTurn", "DuringUntapStep"]},
+            "condition": {
+              "when": "BecomesUntapped",
+              "subject": {"Matching": {"whose": {"controlled_by": "You"}}},
+              "per": "Batch"
+            }
+          },
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": "This",
+              "kind": "time",
+              "amount": {"value": "Objects", "of": "Remembered"}
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "State": {
+              "if": "Compare",
+              "left": {"value": "Property", "of": "This", "property": {"Counters": "time"}},
+              "op": "Ge",
+              "right": 1000
+            }
+          },
+          "program": [
+            {"effect": "Sacrifice", "what": "This"},
+            {"effect": "LoseLife", "player": "EachOpponent", "amount": 1000}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{2}",
+        "effects": [{"effect": "PutCountersFrom", "from": "This", "on": "This", "kind": "time"}]
+      }
+    ],
+    "text_box": "Whenever you untap one or more permanents during your untap step, put that many time counters on The Millennium Calendar.\n{2}, {T}: Double the number of time counters on The Millennium Calendar.\nWhen there are 1,000 or more time counters on The Millennium Calendar, sacrifice it and each opponent loses 1,000 life."
+  },
+  {
     "key": "lci.the_skullspore_nexus",
     "scryfall_id": "b56a7631-5f94-468d-aab7-7e9e129c5f49",
     "name": "The Skullspore Nexus",
@@ -3489,17 +3544,6 @@
     "name": "Twists and Turns",
     "mana_cost": "{G}",
     "types": ["Enchantment"],
-    "replacement_effects": [
-      {
-        "replace": "ExploreInstead",
-        "whose": {"controlled_by": "You"},
-        "predicate": {"card_type": "Creature"},
-        "effects": [
-          {"effect": "Scry", "count": 1},
-          {"effect": "Explore", "what": "Remembered"}
-        ]
-      }
-    ],
     "abilities": [
       {
         "Triggered": {
@@ -3526,10 +3570,7 @@
           "condition": {
             "when": "EntersTheBattlefield",
             "subject": {
-              "Matching": {
-                "whose": {"controlled_by": "You"},
-                "predicate": {"card_type": "Land"}
-              }
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
             }
           },
           "intervening_if": {
@@ -3550,6 +3591,14 @@
           },
           "program": [{"effect": "Transform", "what": "This"}]
         }
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "ExploreInstead",
+        "whose": {"controlled_by": "You"},
+        "predicate": {"card_type": "Creature"},
+        "effects": [{"effect": "Scry", "count": 1}, {"effect": "Explore", "what": "Remembered"}]
       }
     ],
     "text_box": "If a creature you control would explore, instead you scry 1, then that creature explores.\nWhen this enchantment enters, target creature you control explores.\nWhen a land you control enters, if you control seven or more lands, transform this enchantment.",
@@ -3575,10 +3624,20 @@
               "effects": [
                 {"effect": "Reveal", "what": "Selected"},
                 {"effect": "Move", "what": "Selected", "to": "Hand"},
-                {"effect": "Move", "library_end": "BottomRandom", "what": "Unselected", "to": "Library"}
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
               ],
               "if_declined": [
-                {"effect": "Move", "library_end": "BottomRandom", "what": "Unselected", "to": "Library"}
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
               ]
             }
           ]
