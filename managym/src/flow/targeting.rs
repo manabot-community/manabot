@@ -498,7 +498,7 @@ impl Game {
                             targets.answers.chosen.iter().copied().chain([target]),
                             mana.clone(),
                         );
-                        *payable.entry(cost.generic()).or_insert_with(|| {
+                        let mut check = || {
                             self.can_pay_announced_activation(player, &cost, operation)
                                 && self.alternative_branches_payable(
                                     player,
@@ -507,7 +507,16 @@ impl Game {
                                     targets.answers.chosen.iter().copied().chain([target]),
                                     operation,
                                 )
-                        })
+                        };
+                        // An alternative's mana branch is priced apart from
+                        // the printed cost, so the generic key cannot share it.
+                        if ability.costs.iter().any(|cost| {
+                            matches!(cost, PaymentCost::AnyOf(branches)
+                                if branches.iter().any(|part| matches!(part, PaymentCost::Mana(..))))
+                        }) {
+                            return check();
+                        }
+                        *payable.entry(cost.generic()).or_insert_with(check)
                     };
                     if self_discount.is_none() {
                         return priced();

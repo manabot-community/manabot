@@ -1153,6 +1153,14 @@ impl Game {
                         .iter()
                         .any(|source| source.modifier.target.is_some())
                 })
+            // CR 601.2f: a mana branch of an alternative cost is priced
+            // apart from the printed cost, so any modifier reaches it here.
+            || ability.costs.iter().any(|cost| {
+                matches!(cost, managym_state::ability::PaymentCost::AnyOf(branches)
+                    if branches.iter().any(|part| matches!(part, managym_state::ability::PaymentCost::Mana(..))))
+            }) && self.with_layer_board(|board| {
+                !board.play_rules[player.0].activation_cost_modifiers.is_empty()
+            })
     }
 
     fn activation_modifier_matches(
@@ -1203,6 +1211,24 @@ impl Game {
 
     /// The printed and battlefield prices are already fixed. Target choices
     /// supply the remaining reductions on that finalized cost.
+    /// CR 601.2f, 702.6a. The mana branch of an alternative activation cost
+    /// takes the battlefield's untargeted modifiers (Firion's equip
+    /// reduction) before the target-priced ones.
+    pub(crate) fn price_activation_branch(
+        &self,
+        player: PlayerId,
+        object: Option<ObjectId>,
+        ability: &ActivatedAbilityDefinition,
+        targets: impl Iterator<Item = Target> + Clone,
+        cost: ManaCost,
+    ) -> ManaCost {
+        let cost = match object.and_then(|object| self.state.permanent_of(object)) {
+            Some(id) => self.price_activation_cost(&self.layer_board(), id, ability, cost),
+            None => cost,
+        };
+        self.price_activation_targets(player, object, ability, targets, cost)
+    }
+
     pub(crate) fn price_activation_targets(
         &self,
         player: PlayerId,

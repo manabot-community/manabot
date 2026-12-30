@@ -4338,6 +4338,37 @@ fn bloodthorn_flail_is_offered_when_only_a_mana_branch_is_affordable() {
     }
 }
 
+/// CR 601.2f, 702.6a: an untargeted reduction (Zirda's {2} less, at least one
+/// mana) lowers the mana branch of "Pay {3} or discard a card" to {1}.
+#[test]
+fn bloodthorn_flail_mana_branch_takes_untargeted_cost_reductions() {
+    use crate::support::play::{enter_and_settle, offers_ability};
+    for (zirda, offered) in [(false, false), (true, true)] {
+        let mut s = crate::support::game::five_color_unfunded_setup(&[
+            "Bloodthorn Flail",
+            "Zirda, the Dawnwaker",
+            "Plains",
+            "Craw Wurm",
+        ]);
+        s.force_permanent_on_battlefield(0, "Craw Wurm");
+        if zirda {
+            s.force_permanent_on_battlefield(0, "Zirda, the Dawnwaker");
+        }
+        let land = s.force_permanent_on_battlefield(0, "Plains");
+        crate::support::game::clear_summoning_sickness(&mut s, land);
+        let flail = enter_and_settle(&mut s, "Bloodthorn Flail");
+        let flail = permanent_of(&s, flail).unwrap();
+        for card in crate::support::inspect::hand(&s, 0) {
+            crate::support::game::move_card(
+                &mut s,
+                card,
+                managym::state::zone::ZoneType::Graveyard,
+            );
+        }
+        assert_eq!(offers_ability(&mut s, flail, 0), offered, "zirda {zirda}");
+    }
+}
+
 /// CR 601.2h, 106.3: Bat Colony makes a Bat for each mana a Cave produced to
 /// cast it, however the rest of the cost was paid.
 #[test]

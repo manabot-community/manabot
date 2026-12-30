@@ -2148,7 +2148,7 @@ impl Game {
             };
             branches.iter().any(|branch| match branch {
                 PaymentCost::Mana(mana) => {
-                    let priced = self.price_activation_targets(
+                    let priced = self.price_activation_branch(
                         player,
                         source,
                         ability,
@@ -4048,7 +4048,7 @@ impl Game {
                             let source_object = self.payment_source_object(operation);
                             for part in branches.iter_mut().flatten() {
                                 if let CostComponent::Mana { cost, .. } = part {
-                                    *cost = self.price_activation_targets(
+                                    *cost = self.price_activation_branch(
                                         player,
                                         source_object,
                                         ability,
