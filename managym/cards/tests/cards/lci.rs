@@ -4798,6 +4798,23 @@ mod ruling_witnesses {
         assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
     }
 
+    /// CR 601.2f: the cost reduction is the greatest power among creatures you
+    /// control when the cost is determined, so a 2-power creature leaves {4}{G}{G}.
+    #[test]
+    fn the_skullspore_nexus_costs_less_by_the_greatest_power_you_control() {
+        use crate::support::{
+            game::force_new_card_in_hand,
+            play::castable_with_pool,
+        };
+        let mut s = five_color_setup(&["The Skullspore Nexus", "Gray Ogre"]);
+        let nexus = force_new_card_in_hand(&mut s, 0, "The Skullspore Nexus");
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+        assert!(!castable_with_pool(&mut s, "4GG", nexus));
+        put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        assert!(castable_with_pool(&mut s, "4GG", nexus));
+        assert!(!castable_with_pool(&mut s, "3GG", nexus));
+    }
+
     /// Doubling power is +X/+0 with X taken as the ability resolves.
     #[test]
     fn the_skullspore_nexus_doubles_power_with_a_plus_x_plus_zero_bonus() {
