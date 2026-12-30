@@ -3868,9 +3868,10 @@ mod caves_and_discover {
         assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Exile));
         assert_eq!(zone_of(&s, now(&s, giant)), Some(ZoneType::Exile));
         assert_eq!(s.game().state.players[0].mana_pool.mana[3], 2);
-        s.set_player_mana_pool(0, "3R");
-        assert!(crate::support::inspect::can_cast(&s, now(&s, ogre)));
-        assert!(crate::support::inspect::can_cast(&s, now(&s, giant)));
+        for card in [ogre, giant] {
+            let card = now(&s, card);
+            assert!(crate::support::play::castable_with_pool(&mut s, "4RR", card));
+        }
     }
 
     #[test]
