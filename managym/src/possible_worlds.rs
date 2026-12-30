@@ -394,7 +394,16 @@ pub struct HiddenHandConstraints {
     pub retained_selection: bool,
 }
 
-/// Card-name multiset of `objects`.
+/// Tokens can linger until state-based actions, but never count toward a hand (CR 111.6–7).
+fn hand_cards(game: &Game, player: PlayerId) -> impl Iterator<Item = ObjectId> + '_ {
+    game.state
+        .zones
+        .zone_objects(ZoneType::Hand, player)
+        .iter()
+        .copied()
+        .filter(|&object| game.state[object].is_card())
+}
+
 fn name_counts(game: &Game, objects: impl IntoIterator<Item = ObjectId>) -> BTreeMap<String, u32> {
     let mut counts = BTreeMap::new();
     for object in objects {
@@ -447,19 +456,12 @@ impl HiddenHandConstraints {
             .collect();
         let pool = name_counts(game, unseen.iter().copied());
         let (foretold, face_down_exile) = view.hidden_slots(opponent, &commitments).exile_counts();
-        let hand_size = game.state.zones.size(ZoneType::Hand, opponent) as u32;
+        let hand_size = hand_cards(game, opponent).count() as u32;
         let (observation, _) = view
             .semantic_observation_with_input()
             .expect("valid viewer has a semantic observation");
         let known_hand = if view.shares(opponent) {
-            name_counts(
-                game,
-                game.state
-                    .zones
-                    .zone_objects(ZoneType::Hand, opponent)
-                    .iter()
-                    .copied(),
-            )
+            name_counts(game, hand_cards(game, opponent))
         } else {
             name_counts(
                 game,
@@ -555,7 +557,7 @@ impl HiddenHandConstraints {
                 return Err(MaterializeError::StaleSource);
             }
         }
-        let current_hand_size = source.state.zones.size(ZoneType::Hand, self.opponent) as u32;
+        let current_hand_size = hand_cards(source, self.opponent).count() as u32;
         let commitments = view.hidden_commitments();
         if name_counts(source, commitments.unseen_objects(&view, self.opponent)) != self.pool
             || current_hand_size != self.hand_size
@@ -643,6 +645,15 @@ impl HiddenHandConstraints {
                     .to_vec();
             } else {
                 new_hand.sort_unstable_by_key(|c| c.slot());
+                new_hand.extend(
+                    source
+                        .state
+                        .zones
+                        .zone_objects(ZoneType::Hand, opponent)
+                        .iter()
+                        .copied()
+                        .filter(|&object| !source.state[object].is_card()),
+                );
             }
             new_library.shuffle(&mut rng);
 
@@ -687,8 +698,7 @@ impl HiddenHandConstraints {
         branch.assert_library_knowledge();
 
         // Fail closed: the realized hand name-multiset must equal the world.
-        let hand = branch.state.zones.zone_objects(ZoneType::Hand, opponent);
-        if name_counts(&branch, hand.iter().copied()) != world.hand {
+        if name_counts(&branch, hand_cards(&branch, opponent)) != world.hand {
             return Err(MaterializeError::InconsistentWorld);
         }
 

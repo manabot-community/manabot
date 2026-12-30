@@ -16004,3 +16004,79 @@ fn tolsimir_required_block_projects_a_blocks_edge_until_the_attacker_departs() {
         );
     }
 }
+
+/// CR 111.7, 400.7: a token lingering in a hand is no hidden card. Neither
+/// card-frame layout counts a phantom printing in the unseen pool, resampling
+/// and exact hand materialization leave it in place, including under player control.
+#[test]
+fn a_token_in_hand_is_not_a_hidden_card() {
+    use crate::possible_worlds::HiddenHandConstraints;
+
+    fn pool_total(game: &Game, card_frames: bool) -> f32 {
+        let input = admitted_input(game, card_frames);
+        input
+            .nodes
+            .iter()
+            .filter(|node| matches!(&node.data, NodeData::Object(data) if data.zone == nodes::POOL_ZONE))
+            .map(|node| node.count)
+            .sum()
+    }
+    fn tokens(game: &Game) -> [Vec<ObjectId>; 2] {
+        [PlayerId(0), PlayerId(1)].map(|owner| {
+            game.state
+                .zones
+                .zone_objects(ZoneType::Hand, owner)
+                .iter()
+                .filter(|&&object| !game.state[object].is_card())
+                .copied()
+                .collect()
+        })
+    }
+
+    let mut game = priority_fixture_with_decklists(&["Gray Ogre"], DecklistMode::Open);
+    let viewer = PlayerId(0);
+    hand_card(&mut game, viewer, "Gray Ogre");
+    game.scenario_refresh_priority().unwrap();
+    let before = [false, true].map(|frames| pool_total(&game, frames));
+    let control = HiddenHandConstraints::for_viewer(&game, viewer);
+    control
+        .materialize_hand(&game, &control.known_hand, 3)
+        .expect("control without tokens");
+    for owner in [PlayerId(0), PlayerId(1)] {
+        let permanent = game.create_token("token.treasure", owner).unwrap();
+        let object = game.permanent_object(permanent).unwrap();
+        game.move_object(object, ZoneType::Hand);
+    }
+    let placed = tokens(&game);
+    assert!(placed.iter().all(|owned| owned.len() == 1));
+    assert_eq!(
+        [false, true].map(|frames| pool_total(&game, frames)),
+        before
+    );
+    for perspective in [PlayerId(0), PlayerId(1)] {
+        for seed in 0..6 {
+            let mut world = game.clone();
+            world.determinize(perspective, seed).unwrap();
+            assert_eq!(tokens(&world), placed, "{perspective:?} {seed}");
+        }
+    }
+    let constraints = HiddenHandConstraints::for_viewer(&game, viewer);
+    let branch = constraints
+        .materialize_hand(&game, &constraints.known_hand, 3)
+        .unwrap();
+    assert_eq!(tokens(&branch), placed);
+    use crate::{flow::turn::PlayerControl, state::ability::PlayerControlDuration};
+    hand_card(&mut game, PlayerId(1), "Gray Ogre");
+    game.state.push_player_control(PlayerControl {
+        player: PlayerId(1),
+        controller: viewer,
+        duration: PlayerControlDuration::NextTurn,
+        active: true,
+        extra_turn_after: false,
+    });
+    let shared = HiddenHandConstraints::for_viewer(&game, viewer);
+    assert_eq!(
+        shared.known_hand,
+        BTreeMap::from([("Gray Ogre".to_owned(), 1)])
+    );
+}
