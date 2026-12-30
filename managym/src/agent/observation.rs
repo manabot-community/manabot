@@ -1115,7 +1115,17 @@ impl ContinuousEffectData {
     ) -> Self {
         use crate::state::ability::{EffectValue, ObjectSelector};
 
-        let mut data = Self::record(modification.record_name(), duration, source, timestamp);
+        // The retired `Modification::ExileIfWouldDie` record is carried by
+        // `GraveyardInstead` (see `token_renames`).
+        let name = match modification {
+            Modification::Replacement(effect)
+                if matches!(effect.as_ref(), ReplacementEffect::ExileIfWouldDie { .. }) =>
+            {
+                "GraveyardInstead"
+            }
+            _ => modification.record_name(),
+        };
+        let mut data = Self::record(name, duration, source, timestamp);
         match modification {
             Modification::Copy(values) => {
                 data.description = Some(format!("Copy of {}", values.definition.name));

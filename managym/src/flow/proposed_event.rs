@@ -5670,8 +5670,9 @@ impl Game {
             let Some(permanent) = &self.state.permanents[id] else {
                 return Vec::new();
             };
-            out.extend(matching_sources(
+            out.extend(self.replacements_with_players(
                 sources(),
+                [PlayerId(0), PlayerId(1)],
                 move |source, controller, effect| {
                     matches!(effect, ReplacementEffect::ExileIfWouldDie { whose, predicate, damaged_by, .. }
                     if whose.matches(controller, permanent.controller, || Some(self.state[object].owner))

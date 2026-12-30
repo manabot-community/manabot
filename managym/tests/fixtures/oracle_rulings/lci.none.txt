@@ -36,6 +36,11 @@ lci.rampaging_ceratops
 lci.rampaging_spiketail
 lci.sage_of_days
 lci.scampering_surveyor
+lci.calamitous_cave_in
+lci.glimpse_the_core
+lci.ray_of_ruin
+lci.rumbling_rockslide
+lci.tectonic_hazard
 lci.acrobatic_leap
 lci.ancestral_reminiscence
 lci.cosmium_blast

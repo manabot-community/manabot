@@ -6856,6 +6856,11 @@ fn continuous_replacement_description(
                 subject.to_lowercase(),
             )
         }
+        ReplacementEffect::ExileIfWouldDie { whose, predicate, .. } => {
+            let mover = with_indefinite_article(&predicate_description(predicate, "permanent"));
+            let controlled = whose_description(*whose, false);
+            format!("If {mover}{controlled} would die{until}, exile it instead")
+        }
         ReplacementEffect::ExileInstead => format!(
             "If {} would leave the battlefield{until}, exile it instead",
             subject.to_lowercase()
