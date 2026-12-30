@@ -7,7 +7,7 @@ use crate::support::{
     },
     inspect::{counters, library, permanent_named, zone_of},
     play::{
-        cast, cast_card, cast_owned, choose_mode, command, pay_or_decline, resolve_top,
+        activate, cast, cast_card, cast_owned, choose, choose_mode, command, pay_or_decline, resolve_top,
         select_card, selection_command, settle, spend_colorless,
     },
 };
@@ -17889,4 +17889,48 @@ mod spell_interactions {
             assert_eq!(zone_of(&s, now(&s, pin)), Some(ZoneType::Hand));
         }
     }
+}
+
+/// Heirloom Epic's activation cost {4} may be paid by tapping untapped
+/// creatures (even summoning-sick ones) for {1} each; a noncreature artifact
+/// is never offered (CR 602.2b), and no waterbend event is emitted.
+#[test]
+fn heirloom_epic_taps_summoning_sick_creatures_and_rejects_noncreature_artifacts() {
+    let mut s = five_color_setup(&[
+        "Heirloom Epic",
+        "Gray Ogre",
+        "Prophetic Prism",
+        "Gray Ogre",
+        "Gray Ogre",
+        "Gray Ogre",
+    ]);
+    let epic = s.force_permanent_on_battlefield(0, "Heirloom Epic");
+    let prism = s.force_permanent_on_battlefield(0, "Prophetic Prism");
+    let ogres: Vec<PermanentId> = (0..4)
+        .map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"))
+        .collect();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let hand_before = crate::support::inspect::hand(&s, 0).len();
+    activate(&mut s, epic, 0);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    // Interchangeable creatures are offered once; the Prism and the Epic
+    // itself, which are not creatures, never are.
+    for _ in 0..4 {
+        let offered: Vec<PermanentId> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::WaterbendTap { permanent, .. } => Some(*permanent),
+                _ => None,
+            })
+            .collect();
+        assert!(!offered.is_empty(), "creatures pay {{1}} each");
+        assert!(offered.iter().all(|id| ogres.contains(id)), "{offered:?}");
+        assert!(!offered.contains(&prism) && !offered.contains(&epic));
+        choose(&mut s, |a| matches!(a, Action::WaterbendTap { .. }));
+    }
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand_before + 1);
+    assert!(s.game().state.permanents[epic].as_ref().unwrap().tapped);
 }

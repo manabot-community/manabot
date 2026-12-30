@@ -6037,6 +6037,7 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
         equip,
         mana_cost,
         waterbend,
+        tap_creatures_for_mana,
         x_min,
         cant_be_copied,
         restrictions,
@@ -6095,6 +6096,12 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
         .iter()
         .map(ability_cost_modification_description)
         .collect();
+    if *tap_creatures_for_mana {
+        riders.push(
+            "For each mana in this ability's activation cost, you may tap an untapped creature you control rather than pay that mana"
+                .into(),
+        );
+    }
     match x_min {
         0 => {}
         1 => riders.push("X can't be 0".into()),
@@ -7115,6 +7122,7 @@ pub(crate) fn toward_words(toward: Toward) -> &'static str {
         Toward::Craft => "craft",
         Toward::LinkedExile => "linked exile",
         Toward::LinkedGraveyardExile => "linked graveyard exile",
+        Toward::TapCreatureForMana => "tap creatures for mana",
         Toward::Casualty => "casualty",
         Toward::Conspire => "conspire",
         Toward::Harmonize => "harmonize",

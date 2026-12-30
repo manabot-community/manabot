@@ -43,7 +43,7 @@ impl Game {
     /// Mark what each untapped creature or artifact may pay by tapping
     /// under this cost's convoke or improvise permissions.
     pub(super) fn mark_help_taps(&self, model: &mut PaymentModel, help: Help) {
-        if !help.convoke && !help.improvise {
+        if !help.convoke && !help.tap_creatures && !help.improvise {
             return;
         }
         let tap_permissions = |source: &ManaSource| {
@@ -52,8 +52,8 @@ impl Game {
                 return (false, colors);
             }
             let view = self.characteristics(source.permanent);
-            let convoke = help.convoke && view.is_creature();
-            if convoke {
+            let convoke = (help.convoke || help.tap_creatures) && view.is_creature();
+            if help.convoke && convoke {
                 for &color in &view.colors {
                     colors.insert(ManaTypeSet::of(color));
                 }
@@ -217,7 +217,10 @@ impl Game {
         life: LifeCost,
     ) -> Vec<Obligation> {
         let waterbend = permissions.waterbend.min(cost.generic_requirement());
-        let keyword = if permissions.help.convoke || permissions.help.improvise {
+        let keyword = if permissions.help.convoke
+            || permissions.help.tap_creatures
+            || permissions.help.improvise
+        {
             cost.generic_requirement() - waterbend
         } else {
             0
@@ -534,6 +537,9 @@ impl Game {
             if generic {
                 payments.push(fixed(Toward::Convoke, Color::Generic));
             }
+        }
+        if permissions.help.tap_creatures && creature && generic {
+            payments.push(fixed(Toward::TapCreatureForMana, Color::Generic));
         }
         if permissions.help.improvise && artifact && generic {
             payments.push(fixed(Toward::Improvise, Color::Generic));

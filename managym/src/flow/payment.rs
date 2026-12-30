@@ -855,6 +855,10 @@ pub struct Help {
     /// Each creature tapped pays {1} or one mana of its color (CR 702.51).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub convoke: bool,
+    /// Each untapped creature tapped pays {1} of an activation that taps
+    /// creatures for mana (Heirloom Epic, CR 602.2b), whatever its colors.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub tap_creatures: bool,
     /// Each artifact tapped pays {1} (CR 702.126).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub improvise: bool,
@@ -950,7 +954,7 @@ impl Help {
 
     /// Whether any tap or exile may pay beside waterbend's.
     pub fn keyworded(self) -> bool {
-        self.convoke || self.improvise || self.delve.is_some()
+        self.convoke || self.tap_creatures || self.improvise || self.delve.is_some()
     }
 
     /// The generic part of `cost` that waterbend taps may still pay: what
@@ -1253,6 +1257,7 @@ impl TapPayment {
             }
             (Toward::Improvise, _) => 6,
             (Toward::Waterbend, _) => 7,
+            (Toward::TapCreatureForMana, _) => 35,
             (toward, _) => unreachable!("a direct tap does not pay toward {toward:?}"),
         }
     }
@@ -4172,6 +4177,7 @@ impl Game {
                     } else {
                         0
                     },
+                    tap_creatures: ability.tap_creatures_for_mana,
                     ..Default::default()
                 };
                 owed.push(CostComponent::Mana { cost, help });
