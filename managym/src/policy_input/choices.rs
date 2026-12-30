@@ -612,6 +612,15 @@ impl<'game> Projection<'game> {
                         literal(Some(TextTerm::PayCost.word()), pips(&cost)?),
                     );
                 }
+                if !offer.after_cast.is_empty() {
+                    append_term(
+                        &mut operands,
+                        literal(
+                            Some(TextTerm::AfterCast.word()),
+                            effect_program(&offer.after_cast)?,
+                        ),
+                    );
+                }
                 if cast.leave_stack == LeaveStack::ExileInsteadOfGraveyard {
                     append_term(
                         &mut operands,

@@ -359,6 +359,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
                 counter: Some(CounterKind::Dream),
                 yours: false,
                 returns: false,
+                plotted: false,
             },
         )),
         (true, Modification::KeepUnspentMana(Color::Red)),
@@ -1490,6 +1491,13 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::CreateEmblem {
             key: "emblem.vivien_reid".into(),
         },
+        Effect::MayCast(Box::new(CastWindow {
+            after_cast: vec![Effect::LoseLife {
+                player: PlayerSelector::You,
+                amount: EffectValue::Fixed(2),
+            }],
+            ..CastWindow::new(CastFrom::Objects(ObjectSelector::Moved))
+        })),
         Effect::MayCast(Box::new(CastWindow {
             if_none_cast: vec![Effect::gain_life(1)],
             ..CastWindow::new(CastFrom::Objects(ObjectSelector::Moved))

@@ -1996,6 +1996,11 @@ pub enum ReplacementEffect {
         #[author(default = false)]
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         returns: bool,
+        /// "If you do, it becomes plotted" (CR 702.170a): the exiled card
+        /// is plotted.
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        plotted: bool,
     },
     /// A discard goes to `to` instead of the graveyard (CR 701.9c, 614.1a)
     /// when an effect `by` this player causes it.

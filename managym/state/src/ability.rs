@@ -3931,7 +3931,7 @@ pub enum EffectValue {
     /// Matching spells `who` cast this turn, read as cast (CR 601.2i); copies
     /// are never cast (CR 707.10).
     SpellsCastThisTurn {
-        who: Actor,
+        who: PlayerSelector,
         #[author(default = Box::<CardPredicate>::default())]
         predicate: Box<CardPredicate>,
         /// "other spells": the ability's source spell is not counted
@@ -5428,6 +5428,10 @@ pub struct CastWindow {
     /// ("If you don't [cast it], ...").
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub if_none_cast: Vec<Effect>,
+    /// Instructions that run once the window closes after a spell was cast
+    /// ("If you do", CR 608.2g, 601.2i).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub after_cast: Vec<Effect>,
     /// "Mana of any type can be spent to cast that spell" (CR 609.4b).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spending: Option<ManaSpending>,
@@ -5459,6 +5463,7 @@ impl CastWindow {
             cost: PlayCost::Normal,
             leave_stack: LeaveStack::Normal,
             if_none_cast: Vec::new(),
+            after_cast: Vec::new(),
             spending: None,
             play_lands: false,
             max_casts: None,
@@ -8961,7 +8966,11 @@ impl Effect {
     /// The first `Some` among this resolution's own instructions, in order.
     fn find_child_effect<'a, T>(&'a self, mut f: impl FnMut(&'a Effect) -> Option<T>) -> Option<T> {
         match self {
-            Self::MayCast(window) => window.if_none_cast.iter().find_map(f),
+            Self::MayCast(window) => window
+                .if_none_cast
+                .iter()
+                .chain(&window.after_cast)
+                .find_map(f),
             Self::Repeat { effect, .. } | Self::OnNthResolutionThisTurn { effect, .. } => f(effect),
             Self::If {
                 then, otherwise, ..
@@ -10780,6 +10789,7 @@ impl EffectValue {
             | Self::TurnHistory { who, .. }
             | Self::DamageDealtThisTurn { who, .. }
             | Self::DamageSourcesThisTurn { who }
+            | Self::SpellsCastThisTurn { who, .. }
             | Self::Devotion { who, .. } => who.context_reads(),
             Self::Arithmetic { left, right, .. } => left.context_reads() | right.context_reads(),
             Self::Objects { of, .. } => of.context_reads(),
@@ -10799,7 +10809,6 @@ impl EffectValue {
             | Self::MostPermanentsSharingName(_)
             | Self::AttackedThisTurn(_)
             | Self::AttackedThisTurnBy { .. }
-            | Self::SpellsCastThisTurn { .. }
             | Self::CreaturesDiedThisTurn { .. } => ContextMask::NONE,
         }
     }
@@ -10831,9 +10840,11 @@ impl EffectValue {
                 }
             }
             Self::SpellsCastThisTurn {
-                predicate, another, ..
+                who,
+                predicate,
+                another,
             } => {
-                let needs = Needs::predicate(predicate);
+                let needs = Needs::predicate(predicate).union(who.needs());
                 if *another {
                     needs.union(Needs::SOURCE)
                 } else {

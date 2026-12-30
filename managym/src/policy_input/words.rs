@@ -132,6 +132,7 @@ input_words!(TextTerm {
     AdditionalCombat => field("additional_combat"),
     AdditionalEndSteps => field("additional_end_steps"),
     AdditionalUpkeepSteps => field("additional_upkeep_steps"),
+    AfterCast => field("after_cast"),
     AnswerTerm => field("answer_term"),
     AttackedThisTurn => field("attacked_this_turn"),
     CastFrom => field("cast_from"),
