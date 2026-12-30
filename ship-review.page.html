@@ -1,0 +1,440 @@
+<header>
+  <h1>Ship Review — OTJ 7 (<code>cccb11</code>): 27 OTJ Creatures + 3 Shared Engine Mechanisms</h1>
+  <p>
+    <strong>Outcome to ship:</strong> 27 of 28 assigned <em>Outlaws of Thunder Junction</em> creatures are admitted in
+    <a href="https://github.com/manabot-community/manabot/pull/1335">PR #1335</a> (<code>99d1bcc41</code>) on top of
+    three small, shared rules primitives: <code>CastWindow.after_cast</code>,
+    <code>ReplacementEffect::ExileOnResolve.plotted</code>, and
+    <code>EffectValue::SpellsCastThisTurn.who: PlayerSelector</code>. One assigned card —
+    <strong>Obeka, Splitter of Seconds</strong> (Oracle ID <code data-no-check>1d15a06f-5471-48f2-8c4a-9b0886bef5af</code>) —
+    is intentionally excluded and marked <code>blocked_on=turn-scheduling:TurnState.additional_phases</code> for a
+    separate cross-engine Task.
+  </p>
+  <p>
+    <strong>Links:</strong>
+    <a href="https://github.com/manabot-community/manabot/pull/1335">PR #1335</a> ·
+    <a href="https://mini-heart.tail0eda02.ts.net">Phone review (Tailscale: mini-heart)</a> ·
+    <code>.lf/scratch/tour.yaml</code> (updated at <code>99d1bcc41</code>) ·
+    <code>.lf/scratch/concept-review.html</code> (Pass 2) ·
+    <code>.lf/scratch/qa.html</code>
+  </p>
+</header>
+
+<section>
+  <h2>What changes for the person</h2>
+  <p>
+    27 OTJ creatures are now playable across Academy, Python <code>managym.Env</code>, and graph-policy training, with
+    refreshed OTJ printings, Scryfall fixture rows, and 102 Oracle ruling ledger rows (6 zero-ruling cards recorded in
+    <code>otj.none.txt</code>). Unrelated cards, existing state digests, and the <code>0.4.x</code> Python public API
+    contract are unchanged.
+  </p>
+  <pre><code># Verify batch coverage (27 admitted, 1 blocked, 0 problems)
+uv run python scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv
+
+# Run the new Lilah exile-cast + CR 616.1 replacement witnesses (macOS mini-heart lock order)
+/usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock \
+  env CARGO_BUILD_JOBS=1 cargo test --manifest-path managym/Cargo.toml -p managym-cards --test n_r otj::lilah_</code></pre>
+  <p>
+    <strong>Observed output:</strong> <code>coverage.py report --batch</code> reports 27 admitted across slices 1–3,
+    1 blocked (Obeka), and 0 problems. End-to-end QA ran 12 seeded games through the rebuilt Python extension
+    (<code>managym.Env</code>, 8 random batch cards per seat, 74–238 steps each) with zero exceptions or illegal offers.
+  </p>
+</section>
+
+<section>
+  <h2>How it works</h2>
+  <p>
+    Three narrow primitives handle the only non-composing rules shapes in this batch; the other 24 admitted creatures
+    compose strictly from existing <code>managym-state</code> verbs. Click any node in the map to inspect its real diff
+    and contract notes.
+  </p>
+
+  <div class="lf-split">
+    <div class="lf-sticky">
+      <lf-map group="node">
+        <lf-node key="after-cast" title="CastWindow.after_cast" kicker="CR 608.2g" diff="added">
+          "If you do" resolution-cast follow-up (Kaervek)
+        </lf-node>
+        <lf-node key="exile-plot" title="ExileOnResolve.plotted" kicker="CR 616.1 / 702.170" diff="added">
+          Resolved-spell exile-and-plot flag (Lilah)
+        </lf-node>
+        <lf-node key="spell-count" title="SpellsCastThisTurn.who" kicker="CR 601.2i" diff="changed">
+          Actor -&gt; PlayerSelector (Magebane Lizard)
+        </lf-node>
+        <lf-node key="decision-policy" title="CastOffer &amp; PolicyInput" kicker="decision.rs + choices.rs" diff="changed">
+          Queues follow-up once; adds TextTerm::AfterCast
+        </lf-node>
+        <lf-node key="replacement-zones" title="Replacement &amp; ZoneEntry" kicker="proposed_event.rs + zones.rs" diff="changed">
+          Keeps CR 616.1 order; plots on Exile entry
+        </lf-node>
+        <lf-node key="value-count" title="Per-seat Spell Count" kicker="value.rs + statics.rs" diff="changed">
+          Sums over selected seats without temp Vec
+        </lf-node>
+        <lf-node key="otj-catalog" title="27 OTJ Cards &amp; Benchmarks" kicker="otj.json + otj.rs + bench_states" diff="added">
+          Definitions, witnesses, rulings, 4 scaling boards
+        </lf-node>
+        <lf-tier label="Vocabulary (managym-state)">after-cast exile-plot spell-count</lf-tier>
+        <lf-tier label="Engine &amp; Policy (managym/src)">decision-policy replacement-zones value-count</lf-tier>
+        <lf-tier label="Catalog &amp; Stress">otj-catalog</lf-tier>
+        <lf-edge from="after-cast" to="decision-policy" diff="changed"></lf-edge>
+        <lf-edge from="exile-plot" to="replacement-zones" diff="changed"></lf-edge>
+        <lf-edge from="spell-count" to="value-count" diff="changed"></lf-edge>
+        <lf-edge from="decision-policy" to="otj-catalog" diff="added"></lf-edge>
+        <lf-edge from="replacement-zones" to="otj-catalog" diff="added"></lf-edge>
+        <lf-edge from="value-count" to="otj-catalog" diff="added"></lf-edge>
+      </lf-map>
+    </div>
+
+    <div>
+      <section data-panel="node:after-cast">
+        <h3><code>CastWindow.after_cast</code> — "If you do" after a resolution cast</h3>
+        <p>
+          A <strong><code>CastWindow</code></strong> is the engine's AST node for spells cast while another spell or
+          ability is resolving (CR 608.2g). It already had <code>if_none_cast</code> ("If you don't..."); adding
+          <code>after_cast</code> models Kaervek, the Punisher ("You may cast the copy. If you do, you lose 2 life").
+          The field is omitted on the wire when empty and participates in <code>Effect::find_child_effect</code> walks.
+        </p>
+        <lf-diff path="managym/state/src/ability.rs" lines="5426-5438">
+          <lf-note line="5434">Omitted on wire when empty; zero change to existing card hashes or tokens.</lf-note>
+        </lf-diff>
+        <lf-diff path="managym/state/src/ability.rs" lines="8964-8976">
+          <lf-note line="8972">Ensures dependency and target audits walk after_cast alongside if_none_cast.</lf-note>
+        </lf-diff>
+      </section>
+
+      <section data-panel="node:decision-policy">
+        <h3><code>CastOffer</code> execution &amp; <code>PolicyInput</code> projection</h3>
+        <p>
+          When the player commits a play from the window, <code>CastOffer::record_play</code> drains
+          <code>after_cast</code> once onto the suspended caller's <code>Frame</code>, so no extra <code>cast_any</code>
+          flag is needed and remaining offers in a multi-cast window don't re-queue it. For consumers,
+          <code>Decision::instructions()</code> exposes branch 1 (<code>Accepted</code>) to Observation, Experience,
+          <code>text_observation</code>, and Academy, while <strong><code>PolicyInput</code></strong> (the graph tensor
+          input consumed by neural policies) attaches the new <code>TextTerm::AfterCast</code> only to cast offers,
+          never to the decline offer (verified under both <code>card_frames = false</code> and <code>true</code>).
+        </p>
+        <lf-diff path="managym/src/flow/decision.rs" lines="1256-1272">
+          <lf-note line="1268">Drained once on first play; the caller resumes and loses 2 life before priority passes.</lf-note>
+        </lf-diff>
+        <lf-diff path="managym/src/flow/decision.rs" lines="2140-2152">
+          <lf-note line="2145">Feeds effect_execution.rs across Observation, Experience, text_observation, and Academy.</lf-note>
+        </lf-diff>
+        <lf-diff path="managym/src/policy_input/choices.rs" lines="611-626">
+          <lf-note line="619">Attached only on cast offers; decline offers remain byte-identical to plain windows.</lf-note>
+        </lf-diff>
+      </section>
+
+      <section data-panel="node:exile-plot">
+        <h3><code>ReplacementEffect::ExileOnResolve.plotted</code></h3>
+        <p>
+          Reuses Feather, the Redeemed's existing resolved-spell exile replacement rather than introducing a second
+          replacement variant. Omitted when <code>false</code>, so Feather's tokens and digests do not move.
+        </p>
+        <lf-diff path="managym/state/src/card.rs" lines="1994-2006">
+          <lf-note line="2003">Opt-in default false; Feather and Goliath Daydreamer stay unchanged.</lf-note>
+        </lf-diff>
+      </section>
+
+      <section data-panel="node:replacement-zones">
+        <h3>CR 616.1 replacement ordering &amp; plotting on Exile entry</h3>
+        <p>
+          <strong>CR 616.1</strong> lets the affected spell's controller order competing replacement effects (for
+          example, Lilah vs. Rest in Peace). Because Lilah rewrites the proposed graveyard move via
+          <code>ZoneEntry.exile_plotted</code>, Rest in Peace choosing to exile first prevents plotting, and countered,
+          fizzled, or self-exiling spells never trigger the replacement. On entry to Exile,
+          <code>self.become_plotted(object_id)</code> grants sorcery-only future-turn free cast and emits
+          <code>CardPlotted</code>.
+        </p>
+        <lf-diff path="managym/src/flow/proposed_event.rs" lines="7206-7226">
+          <lf-note line="7222">Propagates plotted intent only when Lilah's replacement actually applies.</lf-note>
+        </lf-diff>
+        <lf-diff path="managym/src/flow/zones.rs" lines="2133-2142">
+          <lf-note line="2137">Guarded by entry.exile_plotted first, avoiding extra lookups on ordinary zone moves.</lf-note>
+        </lf-diff>
+      </section>
+
+      <section data-panel="node:spell-count">
+        <h3><code>EffectValue::SpellsCastThisTurn.who: PlayerSelector</code></h3>
+        <p>
+          Widens <code>who</code> from <code>Actor</code> (You / Opponent / AnyPlayer) to
+          <code>PlayerSelector</code> (matching <code>DamageSourcesThisTurn</code>), so Magebane Lizard reads
+          <code>TriggeringPlayer</code> in one <code>Casts { who: AnyPlayer }</code> trigger instead of splitting into
+          two per-caster triggers. Existing JSON cards with <code>"who": "You"</code> keep the exact same spelling.
+        </p>
+        <lf-diff path="managym/state/src/ability.rs" lines="3930-3940">
+          <lf-note line="3934">Now tracks context_reads() and needs() through PlayerSelector.</lf-note>
+        </lf-diff>
+      </section>
+
+      <section data-panel="node:value-count">
+        <h3>Zero-allocation per-seat spell counting</h3>
+        <p>
+          <code>read_bound_value</code> iterates <code>env.players(who)?</code> directly and sums
+          <code>env.spells_cast(predicate, seat, another)</code> per seat, removing the intermediate seat filter loop.
+        </p>
+        <lf-diff path="managym/src/flow/value.rs" lines="206-218">
+          <lf-note line="211">Resolves PlayerSelector only when a card evaluates SpellsCastThisTurn.</lf-note>
+        </lf-diff>
+      </section>
+
+      <section data-panel="node:otj-catalog">
+        <h3>27 admitted OTJ creatures + 1 blocked card</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Group</th>
+              <th>Count</th>
+              <th>Cards</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Composing creatures (slice 1)</td>
+              <td>21</td>
+              <td>
+                Irascible Wolverine, Iron-Fist Pulverizer, Jem Lightfoote, Jolene, Kraum, Loan Shark, Longhorn
+                Sharpshooter, Magebane Lizard (uses widened <code>SpellsCastThisTurn.who</code>), Malcolm, Marauding
+                Sphinx, Marchesa, Mine Raider, Miriam, Nezumi Linkbreaker, Nimble Brigand, Oasis Gardener, Omenport
+                Vigilante, Ornery Tumblewagg, Outcaster Greenblade, Outlaw Medic, Outlaw Stitcher
+              </td>
+            </tr>
+            <tr>
+              <td>Complex composing legendaries (slice 2)</td>
+              <td>4</td>
+              <td>Kambal, Profiteering Mayor; Kellan, the Kid; Laughing Jasper Flint; Lazav, Familiar Stranger</td>
+            </tr>
+            <tr>
+              <td>New local primitives (slice 3)</td>
+              <td>2</td>
+              <td>Kaervek, the Punisher (<code>CastWindow.after_cast</code>); Lilah, Undefeated Slickshot (<code>ExileOnResolve.plotted</code>)</td>
+            </tr>
+            <tr>
+              <td>Blocked (slice 4 — excluded)</td>
+              <td>1</td>
+              <td>Obeka, Splitter of Seconds — <code>blocked_on=turn-scheduling:TurnState.additional_phases</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Performance &amp; <code>Engine Budget</code></h2>
+  <p>
+    <strong>CI <code>Engine Budget</code> status:</strong> CI on PR #1335 was restarted by the ship-review test fix at
+    <code>99d1bcc41</code> and is currently running (paired Linux wall-clock throughput, search total, worst reply, and
+    <code>Stress States Sentinel</code> belong to CI; <code>scripts/card_tests.py</code> also runs in CI because
+    <code>cargo-nextest</code> is absent on <code>mini-heart</code>). Earlier on <code>193894910</code>,
+    <code>Semantic Kernel Conformance</code> passed before restart.
+  </p>
+  <p>
+    <strong>Local paired macOS measurement (<code>mini-heart</code>, arm64, 16 GiB):</strong> Uninstrumented release
+    <code>bench_steps</code> and <code>bench_search</code> binaries compared merge base <code>1eec2727e</code> against
+    <code>754f0b77d</code> (the final engine commit; <code>193894910</code> added benchmark recipes only and
+    <code>99d1bcc41</code> added 12 test lines in <code>otj.rs</code>):
+  </p>
+  <table>
+    <thead>
+      <tr>
+        <th>Workload</th>
+        <th>Base retired instructions</th>
+        <th>Branch retired instructions</th>
+        <th>Delta</th>
+        <th>Base / Branch elapsed (s)</th>
+        <th>Digests &amp; caps</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>bench_steps</code> (512 games, 119,452 steps)</td>
+        <td>26,390,586,894</td>
+        <td>26,408,402,403</td>
+        <td>+0.068%</td>
+        <td>3.045 / 2.879</td>
+        <td>Exact match (<code data-no-check>143573614047661880</code>), 0 capped</td>
+      </tr>
+      <tr>
+        <td><code>bench_search</code> (seeds 1–3, 40 decisions each)</td>
+        <td>286,544,339,306</td>
+        <td>286,435,890,800</td>
+        <td>−0.038%</td>
+        <td>37.032 / 37.085 (worst 0.910 / 0.877)</td>
+        <td>Exact match across all 3 seeds &amp; score hashes, 0 caps</td>
+      </tr>
+    </tbody>
+  </table>
+  <p>
+    <strong>Why non-mechanic boards pay no overhead:</strong> empty <code>after_cast</code> vectors do not allocate and
+    <code>record_play</code> drains only when present; <code>zones.rs</code> checks <code>entry.exile_plotted</code>
+    before looking up the moved card; and <code>SpellsCastThisTurn</code> runs only when evaluated by a card. The tiny
+    instruction deltas disagree in sign (+0.068% vs −0.038%) and match expected code-layout jitter.
+  </p>
+  <p>
+    <strong>New <code>bench_states</code> scaling recipes (<code>193894910</code>, sizes 4 / 8 / 16 / 32):</strong>
+    <strong>Board builds</strong> count full continuous-effect layer recomputations; flat counts across sizes prove no
+    per-token or per-card rebuild loop was introduced.
+  </p>
+  <table>
+    <thead>
+      <tr>
+        <th>Recipe</th>
+        <th>Checkpoint</th>
+        <th>Median µs (4 / 8 / 16 / 32)</th>
+        <th>Allocations (4 / 8 / 16 / 32)</th>
+        <th>Board builds</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>otj-kambal-batch</code></td>
+        <td><code>resolve-batch</code></td>
+        <td>95.42 / 117.29 / 166.33 / 256.21</td>
+        <td>577 / 784 / 1179 / 1852</td>
+        <td>2 / 2 / 2 / 2</td>
+      </tr>
+      <tr>
+        <td><code>otj-summons</code> (control)</td>
+        <td><code>resolve-batch</code></td>
+        <td>26.54 / 36.04 / 56.12 / 90.79</td>
+        <td>154 / 229 / 360 / 577</td>
+        <td>1 / 1 / 1 / 1</td>
+      </tr>
+      <tr>
+        <td><code>otj-jasper-exile</code></td>
+        <td><code>granted</code></td>
+        <td>2.92 / 4.75 / 8.46 / 17.29</td>
+        <td>3 / 4 / 5 / 7</td>
+        <td>0 / 0 / 0 / 0</td>
+      </tr>
+      <tr>
+        <td><code>otj-kellan-hand</code></td>
+        <td><code>resolution-trigger</code></td>
+        <td>23.83 / 25.75 / 34.46 / 53.71</td>
+        <td>164 / 196 / 251 / 355</td>
+        <td>0 / 0 / 0 / 0</td>
+      </tr>
+      <tr>
+        <td><code>otj-lazav-graveyards</code></td>
+        <td><code>resolution-trigger</code></td>
+        <td>23.33 / 23.67 / 26.83 / 34.62</td>
+        <td>178 / 200 / 243 / 333</td>
+        <td>1 / 1 / 1 / 1</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>Trade-offs &amp; security</h2>
+  <ul>
+    <li>
+      <strong>Settled — <code>after_cast</code> instead of <code>if_cast</code>:</strong> <code>if_cast</code> was
+      already retired in <code>token_renames.rs</code>. Draining <code>after_cast</code> onto the suspended caller's
+      <code>Frame</code> on first play avoided adding a <code>cast_any</code> flag to <code>CastOffer</code>.
+    </li>
+    <li>
+      <strong>Settled — extend <code>ExileOnResolve</code> instead of adding a new replacement variant:</strong> keeps
+      one CR 608.2n resolved-spell exile owner shared with Feather and preserves CR 616.1 ordering automatically.
+    </li>
+    <li>
+      <strong>Settled — widen <code>SpellsCastThisTurn.who</code> to <code>PlayerSelector</code>:</strong> avoids
+      both a new <code>TurnCount</code> variant and Magebane Lizard's earlier two-trigger split. Intentional Rust API
+      change: Rust callers constructing <code>EffectValue::SpellsCastThisTurn</code> now pass a
+      <code>PlayerSelector</code>; serialized <code>"who": "You"</code> payloads in <code>mkm.json</code> and
+      <code>otj.json</code> keep the same wire spelling.
+    </li>
+    <li>
+      <strong>Settled — new <code>TextTerm::AfterCast</code> on cast offers:</strong> visible in
+      <code>PolicyInput</code> on resolution-cast windows with <code>after_cast</code> (currently Kaervek only);
+      existing cards and pinned pilot inputs are unaffected.
+    </li>
+    <li>
+      <strong>Settled — leave Obeka blocked:</strong> no synthetic phase queue was hacked into this card batch; Obeka
+      requires a unified LIFO <code>TurnState.additional_phases</code> scheduler across state hashing, Experience
+      schema, Observation, PolicyInput, text observation, and Academy types.
+    </li>
+    <li>
+      <strong>Security / architecture review:</strong> this diff adds card definitions and three omit-default rules
+      fields with no auth, network, persistence, or <code>0.4.x</code> public API changes (<code>public_api.py check</code>
+      matches); neither <code>lf security-review</code> nor <code>lf tech-review</code> is needed here (Obeka's future
+      turn-scheduling Task will warrant a tech review because it touches Experience schema and Observation).
+    </li>
+  </ul>
+</section>
+
+<section>
+  <h2>Fixed here</h2>
+  <ul>
+    <li>
+      Added the missing free-cast-from-exile and no-retrigger assertions to
+      <code>otj::lilah_plotted_spell_is_castable_later_at_sorcery_timing_only</code> (<code>99d1bcc41</code>; 5/5
+      Lilah tests pass in 0.09s under serialized locks, <code>cargo fmt --check</code> clean).
+    </li>
+    <li>
+      Updated PR #1335 copy via <code>lf publish</code> so Magebane Lizard accurately reflects the single
+      <code>AnyPlayer</code> trigger and <code>after_cast</code> / <code>Engine Budget</code> details are accurate.
+    </li>
+    <li>
+      Refreshed <code>.lf/scratch/tour.yaml</code> to <code>99d1bcc41</code> (fixing the 28 -&gt; 27 card count and
+      ordering engine primitives first) and cleared settled compression/review items from
+      <code>.lf/scratch/plan.md</code>.
+    </li>
+  </ul>
+</section>
+
+<section>
+  <h2>Outside findings</h2>
+
+  <lf-component
+    name="decision"
+    id="f1"
+    title="1. File cross-engine Task for TurnState.additional_phases and Obeka, Splitter of Seconds"
+    recommendation="File Task"
+  >
+    <p>
+      <strong>What stays outside this PR:</strong> Obeka, Splitter of Seconds
+      (<code data-no-check>1d15a06f-5471-48f2-8c4a-9b0886bef5af</code>) needs CR 500.8/500.9 LIFO additional beginning
+      phases (upkeep-only, skipping untap and draw, preserving summoning sickness, and interleaving cleanly with
+      additional combats).
+    </p>
+    <p>
+      <strong>Practical cost &amp; effect:</strong> filing one dedicated Task (instead of leaving Obeka as a stray
+      <code>blocked_on</code> row in <code>batch.tsv</code>) bundles the unified
+      <code>TurnState.additional_phases</code> scheduler, hash invariance, Experience v1 schema,
+      <code>Observation</code>, <code>PolicyInput</code>, <code>text_observation</code>, Academy types, Obeka's card +
+      5 Oracle rulings, and the <code>otj-obeka-phases</code> benchmark into one reviewable cross-engine PR, and also
+      unblocks future cards like Sphinx of the Second Sun. Dropping leaves OTJ creatures at 27/28 until manually picked
+      up later.
+    </p>
+    <button data-lf='{"kind":"work.create","title":"Add unified LIFO additional phases (TurnState.additional_phases) and Obeka, Splitter of Seconds"}'>
+      File Task
+    </button>
+  </lf-component>
+
+  <h3>Dropped (no Task needed)</h3>
+  <ul>
+    <li>
+      <strong>Fold <code>ReplacementEffect::ExileOnResolve</code> booleans into an outcome enum:</strong> only two
+      mutually exclusive outcomes exist today (<code>returns</code> for Feather, <code>plotted</code> for Lilah);
+      folding now is speculative churn until a third resolve-exile outcome arrives.
+    </li>
+    <li>
+      <strong>Alphabetically interleave new tests in <code>managym/cards/tests/cards/otj.rs</code>:</strong> moving
+      ~1,200 appended test lines adds diff noise with zero coverage benefit.
+    </li>
+  </ul>
+</section>
+
+<section>
+  <h2>Open questions</h2>
+  <div data-choice="q1" data-label="1. Obeka / TurnState.additional_phases follow-up">
+    <p>
+      <strong>1.</strong> How should we handle the remaining blocked card (<strong>Obeka, Splitter of Seconds</strong>)
+      and its shared LIFO phase scheduler (<code>TurnState.additional_phases</code>)?
+    </p>
+    <button data-value="1a">1a. File one dedicated cross-engine Task for TurnState.additional_phases + Obeka (Recommended)</button>
+    <button data-value="1b">1b. Drop for now and leave Obeka tracked only in the OTJ coverage queue</button>
+  </div>
+</section>
