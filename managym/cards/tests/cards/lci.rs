@@ -3961,6 +3961,30 @@ mod enchantments_and_flips {
         );
     }
 
+    /// Ruling 52e392f862c2: Tecutlan's trigger goes on the stack above the
+    /// spell that caused it, so the spell is still on the stack when the
+    /// trigger resolves.
+    #[test]
+    fn tecutlan_trigger_resolves_before_the_spell_that_caused_it() {
+        let mut s = crate::support::game::five_color_unfunded_setup(&[
+            "Brass's Tunnel-Grinder",
+            "Stonecoil Serpent",
+            "Lightning Bolt",
+        ]);
+        let grinder = s.force_permanent_on_battlefield(0, "Brass's Tunnel-Grinder");
+        s.game_mut()
+            .transform_permanent(grinder, managym::flow::zones::TransformCause::Instruction);
+        crate::support::game::clear_summoning_sickness(&mut s, grinder);
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Manual;
+        s.allow_priority_floats();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        tap_for_mana(&mut s, grinder);
+        crate::support::play::cast(&mut s, "Stonecoil Serpent");
+        crate::support::play::choose_mode(&mut s, 1);
+        crate::support::play::resolve_top(&mut s);
+        crate::support::inspect::stack_spell_card(&s, "Stonecoil Serpent");
+    }
+
     #[test]
     fn deeproot_pilgrimage_makes_a_hexproof_merfolk_for_tapped_nontoken_merfolk() {
         let mut s = five_color_setup(&["Deeproot Pilgrimage", "Hullbreacher"]);
@@ -5853,5 +5877,75 @@ mod ruling_witnesses {
             .unwrap()
             .attached_to
             .is_none());
+    }
+
+    /// Ruling 7fe25d84138e: a card played from the library still follows
+    /// timing rules, so the land and the creature wait for the main phase.
+    #[test]
+    fn the_belligerent_top_card_plays_only_at_normal_timing() {
+        use crate::support::{game::pin_top, inspect::can_play_land, play::castable_with_pool};
+        let mut s = five_color_setup(&["The Belligerent", "Forest", "Gray Ogre"]);
+        let vehicle = s.force_permanent_on_battlefield(0, "The Belligerent");
+        clear_summoning_sickness(&mut s, vehicle);
+        crate::support::game::until_end_of_turn(
+            &mut s,
+            vehicle,
+            managym::state::effect::Modification::BecomeCreature,
+        );
+        let land = pin_top(&mut s, &["Forest"])[0];
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, vehicle);
+        settle(&mut s);
+        assert!(!can_play_land(&s, land), "no land play during combat");
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        assert!(can_play_land(&s, land));
+        let ogre = pin_top(&mut s, &["Gray Ogre"])[0];
+        assert!(castable_with_pool(&mut s, "2R", ogre));
+    }
+
+    /// Ruling ab8340d2e233: a card played from exile with Quintorius Kand's
+    /// -6 still follows timing rules, so a creature waits for a main phase.
+    #[test]
+    fn quintorius_kand_exiled_creature_follows_sorcery_timing() {
+        use crate::support::{
+            game::{planeswalker_with_loyalty, plant_in_graveyard},
+            play::{activate, castable_with_pool, resolve_everything},
+        };
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&["Quintorius Kand", "Gray Ogre"]);
+        let walker = planeswalker_with_loyalty(&mut s, "Quintorius Kand", 6);
+        let card = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        activate(&mut s, walker, 2);
+        assert!(s.choose_target(Target::GraveyardCard(card)));
+        resolve_everything(&mut s);
+        assert!(castable_with_pool(&mut s, "4RR", card));
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        assert!(
+            !castable_with_pool(&mut s, "4RR", card),
+            "no creature in combat"
+        );
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        assert!(castable_with_pool(&mut s, "4RR", card));
+    }
+
+    /// Ruling ed5fc40b3f08: Petrify stops abilities identified by a colon,
+    /// including keyword abilities such as Equip and Crew.
+    #[test]
+    fn petrify_stops_equip_and_crew() {
+        use crate::support::inspect::can_activate;
+        let mut s = five_color_setup(&["Petrify", "Bonesplitter", "The Belligerent", "Hill Giant"]);
+        let gear = put_onto_battlefield(&mut s, 0, "Bonesplitter");
+        let vehicle = put_onto_battlefield(&mut s, 0, "The Belligerent");
+        let crew = put_onto_battlefield(&mut s, 0, "Hill Giant");
+        clear_summoning_sickness(&mut s, crew);
+        s.set_player_mana_pool(0, "4WWRR");
+        s.allow_priority_floats();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_activate(&s, gear), "Equip is offered");
+        assert!(can_activate(&s, vehicle), "Crew is offered");
+        crate::support::play::enchant_with(&mut s, "Petrify", "1W", gear);
+        crate::support::play::enchant_with(&mut s, "Petrify", "1W", vehicle);
+        assert!(!can_activate(&s, gear), "Equip is shut off");
+        assert!(!can_activate(&s, vehicle), "Crew is shut off");
     }
 }
