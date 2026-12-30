@@ -4687,6 +4687,40 @@ mod millennium_calendar {
         assert_eq!(time(&s, calendar), 6);
     }
 
+    /// Ruling 2023-11-10: a countered 1,000-counter trigger fires again at once
+    /// while the Calendar still has 1,000 or more counters (CR 603.8).
+    #[test]
+    fn a_countered_thousand_counter_trigger_triggers_again() {
+        use crate::support::{
+            game::force_new_card_in_hand,
+            play::{cast_card, resolve_top},
+        };
+        use managym::state::target::Target;
+        let mut s = five_color_setup(&["The Millennium Calendar", "Stifle"]);
+        let calendar = s.force_permanent_on_battlefield(0, "The Millennium Calendar");
+        set_counters(&mut s, calendar, CounterKind::Time, 500);
+        s.advance_to_active_step(0, StepKind::Main);
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, calendar, 0);
+        resolve_top(&mut s);
+        let trigger = Target::StackAbility(s.game().state.stack_objects.last().unwrap().id());
+        let stifle = force_new_card_in_hand(&mut s, 0, "Stifle");
+        s.set_player_mana_pool(0, "U");
+        cast_card(&mut s, stifle);
+        assert!(s.choose_target(trigger));
+        s.pass_priority();
+        s.pass_priority();
+        assert!(
+            s.game().state.permanents[calendar].is_some(),
+            "countered trigger spares the Calendar for now"
+        );
+        settle(&mut s);
+        assert!(
+            s.game().state.permanents[calendar].is_none(),
+            "triggered again"
+        );
+    }
+
     /// CR 603.8: at 1,000 counters the state trigger sacrifices it and each
     /// opponent loses 1,000 life.
     #[test]
