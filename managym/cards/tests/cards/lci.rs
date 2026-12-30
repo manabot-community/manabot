@@ -8583,6 +8583,25 @@ mod reflexive_and_tap_costs {
         }
     }
 
+    /// The tapped permanents and the {W}{W} come from different lands: a
+    /// Plains tapped for mana cannot also be tapped for the additional cost,
+    /// so two Plains plus four other lands cast it and five lands do not.
+    #[test]
+    fn guardian_of_the_great_door_cost_and_mana_need_distinct_lands() {
+        for (forests, expected) in [(4, true), (3, false)] {
+            let mut s =
+                five_color_unfunded_setup(&["Guardian of the Great Door", "Plains", "Forest"]);
+            for _ in 0..2 {
+                s.force_permanent_on_battlefield(0, "Plains");
+            }
+            for _ in 0..forests {
+                s.force_permanent_on_battlefield(0, "Forest");
+            }
+            let card = move_to_hand(&mut s, "Guardian of the Great Door");
+            assert_eq!(castable(&mut s, card), expected, "{forests} Forests");
+        }
+    }
+
     /// Tap two untapped artifacts and/or creatures: +2/+0 until end of turn,
     /// sorcery speed only.
     #[test]
