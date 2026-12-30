@@ -139,6 +139,111 @@ Pass 1 shipped locally in 4317211c3. One state and 20 engine tests passed plus f
 
 Pass 2 shipped locally in 532301009 after fixing the synced base's missing replacement history in 0bba22cc2. Coupled search had discarded Molt Tender’s SelectObjects when it went first. It now follows the existing ManaOutput cost frame. Seven Cryptex tests, eleven Tender tests, two catalog checks and fmt passed. Pass 1 covers both policy layouts. Use --test m for MKM. The default uv --no-sync environment lacked yaml during repo_index, so check dependencies before the metadata refresh.
 
+Pass 3 shipped locally in 7f42faaa5. Debug extension rebuilt after fixture refresh. coverage.py uses report --set mkm --batch .lf/scratch/cryptex.tsv. Coverage, MKM rulings, Judge Q&A, API, six seeded QA replays across both payment modes and policy layouts (.lf/scratch/qa.py), and five hash/protocol checks passed. Shared ruling hashes require identical summaries. Defer workspace Clippy and release benchmarks to pre-PR/CI. Shared PutCounters label renders “1 unlock counters” in manual mode, leave general label changes for separate review.
+
+## Deferred findings`. |
+| `ActivationFacts::collect_evidence` (`flow/mana/profile.rs`) | **survives** | Routes any board containing a collect-evidence mana ability through `CoupledPayment` (`activation_mutates = true`), keeping unaffected boards at zero overhead. |
+| `PaymentCandidate::{EvidenceCard(ObjectId), PayEvidence}` (`flow/mana/coupled.rs`) | **survives** | Probes individual graveyard card picks and threshold completion inside `CoupledSearch` for exact live action filtering and witness construction. |
+| Separate `Decision::ManaEvidence` variant | **deleted** (passed over) | Collapsed into `Decision::ManaUpfront` phase (after `mana_cost == 0`), reusing existing `ManaUpfront` continuation, focus, reservations, and `component_offers(&CostComponent::CollectEvidence)` in `policy_input`. |
+| Running collect evidence via `costs` `Frame` (`Decision::Payment` / `SelectObjects`) in `complete_mana_upfront` | **deleted** (passed over) | Rejected by probe: `CoupledSearch::visit_board` clears `Decision::Payment` and `expand` returns `None` on `SelectObjects`, which would break every `Cryptex` coupled search and blind card offers to outer bills. |
+| Subset-sum flow node in `matcher.rs` | **deleted** (passed over) | Rejected by probe: bipartite max-flow cannot encode NP-hard disjoint MV subset packing (e.g., `[2, 2, 2]` fails two `CE(3)` costs despite total MV 6 and 3 cards); `CoupledSearch` with dominance pruning is exact and fast. |
+
+## Source of truth & affected surfaces
+
+### 1. Card AST & catalog (`managym/state/src/`, `managym/cards/`)
+- **`managym/state/src/permanent.rs`**: Append `CounterKind::Unlock` (`"unlock"`), extend `CounterKind::ALL` from 89 to 90.
+- **`managym/state/src/card.rs`**:
+  - Add `has_collect_evidence_cost(&self) -> bool` and `mana_collect_evidence(&self) -> Option<u16>`.
+  - Update `mana_parts()` to reject `self.has_collect_evidence_cost() && self.mana_collect_evidence().is_none()` (and ensure `mana_graveyard_exile` and `mana_collect_evidence` remain mutually exclusive).
+  - Include `self.has_collect_evidence_cost()` in `mana_cost_has_side_effects()` (automatically covering `mana_tap_needs_decision_with_suffix` and `mana_activation_has_side_effects`).
+- **`managym/cards/data/mkm.json`**: Author `mkm.cryptex` (sorted between `mkm.crowd_control_warden` and `mkm.cryptic_coat`, `scryfall_id: "f92a2563-6cfb-4d12-9513-b44d1a7a20ab"`, no `keywords` array since `collect_evidence`/`surveil` are keyword actions):
+  1. `{T}, Collect evidence 3`: `ChooseOne` of `{W}/{U}/{B}/{R}/{G}`, followed by `PutCounters { on: This, kind: "unlock", amount: 1 }` (`mana_suffix`, already supported by `is_mana_suffix_effect`).
+  2. `Sacrifice this` (`restrictions.condition`: `Counters(Unlock) >= 5`): `Surveil 3`, `DrawCards 3`.
+
+### 2. Upfront activation lifecycle (`managym/src/flow/decision.rs`, `mana.rs`, `payment.rs`)
+- **`ManaUpfrontActivation` (`flow/decision.rs`)**:
+  - Add only `collect_evidence: Option<u16>` (`raw.mana_collect_evidence()`, `#[serde(skip_serializing_if = "Option::is_none")]`). No running total and no "finished" flag are stored.
+  - `evidence_cards()` = `chosen.contributed(How::Exiled, Toward::GraveyardExile)`. The value collected so far is derived on `Game` (`mana_evidence_value(&activation)`: sum of `object_mana_value` over `evidence_cards()`); threshold met = `value >= min_value`. Below, "needs evidence" means `collect_evidence.is_some()` — true for the activation's whole life.
+- **Phase ordering in `Decision::ManaUpfront`**:
+  1. `needs_x()` (`Modal`)
+  2. `tap_remaining > 0` (`LookAndSelect`)
+  3. `departure_remaining > 0` (`LookAndSelect`)
+  4. `mana_cost.mana_value > 0` (`PayOrNot` -> `SpendCompletion::Upfront`; on spend completion in `mana.rs` and `coupled.rs`, clear `activation.mana_cost = ManaCost::default()` and if `activation.collect_evidence.is_some()` re-suspend `Decision::ManaUpfront` for phase 5 instead of calling `complete_mana_upfront`. Cryptex prints no fee; this path is reached only through an activation-cost modifier or the synthetic `{1} + CE(3)` fixture)
+  5. `mana_cost.mana_value == 0 && collect_evidence.is_some()` (`LookAndSelect`: `SelectCard` for legal unreserved graveyard cards + `PayCost` once the derived value reaches `min_value`). `PayCost` here takes the suspended decision and calls `complete_mana_upfront` directly.
+  6. `mana_cost.mana_value == 0 && collect_evidence.is_none()` -> `pay_mana_upfront` -> `complete_mana_upfront` (unchanged path; an evidence activation never completes through it).
+- **Execution (`flow/mana.rs`, `flow/decision.rs`)**:
+  - `advance_mana_upfront` returns `Ok(())` when `mana_cost.mana_value == 0 && activation.collect_evidence.is_some()` (does not jump straight to `complete_mana_upfront`).
+  - `pay_mana_upfront` guards its zero-mana fast-path with `activation.collect_evidence.is_none()`.
+  - `mana_evidence_actions(player, selected)` probes `PaymentCandidate::EvidenceCard(card)` (with equivalence-class dedup on `(mv, outer_predicate_match, reads_graveyard)`) and `PaymentCandidate::PayEvidence` (when the derived value reaches `min_value`).
+  - `pay_mana_evidence_card(player, object)` validates via `mana_evidence_actions(player, Some(object))`, records `(object, How::Exiled, Toward::GraveyardExile)` in `activation.chosen` (the only write), and leaves `Decision::ManaUpfront` suspended (error leaves state untouched).
+  - `finish_mana_evidence(player)` validates the threshold and `PaymentCandidate::PayEvidence`, takes the suspended decision, and calls `complete_mana_upfront(caller)` directly — the same hand-off `SpendCompletion::Upfront` makes (`mana.rs:10340`). No state is written to mark "finished".
+  - `complete_mana_upfront`: when `activation.collect_evidence.is_some()`, collects `evidence_cards()` and calls `self.commit_evidence(player, &[evidence])?` (emitting `GameEvent::CollectedEvidence { player }` and exiling all chosen cards simultaneously as one batch via `complete_immediate_batch`) before `emit_ability_activated` and `complete_mana_output` (which runs `suffix = PutCounters(Unlock, 1)` off the stack and suspends `ManaChoice`).
+  - **Do not widen `reserved_graveyard_exiles()` (`flow/payment.rs`).** It has two callers (`coupled.rs:630`, `coupled/reservations.rs:85`), both seeding the search's `reserved_graveyard`; `graveyard_shortfall_count`, `graveyard_exile_objects`, and the Delve/exile offers read `reserved_exiles(&payment.receipt)` from `self.paying()` inline and would never see the widening. In-flight evidence cards exist only while the evidence-phase `ManaUpfront` is the top decision (fee already paid, only `SelectCard`/`PayCost` offered), so their only readers are that phase's own offers, which subtract `evidence_cards()` directly. If a directed no-double-spend test (Cryptex + Molt Tender / Delve / outer collect evidence) proves a reader does run between a pick and its commit, route every reader through one "graveyard cards spoken for" helper rather than adding a second store.
+  - `reserve_mana_upfront` (`flow/mana.rs`) is **unchanged**: it resolves each chosen object with `self.state.permanent_of(object)`, which is `None` for a graveyard card, so evidence cards already fall out.
+  - `automatic_payment_action` (`flow/mana.rs`): include `activation.collect_evidence.is_some()` in `owes_objects` so `ManaPayment::Auto` lets the player choose which graveyard cards to exile while still auto-activating Cryptex, auto-clicking `PayCost` once the threshold is met, and auto-selecting the needed mana color in `ManaChoice`.
+
+### 3. Payment solver (`profile.rs`, `mana.rs`, `problem.rs`, `matcher.rs`, `coupled.rs`, `coupled/memo.rs`)
+- **`profile.rs`**: Add `collect_evidence: bool` to `ActivationFacts` (and `union()`); include `facts.collect_evidence` in `activation_mutates`.
+- **`mana.rs`**:
+  - `ManaActivation::collect_evidence: Option<u16>`, `Obligation::CollectEvidence(u16)`.
+  - `payment_sources`: populate `collect_evidence` & `facts.collect_evidence`, clear `reads` when `collect_evidence.is_some()`, do **not** filter out sources whose graveyard currently lacks MV (a sacrificed mana source can feed Cryptex mid-payment).
+  - `ManaActivation::is_bare_tap()`: require `self.collect_evidence.is_none()`.
+  - `payment_obligations_for`: push `Obligation::CollectEvidence(min_value.saturating_sub(value))` for an activation with `collect_evidence: Some(min_value)`, `value` being the derived total.
+  - `capture_priority_mana`: check `ability.collect_evidence.is_none_or(|min| self.has_evidence(self.graveyard_objects(player), min, 0))` (zero cost when `None`).
+  - `fixed_mana_x_range`: bail out when `activation.collect_evidence.is_some()`.
+  - `search_path`: handle `Obligation::CollectEvidence(_)` safely (returns `None` in pure search since `activation_mutates` routes live games through `CoupledPayment`).
+- **`matcher.rs` & `problem.rs`**:
+  - `fixed_fee_tap` and `counted_unit_cost` require `ability.collect_evidence.is_none()`; `Demand::new` returns `None` on `Obligation::CollectEvidence(_)`.
+  - `PaymentProblem::activation_is_legal` fast-path guards `&& ability.collect_evidence.is_none()`.
+- **`coupled.rs` & `coupled/memo.rs`**:
+  - `upfront_mutates`: set `collect_evidence: activation.collect_evidence.is_some()`.
+  - `choice_funds_payment`: bail out when `activation.collect_evidence.is_some()`.
+  - `reserved_model`: `problem.rs:111-116` already zeroes `model.life.graveyard` when the payment owns a graveyard or Delve cost; keep that single rule. Do not subtract in-flight evidence cards here: `PaymentCandidate::EvidenceCard` writes the fork's receipt and `PayEvidence` exiles for real in the fork (as `Chosen` does through `apply_mana_cost_choice`), so the model built after the phase reads the true graveyard. Evidence picks add nothing to `self.reserved_graveyard` (that store stays what it is: outer and Delve reservations that never touch the fork).
+  - `expand`: when `Decision::ManaUpfront` has `tap_remaining == 0 && departure_remaining == 0 && mana_cost.mana_value == 0 && activation.collect_evidence.is_some()`:
+    - Return `None` if `self.prefix_taps.is_some()`.
+    - Candidates are graveyard cards not in `evidence_cards()` and not in `self.reserved_graveyard`. Fast-fail if they fail `has_evidence(..., min_value, value)`.
+    - When `remaining == 0`: try `PaymentCandidate::PayEvidence` first; only branch on extra cards if `profile.reads.facts.has(FactMask::GRAVEYARD)`.
+    - When `remaining > 0`:
+      - If `!reads_identity` (no `FactMask::GRAVEYARD` read and no non-default outer `CardPredicate`): apply dominance pruning — skip MV 0; try ONE card with the **minimum** `mv >= remaining` first (finishes in 1 step while leaving strictly highest MVs), then ONE card per distinct `0 < mv < remaining` (for `CE(3)`, at most 3 branches total regardless of graveyard size).
+      - If `reads_identity`: deduplicate by `(mv, outer_predicate_match, card_types)` (including MV 0 only if `FactMask::GRAVEYARD` is read).
+  - Guard `ManaProducer` fast-path (`coupled.rs:1577`) with `ability.collect_evidence.is_none()` and `upfront_payable` with `activation.collect_evidence.is_none()`.
+  - `coupled/memo.rs`: no correctness change — `Probe::matches` already compares the whole suspended continuation, receipt included. Optionally hash `evidence_cards().count()` for `Decision::ManaUpfront` to spread buckets.
+
+### 4. Observations, policy input, heuristic, and vocabulary
+- **`policy_input/choices.rs`**:
+  - In `upfront_subject`: emit `PaymentCost::CollectEvidence(min_value)` into announced `costs` and `AnswerLabel::Selected` edges for `activation.evidence_cards()`.
+  - In `mana_upfront`: when `tap_remaining == 0 && departure_remaining == 0 && mana_cost.mana_value == 0 && activation.collect_evidence.is_some()`, delegate to `self.component_offers(&CostComponent::CollectEvidence { min_value, value, linked: false }, actions)` (works identically for both `card_frames: false` and `card_frames: true`, waiting seat sees zero offers and `remaining: None`).
+- **`decision_context.rs`**: Add `Decision::ManaUpfront` arm for `collect_evidence.is_some()` matching `CostComponent::CollectEvidence` (`"additional_cost"` prompt).
+- **`decision_view.rs`**: Keep `source`/`ability`; omit `cost` (or match `CollectEvidence` conventions) when in evidence phase.
+- **`flow/action.rs`**: Add `Decision::ManaUpfront` evidence-phase arms in both `SelectCard` (`"Exile {name} to pay"`) and `PayCost` (`"Finish exiling cards"`, checked before `self.pending_choice` so spell-funded and priority activations match `CostComponent::CollectEvidence`).
+- **`agent/heuristic/impact.rs`**: Include `|| a.has_collect_evidence_cost()` alongside `has_graveyard_exile_cost()`.
+- **`agent/record_vocabulary.rs`**: `CounterKind::Unlock` auto-registers via `CounterKind::ALL`; verify vocabulary tests pass.
+
+### 5. Absent / error states
+- Insufficient graveyard MV (`< N`): activation is not offered; forced `activate` / `pay_mana_evidence_card` / `finish_mana_evidence` returns `Err(AgentError)` with zero state mutation.
+- Selecting an already-chosen card, non-graveyard card, or a card whose exile breaks an outer bill (e.g., steals the last card for Molt Tender or outer `CollectEvidence`): rejected by `mana_evidence_actions`, returns `Err(AgentError)` with zero state mutation.
+- Calling `PayCost` before the derived value reaches `min_value`: returns `Err(AgentError)` with zero state mutation.
+
+## Boundaries & security
+
+- **Latency & scaling:** Dominance pruning caps `CollectEvidence(3)` solver branching to `<= 3` choices per step (`min mv >= 3`, `mv == 2`, `mv == 1`), so a 50-card graveyard stays bounded and fast. Boards without collect-evidence mana abilities do not trigger `CoupledPayment`, do not inspect graveyard MVs, and incur zero allocation/digest change.
+- **0.4.x & replay compatibility:** The one new `ManaUpfrontActivation` key (`collect_evidence`) is `skip_serializing_if = "Option::is_none"`; `CounterKind::Unlock` is appended to `CounterKind`; no `PUBLIC_MODULES` or `public_api.json` changes; existing `bench_steps` and `bench_search` digests remain bit-identical.
+- **Security review:** Not required — pure local game-rules/solver/catalog change with no auth, secrets, outbound network in runtime, or untrusted external protocol surfaces.
+
+## What goes
+
+- **Deleted files/symbols:** None (no dead code or compatibility shims introduced).
+- **Explicit exclusions:**
+  - Do **not** rewrite `Molt Tender`'s existing `graveyard_exile` execution path (`Effect::select_cards` in `complete_mana_upfront`) — preserve its existing digests and tests.
+  - Do **not** implement `A Killer Among Us` or any other MKM card in this Task.
+  - Do **not** alter frozen baselines (`managym/perf/baseline.json`) or weaken any regression/API/census checks.
+
+## Passes
+
+Pass 1 shipped locally in 4317211c3. One state and 20 engine tests passed plus fmt. Use -p managym-engine --lib with separate filters after -- and CARGO_PROFILE_TEST_OPT_LEVEL=0 CARGO_PROFILE_TEST_INCREMENTAL=true. Keep funded outer graveyard costs in PaymentModel when evidence mana is present. No pure Obligation needed. Pass 2 should exercise the real suffix, both activation orders with Molt Tender and trigger timing.
+
+Pass 2 shipped locally in 532301009 after fixing the synced base's missing replacement history in 0bba22cc2. Coupled search had discarded Molt Tender’s SelectObjects when it went first. It now follows the existing ManaOutput cost frame. Seven Cryptex tests, eleven Tender tests, two catalog checks and fmt passed. Pass 1 covers both policy layouts. Use --test m for MKM. The default uv --no-sync environment lacked yaml during repo_index, so check dependencies before the metadata refresh.
+
 ### Pass 3: Extension rebuild, printings/fixtures, censuses, bounded QA, fmt & clippy
 **Goal:** Refresh generated catalog metadata, rebuild the native Python extension, pass every repository quality gate, and verify bounded seeded QA + engine digests.
 1. Rebuild `managym/_managym*.so` atomically under locks:

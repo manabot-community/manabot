@@ -15,3 +15,5 @@
 
 7. Omitted the proposed pure Obligation variant. ActivationFacts routes the board and suspended caller through CoupledPayment, which strips the native prefix, and pure_finish removes mutating sources. No pure consumer needs to price evidence.
 8. When a board reads the graveyard or an outer predicate distinguishes cards, probe individual cards to preserve identity. The ordinary case prunes by mana value. Revisit only with a measured slow fixture.
+9. Use the extension helper with the debug Maturin profile for this pass to respect the implement restriction on release builds.
+10. Keep the three unrelated SLD/PWCS memberships that the older local bulk snapshot would delete from cn2.tsv and eoe.tsv.
