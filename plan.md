@@ -470,3 +470,6 @@ Token-as-material witness works via `s.game_mut().create_token("token.treasure",
 
 ### Slice 5 pass 31
 Added `bombardment_locus()` fixture (Locus with 2 Goblin Bombardment) in `mod the_enigma_jewel`; witnesses for once-per-turn duplicates (67a2ab83662c) and same-target copy (6a615e10128a). Census: 19 missing. Left: Jewel modal/X/choices/name-substitution/copy-of-craft/used-to-craft/mana-for-craft/copy-order (need cards with those abilities), ffcfa791c0fd, Skullspore (2), Belligerent, Millennium Calendar, The Core, Grasping Shadows, Growing Rites (3, xln.rs), Brass's Tunnel-Grinder X. Handoff checks deferred.
+
+### Slice 5 pass 32
+Found a real bug: The Core's mana ability had `chosen_color: true` (reads an as-it-entered color), so it produced no mana; removed it (any one color). Witness `the_core_mana_ability_adds_mana_without_using_the_stack` + ledger row 6122a670d955. Census: 18 missing. Left: Enigma Jewel 9 (modal/X/choices/name/copy-of-craft/used-to-craft/mana-for-craft/copy-order), ffcfa791c0fd, Brass's X, Skullspore (2), Belligerent, Millennium Calendar, Grasping Shadows entering-attacking, Growing Rites (3, xln.rs). Handoff checks deferred; printings/fixtures refresh needed since lci.json changed (card data).
