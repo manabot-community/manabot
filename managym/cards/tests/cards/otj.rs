@@ -11184,7 +11184,7 @@ fn rambling_possum_returns_its_saddlers_when_it_attacks_saddled() {
 /// Rambling Possum offers every creature that saddled it this turn (CR 702.171c), any number of them.
 #[test]
 fn rambling_possum_returns_any_number_of_two_saddlers() {
-    use crate::support::play::{pass_until, resolve_everything, select_cost_cards};
+    use crate::support::play::{pass_until, resolve_everything};
     for returned in [0usize, 1, 2] {
         let mut s = five_color_setup(&["Rambling Possum", "Hill Giant", "Hill Giant"]);
         let possum = s.force_permanent_on_battlefield(0, "Rambling Possum");
@@ -11201,7 +11201,6 @@ fn rambling_possum_returns_any_number_of_two_saddlers() {
             activate(&mut s, possum, 0);
             let object = s.game().permanent_object(*giant).expect("giant object");
             select_card(&mut s, object);
-            eprintln!("DBG pay {:?}", s.action_space());
             if let Some(pay) = s
                 .action_space()
                 .actions
@@ -11218,7 +11217,6 @@ fn rambling_possum_returns_any_number_of_two_saddlers() {
         for saddler in saddlers.iter().take(returned) {
             select_card(&mut s, *saddler);
         }
-        eprintln!("DBG sel {:?}", s.action_space());
         if returned < 2 {
             let stop = s
                 .action_space()
