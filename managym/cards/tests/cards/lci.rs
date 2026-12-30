@@ -4580,3 +4580,25 @@ mod the_enigma_jewel {
         assert_eq!(best, 2, "the draw and its copy");
     }
 }
+
+mod ruling_witnesses {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, put_onto_battlefield, set_counters},
+        inspect::counters_of,
+        play::{attack_with, settle},
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+
+    #[test]
+    fn grasping_shadows_adds_a_dread_counter_when_a_creature_attacks_alone() {
+        let mut s = five_color_setup(&["Grasping Shadows", "Gray Ogre"]);
+        let shadows = s.force_permanent_on_battlefield(0, "Grasping Shadows");
+        set_counters(&mut s, shadows, CounterKind::Dread, 1);
+        let a = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, a);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, a);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, shadows, CounterKind::Dread), 2);
+    }
+}
