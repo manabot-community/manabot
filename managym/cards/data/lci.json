@@ -2917,6 +2917,300 @@
     "text_box": "{T}: Add one mana of any color.\n{2}: Exile target card from a graveyard.\nYou may cast Dinosaur creature spells from among cards you own exiled with this creature. If you cast a spell this way, that creature enters with a finality counter on it. (If a creature with a finality counter on it would die, exile it instead.)"
   },
   {
+    "key": "lci.inverted_iceberg",
+    "scryfall_id": "ac5e9a53-cc4f-4ced-8088-5a73d619eae3",
+    "name": "Inverted Iceberg",
+    "mana_cost": "{1}{U}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "MillCards", "count": 1}, {"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Exiled"},
+          {"cost": "Craft", "predicate": {"card_type": "Artifact"}, "min": 1}
+        ],
+        "mana_cost": "{4}{U}{U}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {"PaidToward": "Printed"},
+            "to": "Battlefield",
+            "transformed": true,
+            "under": "Owner"
+          },
+          {"effect": "LinkExiled", "what": {"PaidToward": "Craft"}, "to": "Moved"}
+        ]
+      }
+    ],
+    "text_box": "When this artifact enters, mill a card, then draw a card. (To mill a card, put the top card of your library into your graveyard.)\nCraft with artifact {4}{U}{U} ({4}{U}{U}, Exile this artifact, Exile another artifact you control or an artifact card from your graveyard: Return this card transformed under its owner's control. Craft only as a sorcery.)",
+    "back_face": {
+      "name": "Iceberg Titan",
+      "color_override": ["Blue"],
+      "types": ["Creature", "Artifact"],
+      "subtypes": ["Golem"],
+      "power": 6,
+      "toughness": 6,
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {
+              "when": "Attacks",
+              "subject": "This",
+              "per": "Object",
+              "attackers": "Any"
+            },
+            "program": [
+              {
+                "effect": "TargetClause",
+                "requirement": {
+                  "spec": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Creature"]},
+                  "min": 1,
+                  "max": 1
+                },
+                "effects": [
+                  {
+                    "effect": "ChooseOne",
+                    "options": [
+                      [{"effect": "Tap", "what": "Target"}],
+                      [{"effect": "Untap", "what": "Target"}],
+                      []
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "text_box": "Whenever this creature attacks, you may tap or untap target artifact or creature."
+    }
+  },
+  {
+    "key": "lci.jade_seedstones",
+    "scryfall_id": "bb95ffc2-ef35-49bf-8211-c5354d176051",
+    "name": "Jade Seedstones",
+    "mana_cost": "{3}{G}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 3,
+                "division": 3
+              },
+              "effects": [
+                {
+                  "effect": "PutCounters",
+                  "on": "Targets",
+                  "kind": "plus_one_plus_one",
+                  "amount": "TargetDivision"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Exiled"},
+          {"cost": "Craft", "predicate": {"card_type": "Creature"}, "min": 1}
+        ],
+        "mana_cost": "{5}{G}{G}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {"PaidToward": "Printed"},
+            "to": "Battlefield",
+            "transformed": true,
+            "under": "Owner"
+          },
+          {"effect": "LinkExiled", "what": {"PaidToward": "Craft"}, "to": "Moved"}
+        ]
+      }
+    ],
+    "text_box": "When this artifact enters, distribute three +1/+1 counters among one, two, or three target creatures you control.\nCraft with creature {5}{G}{G} ({5}{G}{G}, Exile this artifact, Exile a creature you control or a creature card from your graveyard: Return this card transformed under its owner's control. Craft only as a sorcery.)",
+    "back_face": {
+      "name": "Jadeheart Attendant",
+      "color_override": ["Green"],
+      "types": ["Creature", "Artifact"],
+      "subtypes": ["Golem"],
+      "power": 7,
+      "toughness": 7,
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+            "program": [
+              {
+                "effect": "GainLife",
+                "amount": {"value": "Property", "of": "ExiledWithSource", "property": "ManaValue"}
+              }
+            ]
+          }
+        }
+      ],
+      "text_box": "When this creature enters, you gain life equal to the mana value of the exiled card used to craft it."
+    }
+  },
+  {
+    "key": "lci.kaslems_stonetree",
+    "scryfall_id": "78b1b412-228a-4e05-a4b3-8159ebf54dc6",
+    "name": "Kaslem's Stonetree",
+    "mana_cost": "{2}{G}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 6},
+              "predicate": {"card_type": "Land"},
+              "max": 1,
+              "may": true,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ],
+              "if_declined": [
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": {"LibraryTop": 6},
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Exiled"},
+          {"cost": "Craft", "predicate": {"subtype": "Cave"}, "min": 1}
+        ],
+        "mana_cost": "{5}{G}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {"PaidToward": "Printed"},
+            "to": "Battlefield",
+            "transformed": true,
+            "under": "Owner"
+          }
+        ]
+      }
+    ],
+    "text_box": "When this artifact enters, look at the top six cards of your library. You may put a land card from among them onto the battlefield tapped. Put the rest on the bottom in a random order.\nCraft with Cave {5}{G} ({5}{G}, Exile this artifact, Exile a Cave you control or a Cave card from your graveyard: Return this card transformed under its owner's control. Craft only as a sorcery.)",
+    "back_face": {
+      "name": "Kaslem's Strider",
+      "color_override": ["Green"],
+      "types": ["Creature", "Artifact"],
+      "subtypes": ["Golem"],
+      "power": 5,
+      "toughness": 5
+    }
+  },
+  {
+    "key": "lci.kellan_daring_traveler",
+    "scryfall_id": "01739030-c280-492b-a5c9-b3e9f6debc6d",
+    "name": "Kellan, Daring Traveler",
+    "mana_cost": "{1}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Faerie", "Scout"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            "RevealLibraryTop",
+            {
+              "effect": "If",
+              "condition": {
+                "if": "CardsThisWayMatch",
+                "card_type": "Creature",
+                "max_mana_value": 3
+              },
+              "then": [{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Hand"}],
+              "otherwise": [
+                {
+                  "effect": "May",
+                  "effects": [{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Graveyard"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "inset": {
+      "Adventure": {
+        "name": "Journey On",
+        "mana_cost": "{G}",
+        "types": ["Sorcery"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "Opponent"},
+                    "card_type": "Artifact"
+                  }
+                }
+              },
+              "op": "Ge",
+              "right": 1
+            },
+            "then": [{"effect": "CreateToken", "token": "token.map", "count": 2}],
+            "otherwise": [{"effect": "CreateToken", "token": "token.map", "count": 1}]
+          }
+        ],
+        "text_box": "Create X Map tokens, where X is one plus the number of opponents who control an artifact. (Then exile this card. You may cast the creature later from exile.)"
+      }
+    },
+    "text_box": "Whenever Kellan attacks, reveal the top card of your library. If it's a creature card with mana value 3 or less, put it into your hand. Otherwise, you may put it into your graveyard."
+  },
+  {
     "key": "lci.kitesail_larcenist",
     "scryfall_id": "03207457-70d8-4462-8c8b-ed39791d56a1",
     "name": "Kitesail Larcenist",

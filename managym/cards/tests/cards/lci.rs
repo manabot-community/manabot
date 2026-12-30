@@ -7991,3 +7991,157 @@ mod graveyard_and_discover {
         assert_eq!(zone_of(&s, now(&s, mine)), Some(ZoneType::Graveyard));
     }
 }
+
+mod craft_artifacts_and_adventure {
+    use super::*;
+    use crate::support::{
+        game::{move_to_hand, pin_top},
+        inspect::library_card,
+        play::{cast_profile, enter_and_settle},
+    };
+    use managym::state::card::SpellProfile;
+
+    fn craft_with(s: &mut Scenario, source: PermanentId, pool: &str, material: ObjectId) {
+        s.set_player_mana_pool(0, pool);
+        activate(s, source, 0);
+        select_card(s, material);
+        settle(s);
+    }
+
+    /// ETB: mill a card, then draw a card.
+    #[test]
+    fn inverted_iceberg_mills_then_draws() {
+        let mut s = five_color_setup(&["Inverted Iceberg", "Gray Ogre", "Hill Giant"]);
+        let ids = pin_top(&mut s, &["Gray Ogre", "Hill Giant"]);
+        enter_and_settle(&mut s, "Inverted Iceberg");
+        assert_eq!(zone_of(&s, now(&s, ids[0])), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, now(&s, ids[1])), Some(ZoneType::Hand));
+    }
+
+    /// CR 702.167a: it cannot be its own material, and an artifact card in
+    /// the graveyard is enough; Iceberg Titan returns as a 6/6.
+    #[test]
+    fn inverted_iceberg_crafts_with_a_graveyard_artifact() {
+        let mut s = five_color_unfunded_setup(&["Inverted Iceberg", "Sol Ring"]);
+        let iceberg = s.force_permanent_on_battlefield(0, "Inverted Iceberg");
+        assert!(!offers_ability(&mut s, iceberg, 0), "no other artifact");
+        let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+        craft_with(&mut s, iceberg, "4UU", ring);
+        assert_eq!(zone_of(&s, now(&s, ring)), Some(ZoneType::Exile));
+        let titan = s.battlefield_permanents_named(0, "Iceberg Titan");
+        assert_eq!(titan.len(), 1);
+        assert_eq!(s.game().characteristics(titan[0]).power, 6);
+    }
+
+    /// ETB: a creature you control gets all three counters when it is the
+    /// only target (CR 601.2d: at least one counter per target).
+    #[test]
+    fn jade_seedstones_puts_three_counters_on_a_lone_target() {
+        let mut s = five_color_setup(&["Jade Seedstones", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        enter_until_target(&mut s, "Jade Seedstones");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 3);
+    }
+
+    /// Jadeheart Attendant gains life equal to the exiled material's mana
+    /// value; a creature on the battlefield works as well as a card in the
+    /// graveyard.
+    #[test]
+    fn jade_seedstones_crafts_into_an_attendant_that_gains_life() {
+        let mut s = five_color_unfunded_setup(&["Jade Seedstones", "Hill Giant"]);
+        let stones = s.force_permanent_on_battlefield(0, "Jade Seedstones");
+        let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        let before = s.game().state.players[0].life;
+        craft_with(&mut s, stones, "5GG", giant);
+        assert_eq!(s.battlefield_permanents_named(0, "Jadeheart Attendant").len(), 1);
+        assert_eq!(s.game().state.players[0].life, before + 4);
+    }
+
+    /// ETB: you may put a land from the top six onto the battlefield tapped;
+    /// the rest go to the bottom.
+    #[test]
+    fn kaslems_stonetree_puts_a_land_from_the_top_six_onto_the_battlefield_tapped() {
+        let mut s = five_color_setup(&["Kaslem's Stonetree", "Gray Ogre", "Island"]);
+        let ids = pin_top(&mut s, &["Gray Ogre", "Island"]);
+        let id = library_card(&s, 0, "Kaslem's Stonetree");
+        move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, ids[1]);
+        settle(&mut s);
+        let island = permanent_of(&s, now(&s, ids[1])).expect("Island entered");
+        assert!(tapped(&s, island));
+        assert_eq!(zone_of(&s, now(&s, ids[0])), Some(ZoneType::Library));
+    }
+
+    /// CR 702.167a: a Cave card in the graveyard crafts it into the Strider.
+    #[test]
+    fn kaslems_stonetree_crafts_with_a_cave_into_a_5_5() {
+        let mut s = five_color_unfunded_setup(&["Kaslem's Stonetree", "Hidden Volcano", "Gray Ogre"]);
+        let tree = s.force_permanent_on_battlefield(0, "Kaslem's Stonetree");
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let _ = ogre;
+        let cave = plant_in_graveyard(&mut s, 0, "Hidden Volcano");
+        s.set_player_mana_pool(0, "5G");
+        activate(&mut s, tree, 0);
+        let offered = offered_cards(&s);
+        assert_eq!(offered, vec![cave], "only the Cave is a material");
+        select_card(&mut s, cave);
+        settle(&mut s);
+        let strider = s.battlefield_permanents_named(0, "Kaslem's Strider");
+        assert_eq!(strider.len(), 1);
+        assert_eq!(s.game().characteristics(strider[0]).toughness, 5);
+    }
+
+    fn attack_with_kellan(s: &mut Scenario) {
+        let kellan = s.force_permanent_on_battlefield(0, "Kellan, Daring Traveler");
+        clear_summoning_sickness(s, kellan);
+        pass_until(s, ActionSpaceKind::DeclareAttacker);
+        attack_with(s, kellan);
+    }
+
+    /// A creature card with mana value 3 or less goes to hand, no choice.
+    #[test]
+    fn kellan_puts_a_cheap_creature_into_your_hand() {
+        let mut s = five_color_setup(&["Kellan, Daring Traveler", "Gray Ogre"]);
+        let ids = pin_top(&mut s, &["Gray Ogre"]);
+        attack_with_kellan(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, now(&s, ids[0])), Some(ZoneType::Hand));
+    }
+
+    /// A costlier creature may go to the graveyard or stay on top.
+    #[test]
+    fn kellan_may_bin_an_expensive_creature_or_leave_it_on_top() {
+        for bin in [true, false] {
+            let mut s = five_color_setup(&["Kellan, Daring Traveler", "Craw Wurm"]);
+            let ids = pin_top(&mut s, &["Craw Wurm"]);
+            attack_with_kellan(&mut s);
+            pass_until(&mut s, ActionSpaceKind::Modal);
+            choose_mode(&mut s, if bin { 0 } else { 1 });
+            settle(&mut s);
+            let expected = if bin { ZoneType::Graveyard } else { ZoneType::Library };
+            assert_eq!(zone_of(&s, now(&s, ids[0])), Some(expected), "bin={bin}");
+        }
+    }
+
+    /// Journey On makes one Map, or two if an opponent controls an artifact.
+    #[test]
+    fn journey_on_counts_opponents_who_control_an_artifact() {
+        for (artifacts, maps) in [(0, 1), (1, 2), (3, 2)] {
+            let mut s = five_color_unfunded_setup(&["Kellan, Daring Traveler", "Sol Ring"]);
+            for _ in 0..artifacts {
+                s.force_permanent_on_battlefield(1, "Sol Ring");
+            }
+            let kellan = move_to_hand(&mut s, "Kellan, Daring Traveler");
+            s.set_player_mana_pool(0, "G");
+            cast_profile(&mut s, kellan, SpellProfile::Adventure);
+            pay_rest(&mut s);
+            settle(&mut s);
+            assert_eq!(s.battlefield_permanents_named(0, "Map Token").len(), maps);
+            assert_eq!(zone_of(&s, now(&s, kellan)), Some(ZoneType::Exile));
+        }
+    }
+}
