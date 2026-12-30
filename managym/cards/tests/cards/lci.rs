@@ -4106,6 +4106,64 @@ mod enchantments_and_flips {
         settle(&mut s);
         assert!(s.game().characteristics(ogre).types.is_artifact());
     }
+
+    /// Pools fixture: Ogre target, Spyglass Siren spell cast with Pools mana.
+    fn copy_siren_onto_ogre(
+        counter: bool,
+    ) -> (
+        crate::support::game::Scenario,
+        usize,
+        managym::state::game_object::PermanentId,
+    ) {
+        let mut s = crate::support::game::five_color_unfunded_setup(&[
+            "The Everflowing Well",
+            "Spyglass Siren",
+            "Gray Ogre",
+        ]);
+        let pools = s.force_permanent_on_battlefield(0, "The Everflowing Well");
+        let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        if counter {
+            crate::support::game::set_counters(
+                &mut s,
+                ogre,
+                managym::state::permanent::CounterKind::PlusOnePlusOne,
+                1,
+            );
+        }
+        s.game_mut()
+            .transform_permanent(pools, managym::flow::zones::TransformCause::Instruction);
+        crate::support::game::clear_summoning_sickness(&mut s, pools);
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Manual;
+        s.allow_priority_floats();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        tap_for_mana(&mut s, pools);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        crate::support::play::cast(&mut s, "Spyglass Siren");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        (s, hand, ogre)
+    }
+
+    /// Ruling 1359eb8c1b83: the target is not entering, so the copied
+    /// spell's enters trigger does not apply to it (only the real Wall's does).
+    #[test]
+    fn the_myriad_pools_copy_does_not_gain_the_spells_enters_trigger() {
+        let (s, _, ogre) = copy_siren_onto_ogre(false);
+        assert_eq!(
+            s.game().characteristics(ogre).name.as_ref() as &str,
+            "Spyglass Siren"
+        );
+        // Only the resolved Siren's own enters trigger makes a Map.
+        assert_eq!(s.battlefield_permanents_named(0, "Map Token").len(), 1);
+    }
+
+    /// Ruling 1ec85c117707: existing non-copy effects (counters) keep applying.
+    #[test]
+    fn the_myriad_pools_copy_keeps_existing_counters() {
+        let (s, _, ogre) = copy_siren_onto_ogre(true);
+        let c = s.game().characteristics(ogre);
+        assert_eq!((c.power, c.toughness), (2, 2));
+    }
 }
 
 /// Matzalantli, Tarrian's Journal and The Skullspore Nexus.
@@ -4802,10 +4860,7 @@ mod ruling_witnesses {
     /// control when the cost is determined, so a 2-power creature leaves {4}{G}{G}.
     #[test]
     fn the_skullspore_nexus_costs_less_by_the_greatest_power_you_control() {
-        use crate::support::{
-            game::force_new_card_in_hand,
-            play::castable_with_pool,
-        };
+        use crate::support::{game::force_new_card_in_hand, play::castable_with_pool};
         let mut s = five_color_setup(&["The Skullspore Nexus", "Gray Ogre"]);
         let nexus = force_new_card_in_hand(&mut s, 0, "The Skullspore Nexus");
         s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
