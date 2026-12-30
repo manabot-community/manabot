@@ -243,3 +243,10 @@ Boards that can grow copies, choices, or solver work (for `card-perf`):
    - **Cards:** `Melek, Reforged Researcher` + 25 instant/sorcery cards in graveyard + multiple instant/sorcery spells in hand.
    - **Step:** Priority spell-cost pricing and continuous layer evaluation across zone changes.
    - **Growth axis:** Graveyard size `G` (CDA `SetBasePt` evaluation on graveyard mutations) × instants/sorceries in hand (first-spell-of-turn cost modification checks).
+
+## Pass 2 findings (Slice 2 Cryptex — recon only, no code committed)
+- Slice 1 committed as 68f3b74db. Slice 2 not started in code; map below is for the next fresh window.
+- Existing count-based analogue to copy: `ManaUpfrontActivation.graveyard_exile: u8` (`flow/decision.rs:91,119`), `ManaActivation.graveyard_exile` (`flow/mana.rs:1101,1140,5132,5544`), `LifeBudget.graveyard`/`exile()` (`mana.rs:739,3219-3229,3428,3562`), `problem.rs:393`, `matcher.rs:193,275,753`, `Obligation::Exile`, and execution in `mana.rs:8989` (a `select_cards` + exile effect pushed on the cost frame). Evidence needs the MV-aware variant of each.
+- `state/src/card.rs:3079,3117,3125`: `has_graveyard_exile_cost` only matches `ExileFromGraveyard`; `mana_graveyard_exile` already excludes `PaymentCost::CollectEvidence(_)`. Cryptex currently falls to the stack, so add `mana_collect_evidence` and widen `has_graveyard_exile_cost` as planned.
+- Simplest reversible first cut: execute the cost with a `select_cards` frame at `mana.rs:8989` (min total MV, any number) and give the solver a conservative-but-exact `EvidenceBudget` only for the uncoupled path; mark coupled boards (graveyard reservations) via `coupled.rs:619` reps.
+- Next: implement per Slice 2 list, then `--test m mkm::cryptex_`, `flow::mana::` lib tests.
