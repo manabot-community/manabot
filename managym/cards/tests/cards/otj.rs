@@ -8922,3 +8922,16 @@ fn freestrider_commando_cast_free_with_a_tax_enters_without_counters() {
     let permanent = permanent_of(&s, card).unwrap();
     assert_eq!(s.game().characteristics(permanent).power, 3, "no counters");
 }
+
+/// Outlaw ruling: only battlefield permanents count, so outlaw cards in hand
+/// or graveyard never reduce Hellspur Brute's cost.
+#[test]
+fn hellspur_brute_ignores_outlaw_cards_outside_the_battlefield() {
+    let mut s = five_color_setup(&["Hellspur Brute", "Deadeye Duelist"]);
+    let brute = force_new_card_in_hand(&mut s, 0, "Hellspur Brute");
+    force_new_card_in_hand(&mut s, 0, "Deadeye Duelist");
+    let dead = force_new_card_in_hand(&mut s, 0, "Deadeye Duelist");
+    crate::support::game::move_card(&mut s, dead, ZoneType::Graveyard);
+    assert!(!castable_with_pool(&mut s, "3R", brute), "no outlaw permanent");
+    assert!(castable_with_pool(&mut s, "4R", brute));
+}
