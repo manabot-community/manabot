@@ -10178,6 +10178,20 @@ fn eriette_ignores_costlier_hosts_lands_and_your_own_permanents() {
     assert_eq!(s.battlefield_permanents_named(0, "Bear Cub").len(), 1);
 }
 
+/// XMage: an Aura that enchants a land never takes it, because Eriette only
+/// takes nonland permanents (mana value 0 would otherwise always qualify).
+#[test]
+fn eriette_does_not_take_a_land_host() {
+    let mut s = five_color_setup(&["Eriette, the Beguiler", "Utopia Sprawl", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Eriette, the Beguiler");
+    let forest = s.force_permanent_on_battlefield(1, "Forest");
+    cast(&mut s, "Utopia Sprawl");
+    assert!(s.choose_target(Target::Permanent(forest)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Utopia Sprawl").len(), 1);
+    assert_eq!(controller_of(&s, forest), PlayerId(1));
+}
+
 /// CR 611.2b, ruling 1: if the Aura is gone before the trigger resolves, the
 /// control effect never starts.
 #[test]
