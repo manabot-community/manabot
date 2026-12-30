@@ -12625,6 +12625,32 @@ fn the_gitrog_ravenous_ride_declined_sacrifice_does_nothing() {
     assert!(s.battlefield_permanents_named(0, "Forest").is_empty());
 }
 
+/// Only a creature that saddled The Gitrog this turn can be sacrificed; a
+/// bystander (even one with power 0) stays, and X comes from the saddler.
+#[test]
+fn the_gitrog_ravenous_ride_sacrifices_only_a_creature_that_saddled_it() {
+    let mut s = five_color_unfunded_setup(&[
+        "The Gitrog, Ravenous Ride",
+        "Hill Giant",
+        "Wall of Omens",
+        "Forest",
+    ]);
+    let gitrog = s.force_permanent_on_battlefield(0, "The Gitrog, Ravenous Ride");
+    clear_summoning_sickness(&mut s, gitrog);
+    let rider = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(0, "Wall of Omens");
+    clear_hand(&mut s, 0);
+    force_new_card_in_hand(&mut s, 0, "Forest");
+    saddle_burrowfiend(&mut s, gitrog, rider);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, gitrog);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    drive_gitrog_trigger(&mut s, true);
+    assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Wall of Omens").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 1);
+}
+
 /// Pass priority and take the first offer at each choice, accepting or
 /// declining the "you may" at its mode choice.
 fn drive_gitrog_trigger(s: &mut Scenario, accept: bool) {
