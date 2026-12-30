@@ -5266,6 +5266,98 @@ mod the_enigma_jewel {
         assert_eq!(dealt, 2, "the ability and its copy");
     }
 
+    /// Ruling 29fd34317fdf: keyword-granted activated abilities (equip) count
+    /// as activated abilities for Craft, and Locus gains them.
+    #[test]
+    fn keyword_activated_abilities_count_as_craft_materials() {
+        let (s, locus, _) = locus_from(&["Bonesplitter"; 4], &[]);
+        assert!(s.game().state.permanents[locus].is_some());
+        assert_eq!(s.battlefield_permanents_named(0, "Bonesplitter").len(), 0);
+    }
+
+    /// Ruling afdca6868772: a control change of the Locus does not unlink its
+    /// exiled materials; the new controller can use the inherited ability.
+    #[test]
+    fn exiled_materials_stay_linked_through_a_control_change() {
+        use crate::support::game::put_onto_battlefield;
+        use managym::state::{
+            effect::{EffectDuration, Modification},
+            game_object::PlayerId,
+        };
+        let (mut s, locus, _) = locus_from(&["Goblin Bombardment"], &[]);
+        put_onto_battlefield(&mut s, 1, "Gray Ogre");
+        let affected = s.game().affected_permanent(locus).unwrap();
+        s.game_mut().apply_continuous(
+            None,
+            PlayerId(1),
+            [affected],
+            Modification::Control,
+            EffectDuration::Indefinite,
+        );
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let _ = s.action_space();
+        s.advance_to_active_step(1, StepKind::Main);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let offered = s.action_space().actions.iter().any(|a| {
+            matches!(a, Action::ActivateAbility { player, permanent, .. }
+                if *permanent == locus && *player == PlayerId(1))
+        });
+        assert!(
+            offered,
+            "the new controller activates the inherited ability"
+        );
+    }
+
+    /// CR 605.1a: "Whenever you activate an ability that isn't a mana
+    /// ability": tapping Locus for an inherited mana ability copies nothing.
+    #[test]
+    fn a_mana_ability_is_not_copied() {
+        let (mut s, locus, _) = locus_from(&["Llanowar Elves"], &[]);
+        crate::support::game::clear_summoning_sickness(&mut s, locus);
+        s.allow_priority_floats();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.set_player_mana_pool(0, "");
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Manual;
+        crate::support::play::tap_for_mana(&mut s, locus);
+        settle(&mut s);
+        assert!(s.game().state.stack_objects.is_empty(), "nothing copied");
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 1, "one mana");
+    }
+
+    /// CR 707.10c: the copy's controller may choose new targets, so the
+    /// Bombardment copy can hit its controller while the original hits the
+    /// opponent.
+    #[test]
+    fn the_copy_may_choose_new_targets() {
+        use crate::support::{inspect::card_of, play::select_card};
+        use managym::state::game_object::{PlayerId, Target};
+        let (mut s, locus, indices) = bombardment_locus();
+        activate(&mut s, locus, indices[0]);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+        let fodder = card_of(&s, ogre);
+        select_card(&mut s, fodder);
+        for _ in 0..8 {
+            if s.action_space().kind != ActionSpaceKind::Priority {
+                break;
+            }
+            s.pass_priority();
+        }
+        let moved = s.choose_target(Target::Player(PlayerId(0)));
+        settle(&mut s);
+        assert!(moved, "the copy offers new targets");
+        assert_eq!(
+            s.game().state.players[1].life,
+            19,
+            "original hit the opponent"
+        );
+        assert_eq!(
+            s.game().state.players[0].life,
+            19,
+            "copy hit its controller"
+        );
+    }
+
     /// CR 602.5b: each instance of an inherited ability is limited
     /// separately, so two Bombardments give two activations per turn.
     #[test]
@@ -5581,6 +5673,34 @@ mod ruling_witnesses {
         resolve_everything(&mut s);
         assert!(s.game().state.permanents[ring].is_none());
         assert_eq!(zone_of(&s, now(&s, glyph)), Some(ZoneType::Graveyard));
+    }
+
+    /// CR 608.2b: Etali's Favor with its creature destroyed in response is
+    /// countered on resolution, never enters, and never discovers.
+    #[test]
+    fn etalis_favor_fizzles_without_discovering_when_its_creature_dies() {
+        use crate::support::{
+            game::{force_new_card_in_hand, pin_top},
+            inspect::{now, zone_of},
+            play::{cast_card, pay_rest, resolve_everything, spend_colorless},
+        };
+        use managym::state::{game_object::Target, zone::ZoneType};
+        let mut s = five_color_setup(&["Etali's Favor", "Doom Blade", "Gray Ogre", "Disenchant"]);
+        let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        let ids = pin_top(&mut s, &["Disenchant"]);
+        let favor = force_new_card_in_hand(&mut s, 0, "Etali's Favor");
+        cast_card(&mut s, favor);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        let kill = force_new_card_in_hand(&mut s, 0, "Doom Blade");
+        cast_card(&mut s, kill);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert!(s.game().state.permanents[ogre].is_none());
+        assert_eq!(zone_of(&s, now(&s, favor)), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, now(&s, ids[0])), Some(ZoneType::Library));
     }
 
     /// The trigger goes on the stack above the artifact spell, so the Dinosaur
