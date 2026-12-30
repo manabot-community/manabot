@@ -1251,11 +1251,26 @@ impl Game {
                     _ => {}
                 }
             };
+            // Slots count down from 255, which never names a printed static. Each
+            // grant by one source to one player keeps its own slot, so two
+            // activations' once-each-turn permissions are spent independently.
+            let mut grants_per_source: Vec<((PlayerId, ObjectId), u8)> = Vec::new();
             for (ability, player, source) in granted_play_statics {
                 // Keep the granting appearance's public ID across departure (CR 611.2a).
                 if let Some(reference) = self.object_event_ref(source) {
-                    // Slot 255 never names a printed static.
-                    apply_static_rule(ability, player, source, reference.entity, 255);
+                    let granted = match grants_per_source
+                        .iter_mut()
+                        .find(|(key, _)| *key == (player, source))
+                    {
+                        Some((_, granted)) => granted,
+                        None => {
+                            grants_per_source.push(((player, source), 0));
+                            &mut grants_per_source.last_mut().unwrap().1
+                        }
+                    };
+                    let slot = 255usize.saturating_sub(usize::from(*granted));
+                    *granted = granted.saturating_add(1);
+                    apply_static_rule(ability, player, source, reference.entity, slot);
                 }
             }
             let mut battlefield: [Vec<PermanentId>; 2] = Default::default();

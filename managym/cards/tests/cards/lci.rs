@@ -4107,3 +4107,127 @@ mod enchantments_and_flips {
         assert!(s.game().characteristics(ogre).types.is_artifact());
     }
 }
+
+/// Matzalantli, Tarrian's Journal and The Skullspore Nexus.
+mod graveyard_doors_and_nexus {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard, put_onto_battlefield, set_counters},
+        inspect::{can_cast, now, permanent_of, tapped},
+        play::{activate, cast, cast_card, offers_ability, resolve_everything, settle},
+    };
+    use managym::state::{game_object::PlayerId, permanent::CounterKind};
+
+    fn name_of(
+        s: &crate::support::game::Scenario,
+        id: managym::state::game_object::PermanentId,
+    ) -> String {
+        s.game().characteristics(id).name.to_string()
+    }
+
+    /// CR 205.2a: three permanent types plus instants never reach four.
+    #[test]
+    fn matzalantli_transforms_only_with_four_permanent_types_in_the_graveyard() {
+        let mut s = five_color_setup(&[
+            "Matzalantli, the Great Door",
+            "Gray Ogre",
+            "Forest",
+            "Sol Ring",
+            "Lightning Bolt",
+            "Eaten by Piranhas",
+        ]);
+        let door = s.force_permanent_on_battlefield(0, "Matzalantli, the Great Door");
+        for card in ["Gray Ogre", "Forest", "Lightning Bolt"] {
+            plant_in_graveyard(&mut s, 0, card);
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!offers_ability(&mut s, door, 1), "two permanent types");
+        plant_in_graveyard(&mut s, 0, "Sol Ring");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!offers_ability(&mut s, door, 1), "three permanent types");
+        plant_in_graveyard(&mut s, 0, "Eaten by Piranhas");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(offers_ability(&mut s, door, 1), "four permanent types");
+        activate(&mut s, door, 1);
+        resolve_everything(&mut s);
+        assert_eq!(name_of(&s, door), "The Core");
+        assert!(
+            tapped(&s, door),
+            "transforming keeps the same tapped permanent"
+        );
+    }
+
+    /// CR 400.7/608.2h: the token reads each dying nontoken creature's
+    /// last-known power, counters included, and ignores tokens and the
+    /// opponent's creatures.
+    #[test]
+    fn the_skullspore_nexus_sums_last_known_power_of_dying_nontoken_creatures() {
+        let mut s = five_color_setup(&[
+            "The Skullspore Nexus",
+            "Gray Ogre",
+            "Hill Giant",
+            "Day of Judgment",
+        ]);
+        s.force_permanent_on_battlefield(0, "The Skullspore Nexus");
+        let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+        put_onto_battlefield(&mut s, 0, "Hill Giant");
+        put_onto_battlefield(&mut s, 1, "Gray Ogre");
+        s.game_mut()
+            .create_token("token.food", PlayerId(0))
+            .unwrap();
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+        s.set_player_mana_pool(0, "2WW");
+        cast(&mut s, "Day of Judgment");
+        settle(&mut s);
+        resolve_everything(&mut s);
+        let tokens = s.battlefield_permanents_named(0, "Fungus Dinosaur Token");
+        assert_eq!(tokens.len(), 1);
+        let view = s.game().characteristics(tokens[0]);
+        assert_eq!((view.power, view.toughness), (4 + 3, 4 + 3));
+    }
+
+    /// Two activations in one turn each allow one graveyard cast; the
+    /// creature is a Vampire with a finality counter (CR 614.1c, 611.2a).
+    #[test]
+    fn the_tomb_of_aclazotz_permissions_are_spent_independently() {
+        let mut s = five_color_setup(&["Tarrian's Journal", "Gray Ogre", "Hill Giant"]);
+        let journal = s.force_permanent_on_battlefield(0, "Tarrian's Journal");
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        s.game_mut()
+            .transform_permanent(journal, managym::flow::zones::TransformCause::Instruction);
+        crate::support::game::clear_summoning_sickness(&mut s, journal);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, ogre), "no permission until the Tomb taps");
+        activate(&mut s, journal, 0);
+        resolve_everything(&mut s);
+        assert!(can_cast(&s, ogre));
+        cast_card(&mut s, ogre);
+        crate::support::play::spend_colorless(&mut s);
+        settle(&mut s);
+        let ogre = permanent_of(&s, now(&s, ogre)).expect("the Ogre resolved");
+        assert_eq!(
+            crate::support::inspect::counters_of(&s, ogre, CounterKind::Finality),
+            1
+        );
+        assert!(s
+            .game()
+            .characteristics(ogre)
+            .subtypes
+            .contains(&"Vampire".into()));
+        assert!(!can_cast(&s, giant), "one cast per activation");
+        // A second activation grants a second, independent permission.
+        s.game_mut().state.permanents[journal]
+            .as_mut()
+            .unwrap()
+            .tapped = false;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, journal, 0);
+        resolve_everything(&mut s);
+        assert!(can_cast(&s, giant), "the second permission is its own slot");
+        cast_card(&mut s, giant);
+        crate::support::play::spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(permanent_of(&s, now(&s, giant)).is_some());
+    }
+}
