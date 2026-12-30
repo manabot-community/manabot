@@ -730,17 +730,23 @@ struct CoupledSearch<'a, 'game> {
     failed: CoupledMemoTable,
 }
 
-impl<V: Copy, K: Copy + Eq> SourceClassCache<'_, V, K> {
+impl ManaSource {
     /// On a fork the next step can change a land's type or restore a suppressed
     /// static. Entry turn, summoning sickness and static timestamps still matter.
-    pub(super) fn transition(&mut self, game: &Game, index: usize, key: K) -> Option<V> {
-        self.get_matching(index, key, |other, source| {
-            let a = game.live_permanent(other.permanent);
-            let b = game.live_permanent(source.permanent);
-            let turn = game.state.turn.turn_number;
-            a.without_continuous_control == b.without_continuous_control
-                && a.entered_this_turn(turn) == b.entered_this_turn(turn)
-                && game.copiable_printed(source.object).statics.is_empty()
+    pub(super) fn same_transition_state(&self, game: &Game, other: &Self) -> bool {
+        let a = game.live_permanent(other.permanent);
+        let b = game.live_permanent(self.permanent);
+        let turn = game.state.turn.turn_number;
+        a.without_continuous_control == b.without_continuous_control
+            && a.entered_this_turn(turn) == b.entered_this_turn(turn)
+            && game.copiable_printed(self.object).statics.is_empty()
+    }
+}
+
+impl<V: Copy, K: Copy + Eq> SourceClassCache<'_, V, K> {
+    fn transition(&mut self, game: &Game, index: usize, key: K) -> Option<V> {
+        self.get_matching(index, key, |_, other, source| {
+            source.same_transition_state(game, other)
                 && game.interchangeable_permanents(other.permanent, source.permanent)
         })
     }
@@ -2185,7 +2191,7 @@ fn feasibility_mana_outputs(
                 .map(|effective| &**effective)
                 .chain(&game.state[object].activated_abilities)
             {
-                if ability.is_mana_ability() && ability.mana_cost.mana_value > 0 {
+                if ability.mana_cost.mana_value > 0 && ability.is_mana_ability() {
                     record(&ability.mana_cost);
                 }
             }
