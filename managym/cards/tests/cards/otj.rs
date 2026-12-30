@@ -10968,7 +10968,7 @@ fn mine_raider_needs_another_outlaw_for_a_treasure() {
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
 }
 
-/// Marauding Sphinx surveils for the first crime each turn only (CR 700.13a).
+/// Marauding Sphinx surveils for the first crime each turn only (CR 700.13).
 #[test]
 fn marauding_sphinx_surveils_once_per_turn_for_crimes() {
     let mut s = five_color_setup(&["Marauding Sphinx", "Disenchant", "Sol Ring"]);
