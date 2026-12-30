@@ -11736,6 +11736,100 @@ fn roxanne_triggers_only_for_an_artifact_token_tapped_for_mana() {
     );
 }
 
+/// Roxanne's extra mana from a Powerstone is her own, so it carries none of the
+/// Powerstone's restriction against casting nonartifact spells (Roxanne rulings).
+#[test]
+fn roxanne_extra_mana_from_a_powerstone_pays_for_a_nonartifact_spell() {
+    for with_roxanne in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Roxanne, Starfall Savant", "Dragon Fodder"]);
+        if with_roxanne {
+            s.force_permanent_on_battlefield(0, "Roxanne, Starfall Savant");
+        }
+        let stone = s
+            .game_mut()
+            .create_token("token.powerstone", PlayerId(0))
+            .expect("powerstone");
+        s.set_player_mana_pool(0, "R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let fodder = in_hand(&mut s, 0, "Dragon Fodder");
+        assert_eq!(
+            castable(&mut s, fodder),
+            with_roxanne,
+            "{{R}} plus a Powerstone casts a {{1}}{{R}} nonartifact spell only with Roxanne"
+        );
+        if !with_roxanne {
+            continue;
+        }
+        s.allow_priority_floats();
+        crate::support::play::tap_for_mana(&mut s, stone);
+        assert_eq!(pool(&s, 0), 3, "R, the Powerstone's C, and Roxanne's C");
+        cast_card(&mut s, fodder);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 2);
+        assert_eq!(
+            pool(&s, 0),
+            1,
+            "only the restricted Powerstone mana is left unspent"
+        );
+    }
+}
+
+/// Roxanne doubles a Treasure's mana even though the Treasure is sacrificed to
+/// pay for it, but not a Food's non-mana `{T}` ability.
+#[test]
+fn roxanne_doubles_a_treasure_but_not_a_food_tap() {
+    let mut s = five_color_unfunded_setup(&["Roxanne, Starfall Savant"]);
+    s.force_permanent_on_battlefield(0, "Roxanne, Starfall Savant");
+    let treasure = s
+        .game_mut()
+        .create_token("token.treasure", PlayerId(0))
+        .expect("treasure");
+    s.allow_priority_floats();
+    crate::support::play::tap_for_mana(&mut s, treasure);
+    assert_eq!(pool(&s, 0), 2, "the Treasure's mana plus Roxanne's copy");
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+
+    let food = s
+        .game_mut()
+        .create_token("token.food", PlayerId(0))
+        .expect("food");
+    s.set_player_mana_pool(0, "2");
+    let life = s.life(0);
+    activate(&mut s, food, 0);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(0), life + 3);
+    assert_eq!(
+        pool(&s, 0),
+        0,
+        "tapping a Food for its own ability adds no mana"
+    );
+}
+
+/// Roxanne's attack trigger makes a second tapped Meteorite, which hits any target.
+#[test]
+fn roxanne_attack_trigger_makes_a_tapped_meteorite() {
+    let mut s = five_color_unfunded_setup(&["Roxanne, Starfall Savant"]);
+    let roxanne = s.force_permanent_on_battlefield(0, "Roxanne, Starfall Savant");
+    clear_summoning_sickness(&mut s, roxanne);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, roxanne);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    target_opponent(&mut s);
+    settle(&mut s);
+    let meteorites = s.battlefield_permanents_named(0, "Meteorite");
+    assert_eq!(meteorites.len(), 1);
+    assert!(tapped(&s, meteorites[0]));
+    assert_eq!(
+        s.life(1),
+        18,
+        "the Meteorite's enters trigger hits the opponent"
+    );
+}
+
 /// Ruthless Lawbringer's target is chosen only after the sacrifice, and the destroy ability can be responded to.
 #[test]
 fn ruthless_lawbringer_chooses_its_target_after_the_sacrifice() {
