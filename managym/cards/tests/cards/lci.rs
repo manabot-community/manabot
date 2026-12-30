@@ -8303,3 +8303,39 @@ fn two_bloodletters_of_aclazotz_quadruple_life_loss() {
     settle(&mut s);
     assert_eq!(s.life(1), 8);
 }
+
+/// Slice-4 Oracle ruling witnesses for the LCI creature batch.
+mod slice4_rulings {
+    use super::*;
+
+    /// A player who controls only one creature as the ability resolves sacrifices it.
+    #[test]
+    fn gorestalker_makes_a_player_with_one_creature_sacrifice_it() {
+        let mut s = five_color_setup(&["Abyssal Gorestalker", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        enter_and_settle(&mut s, "Abyssal Gorestalker");
+        drain_to_priority(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    }
+
+    /// The Gorestalker may be sacrificed to its own ability, and must be when it
+    /// is one of only two creatures its controller has.
+    #[test]
+    fn gorestalker_sacrifices_itself_when_it_is_one_of_two_creatures() {
+        let mut s = five_color_setup(&["Abyssal Gorestalker", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        enter_and_settle(&mut s, "Abyssal Gorestalker");
+        drain_to_priority(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        assert!(s.battlefield_permanents_named(0, "Abyssal Gorestalker").is_empty());
+    }
+
+    /// The ability changes only the damage a creature assigns, never its power.
+    #[test]
+    fn bedrock_tortoise_leaves_real_power_and_toughness_alone() {
+        let mut s = five_color_setup(&["Bedrock Tortoise"]);
+        let t = s.force_permanent_on_battlefield(0, "Bedrock Tortoise");
+        let ch = s.game().characteristics(t);
+        assert_eq!((ch.power, ch.toughness), (0, 6));
+    }
+}
