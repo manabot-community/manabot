@@ -98,53 +98,7 @@ No migration-only pieces.
 
 ## Passes
 
-### Pass 1 (single cohesive pass): Wire `stress-states` sentinel job into PR CI, policy config, runner, selector, tests, and docs
-
-**Host & command discipline (mini-heart):**
-- For any native builds, measurements, tests, or extension rebuilds, prefix the foreground command with `/usr/bin/lockf -k /tmp/manabot-cube-native.lock /usr/bin/lockf -k /tmp/manabot-native-build.lock env CARGO_BUILD_JOBS=1` (exact lock order; release both locks between commands).
-- Bound native executions under 5 min after lock acquisition with `perl -e 'alarm 290; exec @ARGV' --` immediately before the command.
-- Use `uv run` for all Python invocations. Bounded fixtures only; no artificial load.
-
-**Changes:**
-1. `managym/perf/stress_states.json`:
-   - Add `"sentinels": ["attachments", "pentad-prisms", "nantuko-landfall", "rockets-split", "shared-taps", "stopgap-treasures", "brewmaster-food", "eoe-ravine-attack", "ultron-copies"]` while leaving `timeout_s`, `ceilings`, and `known_heavy` untouched.
-2. `scripts/stress_states.py`:
-   - Add `--sentinels` (`action="store_true"`, help="run the sentinel states listed in stress_states.json").
-   - When `--sentinels` is set:
-     - Reject `--states` or `--suites` (`--sentinels cannot be combined with --states or --suites`).
-     - Validate `config["sentinels"]` is a non-empty list of non-empty unique strings, and select them via `select_states(catalog, ",".join(sentinels), "")` (failing loudly on any unknown state).
-   - On unfiltered runs (`not any((args.states, args.suites, args.sizes, args.layers, args.sentinels))`), validate `config.get("sentinels", ())` entries against `catalog.keys()` alongside `known_heavy` (failing on unknown sentinel states).
-3. `.github/ci/select-tests.sh`:
-   - Append `stress_states` to `jobs=(...)`.
-   - Split `managym/examples/bench_states.rs|managym/examples/bench_states/*` to `select_jobs rust stress_states ;;` (keep `managym/examples/bench_footprint.rs` as `select_jobs rust ;;`).
-   - Split `managym/perf/stress_states.json|scripts/stress_states.py` to `select_jobs python_unit stress_states ;;` (keep `scripts/nightly_report.py|scripts/select_changed_cards.py` as `select_jobs python_unit ;;`).
-4. `.github/workflows/ci.yml`:
-   - Export `stress_states: ${{ steps.classify.outputs.stress_states }}` from `changes`.
-   - Add job `stress-states` (`name: Stress States Sentinel`, `needs: [changes]`, `if: needs.changes.outputs.stress_states == 'true'`, `runs-on: ubuntu-24.04`, `timeout-minutes: 25`, `defaults.run.shell: bash`):
-     - `env`: `CARGO_BUILD_JOBS: '2'`, `STRESS_ARTIFACT: target/stress-states`.
-     - Steps: `actions/checkout@v4`, `dtolnay/rust-toolchain@stable`, `Swatinem/rust-cache@v2` (`workspaces: managym -> target`, with a short comment noting job ID `stress-states` shares the release+benchmark cache with `stress-states-nightly.yml`), `astral-sh/setup-uv@v6` (`python-version: '3.13'`, `enable-cache: false`), `Build bench_states` (`timeout-minutes: 15`, `cargo build --release --locked --features benchmark --manifest-path managym/Cargo.toml --example bench_states`), `Run stress states sentinel` (`timeout-minutes: 8`, `uv run --no-project --python 3.13 python scripts/stress_states.py --artifact "$STRESS_ARTIFACT" --sentinels`), `Publish stress states sentinel summary` (`if: always()`, appends `$STRESS_ARTIFACT/summary.md` to `$GITHUB_STEP_SUMMARY` if present), `Upload stress states sentinel report` (`if: always()`, `actions/upload-artifact@v4`, `name: stress-states-sentinel`, `path: ${{ env.STRESS_ARTIFACT }}`, `if-no-files-found: ignore`).
-   - Add `stress-states` to `result.needs` and `stress-states=${{ needs.stress-states.result }}` to `result.steps[0].env.RESULTS`.
-5. `tests/infra/test_ci_selection.py`:
-   - Add `"stress_states"` to `JOBS`.
-   - Update expected sets for `managym/examples/bench_states.rs`, `managym/examples/bench_states/msh_history.rs`, `managym/perf/stress_states.json`, and `scripts/stress_states.py`.
-   - Add an invariant test verifying every job in `JOBS` is wired into `changes.outputs`, `result.needs`, and `result.steps[0].env.RESULTS`.
-6. `tests/infra/test_verify_plan.py`:
-   - Append `"stress_states"` to `ALL_GATE_JOBS` (matching `select-tests.sh` order).
-7. `tests/infra/test_stress_states.py`:
-   - Update `config` fixture to clear `config["sentinels"] = []` alongside `config["known_heavy"] = {}` so existing synthetic-state tests remain isolated.
-   - Add unit tests for `--sentinels`: real `managym/perf/stress_states.json["sentinels"]` contains the 9 critical wide-board sentinels with no duplicates; `--sentinels` runs only configured sentinels; empty/duplicate/unknown `sentinels` and combining `--sentinels` with `--states`/`--suites` fail with exit 1 and artifact evidence; unfiltered runs reject unknown `sentinels`.
-   - Add `test_pr_sentinel_workflow_gates_critical_states_and_keeps_reports_on_failure` verifying:
-     - `ci.yml` `stress-states` job build command (`--release`, `--locked`, `--features benchmark`, `--example bench_states`), `--sentinels` invocation, `timeout-minutes` (`>= 8` on run step, `>= 25` on job), no `${{` in the run script, no `continue-on-error`, and `if: always()` on summary + artifact upload.
-     - Running the actual `Run stress states sentinel` and `Publish stress states sentinel summary` shell steps against a fake `bench_states` binary fails with exit code 1 on a ceiling breach, retains `summary.md` and `failures.json` under `STRESS_ARTIFACT`, appends `summary.md` to `$GITHUB_STEP_SUMMARY`, and exits 0 cleanly in the summary step when `summary.md` is absent.
-8. `docs/development.md`:
-   - Update the CI jobs table, CI selection table, and the `Stress states` section to document the PR CI `Stress States Sentinel` gate, `sentinels` in `managym/perf/stress_states.json`, and `scripts/stress_states.py --sentinels`.
-
-**Verification:**
-- `uv run --python 3.13 --no-default-groups --group play-runtime --extra dev ruff check manabot/ tests/ scripts/`
-- `uv run --python 3.13 --no-default-groups --group play-runtime --extra dev pytest tests/infra/test_ci_selection.py tests/infra/test_stress_states.py tests/infra/test_verify_plan.py tests/infra/test_context_docs.py -q`
-- Re-verify sentinel slice on release `bench_states` via `scripts/stress_states.py --sentinels` under the two `lockf` locks + `CARGO_BUILD_JOBS=1` + `perl -e 'alarm 290; exec @ARGV' --`.
-- Confirm `git diff .github/workflows/stress-states-nightly.yml` is empty.
-- Push PR and confirm `Stress States Sentinel` and `Tests Result` run green in GitHub Actions before landing.
+Pass 1 complete in e50081c27 with docs in 0954b649c. All 9 sentinels passed locally in 6.1 s using the existing release binary, 157 focused tests and Ruff passed. Confirm Stress States Sentinel and Tests Result on the PR before landing.
 
 ## Deferred findings
 

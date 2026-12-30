@@ -1,0 +1,1 @@
+Treat configured sentinel names as exact registry keys. This avoids interpreting a comma or whitespace as an empty CLI filter that runs the whole catalog. Use the existing release binary for the local check.
