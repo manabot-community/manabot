@@ -4260,3 +4260,135 @@ fn bloodthorn_flail_equips_by_paying_three_or_discarding() {
     assert_eq!(s.game().characteristics(wurm).pt(), (8, 5));
     assert_eq!(crate::support::inspect::hand(&s, 0).len(), 0);
 }
+
+/// CR 601.2h, 106.3: Bat Colony makes a Bat for each mana a Cave produced to
+/// cast it, however the rest of the cost was paid.
+#[test]
+fn bat_colony_makes_a_bat_for_each_mana_from_a_cave_spent_to_cast_it() {
+    use crate::support::play::{cast, pay_rest, settle, tap_for_mana};
+    for (caves, expected) in [(0usize, 0usize), (1, 1), (2, 2)] {
+        let mut s = crate::support::game::five_color_unfunded_setup(&[
+            "Bat Colony",
+            "Pit of Offerings",
+            "Plains",
+        ]);
+        let plains = s.force_permanent_on_battlefield(0, "Plains");
+        let mut lands = vec![plains];
+        for _ in 0..caves {
+            lands.push(s.force_permanent_on_battlefield(0, "Pit of Offerings"));
+        }
+        while lands.len() < 3 {
+            lands.push(s.force_permanent_on_battlefield(0, "Plains"));
+        }
+        for land in &lands {
+            crate::support::game::clear_summoning_sickness(&mut s, *land);
+        }
+        cast(&mut s, "Bat Colony");
+        for land in &lands {
+            if s.game().pending_choice.is_none() && s.game().state.suspended_decision.is_none() {
+                break;
+            }
+            tap_for_mana(&mut s, *land);
+        }
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Bat Colony").len(), 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Bat Token").len(),
+            expected,
+            "{caves} Caves"
+        );
+    }
+}
+
+/// CR 400.7d: a Bat Colony that was never cast spent no mana.
+#[test]
+fn bat_colony_put_onto_the_battlefield_makes_no_bats() {
+    let mut s = crate::support::game::five_color_unfunded_setup(&["Bat Colony"]);
+    s.force_permanent_on_battlefield(0, "Bat Colony");
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Bat Token").is_empty());
+}
+
+/// Whenever a Cave you control enters, a +1/+1 counter on a creature you control.
+#[test]
+fn bat_colony_puts_a_counter_when_a_cave_enters() {
+    use crate::support::play::{play_land, settle};
+    let mut s = crate::support::game::five_color_unfunded_setup(&[
+        "Bat Colony",
+        "Pit of Offerings",
+        "Craw Wurm",
+    ]);
+    s.force_permanent_on_battlefield(0, "Bat Colony");
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    play_land(&mut s, "Pit of Offerings");
+    for _ in 0..8 {
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => {
+                s.choose_target(Target::Permanent(wurm));
+            }
+            _ if s.game().state.stack_objects.is_empty()
+                && s.game().state.pending_triggers.is_empty() =>
+            {
+                break
+            }
+            _ => s.pass_priority(),
+        }
+    }
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(wurm).pt(), (7, 5));
+}
+
+/// CR 120.4a, 603.2c: excess noncombat damage to creatures your opponents
+/// control makes one Treasure per damage batch.
+#[test]
+fn magmatic_galleon_makes_one_treasure_for_excess_damage_in_a_batch() {
+    use crate::support::play::{cast, pay_rest, settle};
+    let mut s = crate::support::game::five_color_unfunded_setup(&[
+        "Magmatic Galleon",
+        "Pyroclasm",
+        "Lightning Strike",
+        "Llanowar Elves",
+        "Hill Giant",
+    ]);
+    s.force_permanent_on_battlefield(0, "Magmatic Galleon");
+    let treasures = |s: &Scenario| s.battlefield_permanents_named(0, "Treasure Token").len();
+
+    // Exactly lethal (3 damage to a 3/3) is no excess.
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Lightning Strike");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[giant].is_none());
+    assert_eq!(treasures(&s), 0);
+
+    // Two simultaneously dealt excess (2 damage to 1/1s) is one Treasure.
+    s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Pyroclasm");
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(1, "Llanowar Elves")
+        .is_empty());
+    assert_eq!(treasures(&s), 1);
+}
+
+/// Excess damage to your own creature, or entering with a lethal hit, counts
+/// only for opposing creatures: the ETB hit on a 6/4 Wurm exceeds lethal by 1.
+#[test]
+fn magmatic_galleon_entering_excess_damage_triggers_itself_but_own_creatures_do_not() {
+    use crate::support::play::{enter_until_target, settle};
+    let mut s = crate::support::game::five_color_unfunded_setup(&["Magmatic Galleon", "Craw Wurm"]);
+    let mine = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let theirs = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    enter_until_target(&mut s, "Magmatic Galleon");
+    assert!(!s.choose_target(Target::Permanent(mine)));
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[theirs].is_none());
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}

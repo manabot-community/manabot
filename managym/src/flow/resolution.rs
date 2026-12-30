@@ -1209,7 +1209,7 @@ impl ValueEnv for GameValueEnv<'_> {
         }
         if let EffectValue::ManaSpentToCast { .. } | EffectValue::ColorsSpentToCast = value {
             return Some(match self.frame {
-                Some(frame) => spent_to_cast(&frame.env.spent, value),
+                Some(frame) => self.game.spent_to_cast(&frame.env.spent, value, self.asker),
                 None => self.game.source_spent_to_cast(self.source?, value),
             });
         }
@@ -9941,23 +9941,35 @@ impl Game {
 #[path = "resolution_tests.rs"]
 mod resolution_tests;
 
-/// Read `ManaSpentToCast`/`ColorsSpentToCast` from a spell's payment.
-pub(super) fn spent_to_cast(
-    spent: &crate::state::payment::PaymentReceipt,
-    value: &EffectValue,
-) -> i32 {
-    match value {
-        EffectValue::ManaSpentToCast { color: None } => i32::from(spent.total()),
-        EffectValue::ManaSpentToCast { color: Some(color) } => spent
-            .mana()
-            .iter()
-            .filter(|unit| unit.color == *color as u8)
-            .count() as i32,
-        _ => i32::from(spent.colors()),
-    }
-}
-
 impl Game {
+    /// Read `ManaSpentToCast`/`ColorsSpentToCast` from a spell's payment.
+    pub(super) fn spent_to_cast(
+        &self,
+        spent: &crate::state::payment::PaymentReceipt,
+        value: &EffectValue,
+        asker: Asker<'_>,
+    ) -> i32 {
+        match value {
+            EffectValue::ManaSpentToCast {
+                color: None,
+                from: None,
+            } => i32::from(spent.total()),
+            EffectValue::ManaSpentToCast { color, from } => spent
+                .mana()
+                .iter()
+                .filter(|unit| color.is_none_or(|color| unit.color == color as u8))
+                .filter(|unit| {
+                    from.as_deref().is_none_or(|predicate| {
+                        unit.source.is_some_and(|origin| {
+                            self.recorded_object_matches_predicate(origin.object, predicate, asker)
+                        })
+                    })
+                })
+                .count() as i32,
+            _ => i32::from(spent.colors()),
+        }
+    }
+
     /// CR 603.4, 400.7d: without a frame (an intervening "if" or a static),
     /// read what was spent on the spell the source permanent came from. A
     /// copy of a spell was never paid for (CR 707.10), so it spent nothing.
@@ -9967,6 +9979,6 @@ impl Game {
             .state
             .spell_entry(source)
             .map_or(&none, |entry| entry.payment.as_ref().unwrap_or(&none));
-        spent_to_cast(spent, value)
+        self.spent_to_cast(spent, value, Asker::Source(source))
     }
 }

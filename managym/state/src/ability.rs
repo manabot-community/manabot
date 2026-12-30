@@ -1260,6 +1260,16 @@ pub enum TriggerCondition {
         /// total must reach this (CR 510.2).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         min_amount: Option<u32>,
+        /// "is dealt excess damage" (CR 120.4a): only damage beyond lethal
+        /// counts.
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        excess_only: bool,
+        /// `Per::Batch` ("one or more ... are dealt"): once for each
+        /// simultaneous damage batch (CR 603.2c).
+        #[author(default = Per::Object)]
+        #[serde(skip_serializing_if = "Per::is_object")]
+        per: Per,
     },
     /// "When [who] play[s] a card exiled with this" (CR 607.2a): a land
     /// played or a spell cast (on its cast, CR 601.2i) from exile while it
@@ -3772,6 +3782,10 @@ pub enum EffectValue {
     ManaSpentToCast {
         #[serde(skip_serializing_if = "Option::is_none")]
         color: Option<Color>,
+        /// "mana from a Cave spent to cast it": only mana whose producer, as
+        /// it was or last existed, matches (CR 601.2h, 106.3).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<Box<CardPredicate>>,
     },
     /// Converge: the number of colors of that mana.
     ColorsSpentToCast,
@@ -10609,6 +10623,9 @@ impl EffectValue {
             Self::TimesPaid => ContextMask::NONE,
             Self::SharedCardTypesWithExiledWithSource => ContextMask::SOURCE_RECORDED_STATE,
             Self::StationAmount => ContextMask::PAID_COST,
+            Self::ManaSpentToCast { from: Some(_), .. } => {
+                ContextMask::SOURCE_CAST_PAYMENT | ContextMask::SPELL_MANA_SOURCES
+            }
             Self::ManaSpentToCast { .. } | Self::ColorsSpentToCast => {
                 ContextMask::SOURCE_CAST_PAYMENT
             }
@@ -10694,7 +10711,11 @@ impl EffectValue {
             | Self::DieResult
             | Self::CounteredThisWay
             | Self::StationAmount => Needs::FRAME,
-            Self::ManaSpentToCast { .. } | Self::ColorsSpentToCast => Needs::SOURCE,
+            Self::ManaSpentToCast {
+                from: Some(predicate),
+                ..
+            } => Needs::SOURCE.union(Needs::predicate(predicate)),
+            Self::ManaSpentToCast { from: None, .. } | Self::ColorsSpentToCast => Needs::SOURCE,
         }
     }
 }

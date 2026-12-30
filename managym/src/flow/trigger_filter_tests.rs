@@ -729,11 +729,21 @@ fn coarse_filter_admits_trigger_occurrences() {
             subject: This,
             kind: DamageKind::Any,
             min_amount: None,
+            excess_only: false,
+            per: Per::Object,
         },
         E::PermanentDealtDamage {
             object,
             amount: 1,
             combat: false,
+            excess: 0,
+            batch: Arc::from([DamagedPermanent {
+                object,
+                amount: 1,
+                combat: false,
+                excess: 0,
+            }]),
+            index: 0,
         },
     );
 
@@ -842,6 +852,7 @@ fn coarse_filter_admits_trigger_occurrences() {
                 amount: 2,
                 combat: false,
                 only_target: false,
+                excess: 0,
             }),
         );
     }

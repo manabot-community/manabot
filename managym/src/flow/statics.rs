@@ -2351,7 +2351,10 @@ impl Game {
                     Asker::Frame(frame) => i32::from(frame.env.spent.total()),
                     _ => self.source_spent_to_cast(
                         object,
-                        &crate::state::ability::EffectValue::ManaSpentToCast { color: None },
+                        &crate::state::ability::EffectValue::ManaSpentToCast {
+                            color: None,
+                            from: None,
+                        },
                     ),
                 }),
             grantor: match asker {

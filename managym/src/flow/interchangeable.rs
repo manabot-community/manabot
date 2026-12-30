@@ -1217,6 +1217,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                 amount: _,
                 combat: _,
                 only_target: _,
+                excess: _,
             } => {
                 self.mark_opt_object(*source);
                 match target {
@@ -1354,6 +1355,9 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                 object,
                 amount: _,
                 combat: _,
+                excess: _,
+                batch: _,
+                index: _,
             } => self.mark_object(*object),
             GameEvent::ExiledCardPlayed { player: _, exiled } => self.mark_object(*exiled),
             GameEvent::LandPlayed { land, .. } => self.mark_object(*land),

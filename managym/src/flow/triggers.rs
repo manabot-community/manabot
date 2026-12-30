@@ -15,7 +15,10 @@ use crate::{
     cards::content_pack::default_content_pack,
     flow::{
         combat::AttackTarget,
-        event::{BlockerStatus, CombatPlayerHit, DamageTarget, EventKind, ExiledMove, GameEvent},
+        event::{
+            BlockerStatus, CombatPlayerHit, DamageTarget, DamagedPermanent, EventKind, ExiledMove,
+            GameEvent,
+        },
         functioning_abilities::{trigger_functions_in_hand, StaticSource},
         game::{Game, GameState},
         presentation::{FactId, MoveEnd},
@@ -1794,12 +1797,13 @@ impl Game {
         }
         // Each damaged permanent's total, and whether all of it was combat
         // damage, in first-damaged order.
-        let mut totals: Vec<(ObjectId, i32, bool)> = Vec::new();
+        let mut totals: Vec<DamagedPermanent> = Vec::new();
         for event in events {
             let GameEvent::DamageDealt {
                 target: DamageTarget::Permanent(permanent),
                 amount,
                 combat,
+                excess,
                 ..
             } = event
             else {
@@ -1808,19 +1812,29 @@ impl Game {
             let Some(object) = self.state.permanents[*permanent].as_ref().map(|p| p.object) else {
                 continue;
             };
-            match totals.iter_mut().find(|(damaged, ..)| *damaged == object) {
-                Some((_, total, all_combat)) => {
-                    *total = total.saturating_add(*amount as i32);
-                    *all_combat &= *combat;
+            match totals.iter_mut().find(|damaged| damaged.object == object) {
+                Some(damaged) => {
+                    damaged.amount = damaged.amount.saturating_add(*amount as i32);
+                    damaged.combat &= *combat;
+                    damaged.excess = damaged.excess.saturating_add(*excess);
                 }
-                None => totals.push((object, *amount as i32, *combat)),
+                None => totals.push(DamagedPermanent {
+                    object,
+                    amount: *amount as i32,
+                    combat: *combat,
+                    excess: *excess,
+                }),
             }
         }
-        for (object, amount, combat) in totals {
+        let batch: Arc<[DamagedPermanent]> = totals.into();
+        for (index, damaged) in batch.iter().enumerate() {
             let event = GameEvent::PermanentDealtDamage {
-                object,
-                amount,
-                combat,
+                object: damaged.object,
+                amount: damaged.amount,
+                combat: damaged.combat,
+                excess: damaged.excess,
+                batch: Arc::clone(&batch),
+                index,
             };
             self.check_triggers_for_event(&event, &sources, None, &[]);
         }
@@ -4923,17 +4937,25 @@ impl Game {
                     subject,
                     kind,
                     min_amount,
+                    excess_only,
+                    per,
                 },
-                GameEvent::PermanentDealtDamage {
-                    object,
-                    combat,
-                    amount,
-                },
+                GameEvent::PermanentDealtDamage { batch, index, .. },
             ) => {
-                kind.includes(*combat)
-                    && min_amount
-                        .is_none_or(|min| u32::try_from(*amount).is_ok_and(|amount| amount >= min))
-                    && self.subject_matches_damage_source(subject, owner, *object)
+                let qualifies = |damaged: &DamagedPermanent| {
+                    kind.includes(damaged.combat)
+                        && (!excess_only || damaged.excess > 0)
+                        && min_amount.is_none_or(|min| {
+                            u32::try_from(damaged.amount).is_ok_and(|amount| amount >= min)
+                        })
+                        && self.subject_matches_damage_source(subject, owner, damaged.object)
+                };
+                qualifies(&batch[*index])
+                    && match per {
+                        Per::Object => true,
+                        // CR 603.2c: the batch's first qualifying permanent speaks for it.
+                        Per::Batch => !batch[..*index].iter().any(qualifies),
+                    }
             }
             (
                 TriggerCondition::PlaysExiledWithThis { who },

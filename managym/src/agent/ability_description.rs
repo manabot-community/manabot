@@ -1141,7 +1141,7 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 ),
             }
         }
-        TriggerCondition::IsDealtDamage { subject, kind, min_amount } => {
+        TriggerCondition::IsDealtDamage { subject, kind, min_amount, excess_only, per } => {
             let kind = match kind {
                 DamageKind::Any => "",
                 DamageKind::Combat => "combat ",
@@ -1150,10 +1150,18 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             let threshold = min_amount
                 .map(|min| format!("{min} or more "))
                 .unwrap_or_default();
-            format!(
-                "Whenever {} is dealt {threshold}{kind}damage",
-                subject_phrase(subject, ["a", "another"], "permanent", attached)
-            )
+            let excess = if *excess_only { "excess " } else { "" };
+            if *per == Per::Batch {
+                format!(
+                    "Whenever {} are dealt {threshold}{excess}{kind}damage",
+                    one_or_more(subject, "permanents", attached)
+                )
+            } else {
+                format!(
+                    "Whenever {} is dealt {threshold}{excess}{kind}damage",
+                    subject_phrase(subject, ["a", "another"], "permanent", attached)
+                )
+            }
         }
         TriggerCondition::PlaysExiledWithThis { who } => format!(
             "Whenever {} a card exiled with this",
@@ -3700,10 +3708,19 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
         }
         EffectValue::TriggeringSpellModes => "the number of modes chosen for the spell".into(),
         EffectValue::LifeLostThisWay => "the life lost this way".into(),
-        EffectValue::ManaSpentToCast { color: None } => {
+        EffectValue::ManaSpentToCast {
+            color: None,
+            from: Some(predicate),
+        } => format!(
+            "the amount of mana from a {} spent to cast it",
+            predicate_description(predicate, "permanent")
+        ),
+        EffectValue::ManaSpentToCast { color: None, .. } => {
             "the amount of mana spent to cast it".into()
         }
-        EffectValue::ManaSpentToCast { color: Some(color) } => {
+        EffectValue::ManaSpentToCast {
+            color: Some(color), ..
+        } => {
             format!("the amount of {{{}}} spent to cast it", color.symbol())
         }
         EffectValue::ColorsSpentToCast => "the number of colors of mana spent to cast it".into(),
@@ -6536,7 +6553,7 @@ fn modification_sentence(
             let by = match &**sources {
                 DamageSource::Matching { whose, predicate } => {
                     let noun = match predicate {
-                        Some(predicate) => predicate_description(predicate, "sources"),
+                        Some(predicate) => predicate_description(predicate, "permanent"),
                         None => "sources".to_string(),
                     };
                     if whose.controlled_by.is_you() {
