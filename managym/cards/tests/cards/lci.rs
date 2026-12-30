@@ -8034,4 +8034,220 @@ mod instants_and_sorceries_two {
         cast_at(&mut s, "Triumphant Chomp", &[Target::Permanent(wurm)]);
         assert!(gone(&s, wurm), "7 damage");
     }
+
+    fn offered_modes(s: &Scenario) -> Vec<usize> {
+        s.action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::ChooseMode { mode, .. } => Some(*mode),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Rulings 2023-11-10: the shrink hits only creatures present on
+    /// resolution, but the exile applies to any opponent creature that
+    /// would die this turn, including ones that arrive later.
+    #[test]
+    fn malicious_eclipse_exiles_opponent_creatures_that_die_this_turn() {
+        let mut s = five_color_setup(&[
+            "Malicious Eclipse",
+            "Gray Ogre",
+            "Craw Wurm",
+            "Lightning Bolt",
+        ]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let my_card = card_of(&s, mine);
+        let their_card = card_of(&s, theirs);
+        let wurm_card = card_of(&s, wurm);
+        cast_at(&mut s, "Malicious Eclipse", &[]);
+        assert_eq!(zone_of(&s, my_card), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, their_card), Some(ZoneType::Exile));
+        assert!(!gone(&s, wurm), "a 6/4 shrinks to 4/2 and survives");
+        let late = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let late_card = card_of(&s, late);
+        crate::support::play::bolt(&mut s, late);
+        assert_eq!(zone_of(&s, late_card), Some(ZoneType::Exile));
+        crate::support::play::bolt(&mut s, wurm);
+        assert!(gone(&s, wurm));
+        assert_eq!(zone_of(&s, wurm_card), Some(ZoneType::Exile));
+    }
+
+    /// The exile lasts only through the turn it was cast.
+    #[test]
+    fn malicious_eclipse_ends_with_the_turn() {
+        let mut s = five_color_setup(&["Malicious Eclipse", "Gray Ogre", "Lightning Bolt"]);
+        cast_at(&mut s, "Malicious Eclipse", &[]);
+        s.advance_to_active_step(1, StepKind::Main);
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let object = card_of(&s, theirs);
+        move_card(&mut s, object, ZoneType::Graveyard);
+        assert_eq!(zone_of(&s, now(&s, object)), Some(ZoneType::Graveyard));
+    }
+
+    /// Ruling 2023-11-10: the target counts itself toward X; lands in the
+    /// graveyard count toward X but are not legal targets.
+    #[test]
+    fn squirming_emergence_counts_itself_and_skips_lands() {
+        let mut s = five_color_setup(&["Squirming Emergence", "Gray Ogre", "Craw Wurm", "Forest"]);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let forest = plant_in_graveyard(&mut s, 0, "Forest");
+        let wurm = plant_in_graveyard(&mut s, 0, "Craw Wurm");
+        cast(&mut s, "Squirming Emergence");
+        let offered = crate::support::inspect::offered_targets(&s);
+        assert!(
+            offered.contains(&Target::GraveyardCard(ogre)),
+            "MV 3 <= 3 cards"
+        );
+        assert!(!offered.contains(&Target::GraveyardCard(forest)));
+        assert!(
+            !offered.contains(&Target::GraveyardCard(wurm)),
+            "MV 4 > 3 cards"
+        );
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert!(permanent_of(&s, ogre).is_some());
+    }
+
+    /// Ruling 2023-11-10: exiling graveyard cards in response lowers X, and
+    /// the spell fizzles if the target's mana value now exceeds it.
+    #[test]
+    fn squirming_emergence_fizzles_when_x_drops_below_the_targets_value() {
+        let mut s = five_color_setup(&["Squirming Emergence", "Gray Ogre", "Forest", "Forest"]);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let forest = plant_in_graveyard(&mut s, 0, "Forest");
+        plant_in_graveyard(&mut s, 0, "Forest");
+        cast(&mut s, "Squirming Emergence");
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        spend_colorless(&mut s);
+        move_card(&mut s, forest, ZoneType::Exile);
+        resolve_everything(&mut s);
+        assert!(
+            permanent_of(&s, ogre).is_none(),
+            "X is 2 but the Ogre is MV 3"
+        );
+    }
+
+    /// Only one mode without descending; both after a permanent card hit
+    /// the graveyard this turn.
+    #[test]
+    fn molten_collapse_offers_both_modes_only_after_descending() {
+        use crate::support::game::move_from_library;
+        for descend in [false, true] {
+            let mut s =
+                five_color_setup(&["Molten Collapse", "Gray Ogre", "Gray Ogre", "Sol Ring"]);
+            if descend {
+                move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+            }
+            s.force_permanent_on_battlefield(1, "Gray Ogre");
+            s.force_permanent_on_battlefield(1, "Sol Ring");
+            cast(&mut s, "Molten Collapse");
+            choose_mode(&mut s, 0);
+            assert_eq!(
+                offered_modes(&s).contains(&1),
+                descend,
+                "descended: {descend}"
+            );
+        }
+    }
+
+    #[test]
+    fn molten_collapse_destroys_a_creature_and_a_cheap_noncreature() {
+        use crate::support::game::move_from_library;
+        let mut s = five_color_setup(&["Molten Collapse", "Gray Ogre", "Sol Ring", "Gray Ogre"]);
+        move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        cast(&mut s, "Molten Collapse");
+        choose_mode(&mut s, 0);
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::Permanent(ring)));
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert!(gone(&s, ogre) && gone(&s, ring));
+    }
+
+    #[test]
+    fn molten_collapse_second_mode_rejects_creatures_and_lands() {
+        let mut s = five_color_setup(&["Molten Collapse", "Gray Ogre", "Forest", "Sol Ring"]);
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let forest = s.force_permanent_on_battlefield(1, "Forest");
+        cast(&mut s, "Molten Collapse");
+        choose_mode(&mut s, 1);
+        let offered = crate::support::inspect::offered_targets(&s);
+        assert!(offered.contains(&Target::Permanent(ring)));
+        assert!(!offered.contains(&Target::Permanent(ogre)));
+        assert!(!offered.contains(&Target::Permanent(forest)));
+    }
+
+    /// Descend 8 is read as the spell is cast.
+    #[test]
+    fn wail_of_the_forgotten_offers_more_modes_with_eight_permanent_cards() {
+        for (cards, extra) in [(7, false), (8, true)] {
+            let mut s = crate::support::game::five_color_setup_counts(&[
+                ("Wail of the Forgotten", 1),
+                ("Gray Ogre", 8),
+            ]);
+            for _ in 0..cards {
+                plant_in_graveyard(&mut s, 0, "Gray Ogre");
+            }
+            cast(&mut s, "Wail of the Forgotten");
+            choose_mode(&mut s, 1);
+            assert_eq!(
+                offered_modes(&s).contains(&2),
+                extra,
+                "{cards} permanent cards"
+            );
+        }
+    }
+
+    #[test]
+    fn wail_of_the_forgotten_makes_the_opponent_discard() {
+        let mut s = five_color_setup(&["Wail of the Forgotten", "Gray Ogre"]);
+        force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        let before = crate::support::inspect::hand(&s, 1).len();
+        cast(&mut s, "Wail of the Forgotten");
+        choose_mode(&mut s, 1);
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(crate::support::inspect::hand(&s, 1).len() + 1, before);
+    }
+
+    #[test]
+    fn wail_of_the_forgotten_bounces_a_nonland_permanent() {
+        let mut s = five_color_setup(&["Wail of the Forgotten", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let object = card_of(&s, ogre);
+        cast(&mut s, "Wail of the Forgotten");
+        choose_mode(&mut s, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, now(&s, object)), Some(ZoneType::Hand));
+    }
+
+    /// Three animations on one Cave stack three sets of counters.
+    #[test]
+    fn cosmium_confluence_animates_a_cave_once_per_chosen_mode() {
+        let mut s = five_color_setup(&["Cosmium Confluence", "Hidden Volcano"]);
+        let cave = s.force_permanent_on_battlefield(0, "Hidden Volcano");
+        cast(&mut s, "Cosmium Confluence");
+        for _ in 0..3 {
+            choose_mode(&mut s, 1);
+        }
+        spend_colorless(&mut s);
+        for _ in 0..3 {
+            pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+            let object = card_of(&s, cave);
+            select_card(&mut s, object);
+        }
+        settle(&mut s);
+        assert_eq!(counters_of(&s, cave, CounterKind::PlusOnePlusOne), 9);
+    }
 }

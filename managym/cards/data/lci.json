@@ -1059,6 +1059,94 @@
     "text_box": "Skeletons you control get +1/+0 and have haste.\nWhen this enchantment enters, create a 2/2 black Skeleton Pirate creature token.\nAt the beginning of your end step, if you descended this turn, you may pay 1 life. If you do, return this enchantment to its owner's hand. (You descended if a permanent card was put into your graveyard from anywhere.)"
   },
   {
+    "key": "lci.cosmium_confluence",
+    "scryfall_id": "798aaf78-16d9-474b-a963-f5e9c39aae6e",
+    "name": "Cosmium Confluence",
+    "mana_cost": "{4}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {"subtype": "Cave"},
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                "ShuffleLibrary"
+              ],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ],
+          [
+            {
+              "effect": "SelectCards",
+              "from": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Cave"
+                }
+              },
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {
+                  "effect": "PutCounters",
+                  "on": "Selected",
+                  "kind": "plus_one_plus_one",
+                  "amount": 3
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Selected",
+                  "modification": "BecomeCreature",
+                  "duration": "Indefinite"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Selected",
+                  "modification": {"AddSubtypes": ["Elemental"]},
+                  "duration": "Indefinite"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Selected",
+                  "modification": {"SetBasePt": {"power": 0, "toughness": 0}},
+                  "duration": "Indefinite"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Selected",
+                  "modification": {"AddKeywords": ["haste"]},
+                  "duration": "Indefinite"
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Enchantment"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": "Target"}]
+            }
+          ]
+        ],
+        "min": 3,
+        "up_to": 3,
+        "allow_repeat": true
+      }
+    },
+    "text_box": "Choose three. You may choose the same mode more than once.\n• Search your library for a Cave card, put it onto the battlefield tapped, then shuffle.\n• Put three +1/+1 counters on a Cave you control. It becomes a 0/0 Elemental creature with haste. It's still a land.\n• Destroy target enchantment."
+  },
+  {
     "key": "lci.deconstruction_hammer",
     "scryfall_id": "0c7ba382-18c4-4833-b3d2-bd469ae2ad77",
     "name": "Deconstruction Hammer",
@@ -3219,6 +3307,37 @@
     "text_box": "Flash\nFlying\nWhenever Malcolm deals combat damage to a player, put a chorus counter on it. Draw a card, then discard a card. If there are four or more chorus counters on Malcolm, you may cast the discarded card without paying its mana cost."
   },
   {
+    "key": "lci.malicious_eclipse",
+    "scryfall_id": "5beb8d6e-d3c1-46a5-8516-d6bf66413cff",
+    "name": "Malicious Eclipse",
+    "mana_cost": "{1}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+        },
+        "modification": {"ModifyPt": {"power": -2, "toughness": -2}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": {
+          "Replacement": {
+            "replace": "ExileIfWouldDie",
+            "whose": {"controlled_by": "Opponent"},
+            "predicate": {"card_type": "Creature"}
+          }
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "All creatures get -2/-2 until end of turn. If a creature an opponent controls would die this turn, exile it instead."
+  },
+  {
     "key": "lci.masters_guide_mural",
     "scryfall_id": "f7a41343-7cdb-49aa-a9d1-7460195355d8",
     "name": "Master's Guide-Mural",
@@ -3469,6 +3588,53 @@
       }
     ],
     "text_box": "Flash (You may cast this spell any time you could cast an instant.)\nWhen this creature enters, return up to one other target permanent you control to its owner's hand."
+  },
+  {
+    "key": "lci.molten_collapse",
+    "scryfall_id": "f0d1636e-6f80-44fe-869a-1749ab249815",
+    "name": "Molten Collapse",
+    "mana_cost": "{B}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker"]
+              }
+            }
+          ],
+          [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "none_of": [{"card_type": "Creature"}, {"card_type": "Land"}],
+                "max_mana_value": 1
+              }
+            }
+          ]
+        ],
+        "min": 1,
+        "up_to": {
+          "value": "Arithmetic",
+          "op": "Add",
+          "left": 1,
+          "right": {
+            "value": "Arithmetic",
+            "op": "Min",
+            "left": 1,
+            "right": {"value": "TurnHistory", "who": "You", "count": "Descended"}
+          }
+        }
+      }
+    },
+    "text_box": "Choose one. If you descended this turn, you may choose both instead. (You descended if a permanent card was put into your graveyard from anywhere.)\n• Destroy target creature or planeswalker.\n• Destroy target noncreature, nonland permanent with mana value 1 or less."
   },
   {
     "key": "lci.ojer_axonil_deepest_might",
@@ -4892,6 +5058,47 @@
     "text_box": "Flying\nWhen this creature enters, create a Map token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Target creature you control explores. Activate only as a sorcery.\")"
   },
   {
+    "key": "lci.squirming_emergence",
+    "scryfall_id": "e468f1fe-d99c-4034-a94f-91c41a129092",
+    "name": "Squirming Emergence",
+    "mana_cost": "{1}{B}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Graveyard"],
+            "whose": {"owned_by": "You"},
+            "card_types_any": ["Artifact", "Battle", "Creature", "Enchantment", "Planeswalker"]
+          },
+          "min": 1,
+          "max": 1,
+          "max_mana_value": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_types_any": [
+                  "Artifact",
+                  "Battle",
+                  "Creature",
+                  "Enchantment",
+                  "Land",
+                  "Planeswalker"
+                ]
+              }
+            }
+          }
+        },
+        "effects": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
+      }
+    ],
+    "text_box": "Fathomless descent — Return to the battlefield target nonland permanent card in your graveyard with mana value less than or equal to the number of permanent cards in your graveyard."
+  },
+  {
     "key": "lci.stalactite_stalker",
     "scryfall_id": "5319c0b1-de54-492a-bdea-85a5a75d693e",
     "name": "Stalactite Stalker",
@@ -6231,6 +6438,89 @@
     ],
     "mana_abilities": [{"mana": "{C}"}],
     "text_box": "{T}: Add {C}.\n{1}, {T}, Sacrifice this land: Destroy target nonbasic land an opponent controls. That player may search their library for a basic land card, put it onto the battlefield, then shuffle. You create a Treasure token."
+  },
+  {
+    "key": "lci.wail_of_the_forgotten",
+    "scryfall_id": "030b5408-f216-43e4-8593-f78d22821876",
+    "name": "Wail of the Forgotten",
+    "mana_cost": "{U}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "none_of": [{"card_type": "Land"}]
+              },
+              "to": "Hand"
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [{"effect": "Discard", "who": "Target"}]
+            }
+          ],
+          [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 3},
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+                {"effect": "Move", "what": "Unselected", "to": "Graveyard"}
+              ]
+            }
+          ]
+        ],
+        "min": 1,
+        "up_to": {
+          "value": "Arithmetic",
+          "op": "Add",
+          "left": 1,
+          "right": {
+            "value": "Arithmetic",
+            "op": "Mul",
+            "left": 2,
+            "right": {
+              "value": "Arithmetic",
+              "op": "Min",
+              "left": 1,
+              "right": {
+                "value": "Arithmetic",
+                "op": "DivDown",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Graveyard"],
+                      "whose": {"owned_by": "You"},
+                      "card_types_any": [
+                        "Artifact",
+                        "Battle",
+                        "Creature",
+                        "Enchantment",
+                        "Land",
+                        "Planeswalker"
+                      ]
+                    }
+                  }
+                },
+                "right": 8
+              }
+            }
+          }
+        }
+      }
+    },
+    "text_box": "Descend 8 — Choose one. If there are eight or more permanent cards in your graveyard as you cast this spell, choose one or more instead.\n• Return target nonland permanent to its owner's hand.\n• Target opponent discards a card.\n• Look at the top three cards of your library. Put one of them into your hand and the rest into your graveyard."
   },
   {
     "key": "lci.warden_of_the_inner_sky",
