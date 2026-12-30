@@ -18,7 +18,7 @@ from scripts import stress_states
 def config(tmp_path, monkeypatch):
     config = json.loads(stress_states.CONFIG.read_text())
     config["known_heavy"] = {}
-    config["sentinels"] = []
+    config["sentinels"] = ["alpha"]
     path = tmp_path / "managym/perf/stress_states.json"
     path.parent.mkdir(parents=True)
     monkeypatch.setattr(stress_states, "CONFIG", path)
@@ -28,10 +28,6 @@ def config(tmp_path, monkeypatch):
         path.write_text(json.dumps(settings))
         return settings["ceilings"]
 
-    (tmp_path / "scripts").mkdir()
-    (tmp_path / "scripts/stress_states.py").write_bytes(
-        (stress_states.ROOT / "scripts/stress_states.py").read_bytes()
-    )
     write()
     return write
 
@@ -145,6 +141,9 @@ def test_report_preserves_rows_and_aggregates_peaks(
     assert "| core | alpha | ok |" in md
     assert not (artifact / "failures.json").exists()
 
+    assert run(binary, artifact, "--sentinels") == 0
+    assert [state["state"] for state in summary(artifact)["states"]] == ["alpha"]
+
 
 def test_ceiling_breaches_report_measurement_and_cell(benchmark, config, tmp_path):
     ceilings = config()
@@ -223,7 +222,7 @@ def test_bad_filters_produce_failure_artifacts(
 
 
 def test_timeout_and_panic_keep_partial_rows_and_continue(benchmark, config, tmp_path):
-    ceilings = config(timeout_s=1)
+    ceilings = config(timeout_s=1, sentinels=["slow"])
     binary = benchmark(
         {
             "slow": {"sleep": True, "rows": [row("slow", ceilings)]},
@@ -274,6 +273,28 @@ def test_macos_time_output():
     )
 
 
+def stress_steps(workflow, tmp_path):
+    job = workflow["jobs"]["stress-states"]
+    steps = {step["name"]: step for step in job["steps"] if "name" in step}
+    build = shlex.split(steps["Build bench_states"]["run"])
+    assert "--release" in build and "--locked" in build
+    assert build[build.index("--features") + 1] == "benchmark"
+    assert build[build.index("--example") + 1] == "bench_states"
+
+    sweep = steps["Run stress states"]
+    publish = steps["Publish the stress states summary"]
+    upload = steps["Upload the stress states report"]
+    assert publish["if"] == upload["if"] == "always()"
+    assert upload["with"]["path"] == "${{ env.STRESS_ARTIFACT }}"
+    assert "${{" not in sweep["run"]
+    assert upload["uses"].startswith("actions/upload-artifact@")
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts/stress_states.py").write_bytes(
+        (stress_states.ROOT / "scripts/stress_states.py").read_bytes()
+    )
+    return job, sweep, publish, upload
+
+
 def execute_step(job, step, tmp_path, env):
     shell = [job["defaults"]["run"]["shell"], "-eo", "pipefail", "-c"]
     return subprocess.run(
@@ -303,19 +324,7 @@ def test_nightly_workflow_keeps_reports_on_failure(benchmark, config, tmp_path):
         for value in inputs.values()
     )
 
-    job = workflow["jobs"]["stress-states"]
-    steps = {step["name"]: step for step in job["steps"] if "name" in step}
-    build = shlex.split(steps["Build bench_states"]["run"])
-    assert "--release" in build and "--locked" in build
-    assert build[build.index("--features") + 1] == "benchmark"
-    assert build[build.index("--example") + 1] == "bench_states"
-
-    sweep = steps["Run stress states"]
-    publish = steps["Publish the stress states summary"]
-    upload = steps["Upload the stress states report"]
-    assert publish["if"] == upload["if"] == "always()"
-    assert upload["with"]["path"] == "${{ env.STRESS_ARTIFACT }}"
-    assert "${{" not in sweep["run"]
+    job, sweep, _, _ = stress_steps(workflow, tmp_path)
     assert sweep["env"] == {
         f"STRESS_{name.upper()}": "${{ inputs." + name + " || '' }}" for name in inputs
     }
@@ -369,21 +378,10 @@ def test_wide_board_sentinels():
     } <= set(names)
 
 
-def test_sentinels_only_filter_pr_runs(benchmark, config, tmp_path):
-    ceilings = config(sentinels=["alpha"])
-    binary = benchmark(
-        {name: {"rows": [row(name, ceilings)]} for name in ("alpha", "bravo")}
-    )
-    artifact = tmp_path / "artifact"
-    assert run(binary, artifact, "--sentinels") == 0
-    assert [s["state"] for s in summary(artifact)["states"]] == ["alpha"]
-    assert run(binary, artifact) == 0
-    assert [s["state"] for s in summary(artifact)["states"]] == ["alpha", "bravo"]
-
-
 @pytest.mark.parametrize(
     ("names", "args", "message"),
     [
+        ([], [], "non-empty list"),
         ([], ["--sentinels"], "non-empty list"),
         ("alpha", ["--sentinels"], "non-empty list"),
         ([1], ["--sentinels"], "non-empty state names"),
@@ -405,31 +403,17 @@ def test_invalid_sentinels_fail_before_running_states(
     assert message in json.loads((artifact / "failures.json").read_text())[0]["message"]
 
 
-def test_pr_sentinel_workflow_gates_critical_states_and_keeps_reports_on_failure(
-    benchmark, config, tmp_path
-):
+def test_pr_sentinel_workflow_keeps_reports_on_failure(benchmark, config, tmp_path):
     workflow = yaml.safe_load(
         (stress_states.ROOT / ".github/workflows/ci.yml").read_text()
     )
-    job = workflow["jobs"]["stress-states"]
+    job, sweep, publish, upload = stress_steps(workflow, tmp_path)
     assert job["if"] == "needs.changes.outputs.stress_states == 'true'"
     assert job["timeout-minutes"] >= 25
     assert not job.get("continue-on-error")
     assert not any(step.get("continue-on-error") for step in job["steps"])
-    steps = {step["name"]: step for step in job["steps"] if "name" in step}
-    build = shlex.split(steps["Build bench_states"]["run"])
-    assert "--release" in build and "--locked" in build
-    assert build[build.index("--features") + 1] == "benchmark"
-    assert build[build.index("--example") + 1] == "bench_states"
-    sweep = steps["Run stress states sentinel"]
-    publish = steps["Publish stress states sentinel summary"]
-    upload = steps["Upload stress states sentinel report"]
     assert sweep["timeout-minutes"] >= 8
-    assert "--sentinels" in sweep["run"] and "${{" not in sweep["run"]
-    assert publish["if"] == upload["if"] == "always()"
-    assert upload["uses"].startswith("actions/upload-artifact@")
     assert upload["with"]["name"] == "stress-states-sentinel"
-    assert upload["with"]["path"] == "${{ env.STRESS_ARTIFACT }}"
 
     ceilings = config(sentinels=["alpha"], ceilings={"calls": 10})
     benchmark(

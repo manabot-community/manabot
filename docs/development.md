@@ -1210,23 +1210,15 @@ CARGO_BUILD_JOBS=2 cargo build --release --locked --features benchmark \
 uv run --no-project --python 3.13 python scripts/stress_states.py --sentinels
 ```
 
-```text
-Stress States (9 states across 7 suites, 0 failed)
-  core  2/2 ok  max_ms=186.02 (pentad-prisms[16]/priority/search)  boards=297, trigger_sources=252, coupled_forks=16872, ...
-  ...
-```
-
-(Output is illustrative; exact timings depend on the machine.) Before merging
-a new state, check it directly with `--states`, for example:
+Before merging a new state, check it directly with `--states`.
 
 ```bash
 uv run --no-project --python 3.13 python scripts/stress_states.py \
   --states teamwork-elves,diverse-mana
 ```
 
-Omit `--sentinels` and `--states` to run the whole catalog. `--sentinels`
-cannot be combined with `--states` or `--suites`, and fails if `sentinels` is
-empty, has duplicates, or names an unknown state. Manual dispatch of
+Run without filters for the whole catalog. `--sentinels` cannot be combined
+with `--states` or `--suites`. Manual dispatch of
 `stress-states-nightly.yml` runs the full catalog or accepts the `states`,
 `suites`, `sizes` and `layers` filters, for example
 `gh workflow run stress-states-nightly.yml --ref <branch> -f states=<name>`.

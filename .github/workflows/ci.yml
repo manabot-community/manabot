@@ -492,20 +492,20 @@ jobs:
         timeout-minutes: 15
         run: cargo build --release --locked --features benchmark --manifest-path managym/Cargo.toml --example bench_states
 
-      - name: Run stress states sentinel
+      - name: Run stress states
         timeout-minutes: 8
         run: |
           uv run --no-project --python 3.13 python scripts/stress_states.py \
             --artifact "$STRESS_ARTIFACT" --sentinels
 
-      - name: Publish stress states sentinel summary
+      - name: Publish the stress states summary
         if: always()
         run: |
           if [[ -f "$STRESS_ARTIFACT/summary.md" ]]; then
             cat "$STRESS_ARTIFACT/summary.md" >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Upload stress states sentinel report
+      - name: Upload the stress states report
         if: always()
         uses: actions/upload-artifact@v4
         with:
