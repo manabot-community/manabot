@@ -4638,4 +4638,45 @@ mod ruling_witnesses {
         resolve_top(&mut s);
         assert_eq!(zone_of(&s, now(&s, chimil)), Some(ZoneType::Graveyard));
     }
+
+    /// CR 701.13b: with fewer than two cards in the library the mill cannot be chosen.
+    #[test]
+    fn song_of_stupefaction_cannot_mill_with_one_card_in_library() {
+        use crate::support::{
+            game::{force_new_card_in_hand, put_onto_battlefield, shorten_library},
+            inspect::library,
+            play::{cast_card, pay_rest, resolve_everything},
+        };
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&["Song of Stupefaction", "Gray Ogre"]);
+        let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        let song = force_new_card_in_hand(&mut s, 0, "Song of Stupefaction");
+        shorten_library(&mut s, 0, 1);
+        cast_card(&mut s, song);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(library(&s, 0).len(), 1);
+    }
+
+    /// CR 613.4b: an artifact that is already a creature has its base
+    /// power and toughness set to 5/4 by Zoetic Glyph, keeping its types.
+    #[test]
+    fn zoetic_glyph_overwrites_the_base_power_and_toughness_of_an_artifact_creature() {
+        use crate::support::{
+            game::{force_new_card_in_hand, put_onto_battlefield},
+            play::{cast_card, pay_rest, resolve_everything},
+        };
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&["Zoetic Glyph", "Juggernaut"]);
+        let ballista = put_onto_battlefield(&mut s, 0, "Juggernaut");
+        let glyph = force_new_card_in_hand(&mut s, 0, "Zoetic Glyph");
+        cast_card(&mut s, glyph);
+        assert!(s.choose_target(Target::Permanent(ballista)));
+        pay_rest(&mut s);
+        resolve_everything(&mut s);
+        let view = s.game().characteristics(ballista);
+        assert_eq!(view.pt(), (5, 4));
+        assert!(view.is_creature() && view.types.is_artifact());
+    }
 }
