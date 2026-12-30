@@ -4443,6 +4443,35 @@ mod graveyard_doors_and_nexus {
         assert_eq!((view.power, view.toughness), (4 + 3, 4 + 3));
     }
 
+    /// CR 608.2h: the trigger is on the stack when the dead creature is exiled
+    /// from the graveyard in response; X still reads its last-known power.
+    #[test]
+    fn the_skullspore_nexus_reads_power_after_the_creature_is_exiled_in_response() {
+        use crate::support::play::{resolve_top, spend_colorless};
+        let mut s = five_color_setup(&[
+            "The Skullspore Nexus",
+            "Gray Ogre",
+            "Day of Judgment",
+            "Relic of Progenitus",
+        ]);
+        s.force_permanent_on_battlefield(0, "The Skullspore Nexus");
+        let relic = s.force_permanent_on_battlefield(0, "Relic of Progenitus");
+        put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+        s.set_player_mana_pool(0, "2WW");
+        cast(&mut s, "Day of Judgment");
+        resolve_top(&mut s);
+        assert!(!s.game().state.stack_objects.is_empty(), "trigger waits");
+        s.set_player_mana_pool(0, "1");
+        crate::support::play::activate(&mut s, relic, 1);
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        let tokens = s.battlefield_permanents_named(0, "Fungus Dinosaur Token");
+        assert_eq!(tokens.len(), 1);
+        let view = s.game().characteristics(tokens[0]);
+        assert_eq!((view.power, view.toughness), (2, 2));
+    }
+
     /// CR 107.1b: a negative total power makes a 0/0 token, not a negative
     /// one, which an anthem then lifts to exactly +2/+2.
     #[test]
@@ -4629,6 +4658,78 @@ mod explore_replacement {
         assert_eq!(counters(&s, ogre), 1);
     }
 
+    /// CR 614.1a: Twists and Turns replaces only a creature's explore; a
+    /// permanent that is no longer a creature explores with no scry first.
+    #[test]
+    fn twists_and_turns_does_not_replace_a_noncreature_explore() {
+        use crate::support::{
+            game::{enter_battlefield, force_new_card_in_hand},
+            play::{cast_card, resolve_top, spend_colorless},
+        };
+        let mut s = five_color_setup(&[
+            "Twists and Turns",
+            "Captain Kathryn Janeway",
+            "Gray Ogre",
+            "High Fae Trickster",
+            "Imprisoned in the Moon",
+            "Craw Wurm",
+        ]);
+        s.force_permanent_on_battlefield(0, "Twists and Turns");
+        s.force_permanent_on_battlefield(0, "Captain Kathryn Janeway");
+        s.force_permanent_on_battlefield(1, "High Fae Trickster");
+        pin_library_top(&mut s, 0, &["Craw Wurm"]);
+        let aura = force_new_card_in_hand(&mut s, 1, "Imprisoned in the Moon");
+        let ogre = enter_battlefield(&mut s, "Gray Ogre");
+        s.pass_priority();
+        cast_card(&mut s, aura);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert!(!s.game().characteristics(ogre).is_creature());
+        assert_ne!(
+            s.action_space().kind,
+            ActionSpaceKind::Scry,
+            "no scry for a noncreature"
+        );
+        answer_explore(&mut s, false);
+        settle(&mut s);
+        assert_eq!(counters(&s, ogre), 1);
+    }
+
+    /// CR 701.44a, 608.2h: if the exploring creature died in response, the
+    /// explore still happens from its last-known information, scry first.
+    #[test]
+    fn twists_and_turns_scries_before_a_departed_creature_explores() {
+        use crate::support::{
+            game::{enter_battlefield, force_new_card_in_hand},
+            inspect::card_of,
+            play::{cast_card, resolve_top, spend_colorless},
+        };
+        let mut s = five_color_setup(&[
+            "Twists and Turns",
+            "Captain Kathryn Janeway",
+            "Gray Ogre",
+            "Lightning Bolt",
+            "Craw Wurm",
+        ]);
+        s.force_permanent_on_battlefield(0, "Twists and Turns");
+        s.force_permanent_on_battlefield(0, "Captain Kathryn Janeway");
+        let top = pin_library_top(&mut s, 0, &["Craw Wurm"])[0];
+        let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+        let ogre = enter_battlefield(&mut s, "Gray Ogre");
+        let explorer = card_of(&s, ogre);
+        s.pass_priority();
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, explorer), Some(ZoneType::Graveyard));
+        answer_scry(&mut s, false);
+        answer_explore(&mut s, true);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top), Some(ZoneType::Graveyard));
+    }
+
     /// CR 614.5: each of two Twists replaces a given explore once, so the
     /// creature scries twice and then explores once.
     #[test]
@@ -4745,6 +4846,44 @@ mod millennium_calendar {
         s.advance_to_active_step(1, StepKind::Upkeep);
         resolve_everything(&mut s);
         assert_eq!(time(&s, calendar), 0);
+    }
+
+    /// CR 502.3: only permanents untapping during your untap step count; a
+    /// spell that untaps lands in your main phase adds no counters.
+    #[test]
+    fn untapping_outside_the_untap_step_adds_no_counters() {
+        use crate::support::game::force_lands;
+        let mut s = five_color_setup(&["The Millennium Calendar", "Frantic Search", "Island"]);
+        let calendar = s.force_permanent_on_battlefield(0, "The Millennium Calendar");
+        force_lands(&mut s, 0, "Island", 3);
+        let lands = s.battlefield_permanents_named(0, "Island");
+        s.advance_to_active_step(0, StepKind::Main);
+        s.set_player_mana_pool(0, "2U");
+        for land in lands {
+            tap(&mut s, land);
+        }
+        crate::support::play::cast_owned(&mut s, "Frantic Search");
+        crate::support::play::resolve_top(&mut s);
+        crate::support::play::select_cost_cards(&mut s);
+        settle(&mut s);
+        assert_eq!(
+            s.untapped_permanents_named(0, "Island"),
+            3,
+            "lands untapped"
+        );
+        assert_eq!(time(&s, calendar), 0);
+    }
+
+    /// CR 502.3, 603.2: the untap step triggers nothing until upkeep, so the
+    /// counters appear only once the trigger resolves there.
+    #[test]
+    fn the_counters_arrive_when_the_upkeep_trigger_resolves() {
+        let (mut s, calendar, _) = tapped_board(2);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        assert_eq!(time(&s, calendar), 0, "trigger still on the stack");
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        resolve_everything(&mut s);
+        assert_eq!(time(&s, calendar), 2);
     }
 
     /// "{2}, {T}: Double the number of time counters."
