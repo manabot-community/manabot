@@ -39,3 +39,35 @@ lci.pit_of_offerings	044d2788-6daa-4849-a813-1f577eef9295	-	lci
 lci.restless_anchorage	91320daf-f69c-4350-b0fc-4bb37a6904b1	frc plci	lci
 lci.restless_reef	df20f85b-5f81-4ee4-8487-55d90109ac36	plci	lci
 lci.stalactite_stalker	c8c28807-8abf-4f91-81f3-1d7d9e856c25	plci	lci
+lci.brasss_tunnel_grinder	af1553eb-4f9f-4335-9078-56649bd8d8fc	-	lci
+lci.captivating_cave	4c77767a-8133-43bc-b7a5-09a73259d354	-	lci
+lci.cavernous_maw	952ab8fe-f7d3-4673-89de-8c6d3f8a081f	-	lci
+lci.chimil_the_inner_sun	119d9671-61ba-4629-89b1-f94bdec5cb74	ecc lcc plci	lci
+lci.deeproot_pilgrimage	188656d8-4ea8-4e58-88da-b010a16eb6f2	plci	lci
+lci.etalis_favor	df98b93b-0aa6-4bea-9d8d-798ebc795b0b	-	lci
+lci.forgotten_monument	71393988-ad6f-43fd-9978-c0de15ae8e87	-	lci
+lci.fungal_fortitude	cf73d2e7-584f-41d0-8fc7-50d886dcf9fe	-	lci
+lci.grasping_shadows	522a4b02-24c7-45d2-9097-2803cc9fffad	-	lci
+lci.hidden_cataract	927979d7-9b5c-4448-aef0-baf2907a89f1	m3c	lci
+lci.hidden_courtyard	e19d5071-4ea1-4883-b067-a21e553f96e0	-	lci
+lci.hidden_necropolis	f780ee53-62b0-4c32-b5b7-047651f48e5f	-	lci
+lci.hidden_nursery	1a26e2d6-6bfc-4cdc-9bd6-8b37a9be2961	m3c	lci
+lci.hidden_volcano	a1c7cd7a-0795-4135-b787-effeb981d95b	plst	lci
+lci.matzalantli_the_great_door	16182e01-22ff-4786-985d-919b47c4aa4d	-	lci
+lci.might_of_the_ancestors	5e4107ce-8450-4501-9cb3-a6344ef320f1	-	lci
+lci.petrify	ebec110e-aff3-48aa-abf6-309dd2ffb478	-	lci
+lci.poetic_ingenuity	9780d975-acbe-40c6-b444-1e1e6b772788	plci	lci
+lci.promising_vein	861eb7d7-7616-4620-a4fd-4b8c3bf00dd1	-	lci
+lci.quintorius_kand	91babc5f-ebeb-4894-8c35-b0f60249cb80	plci	lci
+lci.song_of_stupefaction	87300967-1a59-4dce-8876-f008ff3bfb0b	-	lci
+lci.spelunking	2962fe4c-bf48-454b-8a6b-0f8253352ae8	-	lci
+lci.tarrians_journal	a75b02ba-b0c8-47e3-a05c-e9ba221a7578	-	lci
+lci.tarrians_soulcleaver	2ffb38ec-5852-4e91-85a5-cfccd1f23556	plci sld	lci
+lci.the_belligerent	9a0c9023-9431-4f98-b167-ab4c7215319c	plci	lci
+lci.the_enigma_jewel	c0d2bdd9-1e68-4d3a-83f8-ec2ba440a494	-	lci
+lci.the_everflowing_well	1f57a9f1-6b95-4395-bdf0-c5289b786ab1	-	lci
+lci.the_millennium_calendar	1f250443-8d5e-46c9-920e-8e9373780e32	plci	lci
+lci.the_skullspore_nexus	ba26ff0a-e714-44f2-95cf-1a5a6088edf9	plci	lci
+lci.twists_and_turns	740aa9d9-91a9-431e-8bf9-1344e5273e27	-	lci
+lci.volatile_fault	95c44f28-f7fa-4785-83b9-0d81be0db0c8	m3c	lci
+lci.zoetic_glyph	1c21efcf-1007-45bb-ba21-ac33c2a8d751	-	lci
