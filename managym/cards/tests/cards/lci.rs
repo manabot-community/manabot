@@ -4809,7 +4809,7 @@ mod craft {
         );
     }
 
-    /// CR 712.14a: a copy of a Craft artifact is not a transforming
+    /// CR 712.14: a copy of a Craft artifact is not a transforming
     /// double-faced card, so exiled as its own cost it stays in exile.
     #[test]
     fn a_non_dfc_copy_stays_in_exile() {
