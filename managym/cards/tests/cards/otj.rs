@@ -11430,3 +11430,29 @@ fn lilah_plots_a_resolved_multicolored_instant_only() {
     settle(&mut s);
     assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
 }
+
+/// Magebane Lizard: each noncreature spell its caster casts deals damage equal
+/// to their noncreature spells this turn, counting that spell; creature
+/// spells are ignored.
+#[test]
+fn magebane_lizard_counts_noncreature_spells_including_the_trigger() {
+    let mut s = five_color_setup(&["Magebane Lizard", "Lightning Bolt", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Magebane Lizard");
+    s.set_player_mana_pool(0, "RRRRRR");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    cast_card(&mut s, ogre);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(0), 20, "a creature spell does not trigger it");
+    for expected in [19, 17] {
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        target(&mut s, &[Target::Player(PlayerId(1))]);
+        spend_colorless(&mut s);
+        while s.action_space().kind == managym::agent::action::ActionSpaceKind::OrderTriggers {
+            s.step_action(0);
+        }
+        settle(&mut s);
+        assert_eq!(s.life(0), expected, "damage equals noncreature spells cast so far");
+    }
+}

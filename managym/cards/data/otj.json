@@ -5493,6 +5493,59 @@
     "text_box": "Whenever you commit a crime, create a tapped Treasure token. This ability triggers only once each turn. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)\nSacrifice three Treasures: Create a 4/4 red Scorpion Dragon creature token with flying and haste. Activate only as a sorcery."
   },
   {
+    "key": "otj.magebane_lizard",
+    "scryfall_id": "62e12566-375f-4f31-aa91-1b13a96d9ece",
+    "name": "Magebane Lizard",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Lizard"],
+    "power": 1,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": {
+                "value": "SpellsCastThisTurn",
+                "who": "You",
+                "predicate": {"none_of": [{"card_type": "Creature"}]}
+              },
+              "what": {"Players": "TriggeringPlayer"}
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "Opponent",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": {
+                "value": "SpellsCastThisTurn",
+                "who": "Opponent",
+                "predicate": {"none_of": [{"card_type": "Creature"}]}
+              },
+              "what": {"Players": "TriggeringPlayer"}
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever a player casts a noncreature spell, this creature deals damage to that player equal to the number of noncreature spells they've cast this turn."
+  },
+  {
     "key": "otj.make_your_own_luck",
     "scryfall_id": "0557b0a3-2b48-408f-a508-9f4da2ab1cd1",
     "name": "Make Your Own Luck",
