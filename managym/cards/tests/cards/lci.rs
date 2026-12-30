@@ -7760,10 +7760,79 @@ mod intrepid_paleontologist {
         assert!(!can_cast(&s, theirs), "CR 400.3: you must own the card");
     }
 
-    /// CR 601.2a, 601.2h: the permission is checked at announcement, so
-    /// sacrificing the Paleontologist while paying leaves the finality counter.
+    /// CR 601.2a, 601.2g: the permission is checked at announcement, so
+    /// sacrificing the Paleontologist to Phyrexian Tower while paying leaves
+    /// the finality counter (ruling db58dc3f9ee6).
     #[test]
     fn the_finality_counter_survives_the_source_leaving_during_payment() {
+        use managym::state::player::ManaPayment;
+        let mut s = five_color_unfunded_setup(&[
+            "Intrepid Paleontologist",
+            "Giant Cindermaw",
+            "Phyrexian Tower",
+        ]);
+        let paleontologist = s.force_permanent_on_battlefield(0, "Intrepid Paleontologist");
+        let dinosaur = plant_in_graveyard(&mut s, 0, "Giant Cindermaw");
+        exile_with(&mut s, paleontologist, dinosaur);
+        let tower = s.force_permanent_on_battlefield(0, "Phyrexian Tower");
+        let dinosaur = now(&s, dinosaur);
+        s.game_mut().mana_payment[0] = ManaPayment::Manual;
+        s.set_player_mana_pool(0, "R");
+        cast_card(&mut s, dinosaur);
+        crate::support::play::activate(&mut s, tower, 0);
+        for _ in 0..8 {
+            let pick = s.action_space().actions.iter().position(|a| {
+                matches!(
+                    a,
+                    Action::SelectCard { .. } | Action::ChooseMode { mode: 1, .. }
+                )
+            });
+            match pick {
+                Some(i) => s.step_action(i),
+                None => break,
+            }
+        }
+        crate::support::play::pay_rest(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Intrepid Paleontologist")
+                .len(),
+            0,
+            "the Paleontologist was sacrificed to pay"
+        );
+        resolve_everything(&mut s);
+        let cast = s.battlefield_permanents_named(0, "Giant Cindermaw")[0];
+        assert_eq!(counters_of(&s, cast, CounterKind::Finality), 1);
+    }
+
+    /// CR 400.7: a Dinosaur bounced to hand and cast from there is a new
+    /// object with no permission, so it enters without a finality counter.
+    #[test]
+    fn a_bounced_and_recast_dinosaur_enters_without_a_finality_counter() {
+        let mut s = five_color_unfunded_setup(&DECK);
+        let paleontologist = s.force_permanent_on_battlefield(0, "Intrepid Paleontologist");
+        let dinosaur = plant_in_graveyard(&mut s, 0, "Giant Cindermaw");
+        exile_with(&mut s, paleontologist, dinosaur);
+        let dinosaur = now(&s, dinosaur);
+        s.set_player_mana_pool(0, "RRR");
+        cast_card(&mut s, dinosaur);
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        let cast = s.battlefield_permanents_named(0, "Giant Cindermaw")[0];
+        assert_eq!(counters_of(&s, cast, CounterKind::Finality), 1);
+        let object = s.game().permanent_object(cast).unwrap();
+        let hand = s.game_mut().move_object(object, ZoneType::Hand);
+        s.set_player_mana_pool(0, "RRR");
+        cast_card(&mut s, hand);
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        let recast = s.battlefield_permanents_named(0, "Giant Cindermaw")[0];
+        assert_eq!(counters_of(&s, recast, CounterKind::Finality), 0);
+    }
+
+    /// CR 400.7: a flickered Paleontologist is a new object, so it no longer
+    /// governs the card the old one exiled.
+    #[test]
+    fn a_flickered_paleontologist_loses_its_exiled_card() {
         let mut s = five_color_unfunded_setup(&DECK);
         let paleontologist = s.force_permanent_on_battlefield(0, "Intrepid Paleontologist");
         let dinosaur = plant_in_graveyard(&mut s, 0, "Giant Cindermaw");
@@ -7771,13 +7840,12 @@ mod intrepid_paleontologist {
         let dinosaur = now(&s, dinosaur);
         s.set_player_mana_pool(0, "RRR");
         assert!(castable(&mut s, dinosaur));
-        cast_card(&mut s, dinosaur);
         let card = card_of(&s, paleontologist);
-        move_card(&mut s, card, ZoneType::Graveyard);
-        spend_colorless(&mut s);
-        resolve_everything(&mut s);
-        let cast = s.battlefield_permanents_named(0, "Giant Cindermaw")[0];
-        assert_eq!(counters_of(&s, cast, CounterKind::Finality), 1);
+        let exiled = move_card(&mut s, card, ZoneType::Exile);
+        s.game_mut().move_object(exiled, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.set_player_mana_pool(0, "RRR");
+        assert!(!can_cast(&s, now(&s, dinosaur)), "the link is broken");
     }
 
     /// CR 614.1c: leaving the stack and being destroyed in response is the
@@ -8266,8 +8334,16 @@ mod explore_and_dinosaurs {
         choose_mode(&mut s, 2);
         pay_rest(&mut s);
         crate::support::play::resolve_top(&mut s);
-        assert_eq!(s.battlefield_permanents_named(0, "Jadelight Spelunker").len(), 1);
-        assert_eq!(s.game().state.stack_objects.len(), 1, "enters trigger waits");
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Jadelight Spelunker")
+                .len(),
+            1
+        );
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            1,
+            "enters trigger waits"
+        );
         let id = now(&s, card);
         s.game_mut().move_object(id, ZoneType::Graveyard);
         settle(&mut s);
