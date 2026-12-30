@@ -4637,6 +4637,40 @@ fn fabrication_foundry_reserves_a_treasure_needed_for_its_mana() {
     );
 }
 
+/// With one mana in the pool, two Treasures must pay for the activation.
+/// Either kind can be the third artifact, including the token alone at X=0.
+#[test]
+fn fabrication_foundry_can_exile_only_the_spare_treasure() {
+    for x in [0, 2] {
+        let mut s =
+            five_color_unfunded_setup(&["Fabrication Foundry", "Buried Treasure", "Mox Jet"]);
+        let foundry = s.force_permanent_on_battlefield(0, "Fabrication Foundry");
+        let buried = [(); 2].map(|_| {
+            let id = s.force_permanent_on_battlefield(0, "Buried Treasure");
+            card_of(&s, id)
+        });
+        let token = s
+            .game_mut()
+            .create_token("token.treasure", PlayerId(0))
+            .unwrap();
+        let token = card_of(&s, token);
+        plant_in_graveyard(&mut s, 0, "Mox Jet");
+        s.set_player_mana_pool(0, "1");
+        activate(&mut s, foundry, 1);
+        assert_eq!(offered_modes(&s), [0, 2]);
+        choose_mode(&mut s, x);
+        choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+        if x == 0 {
+            assert_eq!(offered_cards(&s), [token]);
+        } else {
+            assert_eq!(
+                crate::support::inspect::offered_cards_with_aliases(&s),
+                buried
+            );
+        }
+    }
+}
+
 /// Buried Treasure must supply {W}. Bloodthorn Flail could reach five only with
 /// both two-drops, so even picking the Flail first would strand the payment.
 #[test]

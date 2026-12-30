@@ -784,16 +784,10 @@ fn exile_totals_match_nonempty_subsets_before_and_after_each_pick() {
                     expected[residual] = true;
                 }
             }
+            let totals = super::ExileTotals::new(&candidates, 0..=u8::MAX, pick, |_| false);
             for owed in 0..=u8::MAX {
                 assert_eq!(
-                    model.can_exile_total(
-                        &candidates,
-                        owed,
-                        pick,
-                        |_| false,
-                        &std::sync::OnceLock::new(),
-                        |_, _| true
-                    ),
+                    totals.payable(&model, owed, &|_| true),
                     expected[usize::from(owed)],
                     "{values:?} after {pick:?}, owing {owed}"
                 );

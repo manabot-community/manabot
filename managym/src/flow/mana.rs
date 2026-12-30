@@ -2240,9 +2240,67 @@ impl ExileMana {
 struct ExileTotals {
     low: u128,
     high: u128,
+    competing: Vec<(PermanentId, u8)>,
 }
 
 impl ExileTotals {
+    /// A forced pick already satisfies the nonempty requirement. Only
+    /// permanents that could also pay for mana need individual reservations.
+    fn new(
+        candidates: &[(PermanentId, u8)],
+        range: std::ops::RangeInclusive<u8>,
+        pick: Option<PermanentId>,
+        competes: impl Fn(PermanentId) -> bool,
+    ) -> Self {
+        let mut totals = Self {
+            low: u128::from(pick.is_some()),
+            high: 0,
+            competing: Vec::new(),
+        };
+        // A zero-value departure only helps start a nonempty X=0 subset.
+        let needs_zero = pick.is_none() && range.contains(&0);
+        for &(id, value) in candidates {
+            if Some(id) == pick || value > *range.end() || (value == 0 && !needs_zero) {
+                continue;
+            }
+            if competes(id) {
+                totals.competing.push((id, value));
+            } else {
+                totals.include(value);
+            }
+        }
+        totals
+    }
+
+    /// The base model already covers the fixed costs (CR 601.2g-h).
+    fn payable<'a>(
+        &self,
+        model: &PaymentModel<'a>,
+        owed: u8,
+        payable: &impl Fn(&PaymentModel<'a>) -> bool,
+    ) -> bool {
+        self.choose(model, owed, &self.competing, payable)
+    }
+
+    fn choose<'a>(
+        &self,
+        model: &PaymentModel<'a>,
+        owed: u8,
+        remaining: &[(PermanentId, u8)],
+        payable: &impl Fn(&PaymentModel<'a>) -> bool,
+    ) -> bool {
+        self.contains(owed)
+            || remaining.iter().enumerate().any(|(index, &(id, value))| {
+                if value > owed || (value == 0 && owed > 0) {
+                    return false;
+                }
+                let next = model.reserving_sacrifice(id);
+                payable(&next)
+                    && (value == owed
+                        || self.choose(&next, owed - value, &remaining[index + 1..], payable))
+            })
+    }
+
     fn include(&mut self, value: u8) {
         // Shift the old totals before merging so each permanent counts once.
         let starts = self.low | 1;
@@ -2594,69 +2652,6 @@ impl PaymentModel<'_> {
             })
         }
         choose(self, &competing, needed, &mut used, &payable)
-    }
-
-    /// CR 107.1c, 601.2g-h. Exile at least one permanent for exactly X.
-    /// Only permanents that could also pay for mana need individual reservations.
-    fn can_exile_total(
-        &self,
-        candidates: &[(PermanentId, u8)],
-        owed: u8,
-        pick: Option<PermanentId>,
-        competes: impl Fn(PermanentId) -> bool,
-        supply: &OnceLock<SupplyIndex>,
-        payable: impl Fn(&Self, &OnceLock<SupplyIndex>) -> bool,
-    ) -> bool {
-        let reserved = pick
-            .filter(|&id| competes(id))
-            .map(|id| self.reserving_sacrifice(id));
-        // Only picks that leave the source projection intact share its index.
-        let model = match &reserved {
-            Some(model) if payable(model, &OnceLock::new()) => model,
-            None if payable(self, supply) => self,
-            _ => return false,
-        };
-        let mut reachable = ExileTotals {
-            low: u128::from(pick.is_some()),
-            high: 0,
-        };
-        let mut competing = Vec::new();
-        for &(id, value) in candidates {
-            if Some(id) == pick || value > owed || (value == 0 && (owed > 0 || pick.is_some())) {
-                continue;
-            }
-            if competes(id) {
-                competing.push((id, value));
-                continue;
-            }
-            reachable.include(value);
-        }
-
-        fn choose<'a>(
-            model: &PaymentModel<'a>,
-            remaining: &[(PermanentId, u8)],
-            owed: u8,
-            reachable: &ExileTotals,
-            payable: &impl Fn(&PaymentModel<'a>, &OnceLock<SupplyIndex>) -> bool,
-        ) -> bool {
-            reachable.contains(owed)
-                || remaining.iter().enumerate().any(|(index, &(id, value))| {
-                    if value > owed {
-                        return false;
-                    }
-                    let next = model.reserving_sacrifice(id);
-                    payable(&next, &OnceLock::new())
-                        && (value == owed
-                            || choose(
-                                &next,
-                                &remaining[index + 1..],
-                                owed - value,
-                                reachable,
-                                payable,
-                            ))
-                })
-        }
-        choose(model, &competing, owed, &reachable, &payable)
     }
 
     fn reserving_sacrifice(&self, permanent: PermanentId) -> Self {
@@ -7029,7 +7024,6 @@ impl Game {
                 reservations,
                 selected_tap,
                 0,
-                &OnceLock::new(),
             ) && !self
                 .exile_payment_choices(player, payment, what, None)
                 .is_empty();
@@ -7038,25 +7032,17 @@ impl Game {
             for reservation in reservations.into_iter().flatten() {
                 model.reserve(reservation);
             }
-            let candidates = self.exile_total_candidates(player, payment);
-            return model.can_exile_total(
-                &candidates,
-                *owed,
-                None,
-                model.competing_sacrifices(),
-                &OnceLock::new(),
-                |model, supply| {
-                    self.announced_cost_payable(
-                        player,
-                        payment,
-                        model,
-                        [None; 2],
-                        selected_tap,
-                        0,
-                        supply,
-                    )
-                },
-            );
+            let payable = |model: &PaymentModel<'_>| {
+                self.announced_cost_payable(player, payment, model, [None; 2], selected_tap, 0)
+            };
+            return payable(&model)
+                && ExileTotals::new(
+                    &self.exile_total_candidates(player, payment),
+                    *owed..=*owed,
+                    None,
+                    model.competing_sacrifices(),
+                )
+                .payable(&model, *owed, &payable);
         }
         let Some((how, cost, toward)) = payment.owed.iter().find_map(|component| match component {
             CostComponent::Sacrifice(cost, toward) => Some((How::Sacrificed, cost, *toward)),
@@ -7072,7 +7058,6 @@ impl Game {
                 reservations,
                 selected_tap,
                 0,
-                &OnceLock::new(),
             );
         };
         for reservation in reservations.into_iter().flatten() {
@@ -7096,7 +7081,6 @@ impl Game {
                     [None; 2],
                     selected_tap,
                     arrivals,
-                    &OnceLock::new(),
                 )
             },
         )
@@ -7165,7 +7149,6 @@ impl Game {
         reservations: [Option<SourceReservation>; 2],
         selected_tap: Option<PermanentId>,
         arrivals: usize,
-        supply: &OnceLock<SupplyIndex>,
     ) -> bool {
         let pool = self.pooled_mana(player);
         let obligations =
@@ -7182,7 +7165,7 @@ impl Game {
             let [first, second] =
                 reservations.map(|r| r.filter(|r| r.taps()).map(SourceReservation::permanent));
             let answer = model
-                .supply(SourcePolicy::All, supply)
+                .supply(SourcePolicy::All, &OnceLock::new())
                 .counted_taps_suffice(
                     self.tap_component_candidate_iter(player, &payment.operation, cost, toward),
                     cost.count,
@@ -7223,18 +7206,19 @@ impl Game {
         model
             .problem(&pool, &obligations)
             .reserving(reservations, counted)
-            .feasible_with_supply(supply)
+            .is_feasible()
     }
 
     /// Hold the source and grantor costs before considering which other
     /// permanents can leave as payment (CR 601.2g-h).
-    fn departure_model<'a, A: Borrow<EffectiveActivation> + Clone>(
+    fn departure_model<'a>(
         &'a self,
         player: PlayerId,
-        payment: &'a Payment<A>,
+        operation: &Operation<impl Borrow<EffectiveActivation>>,
+        help: HelpSource<'a>,
     ) -> Option<(PaymentModel<'a>, impl Fn(PermanentId) -> bool)> {
         let (mut model, reservations, _) =
-            PaymentModel::for_announced(self, player, &payment.operation, payment.help_source())?;
+            PaymentModel::for_announced(self, player, operation, help)?;
         for reservation in reservations.into_iter().flatten() {
             model.reserve(reservation);
         }
@@ -7294,7 +7278,9 @@ impl Game {
             candidates.retain(|&candidate| candidate == object);
         }
         // Graveyard exiles never compete for a permanent.
-        let model = LazyCell::new(|| self.departure_model(player, payment));
+        let model = LazyCell::new(|| {
+            self.departure_model(player, &payment.operation, payment.help_source())
+        });
         let mut mana = None;
         candidates.retain(|&object| {
             let Some(permanent) = self.state.permanent_of(object) else {
@@ -7314,7 +7300,6 @@ impl Game {
                     [None; 2],
                     None,
                     0,
-                    &OnceLock::new(),
                 )
             };
             if let Some(ExileMana::Shared { sources, path }) = &mut mana {
@@ -7362,11 +7347,16 @@ impl Game {
         let Some(CostComponent::ExileTotalManaValue { owed, .. }) = payment.owed.first() else {
             return Vec::new();
         };
-        let Some((model, competes)) = self.departure_model(player, payment) else {
+        let Some((model, competes)) =
+            self.departure_model(player, &payment.operation, payment.help_source())
+        else {
             return Vec::new();
         };
         let candidates = self.exile_total_candidates(player, payment);
-        let supply = OnceLock::new();
+        let payable = |model: &PaymentModel<'_>| {
+            self.announced_cost_payable(player, payment, model, [None; 2], None, 0)
+        };
+        let base_payable = LazyCell::new(|| payable(&model));
         candidates
             .iter()
             .filter_map(|&(id, value)| {
@@ -7374,19 +7364,15 @@ impl Game {
                 if selected.is_some_and(|pick| pick != object) {
                     return None;
                 }
-                model
-                    .can_exile_total(
-                        &candidates,
-                        *owed - value,
-                        Some(id),
-                        &competes,
-                        &supply,
-                        |model, supply| {
-                            self.announced_cost_payable(
-                                player, payment, model, [None; 2], None, 0, supply,
-                            )
-                        },
-                    )
+                let reserved = competes(id).then(|| model.reserving_sacrifice(id));
+                let start = match &reserved {
+                    Some(next) if payable(next) => next,
+                    None if *base_payable => &model,
+                    _ => return None,
+                };
+                let remaining = *owed - value;
+                ExileTotals::new(&candidates, remaining..=remaining, Some(id), &competes)
+                    .payable(start, remaining, &payable)
                     .then_some(object)
             })
             .collect()
@@ -7403,7 +7389,7 @@ impl Game {
         toward: Toward,
         selected: Option<PermanentId>,
     ) -> impl Iterator<Item = PermanentId> + 'a {
-        let model = self.departure_model(player, payment);
+        let model = self.departure_model(player, &payment.operation, payment.help_source());
         // A counted cost still needs all the other eligible permanents to
         // check whether the selection can be completed.
         let candidates = self.sacrifice_payment_candidates(
@@ -7463,7 +7449,6 @@ impl Game {
                         [None; 2],
                         None,
                         fed + arrivals,
-                        &OnceLock::new(),
                     )
                 };
                 if cost.count == 1 {
@@ -7558,6 +7543,50 @@ impl Game {
                 })
             });
         [foods.next(), foods.next()]
+    }
+
+    /// When only the exile total varies, price the fixed bill once for
+    /// the whole X menu. Keep the competing search lazy so checking for
+    /// the first legal announcement at priority can still stop early.
+    pub(super) fn exile_activation_totals(
+        &self,
+        player: PlayerId,
+        source: ActivationSource,
+        ability_index: usize,
+        ability: &EffectiveActivation,
+        most: u8,
+    ) -> Option<Box<impl Fn(u8) -> bool + '_>> {
+        if !matches!(source, ActivationSource::Permanent(_))
+            || ability.mana_cost.x != 0
+            || !ability.mana_cost.monocolored_hybrid().is_empty()
+            || ability.restrictions.exhaust
+            || ability.has_mode_costs()
+            || ability.equip
+        {
+            return None;
+        }
+        // The exile cost may be accompanied by {T}. Any other cost
+        // needs the full announcement, as it may itself depend on X.
+        if ability.costs.len() != 1 + usize::from(ability.taps_source()) {
+            return None;
+        }
+
+        let announced = ability.with_announced_x(i32::from(most))?;
+        let operation = Operation::activation(source, ability_index, announced, i32::from(most));
+        let payment = self.activation_cost_payment(player, operation)?;
+        let help = HelpSource::Fixed(self.payment_help(player, &payment));
+        let (model, competes) = self.departure_model(player, &payment.operation, help)?;
+        let candidates = self.exile_total_candidates(player, &payment);
+        let payable = move |model: &PaymentModel<'_>| {
+            self.announced_cost_payable(player, &payment, model, [None; 2], None, 0)
+        };
+        let totals =
+            payable(&model).then(|| ExileTotals::new(&candidates, 0..=most, None, competes));
+        Some(Box::new(move |x| {
+            totals
+                .as_ref()
+                .is_some_and(|t| t.payable(&model, x, &payable))
+        }))
     }
 
     /// Price the given announcement of a stack ability.
@@ -7738,30 +7767,35 @@ impl Game {
                 == tap.count;
             debug_assert_eq!(
                 answer,
-                self.counted_activation_payable(player, &operation),
+                self.counted_activation_payable(player, operation),
                 "a {{0}} tap-only activation differs from the matcher"
             );
             return answer;
         }
-        self.counted_activation_payable(player, &operation)
+        self.counted_activation_payable(player, operation)
     }
 
     fn counted_activation_payable(
         &self,
         player: PlayerId,
-        operation: &Operation<impl Borrow<EffectiveActivation> + Clone>,
+        operation: Operation<impl Borrow<EffectiveActivation> + Clone>,
     ) -> bool {
-        let Ok(owed) = self.cost_components(player, operation) else {
-            return false;
-        };
-        let payment = Payment {
+        self.activation_cost_payment(player, operation)
+            .is_some_and(|payment| self.activation_payment_possible(player, &payment, None))
+    }
+
+    fn activation_cost_payment<A: Borrow<EffectiveActivation>>(
+        &self,
+        player: PlayerId,
+        operation: Operation<A>,
+    ) -> Option<Payment<A>> {
+        Some(Payment {
             stage: Default::default(),
-            owed,
-            operation: operation.clone(),
+            owed: self.cost_components(player, &operation).ok()?,
+            operation,
             receipt: Default::default(),
             evidence_batches: Vec::new(),
-        };
-        self.activation_payment_possible(player, &payment, None)
+        })
     }
 
     /// Whether `operation`, considered at priority, can pay `cost` beside

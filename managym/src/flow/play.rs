@@ -6025,8 +6025,20 @@ impl Game {
             });
         let has_targets = ability.effects.modes().is_some() || ability.has_target_requirements();
         let board = (range.is_some() && ability.mana_cost.x > 0).then(|| self.layer_board());
-        let gaps =
-            ability.sacrifices_mana_value_x() || ability.exile_total_mana_value_x().is_some();
+        let exile = ability.exile_total_mana_value_x().is_some();
+        let gaps = ability.sacrifices_mana_value_x() || exile;
+        let totals = range
+            .as_ref()
+            .filter(|r| exile && r.start() != r.end())
+            .and_then(|r| {
+                self.exile_activation_totals(
+                    player,
+                    source,
+                    ability_index,
+                    ability,
+                    u8::try_from(*r.end()).ok()?,
+                )
+            });
         range
             .into_iter()
             .flatten()
@@ -6036,13 +6048,16 @@ impl Game {
                     let Some(counted) = counted else {
                         return Some((x, Cow::Borrowed(ability)));
                     };
-                    let payable = self.activation_payable(
-                        player,
-                        source,
-                        ability_index,
-                        &counted,
-                        u8::try_from(x).unwrap_or(u8::MAX),
-                    );
+                    let value = u8::try_from(x).unwrap_or(u8::MAX);
+                    let check =
+                        || self.activation_payable(player, source, ability_index, &counted, value);
+                    let payable = if let Some(totals) = &totals {
+                        let answer = totals(value);
+                        debug_assert_eq!(answer, check(), "shared exile payment differs for X={x}");
+                        answer
+                    } else {
+                        check()
+                    };
                     return payable.then_some((x, Cow::Owned(counted)));
                 };
                 let mut announced = counted.unwrap_or_else(|| ability.clone());
