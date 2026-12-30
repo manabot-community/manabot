@@ -8849,7 +8849,10 @@ fn ertha_jo_copy_and_original_make_separate_resolution_choices() {
             .unwrap_or(0);
         s.step_action(index);
     }
-    assert_eq!(discard_choices, 2, "copy and original each choose a discard");
+    assert_eq!(
+        discard_choices, 2,
+        "copy and original each choose a discard"
+    );
 }
 
 /// Harrier Strix ruling: its entry may target a permanent that is already tapped.
@@ -8874,7 +8877,10 @@ fn honest_rutstein_discount_leaves_the_colored_pip() {
     let cow = force_new_card_in_hand(&mut s, 0, "Holy Cow");
     assert!(castable_with_pool(&mut s, "1W", cow));
     assert!(!castable_with_pool(&mut s, "2", cow), "no {{W}}, no cast");
-    assert!(!castable_with_pool(&mut s, "W", cow), "still costs {{1}}{{W}}");
+    assert!(
+        !castable_with_pool(&mut s, "W", cow),
+        "still costs {{1}}{{W}}"
+    );
 }
 
 /// Hardbristle Bandit ruling: its untap resolves even if the crime spell that
@@ -8932,6 +8938,9 @@ fn hellspur_brute_ignores_outlaw_cards_outside_the_battlefield() {
     force_new_card_in_hand(&mut s, 0, "Deadeye Duelist");
     let dead = force_new_card_in_hand(&mut s, 0, "Deadeye Duelist");
     crate::support::game::move_card(&mut s, dead, ZoneType::Graveyard);
-    assert!(!castable_with_pool(&mut s, "3R", brute), "no outlaw permanent");
+    assert!(
+        !castable_with_pool(&mut s, "3R", brute),
+        "no outlaw permanent"
+    );
     assert!(castable_with_pool(&mut s, "4R", brute));
 }
