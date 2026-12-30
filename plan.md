@@ -528,3 +528,4 @@ Pass 48: reclassified 6 of 7 out-of-scope rows to tested (Glyph, Well, Tecutlan 
 Pass 49: added cycling_from_hand_is_copied (any_zone; passes). Remaining: mana-ability-not-copied and changed-copy-target witnesses (item 1), Skullspore graveyard LKI (item 2), item 3 reclassify/witnesses (afdca6868772, bc3fa4f7ab17 already tested?, 29fd34317fdf), item 4 Calendar/Twists, rebuild .so + full handoff.
 
 Pass 50: rebuilt extension; coverage report 0 problems; clippy ok (warnings only in preexisting test m); pinned pilot passes. Optional extra witnesses (mana-ability/changed-target, Skullspore graveyard LKI, 29fd34317fdf, Twists) not built: census is 0 missing; left as follow-ups.
+Pass 4: closed 3 blockers (commits 52b4fff1b6 + next): Locus mana/retarget/control-change, keyword craft, Etali fizzle, Skullspore exile LKI, Calendar x2, Twists x2. fmt/h_l lci 246/rules_tests oracle+cr/census 0 missing pass. No engine change.
