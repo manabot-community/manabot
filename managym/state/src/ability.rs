@@ -5631,6 +5631,14 @@ pub enum Effect {
     Unprepare {
         what: ObjectSelector,
     },
+    /// Link each card `what` names, in exile, to each permanent `to` names
+    /// (CR 607.2a, 702.167b): craft's exiled materials stay linked to the
+    /// permanent it returns, for the abilities that read them. They never
+    /// return.
+    LinkExiled {
+        what: ObjectSelector,
+        to: ObjectSelector,
+    },
     /// Unattach each permanent `what` names from what it is attached to
     /// (CR 701.3d); a permanent attached to nothing is unchanged.
     Unattach {
@@ -8504,6 +8512,7 @@ impl Effect {
             | Self::Tap { .. }
             | Self::Prepare { .. }
             | Self::Unprepare { .. }
+            | Self::LinkExiled { .. }
             | Self::Unattach { .. }
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
@@ -8703,6 +8712,7 @@ impl Effect {
             | Self::Tap { .. }
             | Self::Prepare { .. }
             | Self::Unprepare { .. }
+            | Self::LinkExiled { .. }
             | Self::Unattach { .. }
             | Self::SetClassLevel(_)
             | Self::ChooseRingBearer { .. }
@@ -8908,6 +8918,7 @@ impl Effect {
             | Self::Tap { .. }
             | Self::Prepare { .. }
             | Self::Unprepare { .. }
+            | Self::LinkExiled { .. }
             | Self::Unattach { .. }
             | Self::SetClassLevel(_)
             | Self::ChooseRingBearer { .. }
@@ -9091,6 +9102,7 @@ impl Effect {
             | Effect::GrantPlay { what: selector, .. }
             | Effect::Prepare { what: selector }
             | Effect::Unprepare { what: selector }
+            | Effect::LinkExiled { what: selector, .. }
             | Effect::ChooseRingBearer { what: selector }
             | Effect::Harness { what: selector }
             | Effect::Solve { what: selector }
@@ -9300,6 +9312,7 @@ impl Effect {
             | Self::Tap { .. }
             | Self::Prepare { .. }
             | Self::Unprepare { .. }
+            | Self::LinkExiled { .. }
             | Self::Unattach { .. }
             | Self::SetClassLevel(_)
             | Self::ChooseRingBearer { .. }
@@ -9626,6 +9639,7 @@ impl Effect {
             | Self::Tap { .. }
             | Self::Prepare { .. }
             | Self::Unprepare { .. }
+            | Self::LinkExiled { .. }
             | Self::Unattach { .. }
             | Self::SetClassLevel(_)
             | Self::ChooseRingBearer { .. }

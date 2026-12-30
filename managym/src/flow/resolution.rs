@@ -4692,6 +4692,32 @@ impl Game {
                 }
                 None
             }
+            Effect::LinkExiled { what, to } => {
+                // CR 607.2a: the exiled cards are the new objects in exile;
+                // a token that ceased to exist has none.
+                let exiled: Vec<ObjectId> = self
+                    .select(what, frame)
+                    .into_iter()
+                    .filter_map(|object| {
+                        let in_exile = |o: &ObjectId| self.state.zones.zone_of(*o) == Some(ZoneType::Exile);
+                        Some(object)
+                            .filter(in_exile)
+                            .or_else(|| self.state.zones.successor(object).filter(in_exile))
+                    })
+                    .collect();
+                for host in self.select(to, frame) {
+                    let link = self.linked_to_printed(host);
+                    for &card in &exiled {
+                        self.state.link_exile(
+                            link.creator,
+                            link.set,
+                            card,
+                            crate::flow::trigger::ExileReturn::Never,
+                        );
+                    }
+                }
+                None
+            }
             Effect::SetClassLevel(level) => {
                 if let Some(id) = self.source_permanent_id(frame) {
                     self.set_class_level(id, *level);

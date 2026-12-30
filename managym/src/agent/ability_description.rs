@@ -4885,6 +4885,11 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             }
         },
         Prepare { what } => format!("Prepare {}", selector_description(triggering, what)),
+        LinkExiled { what, to } => format!(
+            "Link {} to {}",
+            selector_description(triggering, what),
+            selector_description(triggering, to)
+        ),
         Unprepare { what } => format!("Unprepare {}", selector_description(triggering, what)),
         SetClassLevel(level) => format!("Level {level}"),
         Monstrosity { what, amount } => format!(
