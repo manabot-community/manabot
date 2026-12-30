@@ -1,0 +1,3 @@
+   Compiling managym-engine v0.4.1 (/Users/jack/.lf/workspaces/manabot-02381722/5e1af6-otj-5-outlaws/managym/src)
+    Finished `test` profile [optimized + debuginfo] target(s) in 3m 27s
+  Executable unittests lib.rs (target/debug/deps/managym_engine-fa2d63fd2ad22a2f)

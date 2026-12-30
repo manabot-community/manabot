@@ -17,6 +17,18 @@ Task `5e1af6` · Base commit `6424518b9a26d62d500c2fd7fce9332d8f2740e0` · 28 as
 
 ## Review targets
 
+### Pass 3 audit (at `63c00e798`, no new concepts added — concept-review page unchanged)
+
+All Pass 2 targets are **MET**; zero production files changed since `67ef46a72` (only `managym/cards/tests/cards/ori.rs` and `managym/cards/tests/cards/otj.rs` added witnesses):
+
+1. **`BlockTax` must-block exemption witness (CR 509.1c, ruling `ee51f5021031` block side):** **MET** (`7e12d2ef7` — `ori::archangel_of_tithes::archangel_of_tithes_excuses_a_creature_that_must_block` passes: Wind Drake with `Restriction::BlocksEachCombat` and `{1}` mana is offered both `Some(archangel)` and `None`).
+2. **Grouped `DeclareBlockers` block-tax enforcement & mid-payment fork parity (CR 509.1c):** **MET** (`ead6833c5` — `ori::archangel_of_tithes::archangel_of_tithes_taxes_a_grouped_block_declaration` passes: over-budget 2-blocker group refused read-only, legal 1-blocker group sets `block_tax_charged` and parks on `PayOrNot`, snapshot restore mid-payment matches live hash).
+3. **`saddled_this_turn` CR 400.7 flicker, CR 702.171c countered Saddle + turn reset, & fork/replay parity:** **MET** (`63c00e798` — `otj::calamity_cannot_copy_a_saddler_that_was_flickered`, `otj::a_countered_saddle_still_records_its_saddler_until_the_turn_ends`, and `otj::saddle_history_survives_snapshot_restore` pass alongside `policy_input::tests::input_projects_saddled_mounts_when_the_roster_reads_it`).
+
+Cross-consumer handoff checks verified at `63c00e798`: `.lf/scratch/batch.tsv` matches 28/28 assigned Oracle IDs, `coverage.py report --batch .lf/scratch/batch.tsv` (28/28 Ready, 0 blocked, Problems: None), `rulings_census.py --set otj --set ori` (0 missing/stale; 111 tested + 1 informational `out-of-scope` `3aa85c38f3fa`, 0 `needs`, 0 `ignored`), `judge_qa_census.py check` (0 missing/stale), `public_api.py check`, `cargo fmt --check`, Rust `n_r` Calamity+Archangel+Saddle (27/27), `rules_tests` (`oracle_rulings`, `mechanic_rulings`, `cr_citations` 6/6), `conformance_tests` (6/6), and Python cross-consumer pytest (124 + 20 passed). Note: the Pass 29 log's trailing "Known routes to code" line was stale copy from Pass 17 — `calamity_copies_a_token_saddler_as_that_token` (`2908af`) is un-ignored and passing, and `SpellCopied` is emitted via `emit_trigger_event`.
+
+No open review targets remain; ready to **advance**.
+
 ### Pass 2 audit (at `67ef46a72`, no new concepts added — concept-review page unchanged)
 
 - **Pass 1 T1 (Calamity token saddler & selector):** **MET** (`otj.json` uses battlefield `Each` clause; `calamity_copies_a_token_saddler_as_that_token` un-ignored and passes).
@@ -24,18 +36,7 @@ Task `5e1af6` · Base commit `6424518b9a26d62d500c2fd7fce9332d8f2740e0` · 28 as
 - **Pass 1 T3 (`BlockTax` solver budget & `block_budget(cap)`):** **MET** (`max_matched` threaded through `block_requirement_bound` / `general_best_choices`, post-filter deleted, `block_budget(cap)` bounded, `CantBlockAlone` + Menace budget unit test passes).
 - **Pass 1 T4 (Scryfall text-box conformance):** **MET** (`ori.archangel_of_tithes` text_box + `{1}{W}{W}{W}` mana cost and `token.beau` text_box fixed; `conformance_tests` 6/6 pass).
 - **Pass 1 T7 (Printings hygiene, extension rebuild, full handoff suite):** **MET** (`cn2.tsv`/`eoe.tsv` clean, extension rebuilt, `cargo fmt --check`, `conformance_tests` 6/6, `printings::` 4/4, `catalog` 68/68, `observability` 123/123, `n_r otj:: ori::archangel_of_tithes` 390/390, `rules_tests` 4/4, `block_requirements`/`policy_input::`/`state_edit` 273/273, `coverage.py --batch` 28/28 Ready, `rulings_census.py --set otj --set ori` 0 missing/stale, `judge_qa_census.py check` 0 missing/stale, `public_api.py check`, and Python handoff pytest 124 + 20 all pass).
-- **Pass 1 T5 & T6 (witnesses):** **MOSTLY MET** — all 11 `witness-test-fixture` rows are now `tested` (111 tested + 1 informational `out-of-scope`, 0 `needs`, 0 `ignored`), 4 tautological tests rewritten, and 7/10 mechanism witnesses added. Three untested production branches / CR witnesses remain below.
-
-### Remaining targets for next `implement` pass
-
-1. **DONE (this pass, `archangel_of_tithes_excuses_a_creature_that_must_block`, n_r archangel 10/10):** `BlockTax` must-block exemption witness (CR 509.1c, ruling `ee51f5021031` block side):** `managym/src/flow/block_requirements.rs:116-123` zeroes blocking requirements when `budget.is_some()` but has no test executing it. Add a test in `managym/cards/tests/cards/ori.rs` (`mod archangel_of_tithes`) with an attacking `Archangel of Tithes`, an untapped blocker with `Restriction::MustBlock` (or attacker with `Restriction::MustBeBlockedIfAble`) via `until_end_of_turn`, and `{1}` mana available, asserting both blocking and `None` (decline) are offered.
-2. **DONE (ead6833c5, `archangel_of_tithes_taxes_a_grouped_block_declaration`, n_r archangel 11/11):** over-budget group refused read-only, legal 1-blocker group sets `block_tax_charged` and parks on `PayOrNot`, snapshot-restore mid-payment matches. Finding: identical Wind Drakes are interchangeable, so the engine may pick either as the blocker.
-3. **`saddled_this_turn` CR 400.7 flicker, CR 702.171c countered Saddle + turn reset, & fork/replay parity:** Add witnesses in `managym/cards/tests/cards/otj.rs` (and `policy_input/tests.rs` if convenient):
-   - **Flicker (CR 400.7):** Saddle `Calamity, Galloping Inferno` with a creature, flicker that saddler with `Ephemerate` (`mh1.json:147`), then attack with Calamity — the returned creature is a new object and cannot be copied.
-   - **Countered Saddle (CR 702.171c — explicit divergence from XMage) & turn reset:** Activate Calamity's Saddle ability paying tap cost with a creature, counter the Saddle activation on the stack with `Stifle` (`scg.json:183`) — assert the saddler IS still recorded in `saddled_this_turn` (and if Calamity is subsequently saddled again or attacked while saddled, that creature qualifies), then advance to the next turn and assert `saddled_this_turn` is cleared.
-   - **Fork/replay parity with `saddled_mounts`:** After saddling Calamity, clone/fork the game and verify `state_digest()`, `Observation.saddled_mounts`, and `PolicyInput` `saddled` answer edges match across fork and step progression.
-
-After adding these tests, run `cargo fmt --manifest-path managym/Cargo.toml --all -- --check` and targeted Rust tests (`n_r -- otj::calamity ori::archangel_of_tithes`, `rules_tests -- decision_group` if touched, `policy_input::` if touched) under the mandatory locks; no printings refresh or extension rebuild is needed unless production code changes.
+- **Pass 1 T5 & T6 (witnesses):** **MET** (completed in Pass 3 above).
 
 ## Deferred findings
 
@@ -277,3 +278,12 @@ Boards from this cohort for `card-perf` to exercise and compare against `6424518
 
 ## Pass log (tail)
 - Pass 28 (63c00e798): Calamity witnesses done — flicker (CR 400.7), Stifled Saddle still records + clears next turn (CR 702.171c), snapshot-restore parity (digest + `saddled_mounts`; PolicyInput saddled edges already in `src/policy_input/tests.rs`). 16 calamity tests pass in `n_r`. `saddle_with` split into `pay_saddle` + settle. **Next: pass 29 = full handoff checks (steps 1–7 of slice-5 list above); no witness work left.**
+- Pass 29: handoff checks 1-6 all green on 63c00e798 (fmt, clippy clean on touched files, extension rebuilt, printings/scryfall refresh no diff once unrelated cn2/eoe churn reverted, Rust suite incl. n_r otj:: 395, state_edit 29, Python suite, coverage.py --batch no problems, census 0 missing). Plan's test_effect_vocabulary.py path no longer exists; other 3 model tests pass. Step 7 stress shapes left to card-perf. Known routes to code: SpellCopied not emitted for Breeches copies; 2908af Calamity Ox-token saddler (ignored test).
+
+## Compress handoff at b747daa1d
+
+Shared the committed payment path for attack and block taxes. Untaxed declarations skip blocker counting. Taxed prefixes count distinct blockers once and test only additional choices. No catalog, printing, fixture, or protocol changes since 63c00e798.
+
+- Focused rustfmt and git diff --check passed. Under both native locks, Archangel of Tithes 11, block requirements and state_edit 39, conformance 6, printings 4, catalog 68, observability 123, rules_tests (oracle_rulings, mechanic_rulings, cr_citations) 6 passed. Corrected local shell filter forwarding before running the grouped and unfiltered targets.
+- Rebuilt the checkout extension under the same locks. Scryfall and coverage audit 88, text labels and observed fields 20, input readings 5 passed. Batch report passed with all 28 assigned IDs and no problems.
+- Whole-catalog Oracle census (2026-12-29T22:00:34.236+00:00) passed with zero missing rulings, missing zero-ruling cards or stale rows. Across 6,944 cards, 18,344 tested, 1 ignored, 322 needs and 1,034 out of scope. Judge Q&A passed with zero missing or stale ledger rows. Batch dispositions unchanged from the Pass 3 audit.

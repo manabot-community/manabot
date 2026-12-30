@@ -1,0 +1,18 @@
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.03s
+     Running tests/n_r.rs (target/debug/deps/n_r-7fa198bc75228665)
+
+running 11 tests
+test ori::archangel_of_tithes::archangel_of_tithes_excuses_a_creature_that_must_attack ... ok
+test ori::archangel_of_tithes::archangel_of_tithes_budget_decides_whether_menace_can_be_blocked ... ok
+test ori::archangel_of_tithes::archangel_of_tithes_excuses_a_creature_that_must_block ... ok
+test ori::archangel_of_tithes::archangel_of_tithes_leaves_blockers_unoffered_without_mana ... ok
+test ori::archangel_of_tithes::archangel_of_tithes_lets_a_mana_creature_pay_its_own_block_tax ... ok
+test ori::archangel_of_tithes::archangel_of_tithes_taxes_a_block_of_a_different_attacker ... ok
+test ori::archangel_of_tithes::archangel_of_tithes_taxes_attacks_on_you_and_your_planeswalkers_while_untapped ... ok
+test ori::archangel_of_tithes::archangel_of_tithes_taxes_a_grouped_block_declaration ... ok
+test ori::archangel_of_tithes::archangel_of_tithes_taxes_every_block_while_attacking ... ok
+test ori::archangel_of_tithes::archangel_of_tithes_taxes_no_block_while_not_attacking ... ok
+test ori::archangel_of_tithes::archangel_of_tithes_taxes_stack_across_two_attacking_archangels ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 1168 filtered out; finished in 0.08s
+
