@@ -297,3 +297,6 @@ _(To be filled by `card-implement` with tested commit and exact matched check co
 
 ## Pass 11 (3bea4009a)
 Kellan x3 + Jasper x2 witnesses and ledger rows (7 tests pass). Missing 7: Kaervek aa0357b92f32 (cast from exile), Kambal d53635b3aa73 (copy ignores counters/tapped state), Kellan 95291244de9b (trigger spell with X) and d2016bf9f3c6 (split-card trigger spell MV), Lazav 58f942362970 (copy fires no ETB/LTB) and 8139a9363944 (printed card only), Lilah f0a82d66c79b (self-exiling spell not plotted). Still to do: Loan Shark cast-from-plot, Mine Raider outlaw-removed test, final checks (clippy, coverage --batch, judge_qa_census), native passes. Obeka blocked.
+
+## Pass 12
+All 7 remaining rulings witnessed (rulings census: 0 missing); otj:: 499 pass; coverage --batch no problems (Obeka blocked on turn scheduling); judge_qa_census check clean; clippy only a pre-existing cmp_owned warning at otj.rs:7907. Loan Shark cast-from-plot test not written (not census-required). Lilah self-exile non-plot assertion is `!castable` later turn (weak control).
