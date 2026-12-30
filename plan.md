@@ -293,3 +293,8 @@ Boards that can grow copies, choices, or solver work (for `card-perf`):
 ## Pass 6 (card-implement) status
 - Committed: card.rs `mana_collect_evidence` + widened `has_graveyard_exile_cost` + mana_parts admits it (engine check clean; no card uses it yet, so solver/payment not yet wired).
 - Next: decision.rs `collect_evidence` field (ManaUpfrontActivation::new), then mana.rs EvidenceBudget/Obligation/pay_mana_upfront, problem.rs/matcher.rs/coupled.rs, Cryptex def + tests.
+
+## Pass 7 (card-implement) status
+- Committed 78f747f28: `ManaUpfrontActivation.collect_evidence` (omit-zero, set from `mana_collect_evidence()`); the mana.rs shortcut (~8662) and `pay_mana_upfront` fast path (~9148) refuse it.
+- Findings: (a) no select-until-total-MV effect exists for graveyard cards (`ExileStop::TotalManaValue` is library-only), so the interactive choice must reuse the spell machinery (`PaymentProgress` + `CostComponent::CollectEvidence`, payment.rs ~2431, `has_evidence`) resumed via a new `ReturnAction`, or add an Effect. (b) The solver models the graveyard as a count (`CostBudget.graveyard`, `Obligation::Exile(u32)`, `ManaActivation.graveyard_exile`; mana.rs 2870/3288/3497/3631/4482, problem.rs:393). Simplest sound shape: when building `ManaActivation` (~5200) compute k = fewest graveyard cards (highest MV first) reaching N, reuse the count path, and mark infeasible if the graveyard total MV < N.
+- Remaining: payment path in `pay_mana_upfront`, k-card solver model, Cryptex def, 7 tests, 3 ruling rows, A Killer Among Us, handoff checks.
