@@ -311,14 +311,15 @@ def report() -> Report:
     return Report(
         title="Cross-pool zero-human field gauntlet and dual-pilot search deckbuilder",
         summary=(
-            "Tests whether scoring Limited deck candidates against a fixed 20-deck "
-            "zero-human cross-pool gauntlet (single-pilot geo-fast vs 50/50 dual-pilot "
-            "geo-fast + flat-9set) beats same-pool v1 search against 7-win human builds "
-            "and raises candidate objective-vs-human rank correlation across TLA, FDN, "
-            "and unseen DFT ($0 M4 Max MLX)."
+            "Rejected: 20-deck 0-game cross-pool gauntlet search trailed same-pool v1 "
+            "against 7-win humans under strictly held-out tla-pure-rl-s91002 across 96 "
+            "pools (39.8% single / 38.3% dual vs 43.9% v1), did not shrink the geo-tla "
+            "Goodhart gap (+2.1/+2.6 pp vs -4.0 pp), and trailed same-pool candidate "
+            "rank correlation with vs-human outcomes in every set (+0.239/+0.256 vs "
+            "+0.294). Keep 354ce3 Stage C v1 ($0 M4 Max MLX)."
         ),
         tier="experiment",
-        verdict="open",
+        verdict="rejected",
         tags=(
             "deckbuilding",
             "search",
@@ -331,8 +332,9 @@ def report() -> Report:
             "mlx",
         ),
         revisit=(
-            "A stronger or curve-aware pilot if dual-pilot gauntlet search still shows a referee gap.",
-            "Expanding the cross-pool gauntlet with iteratively self-improved zero-human decks if 0-game gauntlet rank correlation saturates.",
+            "Stronger iteratively searched zero-human gauntlet decks (e.g., Stage C v1 train-pool decks rather than 0-game curve cuts) if they beat same_pool_geo's +0.294 diagnostic rank correlation.",
+            "Two genuinely decoupled pilot lineages (distinct architectures/training families rather than two big_scene_9set_jace_r2 curricula) paired with same-pool Stage B core selection.",
+            "Exposing TLA colorless utility/filter lands (Rumble Arena, White Lotus Hideout) to seeding/swaps without miscounting them as unconditional colored sources.",
         ),
         evals=(),
         perf=(),

@@ -508,7 +508,7 @@ def test_experiment_declaration_zero_gpu_and_pinned_refs() -> None:
     assert exp.training_jobs() == []
     rep = exp.report()
     assert rep.tier == "experiment"
-    assert rep.verdict == "open"
+    assert rep.verdict == "rejected"
     assert (REPO_ROOT / "experiments/reports/search_deckbuilder_gauntlet.md").is_file()
 
     # All 3 pinned checkpoints are distinct and SHA-256 pinned.
