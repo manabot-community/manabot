@@ -23,3 +23,16 @@ lci.bat_colony
 lci.bloodthorn_flail
 lci.careening_mine_cart
 lci.diamond_pick_axe
+lci.malamet_brawler
+lci.malamet_war_scribe
+lci.marauding_brinefang
+lci.nurturing_bristleback
+lci.oltec_archaeologists
+lci.oltec_cloud_guard
+lci.panicked_altisaur
+lci.plundering_pirate
+lci.poison_dart_frog
+lci.rampaging_ceratops
+lci.rampaging_spiketail
+lci.sage_of_days
+lci.scampering_surveyor
