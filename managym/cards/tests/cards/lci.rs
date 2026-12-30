@@ -8464,19 +8464,48 @@ mod lci_creatures_4 {
         s.set_player_mana_pool(0, "4R");
         activate(&mut s, lattice, 0);
         select_card(&mut s, axejaw);
-        if s.action_space().kind == ActionSpaceKind::LookAndSelect {
-            select_card(&mut s, spiketail);
-        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, spiketail);
         settle(&mut s);
         let raptor = s.battlefield_permanents_named(0, "Mastercraft Raptor");
         assert_eq!(raptor.len(), 1);
         let chars = s.game().characteristics(raptor[0]);
         assert_eq!(chars.toughness, 4);
-        assert!(
-            chars.power == 9 || chars.power == 4,
-            "power {}",
-            chars.power
-        );
+        assert_eq!(chars.power, 9);
+    }
+
+    /// Ruling 2023-11-10: an exiled material's characteristic-defining power
+    /// applies while it is in exile, so Mastercraft Raptor follows it. Leyline
+    /// of Transformation makes Souls of the Lost a Dinosaur to craft with.
+    #[test]
+    fn mastercraft_raptor_counts_an_exiled_materials_characteristic_defining_power() {
+        use managym::state::permanent::ValueChoice;
+        let mut s = five_color_unfunded_setup(&[
+            "Saheeli's Lattice",
+            "Souls of the Lost",
+            "Leyline of Transformation",
+            "Mox Jet",
+            "Island",
+        ]);
+        let leyline = s.force_permanent_on_battlefield(0, "Leyline of Transformation");
+        s.game_mut().state.permanents[leyline]
+            .as_mut()
+            .unwrap()
+            .chosen = Some(ValueChoice::CreatureType("Dinosaur".into()).into());
+        let lattice = s.force_permanent_on_battlefield(0, "Saheeli's Lattice");
+        let souls = plant_in_graveyard(&mut s, 0, "Souls of the Lost");
+        plant_in_graveyard(&mut s, 0, "Mox Jet");
+        plant_in_graveyard(&mut s, 0, "Island");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.set_player_mana_pool(0, "4R");
+        activate(&mut s, lattice, 0);
+        select_card(&mut s, souls);
+        settle(&mut s);
+        let raptor = s.battlefield_permanents_named(0, "Mastercraft Raptor");
+        assert_eq!(raptor.len(), 1);
+        assert_eq!(s.game().characteristics(raptor[0]).power, 2);
+        plant_in_graveyard(&mut s, 0, "Island");
+        assert_eq!(s.game().characteristics(raptor[0]).power, 3);
     }
 
     /// Copy another creature or artifact: the token is an artifact with haste
