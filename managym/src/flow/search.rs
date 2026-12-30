@@ -248,7 +248,7 @@ impl Game {
         if !library_only {
             pinned = commitments.pinned_library_objects(self, owner);
             if !pinned.is_empty() {
-                pool.retain(|object| !commitments.pins(*object));
+                pool.retain(|object| !pinned.contains(object));
             }
         }
         pool.extend(slots.cards());

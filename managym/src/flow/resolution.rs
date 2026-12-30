@@ -8520,7 +8520,7 @@ impl Game {
             let moved = if depth == 0 {
                 self.move_library_top(appearance, ZoneType::Exile)
             } else {
-                self.move_object_with_entry(appearance, ZoneType::Exile, ZoneEntry::default())
+                self.move_appearance(appearance, ZoneType::Exile)
             };
             let Some(moved) = moved else { break };
             let top = moved.arrival.into_id();

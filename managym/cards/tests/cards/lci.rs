@@ -7986,6 +7986,83 @@ mod instants_part_one {
         assert!(c.is_land() && c.is_creature());
     }
 
+    /// CR 509.1c: the animated land is a Dinosaur that must be blocked if able,
+    /// and it stops being a creature at cleanup.
+    #[test]
+    fn disturbed_slumber_land_must_be_blocked_and_reverts_at_cleanup() {
+        let mut s = five_color_setup(&["Disturbed Slumber", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Forest");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let spell = force_new_card_in_hand(&mut s, 0, "Disturbed Slumber");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(mine)));
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert!(s
+            .game()
+            .characteristics(mine)
+            .subtypes
+            .iter()
+            .any(|subtype| subtype == "Dinosaur"));
+        clear_summoning_sickness(&mut s, mine);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, mine);
+        s.advance_until(
+            |s| {
+                s.action_space().kind == ActionSpaceKind::DeclareBlocker
+                    || s.current_step() == StepKind::EndOfCombat
+            },
+            "blocks".to_string(),
+        );
+        assert_eq!(s.action_space().kind, ActionSpaceKind::DeclareBlocker);
+        assert!(!s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::DeclareBlocker { attacker: None, .. })));
+        choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::DeclareBlocker {
+                    attacker: Some(_),
+                    ..
+                }
+            )
+        });
+        s.advance_until(
+            |s| s.current_step() == StepKind::End && !s.game().characteristics(mine).is_creature(),
+            "cleanup".to_string(),
+        );
+        assert!(!s.game().characteristics(mine).is_creature());
+    }
+
+    /// CR 608.2b: with one target gone the spell still does what it can.
+    #[test]
+    fn huatlis_final_strike_partial_fizzle_follows_each_target() {
+        for lose_mine in [true, false] {
+            let mut s = five_color_setup(&["Huatli's Final Strike", "Gray Ogre", "Craw Wurm"]);
+            let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            let theirs = s.force_permanent_on_battlefield(1, "Craw Wurm");
+            let spell = force_new_card_in_hand(&mut s, 0, "Huatli's Final Strike");
+            cast_card(&mut s, spell);
+            assert!(s.choose_target(Target::Permanent(mine)));
+            assert!(s.choose_target(Target::Permanent(theirs)));
+            spend_colorless(&mut s);
+            let gone = if lose_mine { mine } else { theirs };
+            let card = crate::support::inspect::card_of(&s, gone);
+            s.game_mut().move_object(card, ZoneType::Graveyard);
+            resolve_everything(&mut s);
+            if lose_mine {
+                assert_eq!(
+                    s.game().state.permanents[theirs].as_ref().unwrap().damage,
+                    0
+                );
+            } else {
+                assert_eq!(pt(&s, mine), (3, 2));
+            }
+        }
+    }
+
     #[test]
     fn family_reunion_modes_pump_or_protect_only_your_creatures() {
         use crate::support::play::choose_mode;
@@ -8411,30 +8488,105 @@ mod instants_part_one {
     }
 
     /// CR 111.6, 111.8, 701.57a: a token shuffled into the library is not a
-    /// card, so the discover passes over it and still finds the hit.
+    /// card, so the discover passes over it and still finds the hit, and every
+    /// consumer reading the pending cast ignores it.
     #[test]
     fn zoyowas_justice_discovers_past_a_token_shuffled_into_the_library() {
-        let mut s = five_color_setup(&["Zoyowa's Justice", "Rite of Replication", "Gray Ogre"]);
-        let hit = pin_top(&mut s, &["Gray Ogre"])[0];
+        use managym::agent::observation::Observation;
+        for fillers in 0..4 {
+            let mut s = five_color_setup(&["Zoyowa's Justice", "Rite of Replication", "Gray Ogre"]);
+            let hit = pin_top(&mut s, &["Gray Ogre"])[0];
+            let justice = force_new_card_in_hand(&mut s, 0, "Zoyowa's Justice");
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            s.set_player_mana_pool(0, "9UUR");
+            crate::support::play::cast(&mut s, "Rite of Replication");
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            crate::support::play::settle_answering_may(&mut s, false);
+            let token = s
+                .battlefield_permanents_named(0, "Gray Ogre")
+                .into_iter()
+                .find(|id| *id != ogre)
+                .expect("token copy");
+            crate::support::game::keep_lands_and(&mut s, 0, &[hit]);
+            let library_before = s.zone_size(0, ZoneType::Library);
+            assert!(cast_held(&mut s, justice, "1R", Target::Permanent(token)));
+            resolve_top(&mut s);
+            assert_eq!(s.action_space().player, Some(PlayerId(0)), "{fillers}");
+            let token_object = s.game().state.permanents[token].as_ref().map(|p| p.object);
+            assert!(token_object.is_none(), "token left the battlefield");
+            let lingering: Vec<_> = crate::support::inspect::library(&s, 0)
+                .into_iter()
+                .filter(|&object| !s.game().state[object].is_card())
+                .collect();
+            assert!(lingering.len() <= 1);
+            let _ = library_before;
+            let mut without = s.game().clone();
+            for &token in &lingering {
+                without.move_object(token, ZoneType::Exile);
+            }
+            for viewer in [PlayerId(0), PlayerId(1)] {
+                assert_eq!(
+                    Observation::for_player(s.game(), viewer)
+                        .agent
+                        .unseen_counts,
+                    Observation::for_player(&without, viewer)
+                        .agent
+                        .unseen_counts,
+                    "viewer {viewer:?} counts the transient token"
+                );
+            }
+            s.game().capture_decision(PlayerId(0), 0).unwrap();
+            for seed in 0..8 {
+                for viewer in [PlayerId(0), PlayerId(1)] {
+                    let mut world = s.game().clone();
+                    world.determinize(viewer, seed).unwrap();
+                    for owner in [PlayerId(0), PlayerId(1)] {
+                        assert!(
+                            world
+                                .state
+                                .zones
+                                .zone_objects(ZoneType::Hand, owner)
+                                .iter()
+                                .all(|&object| world.state[object].is_card()),
+                            "a token was dealt into a hand"
+                        );
+                    }
+                    for token in &lingering {
+                        assert!(world
+                            .state
+                            .zones
+                            .contains(*token, ZoneType::Library, PlayerId(0)));
+                    }
+                }
+            }
+            let mut fork = s.snapshot().restore(Default::default()).unwrap();
+            assert_eq!(
+                fork.fixture_game_mut().action_space().unwrap().player,
+                Some(PlayerId(0))
+            );
+            select_card(&mut s, hit);
+            settle(&mut s);
+            assert!(s.game().state.permanents[token].is_none());
+            assert_eq!(count(&s, 0, "Gray Ogre"), 2);
+        }
+    }
+
+    /// CR 108.3: the owner, not the controller, shuffles the stolen creature
+    /// into their library and makes the discover choice.
+    #[test]
+    fn zoyowas_justice_on_a_stolen_permanent_makes_its_owner_discover() {
+        let mut s = five_color_setup(&["Zoyowa's Justice", "Gray Ogre", "Craw Wurm"]);
+        let stolen = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.game_mut().state.permanents[stolen]
+            .as_mut()
+            .unwrap()
+            .controller = PlayerId(0);
+        let hit = pin_library_top(&mut s, 1, &["Craw Wurm"])[0];
         let justice = force_new_card_in_hand(&mut s, 0, "Zoyowa's Justice");
-        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        s.set_player_mana_pool(0, "9UUR");
-        crate::support::play::cast(&mut s, "Rite of Replication");
-        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
-        assert!(s.choose_target(Target::Permanent(ogre)));
-        crate::support::play::settle_answering_may(&mut s, false);
-        let token = s
-            .battlefield_permanents_named(0, "Gray Ogre")
-            .into_iter()
-            .find(|id| *id != ogre)
-            .expect("token copy");
-        crate::support::game::keep_lands_and(&mut s, 0, &[hit]);
-        assert!(cast_held(&mut s, justice, "1R", Target::Permanent(token)));
+        assert!(cast_held(&mut s, justice, "1R", Target::Permanent(stolen)));
         resolve_top(&mut s);
-        assert_eq!(s.action_space().player, Some(PlayerId(0)));
-        select_card(&mut s, hit);
-        settle(&mut s);
-        assert!(s.game().state.permanents[token].is_none());
-        assert_eq!(count(&s, 0, "Gray Ogre"), 2);
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        let _ = hit;
     }
 }
