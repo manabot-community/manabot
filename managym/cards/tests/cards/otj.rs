@@ -11255,7 +11255,10 @@ fn rambling_possum_returns_a_stolen_saddler_to_its_owner() {
     crate::support::play::spend_colorless(&mut s);
     crate::support::play::resolve_top(&mut s);
     assert_eq!(
-        s.game().state.permanents[giant].as_ref().unwrap().controller,
+        s.game().state.permanents[giant]
+            .as_ref()
+            .unwrap()
+            .controller,
         PlayerId(1)
     );
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
@@ -12176,6 +12179,52 @@ fn selvala_counts_distinct_powers_after_shrinking() {
         assert_eq!(
             s.game().state.players[0].mana_pool,
             managym::state::mana::Mana::parse(expected)
+        );
+    }
+}
+
+/// Paying a spell with Selvala (CR 601.2g) counts the creature that CR 601.2h then sacrifices as a cost.
+#[test]
+fn selvala_pays_for_a_spell_before_its_sacrifice_cost() {
+    use crate::support::{
+        game::move_to_hand,
+        play::{cast_card, pay_rest, select_card},
+    };
+    for manual in [false, true] {
+        let mut s = five_color_unfunded_setup(&[
+            "Selvala, Eager Trailblazer",
+            "Hill Giant",
+            "Gray Ogre",
+            "Altar's Reap",
+        ]);
+        let selvala = s.force_permanent_on_battlefield(0, "Selvala, Eager Trailblazer");
+        clear_summoning_sickness(&mut s, selvala);
+        s.force_permanent_on_battlefield(0, "Hill Giant");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.allow_priority_floats();
+        let reap = move_to_hand(&mut s, "Altar's Reap");
+        cast_card(&mut s, reap);
+        let ogre_object = s.game().permanent_object(ogre).expect("ogre object");
+        select_card(&mut s, ogre_object);
+        if manual {
+            let tap = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == selvala))
+                .expect("Selvala offered for payment");
+            s.step_action(tap);
+            choose(&mut s, |a| matches!(a, Action::ChooseMode { .. }));
+        }
+        pay_rest(&mut s);
+        assert!(
+            s.game().state.permanents[ogre].is_none(),
+            "the sacrifice was paid"
+        );
+        assert_eq!(
+            s.game().state.players[0].mana_pool,
+            managym::state::mana::Mana::parse("B"),
+            "Selvala counted the creature before it was sacrificed: three mana, two spent"
         );
     }
 }
