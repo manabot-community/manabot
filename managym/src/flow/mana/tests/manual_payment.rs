@@ -3800,10 +3800,12 @@ fn rockets_bounds_nested_filters_and_replays_large_splits() {
             game.scenario_force_battlefield(player, "Wizard's Rockets", true)
                 .unwrap();
         }
-        for _ in 0..lands {
-            game.scenario_force_battlefield(player, "Mountain", true)
-                .unwrap();
-        }
+        let mountains: Vec<_> = (0..lands)
+            .map(|_| {
+                game.scenario_force_battlefield(player, "Mountain", true)
+                    .unwrap()
+            })
+            .collect();
         let mut prisms = Vec::new();
         let mut max_x = lands;
         for &count in charges {
@@ -3876,6 +3878,15 @@ fn rockets_bounds_nested_filters_and_replays_large_splits() {
         replay(&mut env, mode(max_x));
         let game = env.fixture_game_mut();
         if prisms.is_empty() {
+            let taps: Vec<_> = game
+                .mana_upfront_actions(player)
+                .into_iter()
+                .filter_map(|action| match action {
+                    Action::TapForMana { permanent, .. } => Some(permanent),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(taps, mountains);
             step_action(game, Action::PayCost { player }).unwrap();
         }
         for (id, &count) in prisms.into_iter().zip(charges) {

@@ -5663,6 +5663,10 @@ impl Game {
         actions: &mut Vec<Action>,
     ) {
         let obligations = self.payment_obligations_for(player, model);
+        // The upfront fee and its callers are already in obligations. Share
+        // only feasibility, keeping each tap in source order (CR 601.2g, 602.2b).
+        let mut classes = (model.coupled.is_some() && !obligations.is_empty())
+            .then(|| SourceClassCache::new(model, &obligations, &[]));
         let ordinary_len = actions.len();
         for (index, source) in model.sources.iter().enumerate().filter(|(_, s)| s.untapped) {
             let tap = Action::TapForMana {
@@ -5673,10 +5677,16 @@ impl Game {
                 continue;
             }
             let payable = if let Some(output) = &source.fixed {
-                obligations.is_empty()
-                    || model
+                let probe = || {
+                    model
                         .problem(&self.pooled_mana(player), &obligations)
                         .fixed_tap_is_legal(source.permanent, output)
+                };
+                if let Some(classes) = &mut classes {
+                    classes.transition_payable(self, index, (), probe)
+                } else {
+                    obligations.is_empty() || probe()
+                }
             } else if let Some(pos) = source
                 .abilities
                 .iter()
