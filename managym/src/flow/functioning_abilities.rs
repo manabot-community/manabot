@@ -312,9 +312,9 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
             FunctionZones::InZone(ZoneType::Hand)
         }
         ReplacementEffect::DiscardedInstead { yours: true, .. } => FunctionZones::Default,
-        ReplacementEffect::DrawInstead { .. } | ReplacementEffect::ConniveInstead { .. } => {
-            FunctionZones::Default
-        }
+        ReplacementEffect::DrawInstead { .. }
+        | ReplacementEffect::ConniveInstead { .. }
+        | ReplacementEffect::ExploreInstead { .. } => FunctionZones::Default,
         ReplacementEffect::Regenerate
         | ReplacementEffect::ShieldDestruction
         | ReplacementEffect::DestroyInstead { .. } => FunctionZones::Default,

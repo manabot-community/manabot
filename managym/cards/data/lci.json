@@ -3484,6 +3484,110 @@
     "text_box": "Trample\nWhen this creature enters, discover 5. (Exile cards from the top of your library until you exile a nonland card with mana value 5 or less. Cast it without paying its mana cost or put it into your hand. Put the rest on the bottom in a random order.)\n{2}{R}, Discard this card: It deals 3 damage to target creature or planeswalker."
   },
   {
+    "key": "lci.twists_and_turns",
+    "scryfall_id": "3cdf691e-96a5-45c7-9b94-6f04af81c8e4",
+    "name": "Twists and Turns",
+    "mana_cost": "{G}",
+    "types": ["Enchantment"],
+    "replacement_effects": [
+      {
+        "replace": "ExploreInstead",
+        "whose": {"controlled_by": "You"},
+        "predicate": {"card_type": "Creature"},
+        "effects": [
+          {"effect": "Scry", "count": 1},
+          {"effect": "Explore", "what": "Remembered"}
+        ]
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Explore", "what": "Target"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Land"}
+              }
+            }
+          },
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 7
+          },
+          "program": [{"effect": "Transform", "what": "This"}]
+        }
+      }
+    ],
+    "text_box": "If a creature you control would explore, instead you scry 1, then that creature explores.\nWhen this enchantment enters, target creature you control explores.\nWhen a land you control enters, if you control seven or more lands, transform this enchantment.",
+    "back_face": {
+      "name": "Mycoid Maze",
+      "types": ["Land"],
+      "subtypes": ["Cave"],
+      "activated_abilities": [
+        {
+          "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+          "mana_cost": "{0}",
+          "effects": [{"effect": "AddMana", "mana": "{G}"}]
+        },
+        {
+          "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+          "mana_cost": "{3}{G}",
+          "effects": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 4},
+              "predicate": {"card_type": "Creature"},
+              "max": 1,
+              "effects": [
+                {"effect": "Reveal", "what": "Selected"},
+                {"effect": "Move", "what": "Selected", "to": "Hand"},
+                {"effect": "Move", "library_end": "BottomRandom", "what": "Unselected", "to": "Library"}
+              ],
+              "if_declined": [
+                {"effect": "Move", "library_end": "BottomRandom", "what": "Unselected", "to": "Library"}
+              ]
+            }
+          ]
+        }
+      ],
+      "text_box": "(Transforms from Twists and Turns.)\n{T}: Add {G}.\n{3}{G}, {T}: Look at the top four cards of your library. You may reveal a creature card from among them and put that card into your hand. Put the rest on the bottom of your library in a random order."
+    }
+  },
+  {
     "key": "lci.volatile_fault",
     "scryfall_id": "9385abf3-b067-4586-bf3d-175526cf8f0a",
     "name": "Volatile Fault",

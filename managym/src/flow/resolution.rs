@@ -6983,42 +6983,22 @@ impl Game {
                     return None;
                 }
                 explorers.sort_by_key(|&(player, _)| player != active);
-                let top = || ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(1)));
-                let steps = vec![
-                    Effect::Reveal { what: top() },
-                    Effect::If {
-                        condition: Box::new(Condition::CardsThisWayMatch(
-                            CardPredicate::card_type(CardType::Land),
-                        )),
-                        then: vec![Effect::move_to(top(), ZoneType::Hand)],
-                        otherwise: vec![
-                            Effect::put_counters(
-                                ObjectSelector::Remembered,
-                                CounterKind::PlusOnePlusOne,
-                                EffectValue::Fixed(1),
-                            ),
-                            Effect::select_cards(
-                                top(),
-                                CardPredicate::default(),
-                                0,
-                                EffectValue::Fixed(1),
-                                vec![Effect::move_to(
-                                    ObjectSelector::Selected,
-                                    ZoneType::Graveyard,
-                                )],
-                                Vec::new(),
-                            ),
-                        ],
-                    },
-                ];
                 // Each explorer resolves in its own scope, which names only
                 // that explorer, so the counter lands by identity and the
                 // enclosing scope's remembered objects survive. Scopes nest
                 // from the last explorer outward, so the first runs first.
                 for &(player, explorer) in explorers.iter().rev() {
-                    let mut child = frame.child_scope(steps.clone());
+                    let mut child = frame.child_scope(Vec::new());
                     child.remember_exact(explorer);
                     child.actor = player;
+                    child.batch = Some(self.event_with_inherited_replacements(
+                        &child,
+                        EventBinding::Explore,
+                        Some(ProposedEvent::Explore {
+                            explorer,
+                            controller: player,
+                        }),
+                    ));
                     frame.push(child, ReturnAction::Return);
                 }
                 None

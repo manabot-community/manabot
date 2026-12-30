@@ -1923,7 +1923,12 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                 ProposedEvent::BeginTurn(_)
                 | ProposedEvent::Draw { .. }
                 | ProposedEvent::Mill { .. } => {}
-                ProposedEvent::Connive { conniver, .. } => self.mark_object(*conniver),
+                ProposedEvent::Connive {
+                    conniver: object, ..
+                }
+                | ProposedEvent::Explore {
+                    explorer: object, ..
+                } => self.mark_object(*object),
             }
             if let Some((object, _)) = sacrifice {
                 self.mark_object(*object);
@@ -1951,6 +1956,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             | EventBinding::Created { .. }
             | EventBinding::Amass
             | EventBinding::Connive
+            | EventBinding::Explore
             | EventBinding::Draw { .. } => {}
             EventBinding::Countered { by, exiled } => {
                 self.mark_opt_object(*by);

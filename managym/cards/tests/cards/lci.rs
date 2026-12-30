@@ -4231,3 +4231,123 @@ mod graveyard_doors_and_nexus {
         assert!(permanent_of(&s, now(&s, giant)).is_some());
     }
 }
+
+mod explore_replacement {
+    use crate::support::cards::answer_explore;
+    use crate::support::{
+        game::{five_color_setup, pin_library_top, Scenario},
+        inspect::{counters, library, zone_of},
+        play::{activate, choose, pass_until, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{
+            game_object::{PermanentId, PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    fn explore_with_map(s: &mut Scenario, ogre: PermanentId) {
+        let map = s.game_mut().create_token("token.map", PlayerId(0)).unwrap();
+        settle(s);
+        s.set_player_mana_pool(0, "1");
+        activate(s, map, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+    }
+
+    fn answer_scry(s: &mut Scenario, to_bottom: bool) {
+        pass_until(s, ActionSpaceKind::Scry);
+        choose(
+            s,
+            |a| matches!(a, Action::ScryCard { to_bottom: b, .. } if *b == to_bottom),
+        );
+    }
+
+    /// CR 614.1a, 701.44a: the explore is replaced by scry 1, then the
+    /// creature explores and sees the top card the scry left.
+    #[test]
+    fn twists_and_turns_scries_before_the_creature_explores() {
+        let mut s = five_color_setup(&["Twists and Turns", "Gray Ogre", "Craw Wurm", "Forest"]);
+        s.force_permanent_on_battlefield(0, "Twists and Turns");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let tops = pin_library_top(&mut s, 0, &["Craw Wurm", "Forest"]);
+        explore_with_map(&mut s, ogre);
+        answer_scry(&mut s, true);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, tops[1]), Some(ZoneType::Hand), "post-scry top");
+        assert_eq!(counters(&s, ogre), 0);
+        assert_eq!(zone_of(&s, tops[0]), Some(ZoneType::Library));
+        assert_eq!(
+            library(&s, 0).first(),
+            Some(&tops[0]),
+            "bottom of the library"
+        );
+    }
+
+    /// Keeping the nonland on top: the explore then reveals it.
+    #[test]
+    fn twists_and_turns_keeping_a_nonland_on_top_explores_into_it() {
+        let mut s = five_color_setup(&["Twists and Turns", "Gray Ogre", "Craw Wurm"]);
+        s.force_permanent_on_battlefield(0, "Twists and Turns");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        pin_library_top(&mut s, 0, &["Craw Wurm"]);
+        explore_with_map(&mut s, ogre);
+        answer_scry(&mut s, false);
+        answer_explore(&mut s, false);
+        settle(&mut s);
+        assert_eq!(counters(&s, ogre), 1);
+    }
+
+    /// CR 614.5: each of two Twists replaces a given explore once, so the
+    /// creature scries twice and then explores once.
+    #[test]
+    fn two_twists_and_turns_scry_twice_then_explore_once() {
+        let mut s = five_color_setup(&["Twists and Turns", "Gray Ogre", "Craw Wurm"]);
+        for _ in 0..2 {
+            s.force_permanent_on_battlefield(0, "Twists and Turns");
+        }
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        pin_library_top(&mut s, 0, &["Craw Wurm"]);
+        explore_with_map(&mut s, ogre);
+        // CR 616.1: the identical replacements are ordered by the player.
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+        answer_scry(&mut s, false);
+        answer_scry(&mut s, false);
+        answer_explore(&mut s, false);
+        settle(&mut s);
+        assert_eq!(counters(&s, ogre), 1, "one explore, one counter");
+    }
+
+    /// "A creature you control": an opponent's Twists never replaces your
+    /// explore.
+    #[test]
+    fn an_opponents_twists_and_turns_does_not_replace_your_explore() {
+        let mut s = five_color_setup(&["Twists and Turns", "Gray Ogre", "Forest"]);
+        s.force_permanent_on_battlefield(1, "Twists and Turns");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let top = pin_library_top(&mut s, 0, &["Forest"])[0];
+        explore_with_map(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert_eq!(zone_of(&s, top), Some(ZoneType::Hand));
+    }
+
+    /// "When a land you control enters, if you control seven or more
+    /// lands, transform": six lands is not enough, the seventh transforms it.
+    #[test]
+    fn twists_and_turns_transforms_when_the_seventh_land_enters() {
+        let mut s = five_color_setup(&["Twists and Turns"]);
+        let twists = s.force_permanent_on_battlefield(0, "Twists and Turns");
+        for land in ["Forest", "Forest", "Island", "Island", "Mountain", "Swamp"] {
+            s.force_permanent_on_battlefield(0, land);
+        }
+        settle(&mut s);
+        let name = |s: &Scenario| s.game().characteristics(twists).name.to_string();
+        assert_eq!(name(&s), "Twists and Turns", "six lands");
+        crate::support::game::enter_battlefield(&mut s, "Plains");
+        settle(&mut s);
+        crate::support::play::resolve_everything(&mut s);
+        assert_eq!(name(&s), "Mycoid Maze", "seven lands");
+    }
+}

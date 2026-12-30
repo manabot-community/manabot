@@ -3967,6 +3967,56 @@ impl Game {
                     .into();
                 }
             }
+            EventBinding::Explore => {
+                let Some(pending) = batch.events.into_first() else {
+                    return;
+                };
+                // CR 614.6: a replaced explore runs the replacement's own
+                // instructions, whose explore announces itself.
+                if let Some(instead) = pending.extras.and_then(|extras| extras.instead) {
+                    frame.push(*instead, ReturnAction::Return);
+                } else if let ProposedEvent::Explore {
+                    explorer,
+                    controller,
+                } = pending.event
+                {
+                    frame.actor = controller;
+                    frame.remember_exact(explorer);
+                    let top = || {
+                        ObjectSelector::LibraryTop(Box::new(
+                            crate::state::ability::EffectValue::Fixed(1),
+                        ))
+                    };
+                    frame.program = vec![
+                        Effect::Reveal { what: top() },
+                        Effect::If {
+                            condition: Box::new(Condition::CardsThisWayMatch(
+                                CardPredicate::card_type(crate::state::card::CardType::Land),
+                            )),
+                            then: vec![Effect::move_to(top(), ZoneType::Hand)],
+                            otherwise: vec![
+                                Effect::put_counters(
+                                    ObjectSelector::Remembered,
+                                    CounterKind::PlusOnePlusOne,
+                                    crate::state::ability::EffectValue::Fixed(1),
+                                ),
+                                Effect::select_cards(
+                                    top(),
+                                    CardPredicate::default(),
+                                    0,
+                                    crate::state::ability::EffectValue::Fixed(1),
+                                    vec![Effect::move_to(
+                                        ObjectSelector::Selected,
+                                        ZoneType::Graveyard,
+                                    )],
+                                    Vec::new(),
+                                ),
+                            ],
+                        },
+                    ]
+                    .into();
+                }
+            }
             EventBinding::ExileLinked {
                 grantee,
                 source,

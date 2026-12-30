@@ -880,6 +880,7 @@ impl ExecutionNote for EventBinding {
                 }
             }
             EventBinding::Connive => "connive".into(),
+            EventBinding::Explore => "explore".into(),
         }
     }
 }

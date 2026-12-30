@@ -2048,6 +2048,16 @@ pub enum ReplacementEffect {
         predicate: CardPredicate,
         effects: Vec<Effect>,
     },
+    /// "If a creature matching [whose] would explore, [effects] instead"
+    /// (CR 614.1a, 701.44a). The effects run as the source's controller with
+    /// the exploring creature remembered; the explore inside them is the
+    /// creature's own, which this replacement cannot apply to again (CR 614.5).
+    ExploreInstead {
+        #[serde(skip_serializing_if = "Whose::is_any")]
+        whose: Whose,
+        predicate: CardPredicate,
+        effects: Vec<Effect>,
+    },
     /// "As this creature transforms into [this face], ..." (CR 614.1c): part
     /// of the transform of a permanent already on the battlefield, read from
     /// the face it turns to. Nothing uses the stack, and a permanent entering
