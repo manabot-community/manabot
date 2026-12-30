@@ -8635,3 +8635,53 @@ mod lci_creatures_5 {
         );
     }
 }
+
+/// Oracle rulings witnesses: finality counters (CR 122.1g) and Mineshaft
+/// Spider's mill, batched in one module.
+mod lci_ruling_witnesses {
+    use crate::support::{
+        game::{five_color_setup, five_color_unfunded_setup, move_card, set_counters},
+        inspect::{card_of, library, now, zone_of},
+        play::{settle, settle_answering_may},
+    };
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+
+    /// Finality counters work on any permanent and only redirect the
+    /// battlefield-to-graveyard move; a bounce is untouched.
+    #[test]
+    fn finality_counter_exiles_any_permanent_and_ignores_other_zones() {
+        for (target, destination, expected) in [
+            ("Mox Jet", ZoneType::Graveyard, ZoneType::Exile),
+            ("Gray Ogre", ZoneType::Graveyard, ZoneType::Exile),
+            ("Mox Jet", ZoneType::Hand, ZoneType::Hand),
+        ] {
+            let mut s = five_color_unfunded_setup(&[target]);
+            let perm = s.force_permanent_on_battlefield(0, target);
+            set_counters(&mut s, perm, CounterKind::Finality, 2);
+            let card = card_of(&s, perm);
+            move_card(&mut s, card, destination);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, now(&s, card)), Some(expected), "{target}");
+        }
+    }
+
+    /// Mineshaft Spider with fewer than two cards in the library cannot
+    /// choose to mill two: no may-prompt, nothing milled.
+    #[test]
+    fn mineshaft_spider_with_one_library_card_cannot_mill() {
+        let mut s = five_color_setup(&["Mineshaft Spider", "Forest"]);
+        let id = crate::support::inspect::library_card(&s, 0, "Mineshaft Spider");
+        let keep = crate::support::game::pin_top(&mut s, &["Forest"])[0];
+        for extra in library(&s, 0) {
+            if extra != id && extra != keep {
+                move_card(&mut s, extra, ZoneType::Exile);
+            }
+        }
+        move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        settle_answering_may(&mut s, true);
+        assert_eq!(zone_of(&s, now(&s, keep)), Some(ZoneType::Library));
+        assert_eq!(library(&s, 0).len(), 1);
+    }
+}
