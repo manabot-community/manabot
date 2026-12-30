@@ -2,6 +2,14 @@
 
 Task `224df1`: Implement 33 Standard-legal paper cards from *The Lost Caverns of Ixalan* (LCI) on base `045b369059`.
 
+## Compress handoff at `b6c340e53b`
+
+Death triggers carry departed identities directly. Craft shares the exile reservation and arrival lookups. The card tests use explicit choices and shared play helpers. Five overlapping LCI scenarios were consolidated. The Calendar resolution check previously named `the_counters_arrive_when_the_upkeep_trigger_resolves` now lives in `untapping_in_your_untap_step_adds_one_counter_per_permanent`.
+
+- Focused Rust checks passed with two build jobs and two test threads. LCI 241, XLN 62, catalog 68, observability 123, printings 4, conformance 6, rules 6 (Oracle, mechanic rulings and CR citations), engine 49 including 29 state edits. Four CR 603.10a doubler cases also passed during the cut. Changed files passed rustfmt and diff whitespace checks.
+- Python handoff checks passed with the existing extension for the unchanged catalog and observation schema. Scryfall, coverage audit and input readings passed 93 tests together. The text observation label and field selection passed 20. Rust tests exercised the changed engine. No new printings or fixtures since the previous refresh.
+- `coverage.py report --batch .lf/scratch/batch.tsv` covered 33/33 in five slices with no problems. LCI and XLN snapshot `2026-12-29T22:00:34.236+00:00` covered 111 cards and 353 rulings, 331 tested, 22 out of scope, none ignored, needing work, missing or stale. Judge Q&A found 70 in scope, 66 tested, one blocked, three out of scope, zero missing or stale rows.
+
 ## Operational constraints & reconciliation
 
 - **Reconciled on `045b369059`**: 0 of the 33 assigned Oracle IDs are currently in `managym/cards/src/printings/*.tsv`. All 33 are unblocked and assigned in `.lf/scratch/batch.tsv` (32 first-printed in `lci` → `managym/cards/data/lci.json` & `managym/cards/tests/cards/lci.rs` under `--test h_l`; 1 reprint `Growing Rites of Itlimoc // Itlimoc, Cradle of the Sun` first-printed in `xln` → `managym/cards/data/xln.json` & `managym/cards/tests/cards/xln.rs` under `--test s_z`).
@@ -18,22 +26,20 @@ Task `224df1`: Implement 33 Standard-legal paper cards from *The Lost Caverns of
 
 ## Review targets
 
-Reviewed at `91a857c203` (Pass 3). All engine primitives, card definitions, and cross-consumer handoff gates are verified and green at `91a857c203` (including freshly rebuilt `managym/_managym.cpython-313-darwin.so`, `cargo fmt --check`, `conformance_tests` 6/6, `printings::` 4/4, `catalog` 68/68, `observability` 123/123, `oracle_rulings` 1/1, `mechanic_rulings` 2/2, `cr_citations` 3/3, `state_edit` 29/29, `h_l lci::` 236/236 with zero dead-code warnings, `s_z xln::` 62/62, `coverage.py report --batch` 0 problems, `rulings_census.py --set lci --set xln` 0 missing / 0 stale, `judge_qa_census.py check` clean, `public_api.py check` clean, and Python handoff `pytest` 352/352 across `test_check_scryfall.py`, `test_card_coverage_audit.py`, `test_text_observation.py`, `test_input_readings.py`, `test_admission.py`, and `test_pinned_pilot.py`). Pass 49–50 also closed 5-material Craft (`five_materials_may_be_exiled`), off-battlefield `ActivatesAbility.any_zone` (`cycling_from_hand_is_copied`), and the dead-code `assert_discover_hands` warning.
+None — all Pass 3 targets met and verified at `76cb86bed2` (Pass 4, **advance**; nothing to change conceptually since Pass 3):
 
-**REQUIRED blockers for Pass 4 (NOT optional follow-ups — all must be committed before advancing; no engine/JSON edits expected unless a witness exposes a real bug):**
-
-1. **Fix 3 misclassified `out-of-scope` rulings (`managym/tests/fixtures/oracle_rulings/lci.jsonl` + witnesses in `managym/cards/tests/cards/lci.rs`)**:
-   - `lci.the_enigma_jewel` `afdca6868772`: Current reason falsely claims Locus does not read `"used to craft"` (Locus's oracle text literally says *"has each activated ability of the exiled cards used to craft it"*). Add a witness where Locus changes controller (e.g., `Control Magic` / `Act of Treason`) and its new controller can still activate the exiled materials' abilities (CR 607.2a, 702.167b), and reclassify `afdca6868772` to `tested`.
-   - `lci.etalis_favor` `bc3fa4f7ab17`: Current reason is copy-pasted `"Trumpeting Carnosaur discovers on entry without targets."` even though `Etali's Favor` is a targeted Aura (`Enchant creature you control`). Add a witness where the targeted creature is removed in response so `Etali's Favor` fizzles and does not discover (CR 608.2b, matching `zoetic_glyph_fizzles_when_its_artifact_is_destroyed_in_response`), and reclassify `bc3fa4f7ab17` on `lci.etalis_favor` to `tested`.
-   - `lci.the_enigma_jewel` `29fd34317fdf`: Add a witness crafting `The Enigma Jewel` with a card whose only activated ability is a keyword activated ability (e.g., Equip, Crew, or Cycling — directly verifying `CardPredicate.has_activated_ability` on keyword activations), and reclassify `29fd34317fdf` to `tested`.
-2. **Close remaining Locus & Skullspore CR/external-engine witnesses (`managym/cards/tests/cards/lci.rs`)**:
-   - `Locus of Enlightenment` — **mana abilities are NOT copied** (including a mana ability that costs mana or a tapped mana dork, CR 605.1a).
-   - `Locus of Enlightenment` — **choosing a new target** for Locus's copy (e.g., original targets player 1, copy retargets player 0 or a creature, verifying *"You may choose new targets for the copy"*).
-   - `The Skullspore Nexus` — **graveyard-exile LKI** (nontoken creature dies and is exiled from the graveyard in response before Nexus's trigger resolves; still contributes its last-known battlefield power to the Fungus Dinosaur token, CR 608.2h).
-3. **Close remaining Millennium Calendar & Twists and Turns external-engine/CR witnesses (`managym/cards/tests/cards/lci.rs`)**:
-   - `The Millennium Calendar` — (a) untapping a permanent outside your untap step puts **0** time counters on Calendar (XMage `TheMillenniumCalendarTest::test_untap_effect_not_triggering`); (b) untap-step trigger waits until upkeep and can be ordered relative to an upkeep trigger (CR 503.1a).
-   - `Twists and Turns` — (a) departed-explorer LKI with `Twists and Turns` on the battlefield (creature leaves before explore resolves; still scries 1 then explores using LKI, no +1/+1 counter, CR 701.44c); (b) noncreature permanent exploring is **not** replaced by `Twists and Turns` ("a creature you control").
-   - After committing targets 1–3, re-run `cargo fmt --all -- --check`, `cargo test -p managym-cards --test h_l lci:: -- --test-threads 2`, `cargo test -p managym --test rules_tests oracle_rulings cr_citations -- --test-threads 2`, and `uv run --no-project python scripts/rulings_census.py --set lci --set xln` (plus rebuild `_managym*.so` and re-run Python handoff ONLY if any engine/card JSON file changed).
+- **Target 1 (3 misclassified `out-of-scope` rulings) — MET**: Reclassified `lci.the_enigma_jewel` `afdca6868772` (`exiled_materials_stay_linked_through_a_control_change`), `lci.etalis_favor` `bc3fa4f7ab17` (`etalis_favor_fizzles_without_discovering_when_its_creature_dies`), and `lci.the_enigma_jewel` `29fd34317fdf` (`keyword_activated_abilities_count_as_craft_materials`) to `tested` in `managym/tests/fixtures/oracle_rulings/lci.jsonl` (`52b4fff1b6`).
+- **Target 2 (Locus & Skullspore witnesses) — MET**: Added `a_mana_ability_is_not_copied` (CR 605.1a), `the_copy_may_choose_new_targets` (CR 707.10c) (`52b4fff1b6`), and `the_skullspore_nexus_reads_power_after_the_creature_is_exiled_in_response` (CR 608.2h) (`76cb86bed2`).
+- **Target 3 (Millennium Calendar & Twists and Turns witnesses) — MET**: Added `untapping_outside_the_untap_step_adds_no_counters`, `the_counters_arrive_when_the_upkeep_trigger_resolves`, `twists_and_turns_does_not_replace_a_noncreature_explore`, and `twists_and_turns_scries_before_a_departed_creature_explores` (`76cb86bed2`).
+- **Verified gates at `76cb86bed2`** (only `lci.rs` and `lci.jsonl` changed since `91a857c203`; zero engine/card JSON/Python changes):
+  - `cargo fmt --all -- --check`: PASS.
+  - `cargo test -p managym-cards --test h_l lci:: -- --test-threads 2`: 246/246 PASS (0 warnings).
+  - `cargo test -p managym --test rules_tests -- oracle_rulings cr_citations mechanic_rulings --test-threads 2`: 6/6 PASS.
+  - `uv run python scripts/cards/coverage.py report --batch .lf/scratch/batch.tsv`: 33/33 assigned Oracle IDs across 5 slices, 0 problems.
+  - `uv run --no-project python scripts/rulings_census.py --set lci --set xln`: 111 cards (76 with 353 rulings, 35 with none), 331 tested, 0 ignored, 0 needs, 22 out-of-scope, 0 missing, 0 stale.
+  - `uv run --no-project python scripts/judge_qa_census.py check`: 0 missing, 0 stale.
+  - `uv run python scripts/public_api.py check`: matches `tests/public_api.json`.
+  - Unchanged since `91a857c203` (zero engine/JSON/Python diff): freshly rebuilt `managym/_managym.cpython-313-darwin.so`, `conformance_tests` 6/6, `printings::` 4/4, `catalog` 68/68, `observability` 123/123, `state_edit` 29/29, `s_z xln::` 62/62, and Python handoff `pytest` 352/352 (`test_check_scryfall.py`, `test_card_coverage_audit.py`, `test_text_observation.py`, `test_input_readings.py`, `test_admission.py`, `test_pinned_pilot.py`).
 
 ## Deferred findings
 
