@@ -2137,7 +2137,8 @@ impl CoupledSearch<'_, '_> {
 /// Only the search may discard dominated modes. A menu can share the answer
 /// for equivalent modes, but the chosen color still reaches the real pool.
 struct OutputDemand {
-    colors: u8,
+    raw_colors: u8,
+    credited_colors: u8,
     purposes: Vec<SpendingContext>,
 }
 
@@ -2163,7 +2164,8 @@ impl OutputDemand {
                 return None;
             }
             let mut demand = Self {
-                colors: 0,
+                raw_colors: 0,
+                credited_colors: 0,
                 purposes: Vec::new(),
             };
             let mut owed = [0u32; 5];
@@ -2191,17 +2193,24 @@ impl OutputDemand {
                     .map(|effective| &**effective)
                     .chain(&game.state[object].activated_abilities)
                 {
-                    if ability.mana_cost.mana_value > 0 && ability.is_mana_ability() {
+                    if (ability.mana_cost.mana_value > 0
+                        || ability.mana_cost.x > 0
+                        || !ability.cost_modifications.is_empty())
+                        && ability.is_mana_ability()
+                    {
                         can_credit_pool = false;
                         demand.record(&ability.mana_cost);
                     }
                 }
             }
             // An activation fee could consume a color before the final spend.
+            // Restricted output may pay a colored pip and free pooled mana
+            // for a generic pip or a different purpose (CR 106.6).
+            demand.credited_colors = demand.raw_colors;
             if can_credit_pool {
                 for (i, available) in pool.unrestricted_colors().into_iter().take(5).enumerate() {
                     if u32::from(available) >= owed[i] {
-                        demand.colors &= !(1 << i);
+                        demand.credited_colors &= !(1 << i);
                     }
                 }
             }
@@ -2210,7 +2219,8 @@ impl OutputDemand {
                     if let TriggeredManaOutput::FixedIfProduced { produced, .. } =
                         trigger.output.as_ref()
                     {
-                        demand.colors |= produced.bit();
+                        demand.raw_colors |= produced.bit();
+                        demand.credited_colors |= produced.bit();
                     }
                 }
             }
@@ -2219,7 +2229,7 @@ impl OutputDemand {
     }
 
     fn record(&mut self, cost: &ManaCost) {
-        self.colors |= cost.color_bits();
+        self.raw_colors |= cost.color_bits();
         if !self.purposes.contains(&cost.purpose) {
             self.purposes.push(cost.purpose.clone());
         }
@@ -2235,7 +2245,7 @@ impl OutputDemand {
         colors
             .next()
             .is_none()
-            .then_some((self.colors & (1 << i) != 0, amount))
+            .then_some((self.credited_colors & (1 << i) != 0, amount))
     }
 
     fn dominant_amount(&self, choices: &[Mana]) -> u8 {
@@ -2266,6 +2276,8 @@ impl CoupledPayment<'_> {
         )
     }
 
+    #[cold]
+    #[inline(never)]
     pub(super) fn choice_modes(&self, model: &PaymentModel, choices: &[Mana]) -> Vec<usize> {
         let demand = self.choice_demand(model);
         let mut cached = None;
@@ -2314,11 +2326,11 @@ pub(super) fn feasibility_mana_outputs(
         return ordered.collect();
     };
     let dominant = demand.dominant_amount(choices);
-    let canonical = |amounts: &[u8; 6]| -> ([u8; 5], u16, u8) {
+    let canonical = |amounts: &[u8; 6], colors: u8| -> ([u8; 5], u16, u8) {
         let mut kept = [0u8; 5];
         let mut other = 0u16;
         for i in 0..5 {
-            if demand.colors & (1 << i) != 0 {
+            if colors & (1 << i) != 0 {
                 kept[i] = amounts[i];
             } else {
                 other += u16::from(amounts[i]);
@@ -2339,9 +2351,9 @@ pub(super) fn feasibility_mana_outputs(
                 .filter(|(class, amounts)| {
                     *amounts != [0; 6] && demand.purposes.iter().any(|p| class.allows(p))
                 })
-                .map(|(class, amounts)| (class.clone(), canonical(amounts)))
+                .map(|(class, amounts)| (class.clone(), canonical(amounts, demand.raw_colors)))
                 .collect();
-            seen.insert((canonical(&choice.mana), classes))
+            seen.insert((canonical(&choice.mana, demand.credited_colors), classes))
         })
         .collect()
 }
