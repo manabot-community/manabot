@@ -336,3 +336,6 @@ Still owed: target 3 witnesses for Lilah (plotted-and-castable-later-sorcery-onl
 
 ## Pass 14
 Done: Lilah plotted-later sorcery-only witness (`lilah_plotted_spell_is_castable_later_at_sorcery_timing_only`, passes). Still owed: Lilah Rest in Peace CR 616.1; Kambal counters + Lingering Souls; Kaervek (Adventure from exile, token copy, 0 targets); Jasper (3 witnesses); Kellan (2); then handoff checks + extension rebuild under ## Handoff results.
+
+## Pass 15
+Done: Lilah Rest in Peace CR 616.1 witness (`lilah_and_rest_in_peace_are_ordered_by_the_spells_controller`, passes, c4a253749). Still owed: Kambal (counters on opp token d53635b3aa73 + Lingering Souls), Kaervek (Adventure from exile, token copy, 0 targets), Jasper (3), Kellan (2); then handoff checks + extension rebuild under ## Handoff results. Pattern for ordered-replacement tests: `pass_until(Modal)` then `choose_mode`.
