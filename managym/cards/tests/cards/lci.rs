@@ -4715,6 +4715,32 @@ mod ruling_witnesses {
         assert!(view.is_creature() && view.types.is_artifact());
     }
 
+    /// If the artifact is gone as Zoetic Glyph resolves, it goes from the
+    /// stack to the graveyard, so its leaves-the-battlefield trigger never fires.
+    #[test]
+    fn zoetic_glyph_fizzles_when_its_artifact_is_destroyed_in_response() {
+        use crate::support::{
+            game::force_new_card_in_hand,
+            inspect::{now, zone_of},
+            play::{cast_card, pay_rest, resolve_everything, spend_colorless},
+        };
+        use managym::state::{game_object::Target, zone::ZoneType};
+        let mut s = five_color_setup(&["Zoetic Glyph", "Sol Ring", "Disenchant", "Gray Ogre"]);
+        let ring = put_onto_battlefield(&mut s, 0, "Sol Ring");
+        let glyph = force_new_card_in_hand(&mut s, 0, "Zoetic Glyph");
+        cast_card(&mut s, glyph);
+        assert!(s.choose_target(Target::Permanent(ring)));
+        pay_rest(&mut s);
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        let dis = force_new_card_in_hand(&mut s, 0, "Disenchant");
+        cast_card(&mut s, dis);
+        assert!(s.choose_target(Target::Permanent(ring)));
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert!(s.game().state.permanents[ring].is_none());
+        assert_eq!(zone_of(&s, now(&s, glyph)), Some(ZoneType::Graveyard));
+    }
+
     /// The trigger goes on the stack above the artifact spell, so the Dinosaur
     /// exists while the spell is still on the stack.
     #[test]
