@@ -10489,6 +10489,60 @@ fn fblthp_controller_sees_the_top_card_without_priority() {
     assert!(!sees(&theirs, 1));
 }
 
+/// Fblthp ruling: the plotted card is exiled and its cost paid before the new
+/// top card may be looked at, so a manual payment in progress hides it from
+/// both viewers until the plot completes.
+#[test]
+fn fblthp_hides_the_next_top_card_until_a_manual_plot_payment_finishes() {
+    let mut s = five_color_unfunded_setup(&[
+        "Fblthp, Lost on the Range",
+        "Lightning Bolt",
+        "Gray Ogre",
+        "Mountain",
+    ]);
+    s.force_permanent_on_battlefield(0, "Fblthp, Lost on the Range");
+    let cards = pin_top(&mut s, &["Lightning Bolt", "Gray Ogre"]);
+    let (bolt, bears) = (cards[0], cards[1]);
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Manual;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let sees = |s: &Scenario, viewer: usize, object: ObjectId| {
+        let id = s.game().state[object].id.0 as i32;
+        let observation = managym::agent::observation::Observation::for_player(
+            s.game(),
+            managym::state::game_object::PlayerId(viewer),
+        );
+        observation
+            .agent_cards
+            .iter()
+            .chain(&observation.opponent_cards)
+            .any(|c| c.id == id && c.zone == ZoneType::Library)
+    };
+    assert!(sees(&s, 0, bolt));
+    assert!(!sees(&s, 0, bears));
+    let index = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::Plot { object, .. } if *object == bolt))
+        .expect("plot offer");
+    s.step_action(index);
+    if zone_of(&s, bolt) != Some(ZoneType::Exile) {
+        assert!(
+            s.game().state.suspended_decision.is_some() || s.game().pending_choice.is_some(),
+            "payment is still pending"
+        );
+        for viewer in [0, 1] {
+            assert!(!sees(&s, viewer, bears), "hidden mid-payment for {viewer}");
+        }
+        crate::support::play::pay_rest(&mut s);
+    }
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+    assert_eq!(pool(&s, 0), 0);
+    assert!(sees(&s, 0, bears), "visible once the plot completes");
+    assert!(!sees(&s, 1, bears));
+}
+
 /// Fortune ruling: a token saddler exiled by the delayed trigger does not
 /// return to the battlefield, while Fortune itself does.
 #[test]
