@@ -8781,7 +8781,19 @@ impl Game {
                 .contributions()
                 .iter()
                 .filter(|paid| paid.toward == *toward)
-                .filter_map(|paid| self.paid_appearance(paid.object, paid.how))
+                // A cost-exiled permanent is named by the card it became in
+                // exile, not by its departed appearance (CR 400.7).
+                .filter_map(|paid| {
+                    let exiled = (paid.how == How::Exiled)
+                        .then(|| {
+                            self.state
+                                .zones
+                                .successor(paid.object)
+                                .filter(|o| self.state.zones.zone_of(*o) == Some(ZoneType::Exile))
+                        })
+                        .flatten();
+                    exiled.or_else(|| self.paid_appearance(paid.object, paid.how))
+                })
                 .collect(),
             ObjectSelector::Remembered | ObjectSelector::TriggeringDamageRecipient => frame
                 .scope()

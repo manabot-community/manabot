@@ -3139,6 +3139,135 @@
     "text_box": "Whenever The Belligerent attacks, create a Treasure token. Until end of turn, you may look at the top card of your library any time, and you may play lands and cast spells from the top of your library.\nCrew 3"
   },
   {
+    "key": "lci.the_enigma_jewel",
+    "scryfall_id": "2e98970d-06a8-4c91-ba47-4a02c5b949f2",
+    "name": "The Enigma Jewel",
+    "mana_cost": "{U}",
+    "supertypes": [
+      "Legendary"
+    ],
+    "types": [
+      "Artifact"
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Tapped"
+          }
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddMana",
+            "mana": {
+              "mana": "",
+              "classes": [
+                [
+                  {
+                    "restriction": {
+                      "Only": [
+                        {
+                          "Activated": {}
+                        }
+                      ]
+                    }
+                  },
+                  "{C}{C}"
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "costs": [
+          {
+            "cost": "Object",
+            "what": "This",
+            "how": "Exiled"
+          },
+          {
+            "cost": "Craft",
+            "predicate": {
+              "none_of": [
+                {
+                  "card_type": "Land"
+                }
+              ],
+              "has_activated_ability": true
+            },
+            "min": 4
+          }
+        ],
+        "mana_cost": "{8}{U}",
+        "restrictions": {
+          "sorcery_timing": true
+        },
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "PaidToward": "Printed"
+            },
+            "to": "Battlefield",
+            "transformed": true,
+            "under": "Owner"
+          },
+          {
+            "effect": "LinkExiled",
+            "what": {
+              "PaidToward": "Craft"
+            },
+            "to": "Moved"
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersTapped",
+        "on": "This"
+      }
+    ],
+    "back_face": {
+      "name": "Locus of Enlightenment",
+      "supertypes": [
+        "Legendary"
+      ],
+      "types": [
+        "Artifact"
+      ],
+      "statics": [
+        {
+          "static": "HasActivatedAbilitiesOf",
+          "source": "ExiledWithSource",
+          "predicate": {},
+          "once_each_turn": true
+        }
+      ],
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {
+              "when": "ActivatesAbility",
+              "who": "You",
+              "nonmana_only": true,
+              "any_zone": true
+            },
+            "program": [
+              "CopyTriggeringObject"
+            ]
+          }
+        }
+      ],
+      "text_box": "Locus of Enlightenment has each activated ability of the exiled cards used to craft it. You may activate each of those abilities only once each turn.\nWhenever you activate an ability that isn't a mana ability, copy it. You may choose new targets for the copy."
+    },
+    "text_box": "The Enigma Jewel enters tapped.\n{T}: Add {C}{C}. Spend this mana only to activate abilities.\nCraft with four or more nonlands with activated abilities {8}{U} ({8}{U}, Exile this artifact, Exile the four or more from among other permanents you control and/or cards in your graveyard: Return this card transformed under its owner's control. Craft only as a sorcery.)"
+  },
+  {
     "key": "lci.the_everflowing_well",
     "scryfall_id": "581327f5-6e79-4720-9695-198b287a92bb",
     "name": "The Everflowing Well",

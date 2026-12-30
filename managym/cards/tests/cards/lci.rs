@@ -4445,3 +4445,51 @@ mod millennium_calendar {
         assert!(s.game().state.players[1].life <= 20 - 1000);
     }
 }
+
+/// CR 702.167a: Craft with four or more nonlands with activated abilities.
+mod the_enigma_jewel {
+    use super::*;
+    use crate::support::game::force_lands;
+    use crate::support::play::{activate, pay_rest};
+    use managym::flow::turn::StepKind;
+    use managym::state::zone::ZoneType;
+
+    pub(super) fn craftable(elves: usize) -> (Scenario, PermanentId, Vec<ObjectId>) {
+        let mut s = five_color_setup(&["The Enigma Jewel", "Llanowar Elves", "Island"]);
+        let jewel = s.force_permanent_on_battlefield(0, "The Enigma Jewel");
+        let elves: Vec<_> = (0..elves)
+            .map(|_| {
+                let id = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+                s.game().state.permanents[id].as_ref().unwrap().object
+            })
+            .collect();
+        force_lands(&mut s, 0, "Island", 9);
+        s.advance_to_active_step(0, StepKind::Main);
+        (s, jewel, elves)
+    }
+
+    pub(super) fn craft(s: &mut Scenario, jewel: PermanentId) {
+        activate(s, jewel, 1);
+        pay_rest(s);
+        settle(s);
+    }
+
+    pub(super) fn locus(s: &Scenario) -> Option<PermanentId> {
+        s.game().state.permanents.iter().enumerate().find_map(|(i, p)| {
+            let p = p.as_ref()?;
+            (s.game().state[p.object].name == "Locus of Enlightenment")
+                .then_some(PermanentId(i))
+        })
+    }
+
+    #[test]
+    fn four_battlefield_materials_return_it_transformed() {
+        let (mut s, jewel, elves) = craftable(4);
+        craft(&mut s, jewel);
+        assert!(locus(&s).is_some(), "Locus of Enlightenment returns transformed");
+        for object in elves {
+            let object = now(&s, object);
+            assert_eq!(s.game().state.zones.zone_of(object), Some(ZoneType::Exile));
+        }
+    }
+}
