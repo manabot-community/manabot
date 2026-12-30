@@ -57,7 +57,7 @@ pub(super) trait ValueEnv {
     }
     fn attacked_creatures(&self, predicate: &CardPredicate, who: Actor) -> usize;
     fn creatures_died(&self, predicate: &CardPredicate, who: Actor) -> usize;
-    fn spells_cast(&self, predicate: &CardPredicate, seats: &[PlayerId], another: bool) -> usize;
+    fn spells_cast(&self, predicate: &CardPredicate, seat: PlayerId, another: bool) -> usize;
     fn atom(&self, value: &EffectValue) -> Option<i32>;
 }
 
@@ -207,10 +207,11 @@ fn read_bound_value(env: &impl ValueEnv, value: &EffectValue) -> Option<i32> {
             who,
             predicate,
             another,
-        } => {
-            let seats: Vec<_> = env.players(who)?.collect();
-            Some(env.spells_cast(predicate, &seats, *another) as i32)
-        }
+        } => Some(
+            env.players(who)?
+                .map(|seat| env.spells_cast(predicate, seat, *another) as i32)
+                .sum(),
+        ),
         EffectValue::MostPermanentsSharingName(predicate) => {
             Some(env.most_permanents_sharing_name(predicate) as i32)
         }

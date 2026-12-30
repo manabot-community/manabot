@@ -6829,18 +6829,15 @@ fn continuous_replacement_description(
                 .map(|counter| format!(" with a {} counter on it", counter.name()))
                 .unwrap_or_default();
             let whose = if *yours { "your" } else { "its owner's" };
-            let back = if *returns {
+            let follow_up = if *plotted {
+                ". If you do, it becomes plotted"
+            } else if *returns {
                 ". If you do, return it to your hand at the beginning of the next end step"
             } else {
                 ""
             };
-            let back = if *plotted {
-                ". If you do, it becomes plotted"
-            } else {
-                back
-            };
             format!(
-                "As {} resolves, exile it{with} instead of putting it into {whose} graveyard{back}",
+                "As {} resolves, exile it{with} instead of putting it into {whose} graveyard{follow_up}",
                 subject.to_lowercase(),
             )
         }

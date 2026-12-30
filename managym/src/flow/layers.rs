@@ -2989,10 +2989,10 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
             .count()
     }
 
-    fn spells_cast(&self, predicate: &CardPredicate, seats: &[PlayerId], another: bool) -> usize {
+    fn spells_cast(&self, predicate: &CardPredicate, seat: PlayerId, another: bool) -> usize {
         let excluded = self.source.map(|source| source.object).filter(|_| another);
         self.eval.input.game().spells_cast_this_turn(
-            seats,
+            seat,
             predicate,
             excluded,
             Asker::if_present(self.source.map(|source| source.object)),

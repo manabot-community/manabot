@@ -2429,7 +2429,6 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                         leave_stack: _,
                         if_none_cast: _,
                         after_cast: _,
-                        cast_any: _,
                         leftover,
                         spending: _,
                         play_lands: _,

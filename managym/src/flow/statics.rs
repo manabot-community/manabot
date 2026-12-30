@@ -2840,24 +2840,19 @@ impl Game {
 
     pub(super) fn spells_cast_this_turn(
         &self,
-        seats: &[PlayerId],
+        seat: PlayerId,
         predicate: &CardPredicate,
         excluded: Option<ObjectId>,
         asker: Asker<'_>,
     ) -> usize {
-        seats
-            .iter()
-            .map(|&seat| {
-                let (unidentified, recorded) =
-                    self.matching_casts_this_turn(seat, predicate, excluded, asker);
-                let count = if excluded.is_none() && predicate.is_default() {
-                    self.state.turn.casts.this_turn[seat.0].len()
-                } else {
-                    recorded.count()
-                };
-                unidentified + count
-            })
-            .sum()
+        let (unidentified, recorded) =
+            self.matching_casts_this_turn(seat, predicate, excluded, asker);
+        let count = if excluded.is_none() && predicate.is_default() {
+            self.state.turn.casts.this_turn[seat.0].len()
+        } else {
+            recorded.count()
+        };
+        unidentified + count
     }
 
     /// Creature types a global addition gives a spell or card (CR 613.1d);
@@ -4915,7 +4910,7 @@ mod cache_tests {
             (seat, CardPredicate::instant_or_sorcery(), Some(object), 0),
         ] {
             assert_eq!(
-                game.spells_cast_this_turn(&[seat], &predicate, excluded, Asker::Rules),
+                game.spells_cast_this_turn(seat, &predicate, excluded, Asker::Rules),
                 expected
             );
             assert_eq!(

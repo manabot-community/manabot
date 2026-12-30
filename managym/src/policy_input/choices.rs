@@ -612,7 +612,7 @@ impl<'game> Projection<'game> {
                         literal(Some(TextTerm::PayCost.word()), pips(&cost)?),
                     );
                 }
-                if !offer.after_cast.is_empty() && !offer.cast_any {
+                if !offer.after_cast.is_empty() {
                     append_term(
                         &mut operands,
                         literal(
