@@ -17934,3 +17934,49 @@ fn heirloom_epic_taps_summoning_sick_creatures_and_rejects_noncreature_artifacts
     assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand_before + 1);
     assert!(s.game().state.permanents[epic].as_ref().unwrap().tapped);
 }
+
+/// Creature taps and floating mana pay the same {4} together, and a creature
+/// already tapped for one pip is never offered a second time (CR 602.2b).
+#[test]
+fn heirloom_epic_mixes_floating_mana_with_creature_taps_without_reusing_a_creature() {
+    let mut s = five_color_setup(&["Heirloom Epic", "Gray Ogre", "Gray Ogre"]);
+    let epic = s.force_permanent_on_battlefield(0, "Heirloom Epic");
+    let ogres: Vec<PermanentId> = (0..2)
+        .map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"))
+        .collect();
+    s.set_player_mana_pool(0, "GG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let hand_before = crate::support::inspect::hand(&s, 0).len();
+    activate(&mut s, epic, 0);
+    let mut tapped = Vec::new();
+    while s.action_space().actions.iter().any(|a| {
+        matches!(a, Action::WaterbendTap { permanent, .. } if !tapped.contains(permanent))
+    }) {
+        for a in &s.action_space().actions {
+            if let Action::WaterbendTap { permanent, .. } = a {
+                assert!(!tapped.contains(permanent), "{permanent:?} offered twice");
+            }
+        }
+        let next = s
+            .action_space()
+            .actions
+            .iter()
+            .find_map(|a| match a {
+                Action::WaterbendTap { permanent, .. } => Some(*permanent),
+                _ => None,
+            })
+            .unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == next),
+        );
+        tapped.push(next);
+    }
+    if s.action_space().kind == ActionSpaceKind::PayOrNot {
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    }
+    settle(&mut s);
+    assert_eq!(tapped.len(), 2);
+    assert!(ogres.iter().all(|o| crate::support::inspect::tapped(&s, *o)));
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand_before + 1);
+}

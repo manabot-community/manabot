@@ -7962,7 +7962,11 @@ impl Game {
         // sources.
         let at_priority = self.pending_choice.is_none() && self.state.suspended_decision.is_none();
         let owes_no_sources = at_priority && cost.mana_value == 0 && ability.life_cost() == 0;
-        if !ability.announces_x() && !ability.waterbend && ability.costs.iter().all(held_by_model) {
+        if !ability.announces_x()
+            && !ability.waterbend
+            && !ability.tap_creatures_for_mana
+            && ability.costs.iter().all(held_by_model)
+        {
             // The offer already checked its tap, counters and crew.
             if owes_no_sources {
                 return true;
@@ -7999,7 +8003,7 @@ impl Game {
             };
             (owes_no_sources
                 && !ability.announces_x()
-                && !ability.waterbend
+                && !ability.waterbend && !ability.tap_creatures_for_mana
                 && x == 0
                 && !self.activation_priced_by_targets(player, &ability)
                 && ability
@@ -8066,7 +8070,7 @@ impl Game {
         if let Operation::Activation { ability, .. } = operation {
             let ability = ability.borrow();
             if ability.costs.is_empty()
-                && !ability.waterbend
+                && !ability.waterbend && !ability.tap_creatures_for_mana
                 && self.current_hand_mana(player).is_none()
             {
                 if let Some(answer) = PaymentProblem::fixed_mana_payable(self, player, pool, cost) {
