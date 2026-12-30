@@ -900,3 +900,30 @@ fn nicol_bolas_the_ravager_transformed_in_place_has_no_loyalty_and_dies() {
     s.advance_to_step(managym::flow::turn::StepKind::DeclareAttackers);
     assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
 }
+
+/// Resplendent Angel's end-step trigger needs five life gained this turn:
+/// lifelink from its own pump supplies exactly five.
+#[test]
+fn resplendent_angel_makes_an_angel_after_gaining_five_life() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        play::{activate, attack_with, resolve_everything},
+    };
+    for pump in [true, false] {
+        let mut s = five_color_unfunded_setup(&["Resplendent Angel"]);
+        let angel = s.force_permanent_on_battlefield(0, "Resplendent Angel");
+        clear_summoning_sickness(&mut s, angel);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, angel);
+        if pump {
+            s.set_player_mana_pool(0, "3WWW");
+            activate(&mut s, angel, 0);
+            resolve_everything(&mut s);
+        }
+        s.advance_to_active_step(0, StepKind::End);
+        resolve_everything(&mut s);
+        let tokens = s.battlefield_permanents_named(0, "Angel Token").len();
+        assert_eq!(tokens, usize::from(pump), "pump={pump}");
+        s.assert_life(0, if pump { 25 } else { 20 });
+    }
+}

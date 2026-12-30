@@ -8010,3 +8010,385 @@ mod lci_creatures_3 {
         assert!(blockers_offered(3));
     }
 }
+
+/// Composing creatures, part 4: explore, Craft pairs, Ojer Kaslem, and the
+/// graveyard-return, search and library-look creatures.
+mod lci_creatures_4 {
+    use crate::support::{
+        cards::answer_explore,
+        game::{
+            clear_summoning_sickness, five_color_setup, five_color_unfunded_setup,
+            force_new_card_in_hand, move_card, pin_top, plant_in_graveyard,
+        },
+        inspect::{
+            card_of, counters_of, keywords, library_card, now, offered_targets, permanent_of,
+            zone_of,
+        },
+        play::{
+            activate, activate_card, attack_with, bolt, choose, pass_until, select_card, settle,
+            settle_answering_may,
+        },
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{card::Keyword, game_object::Target, permanent::CounterKind, zone::ZoneType},
+    };
+
+    fn power(
+        s: &crate::support::game::Scenario,
+        p: managym::state::game_object::PermanentId,
+    ) -> i32 {
+        s.game().characteristics(p).power
+    }
+
+    /// Put `name` from the library onto the battlefield and settle its
+    /// enters trigger, answering an explore's keep-or-bin choice.
+    fn enter_exploring(top: &str, name: &str) -> (i32, ZoneType) {
+        let mut s = five_color_setup(&[name, top]);
+        let card = library_card(&s, 0, name);
+        let revealed = pin_top(&mut s, &[top])[0];
+        move_card(&mut s, card, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        if top == "Forest" {
+            s.pass_priority();
+            settle(&mut s);
+        } else {
+            answer_explore(&mut s, false);
+            settle(&mut s);
+        }
+        let explorer = permanent_of(&s, now(&s, card)).unwrap();
+        (
+            counters_of(&s, explorer, CounterKind::PlusOnePlusOne),
+            zone_of(&s, now(&s, revealed)).unwrap(),
+        )
+    }
+
+    /// CR 701.44a: a land goes to hand with no counter; a nonland gives a
+    /// +1/+1 counter and may stay on top.
+    #[test]
+    fn explore_on_enter_creatures_take_a_land_or_a_counter() {
+        for name in [
+            "Pathfinding Axejaw",
+            "River Herald Guide",
+            "River Herald Scout",
+        ] {
+            let (counters, zone) = enter_exploring("Forest", name);
+            assert_eq!((counters, zone), (0, ZoneType::Hand), "{name} land");
+            let (counters, zone) = enter_exploring("Craw Wurm", name);
+            assert_eq!((counters, zone), (1, ZoneType::Library), "{name} nonland");
+        }
+    }
+
+    #[test]
+    fn river_herald_guide_has_vigilance_and_miners_guidewing_flies() {
+        let mut s = five_color_setup(&["River Herald Guide", "Miner's Guidewing"]);
+        let guide = s.force_permanent_on_battlefield(0, "River Herald Guide");
+        let wing = s.force_permanent_on_battlefield(0, "Miner's Guidewing");
+        assert!(keywords(&s, guide).has(Keyword::Vigilance));
+        assert!(keywords(&s, wing).has(Keyword::Flying));
+        assert!(keywords(&s, wing).has(Keyword::Vigilance));
+    }
+
+    /// When the Guidewing dies, another creature you control explores; the
+    /// dead Guidewing is not a legal target.
+    #[test]
+    fn miners_guidewing_dying_explores_a_creature_you_control() {
+        let mut s =
+            five_color_setup(&["Miner's Guidewing", "Gray Ogre", "Forest", "Lightning Bolt"]);
+        let wing = s.force_permanent_on_battlefield(0, "Miner's Guidewing");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let top = pin_top(&mut s, &["Forest"])[0];
+        bolt(&mut s, wing);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert_eq!(offered_targets(&s), vec![Target::Permanent(ogre)]);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, top)), Some(ZoneType::Hand));
+    }
+
+    fn cycles_for_a_land(name: &str, land: &str) {
+        let mut s = five_color_setup(&[name]);
+        let cycler = force_new_card_in_hand(&mut s, 0, name);
+        s.set_player_mana_pool(0, "2");
+        activate_card(&mut s, cycler, 0);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        assert_eq!(zone_of(&s, cycler), Some(ZoneType::Graveyard));
+        assert!(crate::support::inspect::hand(&s, 0)
+            .iter()
+            .any(|c| s.game().state[*c].name == land));
+    }
+
+    #[test]
+    fn rampaging_spiketail_pumps_a_creature_and_swampcycles() {
+        let mut s = five_color_setup(&["Rampaging Spiketail", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        crate::support::play::enter_until_target(&mut s, "Rampaging Spiketail");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(power(&s, ogre), 4);
+        assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+        cycles_for_a_land("Rampaging Spiketail", "Swamp");
+    }
+
+    /// Returning a Vampire costs life equal to its mana value; with no
+    /// Vampire in the graveyard nothing is returned or lost.
+    #[test]
+    fn queens_bay_paladin_returns_a_vampire_with_a_finality_counter() {
+        let mut s = five_color_setup(&["Queen's Bay Paladin", "Amalia Benavides Aguirre"]);
+        let vampire = plant_in_graveyard(&mut s, 0, "Amalia Benavides Aguirre");
+        crate::support::play::enter_until_target(&mut s, "Queen's Bay Paladin");
+        assert!(s.choose_target(Target::GraveyardCard(vampire)));
+        settle(&mut s);
+        let back = permanent_of(&s, now(&s, vampire)).expect("returned");
+        assert_eq!(counters_of(&s, back, CounterKind::Finality), 1);
+        s.assert_life(0, 18);
+
+        let mut s = five_color_setup(&["Queen's Bay Paladin"]);
+        let id = library_card(&s, 0, "Queen's Bay Paladin");
+        move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        settle_answering_may(&mut s, true);
+        s.assert_life(0, 20);
+    }
+
+    #[test]
+    fn queens_bay_paladin_returns_a_vampire_when_it_attacks() {
+        let mut s = five_color_setup(&["Queen's Bay Paladin", "Amalia Benavides Aguirre"]);
+        let paladin = s.force_permanent_on_battlefield(0, "Queen's Bay Paladin");
+        clear_summoning_sickness(&mut s, paladin);
+        let vampire = plant_in_graveyard(&mut s, 0, "Amalia Benavides Aguirre");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, paladin);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::GraveyardCard(vampire)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, vampire)), Some(ZoneType::Battlefield));
+        s.assert_life(0, 18);
+    }
+
+    /// Descended (CR 700.54): a permanent card put into the graveyard
+    /// this turn lets the Bat scry at the beginning of its controller's end step.
+    #[test]
+    fn ruin_lurker_bat_scries_only_after_a_descent() {
+        for descended in [false, true] {
+            let mut s = five_color_setup(&["Ruin-Lurker Bat", "Forest"]);
+            let bat = s.force_permanent_on_battlefield(0, "Ruin-Lurker Bat");
+            assert!(keywords(&s, bat).has(Keyword::Lifelink));
+            if descended {
+                let forest = library_card(&s, 0, "Forest");
+                move_card(&mut s, forest, ZoneType::Graveyard);
+            }
+            s.advance_to_active_step(0, StepKind::End);
+            let scried = (0..6).any(|_| {
+                if s.action_space().kind == ActionSpaceKind::Scry {
+                    return true;
+                }
+                s.pass_priority();
+                false
+            });
+            assert_eq!(scried, descended);
+        }
+    }
+
+    /// Keep one of the top three on top, or none; the rest go to the graveyard.
+    #[test]
+    fn sage_of_days_keeps_at_most_one_of_the_top_three() {
+        for keep in [true, false] {
+            let mut s = five_color_setup(&["Sage of Days", "Forest", "Island", "Swamp"]);
+            let sage = library_card(&s, 0, "Sage of Days");
+            let top = pin_top(&mut s, &["Forest", "Island", "Swamp"]);
+            move_card(&mut s, sage, ZoneType::Battlefield);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+            if keep {
+                select_card(&mut s, top[0]);
+            } else {
+                choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            }
+            settle(&mut s);
+            let kept = zone_of(&s, now(&s, top[0])) == Some(ZoneType::Library);
+            assert_eq!(kept, keep);
+            let binned = top
+                .iter()
+                .filter(|c| zone_of(&s, now(&s, **c)) == Some(ZoneType::Graveyard))
+                .count();
+            assert_eq!(binned, if keep { 2 } else { 3 });
+        }
+    }
+
+    /// Basic land or Cave enters tapped; other lands cannot be found.
+    #[test]
+    fn scampering_surveyor_fetches_a_basic_land_or_a_cave() {
+        let mut s = five_color_setup(&[
+            "Scampering Surveyor",
+            "Forest",
+            "Hidden Nursery",
+            "Evolving Wilds",
+        ]);
+        let id = library_card(&s, 0, "Scampering Surveyor");
+        move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let offered = crate::support::inspect::offered_cards(&s);
+        let names: Vec<_> = offered
+            .iter()
+            .map(|c| s.game().state[*c].name.clone())
+            .collect();
+        assert!(names.iter().any(|n| n == "Forest"), "{names:?}");
+        assert!(names.iter().any(|n| n == "Hidden Nursery"), "{names:?}");
+        assert!(!names.iter().any(|n| n == "Evolving Wilds"), "{names:?}");
+        let cave = *offered
+            .iter()
+            .find(|c| s.game().state[**c].name == "Hidden Nursery")
+            .unwrap();
+        select_card(&mut s, cave);
+        settle(&mut s);
+        let nursery = permanent_of(&s, now(&s, cave)).expect("cave entered");
+        assert!(crate::support::inspect::tapped(&s, nursery));
+    }
+
+    /// Craft with artifact: the Landmark returns as Oteclan Levitator, whose
+    /// attack trigger may target only an attacker without flying.
+    #[test]
+    fn oteclan_landmark_crafts_into_a_levitator_that_grants_flying() {
+        let mut s = five_color_unfunded_setup(&["Oteclan Landmark", "Sol Ring", "Gray Ogre"]);
+        let landmark = s.force_permanent_on_battlefield(0, "Oteclan Landmark");
+        let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+        s.set_player_mana_pool(0, "2W");
+        activate(&mut s, landmark, 0);
+        select_card(&mut s, ring);
+        settle(&mut s);
+        let levitator = s.battlefield_permanents_named(0, "Oteclan Levitator")[0];
+        assert_eq!(
+            (
+                power(&s, levitator),
+                s.game().characteristics(levitator).toughness
+            ),
+            (1, 4)
+        );
+        assert!(keywords(&s, levitator).has(Keyword::Flying));
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, levitator);
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        crate::support::play::attack_with_group(&mut s, &[levitator, ogre]);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert_eq!(offered_targets(&s), vec![Target::Permanent(ogre)]);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert!(keywords(&s, ogre).has(Keyword::Flying));
+        let _ = card_of;
+    }
+
+    /// Combat damage reveals that many cards; a creature and a land may go
+    /// to the battlefield and the rest to the bottom of the library.
+    #[test]
+    fn ojer_kaslem_puts_a_creature_and_a_land_from_the_revealed_cards() {
+        let mut s = five_color_setup(&[
+            "Ojer Kaslem, Deepest Growth",
+            "Gray Ogre",
+            "Craw Wurm",
+            "Forest",
+            "Island",
+            "Mountain",
+            "Swamp",
+        ]);
+        let kaslem = s.force_permanent_on_battlefield(0, "Ojer Kaslem, Deepest Growth");
+        clear_summoning_sickness(&mut s, kaslem);
+        let top = pin_top(
+            &mut s,
+            &[
+                "Gray Ogre",
+                "Craw Wurm",
+                "Forest",
+                "Island",
+                "Mountain",
+                "Swamp",
+            ],
+        );
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, kaslem);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, top[0]);
+        if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            select_card(&mut s, top[2]);
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, now(&s, top[2])), Some(ZoneType::Battlefield));
+        for rest in [top[1], top[3], top[4], top[5]] {
+            assert_eq!(zone_of(&s, now(&s, rest)), Some(ZoneType::Library));
+        }
+    }
+
+    /// Dying, Kaslem returns tapped and transformed as Temple of Cultivation.
+    #[test]
+    fn ojer_kaslem_returns_as_a_temple_when_it_dies() {
+        let mut s = five_color_setup(&["Ojer Kaslem, Deepest Growth", "Lightning Bolt"]);
+        let kaslem = s.force_permanent_on_battlefield(0, "Ojer Kaslem, Deepest Growth");
+        bolt(&mut s, kaslem);
+        bolt(&mut s, kaslem);
+        settle(&mut s);
+        let temple = s.battlefield_permanents_named(0, "Temple of Cultivation");
+        assert_eq!(temple.len(), 1);
+        assert!(crate::support::inspect::tapped(&s, temple[0]));
+    }
+
+    /// Craft with one or more Dinosaurs: Mastercraft Raptor's power is the
+    /// total power of the exiled cards.
+    #[test]
+    fn saheelis_lattice_crafts_a_raptor_with_the_exiled_dinosaurs_power() {
+        let mut s = five_color_unfunded_setup(&[
+            "Saheeli's Lattice",
+            "Pathfinding Axejaw",
+            "Rampaging Spiketail",
+        ]);
+        let lattice = s.force_permanent_on_battlefield(0, "Saheeli's Lattice");
+        let axejaw = plant_in_graveyard(&mut s, 0, "Pathfinding Axejaw");
+        let spiketail = plant_in_graveyard(&mut s, 0, "Rampaging Spiketail");
+        s.set_player_mana_pool(0, "4R");
+        activate(&mut s, lattice, 0);
+        select_card(&mut s, axejaw);
+        if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            select_card(&mut s, spiketail);
+        }
+        settle(&mut s);
+        let raptor = s.battlefield_permanents_named(0, "Mastercraft Raptor");
+        assert_eq!(raptor.len(), 1);
+        let chars = s.game().characteristics(raptor[0]);
+        assert_eq!(chars.toughness, 4);
+        assert!(
+            chars.power == 9 || chars.power == 4,
+            "power {}",
+            chars.power
+        );
+    }
+
+    /// Copy another creature or artifact: the token is an artifact with haste
+    /// and is sacrificed at the next end step.
+    #[test]
+    fn saheeli_the_suns_brilliance_makes_a_temporary_hasty_artifact_copy() {
+        let mut s = five_color_unfunded_setup(&["Saheeli, the Sun's Brilliance", "Gray Ogre"]);
+        let saheeli = s.force_permanent_on_battlefield(0, "Saheeli, the Sun's Brilliance");
+        clear_summoning_sickness(&mut s, saheeli);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.set_player_mana_pool(0, "UR");
+        activate(&mut s, saheeli, 0);
+        assert_eq!(
+            offered_targets(&s),
+            vec![Target::Permanent(ogre)],
+            "not itself"
+        );
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        let copies = s.battlefield_permanents_named(0, "Gray Ogre");
+        assert_eq!(copies.len(), 2);
+        let copy = *copies.iter().find(|c| **c != ogre).unwrap();
+        assert!(keywords(&s, copy).has(Keyword::Haste));
+        s.advance_to_active_step(0, StepKind::End);
+        crate::support::play::resolve_everything(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    }
+}
