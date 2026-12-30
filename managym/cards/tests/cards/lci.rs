@@ -4261,6 +4261,39 @@ fn bloodthorn_flail_equips_by_paying_three_or_discarding() {
     assert_eq!(crate::support::inspect::hand(&s, 0).len(), 0);
 }
 
+/// CR 601.2f, 702.6a: an equip cost reduction lowers the mana branch of
+/// "Pay {3} or discard a card" ({3} - {2} = {1}): one of three lands is spent.
+#[test]
+fn bloodthorn_flail_mana_branch_takes_equip_cost_reductions() {
+    use crate::support::play::{activate, enter_and_settle, settle};
+    let mut s = crate::support::game::five_color_unfunded_setup(&[
+        "Bloodthorn Flail",
+        "Dwarven Mauler",
+        "Plains",
+    ]);
+    let mauler = s.force_permanent_on_battlefield(0, "Dwarven Mauler");
+    let lands: Vec<_> = (0..3)
+        .map(|_| {
+            let land = s.force_permanent_on_battlefield(0, "Plains");
+            crate::support::game::clear_summoning_sickness(&mut s, land);
+            land
+        })
+        .collect();
+    let flail = enter_and_settle(&mut s, "Bloodthorn Flail");
+    let flail = permanent_of(&s, flail).unwrap();
+    let before = s.game().characteristics(mauler).pt();
+    activate(&mut s, flail, 0);
+    assert!(s.choose_target(Target::Permanent(mauler)));
+    crate::support::play::choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(mauler).pt().0, before.0 + 2);
+    let untapped = lands
+        .iter()
+        .filter(|land| !s.game().state.permanents[**land].as_ref().unwrap().tapped)
+        .count();
+    assert_eq!(untapped, 2, "the reduced branch costs {{1}}");
+}
+
 /// CR 601.2h, 106.3: Bat Colony makes a Bat for each mana a Cave produced to
 /// cast it, however the rest of the cost was paid.
 #[test]

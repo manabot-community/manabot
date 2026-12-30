@@ -771,7 +771,6 @@
     "text_box": "Whenever this artifact or another artifact you control enters, up to one target creature you control gets +1/+0 and gains haste until end of turn. Then transform this artifact if you control four or more artifacts.",
     "back_face": {
       "name": "Geode Grotto",
-      "color_override": ["Red"],
       "types": ["Land"],
       "subtypes": ["Cave"],
       "activated_abilities": [

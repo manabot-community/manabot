@@ -3968,6 +3968,23 @@ impl Game {
                             after_mana.push(component)
                         }
                         component if component.chosen_after_mana() => after_mana.push(component),
+                        // CR 601.2f, 702.6a: an alternative that pays mana is
+                        // priced like the ability's own mana cost.
+                        CostComponent::AnyOf(mut branches) => {
+                            let source_object = self.payment_source_object(operation);
+                            for part in branches.iter_mut().flatten() {
+                                if let CostComponent::Mana { cost, .. } = part {
+                                    *cost = self.price_activation_targets(
+                                        player,
+                                        source_object,
+                                        ability,
+                                        targets.iter().copied(),
+                                        cost.clone(),
+                                    );
+                                }
+                            }
+                            owed.push(CostComponent::AnyOf(branches));
+                        }
                         component => owed.push(component),
                     }
                 }
