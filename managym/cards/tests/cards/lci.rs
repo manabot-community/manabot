@@ -5052,6 +5052,55 @@ mod the_enigma_jewel {
         );
     }
 
+    /// Ruling 2023-11-10: an inherited ability that names its source card
+    /// refers to Locus of Enlightenment instead. The Calendar's "double the
+    /// number of time counters on it" doubles Locus's counters, once for the
+    /// ability and once for its copy.
+    #[test]
+    fn an_inherited_ability_that_names_its_card_refers_to_locus() {
+        use crate::support::{game::set_counters, inspect::counters_of};
+        use managym::state::permanent::CounterKind;
+        let mut s = five_color_setup(&[
+            "The Enigma Jewel",
+            "The Millennium Calendar",
+            "Llanowar Elves",
+            "Island",
+        ]);
+        let jewel = s.force_permanent_on_battlefield(0, "The Enigma Jewel");
+        s.force_permanent_on_battlefield(0, "The Millennium Calendar");
+        for _ in 0..3 {
+            s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        }
+        force_lands(&mut s, 0, "Island", 9);
+        s.advance_to_active_step(0, StepKind::Main);
+        craft(&mut s, jewel);
+        let locus = locus(&s).expect("returned");
+        set_counters(&mut s, locus, CounterKind::Time, 1);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let indices: Vec<usize> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::ActivateAbility {
+                    permanent,
+                    ability_index,
+                    ..
+                } if *permanent == locus => Some(*ability_index),
+                _ => None,
+            })
+            .collect();
+        let mut best = 0;
+        for index in indices {
+            let mut fork = s.clone();
+            activate(&mut fork, locus, index);
+            pay_rest(&mut fork);
+            settle(&mut fork);
+            best = best.max(counters_of(&fork, locus, CounterKind::Time));
+        }
+        assert_eq!(best, 4, "doubled by the ability and again by its copy");
+    }
+
     /// Ruling 2023-11-10: Craft is an activated ability, so mana from the
     /// Jewel's own "spend only to activate abilities" ability may pay for it.
     #[test]
