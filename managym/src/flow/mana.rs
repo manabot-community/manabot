@@ -2156,6 +2156,71 @@ struct CachedPayment {
     path: Option<Vec<PaymentStep>>,
 }
 
+impl CachedPayment {
+    /// A sacrifice reservation can leave a different source inert each time.
+    /// For a plain mana bill with no chosen costs, search sees only the ordered
+    /// remaining taps and abilities. Preserve that order even when the first
+    /// witness activates more sources than the bill needs.
+    fn path_for(&self, sources: &Arc<Vec<ManaSource>>) -> Option<Option<Vec<PaymentStep>>> {
+        if Arc::ptr_eq(&self.sources, sources) || self.sources == *sources {
+            return Some(self.path.clone());
+        }
+        if self.sources.len() != sources.len()
+            || !matches!(
+                self.obligations.as_slice(),
+                [Obligation::Pay {
+                    taps: Taps::None,
+                    ..
+                }]
+            )
+            || !sources.iter().any(|s| s.owed)
+        {
+            return None;
+        }
+
+        fn active(sources: &[ManaSource]) -> impl Iterator<Item = &ManaSource> {
+            sources
+                .iter()
+                .filter(|s| !s.owed || s.fixed.is_some() || !s.abilities.is_empty())
+        }
+        let mut ids = FastHashMap::default();
+        let mut current = active(sources);
+        for old in active(&self.sources) {
+            let new = current.next()?;
+            if old.untapped != new.untapped
+                || old.waterbend != new.waterbend
+                || old.keyword != new.keyword
+                || old.convoke_colors != new.convoke_colors
+                || old.owed != new.owed
+                || old.fixed != new.fixed
+                || old.abilities != new.abilities
+                || old.abilities.iter().any(|a| a.chosen.is_some())
+            {
+                return None;
+            }
+            if old.permanent != new.permanent {
+                ids.insert(old.permanent, new.permanent);
+            }
+        }
+        if current.next().is_some() {
+            return None;
+        }
+        let mut path = self.path.clone();
+        for step in path.iter_mut().flatten() {
+            match step {
+                PaymentStep::Activate(id, _) | PaymentStep::Fixed(id) => {
+                    if let Some(&replacement) = ids.get(id) {
+                        *id = replacement;
+                    }
+                }
+                PaymentStep::Spend | PaymentStep::Output(_) | PaymentStep::PayLife(_) => {}
+                _ => return None,
+            }
+        }
+        Some(path)
+    }
+}
+
 #[derive(Clone)]
 pub(super) struct PaymentModel<'a> {
     scan: Option<&'a ScannedSources>,
@@ -3501,15 +3566,14 @@ impl PaymentModel<'_> {
             .entries
             .iter()
             .rev()
-            .find(|entry| {
+            .filter(|entry| {
                 entry.life == self.life
                     && entry.life_colors == self.life_colors
                     && entry.policy == policy
                     && entry.pool == pool
                     && entry.obligations == obligations
-                    && (Arc::ptr_eq(&entry.sources, &self.sources) || entry.sources == self.sources)
             })
-            .map(|entry| entry.path.clone());
+            .find_map(|entry| entry.path_for(&self.sources));
         #[cfg(feature = "benchmark")]
         crate::benchmark_payments::cache(cached.is_some());
         if let Some(path) = cached {
