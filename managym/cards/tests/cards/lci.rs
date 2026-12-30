@@ -8224,6 +8224,46 @@ mod craft_artifacts_and_adventure {
         assert_eq!(s.game().state.players[0].life, before + 4);
     }
 
+    /// Ruling 8652a90047e7: Mirrorform makes Jade Seedstones a copy of the
+    /// opponent's The Enigma Jewel, whose craft takes four materials. The
+    /// copy effect ends as it leaves; Jadeheart Attendant returns and gains
+    /// life equal to all four materials' total mana value.
+    #[test]
+    fn jade_seedstones_copying_a_four_material_craft_counts_every_exiled_card() {
+        use crate::support::play::{cast_card, pay_rest};
+        let mut s = five_color_unfunded_setup(&[
+            "Jade Seedstones",
+            "The Enigma Jewel",
+            "Mirrorform",
+            "Llanowar Elves",
+        ]);
+        let stones = s.force_permanent_on_battlefield(0, "Jade Seedstones");
+        let jewel = s.force_permanent_on_battlefield(1, "The Enigma Jewel");
+        let mirror = move_to_hand(&mut s, "Mirrorform");
+        let materials: Vec<_> = (0..4)
+            .map(|_| plant_in_graveyard(&mut s, 0, "Llanowar Elves"))
+            .collect();
+        s.set_player_mana_pool(0, "4UU");
+        cast_card(&mut s, mirror);
+        assert!(s.choose_target(Target::Permanent(jewel)));
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(stones).name, "The Enigma Jewel");
+        let before = s.game().state.players[0].life;
+        s.set_player_mana_pool(0, "8U");
+        activate(&mut s, stones, 1);
+        for &material in &materials {
+            select_card(&mut s, material);
+        }
+        pay_rest(&mut s);
+        settle(&mut s);
+        for material in materials {
+            assert_eq!(zone_of(&s, now(&s, material)), Some(ZoneType::Exile));
+        }
+        let attendant = s.battlefield_permanents_named(0, "Jadeheart Attendant");
+        assert_eq!(attendant.len(), 1, "the copy effect ended with the craft");
+        assert_eq!(s.game().state.players[0].life, before + 4);
+    }
+
     /// ETB: you may put a land from the top six onto the battlefield tapped;
     /// the rest go to the bottom.
     #[test]
@@ -8545,6 +8585,39 @@ mod explore_and_dinosaurs {
         assert_eq!(s.game().characteristics(echo).name, "Deepfathom Echo");
     }
 
+    /// Rulings e94551fe4e5e, d94fd71b7451: as a copy it has only the donor's
+    /// abilities, so Echo's own explore trigger is gone; the donor's tapped
+    /// status and +1/+1 counters are not copied.
+    #[test]
+    fn deepfathom_echo_as_a_copy_loses_its_trigger_and_ignores_the_donors_state() {
+        use crate::support::game::set_counters;
+        use managym::state::permanent::CounterKind;
+        let mut s = five_color_setup(&["Deepfathom Echo", "Gray Ogre", "Craw Wurm"]);
+        let echo = s.force_permanent_on_battlefield(0, "Deepfathom Echo");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+        s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+        assert!(!s
+            .game()
+            .characteristics(echo)
+            .triggered_abilities
+            .is_empty());
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        pin_top(&mut s, &["Craw Wurm"]);
+        answer_explore(&mut s, false);
+        let ogre_card = permanent_card(&s, ogre);
+        select_card(&mut s, ogre_card);
+        settle(&mut s);
+        let copy = s.game().characteristics(echo);
+        assert_eq!(copy.name, "Gray Ogre");
+        assert!(copy.triggered_abilities.is_empty(), "own trigger is gone");
+        assert!(!tapped(&s, echo), "the donor's tapped status isn't copied");
+        assert_eq!(counters(&s, echo), 1, "only its own explore counter");
+        assert_eq!((copy.power, copy.toughness), (3, 3));
+        assert_eq!(counters(&s, ogre), 2);
+    }
+
     /// Ruling 38d33becdc74: copying a creature that is itself a copy yields
     /// what that creature copied. Two Echoes trigger together; the second
     /// copies the first after it became a Gray Ogre.
@@ -8719,6 +8792,49 @@ mod reflexive_and_tap_costs {
         );
     }
 
+    /// Rulings 659a37b85e4c, eabd5ed80969 timing: the reflexive trigger goes
+    /// on the stack after the payment and its targets are chosen then, with
+    /// the second target distinct from the first; the opponent can respond
+    /// while it is on the stack, before any damage.
+    #[test]
+    fn itzquinth_chooses_distinct_targets_as_the_reflexive_trigger_goes_on_the_stack() {
+        let mut s = five_color_setup(&["Itzquinth, Firstborn of Gishath", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.set_player_mana_pool(0, "2");
+        enter(&mut s, "Itzquinth, Firstborn of Gishath");
+        let mut steps = 0;
+        while s.action_space().kind != ActionSpaceKind::ChooseTarget {
+            match s.action_space().kind {
+                ActionSpaceKind::PayOrNot => {
+                    choose(&mut s, |a| matches!(a, Action::PayCost { .. }))
+                }
+                _ => s.step_action(0),
+            }
+            steps += 1;
+            assert!(steps < 30, "targets are chosen once the cost is paid");
+        }
+        assert_eq!(s.game().state.players[1].life, 20);
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+        let itzquinth = s.battlefield_permanents_named(0, "Itzquinth, Firstborn of Gishath")[0];
+        // First target: a Dinosaur you control (only Itzquinth).
+        assert_eq!(
+            crate::support::inspect::offered_targets(&s),
+            vec![Target::Permanent(itzquinth)]
+        );
+        assert!(s.choose_target(Target::Permanent(itzquinth)));
+        // Second target: another creature, never the first target.
+        let offered = crate::support::inspect::offered_targets(&s);
+        assert_eq!(offered, vec![Target::Permanent(ogre)], "{offered:?}");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(
+            !s.game().state.stack_objects.is_empty(),
+            "the reflexive trigger waits on the stack"
+        );
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    }
+
     #[test]
     fn itzquinth_declining_the_payment_deals_no_damage() {
         let mut s = five_color_setup(&["Itzquinth, Firstborn of Gishath", "Gray Ogre"]);
@@ -8763,6 +8879,47 @@ mod reflexive_and_tap_costs {
                 + s.battlefield_permanents_named(0, "Runeclaw Bear").len(),
             1,
             "exactly one creature was sacrificed"
+        );
+    }
+
+    /// Ruling eabd5ed80969: the sacrifice is a cost of the reflexive
+    /// ability, never Glorifier itself; its up-to-two targets are chosen as
+    /// the reflexive trigger goes on the stack, after the sacrifice, so the
+    /// sacrificed creature is not a legal target.
+    #[test]
+    fn glorifier_of_suffering_excludes_itself_and_targets_after_the_sacrifice() {
+        let mut s = five_color_setup(&["Glorifier of Suffering", "Gray Ogre", "Runeclaw Bear"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+        enter(&mut s, "Glorifier of Suffering");
+        let glorifier = s.battlefield_permanents_named(0, "Glorifier of Suffering")[0];
+        let glorifier_card = crate::support::inspect::card_of(&s, glorifier);
+        let mut saw_sacrifice_choice = false;
+        while s.action_space().kind != ActionSpaceKind::ChooseTarget {
+            let cards = crate::support::inspect::offered_cards(&s);
+            if !cards.is_empty() {
+                saw_sacrifice_choice = true;
+                assert!(!cards.contains(&glorifier_card), "another creature only");
+            }
+            match s.action_space().kind {
+                ActionSpaceKind::PayOrNot => {
+                    choose(&mut s, |a| matches!(a, Action::PayCost { .. }))
+                }
+                _ => s.step_action(0),
+            }
+        }
+        assert!(saw_sacrifice_choice);
+        let _ = (ogre, bear);
+        let offered = crate::support::inspect::offered_targets(&s);
+        assert!(
+            !offered.is_empty() && offered.len() <= 3,
+            "survivors only: {offered:?}"
+        );
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Gray Ogre").len()
+                + s.battlefield_permanents_named(0, "Runeclaw Bear").len(),
+            1,
+            "the sacrifice came first"
         );
     }
 
