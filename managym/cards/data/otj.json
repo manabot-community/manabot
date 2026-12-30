@@ -6209,7 +6209,6 @@
                 "select": "Each",
                 "clause": {
                   "zones": ["Battlefield"],
-                  "whose": {"controlled_by": "You"},
                   "card_type": "Creature",
                   "saddled_source_this_turn": true
                 }
@@ -6220,8 +6219,7 @@
                   "select": "Each",
                   "clause": {
                     "zones": ["Battlefield"],
-                    "whose": {"controlled_by": "You"},
-                    "card_type": "Creature",
+                      "card_type": "Creature",
                     "saddled_source_this_turn": true
                   }
                 }

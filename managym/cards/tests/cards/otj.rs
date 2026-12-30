@@ -11181,6 +11181,62 @@ fn rambling_possum_returns_its_saddlers_when_it_attacks_saddled() {
     }
 }
 
+/// Rambling Possum offers every creature that saddled it this turn (CR 702.171c), any number of them.
+#[test]
+fn rambling_possum_returns_any_number_of_two_saddlers() {
+    use crate::support::play::{pass_until, resolve_everything, select_cost_cards};
+    for returned in [0usize, 1, 2] {
+        let mut s = five_color_setup(&["Rambling Possum", "Hill Giant", "Hill Giant"]);
+        let possum = s.force_permanent_on_battlefield(0, "Rambling Possum");
+        clear_summoning_sickness(&mut s, possum);
+        let mut saddlers = Vec::new();
+        let mut giants = Vec::new();
+        for _ in 0..2 {
+            let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+            clear_summoning_sickness(&mut s, giant);
+            saddlers.push(card_of(&s, giant));
+            giants.push(giant);
+        }
+        for giant in &giants {
+            activate(&mut s, possum, 0);
+            let object = s.game().permanent_object(*giant).expect("giant object");
+            select_card(&mut s, object);
+            eprintln!("DBG pay {:?}", s.action_space());
+            if let Some(pay) = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::PayCost { .. }))
+            {
+                s.step_action(pay);
+            }
+            crate::support::play::resolve_top(&mut s);
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, possum);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        for saddler in saddlers.iter().take(returned) {
+            select_card(&mut s, *saddler);
+        }
+        eprintln!("DBG sel {:?}", s.action_space());
+        if returned < 2 {
+            let stop = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| !matches!(a, Action::SelectCard { .. }))
+                .expect("a way to stop selecting");
+            s.step_action(stop);
+        }
+        resolve_everything(&mut s);
+        let in_hand = saddlers
+            .iter()
+            .filter(|c| zone_of(&s, now(&s, **c)) == Some(ZoneType::Hand))
+            .count();
+        assert_eq!(in_hand, returned);
+    }
+}
+
 /// Servant of the Stinger may sacrifice itself after combat damage to a player only once a crime was committed.
 #[test]
 fn servant_of_the_stinger_tutors_after_a_crime_and_combat_damage() {
