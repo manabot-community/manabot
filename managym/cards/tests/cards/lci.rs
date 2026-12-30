@@ -3870,7 +3870,9 @@ mod caves_and_discover {
         assert_eq!(s.game().state.players[0].mana_pool.mana[3], 2);
         for card in [ogre, giant] {
             let card = now(&s, card);
-            assert!(crate::support::play::castable_with_pool(&mut s, "4RR", card));
+            assert!(crate::support::play::castable_with_pool(
+                &mut s, "4RR", card
+            ));
         }
     }
 
