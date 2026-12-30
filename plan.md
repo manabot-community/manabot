@@ -245,7 +245,7 @@ All 33 assigned Oracle IDs map 1-to-1 to `.lf/scratch/batch.tsv`.
 
 ### Slice 3 — `slice-3-permanent-types-graveyard-cast-batch-death` (3 cards + 3 local primitives)
 
-**Pass 3 progress (commit below):** primitive 1 `ObjectProperty::PermanentTypes` (+ `PropertyValue::permanent_types`) and primitive 2's trigger half (`member_remembered` binds `death.departed` for `DeathBatch` members) are in; compile-checked only. Still to do: `token.fungus_dinosaur_0_0_g`, primitive 3 (`granted_play_statics` slots at statics.rs, stack-spell `AddSubtypes`), the 3 cards in lci.json, tests. Oracle text for The Core must be checked against lci.jsonl/Scryfall, not memory.
+**Passes 3–4 done:** `PermanentTypes`, DeathBatch departed-LKI binding, `token.fungus_dinosaur_0_0_g`, per-grant play-permission slots (statics.rs, 255 counting down per (player, source)), 3 cards in lci.json, 3 witnesses in lci.rs `graveyard_doors_and_nexus` (pass). Open: stack-spell `AddSubtypes` (spell is a Vampire only on the battlefield, not on the stack; no Edgar Markov-style cast-trigger witness yet), The Core mana test, Journal front-face tests, Skullspore cost-reduction/doubling tests, rulings witnesses → fold into slice 5.
 
 - **Primitives** (Shared mechanisms #1, #2, #3):
   1. `ObjectProperty::PermanentTypes` (`managym/state/src/ability.rs`, `managym/src/flow/resolution.rs`, `ability_description.rs`, `observability.rs`).
