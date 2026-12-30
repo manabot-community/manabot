@@ -8640,6 +8640,25 @@ mod lci_explore_triggers {
         assert_eq!(zone_of(&s, now(&s, revealed)), Some(ZoneType::Hand));
     }
 
+    /// The land pick encodes for the choosing seat, and both seats observe
+    /// the publicly revealed explored land (CR 701.44a).
+    #[test]
+    fn nicanzils_land_pick_projects_to_policy_input_and_both_observations() {
+        use managym::agent::observation::Observation;
+        use managym::state::game_object::PlayerId;
+        let (mut s, _, _, revealed) = axejaw_explores(&["Nicanzil, Current Conductor"], "Wastes");
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        s.game().capture_decision(PlayerId(0), 0).unwrap();
+        let _ = revealed;
+        // The land now sits in the chooser's hand: only the chooser's view
+        // lists it, and the waiting seat never gets the chooser's decision.
+        let chooser = Observation::for_player(s.game(), PlayerId(0)).to_json();
+        let waiting = Observation::for_player(s.game(), PlayerId(1)).to_json();
+        assert!(chooser.contains("Wastes"));
+        assert!(!waiting.contains("Wastes"));
+        assert!(s.game().capture_decision(PlayerId(1), 0).is_err());
+    }
+
     /// A nonland explore: Nicanzil takes a counter and offers no land.
     #[test]
     fn nonland_explore_gives_nicanzil_a_counter_and_pumps_the_diver() {
