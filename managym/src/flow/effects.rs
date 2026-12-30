@@ -137,6 +137,16 @@ impl Game {
                     _ => false,
                 })
                 .collect(),
+            // CR 611.2b: and for a permanent that isn't tapped.
+            EffectDuration::WhileAffectedTapped => affected
+                .into_iter()
+                .filter(|affected| match *affected {
+                    Affected::Object(object) => {
+                        present_permanent(object).is_some_and(|permanent| permanent.tapped)
+                    }
+                    _ => false,
+                })
+                .collect(),
             // CR 611.2b: likewise for a designation.
             EffectDuration::WhileAffectedHasDesignation(designation) => affected
                 .into_iter()
@@ -1064,7 +1074,7 @@ impl Game {
             | EffectDuration::WhileSourceTapped => {
                 effect.source_object.is_some_and(|id| objects.contains(&id))
             }
-            EffectDuration::WhileAffectedHasCounter(_) => {
+            EffectDuration::WhileAffectedHasCounter(_) | EffectDuration::WhileAffectedTapped => {
                 matches!(effect.affected, Affected::Object(id) if objects.contains(&id))
             }
             _ => false,

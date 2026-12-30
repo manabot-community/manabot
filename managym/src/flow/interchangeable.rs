@@ -1229,6 +1229,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
                 amount: _,
                 combat: _,
                 only_target: _,
+                excess: _,
             } => {
                 self.mark_opt_object(*source);
                 match target {
@@ -1365,7 +1366,8 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             GameEvent::PermanentDealtDamage {
                 object,
                 amount: _,
-                combat: _,
+                batch: _,
+                index: _,
             } => self.mark_object(*object),
             GameEvent::ExiledCardPlayed { player: _, exiled } => self.mark_object(*exiled),
             GameEvent::LandPlayed { land, .. } => self.mark_object(*land),
@@ -1594,6 +1596,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             | CostComponent::DiscardHand
             | CostComponent::Loyalty(_)
             | CostComponent::Source(_)
+            | CostComponent::ExileTotalManaValue { .. }
             | CostComponent::Exile { .. }
             | CostComponent::Behold { .. }
             | CostComponent::BeholdChosenType { .. }
@@ -1618,7 +1621,7 @@ impl<'a, 'game> ReferenceCensus<'a, 'game> {
             CostComponent::RemoveCounters { choosing_from, .. } => {
                 self.mark_opt_object(*choosing_from)
             }
-            CostComponent::ExileGrantor(object) | CostComponent::TapGrantor(object) => {
+            CostComponent::Grantor(object, _) => {
                 self.mark_object(*object);
             }
         }

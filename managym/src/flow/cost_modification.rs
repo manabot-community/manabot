@@ -6,7 +6,7 @@ use super::{
     statics::{Asker, LayerBoard},
 };
 use crate::state::{
-    ability::{clause_requirements, EffectValue, TargetRequirement},
+    ability::{clause_requirements, EffectValue, PaymentCost, TargetRequirement},
     card::{ActivatedAbilityDefinition, PrintedCharacteristics, SpellProfile, StaticAbility},
     cost_modification::{
         CastOrigin, CostChange, CostModification, CostSubject, CostTarget, ManaAmount,
@@ -1178,10 +1178,12 @@ impl Game {
             .any(|modifier| modifier.target.is_some())
             || ability.equip
                 && self.with_layer_board(|board| {
-                    board.play_rules[player.0]
-                        .activation_cost_modifiers
+                    let modifiers = &board.play_rules[player.0].activation_cost_modifiers;
+                    modifiers
                         .iter()
                         .any(|source| source.modifier.target.is_some())
+                        || !modifiers.is_empty()
+                            && ability.costs.iter().any(PaymentCost::has_mana_branch)
                 })
     }
 
@@ -1229,6 +1231,24 @@ impl Game {
                 Some(source.object),
                 None,
             )
+    }
+
+    /// CR 601.2f, 702.6a. The mana branch of an alternative activation cost
+    /// takes the battlefield's untargeted modifiers (Firion's equip
+    /// reduction) before the target-priced ones.
+    pub(crate) fn price_activation_branch(
+        &self,
+        player: PlayerId,
+        object: Option<ObjectId>,
+        ability: &ActivatedAbilityDefinition,
+        targets: impl Iterator<Item = Target> + Clone,
+        cost: ManaCost,
+    ) -> ManaCost {
+        let cost = match object.and_then(|object| self.state.permanent_of(object)) {
+            Some(id) => self.price_activation_cost(&self.layer_board(), id, ability, cost),
+            None => cost,
+        };
+        self.price_activation_targets(player, object, ability, targets, cost)
     }
 
     /// The printed and battlefield prices are already fixed. Target choices

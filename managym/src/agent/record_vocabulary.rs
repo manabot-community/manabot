@@ -558,6 +558,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         UntilSourceCastFromExile, ControllersNextUntapStep, YourNextUntapStep,
         ControllersNextTurn,
         WhileSourceOnBattlefield, WhileSourceTapped, WhileAffectedHasCounter(counter),
+        WhileAffectedTapped,
         WhileAffectedHasDesignation(Designation::Suspected),
         EndOfCombat, WhileYouControlAffected, WhileAttached, WhileRememberedAttached, UntilNextEndStep,
     );
@@ -846,6 +847,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, CostComponent;
         TapPower { power: 4, toward, selected: vec![] },
         SacrificePower { power: 12 },
+        ExileTotalManaValue { predicate: Box::new(creature()), another: true, owed: 3 },
         Tap(tap(), toward),
         Discard,
         AnyOf(vec![vec![CostComponent::Life(1)]]),
@@ -886,7 +888,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Source(How::Tapped),
         // Announced payment renders its own projection and joins.
         ; omit ExileFromHand, TapPays, RemoveSourceCounters, Loyalty,
-            ExileGrantor, TapGrantor, LifeForMana,
+            Grantor, LifeForMana,
     );
     witnesses!(out, PaymentCost;
         Mana(ManaCost::parse("{1}{B/P}")),
@@ -940,6 +942,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         CollectEvidenceLinked(6),
         CollectEvidenceValue(Box::new(EffectValue::Fixed(1))),
         CollectEvidenceX,
+        ExileTotalManaValueX { predicate: creature(), another: true },
+        ExileTotalManaValue { predicate: creature(), another: true, total: 3 },
         ExileFromGraveyardCardTypes { predicate: creature(), min_types: 4 },
         GenericMana(Box::new(EffectValue::Fixed(1))),
     );

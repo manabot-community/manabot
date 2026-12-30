@@ -1280,6 +1280,16 @@ pub enum TriggerCondition {
         /// total must reach this (CR 510.2).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         min_amount: Option<u32>,
+        /// "is dealt excess damage" (CR 120.4a): only damage beyond lethal
+        /// counts.
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        excess_only: bool,
+        /// `Per::Batch` ("one or more ... are dealt"): once for each
+        /// simultaneous damage batch (CR 603.2c).
+        #[author(default = Per::Object)]
+        #[serde(skip_serializing_if = "Per::is_object")]
+        per: Per,
     },
     /// "When [who] play[s] a card exiled with this" (CR 607.2a): a land
     /// played or a spell cast (on its cast, CR 601.2i) from exile while it
@@ -3816,6 +3826,10 @@ pub enum EffectValue {
     ManaSpentToCast {
         #[serde(skip_serializing_if = "Option::is_none")]
         color: Option<Color>,
+        /// "mana from a Cave spent to cast it": only mana whose producer, as
+        /// it was or last existed, matches (CR 601.2h, 106.3).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<Box<CardPredicate>>,
     },
     /// Converge: the number of colors of that mana.
     ColorsSpentToCast,
@@ -4133,6 +4147,21 @@ pub enum PaymentCost {
     /// controller announces X, then exiles cards with total mana value X or
     /// greater; X is 0 or more and is read by the effects that follow.
     CollectEvidenceX,
+    /// "Exile one or more [predicate] you control with total mana value X"
+    /// (CR 107.1c, 602.2b): the announced X is the sum of the chosen
+    /// permanents' mana values, so only sums some subset can make are
+    /// announceable. Fixed to `ExileTotalManaValue` once X is announced.
+    ExileTotalManaValueX {
+        predicate: CardPredicate,
+        another: bool,
+    },
+    /// The announced form of `ExileTotalManaValueX`: one or more permanents
+    /// chosen with total mana value `total` (CR 107.1c).
+    ExileTotalManaValue {
+        predicate: CardPredicate,
+        another: bool,
+        total: u8,
+    },
     /// Generic mana evaluated when a resolution payment is offered (CR 608.2h).
     GenericMana(Box<EffectValue>),
     /// "Remove [value] [kind] counters from [from]", read when the resolving
@@ -4155,7 +4184,10 @@ impl PaymentCost {
             Self::Mana(cost) => cost.x > 0,
             Self::Waterbend { x, .. } => *x > 0,
             Self::LifeValue(value) => matches!(**value, EffectValue::X),
-            Self::BlightX { .. } | Self::SacrificeX(_) | Self::SacrificePowerX(_) => true,
+            Self::BlightX { .. }
+            | Self::SacrificeX(_)
+            | Self::SacrificePowerX(_)
+            | Self::ExileTotalManaValueX { .. } => true,
             Self::AnyOf(parts) | Self::All(parts) => parts.iter().any(Self::announces_x),
             _ => false,
         }
@@ -4210,6 +4242,8 @@ impl PaymentCost {
             | Self::CollectEvidence(_)
             | Self::CollectEvidenceValue(_)
             | Self::CollectEvidenceX
+            | Self::ExileTotalManaValueX { .. }
+            | Self::ExileTotalManaValue { .. }
             | Self::CollectEvidenceLinked(_) => false,
         }
     }
@@ -4389,6 +4423,8 @@ impl PaymentCost {
             | Self::CollectEvidence(_)
             | Self::CollectEvidenceValue(_)
             | Self::CollectEvidenceX
+            | Self::ExileTotalManaValueX { .. }
+            | Self::ExileTotalManaValue { .. }
             | Self::CollectEvidenceLinked(_)
             | Self::ExileFromGraveyardX { .. }
             | Self::DiscardX
@@ -4475,6 +4511,11 @@ impl PaymentCost {
                 .mana()
                 .is_some_and(|mana| mana.mana_value > 0 || mana.x > 0),
         }
+    }
+
+    /// Alternative mana prices take activation modifiers separately (CR 601.2f).
+    pub fn has_mana_branch(&self) -> bool {
+        matches!(self, Self::AnyOf(branches) if branches.iter().any(|cost| matches!(cost, Self::Mana(_))))
     }
 
     /// Total life this cost requires; 0 without a life component.
@@ -8097,6 +8138,10 @@ impl PaymentCost {
             | Self::ReturnToHand(cost) => {
                 ContextMask::SOURCE_OBJECT.when(cost.another || cost.attached_to_source)
             }
+            Self::ExileTotalManaValueX { another, .. }
+            | Self::ExileTotalManaValue { another, .. } => {
+                ContextMask::SOURCE_OBJECT.when(*another)
+            }
             Self::AddCounters { .. } | Self::Loyalty(_) | Self::TapPower { .. } => {
                 ContextMask::SOURCE_OBJECT
             }
@@ -8182,6 +8227,8 @@ impl PaymentCost {
             | Self::CollectEvidence(_)
             | Self::CollectEvidenceValue(_)
             | Self::CollectEvidenceX
+            | Self::ExileTotalManaValueX { .. }
+            | Self::ExileTotalManaValue { .. }
             | Self::CollectEvidenceLinked(_) => false,
         }
     }
@@ -10659,6 +10706,9 @@ impl EffectValue {
             Self::TimesPaid => ContextMask::NONE,
             Self::SharedCardTypesWithExiledWithSource => ContextMask::SOURCE_RECORDED_STATE,
             Self::StationAmount => ContextMask::PAID_COST,
+            Self::ManaSpentToCast { from: Some(_), .. } => {
+                ContextMask::SOURCE_CAST_PAYMENT | ContextMask::SPELL_MANA_SOURCES
+            }
             Self::ManaSpentToCast { .. } | Self::ColorsSpentToCast => {
                 ContextMask::SOURCE_CAST_PAYMENT
             }
@@ -10768,7 +10818,11 @@ impl EffectValue {
             | Self::DieResult
             | Self::CounteredThisWay
             | Self::StationAmount => Needs::FRAME,
-            Self::ManaSpentToCast { .. } | Self::ColorsSpentToCast => Needs::SOURCE,
+            Self::ManaSpentToCast {
+                from: Some(predicate),
+                ..
+            } => Needs::SOURCE.union(Needs::predicate(predicate)),
+            Self::ManaSpentToCast { from: None, .. } | Self::ColorsSpentToCast => Needs::SOURCE,
         }
     }
 }

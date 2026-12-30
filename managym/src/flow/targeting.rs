@@ -389,44 +389,45 @@ impl Game {
         // the generic reduction, and a reduction never raises the price, so
         // price the grantors first: if none is funded, no host is. Every other
         // host pays the untargeted price, priced once and only when needed.
-        let untargeted_payable = std::cell::OnceCell::new();
-        let untargeted_funded = || {
-            *untargeted_payable.get_or_init(|| {
-                let (operation, ability, mana) =
-                    pricing.as_ref().expect("self-discount implies pricing");
-                let cost = self.price_activation_targets(
-                    player,
-                    identity.map(AbilitySource::object),
-                    ability,
-                    std::iter::empty(),
-                    mana.clone(),
-                );
+        let funded = |target: Option<Target>, cache: Option<&mut BTreeMap<_, _>>| {
+            let Some((operation, ability, mana)) = &pricing else {
+                return true;
+            };
+            let source = identity.map(AbilitySource::object);
+            let chosen = targets.answers.chosen.iter().copied().chain(target);
+            let cost = self.price_activation_targets(
+                player,
+                source,
+                ability,
+                chosen.clone(),
+                mana.clone(),
+            );
+            let check = || {
                 self.can_pay_announced_activation(player, &cost, operation)
-            })
+                    && self.alternative_branches_payable(player, source, ability, chosen, operation)
+            };
+            // The printed price alone cannot key a separately priced branch.
+            match cache {
+                Some(cache) if !ability.costs.iter().any(PaymentCost::has_mana_branch) => {
+                    *cache.entry(cost.generic()).or_insert_with(check)
+                }
+                _ => check(),
+            }
         };
+        let untargeted_payable = std::cell::OnceCell::new();
+        let untargeted_funded = || *untargeted_payable.get_or_init(|| funded(None, None));
         let self_discount = pricing
             .as_ref()
             .filter(|_| availability && targets.answers.chosen.is_empty())
-            .and_then(|(operation, ability, mana)| {
+            .and_then(|(_, ability, _)| {
                 let grantors =
                     self.activation_self_discount_hosts(player, identity?.object(), ability)?;
-                let priced = grantors
-                    .into_iter()
-                    .map(|host| {
-                        let cost = self.price_activation_targets(
-                            player,
-                            identity.map(AbilitySource::object),
-                            ability,
-                            std::iter::once(host),
-                            mana.clone(),
-                        );
-                        (
-                            host,
-                            self.can_pay_announced_activation(player, &cost, operation),
-                        )
-                    })
-                    .collect::<Vec<_>>();
-                Some(priced)
+                Some(
+                    grantors
+                        .into_iter()
+                        .map(|host| (host, funded(Some(host), None)))
+                        .collect::<Vec<_>>(),
+                )
             });
         if let Some(grantors) = &self_discount {
             let none_funded = grantors.iter().all(|&(_, funded)| !funded);
@@ -475,25 +476,15 @@ impl Game {
                         |later| context.minimum(later),
                     ))
                 && spell_payable.as_mut().is_none_or(|payable| payable(target))
-                && pricing.as_ref().is_none_or(|(operation, ability, mana)| {
-                    let mut priced = || {
-                        let cost = self.price_activation_targets(
-                            player,
-                            identity.map(AbilitySource::object),
-                            ability,
-                            targets.answers.chosen.iter().copied().chain([target]),
-                            mana.clone(),
-                        );
-                        *payable.entry(cost.generic()).or_insert_with(|| {
-                            self.can_pay_announced_activation(player, &cost, operation)
-                        })
-                    };
-                    if self_discount.is_none() {
-                        return priced();
-                    }
-                    debug_assert!(priced(), "self-discount price for {target:?}");
+                && if self_discount.is_some() {
+                    debug_assert!(
+                        funded(Some(target), Some(&mut payable)),
+                        "self-discount price for {target:?}"
+                    );
                     true
-                })
+                } else {
+                    funded(Some(target), Some(&mut payable))
+                }
         });
         let look_for_partner = clause.needs_partner();
         if !look_for_partner || targets.current_count(clause.id) + 1 >= context.minimum(clause) {

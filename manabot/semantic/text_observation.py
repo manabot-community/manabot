@@ -1890,6 +1890,7 @@ class _Renderer:
             "ControllersNextTurn": "during its controller's next turn: ",
             "YourNextUntapStep": "through its record controller's next untap step: ",
             "WhileSourceTapped": "while its source remains tapped: ",
+            "WhileAffectedTapped": "while it remains tapped: ",
             "WhileSourceOnBattlefield": "while its source remains on the battlefield: ",
             "WhileSuspected": "for as long as it's suspected: ",
             "EndOfCombat": "until end of combat: ",

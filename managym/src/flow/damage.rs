@@ -276,6 +276,7 @@ impl Game {
                     amount: amount as u32,
                     combat,
                     only_target: false,
+                    excess: 0,
                 });
                 if let Some(source) = combat_source {
                     self.emit_observation_event(GameEvent::CombatDamageDealt {
@@ -355,6 +356,7 @@ impl Game {
                     amount: amount as u32,
                     combat,
                     only_target,
+                    excess: result.excess_damage.unwrap_or(0).max(0) as u32,
                 });
                 if let (Some(source), Some(target)) = (combat_source, event_target) {
                     self.emit_observation_event(GameEvent::CombatDamageDealt {

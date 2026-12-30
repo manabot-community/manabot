@@ -192,6 +192,10 @@ pub enum SourceRelation {
     /// The asking source itself ("her", "this permanent", CR 109.1): the
     /// exact appearance that carries the ability.
     This,
+    /// Any object but the permanent that granted the asking ability ("an
+    /// artifact other than Dire Blunderbuss", CR 109.2, 201.5b). An ability
+    /// no permanent granted excludes nothing.
+    OtherThanGrantor,
     /// Power at most the asking source's current power (Earthshaker Khenra:
     /// "power less than or equal to Earthshaker Khenra's power"; CR 608.2b
     /// rechecks it on resolution). Read like `PowerGreaterThanSource`.
@@ -260,6 +264,9 @@ pub struct PredicateSource<'a> {
     /// The object the asking source is attached to, as it last was when the
     /// source has left (CR 608.2h), read by `SourceRelation::Attached`.
     pub attached: Option<ObjectId>,
+    /// The permanent that granted the asking ability (CR 109.2), read by
+    /// `SourceRelation::OtherThanGrantor`.
+    pub grantor: Option<ObjectId>,
 }
 
 /// Turn history belongs to the candidate's current graveyard appearance.
@@ -579,7 +586,7 @@ relations! {
     Namesake, ChosenColor, ChosenSubtype, ChosenCardType, ChosenName, ExiledWithSourceName,
     SharesCardTypeWithExiledWithSource, SharesNoLandTypeWithYourLands,
     NamesakeOfLegendaryYouControl, NamesakeOfTokenYouControl, NamesakeOfRoomYouControl,
-    Other, This, Attached, BlockedBySource, SharesColorWithSource,
+    Other, OtherThanGrantor, This, Attached, BlockedBySource, SharesColorWithSource,
     SharesNameWithAnotherPermanentYouControl, ManaValueAtMostYourLands;
     ChosenParity => (ManaValue, Eq, ChosenParity),
     ManaValueAtMostSourcePower => (ManaValue, Le, SourcePower),
@@ -624,7 +631,7 @@ impl PredicateNode {
                         ChosenCardType => D::TYPES,
                         ChosenSubtype | SharesNoLandTypeWithYourLands => D::SUBTYPES,
                         ChosenColor | SharesColorWithSource => D::COLORS,
-                        Other | This => D::default(),
+                        Other | OtherThanGrantor | This => D::default(),
                         Attached => D::ATTACHMENT,
                         BlockedBySource => D::COMBAT,
                         ManaValueAtMostYourLands => D::MANA_VALUE | D::TYPES | D::CONTROL,
@@ -1258,6 +1265,9 @@ impl RelKind {
         let name = t.name();
         match self {
             Self::Other => source.object.is_none_or(|own| t.object() != Some(own)),
+            Self::OtherThanGrantor => source
+                .grantor
+                .is_none_or(|grantor| t.object() != Some(grantor)),
             Self::This => t.object().is_some() && t.object() == source.object,
             Self::Attached => t.object().is_some() && t.object() == source.attached,
             Self::BlockedBySource => source
@@ -1551,6 +1561,7 @@ mod tests {
             mana_spent: Some(3),
             colors: 0,
             attached: None,
+            grantor: None,
         };
         for (relation, expected) in [
             (R::PowerGreaterThanSource, false),
@@ -1607,6 +1618,7 @@ mod tests {
             mana_spent: None,
             colors: 0,
             attached: None,
+            grantor: None,
         };
         let predicate = CardPredicate::default()
             .with_source(SourceRelation::ChosenColor)
@@ -1771,6 +1783,7 @@ mod tests {
             mana_spent: None,
             colors: 0,
             attached: None,
+            grantor: None,
         });
         let printing = PrintedCharacteristics::default();
         let matches = |p: CardPredicate| {
@@ -1889,6 +1902,7 @@ mod tests {
             mana_spent: None,
             colors: 0,
             attached: None,
+            grantor: None,
         };
         CardPredicate::default()
             .with_source(SourceRelation::SharesNoLandTypeWithYourLands)
@@ -1917,6 +1931,7 @@ mod tests {
             mana_spent: None,
             colors: 0,
             attached: None,
+            grantor: None,
         };
         let this = CardPredicate::default().with_source(SourceRelation::This);
         let other = CardPredicate::default().with_source(SourceRelation::Other);
@@ -1984,6 +1999,7 @@ mod tests {
             mana_spent: None,
             colors: 0,
             attached: None,
+            grantor: None,
         })));
         if !cfg!(debug_assertions) {
             assert!(!matches(&predicate, ObjectKind::Card, false));
