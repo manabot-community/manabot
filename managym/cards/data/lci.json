@@ -274,6 +274,57 @@
     "text_box": "Flying, lifelink\nWhen this creature enters, look at target opponent's hand. You may exile a nonland card from it until this creature leaves the battlefield."
   },
   {
+    "key": "lci.diamond_pick_axe",
+    "scryfall_id": "4ae30fa7-3d1d-417f-80d7-a668236cb2c1",
+    "name": "Diamond Pick-Axe",
+    "mana_cost": "{R}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "keywords": ["indestructible"],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 1, "toughness": 1}},
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "Attacks",
+                  "subject": "This",
+                  "per": "Object",
+                  "attackers": "Any"
+                },
+                "program": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Indestructible (Effects that say \"destroy\" don't destroy this Equipment.)\nEquipped creature gets +1/+1 and has \"Whenever this creature attacks, create a Treasure token.\" (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")\nEquip {2}"
+  },
+  {
     "key": "lci.dreadmaws_ire",
     "scryfall_id": "062e00a1-f1dc-4089-b640-800ab781c590",
     "name": "Dreadmaw's Ire",
@@ -623,6 +674,53 @@
     }
   },
   {
+    "key": "lci.hunters_blowgun",
+    "scryfall_id": "3348abe7-6aa3-47f7-8203-a15f75007e33",
+    "name": "Hunter's Blowgun",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      },
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "condition": "YourTurn",
+        "modifications": [{"AddKeywords": ["deathtouch"]}]
+      },
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "condition": {"Not": "YourTurn"},
+        "modifications": [{"AddKeywords": ["reach"]}]
+      }
+    ],
+    "text_box": "Equipped creature gets +1/+1.\nEquipped creature has deathtouch during your turn. Otherwise, it has reach.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)"
+  },
+  {
     "key": "lci.inti_seneschal_of_the_sun",
     "scryfall_id": "fa7a55aa-ae61-4933-b7a4-dcc55dac6fcd",
     "name": "Inti, Seneschal of the Sun",
@@ -869,6 +967,61 @@
     "text_box": "Your opponents can't cast spells during your turn.\nWhenever one or more creatures you control each with power greater than its base power deals combat damage to a player, draw a card."
   },
   {
+    "key": "lci.malamet_scythe",
+    "scryfall_id": "df6776a4-cc01-46a3-90df-04e1e3ba513c",
+    "name": "Malamet Scythe",
+    "mana_cost": "{2}{G}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Attach",
+              "attachment": "This",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{4}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 2}}]
+      }
+    ],
+    "text_box": "Flash\nWhen this Equipment enters, attach it to target creature you control.\nEquipped creature gets +2/+2.\nEquip {4} ({4}: Attach to target creature you control. Equip only as a sorcery.)"
+  },
+  {
     "key": "lci.malcolm_alluring_scoundrel",
     "scryfall_id": "19d6834d-afa3-4747-a62d-0654f4d9729f",
     "name": "Malcolm, Alluring Scoundrel",
@@ -913,6 +1066,34 @@
       }
     ],
     "text_box": "Flash\nFlying\nWhenever Malcolm deals combat damage to a player, put a chorus counter on it. Draw a card, then discard a card. If there are four or more chorus counters on Malcolm, you may cast the discarded card without paying its mana cost."
+  },
+  {
+    "key": "lci.mephitic_draught",
+    "scryfall_id": "adcae196-dbcc-44d5-b700-c57b0b646483",
+    "name": "Mephitic Draught",
+    "mana_cost": "{1}{B}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "DrawCards", "count": 1},
+            {"effect": "LoseLife", "player": "You", "amount": 1}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {"effect": "DrawCards", "count": 1},
+            {"effect": "LoseLife", "player": "You", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "When this artifact enters or is put into a graveyard from the battlefield, you draw a card and you lose 1 life."
   },
   {
     "key": "lci.mischievous_pup",
@@ -1015,6 +1196,74 @@
       ],
       "text_box": "(Transforms from Ojer Axonil, Deepest Might.)\n{T}: Add {R}.\n{2}{R}, {T}: Transform this land. Activate only if red sources you controlled dealt 4 or more noncombat damage this turn and only as a sorcery."
     }
+  },
+  {
+    "key": "lci.pirate_hat",
+    "scryfall_id": "9d11e3d4-769d-47aa-8d3a-ce1ac60b68b8",
+    "name": "Pirate Hat",
+    "mana_cost": "{1}{U}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{1}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature",
+              "subtype": "Pirate"
+            }
+          }
+        ]
+      },
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 1, "toughness": 1}},
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "Attacks",
+                  "subject": "This",
+                  "per": "Object",
+                  "attackers": "Any"
+                },
+                "program": [{"effect": "DrawCards", "count": 1}, {"effect": "Discard"}]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Equipped creature gets +1/+1 and has \"Whenever this creature attacks, draw a card, then discard a card.\"\nEquip Pirate {1}\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)"
   },
   {
     "key": "lci.pit_of_offerings",
@@ -1563,6 +1812,46 @@
     "text_box": "Ward {2}\nAs this creature enters, choose a creature type.\nThis creature is the chosen type in addition to its other types.\nIf a triggered ability of another creature you control of the chosen type triggers, it triggers an additional time."
   },
   {
+    "key": "lci.runaway_boulder",
+    "scryfall_id": "06d47a3b-dc66-48d8-981b-dde0ccc34ad5",
+    "name": "Runaway Boulder",
+    "mana_cost": "{6}",
+    "types": ["Artifact"],
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "DealDamage", "amount": 6, "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{2}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "Flash\nWhen this artifact enters, it deals 6 damage to target creature an opponent controls.\nCycling {2} ({2}, Discard this card: Draw a card.)"
+  },
+  {
     "key": "lci.sanguine_evangelist",
     "scryfall_id": "269ddd84-fdc4-4c94-b183-32ecec56967c",
     "name": "Sanguine Evangelist",
@@ -1905,6 +2194,29 @@
       "mana_abilities": [{"mana": "{W}"}],
       "text_box": "{T}: Add {W}.\nWhenever you cast an artifact or creature spell using mana produced by Barracks of the Thousand, create a white Gnome Soldier artifact creature token with \"This token's power and toughness are each equal to the number of artifacts and/or creatures you control.\""
     }
+  },
+  {
+    "key": "lci.tinkers_tote",
+    "scryfall_id": "8321857e-7977-46dd-8357-d732312e5261",
+    "name": "Tinker's Tote",
+    "mana_cost": "{2}{W}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.gnome_1_1_c_artifact", "count": 2}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{W}",
+        "effects": [{"effect": "GainLife", "amount": 3}]
+      }
+    ],
+    "text_box": "When this artifact enters, create two 1/1 colorless Gnome artifact creature tokens.\n{W}, Sacrifice this artifact: You gain 3 life."
   },
   {
     "key": "lci.tishanas_tidebinder",

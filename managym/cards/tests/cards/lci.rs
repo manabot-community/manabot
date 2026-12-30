@@ -3653,3 +3653,198 @@ fn barracks_of_the_thousand_auto_payment_triggers_only_for_artifacts_and_creatur
         );
     }
 }
+
+/// Equips `gear` (ability `index`) to `target`, paying `mana` from the pool.
+fn equip_with(s: &mut Scenario, gear: PermanentId, index: usize, mana: &str, target: PermanentId) {
+    use crate::support::play::{activate, settle};
+    s.set_player_mana_pool(0, mana);
+    activate(s, gear, index);
+    assert!(s.choose_target(Target::Permanent(target)));
+    crate::support::play::pay_rest(s);
+    settle(s);
+}
+
+/// Indestructible, +1/+1, and the equipped creature's attack makes a Treasure.
+#[test]
+fn diamond_pick_axe_is_indestructible_pumps_and_treasures_on_attack() {
+    use crate::support::play::{enter_and_settle, resolve_everything};
+    use managym::flow::turn::StepKind;
+    let mut s = crate::support::game::five_color_unfunded_setup(&["Diamond Pick-Axe", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let axe = enter_and_settle(&mut s, "Diamond Pick-Axe");
+    let axe = crate::support::inspect::permanent_of(&s, axe).unwrap();
+    assert!(s
+        .game()
+        .characteristics(axe)
+        .keywords
+        .has(Keyword::Indestructible));
+    equip_with(&mut s, axe, 0, "2", wurm);
+    assert_eq!(s.game().characteristics(wurm).pt(), (7, 5));
+    crate::support::game::clear_summoning_sickness(&mut s, wurm);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, wurm);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+use crate::support::play::attack_with;
+
+/// Flash, 6 damage to an opposing creature on entering, and cycling {2}.
+#[test]
+fn runaway_boulder_hits_an_opposing_creature_and_cycles() {
+    use crate::support::play::{enter_until_target, settle};
+    let mut s = crate::support::game::five_color_unfunded_setup(&["Runaway Boulder", "Craw Wurm"]);
+    let mine = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let theirs = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    enter_until_target(&mut s, "Runaway Boulder");
+    assert!(!s.choose_target(Target::Permanent(mine)));
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[theirs].is_none());
+    assert!(s.game().state.permanents[mine].is_some());
+}
+
+#[test]
+fn runaway_boulder_can_be_cast_on_the_opponents_turn() {
+    use crate::support::play::castable_with_pool;
+    let mut s = crate::support::game::five_color_unfunded_setup(&["Runaway Boulder", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(1, "Craw Wurm");
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    s.pass_priority();
+    assert_eq!(s.active_player(), 1);
+    let card = force_new_card_in_hand(&mut s, 0, "Runaway Boulder");
+    assert!(castable_with_pool(&mut s, "6", card));
+}
+
+#[test]
+fn runaway_boulder_cycles() {
+    use crate::support::play::choose;
+    let mut s = crate::support::game::five_color_unfunded_setup(&["Runaway Boulder", "Forest"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Runaway Boulder");
+    s.set_player_mana_pool(0, "2");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == card),
+    );
+    settle(&mut s);
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, card),
+        Some(managym::state::zone::ZoneType::Graveyard)
+    );
+}
+
+/// Flash; entering attaches it to a creature you control, +2/+2.
+#[test]
+fn malamet_scythe_attaches_on_entering_and_pumps() {
+    use crate::support::play::enter_until_target;
+    let mut s = crate::support::game::five_color_unfunded_setup(&["Malamet Scythe", "Craw Wurm"]);
+    let mine = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let theirs = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    enter_until_target(&mut s, "Malamet Scythe");
+    assert!(!s.choose_target(Target::Permanent(theirs)));
+    assert!(s.choose_target(Target::Permanent(mine)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(mine).pt(), (8, 6));
+}
+
+/// Deathtouch on its controller's turn, reach on the opponent's, for any
+/// equipped creature.
+#[test]
+fn hunters_blowgun_swaps_deathtouch_for_reach_by_turn() {
+    use crate::support::play::enter_and_settle;
+    let mut s = crate::support::game::five_color_unfunded_setup(&["Hunter's Blowgun", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let gear = enter_and_settle(&mut s, "Hunter's Blowgun");
+    let gear = crate::support::inspect::permanent_of(&s, gear).unwrap();
+    equip_with(&mut s, gear, 0, "2", wurm);
+    let c = s.game().characteristics(wurm);
+    assert_eq!(c.pt(), (7, 5));
+    assert!(c.keywords.has(Keyword::Deathtouch) && !c.keywords.has(Keyword::Reach));
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+    let c = s.game().characteristics(wurm);
+    assert!(c.keywords.has(Keyword::Reach) && !c.keywords.has(Keyword::Deathtouch));
+}
+
+/// Equip Pirate {1} only offers Pirates; Equip {2} offers any creature; the
+/// equipped creature loots when it attacks.
+#[test]
+fn pirate_hat_equips_pirates_cheaply_and_loots_on_attack() {
+    use crate::support::play::{activate, enter_and_settle, resolve_everything};
+    use managym::state::zone::ZoneType;
+    let mut s = crate::support::game::five_color_unfunded_setup(&[
+        "Pirate Hat",
+        "Craw Wurm",
+        "Keen Buccaneer",
+    ]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let pirate = s.force_permanent_on_battlefield(0, "Keen Buccaneer");
+    let hat = enter_and_settle(&mut s, "Pirate Hat");
+    let hat = crate::support::inspect::permanent_of(&s, hat).unwrap();
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, hat, 0);
+    assert!(
+        !s.choose_target(Target::Permanent(wurm)),
+        "Craw Wurm is not a Pirate"
+    );
+    assert!(s.choose_target(Target::Permanent(pirate)));
+    crate::support::play::pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(pirate).pt(), (3, 4));
+    crate::support::game::clear_summoning_sickness(&mut s, pirate);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    let library = s.zone_size(0, ZoneType::Library);
+    let graveyard = s.zone_size(0, ZoneType::Graveyard);
+    attack_with(&mut s, pirate);
+    resolve_everything(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 1);
+}
+
+/// The Equip {2} ability offers any creature you control.
+#[test]
+fn pirate_hat_equip_two_attaches_to_any_creature() {
+    use crate::support::play::enter_and_settle;
+    let mut s = crate::support::game::five_color_unfunded_setup(&["Pirate Hat", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let hat = enter_and_settle(&mut s, "Pirate Hat");
+    let hat = crate::support::inspect::permanent_of(&s, hat).unwrap();
+    equip_with(&mut s, hat, 1, "2", wurm);
+    assert_eq!(s.game().characteristics(wurm).pt(), (7, 5));
+}
+
+/// Draws and loses 1 life on entering and when put into a graveyard.
+#[test]
+fn mephitic_draught_draws_on_entering_and_on_leaving_the_battlefield() {
+    use crate::support::play::enter_and_settle;
+    use managym::state::zone::ZoneType;
+    let mut s =
+        crate::support::game::five_color_unfunded_setup(&["Mephitic Draught", "Disenchant"]);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    let draught = enter_and_settle(&mut s, "Mephitic Draught");
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    s.assert_life(0, 19);
+    let draught = crate::support::inspect::permanent_of(&s, draught).unwrap();
+    s.set_player_mana_pool(0, "1W");
+    cast(&mut s, "Disenchant");
+    assert!(s.choose_target(Target::Permanent(draught)));
+    crate::support::play::pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+    s.assert_life(0, 18);
+}
+
+/// Two Gnome artifact tokens on entering; {W}, sacrifice: gain 3 life.
+#[test]
+fn tinkers_tote_makes_two_gnomes_and_sacrifices_for_three_life() {
+    use crate::support::play::{activate, enter_and_settle};
+    let mut s = crate::support::game::five_color_unfunded_setup(&["Tinker's Tote"]);
+    let tote = enter_and_settle(&mut s, "Tinker's Tote");
+    let tote = crate::support::inspect::permanent_of(&s, tote).unwrap();
+    assert_eq!(s.battlefield_permanents_named(0, "Gnome Token").len(), 2);
+    s.set_player_mana_pool(0, "W");
+    activate(&mut s, tote, 0);
+    settle(&mut s);
+    s.assert_life(0, 23);
+    assert!(s.game().state.permanents[tote].is_none());
+}
