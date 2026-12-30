@@ -5309,13 +5309,16 @@ impl Game {
 
     pub(super) fn finish_casting(&mut self, targeting: SpellTargeting) -> Result<(), AgentError> {
         let SpellTargeting { player, object, .. } = targeting;
-        let sneaked = self.cast_sneaks(object, &targeting.cast);
-        let spell = self.announced_spell_mut(object)?;
-        let cast = targeting.write_choices_to(spell, sneaked);
-        let latched_static = match self.cast_play_permission(object, &cast) {
-            Some(PlayPermission::Static(entry)) => Some(Arc::new(entry)),
+        let permission = self.cast_play_permission(object, &targeting.cast);
+        let keyword = self.cast_keyword_or(object, &targeting.cast, || {
+            permission.as_ref().and_then(PlayPermission::keyword)
+        });
+        let latched_static = match permission {
+            Some(PlayPermission::Static(entry)) => Some(entry.ability),
             _ => None,
         };
+        let spell = self.announced_spell_mut(object)?;
+        let cast = targeting.write_choices_to(spell, keyword == Some(PlayKeyword::Sneak));
         let next_spell_costs = self.next_spell_costs(player, object, &cast);
         self.begin_payment(
             player,
@@ -5328,30 +5331,21 @@ impl Game {
         )
     }
 
-    /// The keyword the active announcement is being cast with. A payment keeps
-    /// its latched static permission, so the keyword survives the source leaving.
     pub(crate) fn pending_spell_cast_keyword(&self, spell: ObjectId) -> Option<PlayKeyword> {
-        if let Some(PendingChoice::Pay { payment, .. }) = self.pending_choice.as_ref() {
+        let (object, cast) = self.pending_spell_cast()?;
+        if object != spell {
+            return None;
+        }
+        if let Some(PendingChoice::Pay { payment, .. }) = &self.pending_choice {
             if let Operation::Spell {
-                object,
-                cast,
-                latched_static,
+                latched_static: Some(play),
                 ..
             } = &payment.operation
             {
-                if *object == spell {
-                    return self.cast_keyword_or(*object, cast, || {
-                        self.cast_play_permission_latched(*object, cast, latched_static.as_deref())
-                            .as_ref()
-                            .and_then(PlayPermission::keyword)
-                    });
-                }
+                return self.cast_keyword_or(object, cast, || play.keyword);
             }
         }
-        let (object, cast) = self.pending_spell_cast()?;
-        (object == spell)
-            .then(|| self.cast_keyword(object, cast))
-            .flatten()
+        self.cast_keyword(object, cast)
     }
 
     /// The stack object and casting provenance for the active announcement.
@@ -5556,8 +5550,10 @@ impl Game {
             let types = cast.spell(&self.state[object]).types;
             self.state.effects.bind_next_spell(player, object, types);
         }
-        let permission =
-            self.cast_play_permission_latched(object, &cast, latched_static.as_deref());
+        let permission = latched_static
+            .as_deref()
+            .map(PlayPermission::Printed)
+            .or_else(|| self.cast_play_permission(object, &cast));
         let granted = permission
             .as_ref()
             .map(|p| self.play_entry_modifications(player, p.terms()))
