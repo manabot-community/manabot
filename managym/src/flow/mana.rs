@@ -2156,6 +2156,85 @@ struct CachedPayment {
     path: Option<Vec<PaymentStep>>,
 }
 
+/// What can be shared across competing picks in one exile menu.
+enum ExileMana {
+    Fixed,
+    Individual,
+    Shared {
+        sources: Vec<PermanentId>,
+        path: Option<Vec<PaymentStep>>,
+    },
+}
+
+impl ExileMana {
+    fn for_sacrifices(
+        model: &PaymentModel<'_>,
+        pool: &Mana,
+        obligations: &[Obligation],
+        first: PermanentId,
+    ) -> Self {
+        if model.coupled.is_some() {
+            return Self::Individual;
+        }
+        // Reserving any one of these sources removes its only use. Ignore
+        // inert objects, but never skip a different producer in search order.
+        let mut sources = Vec::new();
+        let mut profile = None;
+        for source in model.sources.iter() {
+            if source.fixed.is_some() {
+                return Self::Individual;
+            }
+            if source.abilities.is_empty() {
+                continue;
+            }
+            let [ability] = source.abilities.as_slice() else {
+                return Self::Individual;
+            };
+            if !source.untapped
+                || !matches!(ability.kind, ManaActivationKind::Activated(_))
+                || ability.source_departure != Some(How::Sacrificed)
+                || ability.chosen.is_some()
+                || !source.same_payment_profile(profile.get_or_insert(source))
+            {
+                return Self::Individual;
+            }
+            sources.push(source.permanent);
+        }
+        if sources.len() < 2 {
+            return Self::Individual;
+        }
+        let reserved = model.reserving_sacrifice(first);
+        // Arithmetic proofs have no ordered witness. Leave them on the
+        // ordinary feasibility path.
+        if reserved
+            .problem(pool, obligations)
+            .independent_match(&OnceLock::new())
+            .is_some()
+        {
+            return Self::Individual;
+        }
+        #[cfg(feature = "benchmark")]
+        crate::benchmark_payments::begin_plan(model.sources.len());
+        let path = reserved.cached_search(pool.clone(), obligations.to_vec(), SourcePolicy::All);
+        #[cfg(feature = "benchmark")]
+        crate::benchmark_payments::end_plan(&path);
+        Self::Shared { sources, path }
+    }
+
+    /// DFS takes the first remaining copy for each activation. Its modes
+    /// and spending steps stay in exactly the same order.
+    fn bind(sources: &[PermanentId], path: &mut [PaymentStep], reserved: PermanentId) {
+        let activations = path.iter_mut().filter_map(|step| match step {
+            PaymentStep::Activate(id, _) => Some(id),
+            _ => None,
+        });
+        let available = sources.iter().copied().filter(|&id| id != reserved);
+        for (id, next) in activations.zip(available) {
+            *id = next;
+        }
+    }
+}
+
 /// Reachable exile totals over the full u8 domain. Bit zero requires an
 /// actual pick, even though a new permanent can always start a subset.
 struct ExileTotals {
@@ -7147,19 +7226,21 @@ impl Game {
         Some((model, competes))
     }
 
-    /// CR 601.2g-h. Reserving a departure never consumes a fixed tap.
-    /// A payment using only those taps and the pool works for every exile.
-    fn fixed_mana_covers_exiles<A: Borrow<EffectiveActivation> + Clone>(
+    /// CR 601.2g-h. The departure model already holds the Craft source.
+    /// Reserving a material never consumes a fixed tap.
+    fn exile_mana<A>(
         &self,
         player: PlayerId,
         payment: &Payment<A>,
         model: &PaymentModel<'_>,
-    ) -> bool {
-        if !matches!(
-            payment.owed.as_slice(),
-            [CostComponent::Exile { .. }, CostComponent::Mana { .. }]
-        ) {
-            return false;
+        first: PermanentId,
+        single_pick: bool,
+    ) -> ExileMana {
+        match payment.owed.as_slice() {
+            [CostComponent::Exile { .. }, CostComponent::Mana { .. }] => {}
+            [CostComponent::Exile { .. }, CostComponent::Mana { .. }, CostComponent::Source(How::Exiled)]
+                if model.coupled.is_none() => {}
+            _ => return ExileMana::Individual,
         }
         let obligations = self.announced_obligations(player, payment, model.coupled.is_some(), 0);
         let [Obligation::Pay {
@@ -7167,11 +7248,18 @@ impl Game {
             taps: Taps::None,
         }] = obligations.as_slice()
         else {
-            return false;
+            return ExileMana::Individual;
         };
+        let pool = self.pooled_mana(player);
         let exact = model.exact_tap_model();
-        let model = exact.as_ref().unwrap_or(model);
-        model.coupled.is_none() && model.fixed_total(&self.pooled_mana(player)).can_pay(cost)
+        let taps = exact.as_ref().unwrap_or(model);
+        if taps.coupled.is_none() && taps.fixed_total(&pool).can_pay(cost) {
+            return ExileMana::Fixed;
+        }
+        if single_pick {
+            return ExileMana::Individual;
+        }
+        ExileMana::for_sacrifices(model, &pool, &obligations, first)
     }
 
     /// The permanents a cost may exile that leave the mana payable. A
@@ -7191,7 +7279,7 @@ impl Game {
         }
         // Graveyard exiles never compete for a permanent.
         let model = LazyCell::new(|| self.departure_model(player, payment));
-        let mut fixed = None;
+        let mut mana = None;
         candidates.retain(|&object| {
             let Some(permanent) = self.state.permanent_of(object) else {
                 return true;
@@ -7212,11 +7300,36 @@ impl Game {
                     0,
                 )
             };
-            if *fixed.get_or_insert_with(|| self.fixed_mana_covers_exiles(player, payment, model)) {
-                debug_assert!(model.sources.len() > 8 || reserved());
-                return true;
+            if let Some(ExileMana::Shared { sources, path }) = &mut mana {
+                #[cfg(feature = "benchmark")]
+                crate::benchmark_payments::begin_plan(model.sources.len());
+                if let Some(steps) = path {
+                    ExileMana::bind(sources, steps, permanent);
+                }
+                #[cfg(feature = "benchmark")]
+                crate::benchmark_payments::end_plan(path);
             }
-            reserved()
+            match mana.get_or_insert_with(|| {
+                self.exile_mana(player, payment, model, permanent, selected.is_some())
+            }) {
+                ExileMana::Fixed => {
+                    debug_assert!(model.sources.len() > 8 || reserved());
+                    true
+                }
+                ExileMana::Individual => reserved(),
+                ExileMana::Shared { path, .. } => {
+                    debug_assert_eq!(
+                        *path,
+                        model.reserving_sacrifice(permanent).search(
+                            self.pooled_mana(player),
+                            self.announced_obligations(player, payment, false, 0),
+                            SourcePolicy::All,
+                        ),
+                        "exile reservation changed the ordered payment witness"
+                    );
+                    path.is_some()
+                }
+            }
         });
         candidates
     }

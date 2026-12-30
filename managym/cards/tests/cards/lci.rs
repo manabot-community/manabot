@@ -4849,6 +4849,35 @@ mod craft {
         assert!(offers_ability(&mut s, idol, 0));
     }
 
+    /// CR 601.2g-h. The Needle needs blue even with two generic mana
+    /// floating. Only a spare untapped Treasure can join the materials.
+    #[test]
+    fn craft_offers_tapped_and_spare_treasures_in_order() {
+        for (pool, second, spare) in [("2", false, false), ("1", true, false), ("2", true, true)] {
+            let mut s = five_color_unfunded_setup(&["Lodestone Needle", "Mox Jet"]);
+            let needle = s.force_permanent_on_battlefield(0, "Lodestone Needle");
+            let treasure = |s: &mut Scenario| {
+                s.game_mut()
+                    .create_token("token.treasure", PlayerId(0))
+                    .unwrap()
+            };
+            let first = treasure(&mut s);
+            let tapped = treasure(&mut s);
+            crate::support::play::tap(&mut s, tapped);
+            if second {
+                treasure(&mut s);
+            }
+            let mox = plant_in_graveyard(&mut s, 0, "Mox Jet");
+            s.set_player_mana_pool(0, pool);
+            activate(&mut s, needle, 0);
+            let mut expected = vec![card_of(&s, tapped), mox];
+            if spare {
+                expected.insert(0, card_of(&s, first));
+            }
+            assert_eq!(offered_cards(&s), expected);
+        }
+    }
+
     /// Craft with Island: an Island card from the graveyard or an Island you
     /// control, never another land.
     #[test]

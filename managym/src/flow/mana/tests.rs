@@ -688,6 +688,72 @@ fn forests(count: usize) -> PaymentModel<'static> {
 }
 
 #[test]
+fn exile_reservations_keep_the_first_ordered_sacrifice_witness() {
+    use super::ExileMana;
+
+    let mut ability = tapping_ability(vec![Mana::parse("W"), Mana::parse("U")]);
+    ability.source_departure = Some(How::Sacrificed);
+    let mut model = forests(0);
+    model.sources = Arc::new(
+        [7, 1, 4, 2, 9]
+            .into_iter()
+            .map(|id| source(id, None, vec![ability.clone()]))
+            .collect(),
+    );
+    // Source and grantor have already been reserved by departure_model.
+    model = model
+        .reserving_sacrifice(PermanentId(1))
+        .reserving_sacrifice(PermanentId(2));
+    let pool = Mana::default();
+    for cost in ["U", "WU", "UUU"] {
+        let obligations = [pay(cost)];
+        let ExileMana::Shared { sources, mut path } =
+            ExileMana::for_sacrifices(&model, &pool, &obligations, PermanentId(4))
+        else {
+            panic!("expected one search for identical sacrifices");
+        };
+        assert_eq!(path.is_some(), cost != "UUU");
+        for id in [4, 9, 7, 4].map(PermanentId) {
+            if let Some(steps) = &mut path {
+                ExileMana::bind(&sources, steps, id);
+            }
+            assert_eq!(
+                path,
+                model.reserving_sacrifice(id).search(
+                    pool.clone(),
+                    obligations.to_vec(),
+                    SourcePolicy::All
+                ),
+                "{cost} reserving {id:?}"
+            );
+        }
+    }
+
+    let individual = |model: &PaymentModel| {
+        assert!(matches!(
+            ExileMana::for_sacrifices(model, &pool, &[pay("U")], PermanentId(7)),
+            ExileMana::Individual
+        ));
+    };
+    let mut mixed = model.clone();
+    Arc::make_mut(&mut mixed.sources)[2].untapped = false;
+    individual(&mixed);
+    let mut mixed = model.clone();
+    Arc::make_mut(&mut mixed.sources)[2].abilities[0].outputs = vec![Mana::parse("W")].into();
+    individual(&mixed);
+    for source in Arc::make_mut(&mut model.sources) {
+        for ability in &mut source.abilities {
+            ability.chosen = Some(ChosenObjects {
+                how: How::Sacrificed,
+                remaining: 1,
+                candidates: vec![PermanentId(7)].into(),
+            });
+        }
+    }
+    individual(&model);
+}
+
+#[test]
 fn exile_totals_match_nonempty_subsets_before_and_after_each_pick() {
     let model = forests(0);
     for values in [
