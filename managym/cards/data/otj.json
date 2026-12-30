@@ -8359,7 +8359,7 @@
     "subtypes": ["Frog", "Horror", "Mount"],
     "power": 6,
     "toughness": 5,
-    "keywords": ["trample", "haste"],
+    "keywords": ["haste", "trample"],
     "abilities": [
       {
         "Triggered": {

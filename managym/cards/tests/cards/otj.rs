@@ -12671,3 +12671,56 @@ fn taii_wakeen_adds_x_to_noncombat_damage_and_then_draws() {
     assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
     assert_eq!(hand(&s, 0).len(), before + 1);
 }
+
+/// Rulings 1e4d3815089c, 4d3eba6c4ff3: the copy is optional, and the copied
+/// creature's enters-the-battlefield abilities trigger for Visage Bandit.
+#[test]
+fn visage_bandit_may_decline_and_otherwise_replays_the_copied_entry_trigger() {
+    let mut s = five_color_setup(&["Visage Bandit", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.set_player_mana_pool(0, "3U");
+    let bandit = cast(&mut s, "Visage Bandit");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    let bandit = permanent_of(&s, bandit).expect("entered");
+    let view = s.game().characteristics(bandit);
+    assert_eq!(view.name, "Visage Bandit");
+    assert_eq!(power_toughness(&s, bandit), (2, 2));
+    assert!(view.has_subtype("Shapeshifter") && view.has_subtype("Rogue"));
+
+    let mut s = five_color_setup(&["Visage Bandit", "Vault Plunderer"]);
+    let plunderer = s.force_permanent_on_battlefield(0, "Vault Plunderer");
+    let before = hand(&s, 1).len();
+    s.set_player_mana_pool(0, "3U");
+    cast(&mut s, "Visage Bandit");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(plunderer)));
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), before + 1, "copied entry trigger drew");
+}
+
+/// Ruling c306a089fe83: counters and tapped state are not copied.
+#[test]
+fn visage_bandit_copies_printed_values_but_not_counters() {
+    let mut s = five_color_setup(&["Visage Bandit", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 2);
+    s.set_player_mana_pool(0, "3U");
+    cast(&mut s, "Visage Bandit");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    let copy = s
+        .battlefield_permanents_named(0, "Hill Giant")
+        .into_iter()
+        .find(|id| *id != giant)
+        .expect("copy");
+    assert_eq!(power_toughness(&s, copy), (3, 3));
+    assert_eq!(power_toughness(&s, giant), (5, 5));
+    assert_eq!(counters_of(&s, copy, CounterKind::PlusOnePlusOne), 0);
+}
