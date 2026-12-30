@@ -4760,4 +4760,26 @@ mod ruling_witnesses {
         let _dino = permanent_named(&s, "Dinosaur Token");
         let _still_on_stack = top_spell(&s);
     }
+
+    /// If the target is gone as Volatile Fault's ability resolves, nothing
+    /// happens: no search and no Treasure.
+    #[test]
+    fn volatile_fault_makes_no_treasure_when_its_target_is_destroyed_in_response() {
+        use crate::support::play::{activate, pay_rest, resolve_everything};
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&["Volatile Fault", "Sunken Citadel", "Strip Mine"]);
+        let fault = s.force_permanent_on_battlefield(0, "Volatile Fault");
+        let mine = s.force_permanent_on_battlefield(0, "Strip Mine");
+        let theirs = s.force_permanent_on_battlefield(1, "Sunken Citadel");
+        activate(&mut s, fault, 0);
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        pay_rest(&mut s);
+        activate(&mut s, mine, 0);
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        resolve_everything(&mut s);
+        assert!(s.game().state.permanents[theirs].is_none());
+        assert!(s
+            .battlefield_permanents_named(0, "Treasure Token")
+            .is_empty());
+    }
 }
