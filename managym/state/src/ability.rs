@@ -5431,7 +5431,7 @@ pub struct CastWindow {
     /// Instructions that run once the window closes after a spell was cast
     /// ("If you do", CR 608.2g, 601.2i).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub if_cast: Vec<Effect>,
+    pub after_cast: Vec<Effect>,
     /// "Mana of any type can be spent to cast that spell" (CR 609.4b).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spending: Option<ManaSpending>,
@@ -5463,7 +5463,7 @@ impl CastWindow {
             cost: PlayCost::Normal,
             leave_stack: LeaveStack::Normal,
             if_none_cast: Vec::new(),
-            if_cast: Vec::new(),
+            after_cast: Vec::new(),
             spending: None,
             play_lands: false,
             max_casts: None,
@@ -8966,7 +8966,11 @@ impl Effect {
     /// The first `Some` among this resolution's own instructions, in order.
     fn find_child_effect<'a, T>(&'a self, mut f: impl FnMut(&'a Effect) -> Option<T>) -> Option<T> {
         match self {
-            Self::MayCast(window) => window.if_none_cast.iter().chain(&window.if_cast).find_map(f),
+            Self::MayCast(window) => window
+                .if_none_cast
+                .iter()
+                .chain(&window.after_cast)
+                .find_map(f),
             Self::Repeat { effect, .. } | Self::OnNthResolutionThisTurn { effect, .. } => f(effect),
             Self::If {
                 then, otherwise, ..

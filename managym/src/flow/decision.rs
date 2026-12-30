@@ -1208,7 +1208,7 @@ pub struct CastOffer {
     pub if_none_cast: Vec<Effect>,
     /// Instructions that run if the window closes after a cast (CR 608.2g).
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub if_cast: Vec<Effect>,
+    pub after_cast: Vec<Effect>,
     /// A spell was cast through this window.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub cast_any: bool,
@@ -1281,7 +1281,7 @@ impl CastOffer {
             cost: PlayCost::Normal,
             leave_stack: LeaveStack::Normal,
             if_none_cast: Vec::new(),
-            if_cast: Vec::new(),
+            after_cast: Vec::new(),
             cast_any: false,
             leftover: Leftover::Stay,
             spending: None,
@@ -2145,6 +2145,11 @@ impl Decision {
                     _ => return None,
                 },
                 (Self::CastDuringResolution { offer, .. }, 0) => (Declined, &offer.if_none_cast),
+                (Self::CastDuringResolution { offer, .. }, 1)
+                    if !offer.cast_any && !offer.after_cast.is_empty() =>
+                {
+                    (Accepted, &offer.after_cast)
+                }
                 (Self::ChooseOption { options, .. }, index) => (Mode(index), options.get(index)?),
                 _ => return None,
             };
@@ -7553,7 +7558,7 @@ impl Game {
     /// where the window says.
     pub(crate) fn close_cast_window(&mut self, offer: CastOffer, frame: &mut Frame) {
         if offer.cast_any {
-            frame.prepend_effects(offer.if_cast.into_iter());
+            frame.prepend_effects(offer.after_cast.into_iter());
         } else {
             frame.prepend_effects(offer.if_none_cast.into_iter());
         }

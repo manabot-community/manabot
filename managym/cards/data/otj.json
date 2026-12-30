@@ -4803,7 +4803,7 @@
                 {
                   "effect": "MayCast",
                   "from": {"CopiesOf": "Moved"},
-                  "if_cast": [{"effect": "LoseLife", "player": "You", "amount": 2}]
+                  "after_cast": [{"effect": "LoseLife", "player": "You", "amount": 2}]
                 }
               ]
             }

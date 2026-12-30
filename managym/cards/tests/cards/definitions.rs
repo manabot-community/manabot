@@ -1260,7 +1260,7 @@ impl TargetAudit {
                 Effect::OwnerPutsIntoLibrary { if_top, .. } => children("if_top", if_top),
                 Effect::MayCast(window) => {
                     children("if_none_cast", &window.if_none_cast);
-                    children("if_cast", &window.if_cast);
+                    children("after_cast", &window.after_cast);
                 }
                 Effect::OptionalManaPaymentX { if_paid, .. } => children("if_paid", if_paid),
                 Effect::Repeat { effect, .. } | Effect::OnNthResolutionThisTurn { effect, .. } => {

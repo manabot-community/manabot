@@ -4850,10 +4850,10 @@ fn cast_window_description(triggering: TriggerText, window: &CastWindow) -> Stri
             effects_description_in(triggering, &window.if_none_cast)
         );
     }
-    if !window.if_cast.is_empty() {
+    if !window.after_cast.is_empty() {
         text += &format!(
             ". If you do, {}",
-            effects_description_in(triggering, &window.if_cast)
+            effects_description_in(triggering, &window.after_cast)
         );
     }
     match window.from {

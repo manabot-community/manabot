@@ -1492,6 +1492,13 @@ fn effect_witnesses() -> Vec<Effect> {
             key: "emblem.vivien_reid".into(),
         },
         Effect::MayCast(Box::new(CastWindow {
+            after_cast: vec![Effect::LoseLife {
+                player: PlayerSelector::You,
+                amount: EffectValue::Fixed(2),
+            }],
+            ..CastWindow::new(CastFrom::Objects(ObjectSelector::Moved))
+        })),
+        Effect::MayCast(Box::new(CastWindow {
             if_none_cast: vec![Effect::gain_life(1)],
             ..CastWindow::new(CastFrom::Objects(ObjectSelector::Moved))
         })),

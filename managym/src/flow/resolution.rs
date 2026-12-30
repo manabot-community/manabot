@@ -8421,7 +8421,7 @@ impl Game {
             cost: window.cost.clone(),
             leave_stack: window.leave_stack,
             if_none_cast: window.if_none_cast.clone(),
-            if_cast: window.if_cast.clone(),
+            after_cast: window.after_cast.clone(),
             cast_any: false,
             leftover,
             spending: window.spending,
