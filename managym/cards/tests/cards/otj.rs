@@ -6833,9 +6833,6 @@ fn colossal_rattlewurm_fetches_a_desert_from_the_graveyard() {
     s.set_player_mana_pool(0, "1G");
     crate::support::play::activate_card(&mut s, wurm, 0);
     resolve_top(&mut s);
-    if s.action_space().kind != ActionSpaceKind::LookAndSelect {
-        resolve_top(&mut s);
-    }
     select_card(&mut s, desert);
     settle(&mut s);
     assert_eq!(zone_of(&s, wurm), Some(ZoneType::Exile));
@@ -11332,13 +11329,68 @@ fn lazav_exiles_from_a_graveyard_and_becomes_a_copy() {
     target(&mut s, &[Target::Permanent(ring)]);
     spend_colorless(&mut s);
     resolve_top(&mut s);
-    println!("{:?}", s.action_space().actions);
     select_card(&mut s, ogre);
-    println!("{:?}", s.action_space().actions);
     settle_answering_may(&mut s, true);
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
     assert_eq!(counters(&s, lazav), 1);
     assert_eq!(pt(&s, lazav), (3, 3));
+}
+
+/// Lazav's copy lasts until end of turn, a noncreature exile makes no copy
+/// and the ability triggers once each turn.
+#[test]
+fn lazav_copy_ends_with_the_turn_and_noncreature_exile_makes_no_copy() {
+    let mut s = five_color_setup(&[
+        "Lazav, Familiar Stranger",
+        "Disenchant",
+        "Sol Ring",
+        "Gray Ogre",
+        "Dark Ritual",
+    ]);
+    let lazav = s.force_permanent_on_battlefield(0, "Lazav, Familiar Stranger");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let ring2 = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let ritual = plant_in_graveyard(&mut s, 1, "Dark Ritual");
+    s.set_player_mana_pool(0, "1W1W");
+    cast(&mut s, "Disenchant");
+    target(&mut s, &[Target::Permanent(ring)]);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, ritual);
+    settle_answering_may(&mut s, true);
+    assert_eq!(zone_of(&s, ritual), Some(ZoneType::Exile));
+    assert_eq!(counters(&s, lazav), 1);
+    assert_eq!(pt(&s, lazav), (2, 5), "a noncreature card makes no copy");
+
+    cast(&mut s, "Disenchant");
+    target(&mut s, &[Target::Permanent(ring2)]);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle_answering_may(&mut s, true);
+    assert_eq!(counters(&s, lazav), 1, "triggers only once each turn");
+}
+
+#[test]
+fn lazav_copy_reverts_at_end_of_turn() {
+    let mut s = five_color_setup(&[
+        "Lazav, Familiar Stranger",
+        "Disenchant",
+        "Sol Ring",
+        "Gray Ogre",
+    ]);
+    let lazav = s.force_permanent_on_battlefield(0, "Lazav, Familiar Stranger");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    cast(&mut s, "Disenchant");
+    target(&mut s, &[Target::Permanent(ring)]);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, ogre);
+    settle_answering_may(&mut s, true);
+    assert_eq!(pt(&s, lazav), (3, 3));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(counters(&s, lazav), 1);
+    assert_eq!(pt(&s, lazav), (2, 5), "the copy ended with the turn");
 }
 
 /// Laughing Jasper Flint exiles one opposing card per outlaw you control at
