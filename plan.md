@@ -345,3 +345,6 @@ Done: Kambal counters witness `kambal_copy_ignores_counters_on_the_original_toke
 
 ## Pass 17
 Done: Kambal Lingering Souls batch witness (`kambal_copies_a_batch_of_opponent_tokens_and_drains_once`, 4 kambal tests pass). Still owed: Kaervek (Adventure from exile, token copy CR 111.12, 0 targets); Jasper (Mercenary 7034546a4cbe, off-color exile cast, exiled land unplayable); Kellan (cast-from-hand negative, decline permanent -> land); then handoff checks + extension rebuild under ## Handoff results.
+
+## Pass 18
+Done: Kaervek witnesses (Adventure half from exile, creature copy becomes token CR 111.12, zero targets via Decline; 6 kaervek tests pass). Still owed: Jasper (Mercenary 7034546a4cbe, off-color exile cast, exiled land unplayable); Kellan (cast-from-hand negative, decline permanent -> land); then handoff checks + extension rebuild under ## Handoff results. Tip: Adventure/profile offers appear as `CastSpell{profile}` in the Kaervek action space; use `s.step_action(i)`; two resolve_top (trigger, then spell).
